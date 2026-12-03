@@ -151,8 +151,41 @@ function derivedOf(list, index, unusable) {
 const READ_METHODS = ["GET", "HEAD"];
 
 /**
+ * A path argument as a server may read it: as given, and decoded once and twice, since the
+ * recorder decodes a segment twice too and some servers decode again.
+ * @param {string} text @returns {string[]}
+ */
+function valueForms(text) {
+  const forms = [text];
+  for (let i = 0; i < 2; i++) {
+    const last = /** @type {string} */ (forms.at(-1));
+    try {
+      const next = decodeURIComponent(last);
+      if (next === last) break;
+      forms.push(next);
+    } catch {
+      break;
+    }
+  }
+  return forms;
+}
+
+/**
+ * A segment as a server routes it: without a `;` matrix part, without a final `.ext` (Rails and
+ * Shopify route `/cart/add.js` as `/cart/add`), without trailing slashes or dots, lower case.
+ * @param {string} segment
+ */
+const routedAs = (segment) =>
+  segment
+    .split(";")[0]
+    ?.replace(/\.[A-Za-z0-9]{1,8}$/, "")
+    .replace(/[./]+$/, "")
+    .toLowerCase() ?? "";
+
+/**
  * Refuses a path argument that could turn the operation into another (behaviour 23, RA9): one
- * equal, without regard to case, to a literal segment that another operation of the index has
+ * equal, without regard to case and as a server routes it (routedAs, valueForms), to a literal
+ * segment that another operation of the index has
  * at that place for the same method and host (the whole index, not only `only`, since a recording
  * is nobody's approval), and, for a method other than GET or HEAD, one holding a word or phrase
  * of behaviour 8, whatever the operation's label, since `read_ops` is the user's word on what an
@@ -168,20 +201,22 @@ function checkPathArgs(service, op, host, index, args) {
     if (!m) continue;
     const name = /** @type {string} */ (m[1]);
     const value = args[name];
-    if (typeof value !== "string" && typeof value !== "number") continue;
-    const text = String(value);
-    if (!READ_METHODS.includes(op.method) && readsAsPaying(text)) {
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+      continue;
+    }
+    const forms = valueForms(String(value));
+    if (!READ_METHODS.includes(op.method) && forms.some((f) => readsAsPaying(f))) {
       fail(
         `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
           "path; nothing was sent. Use the site's pages",
       );
     }
-    const lower = text.toLowerCase();
+    const routed = new Set(forms.map(routedAs));
     const named = index.operations.some((other) => {
       if (other === op || other.id === op.id || other.method !== op.method) return false;
       if (!isObj(other.recorded) || other.recorded.host !== host) return false;
       const literal = other.path.split("/")[place];
-      return literal !== undefined && !/[{}]/.test(literal) && literal.toLowerCase() === lower;
+      return literal !== undefined && !/[{}]/.test(literal) && routed.has(routedAs(literal));
     });
     if (named) {
       fail(

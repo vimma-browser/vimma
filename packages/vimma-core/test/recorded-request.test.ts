@@ -487,6 +487,31 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     ).toMatch(/p1 is a segment of another operation/);
   });
 
+  test("a path argument is compared as a server routes and decodes it (review)", () => {
+    const index = indexOf(CART, ADD);
+    for (const p1 of ["add.js", "ADD.json", "add;x", "add/", "%61dd", "%2561dd"]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, index)),
+        p1,
+      ).toMatch(/p1 is a segment of another operation/);
+    }
+    for (const p1 of ["%63heckout", "%2563heckout", "ord%65r-1"]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART))),
+        p1,
+      ).toMatch(/p1 holds an order or payment word/);
+    }
+    expect(build(CART.id, { args: { p1: "adder" } }, {}, index).url).toBe(
+      "https://shop.example/cart/adder",
+    );
+    expect(build(CART.id, { args: { p1: "%E0%A4%A" } }, {}, index).url).toContain("/cart/");
+    // A boolean is sent as its text, and checked as it.
+    const TRUE = { ...CART, id: "post-cart-true", path: "/cart/true" };
+    expect(refusal(() => build(CART.id, { args: { p1: true } }, {}, indexOf(CART, TRUE)))).toMatch(
+      /p1 is a segment of another operation/,
+    );
+  });
+
   test("property: a write's path argument holding a word of behaviour 8 is refused, a read's is not", () => {
     const words = [...EXCLUDE_WORDS, ...PAY_PHRASES.filter((p) => /^[a-z ]+$/.test(p))];
     fc.assert(

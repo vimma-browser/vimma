@@ -63,7 +63,26 @@ const LASTING_WORDS = Object.freeze([
  * value the user did not see could set where a password reset goes. `e mail` is how wordsOf
  * splits `e-mail`.
  */
-const ACCOUNT_WORDS = Object.freeze(["password", "email", "e mail", "phone"]);
+const ACCOUNT_WORDS = Object.freeze([
+  "password",
+  "passwd",
+  "pwd",
+  "passcode",
+  "email",
+  "e mail",
+  "phone",
+  "mobile",
+  "msisdn",
+]);
+/**
+ * Names that make a server read a request as another method (`_method=DELETE` in Laravel and
+ * Rails, the override headers as a field): such a write is never covered, so that `m` cannot
+ * reach a DELETE (recorded-apis behaviour 37).
+ */
+const METHOD_OVERRIDE = /^(?:_?method|x-http-method(?:-override)?|x-method-override)$/i;
+/** How deep, and over how many names, recordedParts reads a body's field names. */
+const FIELD_DEPTH = 8;
+const FIELD_NAMES = 2000;
 /** Forms of those words, and of C6's, that are not a stem with an ending. */
 const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "bought"]);
 /** The endings a word of either list is matched with. */
@@ -168,6 +187,7 @@ export function readsAsLasting(op, request) {
   const names = [op.id, op.path, rec.graphql?.name ?? ""];
   if (request) {
     const parts = recordedParts(op, request);
+    if (parts.override) return true;
     names.push(...parts.args.map((a) => decoded(a.value)));
     if (names.some(lasting)) return true;
     return [...names, ...parts.names].some(account);
@@ -192,7 +212,8 @@ export const writeKey = (service, op) => `api:${service.name}:${service.origin}:
  * variables for GraphQL, and `chars` their length as JSON.
  * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
  *   path: string, args: { name: string, value: string }[], query: string[],
- *   body: string[] | null, chars: number, inner?: string[], shape?: string }} WriteShape
+ *   body: string[] | null, chars: number, inner?: string[], queryFixed?: string[],
+ *   shape?: string }} WriteShape
  */
 
 /** @param {string} s */
@@ -273,18 +294,48 @@ function recordedParts(op, request) {
         ? null
         : (bodyKeys(request.body) ?? [])
       : Object.keys(sent).sort();
-  /** @type {string[]} */
-  const inner = [];
+  // Every field name at every depth, arrays' elements included, each as the JSON of its path
+  // (an array element is 0 in it, a name is a string): what a covered write must hold the same of
+  // beneath the top level, and where a word of the account is looked for (review of this
+  // change: a name two levels down, or in a list of lines, is as unseen as one level down).
+  /** @type {Set<string>} */
+  const paths = new Set();
   /** @type {string[]} */
   const below = [];
-  for (const [name, value] of Object.entries(sent ?? {})) {
-    if (!isObj(value)) continue;
-    for (const field of Object.keys(value)) {
-      inner.push(JSON.stringify([name, field]));
-      below.push(field);
+  let overflow = false;
+  /** @param {unknown} value @param {(string | number)[]} path */
+  const walk = (value, path) => {
+    if (overflow || path.length >= FIELD_DEPTH) {
+      if (value !== null && typeof value === "object") overflow = true;
+      return;
     }
-  }
-  inner.sort();
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, [...path, 0]);
+      return;
+    }
+    if (!isObj(value)) return;
+    for (const [name, inner] of Object.entries(value)) {
+      if (paths.size >= FIELD_NAMES) {
+        overflow = true;
+        return;
+      }
+      if (path.length) {
+        paths.add(JSON.stringify([...path, name]));
+        below.push(name);
+      }
+      walk(inner, [...path, name]);
+    }
+  };
+  walk(sent ?? {}, []);
+  const inner = [...paths].sort();
+  // A query value without a digit may name the action (`?action=add`), as a path argument may,
+  // so it is fixed; one with a digit is free. A GraphQL call's query is Vimma's own wrapping.
+  const queryFixed = op.recorded?.graphql
+    ? []
+    : [...url.searchParams.entries()]
+        .filter(([, v]) => !/\d/.test(v))
+        .map((pair) => JSON.stringify(pair))
+        .sort();
   const chars = op.recorded?.graphql
     ? JSON.stringify(sent ?? {}).length
     : (request.body ?? "").length;
@@ -296,13 +347,16 @@ function recordedParts(op, request) {
       url.username === "" &&
       url.password === "" &&
       !!m &&
-      !guessed,
+      !guessed &&
+      !overflow,
     args,
     query,
+    queryFixed,
     body,
     inner,
     chars,
     names: [...query, ...(body ?? []), ...below],
+    override: [...query, ...(body ?? [])].some((n) => METHOD_OVERRIDE.test(n)),
   };
 }
 
@@ -353,7 +407,8 @@ export function writeShape(op, request, service) {
       body: r.body,
       chars: r.chars,
       inner: r.inner,
-      shape: typeof op.recorded.shape === "string" ? op.recorded.shape : "",
+      queryFixed: r.queryFixed,
+      shape: op.recorded.shape,
     };
   }
   const url = new URL(request.url);
@@ -386,7 +441,7 @@ export function writeShape(op, request, service) {
  *   path: string, count: number, fixed: { name: string, value: string }[], free: string | null,
  *   args: { name: string, value: string }[], query: string[], body: string[] | null,
  *   maxChars: number, shape?: string, container?: number, session?: string,
- *   inner?: string[] }} AllowanceOffer
+ *   inner?: string[], queryFixed?: string[] }} AllowanceOffer
  */
 
 /** Whether a path argument's value, as the address holds it, holds a digit. @param {string} v */
@@ -421,10 +476,9 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
   // An operation and its service agree on whether they are recorded, so that neither's rules
   // stand in for the other's.
   if (recorded !== !!op.recorded) return null;
-  if (recorded && !isContainer(container)) return null;
-  if (request.method === "DELETE" || readsAsLasting(op, recorded ? request : undefined)) {
-    return null;
-  }
+  // Without the operation as recorded there is nothing to bind the allowance to (decision 23).
+  if (recorded && (!isContainer(container) || typeof op.recorded?.shape !== "string")) return null;
+  if (request.method === "DELETE" || readsAsLasting(op, request)) return null;
   const shape = writeShape(op, request, service);
   if (!shape.matched) return null;
   const last = shape.args.at(-1);
@@ -448,10 +502,11 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
     maxChars: Math.max(2 * shape.chars, ALLOWANCE_MIN_BODY),
     ...(recorded
       ? {
-          shape: shape.shape ?? "",
+          shape: /** @type {string} */ (shape.shape),
           container: /** @type {number} */ (container),
           session: String(service.site ?? ""),
           inner: shape.inner ?? [],
+          queryFixed: shape.queryFixed ?? [],
         }
       : {}),
   };
@@ -472,12 +527,15 @@ const sameList = (a, b) =>
  * as it was recorded, the container it was given for, the same field names one level down, and,
  * when its last argument was free, a digit in the covered write's; when it was fixed, its value.
  * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars"
- *   | "free" | "shape" | "container" | "inner">} allowance
+ *   | "free" | "shape" | "container" | "inner" | "queryFixed">} allowance
  * @param {WriteShape} shape
  * @param {number} [container]  the userContextId the covered write is about to be sent in
  */
 export function fitsAllowance(allowance, shape, container) {
   if (!shape.matched || shape.key !== allowance.key) return false;
+  // A held allowance is data the gate kept: one of another shape covers nothing.
+  if (!Array.isArray(allowance.args) || !Array.isArray(allowance.query)) return false;
+  if (allowance.body !== null && !Array.isArray(allowance.body)) return false;
   if (shape.method !== allowance.method || shape.path !== allowance.path) return false;
   if (!sameList(shape.query, allowance.query) || !sameList(shape.body, allowance.body)) {
     return false;
@@ -490,6 +548,12 @@ export function fitsAllowance(allowance, shape, container) {
     if (shape.shape !== allowance.shape) return false;
     if (!isContainer(container) || container !== allowance.container) return false;
     if (!Array.isArray(allowance.inner) || !sameList(shape.inner ?? null, allowance.inner)) {
+      return false;
+    }
+    if (
+      !Array.isArray(allowance.queryFixed) ||
+      !sameList(shape.queryFixed ?? null, allowance.queryFixed)
+    ) {
       return false;
     }
   }

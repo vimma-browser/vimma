@@ -891,7 +891,12 @@ export class AgentQueue {
       if (c.grant && c.mutedUntil <= now) {
         (c.writes ??= new Map()).set(answer.key, {
           used: 0,
-          of: allowanceCount(answer.count),
+          // The answer's count, else the offer's that `data` holds (what the hint showed).
+          of: allowanceCount(
+            answer.count !== undefined
+              ? answer.count
+              : /** @type {{ count?: unknown } | null} */ (answer.data)?.count,
+          ),
           data: answer.data,
           gen: this.writeGen++,
         });

@@ -1008,6 +1008,46 @@ describe("a recorded service", () => {
     expect(offer(lines("771"), { container: 0 })?.container).toBe(0);
   });
 
+  test("an operation and its service agree on being recorded, and an entry without its shape offers nothing", () => {
+    const req = lines("771");
+    const op = entry(LINES.id);
+    const where = { granted: true, tried: false, batch: false, container: CONTAINER };
+    expect(allowanceOffer({ ...SHOP, source: "published" }, op, req, where)).toBeNull();
+    expect(allowanceOffer(gh, op, req, where)).toBeNull();
+    const plainOp = { ...op, recorded: undefined };
+    expect(allowanceOffer(SHOP, plainOp, req, where)).toBeNull();
+    const noShape = { ...op, recorded: { ...op.recorded!, shape: undefined as never } };
+    expect(allowanceOffer(SHOP, noShape, req, where)).toBeNull();
+    expect(allowanceOffer(SHOP, op, req, where)?.shape).toBe(op.recorded?.shape);
+  });
+
+  test("an address that is not https on the recorded host, with no user name, fits nothing", () => {
+    const req = lines("771");
+    const op = entry(LINES.id);
+    for (const url of [
+      "http://shop.example/api/basket/lines",
+      "https://user@shop.example/api/basket/lines",
+      "https://user:pw@shop.example/api/basket/lines",
+      "https://shop.example:8443/api/basket/lines",
+      "https://www.shop.example/api/basket/lines",
+      "https://shop.example/api/basket/lines/x",
+    ]) {
+      expect(writeShape(op, { ...req, url }, SHOP).matched, url).toBe(false);
+      expect(offer({ ...req, url }), url).toBeNull();
+    }
+    expect(writeShape(op, req, SHOP).matched).toBe(true);
+  });
+
+  test("readsAsLasting reads a recorded operation's names without a request too", () => {
+    expect(readsAsLasting(entry(ARCHIVE_ID.id))).toBe(true);
+    expect(readsAsLasting(entry(INVITE.id))).toBe(true);
+    expect(readsAsLasting(entry(LINES.id))).toBe(false);
+    const emailOp = rest({ id: "post-api-x-y", path: "/api/email" });
+    expect(readsAsLasting(entry(emailOp.id, recordedIndex(describing([emailOp]))))).toBe(true);
+    // A published operation is read as before, with or without a request.
+    expect(readsAsLasting({ id: "users/update", path: "/user", summary: "email" })).toBe(false);
+  });
+
   test("m is offered with a derived value and for a GraphQL operation of unknown type", () => {
     expect(entry(FROM_READ.id).recorded?.derived).toHaveLength(1);
     expect(offer(send(FROM_READ.id, { body: { productId: "1" } }))?.count).toBe(50);
@@ -1017,6 +1057,11 @@ describe("a recorded service", () => {
 
   test("m is never offered for DELETE or a word of the list in an id, a path, a GraphQL name or a path argument", () => {
     expect(offer(send(LINE_DELETE.id, { args: { p1: "771" } }))).toBeNull();
+    // DELETE by its method alone, whatever its id says.
+    const plainDelete = { ...LINE_DELETE, id: "x-lines-p1" };
+    const own = recordedIndex(describing([plainDelete]));
+    expect(readsAsLasting(entry(plainDelete.id, own))).toBe(false);
+    expect(offer(send(plainDelete.id, { args: { p1: "771" } }, own), {}, SHOP, own)).toBeNull();
     expect(offer(send(SUBSCRIPTION.id, { body: {} }))).not.toBeNull();
     expect(offer(send(ARCHIVE_ID.id, { body: {} }))).toBeNull();
     expect(offer(send(ARCHIVE_PATH.id, { body: {} }))).toBeNull();
@@ -1036,7 +1081,7 @@ describe("a recorded service", () => {
     expect(readsAsLasting(entry(LINE.id), built)).toBe(false);
   });
 
-  test("password, email and phone withhold m, in a field or variable name too, one level down", () => {
+  test("password, email and phone withhold m, in a field or variable name too, at any depth", () => {
     // A top-level body field.
     expect(offer(send(ME.id, { body: { name: "Ann" } }))).not.toBeNull();
     expect(offer(send(ME.id, { body: { email: "a@example.com" } }))).toBeNull();
@@ -1055,10 +1100,8 @@ describe("a recorded service", () => {
     expect(
       offer(send(phoneVar.id, { body: { phone: "1" } }, phoneIndex), {}, SHOP, phoneIndex),
     ).toBeNull();
-    // Deeper than one level is not read: a value, not a name the question shows.
-    expect(
-      offer(send(ADDRESS.id, { body: { address: { street: { email: "x" } } } })),
-    ).not.toBeNull();
+    // Deeper than one level is read too (review): a name there is as unseen.
+    expect(offer(send(ADDRESS.id, { body: { address: { street: { email: "x" } } } }))).toBeNull();
     // In an id, a path, a GraphQL name or a path argument.
     expect(offer(line("email-771"))).toBeNull();
     const emailOp = rest({ id: "post-api-email", path: "/api/email" });
@@ -1071,7 +1114,7 @@ describe("a recorded service", () => {
     expect(offerFor(users)).not.toBeNull();
   });
 
-  test("a covered write has the fields of the one asked, one level down", () => {
+  test("a covered write has the field names of the one asked, at every depth", () => {
     const asked = send(ADDRESS.id, { body: { address: { street: "a", city: "b" }, note: "n" } });
     const held = { ...offer(asked), rev: 1 };
     expect(
@@ -1087,6 +1130,10 @@ describe("a recorded service", () => {
       ),
     ).toBe(false);
     expect(covers(held, send(ADDRESS.id, { body: { address: "c", note: "" } }))).toBe(false);
+    // The order of the fields is no change.
+    expect(
+      covers(held, send(ADDRESS.id, { body: { note: "", address: { city: "d", street: "c" } } })),
+    ).toBe(true);
     // A top-level name with a dot is not a field one level down.
     const dotted = rest({
       id: "post-api-dotted",
@@ -1228,6 +1275,77 @@ describe("a recorded service", () => {
     expect(covers(held, lines("772"), { container: CONTAINER + 1 })).toBe(false);
     expect(covers(held, lines("772"), { container: 0 })).toBe(false);
     expect(covers(held, lines("772"), { container: null as never })).toBe(false);
+  });
+
+  test("a name two levels down, or in a list's elements, is read and compared too (review)", () => {
+    const deep = rest({
+      id: "post-api-orders-x",
+      path: "/api/lines",
+      body: { type: "json", fields: { lines: "array", user: "object" } },
+    });
+    const own = recordedIndex(describing([deep]));
+    const sendDeep = (body: unknown) => send(deep.id, { body }, own);
+    const offerDeep = (body: unknown) => offer(sendDeep(body), {}, SHOP, own);
+    expect(offerDeep({ lines: [{ productId: "771", quantity: 1 }] })).not.toBeNull();
+    expect(offerDeep({ lines: [{ productId: "771", email: "x" }] })).toBeNull();
+    expect(offerDeep({ user: { profile: { phone: "1" } } })).toBeNull();
+    const held = { ...offerDeep({ lines: [{ productId: "771", quantity: 1 }] }), rev: 1 };
+    const coversDeep = (body: unknown) => covers(held, sendDeep(body), { index: own });
+    expect(
+      coversDeep({
+        lines: [
+          { productId: "772", quantity: 3 },
+          { productId: "7", quantity: 1 },
+        ],
+      }),
+    ).toBe(true);
+    expect(coversDeep({ lines: [{ productId: "772", note: "x" }] })).toBe(false);
+    expect(coversDeep({ lines: [{ productId: "772", quantity: 1, gift: { to: "x" } }] })).toBe(
+      false,
+    );
+    // Deeper than it reads: no `m`, since what is below would go unseen.
+    let nested: unknown = { leaf: 1 };
+    for (let i = 0; i < 10; i++) nested = { a: nested };
+    expect(offerDeep({ user: nested })).toBeNull();
+  });
+
+  test("a method override in a query or field name never offers m, and a query value without a digit is fixed (review)", () => {
+    const change = rest({
+      id: "post-cart-change",
+      path: "/cart/change",
+      query: ["_method", "action", "line"],
+      body: { type: "json", fields: { quantity: "number", _method: "string" } },
+    });
+    const own = recordedIndex(describing([change]));
+    const sendChange = (args: Record<string, unknown>, body: unknown = { quantity: 1 }) =>
+      send(change.id, { args, body }, own);
+    const offerChange = (args: Record<string, unknown>, body?: unknown) =>
+      offer(sendChange(args, body), {}, SHOP, own);
+    expect(offerChange({ _method: "DELETE" })).toBeNull();
+    expect(offerChange({}, { quantity: 1, _method: "DELETE" })).toBeNull();
+    const asked = offerChange({ action: "add", line: "771" });
+    expect(asked).not.toBeNull();
+    const held = { ...asked, rev: 1 };
+    const coversChange = (args: Record<string, unknown>) =>
+      covers(held, sendChange(args), { index: own });
+    expect(coversChange({ action: "add", line: "772" })).toBe(true);
+    expect(coversChange({ action: "remove", line: "772" })).toBe(false);
+    expect(coversChange({ action: "add", line: "all" })).toBe(false);
+  });
+
+  test("held data of another shape covers nothing", () => {
+    const o = offer(lines("771"));
+    for (const broken of [
+      { ...o, rev: 1, args: null },
+      { ...o, rev: 1, query: "x" },
+      { ...o, rev: 1, body: "x" },
+      { ...o, rev: 1, inner: null },
+      { ...o, rev: 1, queryFixed: undefined },
+      { ...o, rev: 1, container: "7" },
+    ]) {
+      expect(covers(broken, lines("772")), JSON.stringify(broken).slice(0, 60)).toBe(false);
+    }
+    expect(covers({ ...o, rev: 1 }, lines("772"))).toBe(true);
   });
 
   test("a published service's count stays 10", () => {

@@ -169,6 +169,26 @@ describe("recordedIndex", () => {
     expect(
       shapeOf(shop({ ...PRODUCT, reply: { ...PRODUCT.reply, sku: "string" } }, fromRead), WRITE.id),
     ).not.toBe(shapeOf(base, WRITE.id));
+    // Two reads in either order give the same text; a source the description lacks is named.
+    const SECOND = rest({ ...PRODUCT, id: "get-api-other-p1", path: "/api/other/{p1}" });
+    const two = (order: [string, string]) =>
+      rest({
+        ...WRITE,
+        derived: order.map((operation) => ({
+          header: `X-${operation}`,
+          from: { operation, field: "id" },
+        })),
+      });
+    expect(shapeOf(shop(PRODUCT, SECOND, two([PRODUCT.id, SECOND.id])), WRITE.id)).toBe(
+      shapeOf(shop(PRODUCT, SECOND, two([SECOND.id, PRODUCT.id])), WRITE.id),
+    );
+    expect(shapeOf(shop(two([PRODUCT.id, SECOND.id])), WRITE.id)).toBe(
+      JSON.stringify([
+        callShape(two([PRODUCT.id, SECOND.id])),
+        'missing "get-api-other-p1"',
+        'missing "get-api-products-p1"',
+      ]),
+    );
     // A read it does not come from changes nothing.
     expect(shapeOf(shop(PRODUCT, fromRead, SEARCH), WRITE.id)).toBe(shapeOf(base, WRITE.id));
     expect(

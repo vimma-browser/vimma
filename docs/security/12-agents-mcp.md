@@ -3020,8 +3020,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     name and the value of every path argument of the request, since a recorded operation has
     no summary and a segment recorded as a parameter may hold the action. Password, email and
     phone are added to M86's list, because a session reaches the account's own sign-in, and
-    are read from the names of the request's top-level fields and variables too, and one
-    level down in a field or variable that is an object. A derived value (RA12), a GraphQL operation
+    are read from the names of the request's query parameters, fields and variables too, at
+    every depth and in a list's elements (up to eight levels and 2,000 names; a body deeper or
+    larger offers no `m`), with `passwd`, `pwd`, `passcode`, `mobile` and `msisdn` beside them.
+    A query or field name that overrides the method (`_method`, `X-HTTP-Method-Override`)
+    withholds `m`, since it could make a covered write a `DELETE`. A derived value (RA12), a GraphQL operation
     of unknown type and a description older than 30 days do not withhold `m`.
     `write_allowance = false` in the service's file withholds it, as in M86; the key
     defaults to `true`.
@@ -3032,10 +3035,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     value comes from. A covered write **must** find them unchanged in the description in
     force, since a new recording or a description edited by hand can give an id another
     method, host or path. The address **must** be on the operation's recorded host.
-  - **The shape.** M86's shape rules hold, with three differences. Field names are compared one
-    level down too, in each field whose value is an object. For a GraphQL operation the
+  - **The shape.** M86's shape rules hold, with four differences. Field names are compared at
+    every depth, in objects and in a list's elements. A query value without a digit is fixed,
+    as the last path argument is, since `?action=add` may name the action. For a GraphQL operation the
     variables stand for the body wherever they are sent, in the body or, by `GET`, in the
-    query: their names, their fields one level down and their length as JSON. The last path argument is free only when
+    query: their names, their fields at every depth and their length as JSON. The last path argument is free only when
     its value holds a digit, in the write asked and in each covered write; one without a
     digit is fixed like the others, since on a site whose paths name the action (`/cart/add.js`)
     it chooses what is done, and the hint then shows its value. A covered write's own question **must** still
@@ -3074,8 +3078,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`m is offered with a count of 50`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is offered with a derived value and for a GraphQL operation of unknown type`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is never offered for DELETE or a word of the list in an id, a path, a GraphQL name or a path argument`](../../packages/vimma-core/test/api-allowance.test.ts),
-  [`password, email and phone withhold m, in a field or variable name too, one level down`](../../packages/vimma-core/test/api-allowance.test.ts),
-  [`a covered write has the fields of the one asked, one level down`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`password, email and phone withhold m, in a field or variable name too, at any depth`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a covered write has the field names of the one asked, at every depth`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a covered GraphQL write has the variables and their fields of the one asked, by POST and by GET`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a last path argument with a digit is free, and one without is fixed`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`an operation the diff calls changed, or whose derived value's read changed, is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),

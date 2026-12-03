@@ -11,6 +11,7 @@ import {
   callResult,
   callWhat,
   findResult,
+  graphqlVariables,
   findWhat,
   requestText,
   serviceRow,
@@ -896,6 +897,36 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     // No variables: the name alone.
     const bare = callWhat(sendOf(mutation("post"), undefined), { session: "shop.example" });
     expect(bare.detail).toMatch(/ {2}AddToCart {2}no variables$/);
+  });
+
+  test("a GraphQL write's long variables are said, and variables that cannot be read are none", () => {
+    for (const transport of ["post", "get"] as const) {
+      const productId = "x".repeat(600);
+      const req = sendOf(mutation(transport), { productId });
+      const what = callWhat(req, { session: "shop.example" }) as { write: { long?: number } };
+      expect(what.write.long, transport).toBe(JSON.stringify({ productId }).length);
+      const short = callWhat(sendOf(mutation(transport), { productId: "1" }), {}) as {
+        write: { long?: number };
+      };
+      expect(short.write, transport).not.toHaveProperty("long");
+    }
+    const base = sendOf(mutation("post"), { productId: "1" });
+    for (const body of [
+      '{"operationName":"AddToCart"}',
+      '{"variables":[1]}',
+      '{"variables":"[1]"}',
+      "x",
+      "null",
+    ]) {
+      expect(graphqlVariables({ ...base, body }), body).toEqual({});
+    }
+    expect(graphqlVariables({ ...base, body: '{"variables":{"a":1}}' })).toEqual({ a: 1 });
+    const get = sendOf(mutation("get"), { productId: "1" });
+    expect(graphqlVariables(get)).toEqual({ productId: "1" });
+    expect(graphqlVariables({ ...get, url: "https://api.shop.example/graphql" })).toEqual({});
+    expect(
+      graphqlVariables({ ...get, url: "https://api.shop.example/graphql?variables=%5B1%5D" }),
+    ).toEqual({});
   });
 
   test("an operation of unknown type says that Vimma cannot tell whether it reads or writes", () => {
