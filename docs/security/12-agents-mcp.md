@@ -2980,6 +2980,30 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
   [`the_instructions_say_when_to_use_an_api_and_when_the_pages`](../../tools/vimma-ctl/src/mcp/instructions.rs),
   [`the_three_api_tools_fit_their_character_budget`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
+- M87. A recorded service ([recorded-apis](../specs/recorded-apis.md) behaviour 24, decision 11;
+  23-recorded-apis.md) is the one exception to M69's anonymous request: a call of a service
+  whose file says `source = "recorded"` is sent from the parent process on the API channel with
+  the agent container's origin attributes and without `LOAD_ANONYMOUS`, so that it carries that
+  container's cookies for its host, and **never** for any other service. Its address is confined to the site's own hosts (RA9) in place of M69's `base`; it carries no other credential, and is made by the parent, never by a
+  script in the page, so that the page's scripts cannot see or change it. `:api token` is
+  refused on a recorded service.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+- M88. The first call of a recorded service on a connection **must** ask even under a grant,
+  once, as a token service's first read does (M71), and say that the call uses the agent
+  workspace's sign-in on the site; when the kept description is older than 30 days the question
+  also gives its age and how to record it again ([recorded-apis](../specs/recorded-apis.md)
+  behaviours 25 and 31). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+- M89. A write of a recorded service **must** ask on every call, with `y` and `n` only, showing
+  the request as M72 does. `m` is **never** offered: M86's standing allowance does not apply to
+  a recorded service. A batch of writes asks once for the batch, as M85 does, and `write` is
+  `false` until the user runs `:api set <name> write on`
+  ([recorded-apis](../specs/recorded-apis.md) behaviour 26, decision 9).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+- M90. Operation ids, field names, path templates and GraphQL names of a recording come from
+  the site and are untrusted content: in tool results they are inside the untrusted-content
+  delimiters (M7), and in a question an id is cut and escaped as other untrusted text in a
+  question is ([recorded-apis](../specs/recorded-apis.md) behaviour 15, Security and privacy).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
