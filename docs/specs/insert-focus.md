@@ -622,7 +622,14 @@ RealKeyEvent`, `dom/ipc/PBrowser.ipdl`) and `Vimma:Blur` is a `JSWindowActor` me
 - **Vimma's messages wait behind a held blur.** A message from the parent that comes while a blur
   is held, or while earlier ones wait, waits as a task of the same priority, in order: `i` right
   after `Esc` focuses its field after the blur, and `j` scrolls after the keys typed before `Esc`
-  are in. A query's answer comes when it has run.
+  are in. A query's answer comes when it has run. A blur that waited so runs at once when its turn
+  comes: the keys sent before it have run, and holding it again would put it behind the messages
+  that came after it.
+- **Three messages do not wait.** A find's anchor and step must reach the page before the Finder's
+  own messages that the parent sends after them ([#1307](https://github.com/vimma-browser/vimma/issues/1307),
+  [#442](https://github.com/vimma-browser/vimma/issues/442)), and the paint question before the
+  window's new size (native-swap). None moves focus. The anchor reads it: before a held blur the
+  field still has it, and the find starts from the field.
 - **A held blur is a blur that arrived late.** It sets the blur generation and compares the key
   counts (behaviour 8) when it runs: focus reports from keys typed before `Esc` carry the older
   generation, and the parent sets them aside, as it does for a blur still on its way.
@@ -638,7 +645,8 @@ RealKeyEvent`, `dom/ipc/PBrowser.ipdl`) and `Vimma:Blur` is a `JSWindowActor` me
     blur (a test's read through SpecialPowers, one of Firefox's own actors) can run before it, as
     keys can; a blur with no key pending keeps its place among the messages, as before. A key
     still held down when `Esc` comes has sent no keyup, and `Esc` in normal mode blurs before its
-    own keyup, so holds are common; each costs one task.
+    own keyup, so holds are common. Each costs one task, and Vimma's messages to the page (a
+    scroll, hints, an agent's read) wait meanwhile for the input it has already received.
 22. **One task of input priority, not a wait for a count,** because a key the parent counted may
     never reach the page (decision 13); the task waits only for input the process already has,
     so a blur is never held longer than that.
@@ -651,8 +659,7 @@ RealKeyEvent`, `dom/ipc/PBrowser.ipdl`) and `Vimma:Blur` is a `JSWindowActor` me
 The child keeps one more flag: whether a trusted keyup has come since its last keydown. A page can
 neither make nor hide a trusted event, so it cannot hold the blur, and a held blur, with the
 messages behind it, waits only for input the process has already received. While it waits the
-parent is already
-in normal mode, and the page's focus reports carry the older blur generation, which the parent
+parent is already in normal mode, and the page's focus reports carry the older blur generation, which the parent
 sets aside under rule K4 in [docs/security/13-page-modes.md](../security/13-page-modes.md). A
 compromised content process could skip any blur already.
 
@@ -665,8 +672,9 @@ compromised content process could skip any blur already.
   paint. It failed 7 of 7 runs before the change (the blur ran before both keys, the field stayed
   empty) and passed 7 of 7 after.
 - `a_vimma_key_right_after_esc_on_a_busy_page_comes_after_the_keys`: the same with `j` right after
-  `Esc`; the field gets both keys and the page scrolls. It failed 1 of 3 runs before the change,
-  and 1 of 6 with a version that ran the held blur at Vimma's next message (decision 23).
+  `Esc`; both keys reach the field before the page scrolls. On `main` it failed 1 of 3 runs, and 1
+  of 6 with a version that ran the held blur at Vimma's next message (decision 23); it passed 8 of
+  8 with the change.
 - `tab_right_before_esc_on_a_busy_page_is_blurred` now always checks that the `Tab` ran before the
   blur; it allowed a run in which the blur came first, which behaviour 10 rules out.
 - `tests/browser/browser_vimma_popups.js`, `keys_typed_in_a_field_or_the_command_line_are_theirs`:

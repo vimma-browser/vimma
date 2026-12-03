@@ -704,6 +704,14 @@ add_task(async function a_vimma_key_right_after_esc_on_a_busy_page_comes_after_t
   await withPage(async (browser) => {
     await pageFocuses(browser, "second");
     await waitForMode(browser, "insert");
+    // Where the page was scrolled to as each key typed into the field.
+    await SpecialPowers.spawn(browser, [], () => {
+      const win = content.wrappedJSObject;
+      win.vimmaTypedAt = [];
+      content.document.getElementById("second")?.addEventListener("input", () => {
+        win.vimmaTypedAt.push(content.scrollY);
+      });
+    });
     const frames = await busyFrames(browser);
     await new Promise((resolve) => window.requestAnimationFrame(resolve));
     EventUtils.sendString("ab");
@@ -716,6 +724,10 @@ add_task(async function a_vimma_key_right_after_esc_on_a_busy_page_comes_after_t
     await waitForActive(browser, "");
     await frames.stop();
     Assert.equal(await fieldValue(browser, "second"), "ab", "the field got both keys");
+    const typedAt = await SpecialPowers.spawn(browser, [], () =>
+      Array.from(content.wrappedJSObject.vimmaTypedAt),
+    );
+    Assert.deepEqual(typedAt, [0, 0], "both before the scroll");
   });
 });
 
