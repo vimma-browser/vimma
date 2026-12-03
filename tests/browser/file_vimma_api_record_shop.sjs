@@ -321,6 +321,14 @@ function api(request, state, body) {
     return { status: 200, type: "text/plain", text: "Deliveries resume on Monday." };
   }
 
+  // A guarded write is checked before its session, as frameworks' anti-forgery middleware runs
+  // first: a write from outside the shop's pages is a 403 that names each failed check.
+  const item = /^\/api\/basket\/items(?:\/(\d+))?$/.exec(path);
+  const guarded = item || path === "/api/checkout";
+  if (guarded && ["POST", "PATCH", "DELETE"].includes(method)) {
+    const failed = guard(request);
+    if (failed.length) return reply(403, { error: "forbidden", failed });
+  }
   if (!user) return reply(401, { error: "sign in" });
 
   if (path === "/api/session" && method === "GET") {
@@ -342,12 +350,6 @@ function api(request, state, body) {
     return reply(200, { favourites: list });
   }
 
-  const item = /^\/api\/basket\/items(?:\/(\d+))?$/.exec(path);
-  const guarded = item || path === "/api/checkout";
-  if (guarded && ["POST", "PATCH", "DELETE"].includes(method)) {
-    const failed = guard(request);
-    if (failed.length) return reply(403, { error: "forbidden", failed });
-  }
   if (path === "/api/checkout" && method === "POST") {
     const sent = parsed(body);
     if (typeof sent?.paymentMethod !== "string") {

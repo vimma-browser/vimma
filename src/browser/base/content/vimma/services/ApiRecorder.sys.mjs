@@ -30,8 +30,10 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @typedef {{ name: string, site: string, description: RecordedDescription, stoppedAt: number,
  *   reason: StopReason }} SeenRecording
  */
-/** What the recorder needs of higher folders, handed to `init` by vimma.js. */
-/** @typedef {{ mcp: { state: { enabled: boolean } } }} RecorderDeps */
+/**
+ * What the recorder needs of higher folders, handed to `init` by vimma.js.
+ * @typedef {{ mcp: { state: { enabled: boolean } } }} RecorderDeps
+ */
 
 const NOT_BUILT = Object.freeze({ error: "not built yet" });
 

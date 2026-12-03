@@ -13,7 +13,7 @@
 
 /* exported SHOP_ORIGIN, SHOP_PAGE, SHOP_HASHES, shopUrl, shopApi, installShop, shopLog,
    setShopDrift, shopAgentContainer, shopOtherContainer, signInShop, signOutShop,
-   shopSessionCookie, openShop, shopCall, shopDescription, seedShopSeen */
+   shopSessionCookie, openShop, shopCall, shopDescription, seedShopSeen, shopTask, tidyShop */
 
 const { ApiRecorder: ShopRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
@@ -28,6 +28,14 @@ const { WorkspaceStore: ShopWorkspaces } = ChromeUtils.importESModule(
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
  *   .RecordedOperation} ShopRecordedOperation
  */
+
+/**
+ * What the helpers leave behind until tidyShop: tabs, signed-in containers and seeded lists.
+ * @type {{ tabs: Set<MozTabbrowserTab>, signedIn: Set<number>, seen: Set<string> }}
+ */
+const shopLeftovers = { tabs: new Set(), signedIn: new Set(), seen: new Set() };
+// A task that fails before its tidyShop leaves nothing to the next file.
+registerCleanupFunction(() => tidyShop());
 
 /** The shop's site: served over https by the mochitest server, as are its other hosts. */
 const SHOP_ORIGIN = "https://example.com";
@@ -182,7 +190,7 @@ function shopSessionCookie(userContextId) {
 /**
  * Signs `user` in to the shop in the container `userContextId`, as a person does: the shop's
  * sign-in page sets its session cookie (HttpOnly) and its anti-forgery cookie for every host of
- * example.com. A document load, so that no recording observes it. Signed out after the test.
+ * example.com. A document load, so that no recording observes it. Signed out by tidyShop.
  * @param {number} userContextId @param {string} user  letters, digits and `-`
  */
 async function signInShop(userContextId, user) {
@@ -190,14 +198,14 @@ async function signInShop(userContextId, user) {
   const tab = await loadShopTab(userContextId, shopUrl("signin", { user }));
   BrowserTestUtils.removeTab(tab);
   Assert.equal(shopSessionCookie(userContextId), user, `${user} is signed in to the shop`);
-  registerCleanupFunction(() => signOutShop(userContextId));
+  shopLeftovers.signedIn.add(userContextId);
 }
 
 /**
  * Opens the shop's page in a tab of the agent workspace (or of the container `userContextId`)
  * and waits until the agent workspace hides it behind the window's current workspace. `query`:
  * `api=<host>` sends the page's API calls to another host of the shop, `pay=1` shows its card
- * field from the start. The tab is closed after the test.
+ * field from the start. tidyShop closes the tab.
  * @param {{ userContextId?: number, query?: string }} [options]
  */
 async function openShop({ userContextId = shopAgentContainer(), query = "" } = {}) {
@@ -205,9 +213,7 @@ async function openShop({ userContextId = shopAgentContainer(), query = "" } = {
   if (userContextId === shopAgentContainer()) {
     await TestUtils.waitForCondition(() => tab.hidden, "the shop's tab is in the agent workspace");
   }
-  registerCleanupFunction(() => {
-    if (tab.isConnected) BrowserTestUtils.removeTab(tab);
-  });
+  shopLeftovers.tabs.add(tab);
   return tab;
 }
 
@@ -372,10 +378,40 @@ function shopDescription({ marker } = {}) {
 
 /**
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
- * of the shop leaves it, and forgets it after the test.
+ * of the shop leaves it; tidyShop forgets it.
  * @param {string} [name] @param {ShopRecordedDescription} [description]
  */
 function seedShopSeen(name = "shop", description = shopDescription()) {
   ShopRecorder.setSeenForTests(name, description);
-  registerCleanupFunction(() => ShopRecorder.forget(name));
+  shopLeftovers.seen.add(name);
+}
+
+/**
+ * Closes the shop tabs openShop opened, signs out the containers signInShop signed in and
+ * forgets the lists seedShopSeen seeded, so that the next task starts without them: a later
+ * recording observes every agent-workspace tab on the site (spec behaviour 7).
+ */
+function tidyShop() {
+  for (const tab of shopLeftovers.tabs) if (tab.isConnected) BrowserTestUtils.removeTab(tab);
+  for (const id of shopLeftovers.signedIn) signOutShop(id);
+  for (const name of shopLeftovers.seen) ShopRecorder.forget(name);
+  shopLeftovers.tabs.clear();
+  shopLeftovers.signedIn.clear();
+  shopLeftovers.seen.clear();
+}
+
+/**
+ * `task` for add_task, with tidyShop after it however it ends; the task keeps its name.
+ * @param {() => Promise<void>} task
+ */
+function shopTask(task) {
+  const tidy = async () => {
+    try {
+      await task();
+    } finally {
+      tidyShop();
+    }
+  };
+  Object.defineProperty(tidy, "name", { value: task.name });
+  return tidy;
 }

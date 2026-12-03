@@ -224,6 +224,15 @@ type ShopRecordedOperation =
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
  *   .RecordedOperation} ShopRecordedOperation
  */
+/**
+ * What the helpers leave behind until tidyShop: tabs, signed-in containers and seeded lists.
+ * @type {{ tabs: Set<MozTabbrowserTab>, signedIn: Set<number>, seen: Set<string> }}
+ */
+declare const shopLeftovers: {
+  tabs: Set<MozTabbrowserTab>;
+  signedIn: Set<number>;
+  seen: Set<string>;
+};
 /** The shop's site: served over https by the mochitest server, as are its other hosts. */
 declare const SHOP_ORIGIN = "https://example.com";
 declare const SHOP_DIR: string;
@@ -361,7 +370,7 @@ declare function shopSessionCookie(userContextId: number): string | null;
 /**
  * Signs `user` in to the shop in the container `userContextId`, as a person does: the shop's
  * sign-in page sets its session cookie (HttpOnly) and its anti-forgery cookie for every host of
- * example.com. A document load, so that no recording observes it. Signed out after the test.
+ * example.com. A document load, so that no recording observes it. Signed out by tidyShop.
  * @param {number} userContextId @param {string} user  letters, digits and `-`
  */
 declare function signInShop(userContextId: number, user: string): Promise<void>;
@@ -369,7 +378,7 @@ declare function signInShop(userContextId: number, user: string): Promise<void>;
  * Opens the shop's page in a tab of the agent workspace (or of the container `userContextId`)
  * and waits until the agent workspace hides it behind the window's current workspace. `query`:
  * `api=<host>` sends the page's API calls to another host of the shop, `pay=1` shows its card
- * field from the start. The tab is closed after the test.
+ * field from the start. tidyShop closes the tab.
  * @param {{ userContextId?: number, query?: string }} [options]
  */
 declare function openShop({
@@ -404,10 +413,24 @@ declare function shopCall(
 declare function shopDescription({ marker }?: { marker?: string }): ShopRecordedDescription;
 /**
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
- * of the shop leaves it, and forgets it after the test.
+ * of the shop leaves it; tidyShop forgets it.
  * @param {string} [name] @param {ShopRecordedDescription} [description]
  */
 declare function seedShopSeen(name?: string, description?: ShopRecordedDescription): void;
+/**
+ * Closes the shop tabs openShop opened, signs out the containers signInShop signed in and
+ * forgets the lists seedShopSeen seeded, so that the next task starts without them: a later
+ * recording observes every agent-workspace tab on the site (spec behaviour 7).
+ */
+declare function tidyShop(): void;
+/**
+ * `task` for add_task, with tidyShop after it however it ends; the task keeps its name.
+ * @param {() => Promise<void>} task
+ */
+declare function shopTask(task: () => Promise<void>): {
+  (): Promise<void>;
+  readonly name: string;
+};
 
 // tests/browser/head_vimma_api_record_probe.js
 

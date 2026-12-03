@@ -49,10 +49,11 @@
 
       /**
        * Sends `method` to `path` of the API with `body` as JSON and `headers`, with the
-       * session's cookies; no anti-forgery header unless `headers` has one.
+       * session's cookies; no anti-forgery header unless `headers` has one. `options` adds to
+       * fetch's own (a `referrerPolicy`, for one).
        */
-      async function send(method, path, body, headers = {}) {
-        const init = { method, headers: { ...headers }, credentials: "include" };
+      async function send(method, path, body, headers = {}, options = {}) {
+        const init = { ...options, method, headers: { ...headers }, credentials: "include" };
         if (body !== undefined) {
           init.headers["Content-Type"] = "application/json";
           init.body = JSON.stringify(body);
