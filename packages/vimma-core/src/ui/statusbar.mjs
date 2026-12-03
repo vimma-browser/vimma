@@ -111,6 +111,9 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  * @property {boolean} [tabLineHasTab]  the tab line is drawn and `[statusbar] tab = false`: the
  *   line shows the tab's place and name, so the bar leaves them out (docs/specs/tab-line.md
  *   decision 16); the URL stays
+ * @property {{ name: string, count: number } | null} [recording]  a recording of a site's
+ *   requests runs: its name and the operations seen so far (docs/specs/recorded-apis.md
+ *   behaviour 3)
  */
 /**
  * A hint session (docs/specs/follow-link-switch.md decision 8): its action, and the first label
@@ -383,6 +386,9 @@ function seg(s) {
   return Object.freeze({ bg: null, side: "left", min: 0, cut: "none", ...s });
 }
 
+/** The recording mark's glyph: a record button's dot, with the word `rec` beside it (m7-a11y). */
+const RECORDING_GLYPH = "●";
+
 /**
  * Every segment the input calls for, untruncated, in on-screen order (left side, then right).
  * @param {StatusInput} input
@@ -416,6 +422,7 @@ export function statusSegments(input) {
     pdf = null,
     downloads = null,
     tabLineHasTab = false,
+    recording = null,
   } = input;
   /** @type {Segment[]} */
   const left = [];
@@ -598,6 +605,27 @@ export function statusSegments(input) {
         priority: 2,
         min: 16,
         cut: "end",
+      }),
+    );
+  }
+  if (recording) {
+    const { name, count } = recording;
+    right.push(
+      seg({
+        id: "recording",
+        text: `${RECORDING_GLYPH} rec ${name} ${count}`,
+        label: `recording ${name}, ${count} ${count === 1 ? "operation" : "operations"} seen`,
+        fg: "--vimma-text-red",
+        side: "right",
+        // Visible for as long as any request is observed (recorded-apis behaviour 3), so that an
+        // observer of request bodies never runs unnoticed: kept, and outranking the kept URL
+        // (KEEP_YIELDS_BELOW), just after the error and security cues, which outrank it. Cut at
+        // its end, never below `● rec…`, which says a recording runs even without the name;
+        // narrower than that beside the cues, it is dropped whole (keptFloor).
+        priority: 2.1,
+        min: textWidth(`${RECORDING_GLYPH} rec${ELLIPSIS}`),
+        cut: "end",
+        keep: true,
       }),
     );
   }
@@ -813,12 +841,13 @@ export function fitStatus(segments, width) {
   const kept = [];
   let yielded = false;
   for (const i of visit) {
-    const excess = statusWidth(current()) - width;
+    let excess = statusWidth(current()) - width;
     if (excess <= 0) break;
     const s = /** @type {Segment} */ (segments[i]);
     // A kept segment takes room only from less important ones: before anything that outranks
-    // it gives way (the mode, the error, security and in-use cues), it is cut further.
-    if (kept.length && s.priority < KEEP_YIELDS_BELOW && !yielded) {
+    // it gives way (the mode, the error, security and in-use cues), it is cut further. Another
+    // kept segment (the recording mark) is not one of those: it is cut to its `min` first.
+    if (kept.length && s.priority < KEEP_YIELDS_BELOW && !s.keep && !yielded) {
       yielded = true;
       // The mode's full word gives way first, to its one-column short form; then the kept
       // segment, down to nothing; only then the cues themselves.
@@ -826,6 +855,8 @@ export function fitStatus(segments, width) {
       if (left > 0 && yieldKept(out, segments, kept, left)) break;
       left = statusWidth(current()) - width;
       if (left <= 0) break;
+      // What is left to free, not what was: the yield gave room the next cut need not find.
+      excess = left;
     }
     const w = textWidth(s.text);
     if (s.priority === 0) {
@@ -853,13 +884,14 @@ export function fitStatus(segments, width) {
       out[i] = null;
     }
   }
-  // A kept segment takes back what the others freed (with its separator, if it had to go),
-  // then the mode its full word.
-  for (const i of kept) {
+  // A kept segment takes back what the others freed (with its separator, if it had to go), the
+  // most important first (`kept` is in giving-way order), then the mode its full word.
+  for (const i of kept.slice().reverse()) {
     const s = /** @type {Segment} */ (segments[i]);
     const now = out[i] ? textWidth(/** @type {Segment} */ (out[i]).text) : -1;
     const room = now + width - statusWidth(current());
-    out[i] = room < 1 ? null : room >= textWidth(s.text) ? s : { ...s, text: cutUrl(s, room) };
+    out[i] =
+      room < keptFloor(s) ? null : room >= textWidth(s.text) ? s : { ...s, text: cutUrl(s, room) };
   }
   if (yielded) {
     segments.forEach((s, i) => {
@@ -899,9 +931,21 @@ function shortenModes(out, excess) {
  * Segments whose priority is below this (more important) outrank a kept segment: the mode's
  * one-column short form (0), and the error, security, in-use and private cues (2). The mode's
  * full word does not: it gives way first. docs/security/06-chrome-ui-rendering.md C3 orders them
- * so.
+ * so. The recording mark (2.1) is kept itself: it outranks the kept URL and gives way to the
+ * cues (docs/specs/recorded-apis.md behaviour 3).
  */
 const KEEP_YIELDS_BELOW = 2.5;
+
+/**
+ * The narrowest a kept segment shows as the last resort: the URL down to one column (C3: an
+ * address cut at its end still points at its origin); any other at its `min`, because the
+ * recording mark cut below `● rec…` would be a glyph that means nothing alone (m7-a11y), so it
+ * is dropped whole instead.
+ * @param {Segment} s
+ */
+function keptFloor(s) {
+  return s.cut === "url" ? 1 : Math.max(1, s.min);
+}
 
 /**
  * Cuts the kept segments further, down to nothing as the last resort, to free `excess` columns.
@@ -918,7 +962,7 @@ function yieldKept(out, segments, kept, excess) {
     if (!now || left <= 0) continue;
     const w = textWidth(now.text);
     const room = w - left;
-    if (room >= 1) {
+    if (room >= keptFloor(/** @type {Segment} */ (segments[i]))) {
       out[i] = { ...now, text: cutUrl(/** @type {Segment} */ (segments[i]), room) };
       left -= w - textWidth(/** @type {Segment} */ (out[i]).text);
     } else {
@@ -931,10 +975,9 @@ function yieldKept(out, segments, kept, excess) {
 
 /** @param {Segment} s @param {number} width */
 function cutUrl(s, width) {
-  return (
-    (s.cut === "url" ? truncateUrl(s.text, width, s.origin) : truncate(s.text, width, "end")) ??
-    ELLIPSIS
-  );
+  if (s.cut === "url") return truncateUrl(s.text, width, s.origin) ?? ELLIPSIS;
+  // `● rec …` reads as a word left out: the ellipsis goes right after the last word kept.
+  return truncate(s.text, width, "end").replace(/\s+…$/u, ELLIPSIS);
 }
 
 /**

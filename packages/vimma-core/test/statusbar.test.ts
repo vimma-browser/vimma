@@ -965,6 +965,129 @@ describe("the security cues outrank the kept URL", () => {
   });
 });
 
+describe("the mark of a running recording (docs/specs/recorded-apis.md behaviour 3)", () => {
+  const mark = (recording: StatusInput["recording"]) =>
+    statusSegments({ ...base, recording }).find((s) => s.id === "recording");
+
+  test("names the recording and the operations seen, in words for a screen reader", () => {
+    expect(mark({ name: "shop", count: 9 })).toMatchObject({
+      text: "● rec shop 9",
+      label: "recording shop, 9 operations seen",
+      side: "right",
+      keep: true,
+    });
+    expect(mark({ name: "shop", count: 1 })?.label).toBe("recording shop, 1 operation seen");
+    expect(mark({ name: "shop", count: 0 })).toMatchObject({
+      text: "● rec shop 0",
+      label: "recording shop, 0 operations seen",
+    });
+    const fg = mark({ name: "shop", count: 9 })?.fg;
+    expect(THEME_TOKENS.some((t) => t.name === fg)).toBe(true);
+  });
+
+  test("is absent without a recording", () => {
+    expect(mark(undefined)).toBeUndefined();
+    expect(mark(null)).toBeUndefined();
+    expect(statusSegments(base).some((s) => s.id === "recording")).toBe(false);
+  });
+
+  // The order of docs/security/06-chrome-ui-rendering.md C3 with the mark in it: the mode's
+  // one-column short form, then the error, security, private and in-use cues, then the mark, then
+  // the kept URL, then the rest. The mark must be visible for as long as a request is observed,
+  // so it stays at every width that holds the mode's column, every cue and `● rec…`; narrower,
+  // it is dropped whole rather than cut to a glyph that means nothing alone (m7-a11y).
+  const cues = {
+    security: "insecure" as const,
+    privateWindow: true,
+    sharing: ["camera"],
+    alerts: ["containers are off"],
+    configErrors: [{ line: 3, path: "keys.x", message: "unknown key" }],
+  };
+  const cueIds = ["security", "private", "sharing", "alert", "error"];
+  const rest = {
+    agent: { waiting: 1, minutes: null, ran: false },
+    update: { text: "update 0.2.0", tone: "urgent" as const },
+    workspace: { name: "work", index: 1 },
+    loading: true,
+    tab: {
+      index: 1,
+      count: 2,
+      title: "A long page title",
+      url: "http://www.example.com/path",
+      origin: { host: "www.example.com", base: "example.com" },
+    },
+  };
+  const recording = { name: "shop", count: 9 };
+
+  for (const toolbarHidden of [true, false]) {
+    test(`outranks the URL and the rest, gives way to the cues (toolbar hidden: ${toolbarHidden})`, () => {
+      const input: StatusInput = { mode: "insert", toolbarHidden, ...cues, ...rest };
+      const without = statusSegments(input);
+      const segs = statusSegments({ ...input, recording });
+      const shown = without.filter((s) => cueIds.includes(s.id));
+      const floor = 1 + shown.reduce((n, s) => n + 1 + textWidth(s.text), 0);
+      const narrowest = floor + 1 + textWidth("● rec…");
+      for (let w = 1; w <= statusWidth(segs) + 1; w++) {
+        const fit = fitStatus(segs, w);
+        const ids = fit.map((s) => s.id);
+        const at = `${w}: ${fit.map((s) => s.text).join("|")}`;
+        expect(statusWidth(fit), at).toBeLessThanOrEqual(w);
+        expect(ids[0], at).toBe("mode");
+        // The cues never give way to the mark: each one shown without it is shown with it.
+        for (const id of fitStatus(without, w).map((s) => s.id)) {
+          if (cueIds.includes(id)) expect(ids, at).toContain(id);
+        }
+        const rec = fit.find((s) => s.id === "recording");
+        if (w >= narrowest)
+          expect(rec?.text.startsWith("● rec…") || rec?.text.startsWith("● rec "), at).toBe(true);
+        // Cut only at its end, never below `● rec…`.
+        if (rec) expect(textWidth(rec.text), at).toBeGreaterThanOrEqual(textWidth("● rec…"));
+        if (rec && rec.text !== "● rec shop 9") {
+          expect(rec.text.endsWith("…"), at).toBe(true);
+          // `● rec …` would read as a word left out.
+          expect(rec.text, at).not.toMatch(/\s…$/u);
+          expect("● rec shop 9".startsWith(rec.text.slice(0, -1)), at).toBe(true);
+        }
+        // The rest shows only beside the mark, and so does the URL, except cut to fewer columns
+        // than `● rec…` as the last resort (C3), where the mark does not fit.
+        for (const id of ["title", "tab", "workspace", "agent", "update", "loading"]) {
+          if (ids.includes(id)) expect(rec, at).toBeDefined();
+        }
+        const url = fit.find((s) => s.id === "url");
+        if (url && textWidth(url.text) >= textWidth("● rec…")) expect(rec, at).toBeDefined();
+      }
+      expect(texts(fitStatus(segs, statusWidth(segs))).recording).toBe("● rec shop 9");
+    });
+  }
+
+  // The error is cut, not dropped, when the room the mark and the mode's word gave up is enough.
+  test("a config error beside the mark is cut, never dropped for it", () => {
+    const input: StatusInput = {
+      mode: "insert",
+      workspace: { name: "work", index: 1 },
+      loading: true,
+      tab: { index: 1, count: 2, title: "A long page title" },
+      configErrors: [{ line: 3, path: "keys.x", message: "unknown key" }],
+    };
+    const segs = statusSegments({ ...input, recording });
+    for (let w = 1; w <= statusWidth(segs) + 1; w++) {
+      const ids = fitStatus(segs, w).map((s) => s.id);
+      if (fitStatus(statusSegments(input), w).some((s) => s.id === "error")) {
+        expect(ids, `${w}`).toContain("error");
+      }
+    }
+  });
+
+  test("a long name is cut at its end, never the `● rec` before it", () => {
+    const name = "a".repeat(32);
+    const segs = statusSegments({ mode: "normal", recording: { name, count: 120 } });
+    expect(texts(fitStatus(segs, textWidth("NORMAL") + 1 + 20)).recording).toBe(
+      truncate(`● rec ${name} 120`, 20, "end"),
+    );
+    expect(texts(fitStatus(segs, 1 + 1 + 6))).toEqual({ mode: "N", recording: "● rec…" });
+  });
+});
+
 describe("the PDF viewer's page (docs/specs/pdf-mode.md)", () => {
   const pdf = {
     page: 4,
