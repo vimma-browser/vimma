@@ -3,7 +3,8 @@
 Status: accepted (phase 0, the technical check on `fixture:` pages, passed: phases 1 to 4 can be
 built) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`: one request and
 its reply in, a shape out; new `recorded-index.mjs`: a recorded description in, the operation
-index of agent-apis out; `config/apis-file.mjs` for `source`; `api/api-allowance.mjs` and
+index of agent-apis out; `config/apis-file.mjs` for `source` and `shared_sign_in`;
+`api/api-allowance.mjs` and
 `agent/agent-prompt.mjs` for a recorded write's allowance); `src/browser/base/content/vimma/`
 (new `services/ApiRecorder.sys.mjs`: the recording, its observer and its caps;
 `services/ApiHost.sys.mjs` and `services/api-net.mjs` for a recorded service's calls;
@@ -23,7 +24,8 @@ numbers such as M33 and F1 are those of `docs/security/`. Engine paths are relat
 and were read in Firefox 161.0 (`config/milestone.txt`). Vimma paths are under
 `src/browser/base/content/vimma/` unless they start with `packages/`, `tools/`, `tests/` or
 `docs/`; they were read at commit `445c63f2`, and those cited in behaviours 36 to 40 and
-decisions 22 to 24 at commit `151cb911`. Anything not confirmed from source or by
+decisions 22 to 24 at commit `151cb911`, and those cited in behaviours 41 to 44 and
+decisions 25 to 27 at commit `5d22d612`. Anything not confirmed from source or by
 measurement is marked **unverified**.
 
 ## Summary
@@ -34,7 +36,9 @@ by hand or by an agent, and Vimma writes a description of the operations it saw.
 then propose the few operations its task needs, the user answers one question, and later tasks
 call those operations as structured requests instead of driving pages. Vimma stores shapes
 only, never values. A recorded service's write asks; under a grant the user may answer a
-write's question with `m`, which allows 50 more writes of that operation.
+write's question with `m`, which allows 50 more writes of that operation. A conversation's
+calls use the sign-in the user made in that conversation, or, once the user allows it for a
+service, the agent workspace's.
 
 ## Problem
 
@@ -71,7 +75,10 @@ file says `source = "recorded"`. The **caller** of a call is the agent that make
 container for an **MCP agent**, which here is an MCP client's connection that belongs to no
 conversation, and the conversation's own container for a conversation of the built-in agent,
 an agent CLI it runs included (M52; [agent-chat-v2](agent-chat-v2.md) Behaviours 36 to 41;
-M80). Everything here is behind `vimma.feature.api_record` (default `false`) and needs
+M80). The **call's container** is the container a recorded call is made in: the caller's
+container, or, for a conversation's call of a service that the user let use the agent
+workspace's sign-in (behaviours 41 to 44), the agent workspace's own. Everything here is
+behind `vimma.feature.api_record` (default `false`) and needs
 agent-apis to be in force.
 
 ### Recording
@@ -164,24 +171,66 @@ agent-apis to be in force.
     (agent-apis behaviour 30):
 
     ```text
-    ▲ agent proposes shop (recorded) · for: weekly groceries · 5 of 9 operations: search-products, get-product, get-basket (reads); add-to-basket, set-basket-quantity (writes, asked)   t try · k keep · n no
+    ▲ agent proposes shop (recorded) on shop.example · 5 of 9 operations: search-products, get-product, get-basket (reads); add-to-basket, set-basket-quantity (writes, asked) · for "weekly groceries"   t try in this conversation, reads only · k keep, writes on · n no
     ```
 
-    The question names every proposed operation, reads first, and the site. The full seen
-    list stays in the service's view.
+    The question names the site, every proposed operation, reads first, and last the
+    agent's purpose in quotes, so that the agent's words cannot pass for Vimma's count or
+    ids. The hint of `k` reads `k keep, writes on` when the proposal lists a write, and
+    `k keep` when it lists none, because `k` then turns the listed writes on (behaviour 18).
+    The hint of `t` names how long a try lasts, as agent-apis behaviour 55 does
+    (`try until this agent quits` for an MCP agent). The full seen list stays in the
+    service's view.
 
 18. `t` puts the proposed operations in force in memory, for the proposing agent, as a tried
     service is (agent-apis behaviour 31); a tried recorded service reads only. `k` writes the
-    service's files (behaviour 21). `n` leaves the seen list as it was.
+    service's files (behaviour 21), and with them it confirms the service and turns on the
+    writes the question listed: the file carries no `proposed` line, and it says
+    `write = true` when a proposed operation is a write and `write = false` when every one
+    is a read. No `:api confirm` and no `:api set <name> write on` follows a `k` (decision
+    27); each write still asks (behaviour 26). The notice after `k` says what was kept and,
+    when it turned writes on, what a write does and how to turn them off:
+
+    ```text
+    kept shop: 3 reads, 2 writes · each write asks, and m on its question allows 50 more of its operation (:api set shop write off · :api set shop write_allowance off)
+    kept shop: 3 reads
+    ```
+
+    `:api keep <name>` on a tried recorded service (agent-apis behaviour 32) writes the same
+    files as `k` on its proposal would have, with the same notice; `write` follows from the
+    operations it writes to `only`, whichever try it keeps. `n` leaves the seen list as it
+    was.
+
 19. Widening is a new proposal: a proposal that names more seen operations of a recorded
-    service in force asks again and shows what it adds, as agent-apis behaviour 55 does.
+    service in force asks again and shows what it adds, as agent-apis behaviour 55 does: its
+    question offers `t` and `n`, and `:api keep <name>` then writes the widened `only` and
+    `purpose`. A tried widening reads only, as every try does: a write it adds is a tool
+    error until the widening is kept. That keep sets `write = true` only when the widening
+    adds a write and the file's `only` held no write before it, so that the writes it turns
+    on are the ones the widening's question listed; its notice is that of behaviour 18. In
+    every other case it leaves `write` as it is, and when the widening adds a write to a
+    file that says `write = false` its notice names `:api set <name> write on`. When the
+    widening adds a write and `write` is `true` after the keep, because the keep sets it or
+    because it was `true` already, the widening's hint says that the keep gives writes:
+
+    ```text
+    ▲ agent proposes to widen shop (recorded) on shop.example · adds 1 of 9 operations: set-basket-quantity (writes, asked) · for "weekly groceries"   t try in this conversation, reads only · n no · :api keep shop then keeps it, writes on
+    ```
+
+    The operations a tried widening adds are called in the container the service's other
+    calls from that caller use (behaviour 24). When that is the agent workspace's own for a
+    conversation (behaviour 43), the widening's question says so after the operations,
+    `· its calls use the agent workspace's sign-in`, because a `t` then lets that
+    conversation read through the added operations with that sign-in.
+
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
     follows, because marking them is the choice. In the picker, `r` on a seen write marks it
     as a read before the keep, and `r` again takes the mark off; the row shows the
     operation's method, path template and field names while it is selected. An agent's
     proposal never carries such a label. An operation's id cannot be renamed, in the picker or
-    later.
+    later. The picker's keep writes what `k` on a proposal writes (behaviour 18): no
+    `proposed` line, and `write = true` when a marked operation is a write after the labels.
 
 ### A kept recorded service
 
@@ -194,14 +243,17 @@ agent-apis to be in force.
     site = "shop.example"
     purpose = "weekly groceries"
     only = ["search-products", "get-product", "get-basket", "add-to-basket"]
-    write = false
-    proposed = true
+    write = true
     ```
 
     and `apis/shop.recorded.json`, the recorded description: every seen operation's shape, in
     Vimma's own format, with the date of the recording. A file with `source = "recorded"`
     **must not** hold `spec`, `base`, `auth`, `token_header`, `token_query` or a `[headers]`
-    table; `site` takes the place of `base`. `source` defaults to `"published"`.
+    table; `site` takes the place of `base`. `source` defaults to `"published"`. `write` is
+    `true` when an operation of `only` was a write at the keep, and `false` otherwise
+    (behaviour 18). Vimma writes no `proposed` line to such a file; one written by hand is
+    read as agent-apis behaviour 25 reads it (behaviour 26). `shared_sign_in` is a key of
+    such a file and of no other (behaviour 42).
 
 22. Vimma compiles the recorded description to the operation index of agent-apis, so
     `vimma_api_find` and `vimma_api_call` work on a recorded service as on a published one,
@@ -219,28 +271,75 @@ agent-apis to be in force.
     holds a word or phrase of behaviour 8, also when the user labelled the operation a
     read. A recorded call **must not** reach a loopback or
     local network address. The origin a call is made for (the `https` origin of the page its
-    operation was recorded from, in the caller's container) holds a session-only deny of the
+    operation was recorded from, in the call's container) holds a session-only deny of the
     loopback and local network permissions, so while the deny is held, at most until Vimma
     quits, pages of that origin in that container are refused the loopback and local network
     as well, without a prompt. The deny is set in each container a call is made from, and in
-    no other (decision 11).
-24. A call is made in the caller's container: the request carries that container's cookies
-    for its host, and no other credential, so a conversation's call uses the conversation's
-    own sign-in on the site and an MCP agent's call the agent workspace's. A cookie that
-    supplies a derived value (behaviour 27) is read from the same container, and the read
-    that supplies one is made in it. A call **must** be refused before anything is asked or
-    sent when the caller's container holds no cookie for any of the site's own hosts, and
-    the check is made again after a question's yes, before the request is sent. The tool
-    error says where to sign in first:
-    `sign in on the site's page in this conversation first` for a conversation,
-    `sign in on the site's page in the agent workspace first` for an MCP agent. The refusal
-    marks nothing stale and counts towards no daily cap (decision 21). `:api token` is
-    refused on a recorded service.
-25. The first call of a recorded service on a connection asks even under a grant, once, as a
-    token service's first read does (agent-apis behaviour 16), and says whose sign-in the
-    call uses: `this conversation's sign-in on shop.example` for a conversation,
-    `the agent workspace's sign-in on shop.example` for an MCP agent. The question of a
-    write (behaviour 26) names the sign-in in the same words.
+    no other (decision 11): for a conversation's call made with the agent workspace's sign-in
+    (behaviour 43) that is the agent workspace's own container, and the conversation's own
+    gets none.
+24. A call is made in the call's container: the request carries that container's cookies
+    for its host, and no other credential. The call's container is the caller's own, so a
+    conversation's call uses the conversation's own sign-in on the site and an MCP agent's
+    call the agent workspace's, with one exception that only the user makes: while a
+    service's file says `shared_sign_in = true`, a conversation's call of that service is
+    made in the agent workspace's own container, with its sign-in (behaviours 41 to 44). A
+    cookie that supplies a derived value (behaviour 27) is read from the call's container,
+    and the read that supplies one is made in it. A call **must** be refused before anything
+    is sent when the call's container holds no cookie for any of the site's own hosts, and
+    before anything is asked but the one question of behaviour 41; the check is made again
+    after a question's yes, before the request is sent. The tool error says where to sign in
+    first: `sign in on the site's page in this conversation first` when the call's container
+    is a conversation's own, `sign in on the site's page in the agent workspace first` when
+    it is the agent workspace's own. The refusal marks nothing stale and counts towards no
+    daily cap (decision 21). `:api token` is refused on a recorded service.
+
+    A container holds a cookie for the site when its jar has an unexpired cookie set for one
+    of the site's own hosts that is not partitioned under another site (one the site set
+    while embedded in another site's page). How the jar is read for this is settled with the
+    call: **unverified**.
+
+    A call is checked in this order, and the first check that fails ends it:
+    1. the request is built, and every check that does not depend on a container is made:
+       the service is in force, the operation is in `only` or in the caller's try, the
+       arguments and the path-argument checks of behaviour 23, `write` for a write, the
+       stale mark (behaviour 29), the day's cap (behaviour 33), and the rates, pauses and
+       mute that deny any call before it is asked;
+    2. the call's container is read from the service's file and the caller;
+    3. the no-cookie check on that container, in whose place the question of behaviour 41
+       is asked when it is due;
+    4. the call's own question, when it asks one;
+    5. after a yes to the call's own question, the service's revision (agent-apis behaviour
+       18), the stale mark, the day's cap, the call's container and the no-cookie check
+       again; then the read for a derived value, when the call needs one (behaviour 27),
+       and the request is sent.
+
+    A call that asks no question goes from step 3 to the derived read and the request. An
+    answer to behaviour 41's question starts the call again at step 1, because the stale
+    mark, the cap, a pause and the mute can change while that question waits, and none of
+    them is a change of the file.
+
+25. A read of a recorded service is asked as every agent command is (M1): under a grant it
+    runs without a question, and the first call of a service on a connection asks no
+    question of its own (decision 26). The one exception is a file that carries a
+    `proposed = true` written by hand (behaviour 21): its first call on a connection asks
+    under a grant, once, as agent-apis behaviour 25 says, naming the service as proposed and
+    showing its site in place of a `base`. Every question of a recorded service's call, a read's
+    when no grant is in force and a write's (behaviour 26), says whose sign-in the call
+    uses: `this conversation's sign-in on shop.example` when the call's container is a
+    conversation's own, `the agent workspace's sign-in on shop.example` when it is the agent
+    workspace's own.
+
+    ```text
+    ◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: GET https://shop.example/api/products?q=oat+drink   y once · a until it quits · n deny · x mute
+    ```
+
+    `a` on a read's question makes the connection's grant as it does on any command's, and
+    the grant's notice names the sign-in in the same words. So when an MCP agent's first
+    call is a read of the service, the user sees the sign-in named in the question that
+    gives the grant, and for every caller the user sees it named in the first write's
+    question.
+
 26. A write of a recorded service **must** ask, showing the request as agent-apis behaviour
     17 shows it, unless a standing allowance covers it (behaviours 36 to 40). So the first
     write of each operation on a connection under a grant always asks, and without a grant
@@ -249,13 +348,19 @@ agent-apis to be in force.
     fields are shown, whether the operation is sent by `POST` or by `GET`; for an operation
     of unknown type it also says `Vimma cannot tell whether it reads or writes`. A batch of
     writes (agent-apis behaviours 38 and 51) is allowed and asks once for the batch, with
-    `y` and `n` only. `write` is `false` until the user runs `:api set <name> write on`,
-    which is refused, as for a published service, while the file carries `proposed = true`
-    (agent-apis behaviour 44). `:api confirm <name>` on a recorded service shows its site,
-    its purpose and the approved operations, reads and writes, in place of the `base` and
-    `spec` a published service's shows, and takes `y` or `n`. The notice of `write on` says that a write asks, that `m` on its question
-    allows 50 more of that operation, and that `:api set <name> write_allowance off` turns
-    that off.
+    `y` and `n` only. Each of these questions names the sign-in (behaviour 25) and, for a
+    description older than 30 days, its age (behaviour 31). `write` says whether the
+    service's writes may be called at all: a keep sets it to `true` when it keeps a write
+    (behaviours 18 to 20), `:api set <name> write on|off` changes it afterwards, and while it
+    is `false` a write is a tool error before anything is asked, as for a published service.
+    A file that carries `proposed = true`, which only a hand edit gives a recorded service
+    (behaviour 21), is held as a published service's is: `write on` is refused (agent-apis
+    behaviour 44), its writes offer no `m` (behaviour 37), and `:api confirm <name>` shows
+    its site, its purpose and the approved operations, reads and writes, in place of the
+    `base` and `spec` a published service's shows, and takes `y` or `n`. The notice of
+    `write on`, as that of a keep that turns writes on (behaviour 18), says that a write
+    asks, that `m` on its question allows 50 more of that operation, and that
+    `:api set <name> write_allowance off` turns that off.
 27. A value the site derives is fetched fresh for each call and never stored: the recorded
     description says where it comes from, as `X-CSRF-Token: field csrfToken of get-session`
     or `X-XSRF-TOKEN: cookie XSRF-TOKEN`. When the source is a field of another reply, Vimma
@@ -264,7 +369,11 @@ agent-apis to be in force.
     logged in `:mcp log` as Vimma's own; its reply never reaches the agent. The question of a
     write that needs it names it (`with a token from get-session`), and Vimma makes it again
     for each write an allowance covers (behaviour 40). A call whose derived value cannot be
-    fetched is a tool error that says to use the pages.
+    fetched is a tool error that says to use the pages. When an agent itself calls, as an
+    approved operation, the read a derived value comes from, the field that supplies the
+    value is left out of the reply the agent gets, so that the value reaches no agent on
+    either route. Drift (behaviour 29) is read from the reply as the site sent it, before
+    the field is left out.
 28. Recorded calls run at the pace of a person: writes, the writes an allowance covers
     (behaviour 40) and batches at the batch pace of
     agent-apis behaviour 51 (one request a second), reads at the rates agent-apis
@@ -288,17 +397,19 @@ agent-apis to be in force.
     tool error with its status and its body as untrusted content, as agent-apis behaviour 14
     returns a 4xx reply. A reply that asks for back-off is handled as behaviour 28 says, and
     any other reply with status 401 or 403 is a tool error that says to sign in on the site's
-    pages: `in this conversation` for a conversation's call, `in the agent workspace` for an
-    MCP agent's. These two mark nothing, JSON or not, and leave the count of three as it is; a
-    reply of the recorded status class starts the count again.
+    pages: `in this conversation` when the call's container is a conversation's own,
+    `in the agent workspace` when it is the agent workspace's own. These two mark nothing,
+    JSON or not, and leave the count of three as it is; a reply of the recorded status class
+    starts the count again.
 
 30. Recording a kept service again is the user's act: `:api record <name>` on the same site.
     At its stop Vimma shows a diff against the kept description (operations added, gone and
     changed, by id) and takes `y` to replace the description or `n` to keep the old one.
     Operations in `only` that are gone are listed and removed from `only`; no operation is
     added to `only` by a new recording.
-31. A kept description older than 30 days shows a warning in `:api` and in the first-call
-    question of behaviour 25, with its age and the remedy (`recorded 34 days ago; record it
+31. A kept description older than 30 days shows a warning in `:api` and in every question
+    of the service's calls (a read's when no grant is in force, a write's, a batch's), with
+    its age and the remedy (`recorded 34 days ago; record it
 again with :api record shop`). Calls keep working; the warning goes when the service is
     recorded again.
 32. With the feature off, in a private window, and outside the agent workspace, nothing is
@@ -367,15 +478,17 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 
     None of these withholds `m`: a derived value (behaviour 27); a GraphQL operation of
     unknown type, sent only as a persisted-query hash; a description older than 30 days
-    (behaviour 31). A service that still carries `proposed = true` has no writes (behaviour
-    26), so the question of `m` does not arise for it.
+    (behaviour 31). A file that carries `proposed = true`, which only a hand edit gives a
+    recorded service (behaviour 21), offers no `m` until `:api confirm`, as a published
+    service's does not (behaviour 26).
 
 38. A later write is covered only when all of these hold; any other write asks as behaviour 26
     says, and the allowance stays for those that fit:
     - it is a single write of the connection that was asked, under the grant `m` was pressed
-      under, and it is sent in the container the asked write was sent in (the caller's,
-      behaviour 24). An allowance **must never** cover a write of another conversation, of
-      another MCP agent or of another container;
+      under, and it is sent in the container the asked write was sent in (the call's
+      container, behaviour 24). An allowance **must never** cover a write of another
+      conversation, of another MCP agent or of another container, also when two
+      conversations' calls use one sign-in (behaviour 43);
     - it is a write of the same service and the same operation id, and that operation is, in
       the description in force, what it was when the question was made: nothing that the
       diff of behaviour 30 compares differs (its method, hosts, path template, query and
@@ -399,7 +512,8 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     happens:
     - 50 covered writes have been sent;
     - the grant ends, the service's file changes or is removed, or Vimma quits, as agent-apis
-      behaviour 41 says;
+      behaviour 41 says. A change of `shared_sign_in`, by the question of behaviour 41 or by
+      `:api set`, is such a change of the file;
     - the kept description is replaced (`y` at the diff of behaviour 30), which ends every
       allowance for that service on every connection, or the operation no longer is what it
       was (behaviour 38);
@@ -434,6 +548,154 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     No agent command, agent key or page reaches `m`, `write_allowance` or `:api set`, and the
     agent instructions tell an agent never to ask for the allowance or suggest it, as for a
     published service (M86).
+
+### The agent workspace's sign-in for a conversation's calls
+
+41. A conversation's call of a recorded service is made in the conversation's own container
+    until the user allows more (behaviour 24). Vimma asks whether a service's calls may use
+    the agent workspace's sign-in when a call, a read or a write, single or a batch, has
+    passed every check that does not depend on a container (step 1 of behaviour 24), would
+    be refused for no cookie, and all of these hold:
+    - the caller is a conversation of the built-in agent, an agent CLI it runs included. An
+      MCP agent's calls are made in the agent workspace's own container already;
+    - the service is kept, and its file holds no `shared_sign_in` line (behaviour 42). A
+      tried service has no file to keep an answer in, so it never asks and its call is
+      refused as behaviour 24 says;
+    - the conversation's own container holds no cookie for any of the site's own hosts;
+    - the agent workspace's own container holds a cookie for one of them, so that a yes has
+      a sign-in to use.
+
+    The question is asked before the call's own question and before anything is sent, under
+    any grant, with `y` and `n` only. A count, `a` and `m` are no answer to it, and its yes
+    never makes or lengthens a grant. It shows the call that raised it, because under a
+    grant a `y` sends a read at once: Vimma's own sentence comes first and the call last,
+    with its method and its address cut and escaped as a read's question shows them, so
+    that an address the agent chose cannot push the sentence a `y` answers out of sight;
+    `:mcp request` shows the call whole. For a write the question shows the method and the
+    address, and the write's fields are in its own question, which follows the `y`; for a
+    batch it shows the number of requests and the first one's method and address.
+
+    ```text
+    ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET https://shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
+    ```
+
+    `y` writes `shared_sign_in = true` to the service's file, and the call that raised the
+    question starts again at step 1 of behaviour 24, held to the service's revision as the
+    answer wrote it and counted once towards the rates. Its container is then the agent
+    workspace's own: a read under a grant runs, and a write asks its own question (behaviour
+    26). `n` writes
+    `shared_sign_in = false`, and the call is refused with the text behaviour 24 gives for a
+    conversation. Both answers are kept, so the question is asked once for a service,
+    whichever conversation raised it.
+
+    The question is a checkpoint, and waits as M74 says one does: while the conversation's
+    task runs it waits until it is answered, in a task sent with a grant or without one, and
+    a stop withdraws it; it has the ask timeout only where M74 gives a checkpoint one (when
+    more untimed questions wait than M74 allows at once, and once its task has ended). A
+    question that ends without an answer, by a stop, that timeout or the conversation's
+    deletion, writes nothing; the call is refused with behaviour 24's text, behaviour 44's
+    notice is shown, and the question is not asked again in that task: a later call there
+    that would raise it is refused in the same way. An `n` counts towards the mute as a no
+    to any question does, and the call counts towards the rates whether it was asked or
+    refused (M3; agent-apis behaviours 20 and 47).
+
+    At most one such question waits for a service. A call that would raise it meanwhile, of
+    that conversation or of another, waits for that answer in its place: after a `y` or an
+    `n` it starts again at step 1 of behaviour 24 and goes on, or is refused, by the line
+    the answer wrote. A waiting call is in every other respect what its own question would
+    be: it counts among its connection's waiting requests (M3), a stop of its own task
+    withdraws it, it is timed or untimed as its own question would be, and when the
+    question ends without an answer it is refused as above, with the notice, and its task
+    is not asked again either. When the service's
+    file changed while the question waited (the user typed
+    `:api set shop shared_sign_in on`), the answer writes nothing and the call is denied as
+    `changed` (agent-apis behaviour 18); when the write fails for another reason, nothing is
+    kept and the call is a tool error that says the answer could not be kept.
+
+42. `shared_sign_in` is a key of a recorded service's file and of no other: in a published
+    service's file it is an error, as `site` is. It takes `true` or `false`. Without the
+    line, each conversation's calls use its own sign-in and the question of behaviour 41
+    may be asked. What the line says holds for one service, which is one site's own hosts
+    and the operations of its `only`, and for every conversation of the built-in agent,
+    those stored and those made later, with the operations a try adds for one of them
+    (behaviour 19). It says nothing of an MCP agent's calls, of another service (one
+    recorded on the same site included), or of any page. It is a line of the config folder,
+    so it holds in every profile that reads that folder. The line is written
+    by the answer to behaviour 41's question, by `:api set <name> shared_sign_in on|off`
+    (one more form of agent-apis behaviour 57; `on` asks nothing, because the user typed
+    it), and by an edit of the file. Each of the first two ends in a notice:
+
+    ```text
+    shop: every conversation's calls use the agent workspace's sign-in on shop.example (:api set shop shared_sign_in off ends it)
+    shop: each conversation's calls use its own sign-in on shop.example (:api set shop shared_sign_in on changes it)
+    ```
+
+    `off` writes `false`, which ends the reuse and keeps the question from being asked
+    again; removing the line by hand brings the question back. `:api` and the service's
+    view show the line's meaning (`sign-in: the agent workspace's, for every conversation`
+    or `sign-in: each conversation's own`). `:mcp forget` deletes the agent workspace's
+    cookies, the sign-in itself, and leaves the line: a conversation's call is then refused
+    until the user signs in on the site in the agent workspace again (behaviour 24).
+
+43. While `shared_sign_in` is `true`, every call of the service by a conversation is made in
+    the agent workspace's own container, also from a conversation whose own container holds
+    a cookie for the site (decision 25). Everything behaviours 23 to 29 and 36 to 40 say of
+    the call's container then holds for that container:
+    - the request carries the cookies of the agent workspace's own container for its host
+      and **must not** carry one of a conversation's. No cookie is copied to or from a
+      conversation's container (M80), so the conversation's pages get no sign-in from it
+      and stay signed out of the site unless the user signs in on them;
+    - a derived value's cookie is read from, and its read made in, the agent workspace's own
+      container (behaviour 27);
+    - the local-network deny of behaviour 23 is set for the site's origin in the agent
+      workspace's own container, as an MCP agent's call sets it, and not in the
+      conversation's;
+    - the no-cookie check of behaviour 24 reads the agent workspace's own container, and its
+      refusal and the 401 and 403 text of behaviour 29 say `in the agent workspace`;
+    - every question of the call names `the agent workspace's sign-in on shop.example`
+      (behaviour 25), and so does the notice after `m` (behaviour 40);
+    - a standing allowance records the agent workspace's own container and still belongs to
+      the conversation that was asked, under its grant (behaviour 38): it covers no write of
+      another conversation or of an MCP agent, although their calls now use one sign-in;
+    - the call's `:mcp log` row says `with the agent workspace's sign-in`.
+
+    A change of the line, by the question or by a command, is a change of the service's
+    file. It ends every standing allowance for the service on every connection (behaviour
+    39), and a question of the service that waited across it is denied as `changed` and
+    sends nothing (agent-apis behaviour 18), so no yes and no allowance is used with another
+    sign-in than the one its question named. This holds for an MCP agent's allowance and
+    waiting question too, although the line says nothing of its calls, because the rule is
+    the one for every change of the file. The calls that go on are the call whose question
+    wrote the line and those that waited for its answer (behaviour 41).
+
+44. An agent is told what its task needs, and no more. `vimma_api_find`'s row of a recorded
+    service says whose sign-in this caller's calls use and, for a conversation whose calls
+    use the agent workspace's, that its own pages of the site do not have that sign-in
+    (`calls use the agent workspace's sign-in on shop.example, which this conversation's
+pages do not have`), so that the agent does not send the user to a signed-out page to see
+    what a call changed. No tool result or tool error names `shared_sign_in`; the guide
+    names it, so this keeps Vimma from prompting an agent and is no control. An agent can
+    tell from a refusal's text, from a call that waits and from this row whether the line
+    is set and whether the agent workspace's container holds a cookie for the site, which
+    is accepted. When a
+    conversation's call of a kept service whose file holds no `shared_sign_in` line is
+    refused for no cookie without the question of behaviour 41, because the agent
+    workspace's own container holds none either, or is answered with status 401 or 403 in
+    the conversation's own container (behaviour 29), Vimma shows the user a notice in its
+    own interface, once for each task, that names both remedies and what the second gives:
+
+    ```text
+    shop: this conversation is not signed in on shop.example. Sign in on its tab, or sign in in the agent workspace and run :api set shop shared_sign_in on (every conversation's calls of shop then use that sign-in)
+    ```
+
+    The same notice follows a question of behaviour 41 that ended without an answer. The
+    notice **must not** be part of a tool result or of any text a model is sent.
+
+    No agent command, agent key, page or agent-role control-socket command reaches
+    `shared_sign_in`, `:api set` or the answer to behaviour 41's question, within what
+    `:control on` grants (full control presses keys as the user does, S13), and the agent
+    instructions tell an agent never to ask for the agent workspace's sign-in or to suggest
+    the command, as for the allowance (behaviour 40).
 
 ## Research
 
@@ -603,6 +865,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
    anything decision 6 excludes, so the agent's only freedom is to choose a subset of what the
    browser saw. The full list stays in the service's view, so that the user can see what was
    left out. Widening is a new proposal, because the user's yes covered named operations.
+   `k` also turns on the writes the question listed (decision 27).
    Rejected: approving every seen operation at once, because the reach of the service would
    then be whatever the site happened to request during the recording.
 8. **Without an agent, the user picks from the seen list.** The picker of behaviour 20 keeps
@@ -633,10 +896,11 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     issue ([#1940](https://github.com/vimma-browser/vimma/issues/1940)), because it has no
     behaviour yet (no command, no place for the file, no rule for which operations fit) and
     nothing in phases 1 to 4 depends on it, so it must not hold up the feature.
-11. **Recorded calls carry the cookies of the caller's container: a scoped exception to
-    agent-apis decision 5.** A call of a service with `source = "recorded"` is sent from the
-    parent process on the API channel with the origin attributes of the caller's container
-    and without `LOAD_ANONYMOUS`, and for no other service. Decision 5 sends no cookie so that
+11. **Recorded calls carry the cookies of the call's container, by default the caller's: a
+    scoped exception to agent-apis decision 5.** A call of a service with `source = "recorded"` is sent from the
+    parent process on the API channel with the origin attributes of the call's container,
+    which is the caller's own but for the one case of decision 25, and without
+    `LOAD_ANONYMOUS`, and for no other service. Decision 5 sends no cookie so that
     no cookie travels with a token and no signed-in request is made that the user did not ask
     for; a recorded service has no token (behaviour 24), its requests go only to the site's
     own hosts, and the cookies are those of the container the caller's own pages are in, which
@@ -650,9 +914,14 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     that what a call changes (a basket) is what the caller's page then shows, and it is what
     agent-chat-v2 V27 and M69 already say of a conversation's API calls. The cost is a
     sign-in in each conversation that calls a recorded service, the cost agent-chat-v2 V28
-    accepts for pages. Rejected: every recorded call in the agent workspace's shared
-    container, so that one sign-in serves every caller, because that is an exception to M80
-    and gives a conversation a sign-in its pages do not have. A container that holds no
+    accepts for pages. That cost is the default and not the only choice: the user may let
+    one service's calls from every conversation use the agent workspace's sign-in, asked
+    once for the service (decision 25), because a task that is started again each week in a
+    new conversation would otherwise begin with a sign-in every week. Rejected, as the rule
+    for every service and without the user's answer: every recorded call in the agent
+    workspace's shared container, so that one sign-in serves every caller, because that is
+    an exception to M80 and gives a conversation a sign-in its pages do not have, which only
+    the user can accept, and only for a service they name. A container that holds no
     cookie for the site sends nothing (decision 21). The request is made by the parent, not
     by a script in the page, so that the page's scripts cannot see or change it and the
     address rules are enforced where a page has no say. This holds only if phase 0
@@ -664,7 +933,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     settings for the site, because without them Firefox sends no cookie, and the site's origin
     in the agent container as its triggering principal with a `referrerInfo` for a page of the
     site, because that gives the site's `Origin` and `Sec-Fetch-Site: same-origin`. Phase 1
-    gives the call's principal, the site's origin in the caller's container, the session-only
+    gives the call's principal, the site's origin in the call's container, the session-only
     denies of the loopback and local network permissions that the API principal holds
     (`services/api-net.mjs`), because the local network check asks about the triggering
     principal. Research, "Cookies on a parent request". The cookie probe ran with the agent
@@ -672,7 +941,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     `Origin`, `Referer` and anti-forgery probe ran in the agent workspace's own only. A
     conversation's container is a container like those (M80), and that its call
     passes a site's checks is **unverified** until the test of the call covers one.) That
-    deny is held by the origin the call is made for, in the caller's container, so while it
+    deny is held by the origin the call is made for, in the call's container, so while it
     is held (it is session-only: at most until Vimma quits) it also stops pages of that
     origin in that container from reaching the loopback and local network. It is set in each
     container a call is made from, because Vimma keeps permissions for each container
@@ -680,7 +949,11 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     `src/browser/branding/vimma/pref/firefox-branding.js:249`;
     `extensions/permissions/PermissionManager.cpp:258-270`, `GetOriginAttributesStripFlags`,
     drops the container from the key of these two permissions only without that pref), so a
-    deny held in one container covers neither a call nor a page of another. This is
+    deny held in one container covers neither a call nor a page of another. A conversation's
+    call made with the agent workspace's sign-in (decision 25) is made in the agent
+    workspace's own container, so its deny is held there, where an MCP agent's call holds
+    it too, and the conversation's own container gets none, because no recorded call's
+    principal is in it. This is
     accepted, because the recorded call needs the site's origin as its triggering principal
     and, between a deny that also covers the origin's pages and a recorded call that holds
     none, the deny is the safer side. Rejected: keeping the API principal and setting
@@ -768,9 +1041,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     of results takes seconds.
 19. **A kept description warns at 30 days and keeps working.** Drift detection (decision 14)
     catches a change that breaks a call, not one that changes what an operation means, so
-    after 30 days `:api` and the first-call question say how old the description is and how
-    to record it again (behaviour 31), because a warning costs nothing and names the remedy,
-    and 30 days is a span in which a site's front end usually ships several times. Rejected:
+    after 30 days `:api` and the questions of the service's calls say how old the
+    description is and how to record it again (behaviour 31), because a warning costs
+    nothing and names the remedy, and 30 days is a span in which a site's front end usually
+    ships several times. Rejected:
     no age rule, because a meaning that changed would go unnoticed; and refusing the service
     after 90 days, because it would break a weekly task that still works.
 20. **The user can label a write as a read before keeping; ids are never renamed.** `r` in the
@@ -787,11 +1061,14 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     the service's view, because the first task would then ask at its searches before the user could
     act.
 21. **A container without a cookie for the site sends nothing.** A call is refused before
-    anything is asked or sent when the caller's container holds no cookie for any of the
-    site's own hosts (behaviour 24), because a site answers a signed-out request with its
-    sign-in page, which is not JSON, and behaviour 29 would then mark the operation stale
-    for every caller, although the site has not changed: the sign-in is each caller's
-    (decision 11), while a stale mark is the service's. The check is made again after a
+    anything is sent when the call's container holds no cookie for any of the site's own
+    hosts (behaviour 24), because a site answers a signed-out request with its sign-in page,
+    which is not JSON, and behaviour 29 would then mark the operation stale for every
+    caller, although the site has not changed: the sign-in is a container's (decisions 11
+    and 25), while a stale mark is the service's. Nothing is asked before the refusal but
+    the one question of decision 25, which is asked at this point because the refusal is
+    where a conversation's user would otherwise be sent to sign in again, and at no other
+    moment does its answer change what happens next. The check is made again after a
     question's yes, because a question can wait while the cookies expire or are cleared. The
     refusal counts towards no daily cap, because nothing is sent. Its text says to sign in,
     because a recorded service is kept for use with a sign-in, although the check reads only
@@ -799,17 +1076,22 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     no more: a container that opened the site without signing in still sends, and so does
     one whose only cookie belongs to another of the site's hosts or is one the request does
     not carry. A 401 or 403 in reply then marks nothing (decision 14), while a sign-in page
-    with another status marks the operation stale as any reply that is not JSON does.
+    with another status marks the operation stale as any reply that is not JSON does. For
+    the same reason decision 25's question is not asked of a conversation whose container
+    opened the site signed out: its call is not refused, and the notice of behaviour 44
+    names the remedy at its 401 or 403.
     Rejected: sending the request and leaving a signed-out caller to the 401 and 403 rule,
     because a site may answer a signed-out request with a sign-in page instead of such a
-    status.
+    status. Rejected: asking decision 25's question when the service is kept, because the
+    user cannot yet know whether a conversation will ever call it signed out, and a question
+    about a case that has not come up is answered by habit.
 22. **A recorded write has the standing allowance of agent-apis, with a count of 50.** Under a
     grant, `m` on a write's question sends it and allows 50 more writes of that operation
     (behaviours 36 to 40), because the task this feature exists for cannot be done with a
     question at every write. A weekly shop of 40 products is about 40 searches and 40 basket
-    writes: with every write asked it costs 40 questions beside the grant's and the
-    first-call question, and a user who is asked 40 times answers `y` without reading, so the
-    questions then protect nothing (the argument of agent-apis decision 37). With the
+    writes: with every write asked it costs 40 questions beside the grant's, and a user who
+    is asked 40 times answers `y` without reading, so the questions then protect nothing
+    (the argument of agent-apis decision 37). With the
     allowance the same shop costs one question for each write operation it uses, usually one
     or two. What the user keeps is what decision 9 is for: the first write of each operation
     in each grant is shown and asked, the writes after it are that operation with that
@@ -855,8 +1137,11 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     costs one question. The allowance belongs to the connection that was asked, under its
     grant, and to the container the asked write was sent in, because the question named one
     sign-in (behaviour 25) and `m` speaks for that one: a conversation's allowance covers no
-    write of another conversation or of an MCP agent, which act with other sign-ins
-    (decision 11) in tasks the user did not answer for. A covered write that fails, whose
+    write of another conversation or of an MCP agent, which act in tasks the user did not
+    answer for and, but for a service of decision 25, with other sign-ins (decision 11). A
+    change of `shared_sign_in` ends the allowance as every change of the service's file
+    does, so that no allowance outlives a change of the sign-in its writes use. A covered
+    write that fails, whose
     reply is a drift signal, or that finds no cookie for the site ends the allowance,
     because each means that the site, the sign-in or the agent's course is not what it was
     when the user answered, and the next question then shows the request with the failure in
@@ -879,7 +1164,8 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     replaces the description, and the question showed the old one. Rejected: an
     allowance for the service across connections, so that a second conversation need not
     ask, because that conversation's user was shown nothing and its sign-in may be another
-    account's. Rejected: fixing every path argument because they are unnamed, because the
+    account's; where decision 25 gives both conversations one sign-in, the first reason
+    still holds. Rejected: fixing every path argument because they are unnamed, because the
     allowance would then never cover a change of quantity of one line after another.
 
 24. **`m` is withheld only where a named threat outweighs the questions it costs.** Each
@@ -920,13 +1206,14 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       a warning, the first write of each operation still asks, and the allowance ends at the
       first reply that does not fit the description (decision 23).
 
-    A service that an agent proposed has no writes until `:api confirm` (behaviour 26), as a
-    published one, so `proposed` needs no rule here.
+    A file that carries `proposed = true` offers no `m` until `:api confirm`, as a published
+    service's does not, and Vimma writes that line to no recorded service's file (decision
+    27), so `proposed` needs no rule of its own here.
 
     Rejected: `write_allowance` defaulting to `false` for a recorded service, because writes
-    are already off until the user runs `:api set <name> write on`, and a second switch
-    would leave the user who turned writes on with a question at every write until they find
-    another key; one key with one default for both kinds of service is also easier to
+    are on only where the user kept a service with `k` on a question that lists them, or ran
+    `:api set <name> write on` (decision 27), and a second switch would leave that user with
+    a question at every write until they find another key; one key with one default for both kinds of service is also easier to
     explain. Rejected: reading the words of agent-apis behaviour 50 from field names and
     GraphQL documents too, because a field such as `publishedAt` or `removable` would
     withhold `m` from a basket write, while the names that say what an operation does are
@@ -935,11 +1222,164 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     `/items/{p1}/quantity` is as common as the kind it would protect, and each would then ask
     at every line.
 
+25. **The user may let one service's calls from every conversation use the agent workspace's
+    sign-in, asked once for the service.** A conversation's call that would be refused for
+    no cookie asks whether the service may use the agent workspace's sign-in, and the answer
+    is kept as `shared_sign_in` in the service's file (behaviours 41 to 44), because the
+    task this feature exists for is started again each week, often in a new conversation,
+    and decision 11's default then costs a sign-in on the site every week before the first
+    call works. One answer removes that for the service, and isolation stays the default
+    for every service the user has not answered for.
+
+    What the yes gives up is this. A conversation's call of that service then acts with a
+    sign-in that none of the conversation's pages has, which is the exception to M80 that
+    decision 11 rejects as a rule. So a page that steers any conversation, one made after
+    the answer included, can read through the service's approved reads with the agent
+    workspace's sign-in under that conversation's grant, with no further question (decision
+    26), and can have the service's writes asked, or sent under an allowance the user gave
+    in that conversation. The reach is bounded to what was kept for that one service: the
+    site's own hosts, the operations of `only` and those a try the user allowed adds for a
+    conversation (behaviour 19), every call rated, logged and
+    shown, each first write asked with the words `the agent workspace's sign-in` (behaviour
+    25), and paying out of reach (decision 6). It gives the conversation's pages nothing.
+    No cookie is copied, so the session is used from one container, as agent-chat-v2 V24
+    requires, and no other site's sign-in in the agent workspace's container is reached,
+    because a call goes only to the service's own hosts (behaviour 23). One thing passes
+    that bound: a reply of an approved read may itself hold a credential of the site (a
+    session token, a key), and a conversation that reads it can use it from its own pages.
+    Vimma withholds only the fields it knows as derived values (behaviour 27); for the rest
+    the user's choice of `only` is the bound, and "Not covered" says so.
+
+    The question itself is one an agent can raise, which decision 1 refuses for a recording.
+    It is accepted here with four bounds, because without a question the reuse is found only
+    by a user who knows the key. An agent cannot raise it at will: the call must be one that
+    would be sent (every other check comes first, behaviour 24), the service must be one the
+    user kept, and the agent workspace must hold a cookie for the site. It is asked once for
+    a service, and a question that ends unanswered is not asked again in that task. It shows
+    the call that raised it, so that the read a `y` sends under a grant is seen. Its answer
+    writes one line whose text is Vimma's, which is why this one answer to a question an
+    agent raised may rewrite a service's file, where agent-apis decision 48 holds a `k` on
+    an agent's question too weak a ground for it: what that `k` would write is the agent's
+    `only` and `purpose`, and here no value of the agent's is written, only a boolean that
+    the user can read and change with one command.
+
+    The answer is a line of the service's file, because it is a property of the service as
+    `write` and `write_allowance` are: the user sees and changes it where those keys are
+    (`:api`, `:api set`), no agent command or page writes that file (F1), and a change of
+    the file already ends every allowance and denies every waiting question of the service
+    (behaviour 43), which is what a change of the sign-in in use must do. Both answers are
+    kept, so that an agent a page steers cannot bring the question back after a no. The
+    question is asked only when the agent workspace's own container holds a cookie for the
+    site, because a yes would otherwise change nothing, and never for a tried service,
+    because nothing of a try is written (agent-apis behaviour 31).
+
+    While the line is `true`, every conversation's call of the service uses the agent
+    workspace's container, also from a conversation whose own container holds a cookie for
+    the site, because which sign-in a call uses must not turn on a cookie that a visit to
+    one of the site's pages sets. A conversation that had called with the shared sign-in and
+    then opened the site's start page would otherwise send its next call signed out, and a
+    sign-in page in reply would mark the operation stale for every caller (decision 21). One
+    rule for a service is also what the question asks and what the notice says. The cost is
+    that the conversation's own pages of the site stay signed out, so what a call changed (a
+    basket) is seen on the site's page in the agent workspace and not in the conversation's
+    tab; `vimma_api_find` tells the agent so (behaviour 44), and the guide tells the user.
+
+    Rejected: copying the agent workspace's cookies for the site into the conversation's
+    container, so that its pages are signed in too, because a session cookie used from two
+    containers is what makes a site end both sessions (agent-chat-v2 V24), and the sign-in
+    would then reach every script and every click on the conversation's pages, far past the
+    approved operations. Rejected: an answer for one conversation, kept with it, because the
+    weekly task's new conversation would then ask every week, the cost of a sign-in in
+    another form, and an answer given each week is given by habit. Rejected: one answer for
+    every recorded service, because a user who allows it for a shop has said nothing of a
+    service that holds their messages. Rejected: choosing the container at each call by
+    whether the conversation's own holds a cookie, for the stale mark described above.
+    Rejected: no question, only `:api set <name> shared_sign_in on`, because the refusal
+    arrives in the middle of a task and names a place to sign in, so a user who does not
+    know the key would sign in again each week; the command stays for a user who wants the
+    reuse before the first call. Rejected: keeping the answer in the profile and clearing
+    it with `:mcp forget`, because a change of the service's file is what already ends
+    allowances and waiting questions, which a profile entry would need built a second time,
+    and `:mcp forget` already ends the reuse in effect by deleting the sign-in itself. The
+    cost of the file is that the answer holds in every profile that reads the config
+    folder.
+
+26. **The first call of a recorded service asks no question of its own.** A read runs under
+    the caller's grant as any agent command does, and the sign-in is named where a question
+    is asked anyway: in a read's question when no grant is in force, which is where an MCP
+    agent's grant is made, and in every write's question (behaviour 25). This replaces a
+    question that was asked once on each connection under a grant, as a token service's
+    first read asks (agent-apis decision 20; `callAsk` in
+    `packages/vimma-core/src/api/api-agent.mjs` still builds it), because that decision's
+    reason does not hold here. A token reaches past what the agent workspace holds, so a
+    grant given for pages must not cover it. A recorded call carries only the cookies of
+    the call's container, and the same grant already lets the caller's pages read the site
+    with those cookies (decision 11), so the question gave the user nothing to decide that
+    the grant had not decided, and it cost a key press in every task of the built-in agent,
+    whose grant ends with its task. Where a call does reach past the caller's pages, a
+    conversation's call with the agent workspace's sign-in, the user has answered for the
+    service (decision 25). The age of an old description, which that question also
+    carried, is shown in the questions that remain and in `:api` (behaviour 31). A weekly
+    shop in the built-in agent's chat therefore asks at its first write and nowhere else
+    (decision 22). Rejected: keeping the question for a conversation's first call with the
+    agent workspace's sign-in, because the user answered that for the service, and a yes
+    asked again in every task is given by habit. Rejected: naming the sign-in in a notice
+    at every read under a grant, because a call under a grant already shows a notice with
+    the service and the host (agent-apis behaviour 19), and a longer one at each of 40
+    searches is not read.
+
+27. **`k` on a proposal that lists writes keeps the service, confirms it and turns those
+    writes on.** A keep writes no `proposed` line, and `write = true` when a kept operation
+    is a write (behaviours 18 to 21), because the two steps a published service needs
+    between a keep and a write answer no risk here. `:api confirm` exists so that the user
+    looks at an origin an agent chose before the service gets a token or writes (agent-apis
+    decision 38). A recorded service's site is the one the user recorded, it has no token,
+    its description is Vimma's (decision 4), and what `:api confirm` would show for it, the
+    site, the purpose and each operation as a read or a write, is what the proposal's
+    question has just shown. `:api set <name> write on` after it would state the same
+    choice a third time: the question lists the writes by id under `(writes, asked)` and
+    its hint says `k keep, writes on`. A user who wants an agent to fill a basket therefore
+    answers one question, where the same result took a question, two typed commands and a
+    second question. What still stands between a kept write and a request is decision 9:
+    each write asks with its method, whole address, fields and sign-in, the first of each
+    operation in each grant always, and an order or a payment was never recorded (decision
+    6). `t` stays reads only, because a try is the step where the user has seen least
+    (agent-apis decision 35), and a task that needs a write keeps the service.
+
+    The accepted cost: an agent that a page steers can now bring about a service with
+    writes on by one question that the user answers `k` without reading its list, where it
+    took two commands that only the user can type. What that gains the agent is that a
+    write of an operation the question named is asked, and the user must still answer that
+    question; `:api set <name> write off` turns the writes off and `:api remove <name>`
+    removes the service.
+
+    `:api keep <name>` after a try and the picker's `k` keep in the same way, because each
+    is the user's own act on the list they were shown or marked, and a keep that left
+    writes off on one route of three would send the user to `:api set` on that route alone.
+    The cost on that route is that `:api keep` is typed after the question has gone: the
+    question's hint said `k keep, writes on`, a widening's hint names `:api keep` with
+    `writes on` (behaviour 19), and the keep's notice says what it turned on. A kept
+    widening turns writes on only when it adds a write to a file whose `only` held none, so
+    that the writes it turns on are those its question listed, and a `write off` the user
+    set for writes already kept is never undone by a widening. A `proposed` line a user
+    writes by hand keeps its meaning, the first-call question included (behaviours 25 and
+    26), because the key is agent-apis' and the folder is the user's.
+
+    Rejected: `:api confirm` and `:api set <name> write on` after every keep, as for a
+    published service, for the reasons above. Rejected: a second question after `k` that
+    asks for the writes, because a question an agent can bring about adds nothing to the
+    one before it (agent-apis decision 35 rejects it for a published service). Rejected:
+    writes on a tried service, because nothing of a try is written and the user who tries
+    has not decided to keep. Rejected: `write = true` at every keep, also one that lists no
+    write, because `write` would then say more than the question showed, and a widening
+    kept later would find writes on that nobody chose.
+
 ## Security and privacy
 
 **What is new.** Vimma reads request and reply bodies of the agent workspace for the first
 time, and an agent's structured call can carry a sign-in on a site: the agent workspace's
-for an MCP agent, a conversation's own for a conversation. Both are bounded as follows.
+for an MCP agent, a conversation's own for a conversation, and the agent workspace's for a
+conversation too once the user allowed that for the service. Both are bounded as follows.
 
 - **A recording is the user's, visible and bounded** (decisions 1 and 2). No agent, page or
   socket command starts, stops or approves one.
@@ -949,6 +1389,10 @@ for an MCP agent, a conversation's own for a conversation. Both are bounded as f
   model; raw traffic lives in memory and is discarded at the stop (behaviours 10 and 13).
 - **Paying is out of reach** of a recorded service (decision 6), and a write asks (decision
   9).
+- **Writes are on only by the user's act.** `k` on a proposal turns on the writes its
+  question lists by id, and no others; a try reads only, and `:api set <name> write off`
+  turns them off (behaviours 17 to 21, decision 27). The accepted threat: a `k` given
+  without reading the list leaves those writes on, each still asked before it is sent.
 - **A standing allowance is the user's, bounded and shown.** Only `m`, pressed by the user on
   a question that shows a request's method, whole address and fields, makes one; no agent
   command, key or page reaches it.
@@ -964,20 +1408,50 @@ for an MCP agent, a conversation's own for a conversation. Both are bounded as f
   argument holds an order or payment word, and any call whose path argument equals another
   operation's literal segment, is refused before anything is asked (behaviour 23, decision
   6), and under an allowance an argument without a digit stays as it was (decision 23).
-- **A call reaches no more than the site's pages do** for the same agent: same container, same
-  cookies, the site's own hosts only, no redirect followed (decision 11). The container is
-  the caller's (behaviour 24): a conversation's call **must not** carry a cookie of the agent
-  workspace's own container or of another conversation's, an MCP agent's call **must not**
-  carry a conversation's, and no cookie is copied between containers (M80). The first call
-  on a connection asks even under a grant and names whose sign-in it uses (behaviour 25).
+- **By default a call reaches no more than the site's pages do** for the same agent: same
+  container, same cookies, the site's own hosts only, no redirect followed (decision 11). The container is
+  the caller's (behaviour 24): a conversation's call **must not** carry a cookie of another
+  conversation's container, nor one of the agent workspace's own unless the user allowed
+  that for the service (below), an MCP agent's call **must not** carry a conversation's,
+  and no cookie is copied between containers (M80). For that reason a read under a grant
+  asks no question of its own: the grant already lets the caller's pages read the site with
+  the same cookies. Every question of a call names whose sign-in it uses (behaviour 25,
+  decision 26).
+- **The agent workspace's sign-in reaches a conversation only by the user's answer, for one
+  service.** While a service's file says `shared_sign_in = true`, every conversation's call
+  of that service is made in the agent workspace's own container (behaviours 41 to 44,
+  decision 25). The line is written by the user's `y` to a question asked once for the
+  service, by `:api set`, or by an edit of the file; no agent command, agent key, page or
+  agent-role control-socket command reaches it, within what `:control on` grants. The
+  accepted threat: a page that steers any
+  conversation, one made later included, can then read through the service's approved reads
+  with that sign-in under the conversation's grant, with no further question, and can have
+  its writes asked, or sent under an allowance the user gave in that conversation. It
+  reaches the approved operations of that one service on the site's own hosts, with those a
+  try the user allowed adds, and nothing else but what a reply itself holds: no page of the
+  conversation gets the sign-in, no cookie is copied, and no other
+  site's sign-in in the agent workspace's container is used. Each call is rated, logged
+  with the sign-in it used and shown; each first write names
+  `the agent workspace's sign-in`; a change of the line ends every allowance of the service
+  and denies every waiting question of it; `:api set <name> shared_sign_in off` ends the
+  reuse, and `:mcp forget` deletes the sign-in.
+- **The sign-in question is one an agent can raise.** A page that steers a conversation can
+  make it call a kept service and so bring the question up, and the `y` it hopes for lasts
+  and holds for every conversation. The bounds: the call must pass every check that does
+  not depend on a container first, the agent workspace must hold a cookie for the site, the
+  question shows the call a `y` sends, both answers are kept so that it is asked once for a
+  service, and one that ends unanswered is not asked again in that task (behaviour 41,
+  decision 25). The notice of behaviour 44, which an agent can also bring up by a call,
+  names the command, says what it gives every conversation, and reaches no model.
 - **A container without a cookie for the site sends nothing.** A call from it is refused
-  before anything is asked or sent (behaviour 24), so a caller that never opened the site
+  before anything is sent, and before anything is asked but the one question of behaviour
+  41 (behaviour 24), so a caller that never opened the site
   cannot make a signed-out request whose reply marks an operation stale for every other
   caller; decision 21 says what this does not stop. The refusal tells the agent only that
-  the caller's container holds no cookie for the site.
+  the call's container holds no cookie for the site.
 - **The local network is out of reach, for the call and for the origin's pages.** A recorded
   call **must not** reach a loopback or local network address (behaviour 23). Its triggering
-  principal is the site's origin in the caller's container, and that origin holds a
+  principal is the site's origin in the call's container, and that origin holds a
   session-only deny of the loopback and local network permissions, set in each container a
   call is made from. The same deny stops pages of that origin in that container from
   reaching the local network while it is held; a page loses reach there and gains none.
@@ -1009,7 +1483,15 @@ argument, and then asks as a single write, or runs unasked when the operation is
 the user labelled a read; the words
 that withhold `m` are English and never complete, as agent-apis decision 42 says of its
 list; an allowance follows the container's sign-in, whichever account that is at the time of
-each write; a caller
+each write, and so does `shared_sign_in`, which says nothing of the account signed in in the
+agent workspace's container; after the user's yes to behaviour 41's question, reads of the
+service's approved operations run with the agent workspace's sign-in in every conversation
+under its grant, one steered by a page included, with no question; a reply of an approved
+read that itself holds a credential of the site (a session token, a key) gives it to the
+agent that reads it, which matters most where the conversation's own pages lack the sign-in,
+and only a field known as a derived value is withheld (behaviour 27); a `k` pressed without
+reading a proposal's list turns the listed writes on, and so does `:api keep` typed after a
+try; a caller
 whose container holds a cookie for the site but no sign-in still sends, and a sign-in page
 answered with a status other than 401 or 403 then marks the operation stale for every caller,
 a conversation steered by a page included (decision 21); and a site may treat any automated
@@ -1024,14 +1506,19 @@ use as a breach of its terms whatever the pace.
 - `12-agents-mcp.md`: the cookie exception for `source = "recorded"` beside the rule that API
   calls are anonymous, with whose container a call uses and the refusal of a call from a
   container without a cookie for the site; the local-network deny on the site's origin in
-  that container and what it does to the site's pages there; the first-call question and
-  the sign-in it names; the standing allowance of a recorded write, with what differs from a
-  published service's (M86); the read Vimma makes for a derived value; ids
-  and names as untrusted content; the refusal of an agent-started recording.
+  that container and what it does to the site's pages there; that a read under a grant asks
+  no question of its own, and the sign-in a question names; the question that lets a
+  service use the agent workspace's sign-in in every conversation, `shared_sign_in`, and the
+  threat it accepts; what `k` writes for `write` and `proposed`; the standing allowance of a
+  recorded write, with what differs from a published service's (M86); the read Vimma makes
+  for a derived value; ids and names as untrusted content; the refusal of an agent-started
+  recording.
+- `12-agents-mcp-built-in-agent.md`: the one exception to M80's rule that a conversation's
+  requests are made in its own container.
 - `08-config-toml.md`: the two files a keep writes, their writer (F1) and that no agent text
   but `purpose` and approved ids reaches them; the four keys of behaviour 34 with their
-  bounds, and that no value turns a cap off; `write_allowance` in a recorded service's
-  file.
+  bounds, and that no value turns a cap off; `write_allowance` and `shared_sign_in` in a
+  recorded service's file, and the answer that writes the second.
 - `09-privacy-defaults.md`: what a recording reads, what it keeps and where.
 - `11-out-of-scope-and-trust-boundaries.md`: sites' terms, anti-bot measures and signed
   requests, with whose sign-in a recorded call carries.
@@ -1069,7 +1556,13 @@ Written first and seen to fail, in the phase that builds each part.
   writes by method and GraphQL type; unknown kinds are writes; a relabelled read; never a
   relabelled GraphQL operation of unknown type.
 - `apis-file.test.ts`: `source = "recorded"` with `site`; refused beside `spec`, `base`,
-  `auth` and `[headers]`; `write_allowance` defaults to `true`, and `false` is kept.
+  `auth` and `[headers]`; `write_allowance` defaults to `true`, and `false` is kept;
+  `shared_sign_in` is `true`, `false` or absent in a recorded file, each told apart, and an
+  error in a published one and when it is not a boolean.
+- `recorded-propose.test.ts`: the file a keep writes has no `proposed` line, `write = true`
+  when a kept operation is a write and `write = false` when none is; a kept widening sets
+  `write = true` only when it adds a write to an `only` that held none, and leaves a
+  `write = false` beside writes already kept as it is.
 - `recorded-request.test.ts`: a `POST` whose path argument holds a word of behaviour 8 is refused, also when it is
   labelled a read, and a `GET`'s is not; a path argument equal to another operation's
   literal segment at that place, in any case of letters, is refused.
@@ -1080,11 +1573,21 @@ Written first and seen to fail, in the phase that builds each part.
   write has the fields of the one asked one level down, in a body and in GraphQL variables
   sent in the body or by `GET`; a last path argument with a digit is free, and one without
   is fixed; an operation the diff calls changed, or whose derived value's read changed, is
-  not covered; a write of another container is not covered; a published service's count
-  stays 10.
+  not covered; a write of another container is not covered, and a write of another
+  conversation in the same container is not either; a published service's count stays 10.
 - `api-agent.test.ts`: a GraphQL write's question shows the operation's name and each
   variable as a field, sent by `POST` or by `GET`, and says of an operation of unknown type
-  that Vimma cannot tell whether it reads or writes.
+  that Vimma cannot tell whether it reads or writes; a recorded service's read under a grant
+  asks nothing, the first on a connection included, and without a grant it asks as any
+  command does; the call's container is the conversation's own without the line and with
+  `shared_sign_in = false`, the agent workspace's own with `true`, and always the agent
+  workspace's own for an MCP agent; the sign-in question is due only when all four
+  conditions of behaviour 41 hold, it is untimed while the conversation's task runs, with
+  a grant or without one, and it is never due for a call that fails a check of step 1 of
+  behaviour 24 (an operation outside `only`, a bad argument, `write = false`, a stale
+  operation, a cap); the first call of a file with a hand-written `proposed = true` asks
+  under a grant and shows the site; the field a derived value comes from is left out of the
+  reply of that read when the agent calls it.
 - `config` tests: the four keys of behaviour 34 default to 30, 1,000, 1,000 and 200; a value
   outside its bounds or not an integer is an error and keeps the last config.
 - `recorded-caps.test.ts`: the daily counts over 24 hours, per service across connections; a
@@ -1094,11 +1597,20 @@ Written first and seen to fail, in the phase that builds each part.
   status class, a persisted-query error by its code, a JSON reply of another status class
   reported as a status signal, a 401 and a 403 with a JSON and an HTML body, a reply that
   asks for back-off.
-- `agent-prompt.test.ts`: the first-call question and a write's question name the caller's
-  sign-in, `this conversation's` for a conversation and `the agent workspace's` for an MCP
-  agent; a recorded write's question offers `m` with its count of 50 and the free argument
-  by its place; the notice after `m` names the sign-in; a proposal's writes read
-  `(writes, asked)`.
+- `agent-prompt.test.ts`: a read's question without a grant and a write's question name the
+  sign-in of the call's container, `this conversation's` for a conversation's own and
+  `the agent workspace's` for the agent workspace's own, whoever the caller is; the grant's
+  notice after `a` names it too; an old description's age is in a read's, a write's and a
+  batch's question; a recorded write's question offers `m` with its count of 50 and the
+  free argument by its place; the notice after `m` names the sign-in; a proposal's writes
+  read `(writes, asked)`, and its hint says `k keep, writes on` when it lists a write and
+  `k keep` when it lists none; a widening's hint names `:api keep` with `writes on` when it
+  adds a write and `write` is `true` after the keep, and not when the user turned writes
+  off; its question names the agent workspace's sign-in
+  when its calls would use it; the sign-in question of behaviour 41 with its site and
+  service escaped and the call that raised it, `y` and `n` only, and its two notices.
+- `instructions.rs`: the instructions tell an agent never to ask for the agent workspace's
+  sign-in or to suggest the command.
 
 ### Mochitests (`tests/browser/`)
 
@@ -1113,13 +1625,24 @@ Written first and seen to fail, in the phase that builds each part.
   the profile folder, the log or the console.
 - `browser_vimma_api_record_propose.js`: the question's text; an unrecorded id, an off-site
   host and a running recording are refused before asking; `t`, `k` and `n`; the files a keep
-  writes; an agent command cannot start a recording.
-- `browser_vimma_api_record_call.js`: a read with the container's cookies, the first-call
-  question, a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the
+  writes, with `write = true` and no `proposed` line after `k` on a proposal that lists a
+  write, and `write = false` after one that lists none; a write of the kept service then
+  asks with no command typed; `:api keep` after a try writes the same; a kept widening
+  that adds a write turns writes on when `only` held none, one that adds a read leaves
+  `write = false` as the user set it, and one that adds a write beside writes the user
+  turned off leaves them off and names `:api set <name> write on`; a write a tried
+  widening adds is refused until it is kept; the picker's keep with a write marked;
+  `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
+  purpose and the operations; an agent command cannot start a recording.
+- `browser_vimma_api_record_call.js`: a read with the container's cookies; under a grant no
+  read asks, the first of a connection included, and without a grant a read's question
+  names the sign-in; a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the
   cookies of its own container and none of the agent workspace's or of a second
   conversation's, an MCP agent's read with none of a conversation's, and the question of
   each naming its own sign-in; a call from a container with no cookie for the site refused
-  before anything is asked or sent, with its text for a conversation and for an MCP agent,
+  before anything is asked or sent (for a conversation, when the agent workspace's own
+  container holds none either or the file says `shared_sign_in = false`), with its text
+  for a conversation and for an MCP agent,
   with nothing marked stale and nothing counted, and refused after the yes when the cookies
   went while the question waited; a derived value's cookie read, and its read made, in the
   caller's container; a call to a loopback
@@ -1128,6 +1651,41 @@ Written first and seen to fail, in the phase that builds each part.
   that origin in the caller's container and in no other; a derived value fetched fresh by a
   read outside `only`, counted and logged as Vimma's own, its reply absent from the tool
   result and its id in the write's question.
+- `browser_vimma_api_record_signin.js`: a conversation's call from a container with no cookie
+  asks behaviour 41's question when the agent workspace's own container holds one, before
+  the call's own question and with `y` and `n` only; `y` writes `shared_sign_in = true`,
+  the read goes on with the agent workspace's cookies and none of the conversation's, and
+  a write then asks its own question naming the agent workspace's sign-in; `n` writes
+  `false`, refuses the call and is not asked again, in that conversation or another; no
+  question for an MCP agent, for a tried service, when the agent workspace's container
+  holds no cookie either, and when the conversation's own holds one; with `true`, a second
+  conversation calls without a question, a conversation whose own container holds a
+  cookie uses the agent workspace's too, no cookie appears in a conversation's container,
+  a page of the conversation on the site stays signed out, and the local-network deny is
+  held in the agent workspace's own container alone; a derived value's cookie and read in
+  that container; the 401 text says `in the agent workspace`;
+  `:api set <name> shared_sign_in on|off` with its notices, refused on a published and on a
+  tried service;
+  a change of the line ends an allowance and denies a waiting question as `changed`; the
+  two conversations' allowances stay apart; `:mcp forget` leaves the line and the next
+  call is refused; the notice of behaviour 44 once a task, and no tool result or error
+  that names the key; `vimma_api_find`'s row says whose sign-in a call uses; an agent
+  command cannot answer the question or set the key; the question shows the call that
+  raised it, and a call that fails another check raises none; its `y` makes and lengthens
+  no grant; a batch raises it once; after `y` the cookie check is made again in the agent
+  workspace's own container; a question withdrawn by a stop writes nothing, shows the
+  notice and is not asked again in that task, and a question waits without the ask timeout
+  in a task sent without a grant too; `:api set` typed while it waits denies the call as `changed`; two conversations'
+  calls raise one question and both go on by its answer; the `:mcp log` row says
+  `with the agent workspace's sign-in`; `:api` and the view show the line's meaning;
+  removing the line brings the question back; a tried widening's added read uses the agent
+  workspace's sign-in and its question said so; an MCP agent's allowance ends with the
+  answer; the question's own sentence comes before the call, which is cut, and
+  `:mcp request` shows it whole; an `n` counts towards the mute; an answer whose write
+  fails keeps nothing and is a tool error; after `y`, a call whose operation went stale or
+  whose cap filled while the question waited is refused; a second conversation's call that
+  waited is withdrawn by its own stop, counts among its connection's waiting requests,
+  and is refused with the notice when the question ends unanswered.
 - `browser_vimma_api_record_allowance.js`: `m` sends the write and the next 50 writes of
   that operation run unasked, each a log row, a notice and a status bar count; the 52nd
   asks; a write of another operation, with another body field or another fixed path
@@ -1140,20 +1698,23 @@ Written first and seen to fail, in the phase that builds each part.
   `recorded_writes_per_day` is `busy` and the allowance stays; covered writes count towards
   the day's cap and run no faster than one a second; the derived value is fetched again for
   each covered write; `write_allowance = false` and a batch offer no `m`; `m` is offered
-  for a GraphQL operation of unknown type; `:api set <name> write on` is refused while the
-  file carries `proposed = true`, and its notice names `m` and `write_allowance off`.
+  for a GraphQL operation of unknown type; `:api set <name> write on` is refused while a
+  file carries a `proposed = true` written by hand, and its notice names `m` and
+  `write_allowance off`, as the notice of a `k` that turns writes on does.
 - `browser_vimma_api_record_stale.js`: each drift signal, the refusal after it, `:api`'s
   `stale`; a JSON 404 and 422 returned with nothing marked, a 401 that says to sign in (in
-  this conversation for a conversation's call, in the agent workspace for an MCP agent's)
-  and three of them marking nothing, two
+  this conversation for a call made in a conversation's container, in the agent workspace
+  for one made in the agent workspace's own) and three of them marking nothing, two
   replies of another status class then one of the recorded class marking nothing, three in a
   row marking the operation stale; the diff of a new recording.
 
 ### End to end
 
-- `recorded-api.e2e`: on a fixture shop, record, propose, keep, read through the API, add to
-  the basket with a question answered with `m`, add two more lines without a question, and
-  see the basket on the page.
+- `recorded-api.e2e`: on a fixture shop, record, propose, keep with `k` and no command after
+  it, read through the API without a question, add to the basket with a question answered
+  with `m`, add two more lines without a question, and see the basket on the page; then,
+  in a new conversation, answer the sign-in question with `y` and add a line with one
+  question, the write's.
 
 ## Docs and changelog
 
@@ -1161,10 +1722,23 @@ Written first and seen to fail, in the phase that builds each part.
   `:api record`, the mark, the proposal's question, what is stored, the notice about a site's
   terms, `stale`, what `m` on a write's question allows (50 more writes of that operation,
   whose values are not shown before they are sent, how to end it, and
-  `write_allowance = false`), that each conversation signs in on the site in its own tab before its
-  calls work, and that a recorded site's pages cannot reach the local network in a container
-  a call was made from; "Features at a glance" when phase 2 is on by default.
-- `docs/limits.md`: the caps of behaviour 33 with their keys, and the rates of behaviour 28.
+  `write_allowance = false`), that `k` on a proposal that lists writes turns them on and
+  `:api set <name> write off` turns them off, that each conversation signs in on the site in
+  its own tab before its calls work, or uses the agent workspace's sign-in once you allow
+  that for the service (what the question asks, what a yes lets every conversation do, that
+  the conversation's own tab stays signed out so the basket is seen on the site's page in
+  the agent workspace, and `:api set <name> shared_sign_in off`), and that a recorded
+  site's pages cannot reach the local network in a container a call was made from;
+  "Features at a glance" when phase 2 is on by default.
+- `docs/limits.md`: the caps of behaviour 33 with their keys, and the rates of behaviour 28;
+  beside its line on each conversation's own logins, the one case in which a conversation's
+  call uses the agent workspace's.
+- The agent instructions (`tools/vimma-ctl/src/mcp/instructions.rs`, then
+  `npm run gen-agent-tools`): never ask for the agent workspace's sign-in or suggest
+  `shared_sign_in` (behaviour 44).
+- Implemented specs that say a conversation's call uses only its own cookies get a
+  `(Since changed: …)` note with phase 2: [agent-chat-v2](agent-chat-v2.md) Behaviour 37,
+  V27 and V28, and [builtin-agent](builtin-agent.md)'s paragraph on cookies.
 - `docs/guide.md`'s `[mcp]` example: the four keys of behaviour 34.
 - `docs/security/`: as listed above.
 - `CHANGELOG.md`: written by release-please from the commits; nothing user-visible before the
@@ -1181,10 +1755,19 @@ tested on its own.
    records why.
 1. **Record and propose.** The recorder, the mark, the caps, shapes, the exclusion of order
    and payment requests, the seen list in `:api`, `vimma_api_find` on a recorded name, the
-   proposal and its question, `t` and `k`, the two files. Reads only are callable.
+   proposal and its question, `t` and `k`, the two files as behaviours 18 and 21 give them
+   (no `proposed` line, `write` by what was kept, the hint `k keep, writes on`). Reads only
+   are callable: until phase 3 a write is a tool error whatever `write` says, so in phases
+   1 and 2 the hint and the keep's notice say more than a build does, and a file kept then
+   has its writes callable from phase 3 with no further act. This is accepted behind the
+   pref, because a file format that changed between phases would cost a migration.
 2. **Reads with drift detection.** The cookie-carrying call and its refusal of the local
-   network (decision 11), the first-call question, the rates and daily caps, stale operations
-   and the fallback to pages, the age warning.
+   network (decision 11), reads under a grant without a first-call question (decision 26;
+   `callAsk` keeps its cover key only for a file with a hand-written `proposed = true`),
+   the sign-in a question names by
+   the call's container, the question of behaviour 41 with `shared_sign_in` and its
+   command (behaviours 41 to 44), the rates and daily caps, stale operations and the
+   fallback to pages, the age warning.
 3. **Writes.** Basket-level writes, asked, batches, `:api set <name> write on`, and the
    standing allowance of behaviours 36 to 40. The proposal's question, built in phase 1,
    changes its `(writes, asked each time)` to `(writes, asked)` with it
