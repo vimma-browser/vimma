@@ -16,8 +16,8 @@ of the recorded site, and an agent driving them, decide which requests the site 
 runs. An agent connected over MCP reaches a kept recorded service only through `vimma_api_find`
 and `vimma_api_call`, under the agent gate.
 
-**Groundwork.** Most rules below are not yet met by any code, and each carries its gap mark until
-the pull request that builds it adds its tests; RA5 and RA7 are met by the shapes a recording
+**Groundwork.** A rule below that carries a gap mark is not yet met by code, and the pull request
+that builds it replaces the mark with its tests; RA5 and RA7 are met by the shapes a recording
 keeps, and keep their mark for the recorder that feeds them. Two facts of Firefox that they rely on are
 checked already by the phase 0 probes, which run no Vimma code: an observer in the parent can
 tell a request's container and turn away the requests of another container or of none (RA4), and a request the parent makes with a
@@ -114,7 +114,23 @@ container's origin attributes carries that container's cookies and no other's (M
   the recorded host and path template with each path argument encoded as one segment, the
   declared query parameters, and top-level body fields among the recorded ones. An operation outside `only` and an argument the shape does not hold are tool errors before anything is asked,
   and a redirect is **never** followed (behaviour 23, decision 11).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  `buildRecordedRequest` builds the request through `buildRequest`, with `https://` and the
+  recorded host as its base, and checks each index entry again as if it were tampered with: the
+  recorded host and the page's host are lower-case host names (not an address) of the service's
+  site, only the ids in `only` are callable (an empty `only` approves none), a kept GraphQL
+  document must define exactly the one operation its shape names, of its type, and a derived
+  value names a header a page's script may set and a cookie or a read's field. A GraphQL
+  operation recorded with only a persisted-query hash is sent as the type the recording read
+  from its traffic, which Vimma cannot check against the server's stored query.
+  [`whatever the agent passes, every request is https on an own host`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a path argument is one encoded segment`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`an argument the shape does not hold is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a body key outside the recorded fields is refused before anything is built`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`an operation outside only is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`the operation's servers in the index are not where the request goes`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a document whose named operation is a mutation is never sent as a query`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a derived value from a read's field is kept, with nothing else`](../../packages/vimma-core/test/recorded-request.test.ts)
+  The redirect rule: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA10. A recorded service is capped by day: at most 1,000 reads and 200 writes by default
   (`recorded_reads_per_day` and `recorded_writes_per_day`, within the bounds of F12), counted
   for each service across connections over the 24 hours before the call and across restarts. A

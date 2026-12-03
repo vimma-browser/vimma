@@ -27,6 +27,8 @@
 
 import { liftSwagger } from "./swagger-lift.mjs";
 
+/** @import { RecordedCall } from "./recorded-index.mjs" */
+
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
 export const INDEX_VERSION = 7;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
@@ -148,13 +150,14 @@ export class OpenApiError extends Error {
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
  *   tags: string[], params: Param[], body: Body | null, signature: string,
  *   idempotencyKey?: true, headers?: Header[], servers?: ServerTemplate[],
- *   fixedQuery?: QueryPair[] }} Operation
+ *   fixedQuery?: QueryPair[], recorded?: RecordedCall }} Operation
  *   `idempotencyKey`: it declares an `Idempotency-Key` header, which Vimma sends (behaviour 51);
  *   `headers`: the header parameters it requires (behaviour 52); `servers`: the addresses its own
  *   `servers`, or its path's, name in place of the description's (behaviour 54), absolute or a
  *   path on the description's origin, each with its variables (none for a plain address); absent
  *   when it names none; `fixedQuery`: the `?name=value` pairs of its path key, which Vimma sends
- *   first in the query (behaviour 78)
+ *   first in the query (behaviour 78); `recorded`: what an operation of a recorded service
+ *   needs besides the index (recorded-index.mjs)
  * @typedef {{ name: string, value: string | null }} Header  a header an operation requires, and
  *   the value Vimma sends in it: its one allowed value or its default, or null when the
  *   description leaves it open
@@ -1508,9 +1511,12 @@ const NEVER_READ = ["DELETE", "PUT", "PATCH"];
  * description declares, never a made one, and never a DELETE, PUT or PATCH, because the
  * description can change under the user's list: a made id moves when operations are added, and
  * an updated description could give a listed id to an operation that deletes.
- * @param {Pick<Operation, "id" | "method" | "declared">} op @param {readonly string[]} [readOps]
+ * An operation of a recorded service has its answer already, read_ops applied (recorded-index.mjs).
+ * @param {Pick<Operation, "id" | "method" | "declared" | "recorded">} op
+ * @param {readonly string[]} [readOps]
  */
 export function isRead(op, readOps = []) {
+  if (op.recorded) return op.recorded.read === true;
   if (op.method === "GET" || op.method === "HEAD") return true;
   return op.declared && !NEVER_READ.includes(op.method) && readOps.includes(op.id);
 }
