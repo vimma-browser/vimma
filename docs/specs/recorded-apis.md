@@ -203,7 +203,12 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     declared query parameters, and a JSON body whose top-level fields are among the recorded
     ones. A request **must** go only to an `https` address on one of the site's own hosts; an
     operation outside `only`, an argument the shape does not hold and a redirect are handled
-    as agent-apis behaviour 13 handles them.
+    as agent-apis behaviour 13 handles them. A request to a loopback or local network address
+    is refused before a byte is written, as for every API call (agent-apis decision 5). The
+    refusal is a session-only deny held by the site's origin in the agent workspace's
+    container, so while it is held, until Vimma quits, that site's pages in the agent
+    workspace are refused the loopback and local network as well, without a prompt
+    (decision 11).
 24. The request carries the cookies of the agent workspace's container for its host, and no
     other credential. `:api token` is refused on a recorded service.
 25. The first call of a recorded service on a connection asks even under a grant, once, as a
@@ -216,8 +221,12 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     `:api set <name> write on`.
 27. A value the site derives is fetched fresh for each call and never stored: the recorded
     description says where it comes from, as `X-CSRF-Token: field csrfToken of get-session`
-    or `X-XSRF-TOKEN: cookie XSRF-TOKEN`. A call whose derived value cannot
-    be fetched is a tool error that says to use the pages.
+    or `X-XSRF-TOKEN: cookie XSRF-TOKEN`. When the source is a field of another reply, Vimma
+    calls that operation itself. It may be any read of the kept description, in `only` or not.
+    The call counts as a read for the rates and the daily cap (behaviours 28 and 33) and is
+    logged in `:mcp log` as Vimma's own; its reply never reaches the agent. The question of a
+    write that needs it names it (`with a token from get-session`). A call whose derived value
+    cannot be fetched is a tool error that says to use the pages.
 28. Recorded calls run at the pace of a person: writes and batches at the batch pace of
     agent-apis behaviour 51 (one request a second), reads at the rates agent-apis
     behaviour 47 gives a published service's reads, by the same rows, and all of them under a
@@ -227,12 +236,20 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
 
 ### Drift
 
-29. An operation is marked **stale** when a call's reply has a status class other than the
-    recorded one, when the reply is not JSON (an HTML page or a challenge), when a top-level
-    field the shape holds is missing, or when a GraphQL reply reports an unknown persisted
-    query. The tool error says that the operation no longer matches the site and to use the
-    pages. A stale operation is refused before anything is sent, until the service is recorded
-    again; `:api` shows the service as `stale` with the number of stale operations.
+29. An operation is marked **stale** when a call's reply is not JSON (an HTML page or a
+    challenge), when a top-level field the shape holds is missing from a reply of the recorded
+    status class, when a GraphQL reply reports an unknown persisted query (status 200 with the
+    code `PERSISTED_QUERY_NOT_FOUND`), or when three calls of the operation in a row get a
+    reply of a status class other than the recorded one. The tool error says that the
+    operation no longer matches the site and to use the pages. A stale operation is refused
+    before anything is sent, until the service is recorded again; `:api` shows the service as
+    `stale` with the number of stale operations.
+
+    One JSON reply with a 4xx or 5xx status marks nothing: it goes back to the agent as
+    agent-apis behaviour 14 returns a failure, its body as untrusted content. A reply with
+    status 401 or 403 is a tool error that says to sign in on the site's pages. A 401, a 403
+    and a reply that asks for back-off (behaviour 28) are not counted among the three.
+
 30. Recording a kept service again is the user's act: `:api record <name>` on the same site.
     At its stop Vimma shows a diff against the kept description (operations added, gone and
     changed, by id) and takes `y` to replace the description or `n` to keep the old one.
@@ -447,7 +464,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     document bent to hold them would be read wrongly by every other OpenAPI tool. The file is
     JSON because it is written and read only by Vimma, and its name does not end in `.toml`,
     so the folder's reader does not take it for a service (agent-apis behaviour 27). An export
-    to OpenAPI, for the operations that fit, is left to phase 4.
+    of a kept description as an OpenAPI document is not part of this spec and has its own
+    issue ([#1940](https://github.com/vimma-browser/vimma/issues/1940)), because it has no
+    behaviour yet (no command, no place for the file, no rule for which operations fit) and
+    nothing in phases 1 to 4 depends on it, so it must not hold up the feature.
 11. **Recorded calls carry the agent workspace's cookies: a scoped exception to agent-apis
     decision 5.** A call of a service with `source = "recorded"` is sent from the parent
     process on the API channel with the agent container's origin attributes and without
@@ -469,24 +489,43 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     site, because that gives the site's `Origin` and `Sec-Fetch-Site: same-origin`. Phase 1
     gives that principal the session-only denies of the loopback and local network permissions
     that the API principal holds (`services/api-net.mjs`), because the local network check asks
-    about the triggering principal. Research, "Cookies on a parent request".)
+    about the triggering principal. Research, "Cookies on a parent request".) That deny is
+    held by the site's origin in the agent container, so until Vimma quits it also stops that
+    site's pages in the agent workspace from reaching the loopback and local network. This is
+    accepted, because the recorded call needs the site's origin as its triggering principal
+    and, between a deny that also covers the site's pages and a recorded call that holds
+    none, the deny is the safer side. Rejected: keeping the API principal and setting
+    `Origin` by hand, because `Sec-Fetch-Site` then stays `cross-site` and a site that checks
+    it refuses the call.
 12. **Derived values are described, not stored.** An anti-forgery token or a similar value is
     recorded as its source, a field of another recorded reply or a cookie echoed as a header,
     and fetched fresh for each call (behaviour 27), because such a value is a credential with
     a short life, and storing it would break decision 5 and stop working within hours.
     Finding the source means comparing values across requests, which happens in memory
-    before the raw traffic is discarded.
+    before the raw traffic is discarded. When the source is a field of another reply, Vimma
+    may call any read of the kept description to get it; that call counts as a read, is logged
+    as Vimma's own, gives its reply to no agent, and is named in the question of the write
+    that needs it (behaviour 27), because the question then says everything the user's yes
+    sends. Rejected: requiring the source read in `only`, because the user would have to
+    approve an operation the agent never calls and whose reply it never sees.
 13. **No anti-bot emulation and no signed requests.** Vimma does not reproduce a signature a
     script computes, a device fingerprint, a challenge's answer or timing meant to look human.
-    A site that needs one fails the first call, is marked stale and falls back to pages
-    (decision 14), because defeating a site's protection is not something a browser should do
+    A site that needs one fails its calls by the rules of decision 14 and the agent falls
+    back to pages, because defeating a site's protection is not something a browser should do
     for an agent, and such code would break with every change of the site.
-14. **Drift marks an operation stale and sends the agent back to the pages.** A changed status
-    class, a missing field, a persisted-query error or HTML where JSON was expected marks the
-    operation stale, and it is refused until the user records again (behaviour 29), because an
-    internal API changes without notice and a call that half-fits is worse than a page step
-    that works. The pages are always the fallback, so a stale service costs speed, never the
-    task. Recording again is the user's act and shows a diff (behaviour 30), because a new
+14. **Drift marks an operation stale and sends the agent back to the pages.** HTML where JSON
+    was expected, a missing field, a persisted-query error or three replies of another status
+    class in a row mark the operation stale, and it is refused until the user records again
+    (behaviour 29), because an internal API changes without notice and a call that half-fits
+    is worse than a page step that works. The pages are always the fallback, so a stale
+    service costs speed, never the task. One JSON reply with a 4xx or 5xx status goes back to
+    the agent and marks nothing, and a 401 or 403 says to sign in on the site's pages and is
+    not counted among the three, because a wrong id (404), a validation error (422) and an
+    expired sign-in are not changes of the site and must not cost the user a new recording. A
+    reply that asks for back-off is not counted either, because the site's pace is no change
+    of its API (behaviour 28). Rejected: marking an operation stale on the first reply of
+    another status class, because one wrong argument would then put the operation out of use.
+    Recording again is the user's act and shows a diff (behaviour 30), because a new
     description changes what the approved ids mean, and the approval was given for the old one.
     Rejected: refreshing a description on its own from the agent's page traffic, because that
     is a recording nobody started.
@@ -562,6 +601,14 @@ are bounded as follows.
 - **A call reaches no more than the site's pages do** for the same agent: same container, same
   cookies, the site's own hosts only, no redirect followed (decision 11). The first call on a
   connection asks even under a grant (behaviour 25).
+- **The local network is out of reach, for the call and for the site's pages.** The recorded
+  call's triggering principal is the site's origin in the agent container, and that origin
+  holds a session-only deny of the loopback and local network permissions (behaviour 23,
+  decision 11). The same deny stops that site's pages in the agent workspace from reaching
+  the local network until Vimma quits; a page loses reach there and gains none.
+- **The read behind a derived value is Vimma's own.** Vimma may call a read outside `only` to
+  fetch a derived value. The agent neither chooses that read nor receives its reply, the call
+  is counted and logged, and the write's question names it (behaviour 27, decision 12).
 - **A page can plant only shapes.** A hostile or steered page can make requests during a
   recording, so that operations of its choosing appear in the seen list with names of its
   choosing. They are still operations of the site's own hosts, shown to the user by id in the
@@ -584,8 +631,10 @@ may treat any automated use as a breach of its terms whatever the pace.
   is observed, the caps, the mark), the storage rule (shapes only, raw traffic in memory), the
   exclusion of order and payment requests, the proposal's checks, and the tests for each.
 - `12-agents-mcp.md`: the cookie exception for `source = "recorded"` beside the rule that API
-  calls are anonymous; the first-call question; writes without `m`; ids and names as
-  untrusted content; the refusal of an agent-started recording.
+  calls are anonymous; the local-network deny on the site's origin and what it does to the
+  site's pages; the first-call question; writes without `m`; the read Vimma makes for a
+  derived value; ids and names as untrusted content; the refusal of an agent-started
+  recording.
 - `08-config-toml.md`: the two files a keep writes, their writer (F1) and that no agent text
   but `purpose` and approved ids reaches them; the four keys of behaviour 34 with their
   bounds, and that no value turns a cap off.
@@ -631,7 +680,9 @@ Written first and seen to fail, in the phase that builds each part.
 - `recorded-caps.test.ts`: the daily counts over 24 hours, per service across connections; a
   call over a cap is `busy` with the time it frees; `recorded_writes_per_day = 0` denies every
   write; the age warning after 30 days.
-- `recorded-drift.test.ts`: status class, missing field, non-JSON reply, persisted-query error.
+- `recorded-drift.test.ts`: a non-JSON reply, a missing field in a reply of the recorded
+  status class, a persisted-query error with status 200, a JSON reply of another status class
+  told apart from those three, a 401 and a 403, a reply that asks for back-off.
 
 ### Mochitests (`tests/browser/`)
 
@@ -648,9 +699,15 @@ Written first and seen to fail, in the phase that builds each part.
   host and a running recording are refused before asking; `t`, `k` and `n`; the files a keep
   writes; an agent command cannot start a recording.
 - `browser_vimma_api_record_call.js`: a read with the container's cookies, the first-call
-  question, a write asked each time with no `m`, a batch, a derived value fetched fresh.
+  question, a write asked each time with no `m`, a batch; a call to a loopback address
+  refused, and the site's page in the agent workspace refused the loopback after it; a
+  derived value fetched fresh by a read outside `only`, counted and logged as Vimma's own, its
+  reply absent from the tool result and its id in the write's question.
 - `browser_vimma_api_record_stale.js`: each drift signal, the refusal after it, `:api`'s
-  `stale`, the diff of a new recording.
+  `stale`; a JSON 404 and 422 returned with nothing marked, a 401 that says to sign in and
+  three of them marking nothing, two replies of another status class then one of the recorded
+  class marking nothing, three in a row marking the operation stale; the diff of a new
+  recording.
 
 ### End to end
 
@@ -683,8 +740,9 @@ tested on its own.
 2. **Reads with drift detection.** The cookie-carrying call, the first-call question, the
    rates and daily caps, stale operations and the fallback to pages, the age warning.
 3. **Writes.** Basket-level writes, each asked, batches, `:api set <name> write on`, no `m`.
-4. **Derived values, re-recording and export.** Derived values fetched fresh, the diff of a
-   new recording, the picker of behaviour 20, the OpenAPI export.
+4. **Derived values and re-recording.** Derived values fetched fresh, the diff of a new
+   recording, the picker of behaviour 20. The OpenAPI export is not delivered here:
+   [#1940](https://github.com/vimma-browser/vimma/issues/1940) holds it (decision 10).
 
 ## Open questions
 
