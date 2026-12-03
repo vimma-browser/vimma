@@ -168,9 +168,15 @@ const RUNS = 8;
 // seven in one in 250,000. A quadratic part is slow in every pair: the openapi index with a scan of
 // the operations found so far read 14.2 to 26.8 in each of the 30 pairs of six runs with 16 busy
 // loops on 16 CPUs, and 14.5 to 41.1 in each of 231 pairs on the macOS runner.
+//
+// growth() stops at the first pair under LINEAR_GROWTH: the smallest ratio is then under the limit
+// whatever the later pairs read, so they could not change a check's outcome. Linear code then pays
+// for one pair after the warm-up, and only code over the limit runs all seven. Run in full, seven
+// pairs took 68 s of agent-markdown's check of unmatched marks under CI's coverage, against 15 s
+// with one small run per pair.
 
-/** How many pairs growth() times after its warm-up; the smallest ratio counts. */
-const PAIRS = 7;
+/** How many pairs growth() times at most after its warm-up; the smallest ratio counts. */
+export const PAIRS = 7;
 
 /**
  * How many times longer the code under test takes for `size` than for `size / 8`. `prepare(n)`
@@ -179,9 +185,9 @@ const PAIRS = 7;
  * times back to back for `size / 8`, each on an input of its own. Each side starts from a
  * collected heap, and the collector's pauses during it and the time it waited for a CPU are left
  * out. One large run, then eight small ones, warm the JIT up (without them the first runs are the
- * slow ones), then seven pairs run back to back; the smallest ratio counts, so one pair that load
- * spared is enough, while a quadratic part is slow in every pair. `ratios` lists them all, for
- * the failure message.
+ * slow ones), then up to seven pairs run back to back, until one reads under LINEAR_GROWTH; the
+ * smallest ratio counts, so one pair that load spared is enough, while a quadratic part is slow in
+ * every pair. `ratios` lists the pairs run, for the failure message.
  */
 export function growth(prepare: (size: number) => () => unknown, size: number) {
   const collect = collector();
@@ -203,7 +209,7 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
   timed(size, 1);
   timed(small, RUNS);
   const ratios: number[] = [];
-  for (let pair = 0; pair < PAIRS; pair++) {
+  for (let pair = 0; pair < PAIRS && ratios.every((r) => r >= LINEAR_GROWTH); pair++) {
     const before = timed(small, RUNS);
     ratios.push((RUNS * timed(size, 1)) / before);
   }
