@@ -489,7 +489,19 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
 
   test("a path argument is compared as a server routes and decodes it (review)", () => {
     const index = indexOf(CART, ADD);
-    for (const p1 of ["add.js", "ADD.json", "add;x", "add/", "%61dd", "%2561dd"]) {
+    for (const p1 of [
+      "add.js",
+      "ADD.json",
+      "add;x",
+      "add/",
+      "%61dd",
+      "%2561dd",
+      "add ",
+      "add\t",
+      "add.js.",
+      "ａｄｄ",
+      " add",
+    ]) {
       expect(
         refusal(() => build(CART.id, { args: { p1 } }, {}, index)),
         p1,

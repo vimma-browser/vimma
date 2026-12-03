@@ -13,9 +13,10 @@
  * A recorded service's write (docs/specs/recorded-apis.md behaviours 36 to 40, decisions 23 and
  * 24, security M89) has the same allowance with these differences: a count of 50; the words are
  * read from its GraphQL name and its path arguments' values too, and password, email and phone
- * withhold `m`, also in the names of its fields and variables one level down; the offer keeps the
+ * withhold `m`, also in the names of its fields and variables at every depth, as does a
+ * method-override name; a short word value naming the action is read too; the offer keeps the
  * operation as recorded (RecordedCall.shape) and the caller's container, which a covered write
- * must match; its address must be on the recorded host; field names are compared one level down,
+ * must match; its address must be on the recorded host; field names are compared at every depth,
  * a GraphQL operation's variables standing for the body; and the last path argument is free only
  * when its value holds a digit.
  */
@@ -73,7 +74,23 @@ const ACCOUNT_WORDS = Object.freeze([
   "phone",
   "mobile",
   "msisdn",
+  "telephone",
+  "tel",
+  "mail",
+  "login",
+  "username",
+  "pass",
+  "pw",
+  "otp",
+  "mfa",
+  "twofactor",
 ]);
+/**
+ * A value that may name the action (`"add"`, a GraphQL enum `REMOVE`): a short word of letters.
+ * Its words are read as an operation's are, so that `m` on an add never covers a remove; free
+ * text, such as a note, is longer or holds spaces or other characters and is not read.
+ */
+const ACTION_VALUE = /^[A-Za-z][A-Za-z_-]{0,31}$/;
 /**
  * Names that make a server read a request as another method (`_method=DELETE` in Laravel and
  * Rails, the override headers as a field): such a write is never covered, so that `m` cannot
@@ -165,7 +182,8 @@ export function holds(words, phrase) {
  * For a recorded operation (recorded-apis behaviour 37) the words are read from its GraphQL name
  * and, with `request`, from the value of each of its path arguments; and password, email or phone
  * there, or in the names of the request's query parameters, top-level fields or variables, or
- * one level down in a field or variable that is an object, reads as lasting too.
+ * at any depth in a field or variable, reads as lasting too; and so does a method-override name,
+ * or a word of the lists in a query value or a short word value of the body (ACTION_VALUE).
  * @param {Pick<Operation, "id" | "path" | "summary" | "recorded">} op
  * @param {Readonly<ApiRequest>} [request]
  */
@@ -188,7 +206,8 @@ export function readsAsLasting(op, request) {
   if (request) {
     const parts = recordedParts(op, request);
     if (parts.override) return true;
-    names.push(...parts.args.map((a) => decoded(a.value)));
+    // A path argument's, a query value's or a body value's word may name the action (review).
+    names.push(...parts.args.map((a) => decoded(a.value)), ...parts.values);
     if (names.some(lasting)) return true;
     return [...names, ...parts.names].some(account);
   }
@@ -303,8 +322,11 @@ function recordedParts(op, request) {
   /** @type {string[]} */
   const below = [];
   let overflow = false;
+  /** @type {string[]} */
+  const values = [...url.searchParams.values()].filter((v) => ACTION_VALUE.test(v));
   /** @param {unknown} value @param {(string | number)[]} path */
   const walk = (value, path) => {
+    if (typeof value === "string" && ACTION_VALUE.test(value)) values.push(value);
     if (overflow || path.length >= FIELD_DEPTH) {
       if (value !== null && typeof value === "object") overflow = true;
       return;
@@ -348,7 +370,9 @@ function recordedParts(op, request) {
       url.password === "" &&
       !!m &&
       !guessed &&
-      !overflow,
+      !overflow &&
+      // A recorded REST body is a JSON object (recorded-request.mjs); any other is not compared.
+      (!!op.recorded?.graphql || request.body === null || sent !== null),
     args,
     query,
     queryFixed,
@@ -356,6 +380,7 @@ function recordedParts(op, request) {
     inner,
     chars,
     names: [...query, ...(body ?? []), ...below],
+    values,
     override: [...query, ...(body ?? [])].some((n) => METHOD_OVERRIDE.test(n)),
   };
 }
@@ -436,7 +461,8 @@ export function writeShape(op, request, service) {
  * A recorded service's (recorded-apis behaviours 36 to 38) also holds `shape`, the operation as
  * recorded (RecordedCall.shape) when the question was made, `container`, the userContextId the
  * asked write was sent in, `session`, the site whose sign-in the writes use, and `inner`, the
- * field names one level down.
+ * field names beneath the top level, at every depth, and `queryFixed`, the query values without a
+ * digit.
  * @typedef {{ key: string, service: string, origin: string, op: string, method: string,
  *   path: string, count: number, fixed: { name: string, value: string }[], free: string | null,
  *   args: { name: string, value: string }[], query: string[], body: string[] | null,
@@ -446,6 +472,16 @@ export function writeShape(op, request, service) {
 
 /** Whether a path argument's value, as the address holds it, holds a digit. @param {string} v */
 const hasDigit = (v) => /\d/.test(decoded(v));
+
+/**
+ * Whether a recorded last path argument may be free: one token holding a digit, also once its
+ * escapes are decoded twice, so that `1%2Fadd` (which some servers route as `/1/add`) is fixed.
+ * @param {string} v  as the address holds it
+ */
+const freeValue = (v) => {
+  const once = decoded(v);
+  return hasDigit(v) && [v, once, decoded(once)].every((f) => /^[\w.~-]+$/.test(f));
+};
 
 /** @param {unknown} c @returns {c is number} */
 const isContainer = (c) => typeof c === "number" && Number.isSafeInteger(c) && c >= 0;
@@ -484,7 +520,7 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
   const last = shape.args.at(-1);
   // recorded-apis behaviour 38, decision 23: the last argument is free only when it holds a
   // digit, since one of letters only may name the action (`/cart/{p1}` as add, clear, share).
-  const free = last && (!recorded || hasDigit(last.value)) ? last : null;
+  const free = last && (!recorded || freeValue(last.value)) ? last : null;
   const fixed = free ? shape.args.slice(0, -1) : shape.args;
   return {
     key: shape.key,
@@ -524,7 +560,7 @@ const sameList = (a, b) =>
  * parameter names, every path argument but the last with the value it had, and a body of at
  * most `maxChars`. Its values, and the last path argument, are free.
  * A recorded allowance (one with `shape`, recorded-apis behaviour 38) also needs the operation
- * as it was recorded, the container it was given for, the same field names one level down, and,
+ * as it was recorded, the container it was given for, the same field names at every depth and query values without a digit, and,
  * when its last argument was free, a digit in the covered write's; when it was fixed, its value.
  * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars"
  *   | "free" | "shape" | "container" | "inner" | "queryFixed">} allowance
@@ -557,12 +593,14 @@ export function fitsAllowance(allowance, shape, container) {
       return false;
     }
   }
-  const free = !recorded || allowance.free !== null;
+  const free =
+    !recorded ||
+    (typeof allowance.free === "string" && allowance.free === allowance.args.at(-1)?.name);
   const fixed = free ? allowance.args.slice(0, -1) : allowance.args;
   if (!fixed.every((a, i) => shape.args[i]?.name === a.name && shape.args[i]?.value === a.value)) {
     return false;
   }
-  if (recorded && free && shape.args.length && !hasDigit(shape.args.at(-1)?.value ?? "")) {
+  if (recorded && free && shape.args.length && !freeValue(shape.args.at(-1)?.value ?? "")) {
     return false;
   }
   return shape.chars <= allowance.maxChars;

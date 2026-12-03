@@ -1333,6 +1333,75 @@ describe("a recorded service", () => {
     expect(coversChange({ action: "add", line: "all" })).toBe(false);
   });
 
+  test("a value that names the action, in a query or a body, is read for the words (second review)", () => {
+    const cart = rest({
+      id: "post-api-cart",
+      path: "/api/cart",
+      query: ["action"],
+      body: { type: "json", fields: { action: "string", id: "string", note: "string" } },
+    });
+    const own = recordedIndex(
+      describing([cart, gql("SetLine", "post", "mutation", { action: "string" })]),
+    );
+    const sendCart = (args: Record<string, unknown>, body: unknown) =>
+      send(cart.id, { args, body }, own);
+    const offerCart = (args: Record<string, unknown>, body: unknown) =>
+      offer(sendCart(args, body), {}, SHOP, own);
+    expect(offerCart({}, { action: "add", id: "5" })).not.toBeNull();
+    expect(offerCart({}, { action: "delete", id: "5" })).toBeNull();
+    expect(offerCart({ action: "delete" }, { id: "5" })).toBeNull();
+    expect(offerCart({ action: "remove" }, { id: "5" })).toBeNull();
+    // A covered write re-reads its own values: an add's allowance never covers a remove.
+    const held = { ...offerCart({}, { action: "add", id: "5" }), rev: 1 };
+    expect(covers(held, sendCart({}, { action: "add", id: "6" }), { index: own })).toBe(true);
+    expect(covers(held, sendCart({}, { action: "remove", id: "6" }), { index: own })).toBe(false);
+    // Free text is not read: a note may say anything.
+    expect(
+      offerCart({}, { action: "add", id: "5", note: "please send it before noon" }),
+    ).not.toBeNull();
+    // A GraphQL enum variable too.
+    const set = "api:mutation-SetLine";
+    expect(offer(send(set, { body: { action: "REMOVE" } }, own), {}, SHOP, own)).toBeNull();
+    expect(offer(send(set, { body: { action: "ADD" } }, own), {}, SHOP, own)).not.toBeNull();
+  });
+
+  test("a free last argument is one token, also once decoded (second review)", () => {
+    const o = offer(line("771"));
+    expect(o?.free).toBe("p1");
+    const held = { ...o, rev: 1 };
+    expect(covers(held, line("1/add"))).toBe(false);
+    expect(covers(held, line("1%2Fadd"))).toBe(false);
+    expect(covers(held, line("1\\add"))).toBe(false);
+    expect(covers(held, line("sku-9.1"))).toBe(true);
+    // Held data without its free argument's name fixes every argument.
+    expect(covers({ ...held, free: undefined }, line("772"))).toBe(false);
+    expect(covers({ ...held, free: "p2" }, line("772"))).toBe(false);
+    // Asked with such a value, the argument is fixed.
+    expect(offer(line("1/add"))).toMatchObject({
+      free: null,
+      fixed: [{ name: "p1", value: "1/add" }],
+    });
+  });
+
+  test("more account words withhold m, and a body that is not a JSON object fits nothing (second review)", () => {
+    for (const name of ["telephone", "mail", "login", "username", "otp", "mfa", "passcode"]) {
+      const op = rest({
+        id: `post-api-${name}-x`,
+        path: "/api/x",
+        body: { type: "json", fields: { [name]: "string" } },
+      });
+      const own = recordedIndex(describing([{ ...op, id: "post-api-x" }]));
+      expect(
+        offer(send("post-api-x", { body: { [name]: "1" } }, own), {}, SHOP, own),
+        name,
+      ).toBeNull();
+    }
+    const req = lines("771");
+    for (const body of ["[1]", "x=1", "null"]) {
+      expect(writeShape(entry(LINES.id), { ...req, body }, SHOP).matched, body).toBe(false);
+    }
+  });
+
   test("held data of another shape covers nothing", () => {
     const o = offer(lines("771"));
     for (const broken of [
@@ -1379,7 +1448,7 @@ describe("a recorded service", () => {
       held = { ...o, rev: 1 };
       q.answer(
         wait(q.ask(1, CALL, now, { always: true })).id,
-        { kind: "more", key, data: held, count: o.count },
+        { kind: "more", key, data: held },
         now,
       );
       sent++;

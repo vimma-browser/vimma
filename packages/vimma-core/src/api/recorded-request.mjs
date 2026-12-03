@@ -172,15 +172,20 @@ function valueForms(text) {
 
 /**
  * A segment as a server routes it: without a `;` matrix part, without a final `.ext` (Rails and
- * Shopify route `/cart/add.js` as `/cart/add`), without trailing slashes or dots, lower case.
+ * Shopify route `/cart/add.js` as `/cart/add`), without spaces around it or trailing slashes or
+ * dots, lower case.
  * @param {string} segment
  */
-const routedAs = (segment) =>
-  segment
-    .split(";")[0]
-    ?.replace(/\.[A-Za-z0-9]{1,8}$/, "")
-    .replace(/[./]+$/, "")
-    .toLowerCase() ?? "";
+function routedAs(segment) {
+  // NFKC, as a server may fold `ａｄｄ` to `add`; IIS trims trailing dots and spaces, so the
+  // trims and the extension's removal repeat until nothing changes (`add.js.` is `add`).
+  let s = (segment.normalize("NFKC").split(";")[0] ?? "").trim();
+  for (let last = ""; last !== s;) {
+    last = s;
+    s = s.replace(/[.\s/\\]+$/, "").replace(/\.[A-Za-z0-9]{1,8}$/, "");
+  }
+  return s.toLowerCase();
+}
 
 /**
  * Refuses a path argument that could turn the operation into another (behaviour 23, RA9): one

@@ -3109,7 +3109,12 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     phone are added to M86's list, because a session reaches the account's own sign-in, and
     are read from the names of the request's query parameters, fields and variables too, at
     every depth and in a list's elements (up to eight levels and 2,000 names; a body deeper or
-    larger offers no `m`), with `passwd`, `pwd`, `passcode`, `mobile` and `msisdn` beside them.
+    larger offers no `m`), with `passwd`, `pwd`, `pass`, `pw`, `passcode`, `mobile`, `msisdn`,
+    `telephone`, `tel`, `mail`, `login`, `username`, `otp`, `mfa` and `twofactor` beside them.
+    The words of the list and the payment phrases are also read from each query value and
+    each body or variable value that is one short word (letters, `-` and `_`, up to 32
+    characters, such as `add` or a GraphQL enum `REMOVE`), since such a value may name the
+    action; longer free text, such as a note, is not read.
     A query or field name that overrides the method (`_method`, `X-HTTP-Method-Override`)
     withholds `m`, since it could make a covered write a `DELETE`. A derived value (RA12), a GraphQL operation
     of unknown type and a description older than 30 days do not withhold `m`.
@@ -3126,8 +3131,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     every depth, in objects and in a list's elements. A query value without a digit is fixed,
     as the last path argument is, since `?action=add` may name the action. For a GraphQL operation the
     variables stand for the body wherever they are sent, in the body or, by `GET`, in the
-    query: their names, their fields at every depth and their length as JSON. The last path argument is free only when
-    its value holds a digit, in the write asked and in each covered write; one without a
+    query: their names, their fields at every depth and their length as JSON. A recorded
+    REST body that is not a JSON object is never covered. The last path argument is free only
+    when its value holds a digit and is one token of letters, digits, `.`, `_`, `~` and `-`,
+    also once its escapes are decoded (so `1%2Fadd` is fixed), in the write asked and in each
+    covered write; one without a
     digit is fixed like the others, since on a site whose paths name the action (`/cart/add.js`)
     it chooses what is done, and the hint then shows its value. A covered write's own question **must** still
     offer `m`, read from its own path arguments and field names.
@@ -3159,7 +3167,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   within what the sign-in reaches; on a site whose writes reach other people, each is one of
   those. An order or payment operation that RA7's word filter missed asks as a write, and
   repeats when the user answers its question with `m`. An action that a site names in a path
-  argument holding a digit, or in a value of the body, is free under an allowance. A recorded
+  argument holding a digit, or in a value of the body longer than one word, is free under an
+  allowance. A recorded
   path's arguments have no names, so the hint names the free one by its place (`any p1`); for a path whose only argument is a container (`/baskets/{p1}/lines`) that argument is the
   free one when it holds a digit. A `k` given to a proposal without reading its list leaves the
   listed writes on, each still asked before it is sent, and so does `:api keep` typed after
