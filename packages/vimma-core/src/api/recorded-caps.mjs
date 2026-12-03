@@ -55,7 +55,7 @@ export class RecordedCounts {
    * @param {Record<string, { reads: number[], writes: number[] }>} [times]  epoch ms, ascending
    */
   constructor(times = {}) {
-    for (const [name, { reads, writes }] of Object.entries(times)) {
+    for (const [name, { reads = [], writes = [] }] of Object.entries(times)) {
       this.#times.set(name, {
         reads: [...reads].sort((a, b) => a - b),
         writes: [...writes].sort((a, b) => a - b),
@@ -68,12 +68,12 @@ export class RecordedCounts {
    * fit. `cap` 0 refuses every call. Checked before anything is asked (behaviour 33).
    * @param {string} service @param {RecordedKind} kind @param {number} now
    * @param {number} cap  the `[mcp]` key in force when the call is made (behaviour 35)
-   * @param {number} [n]  more than one for a batch
+   * @param {number} [n]  more than one for a batch; less than one is read as one
    * @returns {{ message: string, retryAfter: number } | null}  retryAfter in ms
    */
   over(service, kind, now, cap, n = 1) {
-    const all = this.#times.get(service)?.[LIST[kind]] ?? [];
-    const recent = all.filter((t) => t > now - DAY_MS);
+    n = Math.max(1, n);
+    const recent = this.#recent(service, kind, now);
     if (recent.length + n <= cap) return null;
     const key = `[mcp] ${KEYS[kind]}`;
     if (cap === 0) {
@@ -91,12 +91,13 @@ export class RecordedCounts {
       };
     }
     // The call whose leaving leaves room for the `n`: it exists, since `recent.length + n > cap`
-    // and `n <= cap`. At most a day, since a clock set back leaves calls stamped in the future.
+    // and `n <= cap`; it is at most `now`, so the wait is at most a day.
     const leaving = /** @type {number} */ (recent[recent.length - cap + n - 1]);
-    const retryAfter = Math.max(1, Math.min(DAY_MS, leaving + DAY_MS - now));
+    const retryAfter = Math.max(1, leaving + DAY_MS - now);
+    const calls = recent.length === 1 ? kind : LIST[kind];
     return {
       message:
-        `${service} made ${recent.length} recorded ${LIST[kind]} in the last 24 hours ` +
+        `${service} made ${recent.length} recorded ${calls} in the last 24 hours ` +
         `(at most ${cap}, ${key}): the next frees at ${clockTime(now + retryAfter)}. ` +
         "Use the site's pages meanwhile",
       retryAfter,
@@ -110,10 +111,21 @@ export class RecordedCounts {
   add(service, kind, now, n = 1) {
     const times = this.#times.get(service) ?? { reads: [], writes: [] };
     const list = LIST[kind];
-    times[list] = [...times[list].filter((t) => t > now - DAY_MS), ...Array(n).fill(now)].sort(
-      (a, b) => a - b,
-    );
+    times[list] = pruned([...times[list], ...Array(Math.max(0, n)).fill(now)], now);
     this.#times.set(service, times);
+  }
+
+  /**
+   * A service's calls of `kind` in the 24 hours before `now`, kept pruned. A call stamped after
+   * `now` by a clock set back is stamped `now` here and stays so, so that it frees within a day
+   * of the first time it is seen, as the refusal said.
+   * @param {string} service @param {RecordedKind} kind @param {number} now
+   */
+  #recent(service, kind, now) {
+    const times = this.#times.get(service);
+    if (!times) return [];
+    times[LIST[kind]] = pruned(times[LIST[kind]], now);
+    return times[LIST[kind]];
   }
 
   /** @param {string} service */

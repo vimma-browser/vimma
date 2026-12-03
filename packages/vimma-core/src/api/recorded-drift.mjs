@@ -6,11 +6,14 @@
  * The drift signals of a recorded operation (docs/specs/recorded-apis.md behaviour 29): what in a
  * call's reply says the site no longer answers as it did when it was recorded. Signals only:
  * whether one marks the operation stale at once is the caller's policy (services/ApiHost.sys.mjs).
- * A detail is made of the recorded shape and the status alone, never of the reply's text, which
- * is the site's and untrusted.
+ * A detail is made of the recorded shape and the status alone, never of the reply's text. The
+ * shape's names (field names, the GraphQL name, the operation id in staleError) came from the
+ * site too, held to readDescription's patterns, so the caller treats these texts as it treats any
+ * recorded name: untrusted, escaped in a question (the spec's Security section).
  */
 
 import { isJson, mediaType } from "./api-reply.mjs";
+import { retryAfterMs } from "./api-rate.mjs";
 
 /** @typedef {"status" | "not-json" | "field" | "persisted-query"} DriftSignal */
 
@@ -56,15 +59,18 @@ function persistedQueryMissing(reply) {
  * PERSISTED_QUERY_NOT_FOUND or the message PersistedQueryNotFound (phase 0, finding 4);
  * "not-json"; "field": a name of `replyAlways` is missing from a reply of the recorded status
  * class, or the reply is of another kind (object, array, single value) than recorded; "status":
- * another status class. A 429, a 529 and a reply with Retry-After are back-off (agent-apis
- * behaviour 48), never drift. A reply that is not JSON is "not-json" whatever its status, so that
+ * another status class. A 429, a 529 and a reply with a Retry-After that reads as one are
+ * back-off (agent-apis behaviour 48), never drift; a Retry-After that does not read is absent, as
+ * behaviour 48 reads it, so that a malformed one on every reply hides no drift. The caller pauses
+ * on backOffOf's other signals (spent rate headers) before it asks driftOf. A reply that is not JSON is "not-json" whatever its status, so that
  * the caller, which has the status, can tell a sign-in page or a challenge from a JSON error.
  * @param {DriftShape} recorded
  * @param {{ status: number, contentType: string, text: string, retryAfter?: string }} reply
  * @returns {{ signal: DriftSignal, detail: string } | null}
  */
 export function driftOf(recorded, reply) {
-  if (reply.status === 429 || reply.status === 529 || reply.retryAfter !== undefined) return null;
+  if (reply.status === 429 || reply.status === 529) return null;
+  if (retryAfterMs(reply.retryAfter, 0) !== null) return null;
   /** @type {unknown} */
   let value;
   try {

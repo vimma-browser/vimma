@@ -64,6 +64,11 @@ describe("no drift", () => {
     expect(
       driftOf(PRODUCT, reply(200, "{}", JSON_TYPE, "Wed, 03 Dec 2026 12:00:00 GMT")),
     ).toBeNull();
+    // A Retry-After that does not read is absent (agent-apis behaviour 48), so it hides no drift.
+    for (const junk of ["", "soon", "-1", "3.5", "Wed, 3 Dec 2026"]) {
+      expect(driftOf(PRODUCT, reply(200, "<html>", "text/html", junk))?.signal).toBe("not-json");
+      expect(driftOf(PRODUCT, reply(404, "{}", JSON_TYPE, junk))?.signal).toBe("status");
+    }
     // Even an unknown persisted query, sent with a back-off, is not drift: the site said wait.
     const pq = JSON.stringify({ errors: [{ extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } }] });
     expect(driftOf(SEARCH, reply(429, pq))).toBeNull();

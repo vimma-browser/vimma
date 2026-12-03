@@ -128,9 +128,38 @@ describe("the daily caps (behaviour 33)", () => {
     c.add("shop", "write", NOON + 2 * DAY_MS);
     const over = c.over("shop", "write", NOON, 1);
     expect(over?.retryAfter).toBe(DAY_MS);
-    // What the profile keeps stamps the future call at the time written.
+    // It frees at the time the refusal named, not a day after the stamp.
+    expect(c.over("shop", "write", NOON + DAY_MS - 1, 1)?.retryAfter).toBe(1);
+    expect(c.over("shop", "write", NOON + DAY_MS, 1)).toBeNull();
+  });
+
+  test("a call added after a clock set back stamps the future calls at the time added", () => {
+    const c = new RecordedCounts();
+    c.add("shop", "write", NOON + 2 * DAY_MS);
     c.add("shop", "write", NOON);
     expect(JSON.parse(c.text(NOON)).shop.writes).toEqual([NOON, NOON]);
+    expect(c.over("shop", "write", NOON + DAY_MS, 1)).toBeNull();
+  });
+
+  test("one call counted is named in the singular", () => {
+    const c = new RecordedCounts();
+    c.add("shop", "write", NOON);
+    expect(c.over("shop", "write", NOON, 1)?.message).toBe(
+      "shop made 1 recorded write in the last 24 hours (at most 1, " +
+        `[mcp] recorded_writes_per_day): the next frees at ${clockTime(NOON + DAY_MS)}. ` +
+        "Use the site's pages meanwhile",
+    );
+  });
+
+  test("n below one is read as one", () => {
+    const c = new RecordedCounts();
+    addMany(c, "shop", "read", 5, NOON, HOUR);
+    const now = NOON + 5 * HOUR;
+    // A count above a lowered cap of 3: room for one comes when the third leaves.
+    expect(c.over("shop", "read", now, 3, 0)).toEqual(c.over("shop", "read", now, 3, 1));
+    expect(c.over("shop", "read", now, 3, 0)?.retryAfter).toBe(NOON + 2 * HOUR + DAY_MS - now);
+    c.add("shop", "read", now, 0);
+    expect(JSON.parse(c.text(now)).shop.reads).toHaveLength(5);
   });
 
   test("retryAfter is at least 1 ms", () => {
@@ -184,6 +213,11 @@ describe("the counts across restarts (behaviour 33: only times are kept)", () =>
 
   test("an empty count writes an empty object", () => {
     expect(new RecordedCounts().text(NOON)).toBe("{}");
+  });
+
+  test("the constructor reads a kind it is not given as none", () => {
+    const c = new RecordedCounts({ shop: { reads: [NOON] } as never });
+    expect(c.text(NOON)).toBe(JSON.stringify({ shop: { reads: [NOON], writes: [] } }));
   });
 
   test("the constructor takes the file's object, sorts its times and keeps its own copy", () => {
