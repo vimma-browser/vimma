@@ -1,0 +1,11 @@
+source = "recorded"
+site = "shop.example"
+only = ["get-api-products-p1"]
+spec = "https://shop.example/openapi.json"
+base = "https://shop.example"
+auth = "token"
+token_header = "X-Api-Key"
+token_query = "api_key"
+write_allowance = true
+[headers]
+X-Api-Version = "2"
