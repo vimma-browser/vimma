@@ -5,6 +5,18 @@ import { LINEAR_GROWTH, allocated, collector, growth } from "./budget.ts";
 
 const MIB = 1024 * 1024;
 
+/**
+ * The code under test of the checks below: one function that every run calls, as a module's
+ * function is, so that V8 optimizes it in growth()'s warm-up and both sides of a pair run that
+ * code (budget.ts). `after` runs at its end, in the large runs only.
+ */
+function sumOf(items: number[], after?: () => void): number {
+  let sum = 0;
+  for (const i of items) sum += i % 7;
+  after?.();
+  return sum;
+}
+
 describe("growth()", () => {
   // Each large run below leaves its objects dead behind it. Without a collection between runs,
   // a later run starts on that garbage (102 MiB of it by the last run) and pays for collecting
@@ -40,12 +52,7 @@ describe("growth()", () => {
     const collect = collector();
     const g = growth((size) => {
       const items = Array.from({ length: size }, (_, i) => i);
-      return () => {
-        let sum = 0;
-        for (const i of items) sum += i % 7;
-        if (size > 100_000) collect();
-        return sum;
-      };
+      return () => sumOf(items, size > 100_000 ? collect : undefined);
     }, 800_000);
     expect(held.length).toBe(1_000_000);
     expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
@@ -57,14 +64,10 @@ describe("growth()", () => {
   // a run that was preempted waits.
   test("leaves out the time a run waits off the CPU, which only the large run may wait", () => {
     const sleeper = new Int32Array(new SharedArrayBuffer(4));
+    const sleep = () => void Atomics.wait(sleeper, 0, 0, 30);
     const g = growth((size) => {
       const items = Array.from({ length: size }, (_, i) => i);
-      return () => {
-        let sum = 0;
-        for (const i of items) sum += i % 7;
-        if (size > 100_000) Atomics.wait(sleeper, 0, 0, 30);
-        return sum;
-      };
+      return () => sumOf(items, size > 100_000 ? sleep : undefined);
     }, 800_000);
     expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
   });
@@ -73,8 +76,10 @@ describe("growth()", () => {
   // (#1873): a register-only loop of 3.0 ms took up to 12.4 ms there. A small run of a few
   // milliseconds may fall in a fast moment and the large run of a pair span a slow one, so each
   // pair stands eight small runs, on inputs of their own and back to back, against the large
-  // run: both sides last as long, and a slow spell weighs on both alike.
-  test("times eight small runs back to back against each large run, on inputs of their own", () => {
+  // run: both sides last as long, and a slow spell weighs on both alike. The warm-up runs the
+  // large size first, so that a path only the large input takes is optimized before the first
+  // pair, not during its small runs.
+  test("warms up large first, then times eight small runs back to back against each large run", () => {
     const steps: string[] = [];
     growth((size) => {
       const side = size < 800_000 ? "s" : "L";
@@ -82,18 +87,13 @@ describe("growth()", () => {
       const items = Array.from({ length: size }, (_, i) => i);
       return () => {
         steps.push(`run ${side}`);
-        let sum = 0;
-        for (const i of items) sum += i % 7;
-        return sum;
+        return sumOf(items);
       };
     }, 800_000);
-    const pair = [
-      ...Array<string>(8).fill("build s"),
-      ...Array<string>(8).fill("run s"),
-      "build L",
-      "run L",
-    ];
-    expect(steps).toEqual([...pair, ...pair, ...pair, ...pair]);
+    const small = [...Array<string>(8).fill("build s"), ...Array<string>(8).fill("run s")];
+    const large = ["build L", "run L"];
+    const pair = [...small, ...large];
+    expect(steps).toEqual([...large, ...small, ...pair, ...pair, ...pair]);
   });
 });
 

@@ -128,18 +128,40 @@ export function flat(text: string): string {
 // code, 64 for quadratic code (eight runs of an eighth of the input cost an eighth of one run of
 // the whole), and a fixed cost per run weighs as it did with one small run.
 
+// The code under test is a function that every run calls, as a module's function is, and
+// `prepare` returns a call of it, not a loop of its own (#1873). V8 optimizes a function while it
+// runs, and the two sides of a pair reach its optimized code in different ways: each of eight
+// small runs enters it on its next call, while one large run leaves unoptimized code only by
+// on-stack replacement in the middle of its loop, later. A function that lives across the runs is
+// optimized in the warm-up and stays so, while a closure made in `prepare` is a new function for
+// every run. budget.test.ts's sum over 800,000 items, written as such a closure, was optimized
+// again in every side of a pair (V8's --trace-opt), and its large runs took 4 to 9 ms of CPU on an
+// idle machine and 16 to 24 ms in 11 of 12 runs with 16 busy loops on 16 CPUs, against 1.0 to 1.2
+// ms and 2.1 to 3.6 ms as one function that every run called. Under that load its smallest ratio
+// was 12.2 to 16.7, over the limit in 5 of 6 runs; as one function, 51 of its 54 pairs read 7.2 to
+// 8.8.
+//
+// The warm-up runs the large size first. A large input can take a path the small ones never
+// took, as budget.test.ts's large runs end in a collection or a sleep, and V8 then throws away
+// the code it optimized from the small runs alone, at the large run's end. Warmed up with the
+// small runs first, the first pair's small runs paid for optimizing it again, and that pair read
+// 1.7 to 3.4 under load: a pair that low would hide a quadratic part, as the smallest ratio
+// counts. After a large warm-up, the small warm-up runs optimize the code for both sizes outside
+// the clock, and the same first pair read 7.2 to 8.8.
+
 /** How many times the large size is the small one, and how many small runs stand against it. */
 const RUNS = 8;
 
 /**
  * How many times longer the code under test takes for `size` than for `size / 8`. `prepare(n)`
- * builds an input outside the clock (a string through flat()) and returns the code under test,
- * which growth() times: once for `size`, and eight times back to back for `size / 8`, each on an
- * input of its own. Each side starts from a collected heap, and the collector's pauses during it
- * and the time it waited for a CPU are left out. One pair warms the JIT up (without it the first
- * small runs are the slow ones), then three pairs run back to back; the smallest ratio counts,
- * so one pair that load spared is enough, while a quadratic part is slow in every pair. `ratios`
- * lists them all, for the failure message.
+ * builds an input outside the clock (a string through flat()) and returns a call of the code
+ * under test, a function that outlives the runs; growth() times it once for `size`, and eight
+ * times back to back for `size / 8`, each on an input of its own. Each side starts from a
+ * collected heap, and the collector's pauses during it and the time it waited for a CPU are left
+ * out. One large run, then eight small ones, warm the JIT up (without them the first runs are the
+ * slow ones), then three pairs run back to back; the smallest ratio counts, so one pair that load
+ * spared is enough, while a quadratic part is slow in every pair. `ratios` lists them all, for
+ * the failure message.
  */
 export function growth(prepare: (size: number) => () => unknown, size: number) {
   const collect = collector();
@@ -158,8 +180,8 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
     return { wall: wall - paused, cpu: (used.user + used.system) / 1000 };
   };
   const small = Math.round(size / RUNS);
-  timed(small, RUNS);
   timed(size, 1);
+  timed(small, RUNS);
   const ratios: number[] = [];
   for (let pair = 0; pair < 3; pair++) {
     const before = timed(small, RUNS);
