@@ -2273,6 +2273,38 @@ describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
     );
   });
 
+  /** A granted connection 1 whose `m` stored an allowance under KEY with `count`. */
+  const allowed = (count?: unknown) => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    const asked = waiting(q.ask(1, "vimma_api_call", 1, { always: true }));
+    q.answer(asked.id, { kind: "more", key: KEY, data: {}, count } as never, 1);
+    return q;
+  };
+
+  test("an allowance of 50 covers 50 writes and the 51st asks", () => {
+    const q = allowed(50);
+    expect(q.writeAllowances(2)).toEqual([{ conn: 1, key: KEY, left: 50, data: {} }]);
+    const taken = Array.from({ length: 50 }, () => q.takeWrite(1, KEY, 2));
+    expect(taken.map((t) => t?.used)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(taken.every((t) => t?.of === 50)).toBe(true);
+    expect(q.takeWrite(1, KEY, 2)).toBeNull();
+    expect(q.writeAllowances(2)).toEqual([]);
+  });
+
+  test("a count above 50 is clamped, one below 1 or not a whole number is 10, as is none", () => {
+    expect(allowed(500).takeWrite(1, KEY, 2)?.of).toBe(50);
+    expect(allowed(Infinity).takeWrite(1, KEY, 2)?.of).toBe(50);
+    for (const count of [undefined, 0, -3, 2.5, NaN, "50", null]) {
+      expect(allowed(count).takeWrite(1, KEY, 2)?.of, String(count)).toBe(10);
+    }
+    expect(allowed(1).takeWrite(1, KEY, 2)?.of).toBe(1);
+    const q = allowed(500);
+    for (let i = 0; i < 50; i++) expect(q.takeWrite(1, KEY, 2)).not.toBeNull();
+    expect(q.takeWrite(1, KEY, 2)).toBeNull();
+  });
+
   test("m at or after the grant's end stores no allowance, as none may outlast the grant", () => {
     for (const at of [MIN, MIN + 1]) {
       const q = new AgentQueue();

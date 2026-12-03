@@ -14,6 +14,9 @@
  *   segment and the address is confined exactly as a published service's is; a GraphQL call is
  *   built through it too, as a fixed operation whose only parameters are Vimma's;
  * - with a JSON body (GraphQL: variables) whose top-level names are among the recorded ones;
+ * - with no path argument that names another operation's literal segment at its place, and, for
+ *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
+ *   recorded as a parameter takes any value the agent passes and may hold the action;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
@@ -26,6 +29,7 @@ import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { graphqlSendable } from "./recorded-index.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
+import { readsAsPaying } from "./recorded-shape.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
@@ -143,6 +147,51 @@ function derivedOf(list, index, unusable) {
   );
 }
 
+/** Methods whose path arguments may hold behaviour 8's words: those that are reads by method. */
+const READ_METHODS = ["GET", "HEAD"];
+
+/**
+ * Refuses a path argument that could turn the operation into another (behaviour 23, RA9): one
+ * equal, without regard to case, to a literal segment that another operation of the index has
+ * at that place for the same method and host (the whole index, not only `only`, since a recording
+ * is nobody's approval), and, for a method other than GET or HEAD, one holding a word or phrase
+ * of behaviour 8, whatever the operation's label, since `read_ops` is the user's word on what an
+ * operation does and not on what an agent's value makes of it.
+ * @param {string} service  its name, for the error
+ * @param {Operation} op @param {string} host @param {ApiIndex} index
+ * @param {Record<string, unknown>} args
+ */
+function checkPathArgs(service, op, host, index, args) {
+  const segments = op.path.split("/");
+  for (const [place, segment] of segments.entries()) {
+    const m = /^\{([^{}]*)\}$/.exec(segment);
+    if (!m) continue;
+    const name = /** @type {string} */ (m[1]);
+    const value = args[name];
+    if (typeof value !== "string" && typeof value !== "number") continue;
+    const text = String(value);
+    if (!READ_METHODS.includes(op.method) && readsAsPaying(text)) {
+      fail(
+        `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
+          "path; nothing was sent. Use the site's pages",
+      );
+    }
+    const lower = text.toLowerCase();
+    const named = index.operations.some((other) => {
+      if (other === op || other.id === op.id || other.method !== op.method) return false;
+      if (!isObj(other.recorded) || other.recorded.host !== host) return false;
+      const literal = other.path.split("/")[place];
+      return literal !== undefined && !/[{}]/.test(literal) && literal.toLowerCase() === lower;
+    });
+    if (named) {
+      fail(
+        `${name} is a segment of another operation of ${service} at that place, so the call ` +
+          "would be that operation; nothing was sent. Call that operation instead",
+      );
+    }
+  }
+}
+
 /**
  * A recorded operation's request (behaviour 23). Same errors and same frozen result as
  * buildRequest, which it calls with `base: "https://" + recorded.host`.
@@ -194,6 +243,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   const host = /** @type {string} */ (rec.host);
   if (rec.read && NEVER_READ.includes(op.method)) unusable();
   const derived = derivedOf(rec.derived, index, unusable);
+  if (isObj(args)) checkPathArgs(service.name, op, host, index, args);
 
   if (body !== undefined && body !== null) {
     if (!isObj(body)) return fail("body is an object");
@@ -313,6 +363,20 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   }
   return Object.freeze({
     ...request,
-    recorded: Object.freeze({ site, from: /** @type {string} */ (rec.from), derived }),
+    recorded: Object.freeze({
+      site,
+      from: /** @type {string} */ (rec.from),
+      derived,
+      // What a GraphQL write's question names (behaviour 26): its name, and whether its type
+      // is known; the variables are read back from the request itself.
+      ...(rec.graphql === undefined
+        ? {}
+        : {
+            graphql: Object.freeze({
+              name: /** @type {GraphqlShape} */ (rec.graphql).name,
+              type: /** @type {GraphqlShape} */ (rec.graphql).type,
+            }),
+          }),
+    }),
   });
 }

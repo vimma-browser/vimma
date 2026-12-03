@@ -9,6 +9,15 @@
  * segment. The count of each allowance and its end with the grant are the gate's queue's
  * (agent/agent.mjs AgentQueue); ctl/agent-commands.mjs puts the offer in the question and checks
  * a later write against it. Nothing here reaches the network.
+ *
+ * A recorded service's write (docs/specs/recorded-apis.md behaviours 36 to 40, decisions 23 and
+ * 24, security M89) has the same allowance with these differences: a count of 50; the words are
+ * read from its GraphQL name and its path arguments' values too, and password, email and phone
+ * withhold `m`, also in the names of its fields and variables one level down; the offer keeps the
+ * operation as recorded (RecordedCall.shape) and the caller's container, which a covered write
+ * must match; its address must be on the recorded host; field names are compared one level down,
+ * a GraphQL operation's variables standing for the body; and the last path argument is free only
+ * when its value holds a digit.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { encodeLiteral } from "./api-request.mjs";
@@ -23,6 +32,11 @@ import { shownPath } from "./openapi-index.mjs";
  * 20, since a batch's requests are each shown and these are not.
  */
 export const ALLOWANCE_WRITES = 10;
+/**
+ * The count of a recorded service's allowance (recorded-apis behaviour 36): a weekly shop of 40
+ * basket lines asks once. AgentQueue clamps any count to it.
+ */
+export const RECORDED_ALLOWANCE_WRITES = 50;
 /** A covered body may be twice the one asked, or this many characters when that is more. */
 export const ALLOWANCE_MIN_BODY = 2000;
 
@@ -43,6 +57,13 @@ const LASTING_WORDS = Object.freeze([
   "invite",
   "send",
 ]);
+/**
+ * Words a recorded write's names must not hold for `m` (recorded-apis behaviour 37, decision 24):
+ * its calls carry a session, which reaches the account's own sign-in, so one covered write with a
+ * value the user did not see could set where a password reset goes. `e mail` is how wordsOf
+ * splits `e-mail`.
+ */
+const ACCOUNT_WORDS = Object.freeze(["password", "email", "e mail", "phone"]);
 /** Forms of those words, and of C6's, that are not a stem with an ending. */
 const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "bought"]);
 /** The endings a word of either list is matched with. */
@@ -122,14 +143,36 @@ export function holds(words, phrase) {
  * phrase of mcp-checkpoints C6, as whole words with their endings. Like those phrases the list is
  * never complete (mcp-consequence K6): a doubt keeps the question, and `write_allowance = false`
  * remains for a service it does not fit.
- * @param {Pick<Operation, "id" | "path" | "summary">} op
+ * For a recorded operation (recorded-apis behaviour 37) the words are read from its GraphQL name
+ * and, with `request`, from the value of each of its path arguments; and password, email or phone
+ * there, or in the names of the request's query parameters, top-level fields or variables, or
+ * one level down in a field or variable that is an object, reads as lasting too.
+ * @param {Pick<Operation, "id" | "path" | "summary" | "recorded">} op
+ * @param {Readonly<ApiRequest>} [request]
  */
-export function readsAsLasting(op) {
-  return [op.id, op.path, op.summary].some((text) => {
-    const words = wordsOf(text ?? "");
+export function readsAsLasting(op, request) {
+  const lasting = (/** @type {string} */ text) => {
+    const words = wordsOf(text);
     if (words.some((w) => IRREGULAR.includes(w))) return true;
     return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
-  });
+  };
+  const account = (/** @type {string} */ text) => {
+    const words = wordsOf(text);
+    return ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
+  };
+  if ([op.id, op.path, op.summary].some((text) => lasting(text ?? ""))) return true;
+  const rec = op.recorded;
+  if (!rec) return false;
+  // recorded-apis behaviour 37: a recorded operation has no summary, but a GraphQL name, and a
+  // segment recorded as a parameter may hold the action, so its value is read too.
+  const names = [op.id, op.path, rec.graphql?.name ?? ""];
+  if (request) {
+    const parts = recordedParts(op, request);
+    names.push(...parts.args.map((a) => decoded(a.value)));
+    if (names.some(lasting)) return true;
+    return [...names, ...parts.names].some(account);
+  }
+  return names.some(lasting) || names.some(account);
 }
 
 /**
@@ -144,9 +187,12 @@ export const writeKey = (service, op) => `api:${service.name}:${service.origin}:
  * method and path template, the path arguments in order with their values as the address holds
  * them, the query's parameter names, the body's top-level keys (null for no body) and its
  * length; `matched`: the address fits the operation's path, so the arguments were read from it.
+ * A recorded operation's (recorded-apis behaviour 38) also has `inner`, the field names one level
+ * down, each as JSON of `[field, name]`, and `shape`, its RecordedCall.shape; its body is the
+ * variables for GraphQL, and `chars` their length as JSON.
  * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
  *   path: string, args: { name: string, value: string }[], query: string[],
- *   body: string[] | null, chars: number }} WriteShape
+ *   body: string[] | null, chars: number, inner?: string[], shape?: string }} WriteShape
  */
 
 /** @param {string} s */
@@ -182,39 +228,143 @@ function bodyKeys(body) {
   return [...new Set(names)].sort();
 }
 
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * The parsed JSON object a recorded request sends as its body: the body itself, or a GraphQL
+ * operation's variables, read from the body by POST and from the `variables` query parameter by
+ * GET (recorded-request.mjs); null for none.
+ * @param {Pick<Operation, "recorded">} op @param {Readonly<ApiRequest>} request @param {URL} url
+ * @returns {Record<string, unknown> | null}
+ */
+function recordedBody(op, request, url) {
+  try {
+    if (op.recorded?.graphql) {
+      const sent = request.body !== null ? JSON.parse(request.body) : null;
+      const raw = sent !== null ? sent?.variables : url.searchParams.get("variables");
+      const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+      return isObj(v) ? v : {};
+    }
+    if (request.body === null) return null;
+    const v = JSON.parse(request.body);
+    return isObj(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a recorded request is made of, for the allowance (recorded-apis behaviours 37 and 38):
+ * whether its address is on the operation's recorded host and fits its path template, its path
+ * arguments, its query names, its body's (or variables') top-level names and those one level
+ * down, and the body's length; `names`: every name a word of the account is looked for in.
+ * @param {Pick<Operation, "path" | "recorded">} op @param {Readonly<ApiRequest>} request
+ */
+function recordedParts(op, request) {
+  const url = new URL(request.url);
+  const host = op.recorded?.host;
+  const { m, args, guessed } = pathMatch(op.path, url.pathname, "");
+  const query = [...new Set([...url.searchParams.keys()])].sort();
+  const sent = recordedBody(op, request, url);
+  const body =
+    sent === null
+      ? request.body === null
+        ? null
+        : (bodyKeys(request.body) ?? [])
+      : Object.keys(sent).sort();
+  /** @type {string[]} */
+  const inner = [];
+  /** @type {string[]} */
+  const below = [];
+  for (const [name, value] of Object.entries(sent ?? {})) {
+    if (!isObj(value)) continue;
+    for (const field of Object.keys(value)) {
+      inner.push(JSON.stringify([name, field]));
+      below.push(field);
+    }
+  }
+  inner.sort();
+  const chars = op.recorded?.graphql
+    ? JSON.stringify(sent ?? {}).length
+    : (request.body ?? "").length;
+  return {
+    matched:
+      typeof host === "string" &&
+      url.protocol === "https:" &&
+      url.host === host &&
+      url.username === "" &&
+      url.password === "" &&
+      !!m &&
+      !guessed,
+    args,
+    query,
+    body,
+    inner,
+    chars,
+    names: [...query, ...(body ?? []), ...below],
+  };
+}
+
+/**
+ * The path arguments of `pathname` read with `template` under `basePath`, as buildRequest writes
+ * the literal parts into an address (encodeLiteral), so that a path with `|` or `[` in it still
+ * matches; `guessed`: a segment holds two arguments, whose split would be a guess.
+ * @param {string} template @param {string} pathname @param {string} basePath
+ */
+function pathMatch(template, pathname, basePath) {
+  const names = [...template.matchAll(/\{([^{}]*)\}/g)].map((m) => /** @type {string} */ (m[1]));
+  const pattern = new RegExp(
+    `^${escapeRe(basePath)}${template
+      .split(/\{[^{}]*\}/)
+      .map((part) => escapeRe(encodeLiteral(part)))
+      .join("([^/]*)")}$`,
+  );
+  const m = pattern.exec(pathname);
+  const args = names.map((name, i) => ({ name, value: m?.[i + 1] ?? "" }));
+  const guessed = template.split("/").some((segment) => (segment.match(/\{/g) ?? []).length > 1);
+  return { m, args, guessed };
+}
+
 /**
  * The shape of a write `request` of `op` sent to `service` (decision 42).
- * @param {Pick<Operation, "id" | "method" | "path" | "fixedQuery">} op
+ * @param {Pick<Operation, "id" | "method" | "path" | "fixedQuery" | "recorded">} op
  * @param {Readonly<ApiRequest>} request
  * @param {Pick<ApiService, "name" | "origin" | "base">} service
  * @returns {WriteShape}
  */
 export function writeShape(op, request, service) {
-  const url = new URL(request.url);
-  const basePath = service.base.slice(service.origin.length);
-  const names = [...op.path.matchAll(/\{([^{}]*)\}/g)].map((m) => /** @type {string} */ (m[1]));
-  // The literal parts as buildRequest writes them into the address (encodeLiteral), so that a
-  // path with `|` or `[` in it still matches; one that does not match has no arguments to fix,
-  // and is never covered (review of Delivery 13).
-  const pattern = new RegExp(
-    `^${escapeRe(basePath)}${op.path
-      .split(/\{[^{}]*\}/)
-      .map((part) => escapeRe(encodeLiteral(part)))
-      .join("([^/]*)")}$`,
-  );
-  const m = pattern.exec(url.pathname);
-  const args = names.map((name, i) => ({ name, value: m?.[i + 1] ?? "" }));
-  // Two arguments in one segment (`/{a}.{b}`) split where the pattern guesses, so which value
-  // is fixed would be a guess too (second review of Delivery 13): such a path is never covered.
-  const guessed = op.path.split("/").some((segment) => (segment.match(/\{/g) ?? []).length > 1);
-  return {
-    matched: !!m && !guessed,
+  const head = {
     key: writeKey(service, op.id),
     service: service.name,
     op: op.id,
     method: request.method,
     // With the path key's fixed query (behaviour 78): either changing is another operation.
     path: shownPath(op),
+  };
+  if (op.recorded) {
+    // recorded-apis behaviour 37: on the operation's recorded host, whatever the service's base.
+    const r = recordedParts(op, request);
+    return {
+      ...head,
+      matched: r.matched,
+      args: r.args,
+      query: r.query,
+      body: r.body,
+      chars: r.chars,
+      inner: r.inner,
+      shape: typeof op.recorded.shape === "string" ? op.recorded.shape : "",
+    };
+  }
+  const url = new URL(request.url);
+  const basePath = service.base.slice(service.origin.length);
+  // One that does not match has no arguments to fix, and is never covered (review of Delivery
+  // 13). Two arguments in one segment (`/{a}.{b}`) split where the pattern guesses, so which
+  // value is fixed would be a guess too (second review of Delivery 13): never covered either.
+  const { m, args, guessed } = pathMatch(op.path, url.pathname, basePath);
+  return {
+    ...head,
+    matched: !!m && !guessed,
     args,
     query: [...new Set([...url.searchParams.keys()])].sort(),
     body: bodyKeys(request.body),
@@ -228,32 +378,60 @@ export function writeShape(op, request, service) {
  * alone does not fix once the description is downloaded again or its file edited), what its hint
  * names (the fixed path arguments with their values, shown decoded, and the free one), and the
  * longest body it covers.
+ * A recorded service's (recorded-apis behaviours 36 to 38) also holds `shape`, the operation as
+ * recorded (RecordedCall.shape) when the question was made, `container`, the userContextId the
+ * asked write was sent in, `session`, the site whose sign-in the writes use, and `inner`, the
+ * field names one level down.
  * @typedef {{ key: string, service: string, origin: string, op: string, method: string,
  *   path: string, count: number, fixed: { name: string, value: string }[], free: string | null,
  *   args: { name: string, value: string }[], query: string[], body: string[] | null,
- *   maxChars: number }} AllowanceOffer
+ *   maxChars: number, shape?: string, container?: number, session?: string,
+ *   inner?: string[] }} AllowanceOffer
  */
+
+/** Whether a path argument's value, as the address holds it, holds a digit. @param {string} v */
+const hasDigit = (v) => /\d/.test(decoded(v));
+
+/** @param {unknown} c @returns {c is number} */
+const isContainer = (c) => typeof c === "number" && Number.isSafeInteger(c) && c >= 0;
 
 /**
  * Whether a single write's question offers `m` (behaviours 39, 40 and 50), and what it would
  * allow: only under a grant, on a single write (never a batch's question) of a kept service whose
  * file does not set `write_allowance = false`, never for `DELETE` or an operation that reads as
  * lasting or paying.
- * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">} service
- * @param {Pick<Operation, "id" | "method" | "path" | "summary">} op
+ * A recorded service's write (`service.source === "recorded"`, recorded-apis behaviour 37) is
+ * offered `m` with a count of 50 only with the caller's container, on the operation's recorded
+ * host, and when readsAsLasting reads none of its words in its names and path arguments.
+ * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">
+ *   & { source?: string, site?: string | null }} service
+ * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded">} op
  * @param {Readonly<ApiRequest>} request
- * @param {{ granted: boolean, tried: boolean, batch: boolean }} where  `granted`: the connection
- *   has a grant in force; `tried`: the service is tried, not kept
+ * @param {{ granted: boolean, tried: boolean, batch: boolean, container?: number }} where
+ *   `granted`: the connection has a grant in force; `tried`: the service is tried, not kept;
+ *   `container`: the userContextId the write is sent in (a recorded service's)
  * @returns {AllowanceOffer | null}
  */
-export function allowanceOffer(service, op, request, { granted, tried, batch }) {
+export function allowanceOffer(service, op, request, { granted, tried, batch, container }) {
   if (request.read || !granted || tried || batch || !service.writeAllowance) return null;
   // A kept service an agent proposed has a description the agent chose, whose operation ids,
   // summaries and paths could steer clear of the word list: no `m` until `:api confirm`.
   if (service.proposed) return null;
-  if (request.method === "DELETE" || readsAsLasting(op)) return null;
+  const recorded = service.source === "recorded";
+  // An operation and its service agree on whether they are recorded, so that neither's rules
+  // stand in for the other's.
+  if (recorded !== !!op.recorded) return null;
+  if (recorded && !isContainer(container)) return null;
+  if (request.method === "DELETE" || readsAsLasting(op, recorded ? request : undefined)) {
+    return null;
+  }
   const shape = writeShape(op, request, service);
   if (!shape.matched) return null;
+  const last = shape.args.at(-1);
+  // recorded-apis behaviour 38, decision 23: the last argument is free only when it holds a
+  // digit, since one of letters only may name the action (`/cart/{p1}` as add, clear, share).
+  const free = last && (!recorded || hasDigit(last.value)) ? last : null;
+  const fixed = free ? shape.args.slice(0, -1) : shape.args;
   return {
     key: shape.key,
     service: service.name,
@@ -261,13 +439,21 @@ export function allowanceOffer(service, op, request, { granted, tried, batch }) 
     op: op.id,
     method: shape.method,
     path: shape.path,
-    count: ALLOWANCE_WRITES,
-    fixed: shape.args.slice(0, -1).map((a) => ({ name: a.name, value: decoded(a.value) })),
-    free: shape.args.at(-1)?.name ?? null,
+    count: recorded ? RECORDED_ALLOWANCE_WRITES : ALLOWANCE_WRITES,
+    fixed: fixed.map((a) => ({ name: a.name, value: decoded(a.value) })),
+    free: free?.name ?? null,
     args: shape.args,
     query: shape.query,
     body: shape.body,
     maxChars: Math.max(2 * shape.chars, ALLOWANCE_MIN_BODY),
+    ...(recorded
+      ? {
+          shape: shape.shape ?? "",
+          container: /** @type {number} */ (container),
+          session: String(service.site ?? ""),
+          inner: shape.inner ?? [],
+        }
+      : {}),
   };
 }
 
@@ -282,19 +468,37 @@ const sameList = (a, b) =>
  * keys and query
  * parameter names, every path argument but the last with the value it had, and a body of at
  * most `maxChars`. Its values, and the last path argument, are free.
- * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars">}
- *   allowance
+ * A recorded allowance (one with `shape`, recorded-apis behaviour 38) also needs the operation
+ * as it was recorded, the container it was given for, the same field names one level down, and,
+ * when its last argument was free, a digit in the covered write's; when it was fixed, its value.
+ * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars"
+ *   | "free" | "shape" | "container" | "inner">} allowance
  * @param {WriteShape} shape
+ * @param {number} [container]  the userContextId the covered write is about to be sent in
  */
-export function fitsAllowance(allowance, shape) {
+export function fitsAllowance(allowance, shape, container) {
   if (!shape.matched || shape.key !== allowance.key) return false;
   if (shape.method !== allowance.method || shape.path !== allowance.path) return false;
   if (!sameList(shape.query, allowance.query) || !sameList(shape.body, allowance.body)) {
     return false;
   }
   if (shape.args.length !== allowance.args.length) return false;
-  const fixed = allowance.args.slice(0, -1);
+  const recorded = typeof allowance.shape === "string";
+  // A recorded allowance covers only a recorded write, and a published one only a published.
+  if (recorded !== (typeof shape.shape === "string")) return false;
+  if (recorded) {
+    if (shape.shape !== allowance.shape) return false;
+    if (!isContainer(container) || container !== allowance.container) return false;
+    if (!Array.isArray(allowance.inner) || !sameList(shape.inner ?? null, allowance.inner)) {
+      return false;
+    }
+  }
+  const free = !recorded || allowance.free !== null;
+  const fixed = free ? allowance.args.slice(0, -1) : allowance.args;
   if (!fixed.every((a, i) => shape.args[i]?.name === a.name && shape.args[i]?.value === a.value)) {
+    return false;
+  }
+  if (recorded && free && shape.args.length && !hasDigit(shape.args.at(-1)?.value ?? "")) {
     return false;
   }
   return shape.chars <= allowance.maxChars;
@@ -306,36 +510,43 @@ export function fitsAllowance(allowance, shape) {
  * the same revision, the entry in force would still offer `m` for this write, and the write is
  * shaped like the one asked. The entry is checked again because a revision read late, or an
  * entry read before a wait, must not stand for the file as it is (review of Delivery 13).
+ * For a recorded service the offer is read from this write's own path arguments and field names,
+ * in `container`, the one it is about to be sent in (recorded-apis behaviour 38).
  * @param {unknown} held
- * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">} service
- *   the entry in force
- * @param {Pick<Operation, "id" | "method" | "path" | "summary">} op
+ * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">
+ *   & { source?: string, site?: string | null }} service  the entry in force
+ * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded">} op
  * @param {Readonly<ApiRequest>} request
  * @param {number} rev  the service's revision now
+ * @param {number} [container]  the userContextId the write is about to be sent in
  */
-export function coveredBy(held, service, op, request, rev) {
+export function coveredBy(held, service, op, request, rev, container) {
   if (!held || typeof held !== "object") return false;
   const a = /** @type {AllowanceOffer & { rev?: unknown }} */ (held);
   if (typeof a.rev !== "number" || a.rev !== rev) return false;
-  if (!allowanceOffer(service, op, request, { granted: true, tried: false, batch: false })) {
+  if (
+    !allowanceOffer(service, op, request, { granted: true, tried: false, batch: false, container })
+  ) {
     return false;
   }
-  return fitsAllowance(a, writeShape(op, request, service));
+  return fitsAllowance(a, writeShape(op, request, service), container);
 }
 
 /**
  * The `why` of a covered write's `:mcp log` row, after `allowed` (behaviour 42).
  * @param {string} op @param {number} n  which of the allowance's writes this is
+ * @param {number} [of]  the allowance's count (takeWrite's `of`)
  */
-export const allowanceOutcome = (op, n) => `writes of ${op}, ${n} of ${ALLOWANCE_WRITES}`;
+export const allowanceOutcome = (op, n, of = ALLOWANCE_WRITES) => `writes of ${op}, ${n} of ${of}`;
 
 /**
  * A covered write's notice and transcript line (behaviour 42): the service, the method and the
  * whole address, with its number.
  * @param {Pick<ApiRequest, "service" | "method" | "url">} request @param {number} n
+ * @param {number} [of]  the allowance's count (takeWrite's `of`)
  */
-export const allowanceNotice = (request, n) =>
-  `${request.service} ${request.method} ${request.url} (allowed, ${n} of ${ALLOWANCE_WRITES})`;
+export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES) =>
+  `${request.service} ${request.method} ${request.url} (allowed, ${n} of ${of})`;
 
 /**
  * The status bar's agent segment while allowances are in force (behaviour 42): the one with the

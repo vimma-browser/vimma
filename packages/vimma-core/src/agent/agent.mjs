@@ -613,7 +613,8 @@ export function mcpClientName(name) {
  *   docs/specs/agent-apis.md behaviour 16); `untimed`: a conversation's checkpoint, which waits
  *   without the ask timeout (docs/specs/agent-chat-v2.md V1)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
- *   allowed?: Set<string>, writes?: Map<string, { used: number, data: unknown, gen: number }>,
+ *   allowed?: Set<string>,
+ *   writes?: Map<string, { used: number, of: number, data: unknown, gen: number }>,
  *   task?: true }}
  *   ConnState  `task`: a conversation's task runs, so its
  *   checkpoints wait without a time limit (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none,
@@ -628,12 +629,14 @@ export function mcpClientName(name) {
  * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
  *   | { kind: "grant", minutes: number }
  *   | { kind: "here", key: string }
- *   | { kind: "more", key: string, data: unknown }} Answer  `here`: `a` on a form checkpoint, which allows that
+ *   | { kind: "more", key: string, data: unknown, count?: unknown }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
  *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question, a yes
  *   to the queue (docs/specs/agent-apis.md behaviour 30); `more`: `m` on an API write's question,
- *   which allows that write and, under a grant, the next ALLOWANCE_WRITES writes the caller finds
- *   covered by `key`, with `data` kept for it (agent-apis behaviours 39 to 42)
+ *   which allows that write and, under a grant, the next `count` writes the caller finds
+ *   covered by `key`, with `data` kept for it (agent-apis behaviours 39 to 42; `count`: the
+ *   offer's, 1 to MAX_WRITE_ALLOWANCE, else WRITE_ALLOWANCE; 50 for a recorded service,
+ *   recorded-apis behaviour 36)
  * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number, untimed?: true }
  *   | { kind: "deny", reason: "busy" | "muted" | "ignored" }} Admission  `untimed`: the question
  *   waits without the ask timeout; `muted`: three noes in a row, for a minute; `ignored`: `x`,
@@ -655,10 +658,27 @@ function setGrant(c, until) {
 }
 
 /**
- * How many writes a standing allowance covers after the one asked (docs/specs/agent-apis.md
- * decision 37); api/api-allowance.mjs's ALLOWANCE_WRITES, which imports this module.
+ * How many writes a standing allowance covers after the one asked when its answer names no count
+ * (docs/specs/agent-apis.md decision 37); api/api-allowance.mjs's ALLOWANCE_WRITES, which imports
+ * this module.
  */
 const WRITE_ALLOWANCE = 10;
+/**
+ * The most writes any allowance covers (recorded-apis behaviour 36); api-allowance.mjs's
+ * RECORDED_ALLOWANCE_WRITES. A count above it is cut to it, so that no `data` the host passes
+ * on can make an allowance longer.
+ */
+const MAX_WRITE_ALLOWANCE = 50;
+
+/**
+ * An answer's count as an allowance holds it: a whole number from 1, cut at MAX_WRITE_ALLOWANCE
+ * (an infinite one too); anything else is WRITE_ALLOWANCE.
+ * @param {unknown} count
+ */
+const allowanceCount = (count) =>
+  typeof count === "number" && count >= 1 && (Number.isInteger(count) || count === Infinity)
+    ? Math.min(count, MAX_WRITE_ALLOWANCE)
+    : WRITE_ALLOWANCE;
 
 /**
  * Whether a form runs under the connection's grant all the same (mcp-consequence K1, K5).
@@ -871,6 +891,7 @@ export class AgentQueue {
       if (c.grant && c.mutedUntil <= now) {
         (c.writes ??= new Map()).set(answer.key, {
           used: 0,
+          of: allowanceCount(answer.count),
           data: answer.data,
           gen: this.writeGen++,
         });
@@ -1041,8 +1062,8 @@ export class AgentQueue {
 
   /**
    * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42): counted
-   * under `key` while `conn`'s grant is in force and the connection is not muted, at most
-   * WRITE_ALLOWANCE times; after the last it covers nothing. The caller has checked that the
+   * under `key` while `conn`'s grant is in force and the connection is not muted, at most the
+   * allowance's count of times; after the last it covers nothing. The caller has checked that the
    * write is shaped like the one asked (decision 42) before it takes one.
    * @param {ConnId} conn @param {string} key @param {number} now
    * @returns {{ used: number, of: number, data: unknown, gen: number } | null}  `used`: which of
@@ -1054,11 +1075,11 @@ export class AgentQueue {
     if (!c) return null;
     if (c.grant && c.grant <= now) setGrant(c, 0);
     const a = c.writes?.get(key);
-    if (!c.grant || !a || c.mutedUntil > now || a.used >= WRITE_ALLOWANCE) return null;
+    if (!c.grant || !a || c.mutedUntil > now || a.used >= a.of) return null;
     a.used++;
     // Kept while spent, so that a write a pause then stopped can give its count back
     // (returnWrite); a spent one is listed nowhere and covers nothing.
-    return { used: a.used, of: WRITE_ALLOWANCE, data: a.data, gen: a.gen };
+    return { used: a.used, of: a.of, data: a.data, gen: a.gen };
   }
 
   /**
@@ -1117,8 +1138,8 @@ export class AgentQueue {
     for (const [conn, c] of this.conns) {
       if (!(c.grant > now) || c.mutedUntil > now) continue;
       for (const [key, a] of c.writes ?? []) {
-        if (a.used < WRITE_ALLOWANCE) {
-          out.push({ conn, key, left: WRITE_ALLOWANCE - a.used, data: a.data });
+        if (a.used < a.of) {
+          out.push({ conn, key, left: a.of - a.used, data: a.data });
         }
       }
     }

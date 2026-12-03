@@ -6,6 +6,5 @@ base = "https://shop.example"
 auth = "token"
 token_header = "X-Api-Key"
 token_query = "api_key"
-write_allowance = true
 [headers]
 X-Api-Version = "2"

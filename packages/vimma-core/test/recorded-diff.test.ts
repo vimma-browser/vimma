@@ -5,7 +5,7 @@
 // escaped and cut as a question shows untrusted ids.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { MAX_SHOWN_IDS, diffDescriptions, diffText } from "../src/api/recorded-diff.mjs";
+import { MAX_SHOWN_IDS, callShape, diffDescriptions, diffText } from "../src/api/recorded-diff.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 
 const shop = (): RecordedDescription =>
@@ -27,6 +27,34 @@ function changed(id: string, change: (op: RecordedOperation) => void): RecordedD
 }
 
 const none = { added: [], gone: [], changed: [], onlyGone: [] };
+
+/** Each part of an operation the diff compares, changed on its own. */
+const CHANGES: [string, string, (op: RecordedOperation) => void][] = [
+  ["read", WRITE, (op) => (op.read = true)],
+  ["callable", READ, (op) => (op.callable = false)],
+  ["method", READ, (op) => (op.method = "HEAD")],
+  ["host", READ, (op) => (op.host = "www.shop.example")],
+  ["from", READ, (op) => (op.from = "www.shop.example")],
+  ["path", READ, (op) => (op.path = "/api/v2/products/{p1}")],
+  ["query", READ, (op) => (op.query = ["lang", "page"])],
+  ["headers", READ, (op) => (op.headers = ["X-Client"])],
+  ["body", WRITE, (op) => (op.body = { type: "json", fields: { productId: "string" } })],
+  ["body kind", WRITE, (op) => (op.body = { type: "other", contentType: "text/plain" })],
+  ["status class", READ, (op) => (op.status = 302)],
+  ["reply top", READ, (op) => (op.replyTop = "array")],
+  ["reply field", READ, (op) => (op.reply = { ...op.reply, id: "string" })],
+  ["nested field", READ, (op) => (op.reply = { ...op.reply, price: "number" })],
+  ["reply always", READ, (op) => (op.replyAlways = ["id", "name"])],
+  ["derived", WRITE, (op) => (op.derived = [])],
+  [
+    "derived source",
+    WRITE,
+    (op) => (op.derived = [{ header: "X-CSRF-Token", from: { cookie: "xsrf" } }]),
+  ],
+  ["graphql hash", GQL, (op) => op.graphql && (op.graphql.hash = "1".repeat(64))],
+  ["graphql variables", GQL, (op) => op.graphql && (op.graphql.variables = { term: "string" })],
+  ["graphql type", GQL, (op) => op.graphql && (op.graphql.type = "unknown")],
+];
 
 describe("diffDescriptions", () => {
   test("the same recording again is no change", () => {
@@ -80,33 +108,7 @@ describe("diffDescriptions", () => {
   });
 
   test("a change of anything a call is made of or checked against changes the operation", () => {
-    const changes: [string, string, (op: RecordedOperation) => void][] = [
-      ["read", WRITE, (op) => (op.read = true)],
-      ["callable", READ, (op) => (op.callable = false)],
-      ["method", READ, (op) => (op.method = "HEAD")],
-      ["host", READ, (op) => (op.host = "www.shop.example")],
-      ["from", READ, (op) => (op.from = "www.shop.example")],
-      ["path", READ, (op) => (op.path = "/api/v2/products/{p1}")],
-      ["query", READ, (op) => (op.query = ["lang", "page"])],
-      ["headers", READ, (op) => (op.headers = ["X-Client"])],
-      ["body", WRITE, (op) => (op.body = { type: "json", fields: { productId: "string" } })],
-      ["body kind", WRITE, (op) => (op.body = { type: "other", contentType: "text/plain" })],
-      ["status class", READ, (op) => (op.status = 302)],
-      ["reply top", READ, (op) => (op.replyTop = "array")],
-      ["reply field", READ, (op) => (op.reply = { ...op.reply, id: "string" })],
-      ["nested field", READ, (op) => (op.reply = { ...op.reply, price: "number" })],
-      ["reply always", READ, (op) => (op.replyAlways = ["id", "name"])],
-      ["derived", WRITE, (op) => (op.derived = [])],
-      [
-        "derived source",
-        WRITE,
-        (op) => (op.derived = [{ header: "X-CSRF-Token", from: { cookie: "xsrf" } }]),
-      ],
-      ["graphql hash", GQL, (op) => op.graphql && (op.graphql.hash = "1".repeat(64))],
-      ["graphql variables", GQL, (op) => op.graphql && (op.graphql.variables = { term: "string" })],
-      ["graphql type", GQL, (op) => op.graphql && (op.graphql.type = "unknown")],
-    ];
-    for (const [what, id, change] of changes) {
+    for (const [what, id, change] of CHANGES) {
       expect(diffDescriptions(shop(), changed(id, change), [id]), what).toEqual({
         ...none,
         changed: [id],
@@ -149,6 +151,34 @@ describe("diffDescriptions", () => {
     expect(() => diffDescriptions(bad, shop(), [])).not.toThrow();
     expect(() => diffDescriptions(shop(), bad, null as unknown as string[])).not.toThrow();
     expect(diffDescriptions(shop(), bad, [READ]).onlyGone).toEqual([READ]);
+  });
+});
+
+describe("callShape", () => {
+  const of = (d: RecordedDescription, id: string) =>
+    callShape(d.operations.find((o) => o.id === id) as RecordedOperation);
+
+  test("is equal for operations the diff does not call changed", () => {
+    const fresh = changed(READ, (op) => {
+      op.seen = 40;
+      op.status = 204;
+      op.replyAlways = [...op.replyAlways].reverse();
+    });
+    expect(of(fresh, READ)).toBe(of(shop(), READ));
+    const reordered = changed(WRITE, (op) => {
+      op.derived = [...op.derived].reverse();
+    });
+    expect(of(reordered, WRITE)).toBe(of(shop(), WRITE));
+  });
+
+  test("differs for each part the diff compares", () => {
+    for (const [what, id, change] of CHANGES) {
+      expect(of(changed(id, change), id), what).not.toBe(of(shop(), id));
+    }
+  });
+
+  test("is text, so that an allowance can keep it and compare it", () => {
+    expect(typeof of(shop(), WRITE)).toBe("string");
   });
 });
 

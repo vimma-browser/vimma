@@ -186,7 +186,12 @@ export function callWhat(request, { token = false, proposed, session, age } = {}
   if (!request.read) {
     // Behaviours 17 and 19: a write's question and its log row show each top-level field of the
     // body that its yes sends, so that the user answers for the values, not only the address.
-    const write = writeFields(request);
+    // A recorded GraphQL write shows its name and its variables instead, wherever they are sent,
+    // since the body's operationName, variables and extensions are Vimma's own wrapping
+    // (recorded-apis behaviour 26).
+    const graphql = request.recorded?.graphql;
+    const variables = graphql ? graphqlVariables(request) : null;
+    const write = variables ? entryFields(Object.entries(variables)) : writeFields(request);
     // Every field is shown, so that none goes out unseen behind a count (Delivery 6's review).
     if (write.more) {
       throw new ApiAgentError(
@@ -197,13 +202,28 @@ export function callWhat(request, { token = false, proposed, session, age } = {}
     }
     const shown = write.fields.map((f) => `${f.name} ${f.value}`);
     if (write.more) shown.push(`+ ${write.more} more`);
-    // Behaviour 56, decision 49: a long body is said on the question, which cuts its values.
-    const long =
-      request.body !== null && request.body.length > LONG_BODY_CHARS
-        ? { long: request.body.length }
-        : {};
+    // Behaviour 56, decision 49: a long body is said on the question, which cuts its values;
+    // for GraphQL, the variables as JSON, which is what the agent wrote.
+    const chars = variables ? JSON.stringify(variables).length : (request.body?.length ?? 0);
+    const long = chars > LONG_BODY_CHARS ? { long: chars } : {};
     // Behaviour 52: the question says that headers go with it; `:mcp request` shows them.
     const headers = request.headers?.length ? { headers: request.headers.length } : {};
+    if (graphql) {
+      const unknown = graphql.type === "unknown";
+      return {
+        ...head,
+        write: {
+          ...write,
+          graphql: graphql.name,
+          ...(unknown ? { unknown: true } : {}),
+          ...long,
+          ...headers,
+        },
+        detail:
+          `${named} ${request.method} ${request.url}  ${graphql.name}  ` +
+          `${shown.join(", ") || "no variables"}${unknown ? ` · ${UNKNOWN_TYPE}` : ""}`,
+      };
+    }
     return {
       ...head,
       write: { ...write, ...long, ...headers },
@@ -327,10 +347,48 @@ export function shownName(name) {
  */
 export function writeFields(request) {
   if (request.body === null) return { fields: [], more: 0 };
+  return entryFields(bodyEntries(request.contentType, request.body));
+}
+
+/**
+ * What a recorded GraphQL operation of unknown type (sent by its persisted-query hash alone)
+ * says on its write's question (recorded-apis behaviour 26).
+ */
+export const UNKNOWN_TYPE = "Vimma cannot tell whether it reads or writes";
+
+/**
+ * The variables of a recorded GraphQL request, as sent: the body's `variables` by POST, the
+ * `variables` query parameter's JSON by GET (recorded-request.mjs builds both); {} when there
+ * are none or they cannot be read.
+ * @param {Readonly<ApiRequest>} request
+ * @returns {Record<string, unknown>}
+ */
+export function graphqlVariables(request) {
+  /** @type {unknown} */
+  let text;
+  try {
+    text =
+      request.body !== null
+        ? JSON.parse(request.body)?.variables
+        : new URL(request.url).searchParams.get("variables");
+    const v = typeof text === "string" ? JSON.parse(text) : text;
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A body's top-level fields, as name and value: a form's pairs decoded, a JSON object's entries,
+ * or any other body as one field named `body`.
+ * @param {string | null} contentType @param {string} body
+ * @returns {[string, unknown][]}
+ */
+function bodyEntries(contentType, body) {
   /** @type {[string, unknown][]} */
   let entries;
-  if (request.contentType === "application/x-www-form-urlencoded") {
-    entries = request.body
+  if (contentType === "application/x-www-form-urlencoded") {
+    entries = body
       .split("&")
       .filter(Boolean)
       .map((pair) => {
@@ -350,12 +408,22 @@ export function writeFields(request) {
     /** @type {unknown} */
     let v;
     try {
-      v = JSON.parse(request.body);
+      v = JSON.parse(body);
     } catch {
-      v = request.body;
+      v = body;
     }
     entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [["body", v]];
   }
+  return entries;
+}
+
+/**
+ * Fields as a write's question shows them (writeFields): each name and value escaped and cut,
+ * at most WRITE_FIELDS with the rest counted.
+ * @param {[string, unknown][]} entries
+ * @returns {{ fields: { name: string, value: string }[], more: number }}
+ */
+function entryFields(entries) {
   const fields = entries.slice(0, WRITE_FIELDS).map(([name, value]) => ({
     name: shownName(name),
     value: shownValue(value),

@@ -20,6 +20,10 @@ import {
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { readFileSync } from "node:fs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+import { recordedIndex } from "../src/api/recorded-index.mjs";
+import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
 import { validateMessage } from "../src/control/control.mjs";
 
 const DESCRIPTION = {
@@ -828,6 +832,86 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     });
     expect(callWhat(read)).not.toHaveProperty("session");
     expect(callWhat(read, { age: AGE })).not.toHaveProperty("age");
+  });
+
+  const SHOP: RecordedDescription = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const SEARCH = SHOP.operations.find(
+    (o) => o.id === "api:query-SearchProducts",
+  ) as RecordedOperation;
+  /** A GraphQL mutation of the fixture's site, sent by `transport`. */
+  const mutation = (transport: "post" | "get", type = "mutation"): RecordedOperation => ({
+    ...SEARCH,
+    id: `api:${type === "unknown" ? "graphql" : type}-AddToCart`,
+    read: false,
+    method: transport === "post" ? "POST" : "GET",
+    graphql: {
+      name: "AddToCart",
+      type: type as "mutation",
+      variables: { productId: "string", quantity: "number" },
+      hash: "1".repeat(64),
+      document: null,
+      transport,
+    },
+  });
+  const sendOf = (op: RecordedOperation, body: unknown) =>
+    buildRecordedRequest(
+      { name: "shop", site: "shop.example", only: [op.id], write: true },
+      recordedIndex({ ...SHOP, operations: [op] }),
+      op.id,
+      { body },
+    );
+
+  test("a GraphQL write's question shows its name and each variable, by POST and by GET", () => {
+    for (const transport of ["post", "get"] as const) {
+      const req = sendOf(mutation(transport), { productId: "771", quantity: 2 });
+      const what = callWhat(req, { session: "shop.example" }) as Record<string, unknown>;
+      expect(what.write, transport).toMatchObject({
+        graphql: "AddToCart",
+        fields: [
+          { name: "productId", value: '"771"' },
+          { name: "quantity", value: "2" },
+        ],
+        more: 0,
+      });
+      expect(what.write, transport).not.toHaveProperty("unknown");
+      expect(String(what.detail), transport).toMatch(
+        /^shop (POST|GET) https:\/\/api\.shop\.example\/graphql.* {2}AddToCart {2}productId "771", quantity 2$/,
+      );
+      // Not the body's operationName, variables and extensions (the address by GET holds them).
+      const fields = String(what.detail).split("  ").slice(1).join("  ");
+      expect(fields, transport).toBe('AddToCart  productId "771", quantity 2');
+      const line = questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      );
+      expect(line.label, transport).toContain('AddToCart  productId "771", quantity 2');
+      expect(
+        line.label.endsWith('/graphql  AddToCart  productId "771", quantity 2') ||
+          line.label.endsWith('%7D%7D  AddToCart  productId "771", quantity 2'),
+        transport,
+      ).toBe(true);
+    }
+    // No variables: the name alone.
+    const bare = callWhat(sendOf(mutation("post"), undefined), { session: "shop.example" });
+    expect(bare.detail).toMatch(/ {2}AddToCart {2}no variables$/);
+  });
+
+  test("an operation of unknown type says that Vimma cannot tell whether it reads or writes", () => {
+    for (const transport of ["post", "get"] as const) {
+      const req = sendOf(mutation(transport, "unknown"), { productId: "771" });
+      const what = callWhat(req, { session: "shop.example" }) as Record<string, unknown>;
+      expect(what.write, transport).toMatchObject({ graphql: "AddToCart", unknown: true });
+      expect(String(what.detail)).toContain("Vimma cannot tell whether it reads or writes");
+      const line = questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      );
+      expect(line.label).toContain("Vimma cannot tell whether it reads or writes");
+    }
+    const known = callWhat(sendOf(mutation("post"), {}), { session: "shop.example" });
+    expect(known.detail).not.toContain("cannot tell");
   });
 
   test("the first-call question says that the call uses the agent workspace's sign-in", () => {

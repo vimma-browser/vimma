@@ -57,9 +57,12 @@ function canonical(value) {
  * the class (recorded-drift.mjs), so a 200 seen as a 204 is no change. Derived values and
  * `replyAlways` compare as sets: their order says nothing about the call, and the seen list keeps
  * `replyAlways` in first-seen order while a kept description holds it sorted (descriptionText).
+ * A standing allowance keeps it too (recorded-index.mjs RecordedCall.shape), so that "changed"
+ * has one definition for the diff and for a covered write (recorded-apis decision 23).
  * @param {RecordedOperation} op
+ * @returns {string}
  */
-function callShape(op) {
+export function callShape(op) {
   const { status, derived, replyAlways, ...rest } = op;
   const shape = /** @type {Partial<RecordedOperation>} */ (rest);
   delete shape.id;

@@ -142,7 +142,11 @@ container's origin attributes carries that container's cookies and no other's (M
   case, a literal segment that another operation of the description has at that place for the
   same method and host, each before anything is asked (behaviour 23, decision 6). A `GET` or
   `HEAD` is not checked for RA7's words, which a product's name may hold.
-  The redirect rule and the two rules on path arguments: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`a POST whose path argument holds an order or payment word is refused, also when labelled a read`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a GET's path argument may hold one`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a path argument equal to another operation's literal at that place is refused, in any case of letters`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`property: a write's path argument holding a word of behaviour 8 is refused, a read's is not`](../../packages/vimma-core/test/recorded-request.test.ts)
+  The redirect rule: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA10. A recorded service is capped by day: at most 1,000 reads and 200 writes by default
   (`recorded_reads_per_day` and `recorded_writes_per_day`, within the bounds of F12), counted
   for each service across connections over the 24 hours before the call and across restarts. A

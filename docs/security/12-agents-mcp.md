@@ -3069,12 +3069,27 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   path's arguments have no names, so the hint names the free one by its place (`any p1`); for a path whose only argument is a container (`/baskets/{p1}/lines`) that argument is the
   free one when it holds a digit. Mitigations: those of M86, the sign-in named in the question, RA7 with RA9's check of
   path arguments, RA10's cap, and the first write of each operation asked in each grant.
-  Tests so far (the question in core; the allowance of a recorded write is not built: core
-  offers no `m` on a recorded write and refuses `write_allowance = true` in a recorded file,
-  which is stricter than this rule; the proposal's question says
-  `(writes, asked each time)` until it is):
-  [`a write asks every time`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`a write says it goes with the agent workspace's sign-in (behaviour 26)`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  Tests (core; the host passes the caller's container and the offer's count, counts a covered
+  write against RA10 and ends the allowance on the failures above with the recorded call):
+  [`m is offered with a count of 50`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`m is offered with a derived value and for a GraphQL operation of unknown type`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`m is never offered for DELETE or a word of the list in an id, a path, a GraphQL name or a path argument`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`password, email and phone withhold m, in a field or variable name too, one level down`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a covered write has the fields of the one asked, one level down`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a covered GraphQL write has the variables and their fields of the one asked, by POST and by GET`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a last path argument with a digit is free, and one without is fixed`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an operation the diff calls changed, or whose derived value's read changed, is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a write on another host of the site is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a write of another container is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`the weekly shop: 40 adds ask once, 50 are covered after it, and the next asks again`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an allowance of 50 covers 50 writes and the 51st asks`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a count above 50 is clamped, one below 1 or not a whole number is 10, as is none`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a GraphQL write's question shows its name and each variable, by POST and by GET`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`an operation of unknown type says that Vimma cannot tell whether it reads or writes`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a recorded write's question offers m with its count of 50 and the free argument by its place`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the notice after m names the sign-in`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the log row of an m answer says 50 for a recorded write and 10 for a published one`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 - M90. Operation ids, field names, path templates and GraphQL names of a recording come from

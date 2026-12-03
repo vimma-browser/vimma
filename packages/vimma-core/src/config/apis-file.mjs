@@ -799,7 +799,9 @@ function readCommon(raw, problems, recorded) {
  * holds no `spec`, `base`, sign-in or `[headers]`, because its description is the one Vimma wrote
  * beside it, its requests go only to the site's own hosts, and they carry the agent workspace's
  * cookies and the headers the recording saw (behaviour 24). `only` names recorded operations by
- * id; `write` is off until the user turns it on, and there is no standing allowance (behaviour 26).
+ * id; `write` is off until the user turns it on, and `write_allowance` is read as a published
+ * service's, defaulting to true: under a grant `m` allows 50 more writes of an operation
+ * (behaviours 26 and 36 to 40).
  * The service it returns has the values the rest of Vimma reads a service by, derived from `site`
  * and the name, so the views, keys and the allowance check need no case of their own.
  * @param {Record<string, unknown>} raw
@@ -866,9 +868,6 @@ function readRecorded(raw, name, recordedOn, problems) {
 
   const { lists, rawMax, rawPurpose } = readCommon(raw, problems, true);
   const rawAllowance = own(raw, "write_allowance");
-  if (rawAllowance === true) {
-    bad("write_allowance", "a recorded service has no standing allowance: each write asks");
-  }
 
   /** @param {string} key */
   const fine = (key) => !problems.some((p) => p.path[0] === key);
@@ -885,7 +884,12 @@ function readRecorded(raw, name, recordedOn, problems) {
     tokenQuery: null,
     only: only ?? undefined,
     write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? false : undefined,
-    writeAllowance: false,
+    writeAllowance:
+      typeof rawAllowance === "boolean"
+        ? rawAllowance
+        : rawAllowance === undefined
+          ? true
+          : undefined,
     proposed: own(raw, "proposed") === true,
     purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
   };
@@ -913,7 +917,7 @@ function readRecorded(raw, name, recordedOn, problems) {
       proposed: own(raw, "proposed") === true,
       purpose: typeof rawPurpose === "string" ? rawPurpose : null,
       enabled: own(raw, "enabled") !== false,
-      writeAllowance: false,
+      writeAllowance: rawAllowance !== false,
       headers: [],
     },
   };

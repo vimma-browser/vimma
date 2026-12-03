@@ -186,7 +186,7 @@ const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const listed = (reads, writes) =>
   [
     ...(reads.length ? [`${reads.join(", ")} (reads)`] : []),
-    ...(writes.length ? [`${writes.join(", ")} (writes, asked each time)`] : []),
+    ...(writes.length ? [`${writes.join(", ")} (writes, asked)`] : []),
   ].join("; ");
 
 /**

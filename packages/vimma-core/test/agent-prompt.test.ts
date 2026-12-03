@@ -25,6 +25,10 @@ import {
   questionLine,
   requestView,
   logRow,
+  logCells,
+  moreAnswerText,
+  moreLogWhy,
+  moreNotice,
   fillFits,
   ranNotice,
   shownNotice,
@@ -2473,7 +2477,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(text(line)).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
         "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
-        'post-api-basket-items (writes, asked each time) · for "weekly groceries"',
+        'post-api-basket-items (writes, asked) · for "weekly groceries"',
     );
     expect(line.hint).toBe("t try until this agent quits, reads only · k keep · n no");
     expect(line.parts.find((p) => p.strong)?.text).toBe("shop.example");
@@ -2496,7 +2500,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     );
     expect(text(questionLine(withIds([], ["post-x"]), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
-        '1 of 9 operations: post-x (writes, asked each time) · for "weekly groceries"',
+        '1 of 9 operations: post-x (writes, asked) · for "weekly groceries"',
     );
   });
 
@@ -2512,7 +2516,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     const line = questionLine(widen, { grantMinutes: 0 });
     expect(text(line)).toBe(
       "▲ claude-code proposes to widen shop (recorded) on shop.example · " +
-        'adds 1 of 9 operations: post-api-basket-items (writes, asked each time) · for "weekly groceries"',
+        'adds 1 of 9 operations: post-api-basket-items (writes, asked) · for "weekly groceries"',
     );
     expect(line.hint).toBe("t try until this agent quits, reads only · n no");
   });
@@ -2553,9 +2557,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     };
     const shown = text(questionLine(steered, { grantMinutes: 0 }));
     expect(shown).not.toMatch(/[\n‮]/);
-    expect(shown).toMatch(
-      / \(writes, asked each time\) · for "x\\" · 1 of 9 operations: get-me \(reads\)"$/,
-    );
+    expect(shown).toMatch(/ \(writes, asked\) · for "x\\" · 1 of 9 operations: get-me \(reads\)"$/);
   });
 
   test(":mcp request lists every id whole, marking reads, writes and what a widening adds", () => {
@@ -2628,10 +2630,91 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "shop.example: shop → POST https://shop.example/api/basket/items  quantity 2",
     );
     expect(line.hint).toBe("y send it · n stop · :mcp request shows it whole");
-    // Behaviour 26: never `m`, even if a `more` came with it.
-    const more = { ...write, what: { ...write.what, more: { key: "k", count: 10, op: "x" } } };
-    expect(questionLine(more, { grantMinutes: 0 }).hint).toBe(
-      "y send it · n stop · :mcp request shows it whole",
+  });
+
+  // Behaviours 36 and 40: under a grant a recorded write offers `m` with its count of 50.
+  const putLine = call({
+    method: "PUT",
+    url: "https://shop.example/api/basket/lines/771",
+    write: { fields: [{ name: "quantity", value: "3" }] },
+    more: { key: "k", count: 50, op: "put-api-basket-lines-p1", fixed: [], free: "p1" },
+  });
+
+  test("a recorded write's question offers m with its count of 50 and the free argument by its place", () => {
+    expect(questionLine(putLine, { grantMinutes: 0 }).hint).toBe(
+      "y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · " +
+        ":mcp request shows it whole",
     );
+    const post = call({
+      method: "POST",
+      url: "https://shop.example/api/basket/lines",
+      write: { fields: [{ name: "quantity", value: "2" }] },
+      more: { key: "k", count: 50, op: "post-api-basket-lines", fixed: [], free: null },
+    });
+    expect(questionLine(post, { grantMinutes: 0 }).hint).toBe(
+      "y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole",
+    );
+    // A last argument without a digit is fixed, and its value shown.
+    const add = call({
+      method: "POST",
+      url: "https://shop.example/cart/add",
+      write: { fields: [] },
+      more: {
+        key: "k",
+        count: 50,
+        op: "post-cart-p1",
+        fixed: [{ name: "p1", value: "add" }],
+        free: null,
+      },
+    });
+    expect(questionLine(add, { grantMinutes: 0 }).hint).toBe(
+      "y send it · m this and 50 more post-cart-p1 in add · n stop · :mcp request shows it whole",
+    );
+  });
+
+  test("the notice after m names the sign-in", () => {
+    expect(moreNotice(putLine)).toBe(
+      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more " +
+        "put-api-basket-lines-p1, any p1 with the agent workspace's sign-in on shop.example, " +
+        "without asking, until the grant ends (ctrl+b shift+a ends it)",
+    );
+    expect(moreAnswerText(putLine)).toBe(
+      "→ you allowed this and 50 more of put-api-basket-lines-p1",
+    );
+    // A published service's notice is as it was.
+    const published = {
+      what: {
+        service: "github",
+        method: "POST",
+        url: "https://api.github.com/repos/o/r/issues/31/labels",
+        more: { count: 10, op: "issues/add-labels", fixed: [], free: "issue_number" },
+      },
+    };
+    expect(moreNotice(published)).toBe(
+      "allowed github POST https://api.github.com/repos/o/r/issues/31/labels and 10 more " +
+        "issues/add-labels, any issue_number without asking, until the grant ends " +
+        "(ctrl+b shift+a ends it)",
+    );
+  });
+
+  test("the log row of an m answer says 50 for a recorded write and 10 for a published one", () => {
+    const row = (why?: string) =>
+      logCells({
+        at: 0,
+        client: "c",
+        tool: "vimma_api_call",
+        title: "",
+        detail: "",
+        outcome: "more",
+        ...(why === undefined ? {} : { why }),
+      }).outcome;
+    expect(row(moreLogWhy(putLine))).toBe("allowed, and 50 more of its operation");
+    expect(row(moreLogWhy({ what: { more: { count: 10, op: "issues/add-labels" } } }))).toBe(
+      "allowed, and 10 more of its operation",
+    );
+    // A row without the count, as one written before the count was kept, says 10.
+    expect(row()).toBe("allowed, and 10 more of its operation");
+    expect(row("nonsense")).toBe("allowed, and 10 more of its operation");
+    expect(row("500")).toBe("allowed, and 10 more of its operation");
   });
 });
