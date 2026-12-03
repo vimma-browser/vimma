@@ -340,7 +340,12 @@ export function planSearch(previous, next, { engines, defaultId }) {
       problems.push({ path, message: `@${a.alias} is already ${other.name}'s alias` });
       continue;
     }
-    const prev = aliased.find((x) => x.alias === a.alias && x.id === eng.id);
+    // The engine's own alias is the one Vimma recorded only while it still carries Vimma's
+    // (under this name or the one a renamed line had); any other alias is the user's own, set in
+    // Settings since, and is what goes back when the line goes (decision 4). Exact, as the restore
+    // below compares: Vimma writes its aliases in lower case. A state that older versions wrote
+    // with Vimma's own alias as `replaced` cannot be told apart and stays as it is.
+    const prev = aliased.find((x) => x.id === eng.id && eng.alias === `@${x.alias}`);
     if (eng.alias !== `@${a.alias}`)
       changes.push({ op: "set-alias", id: eng.id, alias: `@${a.alias}` });
     state.aliased.push({ alias: a.alias, id: eng.id, replaced: prev ? prev.replaced : eng.alias });
