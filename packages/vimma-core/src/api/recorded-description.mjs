@@ -1,0 +1,731 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The recorded description (docs/specs/recorded-apis.md behaviours 13, 21 and 31): the shapes of
+ * the requests a site's own pages made, kept as `apis/<name>.recorded.json`, and the seen list
+ * a recording holds in memory, which are the same object. It holds names and JSON types, never a
+ * value. Its text is deterministic, so that a description written twice is the same file, and
+ * reading it never throws: the file is the user's to edit, and a description that does not hold
+ * to the format, above all one that names a host outside its site, puts its service out of force
+ * instead of widening where a call with the user's session may go.
+ */
+
+import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
+
+export const DESCRIPTION_FORMAT = 1;
+/** `apis/<name>.recorded.json`, written with mode 0600 (behaviour 21). */
+export const RECORDED_SUFFIX = ".recorded.json";
+/** Seen operations kept; the rest are counted in `dropped`. */
+export const MAX_RECORDED_OPERATIONS = 500;
+export const MAX_DESCRIPTION_CHARS = 2 * 1024 * 1024;
+export const SHAPE_LEVELS = 3;
+/** Names kept of one object. */
+export const MAX_SHAPE_FIELDS = 64;
+/** A name outside it is not kept, since a map keyed by data would keep values as names. */
+export const FIELD_NAME = /^[A-Za-z_$][\w$.-]{0,63}$/;
+/** apis-file's OPERATION_ID, so that the file's `only` and `read_ops` can name every id. */
+export const RECORDED_ID = /^[\w./:-]{1,100}$/;
+export const MIN_PROPOSED_IDS = 1;
+/** Behaviour 16. */
+export const MAX_PROPOSED_IDS = 20;
+/** Behaviour 31. */
+export const AGE_WARNING_DAYS = 30;
+
+/** @typedef {"string" | "number" | "boolean" | "null" | "object" | "array"} JsonType */
+/**
+ * @typedef {string} TypeText  one JsonType, or several joined by "|" in the order of JsonType
+ *   ("string|null"), when requests of one operation differed
+ */
+/**
+ * @typedef {TypeText | { [name: string]: FieldShape } | [FieldShape]} FieldShape
+ *   an object to SHAPE_LEVELS levels is a map of its names; an array is a one-element list holding
+ *   the merged shape of its elements; below the third level, an empty array, and an object with
+ *   more than MAX_SHAPE_FIELDS names or with a name FIELD_NAME refuses, is the plain "object" or
+ *   "array". The fields of a body or a reply are the first level, and each map or list inside
+ *   them is one level more.
+ */
+/**
+ * @typedef {{ header: string, from: { cookie: string } | { operation: string, field: string } }}
+ *   DerivedValue  behaviour 27: `field` is a dotted path of at most three names in the JSON reply
+ *   of the read `operation` of the same description
+ */
+/**
+ * @typedef {object} GraphqlShape
+ * @property {string} name  the operation's name, /^[A-Za-z_]\w{0,63}$/
+ * @property {"query" | "mutation" | "subscription" | "unknown"} type
+ * @property {Record<string, TypeText>} variables  names and JSON types
+ * @property {string | null} hash  the persisted query's sha256Hash, 64 hex characters
+ * @property {string | null} document  the query document, kept only without a string literal
+ * @property {"post" | "get"} transport  a JSON body, or the query string
+ */
+/**
+ * @typedef {{ type: "json", fields: Record<string, FieldShape> }
+ *   | { type: "other", contentType: string }} RecordedBody
+ */
+/**
+ * @typedef {object} RecordedOperation
+ * @property {string} id  RECORDED_ID, unique in the description
+ * @property {"rest" | "graphql"} kind
+ * @property {boolean} read  behaviour 12, never the user's relabel (that is `read_ops`)
+ * @property {boolean} callable  false: Vimma holds too little to send it (a body that is not
+ *   JSON, a GraphQL operation with neither hash nor document); never proposable
+ * @property {string} method  upper case
+ * @property {string} host  lower case ASCII, one of the site's own hosts
+ * @property {string} from  the host of the page whose script made the request, one of the site's
+ *   own hosts; a call's Origin and Referer are made from it
+ * @property {string} path  "/api/products/{p1}"; parameters are p1, p2, … in path order
+ * @property {string[]} query  parameter names, sorted, unique
+ * @property {string[]} headers  names of the request headers the page's script set, sorted
+ * @property {RecordedBody | null} body  null: no body was sent
+ * @property {GraphqlShape} [graphql]  with kind "graphql" only
+ * @property {number} status  the status last seen; drift compares its class
+ * @property {"object" | "array" | "other"} replyTop
+ * @property {Record<string, FieldShape>} reply  the reply's fields ({} unless replyTop is "object")
+ * @property {string[]} replyAlways  the top-level names every seen reply held: the ones the
+ *   drift rule calls missing
+ * @property {number} seen  how many requests made this operation
+ * @property {DerivedValue[]} derived  [] until phase 4; never a value
+ */
+/**
+ * @typedef {object} RecordedDescription
+ * @property {1} format
+ * @property {string} site  the registrable domain, lower case ASCII
+ * @property {string} recorded  the local day the recording stopped, "2026-12-03"
+ * @property {number} excluded  requests not recorded (order or payment), behaviour 8
+ * @property {number} dropped  operations past MAX_RECORDED_OPERATIONS
+ * @property {RecordedOperation[]} operations  sorted by id
+ */
+
+const JSON_TYPES = ["string", "number", "boolean", "null", "object", "array"];
+const TOP_KEYS = ["format", "site", "recorded", "excluded", "dropped", "operations"];
+const OPERATION_KEYS = [
+  "id",
+  "kind",
+  "read",
+  "callable",
+  "method",
+  "host",
+  "from",
+  "path",
+  "query",
+  "headers",
+  "body",
+  "graphql",
+  "status",
+  "replyTop",
+  "reply",
+  "replyAlways",
+  "seen",
+  "derived",
+];
+const GRAPHQL_KEYS = ["name", "type", "variables", "hash", "document", "transport"];
+const GRAPHQL_NAME = /^[A-Za-z_]\w{0,63}$/;
+const GRAPHQL_TYPES = ["query", "mutation", "subscription", "unknown"];
+const HASH = /^[0-9a-f]{64}$/;
+const METHOD = /^[A-Z]{1,20}$/;
+/** Methods no page script may send (Fetch standard, forbidden methods). */
+const FORBIDDEN_METHODS = ["CONNECT", "TRACE", "TRACK"];
+/**
+ * A path's characters: RFC 3986 `pchar` without `%`, and the braces of `{pN}`. Without `%` and
+ * `\`, no way of joining it to a base can read a step outside the path or another host.
+ */
+const PATH_CHARS = /^[A-Za-z0-9\-._~!$&'()*+,;=:@{}/]+$/;
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** A query parameter's name: RFC 3986 unreserved, and the brackets of `filter[x]`. */
+const QUERY_NAME = /^[A-Za-z0-9._~[\]-]{1,128}$/;
+const CONTENT_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,199}$/;
+/** A cookie's name, an RFC 6265 token. */
+const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{1,128}$/;
+const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const MAX_PATH = 2048;
+const MAX_DOCUMENT = 64 * 1024;
+
+/** Compares by UTF-16 code units, the same on every locale. */
+const byCode = (/** @type {string} */ a, /** @type {string} */ b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * `value` as JSON, cut to about 60 characters, so that a refusal of a hostile file stays one
+ * short line.
+ * @param {unknown} value
+ */
+function quote(value) {
+  const text = JSON.stringify(value) ?? String(value);
+  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+}
+
+/**
+ * A new object with `entries` in their order. It has no prototype, so a field named
+ * `__proto__` stays a field.
+ * @param {[string, unknown][]} entries
+ */
+function ordered(entries) {
+  /** @type {Record<string, unknown>} */
+  const out = Object.create(null);
+  for (const [k, v] of entries) out[k] = v;
+  return out;
+}
+
+/**
+ * A shape with the names of each map sorted.
+ * @param {FieldShape} shape
+ * @returns {unknown}
+ */
+function shapeOut(shape) {
+  if (typeof shape === "string") return shape;
+  if (Array.isArray(shape)) return [shapeOut(shape[0])];
+  return fieldsOut(shape);
+}
+
+/** @param {Record<string, FieldShape>} fields */
+function fieldsOut(fields) {
+  return ordered(
+    Object.keys(fields)
+      .sort(byCode)
+      .map((k) => [k, shapeOut(/** @type {FieldShape} */ (fields[k]))]),
+  );
+}
+
+/** @param {Record<string, string>} map */
+function sortedMap(map) {
+  return ordered(
+    Object.keys(map)
+      .sort(byCode)
+      .map((k) => [k, map[k]]),
+  );
+}
+
+/** @param {RecordedOperation} op */
+function operationOut(op) {
+  /** @type {[string, unknown][]} */
+  const out = [
+    ["id", op.id],
+    ["kind", op.kind],
+    ["read", op.read],
+    ["callable", op.callable],
+    ["method", op.method],
+    ["host", op.host],
+    ["from", op.from],
+    ["path", op.path],
+    ["query", [...op.query].sort(byCode)],
+    ["headers", [...op.headers].sort(byCode)],
+    [
+      "body",
+      op.body === null
+        ? null
+        : op.body.type === "json"
+          ? ordered([
+              ["type", "json"],
+              ["fields", fieldsOut(op.body.fields)],
+            ])
+          : ordered([
+              ["type", "other"],
+              ["contentType", op.body.contentType],
+            ]),
+    ],
+  ];
+  if (op.graphql) {
+    const g = op.graphql;
+    out.push([
+      "graphql",
+      ordered([
+        ["name", g.name],
+        ["type", g.type],
+        ["variables", sortedMap(g.variables)],
+        ["hash", g.hash],
+        ["document", g.document],
+        ["transport", g.transport],
+      ]),
+    ]);
+  }
+  out.push(
+    ["status", op.status],
+    ["replyTop", op.replyTop],
+    ["reply", fieldsOut(op.reply)],
+    ["replyAlways", [...op.replyAlways].sort(byCode)],
+    ["seen", op.seen],
+    [
+      "derived",
+      op.derived.map((d) =>
+        ordered([
+          ["header", d.header],
+          [
+            "from",
+            "cookie" in d.from
+              ? ordered([["cookie", d.from.cookie]])
+              : ordered([
+                  ["operation", d.from.operation],
+                  ["field", d.from.field],
+                ]),
+          ],
+        ]),
+      ),
+    ],
+  );
+  return ordered(out);
+}
+
+/**
+ * Deterministic JSON: two-space indent, operations by id, keys in typedef order, the names of
+ * every map and the lists of names sorted, final newline. The order a recording met requests in
+ * does not change the text.
+ * @param {RecordedDescription} description
+ * @returns {string}
+ */
+export function descriptionText(description) {
+  const operations = [...description.operations]
+    .sort((a, b) => byCode(a.id, b.id))
+    .map(operationOut);
+  const out = ordered([
+    ["format", description.format],
+    ["site", description.site],
+    ["recorded", description.recorded],
+    ["excluded", description.excluded],
+    ["dropped", description.dropped],
+    ["operations", operations],
+  ]);
+  return `${JSON.stringify(out, null, 2)}\n`;
+}
+
+/** A refusal while reading; caught at the top, so a check reads as one line. */
+class Refusal extends Error {}
+
+/**
+ * @param {string} reason
+ * @returns {never}
+ */
+function refuse(reason) {
+  throw new Refusal(reason);
+}
+
+/**
+ * Checks that `value` is a plain object with exactly `required` keys, and `optional` ones.
+ * @param {unknown} value
+ * @param {string} where
+ * @param {string[]} required
+ * @param {string[]} [optional]
+ * @returns {Record<string, unknown>}
+ */
+function record(value, where, required, optional = []) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    refuse(`${where} is not an object`);
+  }
+  const obj = /** @type {Record<string, unknown>} */ (value);
+  for (const key of Object.keys(obj)) {
+    if (!required.includes(key) && !optional.includes(key)) {
+      refuse(`${where} has an unknown key ${quote(key)}`);
+    }
+  }
+  for (const key of required) {
+    if (!Object.hasOwn(obj, key)) refuse(`${where} has no ${key}`);
+  }
+  return obj;
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} where
+ */
+function count(value, where) {
+  if (!Number.isSafeInteger(value) || /** @type {number} */ (value) < 0) {
+    refuse(`${where} is not a whole number of 0 or more`);
+  }
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} where
+ */
+function flag(value, where) {
+  if (typeof value !== "boolean") refuse(`${where} is not true or false`);
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} where
+ * @param {(s: string) => boolean} ok
+ * @param {boolean} [anyCase]  names that differ only in case are one name, as header names are
+ * @returns {string[]}
+ */
+function names(value, where, ok, anyCase = false) {
+  if (!Array.isArray(value)) refuse(`${where} is not a list`);
+  const seen = new Set();
+  for (const name of value) {
+    if (typeof name !== "string" || !ok(name)) {
+      refuse(`${where} holds ${quote(name)}, which is not a name it can hold`);
+    }
+    const key = anyCase ? name.toLowerCase() : name;
+    if (seen.has(key)) refuse(`${where} holds ${quote(name)} twice`);
+    seen.add(key);
+  }
+  return value;
+}
+
+/** @param {unknown} value */
+function isTypeText(value) {
+  if (typeof value !== "string") return false;
+  const parts = value.split("|");
+  let last = -1;
+  for (const part of parts) {
+    const i = JSON_TYPES.indexOf(part);
+    if (i <= last) return false;
+    last = i;
+  }
+  return true;
+}
+
+/**
+ * Checks a map of field names to shapes at `level` (the fields of a body or a reply are level 1).
+ * @param {unknown} value
+ * @param {string} where
+ * @param {number} level
+ */
+function fields(value, where, level) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    refuse(`${where} is not a map of field names`);
+  }
+  const keys = Object.keys(value);
+  if (keys.length > MAX_SHAPE_FIELDS) refuse(`${where} has more than ${MAX_SHAPE_FIELDS} names`);
+  for (const key of keys) {
+    // A map that a consumer copies with plain assignment would lose `__proto__` to its prototype.
+    if (!FIELD_NAME.test(key) || key === "__proto__") {
+      refuse(`${where} has a field name it cannot hold`);
+    }
+    shape(/** @type {Record<string, unknown>} */ (value)[key], where, level);
+  }
+}
+
+/**
+ * Checks the shape of a value inside a container of `level`.
+ * @param {unknown} value
+ * @param {string} where
+ * @param {number} level
+ */
+function shape(value, where, level) {
+  if (isTypeText(value)) return;
+  if (typeof value !== "object" || value === null) refuse(`${where} holds a shape it cannot read`);
+  if (level >= SHAPE_LEVELS) refuse(`${where} goes deeper than ${SHAPE_LEVELS} levels`);
+  if (Array.isArray(value)) {
+    if (value.length !== 1) refuse(`${where} holds a list shape without exactly one element`);
+    shape(value[0], where, level + 1);
+    return;
+  }
+  fields(value, where, level + 1);
+}
+
+/**
+ * Why `host` cannot be a host name a description holds, or null.
+ * @param {unknown} host
+ */
+function hostProblem(host) {
+  if (typeof host !== "string" || host.length === 0) return "is not a host name";
+  if (host.length > 253) return "is longer than a host name can be";
+  if (host !== host.toLowerCase()) return "is not in lower case";
+  const labels = host.split(".");
+  if (labels.length < 2) return "is not a host name with a dot";
+  if (!labels.every((l) => LABEL.test(l))) return "is not a host name";
+  // An IPv4 address, in any of the forms URL parsing accepts, ends in a number.
+  if (/^(?:0x[0-9a-f]*|\d+)$/.test(labels.at(-1) ?? "")) return "is an IP address";
+  if (isLocalHost(host)) return "is a local name";
+  return null;
+}
+
+/**
+ * Syntax only: a lower-case host name with a dot, not an IP address, not a local name. Whether
+ * it is a registrable domain is the host's to check (`Services.eTLD.getBaseDomainFromHost`).
+ * @param {unknown} site
+ * @returns {string | null}
+ */
+export function siteProblem(site) {
+  const problem = hostProblem(site);
+  return problem === null ? null : `site ${quote(site)} ${problem}`;
+}
+
+/**
+ * Whether `host` is `site` or one of its subdomains, both lower case ASCII: a look-alike such
+ * as `evilshop.example` is not an own host of `shop.example`. A site that `siteProblem` refuses
+ * has no own host, so that a caller that did not check it cannot widen it to every name.
+ * @param {string} site
+ * @param {string} host
+ */
+export function isOwnHost(site, host) {
+  if (typeof host !== "string" || host !== host.toLowerCase() || siteProblem(site) !== null) {
+    return false;
+  }
+  return host === site || host.endsWith(`.${site}`);
+}
+
+/**
+ * The days since 1970 of a "YYYY-MM-DD" that names a real day, or null.
+ * @param {unknown} day
+ */
+function dayNumber(day) {
+  if (typeof day !== "string") return null;
+  const m = DAY.exec(day);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
+    return null;
+  }
+  return Math.round(t / 86400000);
+}
+
+/**
+ * Whole days from `description.recorded` to `today` ("YYYY-MM-DD"), 0 when in the future or
+ * either day cannot be read.
+ * @param {{ recorded: string }} description
+ * @param {string} today
+ * @returns {number}
+ */
+export function describedAge(description, today) {
+  const from = dayNumber(description.recorded);
+  const to = dayNumber(today);
+  if (from === null || to === null) return 0;
+  return Math.max(0, to - from);
+}
+
+/**
+ * Checks `/a/{p1}/b/{p2}`: an absolute path without a query, a fragment, an escape, or an
+ * empty, `.` or `..` segment, whose parameters are whole segments named p1, p2, … in order.
+ * @param {unknown} path
+ * @param {string} where
+ */
+function checkPath(path, where) {
+  if (
+    typeof path !== "string" ||
+    path.length > MAX_PATH ||
+    !path.startsWith("/") ||
+    !PATH_CHARS.test(path) ||
+    path.includes("//")
+  ) {
+    refuse(`${where} path is not an absolute path of plain characters`);
+  }
+  let n = 0;
+  for (const segment of path.split("/")) {
+    if (segment === "." || segment === "..") refuse(`${where} path has a . or .. segment`);
+    if (!segment.includes("{") && !segment.includes("}")) continue;
+    n += 1;
+    if (segment !== `{p${n}}`) refuse(`${where} path names its parameters other than p1, p2, …`);
+  }
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} where
+ */
+function checkBody(value, where) {
+  if (value === null) return;
+  const type = /** @type {Record<string, unknown>} */ (value)?.type;
+  if (type === "json") {
+    const body = record(value, `${where} body`, ["type", "fields"]);
+    fields(body.fields, `${where} body`, 1);
+  } else if (type === "other") {
+    const body = record(value, `${where} body`, ["type", "contentType"]);
+    const ct = body.contentType;
+    if (typeof ct !== "string" || !CONTENT_TYPE.test(ct)) {
+      refuse(`${where} body has a contentType that is not a media type`);
+    }
+  } else {
+    refuse(`${where} body is neither null nor a json or other body`);
+  }
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} where
+ */
+function checkGraphql(value, where) {
+  const g = record(value, `${where} graphql`, GRAPHQL_KEYS);
+  if (typeof g.name !== "string" || !GRAPHQL_NAME.test(g.name)) {
+    refuse(`${where} graphql name is not a GraphQL name`);
+  }
+  if (typeof g.type !== "string" || !GRAPHQL_TYPES.includes(g.type)) {
+    refuse(`${where} graphql type is not query, mutation, subscription or unknown`);
+  }
+  const vars = g.variables;
+  if (typeof vars !== "object" || vars === null || Array.isArray(vars)) {
+    refuse(`${where} graphql variables is not a map`);
+  }
+  const varNames = Object.keys(vars);
+  if (varNames.length > MAX_SHAPE_FIELDS) {
+    refuse(`${where} graphql variables has more than ${MAX_SHAPE_FIELDS} names`);
+  }
+  for (const name of varNames) {
+    if (
+      !GRAPHQL_NAME.test(name) ||
+      name === "__proto__" ||
+      !isTypeText(/** @type {Record<string, unknown>} */ (vars)[name])
+    ) {
+      refuse(`${where} graphql variables holds a name or a type it cannot read`);
+    }
+  }
+  if (g.hash !== null && (typeof g.hash !== "string" || !HASH.test(g.hash))) {
+    refuse(`${where} graphql hash is not null or 64 hex characters`);
+  }
+  if (g.document !== null && (typeof g.document !== "string" || g.document.length > MAX_DOCUMENT)) {
+    refuse(`${where} graphql document is not null or a query document`);
+  }
+  if (g.transport !== "post" && g.transport !== "get") {
+    refuse(`${where} graphql transport is not post or get`);
+  }
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} where
+ * @returns {{ header: string, from: Record<string, unknown> }[]}
+ */
+function checkDerived(value, where) {
+  if (!Array.isArray(value)) refuse(`${where} derived is not a list`);
+  return value.map((d) => {
+    const entry = record(d, `${where} derived`, ["header", "from"]);
+    if (tokenHeaderProblem(entry.header) !== null) {
+      refuse(`${where} derived header is not a header name a page may set`);
+    }
+    const src = /** @type {Record<string, unknown>} */ (entry.from);
+    if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
+      const from = record(src, `${where} derived from`, ["cookie"]);
+      if (typeof from.cookie !== "string" || !COOKIE_NAME.test(from.cookie)) {
+        refuse(`${where} derived from names no cookie`);
+      }
+    } else {
+      const from = record(src, `${where} derived from`, ["operation", "field"]);
+      if (typeof from.operation !== "string" || !RECORDED_ID.test(from.operation)) {
+        refuse(`${where} derived from names no operation`);
+      }
+      const parts = typeof from.field === "string" ? from.field.split(".") : [];
+      if (parts.length < 1 || parts.length > 3 || !parts.every((p) => PATH_PART.test(p))) {
+        refuse(`${where} derived field is not a path of one to three names`);
+      }
+    }
+    return /** @type {{ header: string, from: Record<string, unknown> }} */ (entry);
+  });
+}
+
+/**
+ * Checks one operation of `site`, and returns the operations its derived values read from.
+ * @param {unknown} value
+ * @param {string} site
+ * @param {number} index
+ */
+function checkOperation(value, site, index) {
+  const op = record(
+    value,
+    `operation ${index + 1}`,
+    OPERATION_KEYS.filter((k) => k !== "graphql"),
+    ["graphql"],
+  );
+  if (typeof op.id !== "string" || !RECORDED_ID.test(op.id)) {
+    refuse(`operation ${index + 1} has an id that is not 1 to 100 of A-Z a-z 0-9 _ . / : -`);
+  }
+  const where = `operation ${op.id}`;
+  if (op.kind !== "rest" && op.kind !== "graphql") refuse(`${where} kind is not rest or graphql`);
+  flag(op.read, `${where} read`);
+  flag(op.callable, `${where} callable`);
+  if (typeof op.method !== "string" || !METHOD.test(op.method)) {
+    refuse(`${where} method is not an upper-case method`);
+  }
+  if (FORBIDDEN_METHODS.includes(op.method)) refuse(`${where} method ${op.method} is forbidden`);
+  for (const key of ["host", "from"]) {
+    const host = op[key];
+    const problem = hostProblem(host);
+    if (problem !== null) refuse(`${where} ${key} ${quote(host)} ${problem}`);
+    if (!isOwnHost(site, /** @type {string} */ (host))) {
+      refuse(`${where} ${key} ${quote(host)} is not a host of ${site}`);
+    }
+  }
+  checkPath(op.path, where);
+  names(op.query, `${where} query`, (s) => QUERY_NAME.test(s));
+  names(op.headers, `${where} headers`, (s) => tokenHeaderProblem(s) === null, true);
+  checkBody(op.body, where);
+  if (op.kind === "graphql") {
+    if (!Object.hasOwn(op, "graphql")) refuse(`${where} is graphql without its graphql shape`);
+    checkGraphql(op.graphql, where);
+    const g = /** @type {GraphqlShape} */ (op.graphql);
+    if (op.callable && g.hash === null && g.document === null) {
+      refuse(`${where} is callable with neither a graphql hash nor a document`);
+    }
+    // A mutation, a subscription or an unknown type is a write however it is sent, even by GET.
+    if (op.read && g.type !== "query")
+      refuse(`${where} is a read but its graphql type is ${g.type}`);
+  } else if (Object.hasOwn(op, "graphql")) {
+    refuse(`${where} is rest but has a graphql shape`);
+  }
+  if (!Number.isSafeInteger(op.status) || Number(op.status) < 100 || Number(op.status) > 599) {
+    refuse(`${where} status is not an HTTP status`);
+  }
+  if (op.replyTop !== "object" && op.replyTop !== "array" && op.replyTop !== "other") {
+    refuse(`${where} replyTop is not object, array or other`);
+  }
+  fields(op.reply, `${where} reply`, 1);
+  if (op.replyTop !== "object" && Object.keys(/** @type {object} */ (op.reply)).length > 0) {
+    refuse(`${where} reply has fields although replyTop is ${op.replyTop}`);
+  }
+  names(op.replyAlways, `${where} replyAlways`, (s) => FIELD_NAME.test(s));
+  count(op.seen, `${where} seen`);
+  return { id: op.id, read: op.read, derived: checkDerived(op.derived, where) };
+}
+
+/**
+ * Reads the text of `apis/<name>.recorded.json`. Never throws. Refuses, with a one-line reason:
+ * text over MAX_DESCRIPTION_CHARS, not JSON, format other than 1, an unknown key at any level, a
+ * value of the wrong type, a host or `from` that is not an own host of `site`, a duplicate or
+ * malformed id, a `derived` that names an operation the description does not hold or a write.
+ * @param {string} text
+ * @returns {{ description: RecordedDescription } | { error: string }}
+ */
+export function readDescription(text) {
+  try {
+    if (typeof text !== "string") refuse("the description is not text");
+    if (text.length > MAX_DESCRIPTION_CHARS) {
+      refuse(`the description is too long (over ${MAX_DESCRIPTION_CHARS} characters)`);
+    }
+    /** @type {unknown} */
+    let value;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      refuse("the description is not JSON");
+    }
+    const d = record(value, "the description", TOP_KEYS);
+    if (d.format !== DESCRIPTION_FORMAT) refuse(`format is not ${DESCRIPTION_FORMAT}`);
+    const problem = siteProblem(d.site);
+    if (problem !== null) refuse(problem);
+    const site = /** @type {string} */ (d.site);
+    if (dayNumber(d.recorded) === null) refuse("recorded is not a day written YYYY-MM-DD");
+    count(d.excluded, "excluded");
+    count(d.dropped, "dropped");
+    if (!Array.isArray(d.operations)) refuse("operations is not a list");
+    if (d.operations.length > MAX_RECORDED_OPERATIONS) {
+      refuse(`operations holds more than ${MAX_RECORDED_OPERATIONS}`);
+    }
+    /** @type {Map<string, boolean>} */
+    const reads = new Map();
+    const checked = d.operations.map((op, i) => {
+      const c = checkOperation(op, site, i);
+      if (reads.has(c.id)) refuse(`operation ${c.id} is a duplicate id`);
+      reads.set(c.id, c.read === true);
+      return c;
+    });
+    for (const c of checked) {
+      for (const { from } of c.derived) {
+        if (!("operation" in from)) continue;
+        const source = /** @type {string} */ (from.operation);
+        if (!reads.has(source)) {
+          refuse(`operation ${c.id} derives a value from ${source}, which it does not hold`);
+        }
+        if (!reads.get(source)) {
+          refuse(`operation ${c.id} derives a value from ${source}, which is not a read`);
+        }
+      }
+    }
+    return { description: /** @type {RecordedDescription} */ (/** @type {unknown} */ (d)) };
+  } catch (e) {
+    if (e instanceof Refusal) return { error: e.message.replace(/\s+/g, " ") };
+    return { error: "the description cannot be read" };
+  }
+}
