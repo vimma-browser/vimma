@@ -129,7 +129,10 @@ function readOf(op, readOps) {
 /** The path's template names, `{p1}` and the like, in order. @param {string} path */
 const pathNames = (path) => [...path.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
 
-/** A value of the site shown as one line of printable ASCII. @param {string} s @param {number} max */
+/**
+ * A value of the site shown as one line of printable ASCII.
+ * @param {string} s @param {number} max
+ */
 const shown = (s, max) =>
   String(s)
     .replace(/[^\x20-\x7e]/g, "?")
