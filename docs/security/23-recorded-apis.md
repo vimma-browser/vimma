@@ -150,6 +150,30 @@ container's origin attributes carries that container's cookies and no other's (M
   be fetched fresh for one call and **never** stored: the recorded description holds only where
   it comes from, a field of another recorded reply or a cookie's name. A call whose derived value
   cannot be fetched is a tool error that says to use the pages (behaviour 27, decision 12).
+  A header, of a read or a write, is described as derived only when, in every request of its
+  operation that carried it, its value equalled a cookie of that request or a string field of
+  an earlier 2xx reply of another callable read of the site (on any of its hosts), whose shape
+  already names that field, outside arrays and within three levels. Only a value of 8 to 4,096
+  printable characters without a space is matched. A cookie or field name that reads as data,
+  by the rule of RA5, is never named, and a read whose own value comes from another read is no
+  source, so a call fetches one read and never a chain. The values compared stay in the parent
+  process's memory, bounded, only for operations the recording holds, until the recording's
+  seen list is cleared.
+  Tests so far (the description's half in core; fetching the value for a call waits on the
+  call):
+  [`a header that echoes a cookie of the same request`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a header that echoes a string field of an earlier reply of a read`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a header that matched once and not again is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a field whose name reads as data is never named`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`the description reads back and holds no value`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`no value of any traffic reaches the description (property)`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a value that cannot be a header's value as it is, is missing`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a cookie whose name reads as data is never named`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`candidates per header, headers per operation and indexed values`](../../packages/vimma-core/test/recorded-derive.test.ts).
+  The call's part: a cookie is taken only from the cookies the agent container's jar sends to
+  the operation's own URL, never one of that name of another host or path, and never an
+  HttpOnly cookie, which no page script could have copied into a header; and a derived value
+  never reaches the agent, including when a read's reply echoes the header.
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and
@@ -169,6 +193,11 @@ container's origin attributes carries that container's cookies and no other's (M
   run together (`/api/createorder`); matching inside words would leave out `discard` and
   `border`. Such an
   operation still asks at each call as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one.
+- A derived value the page changes before sending (encoded, signed, or a part of a longer
+  value), one shorter than 8 characters, one in a cookie whose name reads as data by RA5's rule
+  (a dot, as in `next-auth.csrf-token`, or more than two digits), or one in a field inside an
+  array, is not recognised as derived (RA12): its header stays a name without a source, a call
+  sends no value for it, and the site's refusal comes back as any refusal does.
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
   ([11-out-of-scope-and-trust-boundaries.md](11-out-of-scope-and-trust-boundaries.md)).
