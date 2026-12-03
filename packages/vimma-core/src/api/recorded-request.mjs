@@ -153,9 +153,9 @@ function derivedOf(list, index, unusable) {
  */
 export function buildRecordedRequest(service, index, operationId, { args, body } = {}) {
   const shownId = typeof operationId === "string" && SHOWN.test(operationId) ? operationId : "";
-  // A recording holds every operation seen, sign-out and deletes included, so only the ids the
-  // user approved are callable: never all of them for an empty `only`, nor a path prefix as
-  // selectOperations reads an entry starting with `/`.
+  // A recording holds every operation seen, sign-out and deletes included, so only the ids in
+  // the service file's `only` are callable: never all of them for an empty `only`, nor a path
+  // prefix as selectOperations reads an entry starting with `/`.
   const only = Array.isArray(service.only) ? service.only : [];
   const op = only.includes(/** @type {string} */ (operationId))
     ? index.operations.find((o) => o.id === operationId)

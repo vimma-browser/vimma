@@ -14,15 +14,20 @@ import {
   operationSignature,
   selectOperations,
 } from "../src/api/openapi-index.mjs";
+import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { documentOperation, recordedIndex } from "../src/api/recorded-index.mjs";
 
-const SHOP: RecordedDescription = JSON.parse(
+// Read as the host reads a kept description.
+const read = readDescription(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
 );
+if (!("description" in read)) throw new Error(read.error);
+const SHOP: RecordedDescription = read.description;
 
-const PRODUCT = SHOP.operations[0] as RecordedOperation;
-const SEARCH = SHOP.operations[2] as RecordedOperation;
+const byId = (id: string) => SHOP.operations.find((o) => o.id === id) as RecordedOperation;
+const PRODUCT = byId("get-api-products-p1");
+const SEARCH = byId("api:query-SearchProducts");
 
 /** The fixture with its operations replaced by `ops`. */
 const shop = (...ops: RecordedOperation[]): RecordedDescription => ({ ...SHOP, operations: ops });
@@ -58,12 +63,13 @@ describe("recordedIndex", () => {
       dropped: 0,
       truncated: false,
     });
+    // In the description's order, which is by id.
     expect(index.operations.map((o) => o.id)).toEqual([
+      "api:query-SearchProducts",
       "get-api-products-p1",
       "post-api-basket-items",
-      "api:query-SearchProducts",
     ]);
-    const [product, basket, search] = index.operations;
+    const [search, product, basket] = index.operations;
     expect(product).toMatchObject({
       id: "get-api-products-p1",
       declared: true,
@@ -115,15 +121,15 @@ describe("recordedIndex", () => {
       body: {
         media: "json",
         fields: [
-          { name: "term", required: false },
           { name: "first", required: false },
+          { name: "term", required: false },
         ],
       },
       servers: [{ url: "https://api.shop.example", variables: {} }],
       recorded: {
         host: "api.shop.example",
         read: true,
-        bodyFields: ["term", "first"],
+        bodyFields: ["first", "term"],
         graphql: { name: "SearchProducts", type: "query", transport: "post" },
       },
     });
@@ -134,11 +140,11 @@ describe("recordedIndex", () => {
     const index = recordedIndex(description);
     expect(structuredClone(index)).toEqual(index);
     expect(JSON.parse(JSON.stringify(index))).toEqual(index);
-    (description.operations[1] as RecordedOperation).derived.push({
+    (description.operations[2] as RecordedOperation).derived.push({
       header: "X-Other",
       from: { cookie: "other" },
     });
-    expect(index.operations[1]?.recorded?.derived).toHaveLength(1);
+    expect(index.operations[2]?.recorded?.derived).toHaveLength(1);
   });
 
   test("the file's only selects by id through selectOperations", () => {
@@ -244,7 +250,7 @@ describe("recordedIndex", () => {
       "post-api-basket-items  POST /api/basket/items  write  body: productId, quantity",
     ]);
     expect(findOperations(index, "search products")[0]).toBe(
-      "api:query-SearchProducts  POST /graphql  read  body: term, first",
+      "api:query-SearchProducts  POST /graphql  read  body: first, term",
     );
   });
 
@@ -283,8 +289,8 @@ describe("recordedIndex", () => {
         "api:query-SearchProducts  POST /graphql  read",
         "GraphQL query SearchProducts",
         "Variables (the body):",
-        "  term string",
         "  first number",
+        "  term string",
         "Reply (200, object):",
         "  data object",
         "    search object",

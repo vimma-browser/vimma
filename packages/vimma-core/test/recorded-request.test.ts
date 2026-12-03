@@ -15,8 +15,9 @@ import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
 );
-const PRODUCT = SHOP.operations[0] as RecordedOperation;
-const SEARCH = SHOP.operations[2] as RecordedOperation;
+const byId = (id: string) => SHOP.operations.find((o) => o.id === id) as RecordedOperation;
+const PRODUCT = byId("get-api-products-p1");
+const SEARCH = byId("api:query-SearchProducts");
 const INDEX = recordedIndex(SHOP);
 
 const SERVICE = {
