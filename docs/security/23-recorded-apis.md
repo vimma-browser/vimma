@@ -16,6 +16,14 @@ of the recorded site, and an agent driving them, decide which requests the site 
 runs. An agent connected over MCP reaches a kept recorded service only through `vimma_api_find`
 and `vimma_api_call`, under the agent gate.
 
+**Groundwork.** The rules below are not yet met by any code, and each carries its gap mark until
+the pull request that builds it adds its tests. Two facts of Firefox that they rely on are
+checked already by the phase 0 probes, which run no Vimma code: an observer in the parent can
+tell a request's container and turn away the requests of another container or of none (RA4), and a request the parent makes with a
+container's origin attributes carries that container's cookies and no other's (M87).
+[`other_containers_are_not_captured`](../../tests/browser/browser_vimma_api_record_probe_capture.js),
+[`each_container_sends_only_its_own`](../../tests/browser/browser_vimma_api_record_probe_cookies.js)
+
 - RA1. Only you start, stop and approve a recording. `:api record <name>` and
   `:api record stop` are commands of the command line, which agent keys do not have, and a
   recording starts only after your `y` to a notice in Vimma's own interface that says what is
