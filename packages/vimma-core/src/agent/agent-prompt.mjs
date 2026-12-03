@@ -16,6 +16,7 @@ import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
+import { escaped } from "../api/api-agent.mjs";
 import { textWidth } from "../text/textwidth.mjs";
 
 /** No key for this long before the question may open by itself (decision 14). */
@@ -58,7 +59,8 @@ const MAX_COUNT_DIGITS = 4;
  *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown,
  *   summary?: unknown, long?: unknown, headers?: unknown, widen?: unknown, access?: unknown,
  *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
- *   remain?: unknown }} What
+ *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
+ *   total?: unknown, session?: unknown, age?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -302,6 +304,121 @@ function proposalParts(w) {
     ...(purpose === null
       ? []
       : [{ text: " · purpose " }, { text: purpose, isolate: /** @type {const} */ ("auto") }]),
+  ];
+}
+
+/** The columns each id of a recorded proposal takes in its question (security M90). */
+const ID_COLUMNS = 60;
+/** An id as a recording makes it (recorded-description.mjs RECORDED_ID's characters). */
+const PLAIN_ID = /^[\w./:-]+$/;
+
+/**
+ * An id of a recording as a question shows it (docs/security/12-agents-mcp.md M90): the site
+ * chose it, so one outside the characters Vimma makes ids of is shown as an escaped JSON string,
+ * every character outside printable ASCII as a \\u escape, and any is cut at ID_COLUMNS.
+ * @param {unknown} id
+ * @returns {{ text: string, cut: boolean }}
+ */
+function shownId(id) {
+  const s = String(id ?? "");
+  const whole = PLAIN_ID.test(s) ? s : escaped(s);
+  // Ids are a method and a path, so they differ at the end as often as at the start.
+  const text = truncate(whole, ID_COLUMNS, "middle");
+  return { text, cut: text !== whole };
+}
+
+/** A list of ids in a question's `what`, which the gate passes as plain data. @param {unknown} v */
+const idsOf = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
+
+/**
+ * The operations a recorded proposal asks about (docs/specs/recorded-apis.md behaviours 17 and
+ * 19): every proposed id, or every id a widening adds, reads first, and that writes ask each time.
+ * @param {What} w
+ */
+function recordedIds(w) {
+  const added = w.widen === true ? new Set(idsOf(w.added)) : null;
+  const pick = (/** @type {string[]} */ ids) => (added ? ids.filter((id) => added.has(id)) : ids);
+  return { reads: pick(idsOf(w.reads)), writes: pick(idsOf(w.writes)) };
+}
+
+/**
+ * A recorded service's proposal as its question shows it (docs/specs/recorded-apis.md behaviours
+ * 17 and 19): its name, the site in bold, the purpose in quotes, how many of the seen operations
+ * it asks about, and each of them by its id, reads first. Every id is its own bidi run, escaped
+ * and cut (shownId); `cut` says whether one was, so that the hint names `:mcp request`. The
+ * agent's purpose comes last, after Vimma's own facts, so that it cannot pass for the count or
+ * the ids (as a published API's proposal, agent-apis review of Delivery 11).
+ * @param {What} w
+ * @returns {{ parts: Part[], cut: boolean }}
+ */
+function recordedParts(w) {
+  const { reads, writes } = recordedIds(w);
+  const total = Number(w.total);
+  const n = reads.length + writes.length;
+  const of = Number.isSafeInteger(total) ? count(total) : "?";
+  let cut = false;
+  /** @param {string[]} ids @param {string} kind @returns {Part[]} */
+  const group = (ids, kind) => {
+    /** @type {Part[]} */
+    const parts = [];
+    for (const id of ids) {
+      const shown = shownId(id);
+      cut ||= shown.cut;
+      if (parts.length) parts.push({ text: ", " });
+      parts.push({ text: shown.text, isolate: "ltr" });
+    }
+    return parts.length ? [...parts, { text: ` (${kind})` }] : [];
+  };
+  const r = group(reads, "reads");
+  const wr = group(writes, "writes, asked each time");
+  return {
+    parts: [
+      { text: clean(w.name), isolate: "ltr" },
+      { text: " (recorded) on " },
+      { text: clean(w.site), strong: true, isolate: "ltr" },
+      {
+        text:
+          ` · ${w.widen === true ? "adds " : ""}${count(n)} of ${of} ` +
+          `operation${total === 1 ? "" : "s"}: `,
+      },
+      ...r,
+      ...(r.length && wr.length ? [{ text: "; " }] : []),
+      ...wr,
+      // In quotes and escaped (agent-apis behaviour 36).
+      { text: " · for " },
+      { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
+    ],
+    cut,
+  };
+}
+
+/**
+ * The site whose sign-in a recorded service's call carries (docs/specs/recorded-apis.md
+ * behaviour 25), or "" for any other call.
+ * @param {What} w
+ */
+const sessionOf = (w) => (typeof w.session === "string" ? clean(w.session) : "");
+
+/**
+ * A write's verb: with the user's token (agent-apis behaviour 16), or with the agent workspace's
+ * sign-in on a recorded service's site (recorded-apis behaviour 26), the site its own run.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function writeVerb(w) {
+  const session = sessionOf(w);
+  if (session) {
+    return [
+      { text: "wants to send a request with the agent workspace's sign-in on ", warn: true },
+      { text: session, warn: true, isolate: "ltr" },
+    ];
+  }
+  return [
+    {
+      text:
+        w.token === true ? "wants to send a request with your token" : "wants to send a request",
+      warn: true,
+    },
   ];
 }
 
@@ -635,13 +752,31 @@ export function requestView(q) {
     };
   }
   if (q.tool === API_CALL && w.write) {
-    const verb =
-      w.token === true ? "wants to send a request with your token" : "wants to send a request";
+    const verb = writeVerb(w)
+      .map((p) => p.text)
+      .join("");
     return {
       title:
         `${CHECKPOINT_GLYPH} ${askerText(q)} ${verb}: ${clean(w.service)} → ` +
         `${clean(w.method)} ${clean(w.url)}`,
       body: typeof w.whole === "string" ? shownWhole(w.whole) : "no body",
+    };
+  }
+  if (isProposal(q) && w.recorded === true) {
+    // docs/specs/recorded-apis.md behaviour 17: the question cuts long ids; here each is whole,
+    // in quotes, a read or a write, and a widening marks the ones it adds (behaviour 19).
+    const reads = new Set(idsOf(w.reads));
+    const added = new Set(w.widen === true ? idsOf(w.added) : []);
+    const lines = idsOf(w.only).map(
+      (id) =>
+        `${JSON.stringify(id)} (${reads.has(id) ? "read" : "write"}${added.has(id) ? ", added" : ""})`,
+    );
+    return {
+      title:
+        `${CHECKPOINT_GLYPH} ${askerText(q)} ${w.widen === true ? "proposes to widen" : "proposes"} ` +
+        `${clean(w.name)} (recorded) on ${clean(w.site)}`,
+      body: shownWhole(`${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}`),
+      answer: w.widen === true ? "t or n" : "t, k or n",
     };
   }
   if (isProposal(q) && Array.isArray(w.only) && w.only.length) {
@@ -763,6 +898,26 @@ function checkpointLine(q, who, slot) {
     const show = slot ? ": shows the text" : ":mcp request shows the text";
     return { parts, hint: `y save it · n stop · ${show}` };
   }
+  if (q.tool === API_PROPOSE && w.recorded === true) {
+    const show = slot ? ": shows the list" : ":mcp request shows the list";
+    const { parts, cut } = recordedParts(w);
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        ...who,
+        { text: " " },
+        { text: w.widen === true ? "proposes to widen" : "proposes", warn: true },
+        { text: " " },
+        ...parts,
+      ],
+      // As a published API's proposal (agent-apis behaviours 30 and 55); a tried recorded service
+      // reads only (recorded-apis behaviour 18), which the hint says beside the writes it lists.
+      hint:
+        `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}, reads only` +
+        `${w.widen === true ? "" : " · k keep"} · n no${cut ? ` · ${show}` : ""}`,
+    };
+  }
   if (q.tool === API_PROPOSE) {
     const show = slot ? ": shows the list" : ":mcp request shows the list";
     return {
@@ -802,22 +957,21 @@ function checkpointLine(q, who, slot) {
     };
   }
   if (q.tool === API_CALL && w.write) {
-    const verb =
-      w.token === true ? "wants to send a request with your token" : "wants to send a request";
     return {
       parts: [
         { text: CHECKPOINT_GLYPH, warn: true },
         { text: " " },
         ...who,
         { text: " " },
-        { text: verb, warn: true },
+        ...writeVerb(w),
         { text: ": " },
         ...writeParts(w),
       ],
       // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
       // agent-apis behaviour 50: under a grant, `m` allows 10 more writes of this operation,
       // and the hint says which path arguments stay as they are and which one is free.
-      hint: `y send it${moreHint(w.more)} · n stop · :mcp request shows it whole`,
+      // recorded-apis behaviour 26: a recorded write never offers `m`, whatever `more` holds.
+      hint: `y send it${sessionOf(w) ? "" : moreHint(w.more)} · n stop · :mcp request shows it whole`,
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
@@ -1034,21 +1188,37 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       // an agent proposed (behaviour 25) is named as such, with its base whole.
       const proposed =
         w.proposed === true ? `, an entry an agent proposed (requests go to ${exact(w.base)})` : "";
+      // docs/specs/recorded-apis.md behaviours 25 and 31: a recorded service's call carries the
+      // agent workspace's sign-in on its site, which the line names in bold, and an old
+      // description's age follows the address.
+      const session = sessionOf(w);
+      const age = clean(w.age);
       parts = [
-        ...(w.token === true || proposed
+        ...(session
           ? [
               { text: `${AGENT_GLYPH} ` },
               ...who,
               {
-                text: ` wants to read ${clean(w.service)}${w.token === true ? " with your token" : ""}${proposed}: `,
+                text: ` wants to read ${clean(w.service)} with the agent workspace's sign-in on `,
               },
+              { text: session, strong: true, isolate: /** @type {const} */ ("ltr") },
+              { text: ": " },
             ]
-          : [...head, { text: `${clean(w.service)} ` }]),
+          : w.token === true || proposed
+            ? [
+                { text: `${AGENT_GLYPH} ` },
+                ...who,
+                {
+                  text: ` wants to read ${clean(w.service)}${w.token === true ? " with your token" : ""}${proposed}: `,
+                },
+              ]
+            : [...head, { text: `${clean(w.service)} ` }]),
         { text: clean(w.method), strong: true },
         { text: " " },
         ...urlParts(displayUrl(clean(w.url)), clean(w.host)),
         // A read that read_ops names may carry a body the agent wrote.
         ...(clean(w.body) ? [{ text: `  body ${clean(w.body)}` }] : []),
+        ...(session && age ? [{ text: ` · ${age}` }] : []),
       ];
     } else if (q.tool === "vimma_api_find") {
       parts = [...head, { text: clean(w.detail), isolate: "auto" }];
@@ -1168,11 +1338,13 @@ export function grantNotice(q, length, released = 0) {
   // agent-apis behaviours 16 and 25: `a` on a token service's or a proposed entry's first read
   // covers that service too.
   const token =
-    q.tool === "vimma_api_call" && w.token === true
-      ? `read ${clean(w.service)} with your token`
-      : q.tool === "vimma_api_call" && w.proposed === true
-        ? `read ${clean(w.service)}, which an agent proposed,`
-        : "";
+    q.tool === "vimma_api_call" && sessionOf(w)
+      ? `read ${clean(w.service)} with the agent workspace's sign-in on ${sessionOf(w)}`
+      : q.tool === "vimma_api_call" && w.token === true
+        ? `read ${clean(w.service)} with your token`
+        : q.tool === "vimma_api_call" && w.proposed === true
+          ? `read ${clean(w.service)}, which an agent proposed,`
+          : "";
   if (!length) {
     return `${askerText(q)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
   }

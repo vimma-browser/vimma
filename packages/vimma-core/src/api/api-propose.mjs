@@ -739,6 +739,8 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
     name: p.name,
     file: `${APIS_DIR}/${fileName}`,
     line: 1,
+    source: "published",
+    site: null,
     spec: p.spec,
     specIsUrl: true,
     base: p.base,
