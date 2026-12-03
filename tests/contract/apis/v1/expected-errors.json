@@ -162,12 +162,12 @@
   ],
   "recorded-missing.toml": [
     {
-      "line": null,
-      "path": ""
+      "line": 1,
+      "path": "source"
     },
     {
-      "line": null,
-      "path": ""
+      "line": 1,
+      "path": "source"
     }
   ],
   "published-site.toml": [

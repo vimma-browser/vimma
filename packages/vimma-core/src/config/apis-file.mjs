@@ -376,8 +376,9 @@ export function siteProblem(site) {
   if (typeof site !== "string" || site.length > 253) return message;
   const labels = site.split(".");
   if (labels.length < 2 || !labels.every((l) => LABEL.test(l))) return message;
-  // All-numeric labels are an IPv4 address in some written form (decimal, octal, short).
-  if (labels.every((l) => /^\d+$/.test(l))) return message;
+  // The URL parser reads a host whose last label is a number (decimal, octal or hex) as an IPv4
+  // address (WHATWG URL, "ends in a number"), or refuses it: 0x7f.0.0.1 is 127.0.0.1.
+  if (/^(?:\d+|0x[0-9a-f]*)$/.test(labels.at(-1) ?? "")) return message;
   if (isLocalHost(site)) return message;
   return null;
 }
@@ -831,8 +832,9 @@ function readRecorded(raw, name, recordedOn, problems) {
   const rawSite = own(raw, "site");
   const siteMessage = rawSite === undefined ? null : siteProblem(rawSite);
   if (rawSite === undefined) {
+    // At the source line, which is what asks for a site.
     problems.push({
-      path: [],
+      path: ["source"],
       message: 'site is required with source = "recorded": the site the service was recorded on',
     });
   } else if (siteMessage) {
@@ -846,14 +848,14 @@ function readRecorded(raw, name, recordedOn, problems) {
   /** @type {string[] | null} */
   let only = null;
   if (rawOnly === undefined) {
-    problems.push({ path: [], message: required });
+    problems.push({ path: ["source"], message: required });
   } else if (Array.isArray(rawOnly) && rawOnly.length === 0) {
     bad("only", required);
   } else {
     // An id, never a path: a recorded description has no paths to keep, and `/` reads as a limit
     // the published form would apply.
     only = stringList(rawOnly, (s) => OPERATION_ID.test(s) && !s.startsWith("/"));
-    if (!only || only.length === 0) {
+    if (!only) {
       only = null;
       bad(
         "only",

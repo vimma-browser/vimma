@@ -1204,7 +1204,7 @@ describe("source = recorded", () => {
 
   test("site is required on a recorded file, a plain host name, and an error on a published one", () => {
     expect(recordedErrors('source = "recorded"\nonly = ["get-api-products-p1"]\n')).toEqual([
-      '- : site is required with source = "recorded": the site the service was recorded on',
+      '1 source: site is required with source = "recorded": the site the service was recorded on',
     ]);
     const message =
       "site is a host name in lower case with a dot and not a local name or address, " +
@@ -1217,6 +1217,12 @@ describe("source = recorded", () => {
       '"printer.local"',
       '"10.0.0.1"',
       '"1.2.3.4"',
+      // The URL parser reads a host whose last label is a number as an IPv4 address.
+      '"0x7f.0.0.1"',
+      '"1.2.3.0x4"',
+      '"0.0x0"',
+      '"foo.123"',
+      '"a.0X10"',
       '"https://shop.example"',
       '"shop.example/"',
       '"shop.example."',
@@ -1246,7 +1252,7 @@ describe("source = recorded", () => {
     const required =
       'only is required with source = "recorded": the ids of the recorded operations the agent may call';
     expect(recordedErrors('source = "recorded"\nsite = "shop.example"\n')).toEqual([
-      `- : ${required}`,
+      `1 source: ${required}`,
     ]);
     expect(recordedErrors('source = "recorded"\nsite = "shop.example"\nonly = []\n')).toEqual([
       `3 only: ${required}`,
