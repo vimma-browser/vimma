@@ -29,7 +29,8 @@ function scanSeen(keys: string[]): number {
 }
 
 /** The ratios growth() lists in its message, one per pair it ran. */
-const ratiosOf = (message: string) => message.replace(/^.*: /, "").split(", ").map(Number);
+const ratiosOf = (message: string) =>
+  message.replace(/^.*: /, "").split(", ").filter(Boolean).map(Number);
 
 describe("growth()", () => {
   // Each large run below leaves its objects dead behind it. Without a collection between runs,

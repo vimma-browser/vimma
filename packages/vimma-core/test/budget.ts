@@ -170,10 +170,10 @@ const RUNS = 8;
 // loops on 16 CPUs, and 14.5 to 41.1 in each of 231 pairs on the macOS runner.
 //
 // growth() stops at the first pair under LINEAR_GROWTH: the smallest ratio is then under the limit
-// whatever the later pairs read, so they could not change a check's outcome. Linear code then pays
-// for one pair after the warm-up, and only code over the limit runs all seven. Run in full, seven
-// pairs took 68 s of agent-markdown's check of unmatched marks under CI's coverage, against 15 s
-// with one small run per pair.
+// whatever the later pairs read, so they could not change a check's outcome. Linear code usually
+// pays for one pair after the warm-up, and only code that reads over the limit in its first six
+// pairs runs all seven. Run in full, seven pairs took 68 s of agent-markdown's check of unmatched
+// marks under CI's coverage, against 15 s with one small run and three pairs.
 
 /** How many pairs growth() times at most after its warm-up; the smallest ratio counts. */
 export const PAIRS = 7;
@@ -187,7 +187,8 @@ export const PAIRS = 7;
  * out. One large run, then eight small ones, warm the JIT up (without them the first runs are the
  * slow ones), then up to seven pairs run back to back, until one reads under LINEAR_GROWTH; the
  * smallest ratio counts, so one pair that load spared is enough, while a quadratic part is slow in
- * every pair. `ratios` lists the pairs run, for the failure message.
+ * every pair. `ratios` lists the pairs run, for the failure message. Since growth() stops at the
+ * first pair under LINEAR_GROWTH, `smallest` means something only against that limit.
  */
 export function growth(prepare: (size: number) => () => unknown, size: number) {
   const collect = collector();
