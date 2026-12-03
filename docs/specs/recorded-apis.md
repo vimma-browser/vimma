@@ -24,7 +24,7 @@ numbers such as M33 and F1 are those of `docs/security/`. Engine paths are relat
 and were read in Firefox 161.0 (`config/milestone.txt`). Vimma paths are under
 `src/browser/base/content/vimma/` unless they start with `packages/`, `tools/`, `tests/` or
 `docs/`; they were read at commit `445c63f2`, and those cited in behaviours 36 to 40 and
-decisions 22 to 24 at commit `151cb911`, and those cited in behaviours 41 to 44 and
+decisions 22 to 24 at commit `151cb911` (the rules of behaviours 37 and 38 at `60974f13`), and those cited in behaviours 41 to 44 and
 decisions 25 to 27 at commit `5d22d612`. Anything not confirmed from source or by
 measurement is marked **unverified**.
 
@@ -471,8 +471,23 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       argument of the request hold none of the payment phrases and none of the words of
       agent-apis behaviour 50 (delete, remove, destroy, cancel, revoke, transfer, archive,
       merge, publish, invite, send), each matched as that behaviour matches words;
-    - none of the words password, email and phone is in those places, in the names of the request's top-level body fields or variables, or in the field names
-      one level down in a field or variable whose value is an object;
+    - the words of agent-apis behaviour 50 and the payment phrases (not their irregular
+      forms, such as `sent` or `bought`) are in none of the request's query values, nor in any body field or variable value that, trimmed, is up to
+      128 characters without a space (such as `add`, `cart:remove` or a GraphQL enum
+      `REMOVE_ALL_LINES`); free text with spaces, such as a note, is not read;
+    - none of the account words is in those places, in those values, or in the names of the
+      request's query parameters, body fields and variables at every depth, in objects and in
+      a list's elements: password, email and phone, with `passwd`, `pwd`, `pass`, `pw`,
+      `passcode`, `mobile`, `msisdn`, `telephone`, `tel`, `mail`, `login`, `username`, `otp`,
+      `mfa`, `twofactor`, `2fa` and `totp`, matched in camelCase and snake_case names as
+      well (`userName`, `two_factor`), with `2fa` counted at the start of a word or before
+      its end or a capital, so that a hex id is seldom read as one;
+    - no query parameter name, and no top-level body field or variable name, is `_method`,
+      `method` or a method-override header name (`X-HTTP-Method`, `X-HTTP-Method-Override`,
+      `X-Method-Override`), in any case of letters;
+    - the body or the variables are at most 8 levels deep with at most 2,000 distinct field
+      paths, and the request holds at most 2,000 query values and at most 2,000 values read
+      as above;
     - the request's address is on the operation's recorded host and fits its path template,
       so that every path argument is read from it.
 
@@ -499,14 +514,19 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       behaviour 18);
     - its own question would still offer `m` (behaviour 37), read from this write's path
       arguments and field names;
-    - it is shaped like the write that was asked, as agent-apis behaviour 50 says: the same top-level body field names, the same field names one level down in each field
-      whose value is an object, the same query parameter names, and a body no longer than
-      twice the one asked, or 2,000 characters when that is more. For a GraphQL operation
-      the variables stand for the body wherever they are sent, in the body or, by `GET`, in
-      the query: their names, their fields one level down and their length as JSON;
+    - it is shaped like the write that was asked, as agent-apis behaviour 50 says: the same
+      body field paths at every depth, in objects and in a list's elements, the same query
+      parameter names, and a body no longer than twice the one asked, or 2,000 characters
+      when that is more. For a GraphQL operation the variables stand for the body wherever
+      they are sent, in the body or, by `GET`, in the query: their names, their field paths
+      at every depth and their length as JSON. A recorded REST body that is not a JSON
+      object is never covered;
+    - for a REST operation, every query value without a digit has the value it had, as a
+      fixed path argument does (a GraphQL operation's variables are compared as its body);
     - every path argument but the last has the value it had. The last one is free only when
-      its value in the write that was asked holds a digit, and a covered write's value must
-      hold one too; a last argument without a digit is fixed like the others.
+      its value, in the write that was asked and in the covered write, holds a digit and is
+      one token of ASCII letters, digits, `.`, `_`, `~` and `-`, also once its escapes are
+      decoded, twice over (so `1%2Fadd` and `1%252Fadd` are fixed); any other last argument is fixed like the others.
 
 39. The allowance ends, and the next write of that operation asks again, when any of these
     happens:
@@ -1148,10 +1168,16 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     view. A `busy` denial ends nothing, because nothing was sent and nothing changed. The
     shape rules are those of agent-apis decision 42, with a GraphQL operation's variables
     in place of the body, wherever they are sent, because a GraphQL request's body always
-    has the same keys and its variables are what the agent supplies; field names are compared one level down, in a body as in variables, because a mutation
-    commonly takes one variable, `input`, and a body one object (`customer`), whose fields
-    are what the user saw. The last path argument stays free, as
-    there, because it is what a useful repetition changes (the line whose quantity is set),
+    has the same keys and its variables are what the agent supplies. Field paths are compared
+    at every depth, in a body as in variables, because a mutation commonly takes one
+    variable, `input`, and a body one object (`customer`), whose fields are what the user
+    saw, and a field added two levels down, or in a list's element, is as new to the user as
+    one at the top; the caps of 8 levels and 2,000 paths bound the work of the comparison,
+    and a request past them asks. A query value without a digit is fixed, because
+    `?action=add` names the action as a path segment can, while ids, which hold digits, stay
+    free. A free last argument must be one token, also once decoded, because `1%2Fadd` would
+    otherwise route as two segments, the second naming the action. The last path argument
+    stays free, as there, because it is what a useful repetition changes (the line whose quantity is set),
     but only when its value holds a digit, in the write asked and in each covered one. An
     argument of letters only is fixed like the others, because on a site whose paths name
     the action (`/cart/add.js`, or three actions merged into `/cart/{p1}`) that argument
@@ -1179,10 +1205,28 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     password reset is sent to. These cost nothing in a task that does not change them. The
     words are read from the operation's id, path template and GraphQL name, since a recorded
     operation has no summary, and from the values of the request's path arguments, because
-    a segment recorded as a parameter may hold the action (decision 6). The three account
-    words are read from the names of the request's fields and variables as well, because
+    a segment recorded as a parameter may hold the action (decision 6). The account words
+    are read from the names of the request's query parameters, fields and variables at every
+    depth as well, because
     such a change is often a field of a general operation (`PATCH /api/me` with `email`),
     where the first write shows the user's own address and a covered one could set another.
+    The account words include their short and compound forms (`pwd`, `mobile`, `msisdn`,
+    `userName`, `totp`), because a site names the field as it likes and one missed name is
+    one covered write to the account's sign-in. They and the words of agent-apis behaviour
+    50 are read from every query value and from each value of up to 128 characters without a
+    space as well, because such a value can choose the action or the field a write changes
+    (`action: "delete"`, an enum `REMOVE`, `{ key: "email" }`), and `m` on an add must not
+    cover a remove; free text with spaces is a note or a message, not an action, and reading
+    it would withhold `m` at random. The accepted cost is that a one-word value such as
+    `CANCEL_LINE` or `EMAIL` asks, also where it names no action. The irregular forms
+    (`sent`, `bought`) are not read from values, because a value such as `FREQUENTLY_BOUGHT`
+    is too common in a shop to cost a question. A query or top-level field name that
+    overrides the method (`_method`, `X-HTTP-Method-Override`) withholds `m`, because a
+    server that honours it would make a covered `POST` a `DELETE`; a plain `method` field
+    (`method: "card"`) withholds it too, a question accepted because such a field is one of
+    the names a server reads as the override. A request with a body over
+    8 levels or 2,000 field paths, or over 2,000 query values or values read, offers no `m`,
+    because each must be read and an unread one could hide the action.
     `write_allowance = false` remains the user's answer for a site where no write should
     repeat unseen.
 
@@ -1476,8 +1520,9 @@ Not covered, to be stated in `docs/security/`: a value inside a short, letter-on
 segment (a user name in a path) is kept as a literal when it was seen with one value; a `GET`
 that changes state on a site that misuses the method runs as a read; the word filter of
 decision 6 misses an order operation worded otherwise, which then asks as a write and, when
-the user answers its question with `m`, repeats up to 50 times with other values; an action named by a path argument that holds a digit, or by a value in the body, is free
-under an allowance; an action that was never recorded and holds none of the words of
+the user answers its question with `m`, repeats up to 50 times with other values; an action named by a path argument that holds a
+digit, or by a body value that holds a space, is over 128 characters or is not a string, or
+that is worded otherwise than the lists, is free under an allowance; an action that was never recorded and holds none of the words of
 behaviour 8, one left out for the page's payment signal included, can be named by a path
 argument, and then asks as a single write, or runs unasked when the operation is a `POST`
 the user labelled a read; the words
@@ -1568,12 +1613,13 @@ Written first and seen to fail, in the phase that builds each part.
   literal segment at that place, in any case of letters, is refused.
 - `api-allowance.test.ts`, for a recorded service: `m` is offered with a count of 50, also
   with a derived value and a GraphQL operation of unknown type; never for `DELETE`, a word
-  of the list in an id, a path, a GraphQL name or a path argument's value, or password,
-  email and phone there or in a field or variable name, one level down included; a covered
-  write has the fields of the one asked one level down, in a body and in GraphQL variables
-  sent in the body or by `GET`; a last path argument with a digit is free, and one without
-  is fixed; an operation the diff calls changed, or whose derived value's read changed, is
-  not covered; a write of another container is not covered, and a write of another
+  of the list in an id, a path, a GraphQL name or a path argument's value, an account word there, in a short value or in a field or variable name at any depth, a
+  word of the list in a query value or a short value, a method-override name, or a body
+  past the caps; a covered write has the field paths of the one asked at every depth, in a
+  body and in GraphQL variables sent in the body or by `GET`, and its query values without a
+  digit; a last path argument that is one token with a digit is free, and one without a
+  digit or with `%2F` is fixed; an operation the diff calls changed, or whose derived
+  value's read changed, is not covered; a write of another container is not covered, and a write of another
   conversation in the same container is not either; a published service's count stays 10.
 - `api-agent.test.ts`: a GraphQL write's question shows the operation's name and each
   variable as a field, sent by `POST` or by `GET`, and says of an operation of unknown type
