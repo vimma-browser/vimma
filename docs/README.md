@@ -104,7 +104,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [bookmarks](specs/bookmarks.md), [bookmarklets](specs/bookmarklets.md),
   [bookmark-open](specs/bookmark-open.md),
   [downloads](specs/downloads.md),
-  [addon-manager](specs/addon-manager.md), [wake-lock](specs/wake-lock.md).
+  [addon-manager](specs/addon-manager.md), [keyboard-logins](specs/keyboard-logins.md),
+  [wake-lock](specs/wake-lock.md).
 - **Control socket and vimma-ctl:** [m0-control-server](specs/m0-control-server.md),
   [m0-control-protocol-and-vimma-ctl](specs/m0-control-protocol-and-vimma-ctl.md),
   [ship-vimma-ctl](specs/ship-vimma-ctl.md).

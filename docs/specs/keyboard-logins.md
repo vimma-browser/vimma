@@ -1,0 +1,540 @@
+# Spec: keyboard-logins
+
+Status: draft · Area: core (`packages/vimma-core/src/keys/actions.mjs`,
+`config/defaults.mjs`, `config/config.mjs`, `keys/cmdline.mjs`, `ui/addons.mjs`, `ui/picker.mjs`,
+`ui/help.mjs`, a new `page/logins.mjs`), chrome (`host/addon-ops.mjs`, a new
+`host/login-ops.mjs`, `host/VimmaHost.sys.mjs`, `host/VimmaParent.sys.mjs`,
+`actors/VimmaChild.sys.mjs`, `actors/VimmaActors.sys.mjs`, a new actor pair
+`actors/VimmaFrameHints*.sys.mjs`, `ui/picker.mjs`), docs (`docs/guide.md`, `docs/limits.md`,
+`docs/security/05-add-ons.md`, `09-privacy-defaults.md`, `12-agents-mcp.md`,
+`13-page-modes.md`) · Upstream patches: none · ADR: none
+
+Issue: [#1964](https://github.com/vimma-browser/vimma/issues/1964)
+
+Engine paths are relative to `engine/` and were read in Firefox 161.0 (`config/milestone.txt`).
+Vimma paths are under `src/browser/base/content/vimma/` unless they start with `packages/`,
+`tests/` or `docs/`; they were read at commit `b53387d2`. Add-on facts were read from the packages
+addons.mozilla.org serves (`manifest.json` and the content scripts), at the versions named with
+them. Anything not confirmed from source or by a run is marked **unverified**.
+
+## Summary
+
+One key fills the login form of the page from the password manager the user keeps their logins
+in. With Firefox's saved logins it puts the caret in the login field and opens Firefox's list of
+logins; with a password manager extension it runs that extension's own fill command, or opens its
+popup with the caret in it when the extension has no such command. Bitwarden, 1Password, Proton
+Pass and KeePassXC-Browser work without any configuration. The menus those extensions draw inside
+a page become reachable with hints, and every command an extension declares can be run from a
+picker or bound to a Vimma key, so an extension that needs active use no longer needs the mouse.
+
+## Problem
+
+Filling a login is the most common thing a user does with an extension, and in a keyboard-driven
+browser it is the step that still sends the hand to the mouse: the manager's icon inside the
+field, the menu under the field and the toolbar button are all drawn for a pointer. Vimma has
+parts of an answer, and each stops short.
+
+- **No key says "fill this login".** With Firefox's saved logins and several logins for a site, or
+  with `[passwords] fill_on_load = false`, the user has to focus the right field first (`gi`
+  takes the first text field, which on many pages is a search box), and in a password field has
+  to know that `Down` opens the list ([password-storage](password-storage.md), behaviour 2).
+- **A manager's own shortcut may be a key Vimma binds.** Vimma handles a chord it binds before
+  Firefox's key sets see it, so the extension never gets it (`docs/guide.md`, "Add-ons"; measured,
+  Research, "Extension commands today"). Proton Pass's "Open Proton Pass" is `Ctrl+Shift+Y`, which
+  is Vimma's `downloads` (`packages/vimma-core/src/config/defaults.mjs:192`); Bitwarden's popup has
+  the same default on every system but Linux. The user finds out by pressing it, and the fix is
+  in `about:addons`.
+- **Most of the common managers have no fill command.** 1Password, Proton Pass, LastPass, NordPass,
+  Dashlane and Keeper declare no command that fills (Research, "The common managers"). Their
+  keyboard path is the popup, and the popup takes `ctrl+b e`, a few letters and `Enter`, or
+  `:addon name`: a key cannot carry an add-on's name in `config.toml`
+  ([addon-manager](addon-manager.md), decision 12).
+- **Hints stop at an extension's frame.** A manager's menu under a field is a frame from the
+  extension, usually inside a closed shadow root. `f` labels nothing in it (measured), and while
+  focus is in it Vimma treats the page as being in normal mode, so a letter typed there runs a
+  Vimma action instead of reaching the menu (measured).
+- **An extension command without a usable shortcut cannot be run at all.** KeePassXC-Browser
+  declares twelve commands and gives four a default shortcut; Bitwarden's "Lock the vault" has
+  none. Running one means opening `about:addons` → Manage Extension Shortcuts with the mouse, and
+  the shortcut it accepts is one chord with a modifier or a function key, never a Vim-style
+  sequence or a `ctrl+b` chord.
+
+## Behaviour
+
+Every key below can be remapped in `config.toml`, as every Vimma key can.
+
+### The login key
+
+1. **`login_fill`** (action id `login.fill`; command line `:login`) fills the login form of the
+   selected tab's page from the user's password manager. It **must** work in normal and in insert
+   mode, since the caret is often already in the login field. Its default keys are open question 1.
+2. **`[passwords] manager`** (string; default `"auto"`) names the password manager the key uses:
+   `"browser"` for Firefox's saved logins, a name from the table in behaviour 6, or the id of any
+   installed add-on. `"auto"` means: the one enabled add-on of the table, when exactly one is
+   installed; otherwise Firefox's saved logins. With two or more of the table's add-ons enabled,
+   `"auto"` **must** fill nothing and say
+   `several password managers: set [passwords] manager in config.toml` (open question 2).
+3. **Firefox's saved logins.** The key puts the caret in the page's login field and opens
+   Firefox's own list of the logins saved for the site, with its first login selected. `Enter`
+   fills that login; `Down` / `Up` and the suggestion keys (`ctrl+n` / `ctrl+p`,
+   [page-suggestions](page-suggestions.md)) move; `Esc` closes the list. Nothing is written into
+   the page before `Enter` (open question 3).
+   - The login field is the focused field when Firefox's login manager treats it as a login
+     field; otherwise the first visible username field of the focused frame, then of the tab's
+     other frames in document order; a password field when the form has no username field.
+   - On a page where Firefox's list starts with its "connection is not secure" row, no row is
+     selected, so that `Enter` alone fills nothing there.
+   - It **must** say `no login field on this page` when there is none,
+     `no saved login for <host>` when Firefox has none for the field's origin, and
+     `saved logins are off ([passwords] save)` when `signon.rememberSignons` is `false`; in each
+     case focus and mode stay as they were.
+4. **A manager with a fill command.** The key runs the extension's command, exactly as that
+   command's own shortcut would: the extension fills the form, and what it does with several
+   matches or a locked vault is its own behaviour.
+5. **A manager without a fill command.** The key opens the extension's popup with the caret in
+   it, as `:addon name` does, so the user types to search and picks an item there.
+6. **The managers Vimma knows**, by add-on id (open question 7):
+
+   | `manager`       | Add-on            | The key runs                         |
+   | --------------- | ----------------- | ------------------------------------ |
+   | `"bitwarden"`   | Bitwarden         | its command `autofill_login`         |
+   | `"keepassxc"`   | KeePassXC-Browser | its command `fill_username_password` |
+   | `"1password"`   | 1Password         | its popup                            |
+   | `"proton-pass"` | Proton Pass       | its popup                            |
+   | `"lastpass"`    | LastPass          | its popup                            |
+   | `"nordpass"`    | NordPass          | its popup                            |
+   | `"dashlane"`    | Dashlane          | its popup                            |
+   | `"keeper"`      | Keeper            | its popup                            |
+
+7. **`[passwords] fill_command`** (string; default empty) names the command the key runs for an
+   add-on given by id, or instead of the table's; empty opens the popup. A command the add-on
+   does not declare (after an update, for example) **must** open the popup instead and say
+   `<add-on> has no command <name>: opened its popup`.
+8. **Refusals.** A manager add-on that is disabled, or not allowed in private windows while the
+   window is private, fills nothing and says so (`<name> is disabled (x in ctrl+b e enables it)`,
+   `<name> is not allowed in private windows (P in ctrl+b e)`).
+
+### Menus an extension draws in the page
+
+9. **Insert mode in an extension's frame.** While keyboard focus is in a frame of an extension
+   that is embedded in a web page, the tab **must** be in insert mode: every key except `Esc` and
+   Vimma's global chords reaches the frame. `Esc` returns to normal mode and gives focus back to
+   the page.
+10. **Hints.** `f` **must** label what can be clicked inside an extension's frame that is embedded
+    in the page and on screen, and typing a label presses that element, as in any other frame
+    (open question 4). Top-level extension pages (an options page in a tab, a popup) stay as they
+    are: pages Vimma does not reach.
+
+### Any extension's commands
+
+11. **The command picker.** `addon_commands` (action id `addons.commands`; `:addoncommands`; no
+    default key) opens a picker of every command the enabled, listed add-ons declare
+    ([addon-manager](addon-manager.md), decision 3): the add-on's name, the command's description
+    (its name when it has none), and its shortcut. A shortcut that Vimma's own binding takes is
+    marked `key taken by Vimma: <action>`. `j` / `k` and `/` move and filter as in every picker;
+    `Enter` runs the command; `Esc` closes. In the add-on picker (`ctrl+b e`), `c` on a row opens
+    the command picker with that add-on's commands only.
+12. **Keys for an add-on.** `[addons.keys]` in `config.toml` binds a Vimma key, in Vimma's key
+    notation, to an add-on's popup or to one of its commands (open question 5):
+
+    ```toml
+    [addons.keys]
+    "uBlock0@raymondhill.net" = ["<leader>u"]                                        # its popup
+    "keepassxc-browser@keepassxc.org/show_password_generator" = ["prefix+shift+g"]   # a command
+    ```
+
+    The keys are written and behave as the keys of a `[keys]` entry do. A key that `[keys]`,
+    `[modal]` or a default already binds is a config error that names both, and the rest of the
+    file still loads. `ctrl+b ?` lists these keys in the Add-ons group.
+
+13. **Private windows.** A command or popup of an add-on that is not allowed in private windows
+    **must not** run in a private window, from any of the paths above.
+
+### Never for agents
+
+14. None of `login.fill`, `addons.commands`, the `[addons.keys]` actions or `:login` is available
+    to an agent: `vimma_keys` refuses them, no MCP tool and no agent-role control command runs
+    them, and an agent's element list never includes anything inside an extension's frame.
+
+## Research
+
+### What Vimma has today
+
+- **Popups.** `ctrl+b e`, `Enter` and `:addon name` open an add-on's popup through
+  `gUnifiedExtensions.browserActionFor(policy).triggerAction(win)` (`host/addon-ops.mjs:146-157`),
+  the call an `_execute_action` shortcut makes; focus lands in the popup
+  ([addon-manager](addon-manager.md), decision 5; `browser/components/extensions/ExtensionPopups.sys.mjs:256`,
+  `Extension:GrabFocus`). `addon_popup` has no default key, and no key can carry an add-on's name.
+- **Fields.** `gi` (`focus_input`) focuses the first text field; `i` the last-used one; `f` labels
+  fields. After `i` or `gi` the tab stays in insert mode until `Esc`, wherever the page moves
+  focus (`docs/security/13-page-modes.md`, K2).
+- **Firefox's list.** In insert mode `Down`, `Up` and `Enter` reach the page and Firefox's
+  autocomplete popup; `ctrl+n` and `ctrl+p` move in it while it is open
+  (`actors/VimmaChild.sys.mjs:566-590`, `#suggestionsOpen`, reads the frame's `AutoComplete`
+  actor). The saved-login list is that same popup;
+  `tests/browser/browser_vimma_passwords.js:134-156` picks a login with `Down` and `Enter`. The
+  suggestion keys were not run against a login list (**unverified**).
+- **Hints and shadow roots.** `f` collects with one hit test over the viewport
+  (`nodesFromRect`), which does not retarget, so elements in open and closed shadow roots are
+  labelled (`actors/hint-collect.mjs:190-209`;
+  `a_label_in_a_shadow_root_and_in_a_cross_origin_frame` in `tests/browser/browser_vimma_hints.js`).
+  A subframe is asked through its own child actor, and a frame without Vimma's actor gives no
+  targets (`actors/VimmaActors.sys.mjs`, `collectHints`, `visit`). The actor matches `http`,
+  `https`, `file`, `about:` and `view-source:` documents and the start page
+  (`actors/VimmaActors.sys.mjs:237-244`), never `moz-extension:`.
+- **Agents.** `vimma_keys` runs only the action ids in `AGENT_KEY_ACTIONS`
+  (`packages/vimma-core/src/agent/agent-keys.mjs:25-45`), and `vimma_fill` never fills a password
+  field (`docs/security/12-agents-mcp.md`, M25 and the rules after it).
+
+### Firefox's saved logins
+
+- Focusing a username field that is not already filled opens the list
+  (`toolkit/components/passwordmgr/LoginManagerChild.sys.mjs:682-740`, `onFocus` and
+  `#onUsernameFocus`, which ends in `gFormFillService.showPopup()`); a password field's list opens
+  on `Down` ([password-storage](password-storage.md), Research). `showPopup()` is a method of the
+  form fill controller that any chrome-privileged code in the content process may call
+  (`toolkit/components/satchel/nsIFormFillController.idl:59`).
+- The login manager's child actor says whether an input is one of its login fields
+  (`LoginManagerChild.forWindow(win).isLoginManagerField(input)`,
+  `LoginManagerChild.sys.mjs:1373` and `:3287-3289`: a field that has been a password field, or a
+  username field it marked) and finds a form's username and password fields
+  (`LoginFormState.getUserNameAndPasswordFields`, `:1237`).
+- On a page that is not secure, the list's first row is a warning, not a login
+  (`toolkit/components/passwordmgr/LoginAutoComplete.sys.mjs:109` and `:362`,
+  `InsecureLoginFormAutocompleteItem`).
+- The popup's selected row can be set from chrome
+  (`toolkit/content/widgets/autocomplete-popup.js:189`, the `selectedIndex` setter). That `Enter`
+  then fills the selected login without a `Down` first was not run (**unverified**).
+- `Services.logins.countLoginsAsync(origin, "", null)` counts the logins of an origin without
+  returning them (`toolkit/components/passwordmgr/LoginManager.sys.mjs:444`). Whether it asks for
+  a primary password that has not been entered was not checked (**unverified**).
+- The page context menu's "Use Saved Password" fills a chosen login from the parent process:
+  `LoginManagerContextMenu._fillTargetField` → `LoginManagerParent.fillForm`
+  (`LoginManagerContextMenu.sys.mjs:172-200`, `LoginManagerParent.sys.mjs:602-627`). The parent
+  reads the logins there (`_findLogins`, `:110-122`).
+
+### Extension commands today
+
+- Firefox turns each `commands` entry with a shortcut into a `<key>` in a per-extension key set.
+  Its `command` listener calls `triggerAction` for `_execute_action`, `_execute_browser_action`,
+  `_execute_page_action` and `_execute_sidebar_action`, and `this.onCommand(name)` for every other
+  command (`toolkit/components/extensions/ExtensionShortcuts.sys.mjs:449-476`). `onCommand` emits
+  the event whose listener gives the extension `activeTab` on the selected tab and then fires
+  `commands.onCommand` (`browser/components/extensions/parent/ext-commands.js:13-21` and `:49-56`).
+- `extension.shortcuts.allCommands()` lists every command with its description and shortcut,
+  those without a shortcut included (`ExtensionShortcuts.sys.mjs:157-166`).
+- A window that is private gets no key set from an extension that is not allowed in private
+  windows (`ExtensionShortcuts.sys.mjs:393-399`).
+- **Measured** on the artifact build of Firefox 161.0 with a temporary mochitest and a fixture
+  extension (a button, three commands, a content script that adds a frame of the extension to
+  `https://example.com/` inside a closed shadow root):
+  - A command whose shortcut is `Ctrl+Shift+Y` (Vimma's `downloads`) did not reach the extension
+    when the chord was pressed; one on `Alt+Shift+U`, which Vimma does not bind, did, in normal
+    mode.
+  - `WebExtensionPolicy.getByID(id).extension.shortcuts.onCommand("nokey")`, called from chrome
+    for a command with no shortcut, fired the extension's `commands.onCommand` with the selected
+    tab, and the extension could then run a script in that tab through `activeTab`.
+  - `f` gave labels to the page's field and links and none to the two buttons in the extension's
+    frame.
+  - With focus moved into the extension's frame from normal mode, the tab's mode stayed normal
+    (`host/VimmaHost.sys.mjs:1520-1529`, `_browserMode`, knows only whole pages without an actor).
+    `Down`, `Up`, `Enter`, `Space`, `Tab`, `Esc` and an unbound letter reached the frame; `j`,
+    which normal mode binds, did not.
+
+### The common managers
+
+Daily users are addons.mozilla.org's `average_daily_users` for the version read.
+
+| Add-on (version read)      | Id                                           | Daily users | Commands with their default shortcut on Linux                                                                                                                                                                      |
+| -------------------------- | -------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bitwarden 2026.11.0        | `{446900e4-71c2-419f-a6a7-df9c091e268b}`     | 1,051,000   | `autofill_login` `Ctrl+Shift+L`; popup `Ctrl+Shift+U` (`Ctrl+Shift+Y` on other systems); `generate_password` `Ctrl+Shift+9`; sidebar `Alt+Shift+U`; `autofill_card`, `autofill_identity`, `lock_vault` without one |
+| LastPass 4.157.0           | `support@lastpass.com`                       | 380,000     | none declared                                                                                                                                                                                                      |
+| 1Password 8.12.46.29       | `{d634138d-c276-4fc8-924b-40a0ea21d284}`     | 375,000     | popup `Ctrl+Period`; `lock` `Ctrl+Shift+L`                                                                                                                                                                         |
+| Proton Pass 1.45.0         | `78272b6fa58f4a1abaac99321d503a20@proton.me` | 202,000     | popup `Ctrl+Shift+Y`; `open-larger-window` `Ctrl+Shift+L`                                                                                                                                                          |
+| KeePassXC-Browser 1.10.4.1 | `keepassxc-browser@keepassxc.org`            | 157,000     | `fill_username_password` `Alt+Shift+U`; `fill_password` `Alt+Shift+I`; `fill_totp` `Alt+Shift+O`; `show_password_generator` `Alt+Shift+G`; eight more without one                                                  |
+| NordPass 7.13.7            | `nordpassStandalone@nordsecurity.com`        | 148,000     | none declared                                                                                                                                                                                                      |
+| Dashlane 6.2649.0          | `jetpack-extension@dashlane.com`             | 109,000     | popup `Ctrl+Shift+L`                                                                                                                                                                                               |
+| Keeper 18.3.1              | `KeeperFFStoreExtension@KeeperSecurityInc`   | 66,000      | popup `Alt+K`                                                                                                                                                                                                      |
+
+- `Ctrl+Shift+L` means four different things in these add-ons: fill (Bitwarden), lock
+  (1Password), a larger window (Proton Pass) and the popup (Dashlane).
+- Bitwarden's documentation says a second press of its fill shortcut moves to the next match
+  (bitwarden.com/help/keyboard-shortcuts). 1Password's lists `Ctrl+.` for the popup in Firefox and
+  a system-wide fill shortcut of its desktop app, `Ctrl+\`, outside the browser
+  (support.1password.com/keyboard-shortcuts). Proton Pass's documentation was not read.
+- **Menus in the page**, read from each package's scripts and not run with an account
+  (**unverified** at run time):
+  - Bitwarden draws its menu as frames of the extension inside shadow roots
+    (`overlay/menu-button.html`, `overlay/menu-list.html`). In the field, a trusted `ArrowDown` moves focus into the list and
+    `Escape` closes the menu (`content/bootstrap-autofill-overlay.js`,
+    `handleFormFieldKeyupEvent`).
+  - 1Password draws frames inside closed shadow roots (`inline/menu/menu.html`). In the field,
+    `ArrowDown` opens the menu or moves focus into it, and `ArrowUp` or `Escape` closes it
+    (`inline/injected.js`, `onKeyDown` and `onActiveInputKeyDown`).
+  - Proton Pass draws a frame (`dropdown.html`) inside a closed shadow root. Its page script
+    (`client.js`) has no arrow-key handler for the field; the frame's own list handles `ArrowDown`
+    and `ArrowUp` once focus is in it (`dropdown.js`). How focus gets there from the keyboard was
+    not found.
+  - KeePassXC-Browser draws its list in the page itself, in a shadow root, not in a frame.
+    `ArrowDown` in the field shows it and moves down, and `Enter` or `Tab` picks
+    (`content/autocomplete.js`, `keyDown`).
+- Bitwarden's and KeePassXC-Browser's handlers above act only on trusted key events. The keys
+  Vimma lets through in insert mode, and the arrow presses of its suggestion keys, are trusted
+  ([page-suggestions](page-suggestions.md), Research).
+
+## Design
+
+1. **One action for every manager.** `login.fill` is a single action whose effect depends on
+   `[passwords] manager`, because the user's intent is the same whatever stores the logins, and a
+   key per manager would make the user learn Vimma's key again after changing managers. Rejected:
+   leaving each manager to its own shortcut, because three of the four most used have no fill
+   command, one of them opens its popup on a chord Vimma binds, and none can use a Vim-style key.
+2. **`"auto"` is the default.** Vimma picks the manager from what is installed, so that the key
+   works without editing `config.toml`: a user who installed one known manager add-on gets that
+   one, and a user with none gets Firefox's saved logins. Rejected: defaulting to `"browser"`,
+   because the key would then open an empty list for every user of an extension until they found
+   the setting.
+3. **Firefox's own list, not a picker of Vimma's.** For saved logins the key only focuses the
+   field and calls the form fill controller's `showPopup()` in that frame, so the list, the fill,
+   the primary password prompt, the "not secure" warning row and the rule for which origins'
+   logins are offered all stay Firefox's, and Vimma's code never holds a saved login. Rejected: a
+   Vimma picker filled through `LoginManagerParent.fillForm`, as the context menu does, because
+   Vimma's parent code would then read the user's logins and would have to reproduce each of
+   those safeguards.
+4. **The field comes from Firefox's login manager.** Vimma's child asks the frame's
+   `LoginManagerChild` which inputs are login fields instead of guessing from `type` and
+   `autocomplete`, so that the key and Firefox's fill agree on which form is the login form,
+   two-step logins with only a username field included. Vimma's focus on it counts as `gi` does:
+   the tab is in insert mode until `Esc` (`docs/security/13-page-modes.md`, K2).
+5. **An extension's command is run through its `shortcuts` object.** Vimma calls
+   `extension.shortcuts.onCommand(name)` for a command and `triggerAction` for the popup, the two
+   calls Firefox's own key listener makes (`ExtensionShortcuts.sys.mjs:449-476`), so the
+   extension sees exactly what its shortcut would give it: the `commands.onCommand` event and
+   `activeTab` on the selected tab. Rejected: synthesising the extension's shortcut as key
+   events, because a command without a shortcut has no key, and a shortcut on a chord Vimma binds
+   would come back to Vimma. Rejected: rewriting the extension's shortcut
+   (`shortcuts.updateCommand`), because Firefox accepts only modifier chords there, and the
+   change would outlive the `config.toml` that asked for it.
+6. **Vimma checks what Firefox's key set would have checked.** Before running a command or
+   popup Vimma looks the add-on up again by id through the add-on picker's filter (enabled, not
+   system, built-in or hidden) and refuses a private window for an add-on not allowed there,
+   because calling `onCommand` directly skips the key set that Firefox does not install in that
+   case (`ExtensionShortcuts.sys.mjs:393-399`).
+7. **The table holds ids and command names only.** Each entry of behaviour 6 is an add-on id, the
+   name of its fill command or none, the short name `config.toml` uses, and the add-on version
+   it was read at; it lives in `packages/vimma-core/src/page/logins.mjs`. Vimma ships no code of
+   a manager and reads nothing from its vault, so that an entry can go stale but cannot do harm:
+   a command the installed version no longer declares falls back to the popup with a notice
+   (behaviour 7), which still gives the user a keyboard path and says that the entry is out of
+   date.
+8. **An extension's frame in a page is insert mode.** When the focused frame of a tab belongs to
+   an extension, the parent treats the tab as it treats a whole page without Vimma's actor
+   (`_browserMode`): insert. The parent decides this from the focused browsing context's
+   principal, never from a report by the page, so that a page cannot claim it. Reason: a menu the
+   user moved into is a place to type and pick, and a `j` that scrolls the page under it, or an
+   `x` that closes the tab, is never what was meant.
+9. **Hints in an extension's frame come from an actor of their own.** A second, smaller actor
+   pair, `VimmaFrameHints`, is registered for `moz-extension:` documents with `allFrames`, and
+   answers only in a frame embedded in a web page. It handles two messages: collect the targets'
+   rectangles and kinds, and press one. It returns no text, link address or field value, because
+   an extension's menu lists the user's account names, and nothing Vimma collects for live grep,
+   page reads or an agent may ever include them. Rejected: adding `moz-extension:` to the main
+   actor's `matches`, because every message that actor handles (text for live grep, an agent's
+   page read and element list, scrolling, copy mode) would then run in the extension's frames
+   and pages. Rejected: one label for the whole frame that moves focus into it, because a menu
+   that does not handle focus arriving from outside leaves the user in a frame with no visible
+   caret.
+10. **`[addons.keys]` compiles into the keymap as actions with fixed data.** Each entry becomes
+    a binding of `addons.run` carrying the add-on id and command from `config.toml`, so that the
+    dispatcher, `ctrl+b ?` and the conflict check treat it as any other binding. The data is
+    fixed when the file loads; no key typed later and no page supplies it. This is the mechanism
+    [addon-manager](addon-manager.md) decision 12 left out of scope. An entry naming an add-on
+    that is not installed is kept and says `<id> is not installed` when pressed, so that one
+    `config.toml` works on machines with different add-ons.
+11. **Vimma keeps its own bindings.** A manager's shortcut that Vimma's binding takes
+    (`Ctrl+Shift+Y`) stays Vimma's, and the command picker marks it and runs it, because a
+    default that changed with the installed add-ons would make Vimma's keys differ between two
+    machines with the same `config.toml`.
+12. **Behind `vimma.feature.keyboard_logins`.** The feature lands over several pull requests and
+    is off until the last one, so that `main` stays releasable (`CONTRIBUTING.md`, "Unfinished
+    features").
+
+## Security and privacy
+
+- **Who can start it.** Only the user's key or command line in the focused window starts a
+  fill, a command or a popup. `login.fill`, `addons.commands` and `addons.run` are not in
+  `AGENT_KEY_ACTIONS`; the agent role of the control socket and the MCP tools get no command for
+  them; a page reaches none of it. A full-control connection (`send-keys`) types as the user's
+  keyboard, as for every other key (`docs/security/01-control-socket.md`).
+- **Vimma never holds a password.** For Firefox's saved logins Vimma focuses a field and opens
+  Firefox's list; the login objects stay in Firefox's own code (decision 3). For an extension
+  Vimma sends an event; the vault is the extension's. No user name, origin of a login or command
+  argument is written to a log or to `about:vimma`.
+- **`activeTab`.** Running an extension's command gives that extension `activeTab` on the
+  selected tab, as its own shortcut does (measured). Vimma therefore runs only commands of
+  add-ons the user installed and that pass the add-on picker's filter, named by the table, by
+  `config.toml` or by the user's choice in the picker, and never from text a page or an agent
+  supplies.
+- **Filling still shows the page the password.** A filled password is a field value the page's
+  scripts can read, with this key as with a click. The key adds no new exposure, and with
+  `fill_on_load = false` it keeps that setting's promise: nothing is written before the user's
+  `Enter`.
+- **Extension frames.** The hints actor in an extension's frame answers only the parent's
+  request for the user's own `f`, with rectangles and kinds. The parent **must not** ask it for
+  an agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels), so an
+  agent cannot list or press an entry of a password manager's menu. Insert mode in an
+  extension's frame gives keys to that extension's document, not to the page embedding it: the
+  page cannot read them across the origin boundary. A page can embed an extension's
+  web-accessible page and focus it from script; the cost is that the user's next keys go to that
+  extension's frame until `Esc`, which the status bar's mode shows.
+- **The agent workspace.** Add-ons run in every workspace and saved logins are shared by all of
+  them (`docs/limits.md`). Whether the login key works in an agent tab the user brought forward
+  is open question 6.
+- **Review.** The actor in extension frames and the agent exclusions are changes to content
+  actors and the agent gate: their pull requests update `docs/security/` and get a review by a
+  fresh session before merging.
+
+## Tests
+
+Written first and seen to fail.
+
+### Vitest (`packages/vimma-core`)
+
+- `logins.test.ts` (new): `auto picks the one known manager that is installed and enabled`;
+  `auto picks the browser when no known manager is installed`; `auto with two known managers
+picks none and says so`; `a known name resolves to its add-on id and fill command`; `an unknown
+value is an add-on id`; `fill_command overrides the table`; `every entry of the table names the
+version it was read at`.
+- `config-passwords.test.ts`: `manager defaults to auto and fill_command to empty`; `a manager
+that is not a string is a config error`.
+- `addons.test.ts`: `the command rows show the add-on, the description and the shortcut`; `a
+shortcut Vimma binds is marked with the action that takes it`; `commands of disabled, system
+and hidden add-ons are not listed`.
+- `keymap.test.ts`: `[addons.keys] binds addons.run with the id and command`; `an [addons.keys]
+key that another binding has is refused, naming both`; `an entry without a command means the
+popup`.
+- `agent-keys.test.ts`: `login.fill, addons.commands and addons.run are not agent actions`.
+- `help.test.ts`: `ctrl+b ? lists login_fill and the [addons.keys] bindings`.
+
+### Mochitests (`tests/browser/`)
+
+- `browser_vimma_login_fill.js` (new), with a saved login and
+  `tests/browser/file_vimma_login_form.html`: `the_key_focuses_the_username_field_and_opens_the_list`;
+  `enter_fills_the_selected_login`; `nothing_is_filled_before_enter`;
+  `from_a_search_field_it_moves_to_the_login_field`; `a_password_only_form_gets_the_list`;
+  `the_field_in_a_cross_origin_frame_is_found`; `an_insecure_page_selects_no_row`;
+  `no_login_field_says_so_and_keeps_the_mode`; `no_saved_login_says_so`;
+  `save_false_says_saved_logins_are_off`; `the_key_works_from_insert_mode`.
+- `browser_vimma_login_fill_addons.js` (new), with fixture extensions under the table's ids:
+  `auto_runs_the_one_known_managers_fill_command`; `the_command_gets_active_tab`;
+  `a_manager_without_a_fill_command_opens_its_popup_with_focus`;
+  `two_known_managers_fill_nothing_and_say_so`; `a_missing_command_opens_the_popup_and_says_so`;
+  `a_disabled_manager_is_refused`; `a_private_window_refuses_a_manager_not_allowed_there`;
+  `fill_command_names_the_command_for_an_add_on_by_id`.
+- `browser_vimma_addon_commands.js` (new): `the_picker_lists_every_command_of_enabled_add_ons`;
+  `enter_runs_a_command_without_a_shortcut`; `a_shortcut_on_a_vimma_chord_is_marked_and_runs`;
+  `c_in_the_add_on_picker_lists_that_add_ons_commands`;
+  `an_addons_keys_binding_runs_the_command`; `an_addons_keys_binding_opens_the_popup`;
+  `a_binding_for_an_add_on_not_installed_says_so`.
+- `browser_vimma_extension_frames.js` (new), with a fixture extension that adds its frame to a
+  page inside a closed shadow root: `focus_in_an_extension_frame_is_insert_mode`;
+  `a_letter_reaches_the_frame_and_runs_no_vimma_action`; `esc_returns_to_normal_and_to_the_page`;
+  `a_page_cannot_claim_an_extension_frame`; `f_labels_the_buttons_in_the_frame`;
+  `a_label_presses_the_button`; `the_reply_carries_no_text`;
+  `a_top_level_extension_page_gets_no_labels`.
+- `browser_vimma_mcp_elements.js`: `test_an_agents_list_has_nothing_from_an_extension_frame`;
+  `browser_vimma_mcp_keys.js`: `test_keys_refuses_the_login_key`.
+
+### E2E (`tests/e2e/`)
+
+- `issue-1964-login-fill`: a fixture login page with a saved login; the key, a screenshot of the
+  open list with its first login selected, `Enter`, the filled form. In the Omarchy theme and the
+  built-in one.
+
+## Docs and changelog
+
+- `docs/guide.md`: "Saved passwords" gains the login key and `[passwords] manager` and
+  `fill_command`; "Add-ons" gains the command picker, `[addons.keys]`, the table of known
+  managers with what the key does for each, and replaces the sentence that keys cannot carry a
+  name; "Link hints" says that a password manager's menu in the page is labelled; "Normal and insert
+  mode" names the extension frame; "Features at a glance" gets a line. The docs frame the keys as
+  Vim- and tmux-style and say that each can be remapped.
+- `docs/limits.md`: what Vimma cannot do for a manager (a popup-only manager needs a pick in the
+  popup; a menu that takes no keyboard focus is reached with hints only).
+- `docs/security/05-add-ons.md` (commands run only from the user's key, the filter, private
+  windows), `09-privacy-defaults.md` (Vimma holds no login), `12-agents-mcp.md` (the exclusions
+  of behaviour 14), `13-page-modes.md` (the extension frame rule).
+- `docs/bindings.md`, `docs/bindings.json` and `defaults.toml` regenerated with
+  `npm run gen-docs`; the help snapshot re-recorded with the reason in the commit body.
+- `CHANGELOG.md`, from the commit subjects, for example
+  `feat(passwords): one key fills a login from Firefox's saved logins or a password manager`.
+
+## Delivery
+
+Pull requests 1, 4 and 6 change `actions.mjs` or `defaults.mjs`: each is a keymap pull request,
+one at a time. Everything is behind `vimma.feature.keyboard_logins` until the last one.
+
+1. `feat(passwords): the login key for Firefox's saved logins` (behaviours 1 and 3, decisions 3
+   and 4): the action, `:login`, `host/login-ops.mjs`, the child's field lookup and `showPopup`,
+   `[passwords] manager` with `"browser"` only. Settles the three unverified points of "Firefox's
+   saved logins" with tests first.
+2. `feat(passwords): the login key runs a password manager's fill command or popup` (behaviours
+   2 and 4 to 8, decisions 1, 2, 5 to 7): the table, `"auto"`, `fill_command`, the private-window
+   and disabled checks. Security review by a fresh session.
+3. `feat(keys): an extension's frame in a page is insert mode` (behaviour 9, decision 8), with
+   `docs/security/13-page-modes.md`. Security review by a fresh session.
+4. `feat(addons): a picker of every add-on's commands` (behaviours 11 and 13).
+5. `feat(hints): labels inside an extension's frame` (behaviours 10 and 14, decision 9): the
+   `VimmaFrameHints` actor, the agent exclusions and their tests. Security review by a fresh
+   session.
+6. `feat(addons): [addons.keys] binds a key to an add-on's popup or command` (behaviour 12,
+   decision 10), the guide and limits pages, and removal of the feature pref.
+
+Before pull request 2 merges, the four managers of the Summary are tried by hand with a real
+vault each, since no test can sign in to one: the key with one match, with several, and with the
+vault locked. What each does goes into the guide's table.
+
+## Open questions
+
+1. **Default keys for `login_fill`.** (a) `gl` in normal mode and `ctrl+b s` in every mode: both
+   are free in `defaults.mjs`. (b) `gl` only. (c) No default; `:login` and `config.toml` only.
+   **Recommendation: (a)**, because the key is most often wanted with the caret already in the
+   login field, where `gl` types text, and a `ctrl+b` chord works in every mode without taking a
+   chord from pages or extensions. `ctrl+shift+l` was rejected as a default because it is
+   Bitwarden's fill but 1Password's lock, Proton Pass's larger window and Dashlane's popup.
+2. **`"auto"` with Firefox's saved logins and one manager add-on both present.** (a) The add-on.
+   (b) Firefox's saved logins. (c) Neither, with a notice, until `manager` is set.
+   **Recommendation: (a)**, because a user who installed a password manager uses it, first-run
+   setup already offers to turn Vimma's saving off for them, and `manager = "browser"` is one
+   line for the rest. With two or more known add-ons enabled the answer stays the notice of
+   behaviour 2.
+3. **One saved login for the site.** (a) Always open the list, with nothing selected, as Firefox
+   does on focus: `Down`, `Enter`. (b) Open the list with the first login selected: `Enter`.
+   (c) Fill at once when exactly one login is saved for the page's exact origin, and open the
+   list otherwise. **Recommendation: (b)**, because it is one key more than (c) and keeps both
+   promises of decision 3: Vimma never reads a saved login (for (c) the parent has to fetch the
+   login and hand it to `fillForm`), and the user sees which login, saved for which site, before
+   it is written into the page.
+4. **Hints inside a manager's menu.** (a) Labels on each entry, through the small actor of
+   decision 9. (b) One label per extension frame, which moves focus into it; the menu's own keys
+   do the rest. (c) None: the login key and the managers' own arrow keys are enough.
+   **Recommendation: (a), as pull request 5**, because hints are how Vimma replaces the pointer
+   everywhere else, a manager's menu and the icon in its field are drawn for a pointer, and
+   Proton Pass's menu has no keyboard path from the field that could be found. It is the most
+   security-sensitive part, which is why it is separate and late.
+5. **Keys for other add-on commands.** (a) `[addons.keys]` in this spec, as pull request 6.
+   (b) A spec of its own later; this one ends at the command picker. (c) Never: an add-on's own
+   shortcut in `about:addons` is the way. **Recommendation: (a)**, because it runs on the code
+   pull requests 2 and 4 already add, and without it an extension that needs active use still
+   has no Vim- or tmux-style key.
+6. **The login key in the agent workspace.** (a) It works there as in any workspace. (b) It is
+   refused there with a notice, and the user types the login. **Recommendation: (a)**, because
+   the key is the user's own, in a tab they brought forward, and it grants a site nothing;
+   Firefox's fill on page load and an extension's own shortcut already work there, so (b) would
+   add a step for the user without closing anything. An agent still cannot press the key, read a
+   password field or fill one.
+7. **Which managers the table lists.** (a) Bitwarden, 1Password, Proton Pass and
+   KeePassXC-Browser. (b) Those and LastPass, NordPass, Dashlane and Keeper, as popup entries.
+   **Recommendation: (b)**, because the table only recognises what the user already installed,
+   so a longer table makes `"auto"` work for more users at the cost of one line each, and
+   recommends nothing: first-run setup's list of managers stays as it is.
