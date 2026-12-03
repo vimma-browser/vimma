@@ -211,11 +211,13 @@ agent-apis to be in force.
     declared query parameters, and a JSON body whose top-level fields are among the recorded
     ones. A request **must** go only to an `https` address on one of the site's own hosts; an
     operation outside `only`, an argument the shape does not hold and a redirect are handled
-    as agent-apis behaviour 13 handles them. A path argument **must not** turn a call into
-    a request that was never recorded or into another operation: a call is refused before
-    anything is asked when a path argument equals a literal segment that another operation
-    of the description has at that place, for the same method and host, and a write is
-    refused when a path argument holds a word or phrase of behaviour 8. A recorded call **must not** reach a loopback or
+    as agent-apis behaviour 13 handles them. Two checks are made on path arguments before anything is asked, because a segment
+    recorded as a parameter takes any value the agent passes: a call **must** be refused
+    when a path argument equals, compared without regard to case, a literal segment that
+    another operation of the description has at that place for the same method and host;
+    and a call whose method is not `GET` or `HEAD` **must** be refused when a path argument
+    holds a word or phrase of behaviour 8, also when the user labelled the operation a
+    read. A recorded call **must not** reach a loopback or
     local network address. The origin a call is made for (the `https` origin of the page its
     operation was recorded from, in the caller's container) holds a session-only deny of the
     loopback and local network permissions, so while the deny is held, at most until Vimma
@@ -249,7 +251,9 @@ agent-apis to be in force.
     writes (agent-apis behaviours 38 and 51) is allowed and asks once for the batch, with
     `y` and `n` only. `write` is `false` until the user runs `:api set <name> write on`,
     which is refused, as for a published service, while the file carries `proposed = true`
-    (agent-apis behaviour 44); its notice says that a write asks, that `m` on its question
+    (agent-apis behaviour 44). `:api confirm <name>` on a recorded service shows its site,
+    its purpose and the approved operations, reads and writes, in place of the `base` and
+    `spec` a published service's shows, and takes `y` or `n`. The notice of `write on` says that a write asks, that `m` on its question
     allows 50 more of that operation, and that `:api set <name> write_allowance off` turns
     that off.
 27. A value the site derives is fetched fresh for each call and never stored: the recorded
@@ -331,8 +335,8 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     for that connection under that grant, up to 50 more writes of the same operation, which
     then run without a question. A count typed before `m` is ignored. Whatever behaviours 36
     to 40 do not state is as agent-apis behaviours 39 to 42 and 50 state it for a published
-    service: a kept service only, `x`'s mute, and `m` pressed after the grant ended being a
-    yes to that write alone.
+    service, and as M86 states it: a kept service only, `x`'s mute, and `m` pressed after the
+    grant ended being a yes to that write alone.
 
     ```text
     ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771" quantity 2   y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole
@@ -356,9 +360,8 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       argument of the request hold none of the payment phrases and none of the words of
       agent-apis behaviour 50 (delete, remove, destroy, cancel, revoke, transfer, archive,
       merge, publish, invite, send), each matched as that behaviour matches words;
-    - none of the words password, email and phone is in those places, in the names of the
-      request's top-level body fields or variables, or in the field names one level down
-      in a variable whose value is an object;
+    - none of the words password, email and phone is in those places, in the names of the request's top-level body fields or variables, or in the field names
+      one level down in a field or variable whose value is an object;
     - the request's address is on the operation's recorded host and fits its path template,
       so that every path argument is read from it.
 
@@ -383,12 +386,11 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       behaviour 18);
     - its own question would still offer `m` (behaviour 37), read from this write's path
       arguments and field names;
-    - it is shaped like the write that was asked, as agent-apis behaviour 50 says: the same
-      top-level body field names, the same query parameter names, and a body no longer than
+    - it is shaped like the write that was asked, as agent-apis behaviour 50 says: the same top-level body field names, the same field names one level down in each field
+      whose value is an object, the same query parameter names, and a body no longer than
       twice the one asked, or 2,000 characters when that is more. For a GraphQL operation
       the variables stand for the body wherever they are sent, in the body or, by `GET`, in
-      the query: the same variable names, the same field names one level down in each
-      variable whose value is an object, and their length as JSON;
+      the query: their names, their fields one level down and their length as JSON;
     - every path argument but the last has the value it had. The last one is free only when
       its value in the write that was asked holds a digit, and a covered write's value must
       hold one too; a last argument without a digit is fixed like the others.
@@ -580,12 +582,16 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
    covers only more of that operation (decision 22). The filter is applied again when a call
    is built (behaviour 23), because a path segment that was recorded as a parameter (three
    actions at one place, `/cart/add`, `/cart/update` and `/cart/coupon`, are one operation
-   `/cart/{p1}`) takes any value the agent passes: a write whose path argument holds one of
-   the words is refused, so that `/cart/checkout` cannot be reached as an argument, and an
+   `/cart/{p1}`) takes any value the agent passes: a call whose method is not `GET` or `HEAD` and whose path argument holds one of the
+   words is refused, so that `/cart/checkout` cannot be reached as an argument, and an
    argument equal to another operation's literal segment is refused, so that an operation
-   outside `only` cannot be reached through one inside it. Reads are not checked for the
-   words, because a product's name in a path (`/products/gift-card`) would be refused and
-   a read pays for nothing.
+   outside `only` cannot be reached through one inside it. The check is by method and not
+   by label, because a `POST` the user labelled a read runs without a question. `GET` and
+   `HEAD` calls are not checked for the words, because a product's name in a path
+   (`/products/gift-card`) would be refused and a read pays for nothing. The two checks
+   stop these two cases and no more: an action that was never recorded and holds none of
+   the words (`/cart/submit`) can still be named by an argument, and then asks as a single
+   write that shows its whole address.
    Rejected: recording such operations and refusing them at call time, because a description
    that holds them invites a later change that lets them through.
 7. **The agent picks the operations its task needs, and Vimma asks one question.** After the
@@ -857,9 +863,9 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     view. A `busy` denial ends nothing, because nothing was sent and nothing changed. The
     shape rules are those of agent-apis decision 42, with a GraphQL operation's variables
     in place of the body, wherever they are sent, because a GraphQL request's body always
-    has the same keys and its variables are what the agent supplies; their field names are
-    compared one level down, because a mutation commonly takes one variable, `input`, whose
-    fields are what a REST body's top-level keys are. The last path argument stays free, as
+    has the same keys and its variables are what the agent supplies; field names are compared one level down, in a body as in variables, because a mutation
+    commonly takes one variable, `input`, and a body one object (`customer`), whose fields
+    are what the user saw. The last path argument stays free, as
     there, because it is what a useful repetition changes (the line whose quantity is set),
     but only when its value holds a digit, in the write asked and in each covered one. An
     argument of letters only is fixed like the others, because on a site whose paths name
@@ -954,10 +960,10 @@ for an MCP agent, a conversation's own for a conversation. Both are bounded as f
   the sign-in reaches, and the user sees each only as it is sent. Where an operation's only
   path argument is a container (`/baskets/{p1}/lines`), that argument is the free one when
   it holds a digit, and the hint says so (`any p1`).
-- **A path argument cannot name what was never recorded.** A write whose path argument holds
-  an order or payment word, and any call whose path argument equals another operation's
-  literal segment, is refused before anything is asked (behaviour 23, decision 6), and under
-  an allowance an argument without a digit stays as it was (decision 23).
+- **A path argument is checked.** A call that is not a `GET` or `HEAD` and whose path
+  argument holds an order or payment word, and any call whose path argument equals another
+  operation's literal segment, is refused before anything is asked (behaviour 23, decision
+  6), and under an allowance an argument without a digit stays as it was (decision 23).
 - **A call reaches no more than the site's pages do** for the same agent: same container, same
   cookies, the site's own hosts only, no redirect followed (decision 11). The container is
   the caller's (behaviour 24): a conversation's call **must not** carry a cookie of the agent
@@ -996,9 +1002,11 @@ Not covered, to be stated in `docs/security/`: a value inside a short, letter-on
 segment (a user name in a path) is kept as a literal when it was seen with one value; a `GET`
 that changes state on a site that misuses the method runs as a read; the word filter of
 decision 6 misses an order operation worded otherwise, which then asks as a write and, when
-the user answers its question with `m`, repeats up to 50 times with other values; an action
-named by a path argument that holds a digit, or by a value in the body, is free under an
-allowance; the words
+the user answers its question with `m`, repeats up to 50 times with other values; an action named by a path argument that holds a digit, or by a value in the body, is free
+under an allowance; an action that was never recorded and holds none of the words of
+behaviour 8, one left out for the page's payment signal included, can be named by a path
+argument, and then asks as a single write, or runs unasked when the operation is a `POST`
+the user labelled a read; the words
 that withhold `m` are English and never complete, as agent-apis decision 42 says of its
 list; an allowance follows the container's sign-in, whichever account that is at the time of
 each write; a caller
@@ -1062,14 +1070,14 @@ Written first and seen to fail, in the phase that builds each part.
   relabelled GraphQL operation of unknown type.
 - `apis-file.test.ts`: `source = "recorded"` with `site`; refused beside `spec`, `base`,
   `auth` and `[headers]`; `write_allowance` defaults to `true`, and `false` is kept.
-- `recorded-request.test.ts`: a write whose path argument holds a word of behaviour 8 is
-  refused, and a read's is not; a path argument equal to another operation's literal
-  segment at that place is refused.
+- `recorded-request.test.ts`: a `POST` whose path argument holds a word of behaviour 8 is refused, also when it is
+  labelled a read, and a `GET`'s is not; a path argument equal to another operation's
+  literal segment at that place, in any case of letters, is refused.
 - `api-allowance.test.ts`, for a recorded service: `m` is offered with a count of 50, also
   with a derived value and a GraphQL operation of unknown type; never for `DELETE`, a word
   of the list in an id, a path, a GraphQL name or a path argument's value, or password,
   email and phone there or in a field or variable name, one level down included; a covered
-  GraphQL write has the variable names of the one asked and their fields one level down,
+  write has the fields of the one asked one level down, in a body and in GraphQL variables
   sent in the body or by `GET`; a last path argument with a digit is free, and one without
   is fixed; an operation the diff calls changed, or whose derived value's read changed, is
   not covered; a write of another container is not covered; a published service's count

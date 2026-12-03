@@ -3006,8 +3006,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   allowance covers it. The question of a GraphQL write shows the operation's name and each
   variable as a field, sent by `POST` or by `GET`, and says of an operation of unknown type
   that Vimma cannot tell whether it reads or writes. A batch of writes asks once for the
-  batch, as M85 does, with `y` and `n` only, and `write` is `false` until the user runs
-  `:api set <name> write on`, which is refused while the file carries `proposed = true`
+  batch, as M85 does, with `y` and `n` only, and `write` is `false` until the user runs `:api set <name> write on`, which is refused while the file carries
+  `proposed = true`, until `:api confirm`, which shows a recorded service's site, purpose
+  and approved operations
   (recorded-apis behaviours 26 and 36 to 40, decisions 9 and 22 to 24). The allowance is
   M86's, with every condition, end and notice of that rule, and with these differences:
   - **Count.** `m` allows 50 more writes of the operation, not 10, because the task needs it:
@@ -3020,7 +3021,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     no summary and a segment recorded as a parameter may hold the action. Password, email and
     phone are added to M86's list, because a session reaches the account's own sign-in, and
     are read from the names of the request's top-level fields and variables too, and one
-    level down in a variable that is an object. A derived value (RA12), a GraphQL operation
+    level down in a field or variable that is an object. A derived value (RA12), a GraphQL operation
     of unknown type and a description older than 30 days do not withhold `m`.
     `write_allowance = false` in the service's file withholds it, as in M86; the key
     defaults to `true`.
@@ -3031,13 +3032,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     value comes from. A covered write **must** find them unchanged in the description in
     force, since a new recording or a description edited by hand can give an id another
     method, host or path. The address **must** be on the operation's recorded host.
-  - **The shape.** M86's shape rules hold, with two differences. For a GraphQL operation the
+  - **The shape.** M86's shape rules hold, with three differences. Field names are compared one
+    level down too, in each field whose value is an object. For a GraphQL operation the
     variables stand for the body wherever they are sent, in the body or, by `GET`, in the
-    query: the same variable names, the same field names one level down in each variable
-    that is an object, and their length as JSON. The last path argument is free only when
+    query: their names, their fields one level down and their length as JSON. The last path argument is free only when
     its value holds a digit, in the write asked and in each covered write; one without a
-    digit is fixed like the others, since on a site whose paths name the action
-    (`/cart/add.js`) it chooses what is done. A covered write's own question **must** still
+    digit is fixed like the others, since on a site whose paths name the action (`/cart/add.js`)
+    it chooses what is done, and the hint then shows its value. A covered write's own question **must** still
     offer `m`, read from its own path arguments and field names.
   - **The caller.** An allowance belongs to the connection that was asked, under its grant,
     and records the container the asked write was sent in. A covered write **must** be sent
@@ -3065,9 +3066,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   those. An order or payment operation that RA7's word filter missed asks as a write, and
   repeats when the user answers its question with `m`. An action that a site names in a path
   argument holding a digit, or in a value of the body, is free under an allowance. A recorded
-  path's arguments have no names, so the hint names the free one by its place (`any p1`); for
-  a path whose only argument is a container (`/baskets/{p1}/lines`) that argument is the free
-  one. Mitigations: those of M86, the sign-in named in the question, RA7 with RA9's check of
+  path's arguments have no names, so the hint names the free one by its place (`any p1`); for a path whose only argument is a container (`/baskets/{p1}/lines`) that argument is the
+  free one when it holds a digit. Mitigations: those of M86, the sign-in named in the question, RA7 with RA9's check of
   path arguments, RA10's cap, and the first write of each operation asked in each grant.
   Tests so far (the question in core; the allowance of a recorded write is not built: core
   offers no `m` on a recorded write and refuses `write_allowance = true` in a recorded file,
