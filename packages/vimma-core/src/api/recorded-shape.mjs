@@ -529,9 +529,13 @@ function readObservation(observation, site) {
   const o = /** @type {Record<string, unknown>} */ (observation);
   if (typeof o.url !== "string" || typeof o.method !== "string") return null;
   const url = new URL(o.url);
-  // Too long to record, though still read for behaviour 8's words, so excludedBy stays true to it.
+  // Too long to record (or with an empty segment), though still read for behaviour 8's words, so excludedBy stays true to it.
+  // An empty segment but the last (`//api`) is left out too: readDescription refuses `//`, which
+  // a server may read as the start of another host's address.
   const tooLong =
-    url.pathname.length > MAX_PATH_CHARS || url.pathname.split("/").length > MAX_SEGMENTS + 1;
+    url.pathname.length > MAX_PATH_CHARS ||
+    url.pathname.split("/").length > MAX_SEGMENTS + 1 ||
+    url.pathname.includes("//");
   const method = o.method.toUpperCase();
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";

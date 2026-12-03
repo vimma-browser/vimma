@@ -11,7 +11,7 @@ import {
   shapeOf,
 } from "../src/api/recorded-shape.mjs";
 import type { Observation } from "../src/api/recorded-shape.mjs";
-import { descriptionText } from "../src/api/recorded-description.mjs";
+import { descriptionText, readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedOperation } from "../src/api/recorded-description.mjs";
 
 const SITE = "shop.example";
@@ -187,6 +187,7 @@ describe("RecordingShapes: what is observed (behaviour 7)", () => {
     ["an HTML reply", obs({ replyContentType: "text/html", replyBody: "<p>hi</p>" })],
     ["a method outside HTTP's usual", obs({ method: "PROPFIND" })],
     ["a bad url", obs({ url: "not a url" })],
+    ["an empty segment", obs({ url: "https://shop.example//api/x" })],
   ])("%s is ignored", (_, o) => {
     const shapes = new RecordingShapes({ site: SITE });
     expect(shapes.observe(o)).toBe("ignored");
@@ -768,6 +769,85 @@ describe("no value reaches the description (behaviour 10, decision 5, RA5)", () 
         },
       ),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe("what RecordingShapes writes, readDescription reads back", () => {
+  test("every operation kind of these tests, byte for byte", () => {
+    const HASH = "0f4c2d1e9a7b3c5d8e6f0a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556";
+    const post = (url: string, body: unknown, over: Partial<Observation> = {}) =>
+      obs({
+        method: "POST",
+        url,
+        requestContentType: "application/json",
+        requestBody: JSON.stringify(body),
+        ...over,
+      });
+    const shapes = record(
+      obs(),
+      obs({ url: "https://www.shop.example/api/lists", replyBody: "[1]" }),
+      obs({ method: "DELETE", url: "https://shop.example/api/x/", replyBody: "null" }),
+      post(
+        "https://shop.example/api/basket/items",
+        { productId: 1, nested: { a: [{ b: 1 }] } },
+        {
+          requestHeaders: [["X-CSRF-Token", "t"]],
+        },
+      ),
+      post("https://shop.example/api/note", "x", { requestContentType: "text/plain" }),
+      post("https://api.shop.example/graphql", {
+        operationName: "Search",
+        query: "query Search($t: String) { s(t: $t) { a } }",
+        variables: { t: "x" },
+      }),
+      post("https://api.shop.example/graphql", {
+        operationName: "Feed",
+        extensions: { persistedQuery: { sha256Hash: HASH } },
+      }),
+      post("https://api.shop.example/graphql", { query: "{ a } { b }" }),
+      obs({ url: "https://shop.example/" + "segment_a/".repeat(12) + "x", status: 404 }),
+    );
+    const text = descriptionText(shapes.description(DAY));
+    const read = readDescription(text);
+    expect(read).not.toHaveProperty("error");
+    expect(descriptionText((read as { description: never }).description)).toBe(text);
+  });
+
+  test("random traffic always reads back", () => {
+    const segment = fc.constantFrom("api", "x", "17", "a-b", "", "%20", "graphql");
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            method: fc.constantFrom("GET", "POST", "PATCH"),
+            path: fc.array(segment, { maxLength: 4 }),
+            sub: fc.constantFrom("", "www.", "api."),
+            reply: fc.jsonValue({ maxDepth: 5 }),
+            body: fc.option(fc.jsonValue({ maxDepth: 5 })),
+            status: fc.constantFrom(200, 201, 404, 500),
+          }),
+          { maxLength: 12 },
+        ),
+        (requests) => {
+          const shapes = new RecordingShapes({ site: SITE });
+          for (const r of requests) {
+            shapes.observe(
+              obs({
+                method: r.method,
+                url: `https://${r.sub}shop.example/${r.path.join("/")}`,
+                requestContentType: r.body === null ? "" : "application/json",
+                requestBody: r.body === null ? null : JSON.stringify(r.body),
+                replyBody: JSON.stringify(r.reply),
+                status: r.status,
+              }),
+            );
+          }
+          const read = readDescription(descriptionText(shapes.description(DAY)));
+          expect(read).not.toHaveProperty("error");
+        },
+      ),
+      { numRuns: 300 },
     );
   });
 });
