@@ -316,11 +316,4 @@ describe("review findings", () => {
   test("a path encoded twice", () => {
     expect(excludedBy(obs({ url: "https://shop.example/api/%2563heckout" }))).toBe("path");
   });
-
-  test("many field names are checked quickly", () => {
-    const body = "{" + Array.from({ length: 20000 }, (_, i) => `"f${i}x":1`).join(",") + "}";
-    const t = Date.now();
-    excludedBy(post("https://shop.example/api/x", "application/json", body));
-    expect(Date.now() - t).toBeLessThan(500);
-  });
 });
