@@ -3301,11 +3301,16 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the site and are untrusted content: in tool results they are inside the untrusted-content
   delimiters (M7), and in a question an id is cut and escaped as other untrusted text in a
   question is ([recorded-apis](../specs/recorded-apis.md) behaviour 15, Security and privacy).
-  Tests so far (the question; tool results wait on the find of a recorded service):
+  `:api`'s view escapes each of them as it escapes a file's name, and `vimma_api_find` marks an
+  operation outside `only` after its line, where an id, which holds no space, cannot forge the
+  mark:
   [`an id with markup or invisible characters is escaped, and a long one cut`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a name, site or purpose with line breaks or bidi controls stays one plain line`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`:mcp request lists every id whole, marking reads, writes and what a widening adds`](../../packages/vimma-core/test/agent-prompt.test.ts)
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`:mcp request lists every id whole, marking reads, writes and what a widening adds`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a seen list lists every operation, approved: false, with no mark on a line`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a kept service lists every seen operation; those outside only end in not approved`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
+  [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

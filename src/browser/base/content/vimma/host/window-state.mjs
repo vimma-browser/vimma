@@ -41,7 +41,7 @@ import {
   askRemove,
   runApiRowKey,
 } from "./api-ops.mjs";
-import { TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
+import { SEEN_ID, TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
@@ -517,6 +517,14 @@ export function newWindowState(host, win, keymap, env) {
         if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
           const name = id.slice(TRIED_ID.length);
           state.notice.show(`${name} is tried, not kept: :api drop ${name} ends the try`, {
+            error: true,
+          });
+          return;
+        }
+        // docs/specs/recorded-apis.md behaviour 14: a seen list has no file to move aside.
+        if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
+          const name = id.slice(SEEN_ID.length);
+          state.notice.show(`${name} is recorded, not kept: :api remove ${name} forgets it`, {
             error: true,
           });
           return;

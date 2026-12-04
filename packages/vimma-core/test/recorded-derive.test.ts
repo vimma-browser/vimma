@@ -326,7 +326,15 @@ describe("RecordingShapes finds where a derived value comes from", () => {
         const description = shapes.description(DAY);
         const text = descriptionText(description);
         expect(text).not.toContain(marker);
-        if (!"get-api-session post-api-basket-items X-Other X-CSRF-Token".includes(b)) {
+        // `b` may also be part of a name the description keeps by design: the ids and headers
+        // here, or the reply field and cookie names this run made up (`toString` inside
+        // `AtoString`); only a `b` that is in no kept name must be absent.
+        const names = [
+          "get-api-session post-api-basket-items X-Other X-CSRF-Token",
+          field,
+          cookieName,
+        ];
+        if (!names.some((n) => n.includes(b))) {
           expect(text).not.toContain(b);
         }
         for (const op of description.operations) {

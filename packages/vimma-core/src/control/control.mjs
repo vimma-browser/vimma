@@ -1712,6 +1712,7 @@ function checkApiFindResult(result, errors) {
           "recorded",
           "approved",
           "stale",
+          "sign_in",
         ],
         errors,
         `${at}.`,
@@ -1776,6 +1777,25 @@ function checkRecordedRow(s, at, errors) {
   }
   if (s.recorded === true && (s.auth !== "none" || s.token !== false)) {
     errors.push(`${at} is recorded: its auth is "none" and its token false`);
+  }
+  checkSignIn(s, at, errors);
+}
+
+/** What `sign_in` says (recorded-apis behaviour 44). */
+const SIGN_INS = ["workspace", "conversation", "shared"];
+
+/**
+ * A recorded row's or proposal's `sign_in` (recorded-apis behaviour 44): whose sign-in this
+ * caller's calls use, `workspace` (the agent workspace's, an MCP agent's own), `conversation` (a
+ * conversation's own) or `shared` (the agent workspace's, which a conversation's own pages do
+ * not have). Only with `recorded`, since a published service's calls carry no sign-in.
+ * @param {Obj} o @param {string} at @param {string[]} errors
+ */
+function checkSignIn(o, at, errors) {
+  if (!("sign_in" in o)) return;
+  if (o.recorded !== true) errors.push(`${at}.sign_in is for a recorded service`);
+  else if (typeof o.sign_in !== "string" || !SIGN_INS.includes(o.sign_in)) {
+    errors.push(`${at}.sign_in must be "workspace", "conversation" or "shared"`);
   }
 }
 
@@ -1865,13 +1885,14 @@ function checkApiBatchResult(result, errors) {
  */
 function checkApiProposeResult(result, errors) {
   const key = "tried" in result ? "tried" : "widened" in result ? "widened" : "added";
-  noExtraFields(result, [key, "operations", "recorded"], errors, "result.");
+  noExtraFields(result, [key, "operations", "recorded", "sign_in"], errors, "result.");
   checkFields(result, "result", { strings: [key] }, errors);
   if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");
   // recorded-apis behaviour 18: a proposal of a recording says so, and only as true.
   if ("recorded" in result && result.recorded !== true) {
     errors.push("result.recorded must be true when present");
   }
+  checkSignIn(result, "result", errors);
 }
 
 /**

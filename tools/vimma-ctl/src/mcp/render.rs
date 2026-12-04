@@ -146,7 +146,7 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
     if let Value::Object(map) = result {
         if map
             .keys()
-            .any(|k| k != name_key && k != "operations" && k != "recorded")
+            .any(|k| k != name_key && k != "operations" && k != "recorded" && k != "sign_in")
         {
             return Err("Vimma's result has more than the name added".into());
         }
@@ -157,6 +157,9 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
         None => {}
         Some(Value::Bool(true)) => return recorded_propose_text(result, name_key),
         Some(_) => return Err("Vimma's result has a bad recorded marker".into()),
+    }
+    if result.get("sign_in").is_some() {
+        return Err("Vimma's result gives a published service a sign-in".into());
     }
     if widened {
         let name = field(result, "widened")?;
@@ -207,10 +210,9 @@ const NOT_APPROVED: &str =
 
 /// `vimma_api_propose`'s result for a recording (recorded-apis behaviours 18 and 19): the name
 /// tried, kept or widened, and its operations, nothing of the recording's. A try reads only, and
-/// so do the operations a widening adds until the user keeps them. Whose sign-in a call uses is
-/// not said, here or in `recorded_marks`: an agent CLI that the built-in agent runs connects
-/// through vimma-ctl mcp too, and its calls use its conversation's container (recorded-apis
-/// behaviours 24 and 41), which no result carries yet (behaviour 44).
+/// so do the operations a widening adds until the user keeps them. `sign_in` says whose sign-in
+/// its calls use (behaviour 44): an agent CLI that the built-in agent runs connects through
+/// vimma-ctl mcp too, and its calls use its conversation's container (behaviours 24 and 41).
 fn recorded_propose_text(result: &Value, key: &str) -> Result<String, String> {
     let name = field(result, key)?;
     if !is_service_name(name) {
@@ -221,32 +223,62 @@ fn recorded_propose_text(result: &Value, key: &str) -> Result<String, String> {
         "{n} operation{} {RECORDED_FROM}",
         if n == 1 { "" } else { "s" }
     );
+    let calls = match sign_in_words(result, "the site")? {
+        Some(words) => format!(" Its {words}."),
+        None => String::new(),
+    };
     Ok(match key {
         "tried" => format!(
             "The user is trying \"{name}\" in Vimma for you, with {ops}, until you disconnect: \
-             it reads only, and no other agent sees it. Find its operations with vimma_api_find."
+             it reads only, and no other agent sees it.{calls} Find its operations with \
+             vimma_api_find."
         ),
         "widened" => format!(
             "The user is trying a wider \"{name}\" in Vimma for you, with {ops}, until you \
              disconnect; the operations it adds read only until the user keeps them, and no \
-             other agent sees them. Find them with vimma_api_find."
+             other agent sees them.{calls} Find them with vimma_api_find."
         ),
         _ => format!(
-            "The user kept \"{name}\" in Vimma, with {ops}. Find its operations with \
+            "The user kept \"{name}\" in Vimma, with {ops}.{calls} Find its operations with \
              vimma_api_find."
         ),
+    })
+}
+
+/// Whose sign-in a recorded service's calls use, in Vimma's words (recorded-apis behaviour 44),
+/// or `None` when the result does not say: the agent workspace's, a conversation's own, or the
+/// agent workspace's that a conversation's own pages do not have, so that the agent does not
+/// send the user to a signed-out page to see what a call changed.
+fn sign_in_words(o: &Value, at: &str) -> Result<Option<String>, String> {
+    Ok(match o.get("sign_in") {
+        None => None,
+        Some(v) => Some(match v {
+            Value::String(w) if w == "workspace" => {
+                format!("calls use the agent workspace's sign-in on {at}")
+            }
+            Value::String(w) if w == "conversation" => {
+                format!("calls use this conversation's sign-in on {at}")
+            }
+            Value::String(w) if w == "shared" => format!(
+                "calls use the agent workspace's sign-in on {at}, which this conversation's \
+                 pages do not have"
+            ),
+            _ => return Err("Vimma's result has a bad sign_in".into()),
+        }),
     })
 }
 
 /// A recorded service's words in `vimma_api_find`'s list (recorded-apis behaviours 15 and 29),
 /// or `None` for a published service. `recorded` is there only as true; with it, `approved`
 /// only as false and `stale` as a positive count; a recorded row has no token, since its calls
-/// carry a container's cookies.
+/// carry a container's cookies, and `sign_in` says whose (behaviour 44).
 fn recorded_marks(s: &Value) -> Result<Option<String>, String> {
     let approved = s.get("approved");
     let stale = s.get("stale");
     match s.get("recorded") {
-        None if approved.is_none() && stale.is_none() => return Ok(None),
+        None if approved.is_none() && stale.is_none() && s.get("sign_in").is_none() => {
+            return Ok(None);
+        }
         None => return Err("Vimma's result marks a published service as recorded".into()),
         Some(Value::Bool(true)) => {}
         Some(_) => return Err("Vimma's result has a bad recorded marker".into()),
@@ -272,7 +304,13 @@ fn recorded_marks(s: &Value) -> Result<Option<String>, String> {
             _ => return Err("Vimma's result has a bad count of stale operations".into()),
         },
     };
-    Ok(Some(format!("; {RECORDED_FROM}{not_approved}{stale}")))
+    let sign_in = match sign_in_words(s, field(s, "host")?)? {
+        Some(words) => format!("; {words}"),
+        None => String::new(),
+    };
+    Ok(Some(format!(
+        "; {RECORDED_FROM}{not_approved}{stale}{sign_in}"
+    )))
 }
 
 /// `vimma_api_find`'s words for an empty list of services. `proposals` is there, as false, only
@@ -3977,6 +4015,86 @@ mod tests {
             r#"{"services":[{"name":"x","host":"h","auth":"none","token":true,"operations":1,"proposed":false,"recorded":true}]}"#.to_string(),
         ] {
             let r = tool_result(&call, Ok(&parse(&bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // recorded-apis behaviour 44: a recorded row says whose sign-in this caller's calls use,
+    // and, for a conversation that uses the agent workspace's, that its own pages lack it.
+    #[test]
+    fn api_find_says_whose_sign_in_a_recorded_service_uses() {
+        let call = api_find(None, None, None);
+        let row = r#""name":"shop","host":"shop.example","auth":"none","token":false,"operations":3,"proposed":false,"recorded":true"#;
+        for (sign_in, says) in [
+            (
+                "workspace",
+                "calls use the agent workspace's sign-in on shop.example",
+            ),
+            (
+                "conversation",
+                "calls use this conversation's sign-in on shop.example",
+            ),
+            (
+                "shared",
+                "calls use the agent workspace's sign-in on shop.example, which this \
+                 conversation's pages do not have",
+            ),
+        ] {
+            let result = parse(&format!(
+                r#"{{"services":[{{{row},"sign_in":"{sign_in}"}}]}}"#
+            ))
+            .unwrap();
+            let t = texts(&tool_result(&call, Ok(&result)));
+            assert!(
+                t[0].ends_with(&format!(
+                    "- shop: shop.example, 3 operations; recorded from the site's own \
+                     requests; {says}"
+                )),
+                "{sign_in}: {}",
+                t[0]
+            );
+        }
+        let published =
+            r#""name":"x","host":"h","auth":"none","token":false,"operations":1,"proposed":false"#;
+        for bad in [
+            format!(r#"{{"services":[{{{row},"sign_in":"own"}}]}}"#),
+            format!(r#"{{"services":[{{{row},"sign_in":true}}]}}"#),
+            format!(r#"{{"services":[{{{published},"sign_in":"workspace"}}]}}"#),
+        ] {
+            let r = tool_result(&call, Ok(&parse(&bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    #[test]
+    fn api_propose_of_a_recording_says_whose_sign_in_its_calls_use() {
+        let call = legacy_call(ToolCall::ApiPropose {
+            name: "shop".into(),
+            spec: None,
+            base: None,
+            purpose: "weekly groceries".into(),
+            only: Some(vec!["get-api-products-p1".into()]),
+        });
+        let t = texts(&tool_result(
+            &call,
+            Ok(
+                &parse(r#"{"added":"shop","operations":5,"recorded":true,"sign_in":"workspace"}"#)
+                    .unwrap(),
+            ),
+        ));
+        assert_eq!(
+            t,
+            [
+                "The user kept \"shop\" in Vimma, with 5 operations recorded from the site's own \
+              requests. Its calls use the agent workspace's sign-in on the site. Find its \
+              operations with vimma_api_find."
+            ]
+        );
+        for bad in [
+            r#"{"added":"shop","operations":5,"recorded":true,"sign_in":"mine"}"#,
+            r#"{"added":"pets","operations":5,"sign_in":"workspace"}"#,
+        ] {
+            let r = tool_result(&call, Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
     }

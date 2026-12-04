@@ -63,6 +63,7 @@ import { PrivateSwap } from "../host/private-swap.mjs";
 import { CloseLastTab } from "../host/close-last-ops.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { API_RECORD_PREF } from "../services/ApiRecorder.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { Passwords } from "../services/Passwords.sys.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
@@ -815,7 +816,11 @@ async function checkApis(force) {
       files.push({ fileName, path, problem: "a link to a missing file, or gone; not read" });
     } else files.push({ fileName, path, problem: got.problem });
   }
-  const signature = `${names === null ? "missing" : (names ?? []).join("/")}|${signatures.join("|")}`;
+  // docs/specs/recorded-apis.md decision 16: a recorded service is in force only while
+  // vimma.feature.api_record is on, so a change of the pref reads the folder again.
+  const recorded = Services.prefs.getBoolPref(API_RECORD_PREF, false);
+  const signature =
+    `${recorded}|${names === null ? "missing" : (names ?? []).join("/")}|` + signatures.join("|");
   if (!force && signature === apisSignature) return;
   apisSignature = signature;
   const shown = JSON.stringify(ApiHost.statusErrors);
@@ -1383,7 +1388,7 @@ async function renameFileNow(fromFile, toFile, check) {
  */
 ApiHost.connectFile({
   dir: () => apisDir(),
-  create: (fileName, compute) =>
+  create: (fileName, compute, beside) =>
     edits.run(async () => {
       const path = PathUtils.join(apisDir(), fileName);
       // Counted again inside the queue: a file added meanwhile must not push the user's
@@ -1395,7 +1400,16 @@ ApiHost.connectFile({
       }
       const r = compute(isLink(path) || existsNow(path) ? "" : null);
       if ("error" in r) return r;
-      return createFileNow(path, r.text);
+      if (!beside) return createFileNow(path, r.text);
+      // docs/specs/recorded-apis.md behaviour 21: a recorded service's description goes first,
+      // so that its service file never stands without it, and goes again when that file cannot
+      // be written.
+      const besidePath = PathUtils.join(apisDir(), beside.fileName);
+      const first = await createFileNow(besidePath, beside.text);
+      if ("error" in first) return first;
+      const made = await createFileNow(path, r.text);
+      if ("error" in made) await IOUtils.remove(besidePath, { ignoreAbsent: true }).catch(() => {});
+      return made;
     }),
   trash: (fileNames) => edits.run(() => trashFilesNow(fileNames)),
   restore: (fileName, withIt) => edits.run(() => restoreFilesNow(fileName, withIt)),
