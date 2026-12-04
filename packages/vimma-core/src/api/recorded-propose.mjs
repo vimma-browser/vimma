@@ -19,16 +19,17 @@ import { RECORDED_ALLOWANCE_WRITES } from "./api-allowance.mjs";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import {
+  MAX_ONLY_IDS,
   MAX_PROPOSED_IDS,
   MIN_PROPOSED_IDS,
   RECORDED_ID,
   isOwnHost,
 } from "./recorded-description.mjs";
+import { relabelRefusal } from "./recorded-index.mjs";
 
-/** @import { RecordedDescription } from "./recorded-description.mjs" */
+/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
-/** The most ids a recorded service file's `only` holds (I5), so a widened service is capped too. */
-export const MAX_ONLY_IDS = 100;
+export { MAX_ONLY_IDS };
 
 /** A service's name (apis-file.mjs, NAME; agent-apis behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
@@ -102,26 +103,13 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
   const named = new Set(/** @type {string[]} */ (only));
   const byId = new Map(description.operations.map((op) => [op.id, op]));
   for (const id of named) {
-    const op = byId.get(id);
-    // The id passed RECORDED_ID, so it holds nothing to escape in a message to the agent.
-    if (!op) {
+    const problem = idProblem(description, byId, id, "proposed");
+    if (problem === MISSING) {
       return {
         error: `the recording of ${name} has no operation "${id}": vimma_api_find("${name}") lists them`,
       };
     }
-    // The description's reader refuses another host already; checked again here, since a proposal
-    // is what sends the agent workspace's sign-in to a host (docs/security/23-recorded-apis.md
-    // RA8). The page's host counts too: a call's Origin and Referer are made from it.
-    if (!isOwnHost(description.site, op.host) || !isOwnHost(description.site, op.from)) {
-      return {
-        error: `operation "${id}" is not on one of ${description.site}'s own hosts, so it cannot be proposed`,
-      };
-    }
-    if (!op.callable) {
-      return {
-        error: `operation "${id}" cannot be called: Vimma did not record enough of it to send it`,
-      };
-    }
+    if (problem) return { error: problem };
   }
   // A filler draws nothing (agent-act FILL_INVISIBLE), so a purpose of them would look blank.
   if (!isPurpose(purpose) || hasInvisible(purpose)) {
@@ -152,6 +140,86 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
     };
   }
   return { proposal: proposalOf(name, purpose, description, widened), adds };
+}
+
+/** idProblem's answer for an id the description does not hold, which each caller words. */
+const MISSING = "missing";
+
+/**
+ * Why the operation `id` cannot be proposed or kept, MISSING when the description does not hold
+ * it, or null. The id passed RECORDED_ID, so it holds nothing to escape in a message.
+ * @param {RecordedDescription} description
+ * @param {ReadonlyMap<string, RecordedOperation>} byId  the description's operations
+ * @param {string} id @param {"proposed" | "kept"} verb
+ * @returns {string | null}
+ */
+function idProblem(description, byId, id, verb) {
+  const op = byId.get(id);
+  if (!op) return MISSING;
+  // The description's reader refuses another host already; checked again here, since a proposal
+  // or a keep is what sends a sign-in to a host (docs/security/23-recorded-apis.md RA8). The
+  // page's host counts too: a call's Origin and Referer are made from it.
+  if (!isOwnHost(description.site, op.host) || !isOwnHost(description.site, op.from)) {
+    return `operation "${id}" is not on one of ${description.site}'s own hosts, so it cannot be ${verb}`;
+  }
+  if (!op.callable) {
+    return `operation "${id}" cannot be called: Vimma did not record enough of it to send it`;
+  }
+  return null;
+}
+
+/**
+ * The checks of the picker's keep (behaviour 20, decision 20), which the user made in Vimma's
+ * own picker rather than an agent in a question: 1 to MAX_ONLY_IDS ids of the seen list, each
+ * of an operation on the site's own hosts that Vimma can send, labels (`readOps`) only on kept
+ * ids that `read_ops` turns into reads (recorded-index.mjs relabelRefusal), and a purpose of one
+ * printable line. Ids are never renamed: the proposal holds the description's own.
+ * @param {{ name: string, purpose: unknown, only: readonly string[],
+ *   readOps: readonly string[] }} picked
+ * @param {RecordedDescription} description  the seen list the picker showed
+ * @returns {{ proposal: RecordedProposal, readOps: string[] } | { error: string,
+ *   purpose?: true }}  `purpose`: the purpose was refused, so the prompt asks for it again
+ */
+export function checkPicked({ name, purpose, only, readOps }, description) {
+  if (typeof name !== "string" || !NAME.test(name)) {
+    return { error: "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter" };
+  }
+  const named = new Set(only);
+  if (
+    named.size < MIN_PROPOSED_IDS ||
+    named.size > MAX_ONLY_IDS ||
+    ![...named].every((id) => typeof id === "string" && RECORDED_ID.test(id))
+  ) {
+    return {
+      error: `a keep names ${MIN_PROPOSED_IDS} to ${MAX_ONLY_IDS} operations of the recording`,
+    };
+  }
+  const byId = new Map(description.operations.map((op) => [op.id, op]));
+  for (const id of named) {
+    const problem = idProblem(description, byId, id, "kept");
+    if (problem === MISSING) return { error: `the recording of ${name} has no operation "${id}"` };
+    if (problem) return { error: problem };
+  }
+  const labels = new Set(readOps);
+  for (const id of labels) {
+    if (!named.has(id)) {
+      return {
+        error: `${typeof id === "string" && RECORDED_ID.test(id) ? id : "an id"} is labelled a read but not kept`,
+      };
+    }
+    const why = relabelRefusal(/** @type {RecordedOperation} */ (byId.get(id)));
+    if (why) return { error: `${id}: ${why}` };
+  }
+  if (!isPurpose(purpose) || hasInvisible(purpose)) {
+    return {
+      purpose: true,
+      error: `purpose must be 1 to ${MAX_PURPOSE_CHARS} printable characters on one line`,
+    };
+  }
+  return {
+    proposal: proposalOf(name, purpose, description, named),
+    readOps: description.operations.filter((op) => labels.has(op.id)).map((op) => op.id),
+  };
 }
 
 /**

@@ -1,0 +1,382 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md, behaviour 20, decisions 8 and 20. Without an agent, the user
+// opens a seen list's view in `:api`, `p` there opens a picker of its operations, `space` marks
+// one, `r` labels a seen write a read (and `r` again takes the label off), and `k` keeps the
+// marked ones with a purpose the user types, writing `read_ops` for the labels; no question
+// follows. A kept relabelled operation then runs as a read. No key renames an id.
+
+"use strict";
+
+/* global focusContent -- from head.js */
+/* global Client -- from head_vimma_control.js */
+/* global apisFolder -- from head_vimma_apis.js */
+/* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, shopDescription,
+   seedShopSeen, withShopRecording, addShopTask -- from head_vimma_api_record.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { ApiRecorder } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+
+const PURPOSE = "weekly groceries";
+/** A search the shop's page sends as a POST: a write until the user labels it a read. */
+const SEARCH = "post-api-search";
+const BASKET = "post-api-basket-items";
+const DELETE = "delete-api-basket-items-p1";
+const READ = "get-api-basket";
+const LIST_ID = "vimma-api-list";
+
+/** The session-only denies a recorded call leaves on the shop's origin (spec behaviour 23). */
+function clearDenies() {
+  for (const p of Services.perms.all) {
+    if (
+      ["loopback-network", "local-network"].includes(p.type) &&
+      p.principal.originNoSuffix === SHOP_ORIGIN
+    ) {
+      Services.perms.removePermission(p);
+    }
+  }
+}
+registerCleanupFunction(clearDenies);
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
+/** The prompt line's text while it is shown, else "". */
+const promptText = () => {
+  const el = document.getElementById("vimma-rename");
+  return el && !el.hidden ? (el.textContent ?? "") : "";
+};
+const promptInput = () =>
+  /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-rename-input"));
+const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
+const shown = (/** @type {Element | null | undefined} */ el) =>
+  !!el && !(/** @type {HTMLElement} */ (el).hidden);
+const view = () => list()?.querySelector(".vimma-api-view");
+const pickList = () => list()?.querySelector(".vimma-api-pick");
+const heading = () => list()?.querySelector("h1")?.textContent ?? "";
+const hint = () => list()?.querySelector(".vimma-picker-hint")?.textContent ?? "";
+
+/**
+ * The picker's rows as drawn: the id, what it is, whether it is marked and selected, and the
+ * selected row's detail.
+ */
+function pickRows() {
+  return [...(pickList()?.querySelectorAll('[role="option"]') ?? [])].map((li) => ({
+    id: li.querySelector(".vimma-picker-title")?.textContent ?? "",
+    kind: li.querySelector(".vimma-picker-host")?.textContent ?? "",
+    marked: li.getAttribute("aria-checked") === "true",
+    selected: li.getAttribute("aria-selected") === "true",
+    detail: li.querySelector(".vimma-api-pick-detail")?.textContent ?? null,
+  }));
+}
+/** @param {string} id */
+const pickRow = (id) => pickRows().find((r) => r.id === id);
+
+/** The shop's seen list, with a search its page sends as a POST, sorted by id as a recording. */
+function seenShop() {
+  const d = shopDescription();
+  const get = /** @type {ShopRecordedOperation} */ (
+    d.operations.find((o) => o.id === "get-api-search")
+  );
+  d.operations.push({
+    ...get,
+    id: SEARCH,
+    method: "POST",
+    read: false,
+    query: [],
+    body: { type: "json", fields: { first: "number", q: "string" } },
+  });
+  d.operations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return d;
+}
+
+/**
+ * `:line` Enter in the selected page, in normal mode.
+ * @param {string} line
+ */
+async function runCommand(line) {
+  const browser = gBrowser.selectedBrowser;
+  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await focusContent(browser);
+  const el = document.getElementById("vimma-notice");
+  if (el) el.textContent = "";
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString(line);
+  EventUtils.synthesizeKey("KEY_Enter");
+}
+
+/** `:api`, the shop's row, Enter for its view, then `p` for the picker. */
+async function openPicker() {
+  await runCommand("api");
+  await until(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
+  const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
+  for (let i = 0; i < rows().length; i++) {
+    const selected = rows().find((r) => r.getAttribute("aria-selected") === "true");
+    if (selected?.querySelector(".vimma-picker-title")?.textContent === "shop") break;
+    EventUtils.synthesizeKey("j");
+  }
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => shown(view()), "Enter shows the seen list's view");
+  const lines = [...(view()?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
+  Assert.stringContains(String(lines.at(-1)), "or p picks them here", "the view says how");
+  Assert.stringContains(hint(), "p pick");
+  EventUtils.synthesizeKey("p");
+  await until(() => shown(pickList()), "p opens the picker");
+}
+
+/** Moves the picker's selection to the row of `id`. @param {string} id */
+async function selectPick(id) {
+  const rows = pickRows();
+  const at = rows.findIndex((r) => r.id === id);
+  Assert.greater(at, -1, `the picker lists ${id}`);
+  const from = rows.findIndex((r) => r.selected);
+  const key = at > from ? "KEY_ArrowDown" : "KEY_ArrowUp";
+  for (let i = 0; i < Math.abs(at - from); i++) EventUtils.synthesizeKey(key);
+  await until(() => pickRow(id)?.selected, `${id} is selected`);
+}
+
+/** An agent connection after its hello, with a grant made on a find answered `a`. */
+async function grantedAgent() {
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name: "shop-agent" } });
+  const id = c.request("agent-api-find", {});
+  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    kind: "grant",
+    minutes: null,
+  });
+  await c.response(id);
+  return c;
+}
+
+/**
+ * The shop's seen list seeded with the search sent as a POST, the shop installed, recorded APIs
+ * and MCP on, for `task`.
+ * @param {(paths: { toml: string, json: string }) => Promise<void>} task
+ */
+async function withSeenShop(task) {
+  await withShopRecording("", async ({ dir }) => {
+    await installShop();
+    seedShopSeen("shop", seenShop());
+    const folder = apisFolder(dir);
+    try {
+      await task({
+        toml: PathUtils.join(folder, "shop.toml"),
+        json: PathUtils.join(folder, "shop.recorded.json"),
+      });
+    } finally {
+      // Esc leaves the picker for the view, the view for the list, then closes the list.
+      for (let i = 0; i < 3 && list()?.open; i++) {
+        EventUtils.synthesizeKey("KEY_Escape");
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      await until(() => !list()?.open, "the list is closed");
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+}
+
+// Behaviour 20, decision 20: `r` labels a seen write a read and marks it, `r` again takes the
+// label off; a DELETE, a read and an operation Vimma cannot send say why they take no label. The
+// selected row shows its method, path template and field names.
+addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off() {
+  await withSeenShop(async () => {
+    await openPicker();
+    Assert.equal(heading(), "Pick from shop on example.com · 0 of 10 marked");
+    Assert.stringContains(hint(), "space mark");
+    Assert.deepEqual(
+      pickRows().map((r) => r.id),
+      seenShop().operations.map((o) => o.id),
+      "every seen operation, by id",
+    );
+    await selectPick(SEARCH);
+    Assert.equal(pickRow(SEARCH)?.kind, "write");
+    Assert.equal(pickRow(SEARCH)?.detail, "POST example.com/api/search · body first, q");
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.kind === "read, your label (POST)", "r labels it a read");
+    Assert.ok(pickRow(SEARCH)?.marked, "and marks it");
+    Assert.equal(heading(), "Pick from shop on example.com · 1 of 10 marked");
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.kind === "write", "r again takes the label off");
+    Assert.ok(pickRow(SEARCH)?.marked, "the mark stays");
+
+    await selectPick(DELETE);
+    EventUtils.synthesizeKey("r");
+    await until(() => noticeText().includes(DELETE), "r on a DELETE says why");
+    Assert.equal(
+      noticeText(),
+      `${DELETE}: a DELETE stays a write: its method says it changes something`,
+    );
+    Assert.equal(pickRow(DELETE)?.kind, "write");
+    Assert.ok(!pickRow(DELETE)?.marked);
+
+    await selectPick(READ);
+    EventUtils.synthesizeKey("r");
+    await until(() => noticeText().includes(READ), "r on a read says so");
+    Assert.equal(noticeText(), `${READ}: it is a read already`);
+
+    // Esc goes back to the view, and Esc again to the list.
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => shown(view()) && !shown(pickList()), "Esc goes back to the view");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(view()), "Esc again goes back to the list");
+  });
+});
+
+// Behaviour 20, decision 8: `k` keeps the marked ones with the purpose the user types, and asks
+// nothing more; the files say `read_ops` for the label and `write = false` when every kept write
+// is labelled a read, with no `proposed` line. The relabelled search then runs as a read: under a
+// grant no question, although `write` is off.
+addShopTask(async function k_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read() {
+  await withSeenShop(async ({ toml, json }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await selectPick(SEARCH);
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.marked, "the search is marked");
+    const asked = AgentGate.waiting.length;
+    EventUtils.synthesizeKey("k");
+    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+    Assert.ok(!list()?.open, "the picker made way for the prompt");
+    Assert.stringContains(promptText(), "keep shop (2 reads) for:");
+    // Esc on the prompt goes back to the picker, with its marks.
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => shown(pickList()), "Esc goes back to the picker");
+    Assert.ok(pickRow(READ)?.marked && pickRow(SEARCH)?.marked, "with its marks");
+    Assert.equal(pickRow(SEARCH)?.kind, "read, your label (POST)");
+    EventUtils.synthesizeKey("k");
+    await until(() => promptText().includes("keep shop"), "k asks for the purpose again");
+    // A purpose of nothing but spaces is asked for again.
+    EventUtils.sendString("   ");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().startsWith("purpose must be"), "a blank purpose is refused");
+    await until(() => promptText().includes("keep shop"), "and asked for again");
+    /** @type {HTMLInputElement} */ (promptInput()).value = "";
+    EventUtils.sendString(PURPOSE);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().startsWith("kept shop"), "k keeps");
+    Assert.equal(noticeText(), "kept shop: 2 reads");
+    Assert.equal(AgentGate.waiting.length, asked, "no question follows");
+
+    Assert.equal(
+      await IOUtils.readUTF8(toml),
+      `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
+        `only = ["${READ}", "${SEARCH}"]\nread_ops = ["${SEARCH}"]\nwrite = false\n`,
+    );
+    for (const path of [toml, json]) {
+      Assert.equal(((await IOUtils.stat(path)).permissions & 0o777).toString(8), "600", path);
+    }
+    const kept = JSON.parse(await IOUtils.readUTF8(json));
+    Assert.deepEqual(
+      kept.operations.map((/** @type {{ id: string }} */ o) => o.id),
+      seenShop().operations.map((o) => o.id),
+      "the description is the seen list, every id as it was recorded",
+    );
+    Assert.equal(ApiHost.service("shop")?.write, false);
+    Assert.deepEqual(ApiHost.service("shop")?.readOps, [SEARCH]);
+
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await grantedAgent();
+    const before = AgentGate.waiting.length;
+    const r = await c.call("agent-api-call", {
+      service: "shop",
+      operation: SEARCH,
+      body: { q: "oat", first: 2 },
+    });
+    Assert.equal(AgentGate.waiting.length, before, "a read asks nothing under a grant");
+    Assert.ok(!String(r.error?.message ?? "").includes("write"), "not refused as a write");
+    const sent = (await shopLog()).filter((e) => e.path === "/api/search");
+    Assert.equal(sent.length, 1, "the search was sent");
+    Assert.equal(sent[0]?.method, "POST");
+    Assert.equal(sent[0]?.user, "ann", "with the agent workspace's sign-in");
+    Assert.deepEqual(JSON.parse(sent[0]?.body ?? "{}"), { q: "oat", first: 2 });
+    c.close();
+  });
+});
+
+// Behaviour 20: a keep with a write left unlabelled turns writes on, as `k` on a proposal does.
+addShopTask(async function a_kept_unlabelled_write_turns_writes_on() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(BASKET)?.marked, "the basket's write is marked");
+    EventUtils.synthesizeKey("k");
+    await until(() => promptText().includes("keep shop (1 write) for:"), "k asks for the purpose");
+    EventUtils.sendString(PURPOSE);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().startsWith("kept shop"), "k keeps");
+    Assert.stringContains(noticeText(), "kept shop: 1 write · each write asks");
+    const text = await IOUtils.readUTF8(toml);
+    Assert.stringContains(text, "write = true\n");
+    Assert.ok(!text.includes("read_ops") && !text.includes("proposed"), text);
+  });
+});
+
+// Behaviour 20: an operation's id cannot be renamed. No key in the picker changes a row's id or
+// opens anything that takes text other than `k`'s purpose; the keep writes the ids as recorded.
+addShopTask(async function no_key_renames_an_id() {
+  await withSeenShop(async () => {
+    await openPicker();
+    await selectPick(SEARCH);
+    const ids = pickRows().map((r) => r.id);
+    for (const key of "abcdefghijlmnostuvwxyz".split("")) {
+      if (key === "q") continue;
+      EventUtils.synthesizeKey(key);
+    }
+    for (const key of ["KEY_Enter", "KEY_Tab", "KEY_F2", "KEY_Backspace"]) {
+      EventUtils.synthesizeKey(key);
+    }
+    EventUtils.synthesizeKey("R", { shiftKey: true });
+    EventUtils.synthesizeKey("r", { ctrlKey: true });
+    Assert.ok(shown(pickList()), "the picker is still open");
+    Assert.equal(promptText(), "", "nothing asks for text");
+    Assert.deepEqual(
+      pickRows().map((r) => r.id),
+      ids,
+      "every id as it was recorded",
+    );
+  });
+});
+
+// A new recording that replaces the seen list while the user picks: the keep writes nothing.
+addShopTask(async function a_seen_list_replaced_while_picking_is_not_kept() {
+  await withSeenShop(async ({ toml }) => {
+    const old = /** @type {ShopRecordedDescription} */ (ApiRecorder.seen("shop")?.description);
+    seedShopSeen("shop", seenShop());
+    const r = await ApiHost.keepPicked(
+      { name: "shop", purpose: PURPOSE, only: [READ], readOps: [] },
+      old,
+    );
+    Assert.equal(
+      "error" in r && r.error,
+      "shop: a new recording replaced the seen list while you picked; nothing was written",
+    );
+    Assert.equal(await IOUtils.readUTF8(toml).catch(() => null), null, "no file");
+    await ConfigHost.reload();
+    Assert.equal(ApiHost.service("shop"), null);
+  });
+});

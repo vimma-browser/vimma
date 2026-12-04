@@ -1015,6 +1015,15 @@ support-files = [
   "head_vimma_api_record.js",
 ]
 
+["browser_vimma_api_record_picker.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_api_record_probe_cookies.js"]
 support-files = ["file_vimma_api_record_probe.sjs", "head_vimma_api_record_probe.js"]
 

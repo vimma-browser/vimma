@@ -20,8 +20,11 @@ import {
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
 import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
+import { MAX_ONLY_IDS, isOwnHost } from "./recorded-description.mjs";
+import { relabelRefusal } from "./recorded-index.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
+/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
 /**
  * One service file, or one tried service (behaviour 34), as ApiHost lists it.
@@ -107,11 +110,14 @@ const excludedText = (n) =>
   n ? `${n} request${n === 1 ? "" : "s"} not recorded (order or payment)` : "";
 
 /**
- * What a seen list is for and how it goes (recorded-apis behaviours 14 and 16).
+ * What a seen list is for and how it goes (recorded-apis behaviours 14, 16 and 20): an agent's
+ * proposal, or the picker that PICK_KEY opens from its view (`here` in the view itself).
  * @param {string} name  shown already
+ * @param {{ here?: boolean }} [options]
  */
-const seenUse = (name) =>
-  `an agent proposes the operations it needs; :api remove ${name} forgets the list`;
+const seenUse = (name, { here = false } = {}) =>
+  `an agent proposes the operations it needs, or ${PICK_KEY} ${here ? "picks them here" : "in its view picks them"}; ` +
+  `:api remove ${name} forgets the list`;
 
 /**
  * The start of the row id of a token without a service (behaviour 64): with a `/`, which no file
@@ -655,7 +661,8 @@ function onlyEntries(only) {
  * a sync or an agent chose is escaped as the list escapes it.
  * @param {ApiViewData} v
  * @param {string} today  the local date (localDay): a token's expiry, a last call's day
- * @returns {{ title: string, lines: ViewLine[] }}
+ * @returns {{ title: string, lines: ViewLine[], pick?: true }}  `pick`: a seen list's, from which
+ *   PICK_KEY opens the picker (recorded-apis behaviour 20)
  */
 export function serviceView(v, today) {
   const name = shownName(v.name);
@@ -685,8 +692,8 @@ export function serviceView(v, today) {
     if (rec.age) problem("age", shownName(rec.age));
     if (v.state === SEEN_STATE) {
       recordedOperations(rec, line);
-      line("file", `none: ${seenUse(name).replace("; ", " (")})`);
-      return { title: `API ${name}`, lines };
+      line("file", `none: ${seenUse(name, { here: true }).replace("; ", " (")})`);
+      return { title: `API ${name}`, lines, pick: true };
     }
     // recorded-apis behaviours 24 and 42: a conversation's calls use its own sign-in unless
     // the file lets every conversation use the agent workspace's.
@@ -861,6 +868,223 @@ function recordedOperations(rec, line) {
       ),
     );
   }
+}
+
+/**
+ * The key of a seen list's view that opens the picker of its operations (recorded-apis
+ * behaviour 20): not one of API_VIEW_KEYS, which act on a service, and not `j` or `k`, which
+ * scroll the view.
+ */
+export const PICK_KEY = "p";
+
+/**
+ * One seen operation in the picker (recorded-apis behaviour 20).
+ * @typedef {object} PickRow
+ * @property {string} id
+ * @property {boolean} read  a read without a label (behaviour 12, as the index reads it)
+ * @property {string | null} relabel  why `r` cannot label it a read, or null when it can
+ * @property {string | null} unpickable  why it cannot be kept (Vimma cannot send it, or it is
+ *   off the site's own hosts), or null
+ * @property {string} method  the method shown after a label (`read, your label (POST)`)
+ * @property {string} detail  its method, host and path template, and its field names
+ */
+
+/**
+ * The picker of a seen list: its rows in the description's order, the selected row, the marked
+ * ids and those of them labelled reads (`reads`, a subset of `marked`), both in the
+ * description's order. `description` is the seen list it was opened on, by reference, so that
+ * the keep can refuse a list a new recording replaced meanwhile.
+ * @typedef {{ name: string, site: string, description: RecordedDescription,
+ *   rows: readonly PickRow[], selected: number, marked: readonly string[],
+ *   reads: readonly string[] }} PickState
+ */
+
+/**
+ * What one key does in the picker: a new state (the same object when nothing changed), with a
+ * notice when the key was refused; `keep`, the marked ids and labels, for the purpose prompt;
+ * `back` to the seen list's view; null for a key it does not take. No key changes an id.
+ * @typedef {{ state: PickState, say?: string } | { keep: { name: string, only: string[],
+ *   readOps: string[] } } | { back: true } | null} PickResult
+ */
+
+/**
+ * The field names the selected row shows (behaviour 20): query parameters, then a JSON body's
+ * top-level fields or a GraphQL operation's type, name and variables, each list sorted.
+ * @param {RecordedOperation} op
+ */
+function pickDetail(op) {
+  const sorted = (/** @type {Iterable<string>} */ names) => [...names].sort().join(", ");
+  const parts = [`${op.method} ${op.host}${op.path}`];
+  if (op.query.length) parts.push(`query ${sorted(op.query)}`);
+  if (op.kind === "graphql" && op.graphql) {
+    parts.push(`GraphQL ${op.graphql.type} ${op.graphql.name}`);
+    const vars = Object.keys(op.graphql.variables);
+    if (vars.length) parts.push(`variables ${sorted(vars)}`);
+  } else if (op.body?.type === "json") {
+    const fields = Object.keys(op.body.fields);
+    if (fields.length) parts.push(`body ${sorted(fields)}`);
+  } else if (op.body?.type === "other") parts.push(`body ${op.body.contentType}`);
+  // A page's requests made every part of it (the spec's "A page can plant only shapes").
+  return shownName(parts.join(" · "));
+}
+
+/**
+ * The picker of the seen list `name` (recorded-apis behaviour 20), nothing marked.
+ * @param {string} name @param {RecordedDescription} description
+ * @returns {PickState}
+ */
+export function pickState(name, description) {
+  const rows = description.operations.map((op) => {
+    const relabel = relabelRefusal(op);
+    /** @type {string | null} */
+    let unpickable = null;
+    if (!op.callable) unpickable = "Vimma did not record enough of it to send it";
+    else if (!isOwnHost(description.site, op.host) || !isOwnHost(description.site, op.from)) {
+      unpickable = `it is not on one of ${shownName(description.site)}'s own hosts`;
+    }
+    return {
+      id: op.id,
+      read: relabel === "it is a read already",
+      relabel,
+      unpickable,
+      method: shownName(op.method),
+      detail: pickDetail(op),
+    };
+  });
+  return { name, site: description.site, description, rows, selected: 0, marked: [], reads: [] };
+}
+
+/**
+ * `ids` in the rows' order (the description's).
+ * @param {PickState} state @param {ReadonlySet<string>} ids
+ */
+const inOrder = (state, ids) => state.rows.filter((r) => ids.has(r.id)).map((r) => r.id);
+
+/**
+ * One key in the picker (recorded-apis behaviour 20, decision 20): the moves, `space` to mark
+ * or unmark the selected row, `r` to label a seen write a read or take the label off (labelling
+ * marks the row, unmarking takes its label off), `k` to keep the marked ones, Esc or `q` back
+ * to the view. `k` and `j` do not move, because `k` keeps: the moves are the arrows and the
+ * chords every picker takes.
+ * @param {PickState} state @param {string} key  as formatKey writes it
+ * @returns {PickResult}
+ */
+export function pickKey(state, key) {
+  const last = state.rows.length - 1;
+  /** @param {number} at */
+  const select = (at) => {
+    const selected = Math.max(0, Math.min(last, at));
+    return { state: selected === state.selected ? state : { ...state, selected } };
+  };
+  const row = state.rows[state.selected];
+  const shown = row ? shownName(row.id) : "";
+  switch (key) {
+    case "down":
+    case "ctrl+j":
+    case "ctrl+n":
+      return select(state.selected + 1);
+    case "up":
+    case "ctrl+k":
+    case "ctrl+p":
+      return select(state.selected - 1);
+    case "esc":
+    case "q":
+      return { back: true };
+    case "space": {
+      if (!row) return { state };
+      if (row.unpickable)
+        return { state, say: `${shown}: ${row.unpickable}, so it cannot be kept` };
+      const marked = new Set(state.marked);
+      const reads = new Set(state.reads);
+      if (marked.delete(row.id)) reads.delete(row.id);
+      else marked.add(row.id);
+      return { state: { ...state, marked: inOrder(state, marked), reads: inOrder(state, reads) } };
+    }
+    case "r": {
+      if (!row) return { state };
+      if (row.unpickable)
+        return { state, say: `${shown}: ${row.unpickable}, so it cannot be kept` };
+      if (row.relabel) return { state, say: `${shown}: ${row.relabel}` };
+      const marked = new Set(state.marked);
+      const reads = new Set(state.reads);
+      if (!reads.delete(row.id)) {
+        reads.add(row.id);
+        marked.add(row.id);
+      }
+      return { state: { ...state, marked: inOrder(state, marked), reads: inOrder(state, reads) } };
+    }
+    case "k": {
+      if (!state.marked.length) {
+        return {
+          state,
+          say: "mark the operations to keep with space first (r marks a write and labels it a read)",
+        };
+      }
+      if (state.marked.length > MAX_ONLY_IDS) {
+        return {
+          state,
+          say: `a service keeps at most ${MAX_ONLY_IDS} operations: ${state.marked.length} are marked`,
+        };
+      }
+      return { keep: { name: state.name, only: [...state.marked], readOps: [...state.reads] } };
+    }
+  }
+  return null;
+}
+
+/**
+ * The label of `k`'s purpose prompt (recorded-apis behaviour 20): the service and what the keep
+ * holds, a write the user labelled counted as a read, as the keep's notice counts it.
+ * @param {PickState} state
+ */
+export function pickKeepLabel(state) {
+  const marked = new Set(state.marked);
+  const reads = new Set(state.reads);
+  const kept = state.rows.filter((r) => marked.has(r.id));
+  const nReads = kept.filter((r) => r.read || reads.has(r.id)).length;
+  const nWrites = kept.length - nReads;
+  /** @param {number} n @param {string} noun */
+  const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
+  const what = [
+    ...(nReads ? [counted(nReads, "read")] : []),
+    ...(nWrites ? [counted(nWrites, "write")] : []),
+  ].join(", ");
+  return `keep ${shownName(state.name)} (${what}) for: `;
+}
+
+/**
+ * What the picker draws (recorded-apis behaviour 20): its title with the count marked, and one
+ * line a row: whether it is marked, its id, whether it reads or writes (`read, your label` for
+ * one `r` labelled), and for the selected row its method, path template and field names.
+ * @param {PickState} state
+ * @returns {{ title: string, rows: { id: string, marked: boolean, selected: boolean,
+ *   problem: boolean, text: string, kind: string, detail: string | null }[] }}
+ */
+export function pickLines(state) {
+  const marked = new Set(state.marked);
+  const reads = new Set(state.reads);
+  return {
+    title:
+      `Pick from ${shownName(state.name)} on ${shownName(state.site)} · ` +
+      `${grouped(state.marked.length)} of ${grouped(state.rows.length)} marked`,
+    rows: state.rows.map((r, i) => ({
+      id: r.id,
+      marked: marked.has(r.id),
+      selected: i === state.selected,
+      problem: !!r.unpickable,
+      text: shownName(r.id),
+      kind: r.unpickable
+        ? r.unpickable.startsWith("Vimma")
+          ? "cannot be sent"
+          : "off the site"
+        : reads.has(r.id)
+          ? `read, your label (${r.method})`
+          : r.read
+            ? "read"
+            : "write",
+      detail: i === state.selected ? r.detail : null,
+    })),
+  };
 }
 
 /**

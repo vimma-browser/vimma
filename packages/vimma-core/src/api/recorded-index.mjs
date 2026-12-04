@@ -136,6 +136,29 @@ function readOf(op, readOps) {
   return op.kind !== "graphql" || (type !== undefined && !NEVER_READ_GRAPHQL.includes(type));
 }
 
+/**
+ * Why `r` in the picker of a seen list cannot label `op` a read (behaviour 20, decision 20), or
+ * null when it can: exactly when `read_ops` naming it would make it a read (readOf), so that the
+ * picker never offers a label the index would drop.
+ * @param {RecordedOperation} op
+ * @returns {string | null}
+ */
+export function relabelRefusal(op) {
+  if (readOf(op, [])) return "it is a read already";
+  if (readOf(op, [op.id])) return null;
+  const type = op.kind === "graphql" ? op.graphql?.type : undefined;
+  if (op.kind === "graphql") {
+    if ((type === "mutation" || type === "subscription") && graphqlSendable(op.graphql)) {
+      return `a GraphQL ${type} stays a write: its type says it changes something`;
+    }
+    return (
+      "Vimma cannot tell whether it reads or writes (a hash, with no query to read), so it " +
+      "stays a write"
+    );
+  }
+  return `a ${op.method} stays a write: its method says it changes something`;
+}
+
 /** The path's template names, `{p1}` and the like, in order. @param {string} path */
 const pathNames = (path) => [...path.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
 

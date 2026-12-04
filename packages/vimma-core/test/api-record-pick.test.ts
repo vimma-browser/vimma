@@ -1,0 +1,437 @@
+// docs/specs/recorded-apis.md behaviour 20, decisions 8 and 20: without an agent, the user picks
+// operations from a seen list in a picker opened from its view in `:api`, `r` labels a seen write
+// as a read (stored as `read_ops`), and `k` keeps the marked ones with a purpose the user types.
+// No key renames an id, and the label never applies to a DELETE, PUT or PATCH, a GraphQL mutation
+// or subscription, or a GraphQL operation of unknown type.
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import {
+  PICK_KEY,
+  pickKeepLabel,
+  pickKey,
+  pickLines,
+  pickState,
+  serviceView,
+} from "../src/api/api-list.mjs";
+import { isRead } from "../src/api/openapi-index.mjs";
+import { readDescription } from "../src/api/recorded-description.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+import { recordedIndex, relabelRefusal } from "../src/api/recorded-index.mjs";
+import { MAX_ONLY_IDS, checkPicked, recordedFileText } from "../src/api/recorded-propose.mjs";
+
+const read = readDescription(
+  readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+);
+if (!("description" in read)) throw new Error(read.error);
+const SHOP: RecordedDescription = read.description;
+const byId = (id: string) => SHOP.operations.find((o) => o.id === id) as RecordedOperation;
+const PRODUCT = byId("get-api-products-p1");
+const SEARCH = byId("api:query-SearchProducts");
+
+const rest = (over: Partial<RecordedOperation>): RecordedOperation => ({ ...PRODUCT, ...over });
+const gql = (
+  over: Partial<RecordedOperation>,
+  shape: Partial<NonNullable<RecordedOperation["graphql"]>> = {},
+): RecordedOperation => ({
+  ...SEARCH,
+  ...over,
+  graphql: { ...(SEARCH.graphql as NonNullable<RecordedOperation["graphql"]>), ...shape },
+});
+
+const GET = "get-api-products-p1";
+const POST = "post-api-search";
+const BASKET = "post-api-basket-items";
+const DELETE = "delete-api-basket-items-p1";
+const MUTATION = "api:mutation-PlaceOrder";
+const UNKNOWN = "api:unknown-Basket";
+const UPLOAD = "post-api-upload";
+
+/** The fixture's shop with the writes a picker must tell apart, sorted by id as a recording is. */
+function seen(): RecordedDescription {
+  const ops = [
+    ...SHOP.operations,
+    rest({
+      id: POST,
+      method: "POST",
+      path: "/api/search",
+      read: false,
+      query: ["lang"],
+      body: { type: "json", fields: { q: "string", first: "number" } },
+    }),
+    rest({ id: DELETE, method: "DELETE", path: "/api/basket/items/{p1}", read: false }),
+    gql(
+      { id: MUTATION, read: false },
+      { name: "PlaceOrder", type: "mutation", variables: { method: "string" } },
+    ),
+    gql({ id: UNKNOWN, read: false }, { name: "Basket", type: "unknown", variables: {} }),
+    rest({ id: UPLOAD, method: "POST", path: "/api/upload", read: false, callable: false }),
+  ].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return { ...SHOP, operations: ops };
+}
+
+/** The state after `keys`, each of which must keep the picker open. */
+function after(keys: string[], state = pickState("shop", seen())) {
+  let s = state;
+  for (const key of keys) {
+    const r = pickKey(s, key);
+    if (!r || !("state" in r)) throw new Error(`${key}: ${JSON.stringify(r)}`);
+    s = r.state;
+  }
+  return s;
+}
+
+/** The keys that select row `id`, from wherever the selection is: up to the first row, then down. */
+function to(id: string, state = pickState("shop", seen())) {
+  const at = state.rows.findIndex((r) => r.id === id);
+  if (at < 0) throw new Error(`no row ${id}`);
+  return [
+    ...Array.from({ length: state.rows.length }, () => "up"),
+    ...Array.from({ length: at }, () => "down"),
+  ];
+}
+
+describe("relabelRefusal (decision 20)", () => {
+  test("a POST can be labelled a read", () => {
+    expect(relabelRefusal(byId(BASKET))).toBeNull();
+  });
+
+  test("a read needs no label", () => {
+    expect(relabelRefusal(PRODUCT)).toBe("it is a read already");
+    expect(relabelRefusal(SEARCH)).toBe("it is a read already");
+  });
+
+  test("a DELETE, PUT or PATCH stays a write: its method says it changes something", () => {
+    for (const method of ["DELETE", "PUT", "PATCH"]) {
+      expect(relabelRefusal(rest({ method, read: false }))).toBe(
+        `a ${method} stays a write: its method says it changes something`,
+      );
+    }
+  });
+
+  test("a GraphQL mutation or subscription stays a write", () => {
+    for (const type of ["mutation", "subscription"] as const) {
+      expect(relabelRefusal(gql({ read: false }, { type }))).toBe(
+        `a GraphQL ${type} stays a write: its type says it changes something`,
+      );
+    }
+  });
+
+  test("a GraphQL operation of unknown type stays a write: nobody can see what it does", () => {
+    expect(relabelRefusal(gql({ read: false }, { type: "unknown" }))).toBe(
+      "Vimma cannot tell whether it reads or writes (a hash, with no query to read), so it " +
+        "stays a write",
+    );
+  });
+
+  test("the refusal agrees with the index: a label is refused exactly when read_ops would not apply", () => {
+    for (const op of seen().operations) {
+      const [entry] = recordedIndex({ ...SHOP, operations: [op] }, { readOps: [op.id] }).operations;
+      const [plain] = recordedIndex({ ...SHOP, operations: [op] }).operations;
+      const labelled = !isRead(plain!, []) && isRead(entry!, [op.id]);
+      expect(relabelRefusal(op) === null, op.id).toBe(labelled);
+    }
+  });
+});
+
+describe("the picker of a seen list (behaviour 20)", () => {
+  test("p opens it from a seen list's view, whose last line says so", () => {
+    expect(PICK_KEY).toBe("p");
+  });
+
+  test("its rows: every seen operation in the description's order, none marked", () => {
+    const s = pickState("shop", seen());
+    expect(s.rows.map((r) => r.id)).toEqual(seen().operations.map((o) => o.id));
+    expect(s.marked).toEqual([]);
+    expect(s.reads).toEqual([]);
+    expect(s.selected).toBe(0);
+  });
+
+  test("space marks the selected row and space again takes the mark off", () => {
+    const s = after([...to(GET), "space"]);
+    expect(s.marked).toEqual([GET]);
+    expect(after(["space"], s).marked).toEqual([]);
+  });
+
+  test("the moves: down, up, ctrl+j, ctrl+k, ctrl+n and ctrl+p, held at the ends", () => {
+    const s = pickState("shop", seen());
+    expect(after(["up"], s).selected).toBe(0);
+    expect(after(["down", "ctrl+j", "ctrl+n"], s).selected).toBe(3);
+    expect(after(["down", "down", "ctrl+k"], s).selected).toBe(1);
+    expect(after(["down", "ctrl+p"], s).selected).toBe(0);
+    const last = s.rows.length - 1;
+    expect(
+      after(
+        Array.from({ length: last + 3 }, () => "down"),
+        s,
+      ).selected,
+    ).toBe(last);
+  });
+
+  test("r labels a seen write a read and marks it; r again takes the label off", () => {
+    const s = after([...to(POST), "r"]);
+    expect(s.reads).toEqual([POST]);
+    expect(s.marked).toEqual([POST]);
+    const again = after(["r"], s);
+    expect(again.reads).toEqual([]);
+    expect(again.marked).toEqual([POST]);
+  });
+
+  test("unmarking a labelled row takes its label off too", () => {
+    expect(after([...to(POST), "r", "space"]).reads).toEqual([]);
+  });
+
+  test("r on an operation the label never applies to says why and changes nothing", () => {
+    for (const [id, why] of [
+      [DELETE, "a DELETE stays a write: its method says it changes something"],
+      [MUTATION, "a GraphQL mutation stays a write: its type says it changes something"],
+      [UNKNOWN, "Vimma cannot tell whether it reads or writes"],
+      [GET, "it is a read already"],
+    ] as const) {
+      const s = after(to(id));
+      const r = pickKey(s, "r");
+      expect(r && "say" in r ? r.say : null, id).toContain(`${id}: ${why}`);
+      expect(r && "state" in r ? r.state : null).toBe(s);
+    }
+  });
+
+  test("an operation Vimma cannot send cannot be marked or labelled", () => {
+    const s = after(to(UPLOAD));
+    for (const key of ["space", "r"]) {
+      const r = pickKey(s, key);
+      expect(r && "say" in r ? r.say : null).toBe(
+        `${UPLOAD}: Vimma did not record enough of it to send it, so it cannot be kept`,
+      );
+      expect(r && "state" in r ? r.state.marked : null).toEqual([]);
+    }
+  });
+
+  test("k keeps the marked ones in the description's order, with the labels among them", () => {
+    const s = after([...to(GET), "space", ...to(SEARCH.id), "space", ...to(POST), "r"]);
+    expect(pickKey(s, "k")).toEqual({
+      keep: { name: "shop", only: [SEARCH.id, GET, POST], readOps: [POST] },
+    });
+  });
+
+  test("k with nothing marked says how to mark", () => {
+    const s = pickState("shop", seen());
+    const r = pickKey(s, "k");
+    expect(r && "say" in r ? r.say : null).toBe(
+      "mark the operations to keep with space first (r marks a write and labels it a read)",
+    );
+  });
+
+  test(`k with more than ${MAX_ONLY_IDS} marked asks for fewer`, () => {
+    const many = rest({ id: "x", read: true });
+    const ops = Array.from({ length: MAX_ONLY_IDS + 1 }, (_, i) => ({
+      ...many,
+      id: `get-api-x${String(i).padStart(3, "0")}`,
+    }));
+    let s = pickState("shop", { ...SHOP, operations: ops });
+    for (let i = 0; i <= MAX_ONLY_IDS; i++) s = after(["space", "down"], s);
+    const r = pickKey(s, "k");
+    expect(r && "say" in r ? r.say : null).toBe(
+      `a service keeps at most ${MAX_ONLY_IDS} operations: ${MAX_ONLY_IDS + 1} are marked`,
+    );
+  });
+
+  test("k's purpose prompt names the service and what it keeps, the labels counted as reads", () => {
+    expect(pickKeepLabel(after([...to(GET), "space", ...to(POST), "r"]))).toBe(
+      "keep shop (2 reads) for: ",
+    );
+    expect(pickKeepLabel(after([...to(BASKET), "space", ...to(GET), "space"]))).toBe(
+      "keep shop (1 read, 1 write) for: ",
+    );
+    expect(pickKeepLabel(after([...to(BASKET), "space", ...to(POST), "space"]))).toBe(
+      "keep shop (2 writes) for: ",
+    );
+  });
+
+  test("Esc and q go back to the view", () => {
+    const s = pickState("shop", seen());
+    expect(pickKey(s, "esc")).toEqual({ back: true });
+    expect(pickKey(s, "q")).toEqual({ back: true });
+  });
+
+  test("no key renames an id: every other key leaves the rows as they were", () => {
+    const s = after([...to(POST), "r"]);
+    const keys = [
+      ..."abcdefghijlmnostuvwxyz0123456789".split(""),
+      "enter",
+      "tab",
+      "shift+r",
+      "shift+i",
+      "ctrl+r",
+      "backspace",
+      "delete",
+      "/",
+      ":",
+    ];
+    for (const key of keys) {
+      const r = pickKey(s, key);
+      if (r === null) continue;
+      expect("state" in r ? r.state.rows : null, key).toBe(s.rows);
+    }
+  });
+
+  test("the lines: the mark, the id and its kind; the selected row adds method, path and fields", () => {
+    const s = after([...to(POST), "r", ...to(GET), "space"]);
+    const { title, rows } = pickLines(s);
+    expect(title).toBe("Pick from shop on shop.example · 2 of 8 marked");
+    const line = (id: string) => rows.find((r) => r.id === id);
+    expect(line(POST)).toEqual({
+      id: POST,
+      marked: true,
+      selected: false,
+      problem: false,
+      text: POST,
+      kind: "read, your label (POST)",
+      detail: null,
+    });
+    expect(line(BASKET)?.kind).toBe("write");
+    expect(line(DELETE)?.kind).toBe("write");
+    expect(line(UPLOAD)).toMatchObject({ kind: "cannot be sent", problem: true });
+    const selected = rows.find((r) => r.selected);
+    expect(selected?.id).toBe(GET);
+    expect(selected?.detail).toBe("GET shop.example/api/products/{p1} · query lang");
+    const post = pickLines(after(to(POST))).rows.find((r) => r.selected);
+    expect(post?.detail).toBe("POST shop.example/api/search · query lang · body first, q");
+    const mutation = pickLines(after(to(MUTATION))).rows.find((r) => r.selected);
+    expect(mutation?.detail).toBe(
+      "POST api.shop.example/graphql · GraphQL mutation PlaceOrder · variables method",
+    );
+  });
+
+  test("a page's text in a line is escaped as the list escapes it", () => {
+    const odd = rest({ id: "get-api-x", path: "/api/‮evil", query: ["a\u0007b"] });
+    const s = pickState("shop", { ...SHOP, operations: [odd] });
+    const [row] = pickLines(s).rows;
+    expect(row?.detail).toBe("GET shop.example/api/\\u202eevil · query a\\u0007b");
+  });
+
+  test("a seen list's view tells how to pick and offers the picker", () => {
+    const view = serviceView(
+      {
+        name: "shop",
+        state: "recorded, not kept",
+        proposed: false,
+        base: "https://shop.example",
+        spec: undefined,
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: undefined,
+        only: undefined,
+        operations: null,
+        write: false,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "",
+        description: null,
+        error: null,
+        recorded: {
+          site: "shop.example",
+          day: "2026-12-03",
+          excluded: 0,
+          signIn: null,
+          operations: [],
+        },
+      },
+      "2026-12-04",
+    );
+    expect(view.pick).toBe(true);
+    expect(view.lines.at(-1)).toEqual({
+      label: "file",
+      text:
+        "none: an agent proposes the operations it needs, or p picks them here " +
+        "(:api remove shop forgets the list)",
+    });
+  });
+});
+
+describe("checkPicked: the picker's keep (behaviour 20)", () => {
+  const picked = (over: Record<string, unknown> = {}) => ({
+    name: "shop",
+    purpose: "weekly groceries",
+    only: [GET, POST],
+    readOps: [POST],
+    ...over,
+  });
+  const accepted = (over: Record<string, unknown> = {}) => {
+    const r = checkPicked(picked(over) as never, seen());
+    if ("error" in r) throw new Error(`refused: ${r.error}`);
+    return r;
+  };
+  const refused = (over: Record<string, unknown> = {}) => {
+    const r = checkPicked(picked(over) as never, seen());
+    if (!("error" in r)) throw new Error(`accepted: ${JSON.stringify(r)}`);
+    return r;
+  };
+
+  test("the marked ids, reads first as a proposal's, and the labels among them", () => {
+    const r = accepted();
+    expect(r.proposal).toMatchObject({
+      name: "shop",
+      site: "shop.example",
+      purpose: "weekly groceries",
+      only: [GET, POST],
+      reads: [GET],
+      writes: [POST],
+    });
+    expect(r.readOps).toEqual([POST]);
+  });
+
+  test("a keep whose only write is labelled a read writes read_ops and write = false", () => {
+    const r = accepted();
+    expect(recordedFileText(r.proposal, { readOps: r.readOps })).toBe(
+      'source = "recorded"\nsite = "shop.example"\npurpose = "weekly groceries"\n' +
+        `only = ["${GET}", "${POST}"]\nread_ops = ["${POST}"]\nwrite = false\n`,
+    );
+  });
+
+  test("a keep with an unlabelled write writes write = true", () => {
+    const r = accepted({ only: [GET, POST, BASKET] });
+    expect(recordedFileText(r.proposal, { readOps: r.readOps })).toContain("write = true\n");
+  });
+
+  test("a label the index would not apply is refused, as is one outside only", () => {
+    expect(refused({ only: [DELETE], readOps: [DELETE] }).error).toBe(
+      `${DELETE}: a DELETE stays a write: its method says it changes something`,
+    );
+    expect(refused({ only: [UNKNOWN], readOps: [UNKNOWN] }).error).toContain(
+      "Vimma cannot tell whether it reads or writes",
+    );
+    expect(refused({ only: [GET], readOps: [POST] }).error).toBe(
+      `${POST} is labelled a read but not kept`,
+    );
+  });
+
+  test("ids the seen list does not hold, that Vimma cannot send, or too many, are refused", () => {
+    expect(refused({ only: ["get-api-nothing"], readOps: [] }).error).toBe(
+      'the recording of shop has no operation "get-api-nothing"',
+    );
+    expect(refused({ only: [UPLOAD], readOps: [] }).error).toBe(
+      `operation "${UPLOAD}" cannot be called: Vimma did not record enough of it to send it`,
+    );
+    expect(refused({ only: [], readOps: [] }).error).toBe(
+      `a keep names 1 to ${MAX_ONLY_IDS} operations of the recording`,
+    );
+  });
+
+  test("an operation off the site's own hosts is refused", () => {
+    const d = seen();
+    d.operations.push(rest({ id: "zzz-off", host: "cdn.elsewhere.example" }));
+    const r = checkPicked(picked({ only: ["zzz-off"], readOps: [] }) as never, d);
+    expect("error" in r && r.error).toBe(
+      'operation "zzz-off" is not on one of shop.example\'s own hosts, so it cannot be kept',
+    );
+  });
+
+  test("a purpose of no printable line is refused, said as the purpose's", () => {
+    for (const purpose of ["", "  ", "two\nlines", "a​b"]) {
+      const r = refused({ purpose });
+      expect(r.purpose, JSON.stringify(purpose)).toBe(true);
+      expect(r.error).toMatch(/^purpose must be 1 to \d+ printable characters on one line$/);
+    }
+  });
+});

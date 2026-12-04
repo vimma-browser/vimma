@@ -11,7 +11,8 @@
 import { focusOpener } from "./toolbar.mjs";
 import { addonRowText } from "../core/addons.mjs";
 import { AGENT_GLYPH } from "../core/agent.mjs";
-import { API_VIEW_KEYS, shownName } from "../core/api-list.mjs";
+import { API_VIEW_KEYS, PICK_KEY, pickKey, shownName } from "../core/api-list.mjs";
+import { ApiRecordPick, PICK_HINT, SEEN_VIEW_HINT } from "./api-record-picker.mjs";
 import { itemId, openPicker, pickerKey, sectionOf, setPickerItems } from "../core/picker.mjs";
 import { accessibleName, countText, rowRange, sectionHeading } from "../core/tabsearch.mjs";
 import { LAST_TAB_TITLE } from "../core/closelast.mjs";
@@ -25,7 +26,11 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 /** @import { DownloadItem } from "../core/downloads.mjs" */
 /** @import { SplitItem } from "../core/splits.mjs" */
 /** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
-/** @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[] }} ApiView */
+/**
+ * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], pick?: true }}
+ *   ApiView  `pick`: a seen list's, from which PICK_KEY opens the picker of its operations
+ */
+/** @import { PickState } from "../core/api-list.mjs" */
 
 export const PICKER_ID = "vimma-picker";
 export const WORKSPACE_PICKER_ID = "vimma-workspace-picker";
@@ -881,18 +886,31 @@ const VIEW_STEP_PX = 24;
  * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files, read when it
  * opens and read again after a key that changes them (`refresh`). `Enter` on a row shows that
  * service's view in place of the list, and `Esc` or `q` there returns to the list (behaviour 60,
- * decision 53).
+ * decision 53). In a seen list's view, `p` shows the picker of its operations in place of the
+ * view, and `Esc` or `q` there returns to the view (docs/specs/recorded-apis.md behaviour 20).
  */
 export class ApiListPicker extends AddonPicker {
   /**
    * @param {BrowserWindow} win  a browser window
    * @param {ConstructorParameters<typeof AddonPicker>[1] & {
-   *   view?: (id: string) => Promise<ApiView | null> }} host  view: the row's view, read when it
-   *   is opened, null when its service is gone
+   *   view?: (id: string) => Promise<ApiView | null>,
+   *   pick?: (id: string) => Promise<{ state: PickState } | { error: string }>,
+   *   keep?: (id: string, keep: { name: string, only: string[], readOps: string[] },
+   *     state: PickState) => void }} host  view: the row's view, read when it is opened, null
+   *   when its service is gone; pick: the picker of a seen list's row, nothing marked; keep:
+   *   `k` in the picker, with what is marked and the picker as it was
    */
   constructor(win, host) {
     super(win, host, APIS);
     this.viewOf = host.view ?? (async () => null);
+    this.pickOf = host.pick ?? (async () => ({ error: "no picker here" }));
+    this.keepPicked = host.keep ?? (() => {});
+    /** Whether the view shown is a seen list's, from which `p` opens the picker. */
+    this.viewPick = false;
+    /** @type {PickState | null} the picker shown in place of the view */
+    this.picking = null;
+    /** @type {ApiRecordPick | null} */
+    this.pick = null;
     /** @type {string | null} the row whose view is shown in place of the list */
     this.viewing = null;
     /** Bumped by each view asked for and by close, so that a view read late is not shown. */
@@ -922,16 +940,114 @@ export class ApiListPicker extends AddonPicker {
 
   /** @param {string} key */
   key(key) {
+    if (this.picking !== null && this.viewing !== null) {
+      this.pickKey(this.viewing, this.picking, key);
+      return;
+    }
     if (this.viewing !== null) {
       // j/k scroll, since a small window may not show the last line; behaviour 61's keys act on
       // the service shown, and every other key, `d` among them, does nothing here.
       if (key === "esc" || key === "q") this.showList();
       else if (key === "j" || key === "down") this.dialog?.scrollBy({ top: VIEW_STEP_PX });
       else if (key === "k" || key === "up") this.dialog?.scrollBy({ top: -VIEW_STEP_PX });
-      else if (API_VIEW_KEYS.includes(key)) this.host.api?.(key, this.viewing);
+      else if (key === PICK_KEY && this.viewPick) {
+        this.openPick(this.viewing).catch((e) => {
+          console.error("vimma: api picker", e);
+          this.notice("the seen list could not be read");
+        });
+      } else if (API_VIEW_KEYS.includes(key)) this.host.api?.(key, this.viewing);
       return;
     }
     super.key(key);
+  }
+
+  /**
+   * One key in the picker of a seen list (core pickKey): a move, a mark or a label is drawn, a
+   * refusal is said, `k` hands the marks to the host for the purpose prompt, and Esc or `q`
+   * shows the view again.
+   * @private
+   * @param {string} id @param {PickState} state @param {string} key
+   */
+  pickKey(id, state, key) {
+    const r = pickKey(state, key);
+    if (!r) return;
+    if ("back" in r) {
+      this.hidePick();
+      this.openView(id).catch((e) => console.error("vimma: api view", e));
+      return;
+    }
+    if ("keep" in r) {
+      this.keepPicked(id, r.keep, state);
+      return;
+    }
+    if (r.say) this.notice(r.say);
+    if (r.state !== state) this.showPick(id, r.state);
+  }
+
+  /**
+   * Shows the picker of the seen list of row `id` in place of its view, nothing marked, or says
+   * why it does not open.
+   * @param {string} id
+   */
+  async openPick(id) {
+    const asked = ++this.viewAsks;
+    const r = await this.pickOf(id);
+    if (asked !== this.viewAsks || !this.isOpen) return;
+    if ("error" in r) {
+      this.notice(r.error);
+      await this.refresh();
+      this.showList();
+      return;
+    }
+    this.showPick(id, r.state);
+  }
+
+  /**
+   * Opens the list with the picker `state` of row `id` shown, as it was before `k` closed it for
+   * the purpose prompt; nothing marked when a new recording replaced its seen list meanwhile.
+   * @param {string} id @param {PickState} state
+   */
+  async openPickWith(id, state) {
+    await this.openAsync();
+    if (!this.isOpen) return;
+    this.viewing = id;
+    const asked = ++this.viewAsks;
+    const r = await this.pickOf(id);
+    if (asked !== this.viewAsks || !this.isOpen) return;
+    if ("error" in r) {
+      this.notice(r.error);
+      this.showList();
+      return;
+    }
+    const same = r.state.description === state.description;
+    if (!same) this.notice("a new recording replaced the seen list; nothing is marked");
+    this.showPick(id, same ? state : r.state);
+  }
+
+  /**
+   * @private
+   * @param {string} id @param {PickState} state
+   */
+  showPick(id, state) {
+    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
+    this.pick ??= new ApiRecordPick(this.win, dialog);
+    this.viewing = id;
+    this.picking = state;
+    const query = /** @type {HTMLElement} */ (this.query);
+    query.hidden = true;
+    /** @type {HTMLElement} */ (query.nextElementSibling).hidden = false;
+    /** @type {HTMLElement} */ (this.list).hidden = true;
+    if (this.viewList) {
+      this.viewList.hidden = true;
+      this.viewList.replaceChildren();
+    }
+    this.heading(this.pick.show(state), PICK_HINT);
+  }
+
+  /** @private */
+  hidePick() {
+    this.picking = null;
+    this.pick?.hide();
   }
 
   /**
@@ -963,6 +1079,7 @@ export class ApiListPicker extends AddonPicker {
    * @param {string} id
    */
   async openView(id) {
+    this.hidePick();
     const asked = ++this.viewAsks;
     const view = await this.viewOf(id);
     if (asked !== this.viewAsks || !this.isOpen) return;
@@ -1010,7 +1127,8 @@ export class ApiListPicker extends AddonPicker {
       }),
     );
     this.viewing = id;
-    this.heading(view.title, API_VIEW_HINT);
+    this.viewPick = !!view.pick;
+    this.heading(view.title, view.pick ? SEEN_VIEW_HINT : API_VIEW_HINT);
     // A search's query line is the list's, and hides the hint while it shows.
     const query = /** @type {HTMLElement} */ (this.query);
     query.hidden = true;
@@ -1023,8 +1141,10 @@ export class ApiListPicker extends AddonPicker {
 
   /** The list again, as it was, in place of the view. */
   showList() {
+    this.hidePick();
     if (this.viewing === null) return;
     this.viewing = null;
+    this.viewPick = false;
     this.viewAsks++;
     this.heading(this.look.title, this.look.hint);
     // Emptied, not only hidden: its lines would otherwise be rows of the dialog beside the list's.
@@ -1042,6 +1162,7 @@ export class ApiListPicker extends AddonPicker {
   destroy() {
     super.destroy();
     this.viewList = null;
+    this.pick = null;
   }
 
   /**

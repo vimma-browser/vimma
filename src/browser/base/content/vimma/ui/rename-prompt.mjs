@@ -127,14 +127,17 @@ export class RenamePrompt {
    * Tab (shift+Tab back) cycles `complete`'s candidates for the text before the caret, keeping
    * the text after it.
    * @param {{ label: string, value?: string, caret?: number, placeholder?: string,
-   *   complete?: (before: string) => string[], submit: (text: string) => void }} options
+   *   complete?: (before: string) => string[], submit: (text: string) => void,
+   *   cancel?: () => void }} options  `cancel`: Esc, or the prompt closed or replaced without
+   *   Enter
    * @returns {boolean} whether it opened
    */
-  prompt({ label, value = "", caret = value.length, placeholder = "", complete, submit }) {
+  prompt({ label, value = "", caret = value.length, placeholder = "", complete, submit, cancel }) {
     if (!this.show(label, placeholder, label.trim())) return false;
     const input = /** @type {HTMLInputElement} */ (this.input);
     input.value = value;
     input.setSelectionRange(caret, caret);
+    this.no = cancel ?? null;
     this.submit = submit;
     this.completer = complete ?? null;
     return true;
@@ -253,6 +256,7 @@ export class RenamePrompt {
     } else if (this.submit && e.key === "Enter") {
       const submit = this.submit;
       const text = /** @type {HTMLInputElement} */ (this.input).value;
+      this.no = null;
       this.close();
       submit(text);
     } else if (e.key === "Enter") {
