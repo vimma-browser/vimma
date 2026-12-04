@@ -181,6 +181,9 @@
   const { AgentActors } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
   );
+  const { askReplaceLater } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/api-ops.mjs",
+  );
   ApiRecorder.init({
     mcp: McpHost,
     mcpTopic: MCP_CHANGED_TOPIC,
@@ -190,6 +193,8 @@
     configHost: ConfigHost,
     actors: AgentActors,
     host: VimmaHost,
+    // Behaviour 30: a new recording of a kept service stopped by anything but the command.
+    stopped: askReplaceLater,
   });
 
   // The first-run setup (docs/specs/first-run-setup.md): about:vimma-setup once per process, and

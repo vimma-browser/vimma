@@ -65,7 +65,18 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
  *   recordMaxRequests?: number } } | null }} [configHost]
  * @property {{ agentCards(browser: MozBrowser, ms: number): Promise<boolean> }} [actors]
- * @property {{ say(win: BrowserWindow, text: string, options?: { ms?: number }): boolean }} [host]
+ * @property {RecorderHost} [host]
+ * @property {(name: string, host: RecorderHost) => void} [stopped]  told, with `host`, of every
+ *   stop but the command's and quit's that left a seen list, so that a new recording of a kept
+ *   service asks its diff (behaviour 30); a module's function, never one of a window's scope
+ */
+/**
+ * The window host's notice, question and whether a window's keys are free for one.
+ * @typedef {{ say(win: BrowserWindow, text: string, options?: { ms?: number }): boolean,
+ *   choose(win: BrowserWindow, question: string, choices: Record<string, () => void>,
+ *     options?: { settleMs?: number, exact?: boolean }): boolean,
+ *   promptBusy(win: BrowserWindow): boolean,
+ *   onStateChange(win: BrowserWindow, fn: () => void): () => void }} RecorderHost
  */
 /**
  * A running recording. `pending` holds the requests whose replies have not ended: their raw
@@ -699,6 +710,14 @@ export const ApiRecorder = {
       );
     }
     changed(r.name);
+    // `:api record stop` asks the diff in its own window (host/api-ops.mjs); quit asks nothing.
+    if (reason !== "command" && reason !== "quit" && !("error" in read)) {
+      try {
+        if (deps?.host) deps.stopped?.(r.name, deps.host);
+      } catch (e) {
+        console.error("vimma: a recording's stop listener", /** @type {Error} */ (e)?.name);
+      }
+    }
   },
 
   /**
