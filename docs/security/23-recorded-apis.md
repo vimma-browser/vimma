@@ -295,8 +295,7 @@ container's origin attributes carries that container's cookies and no other's (M
   source, so a call fetches one read and never a chain. The values compared stay in the parent
   process's memory, bounded, only for operations the recording holds, until the recording's
   seen list is cleared.
-  Tests so far (the description's half in core; fetching the value for a call waits on the
-  call):
+  Tests (the description's half):
   [`a header that echoes a cookie of the same request`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a header that echoes a string field of an earlier reply of a read`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a header that matched once and not again is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
@@ -305,23 +304,42 @@ container's origin attributes carries that container's cookies and no other's (M
   [`no value of any traffic reaches the description (property)`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a value that cannot be a header's value as it is, is missing`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a cookie whose name reads as data is never named`](../../packages/vimma-core/test/recorded-derive.test.ts),
-  [`candidates per header, headers per operation and indexed values`](../../packages/vimma-core/test/recorded-derive.test.ts).
-  The call's part: a cookie is taken only from the cookies that the jar of the call's
-  container (M87: the caller's own, or the agent container for a conversation's call of a
-  service you let use that sign-in) sends to
-  the operation's own URL, never one of that name of another host or path, and never an
-  HttpOnly cookie, which no page script could have copied into a header; and a derived value
-  never reaches the agent, including when a read's reply echoes the header, and when the
-  agent itself calls the read the value comes from, whose reply then lacks that field, and
-  holds its value nowhere else; a reply that cannot be read as a JSON object to take the
-  field out is not shown (a failed one keeps its status), nor is a redirect's target. Tests so far (the reply's trimming in core; the host passes
-  the fields with the call):
+  [`candidates per header, headers per operation and indexed values`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a_recording_describes_where_each_derived_value_comes_from`](../../tests/browser/browser_vimma_api_record_derived.js).
+  The call's part: the values are fetched after the question's yes and step 5's checks, for
+  that one request (and again for each write an allowance covers, or each write of a batch),
+  and go nowhere but its headers. A field's value comes from a read Vimma makes itself in the
+  call's container: any read of the kept description, in `only` or not, that needs no argument
+  and is not marked stale, sent as a recorded read is (RA9), checked against the day's cap of
+  reads (RA10) with the call's own read before anything is asked, counted towards that cap and
+  the agent's rates when it is sent, and logged in `:mcp log` as Vimma's own; a back-off the
+  site asks for on it is `busy`, which leaves a standing allowance (M89); the write's question names it
+  (`with a token from get-session`). A cookie is taken only from the cookies that the jar of the
+  call's container (M87: the caller's own, or the agent container for a conversation's call of
+  a service you let use that sign-in) sends to the operation's own URL, never one of that name
+  of another host or path, and never an HttpOnly cookie, which no page script could have copied
+  into a header; and a derived value never reaches the agent, including when a read's reply
+  echoes the header, and when the agent itself calls the read the value comes from, whose reply
+  then lacks that field, and holds its value nowhere else; a reply that cannot be read as a JSON
+  object to take the field out is not shown (a failed one keeps its status), nor is a
+  redirect's target. Tests:
   [`the field is left out, and its value is withheld wherever else the reply holds it`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a reply that cannot be read as a JSON object is not shown`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a failed reply that cannot be read keeps its status and problem, without its body`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a next page's address and a redirect's target do not carry the value`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`the fields a description's derived values come from, by the operation that supplies them`](../../packages/vimma-core/test/api-agent.test.ts).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`the fields a description's derived values come from, by the operation that supplies them`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a cookie of the host, or of a domain the host is in, on a path the address is under`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`never one of another host or path, nor an HttpOnly one`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`the first of a name in the browser's order: the longest path, then the oldest`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a write that needs a token from a read names that read in its question`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the read Vimma makes for a derived value is logged as its own, for the write`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a write's question names the read a token comes from`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a_cookie_value_comes_from_the_jar_of_each_callers_container`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`a_token_from_a_read_is_fetched_fresh_in_each_callers_container`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`a_value_that_cannot_be_fetched_sends_nothing`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`a_back_off_on_the_tokens_read_is_busy_and_keeps_the_allowance`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`under_a_shared_sign_in_the_values_come_from_the_agent_workspace`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`a_batch_reads_a_token_for_each_of_its_writes`](../../tests/browser/browser_vimma_api_record_derived.js).
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and
   changed, by id); `n` keeps the old one. Operations in `only` that are gone are listed and
@@ -356,7 +374,10 @@ container's origin attributes carries that container's cookies and no other's (M
   that is data (a map keyed by user names such as `john_doe`), and a bare enum value written
   into a GraphQL document (`user(name: johnsmith)`).
 - A `GET` that changes state, on a site that misuses the method, runs as a read and is not asked
-  each time.
+  each time. That holds for the read Vimma makes for a derived value too (RA12), which may be one
+  outside `only`; a write's question names that read by its id, not by its address.
+- A derived value whose source is a write you relabelled as a read (`read_ops`) is never fetched:
+  each call of the write that needs it is asked, then fails and says to use the pages.
 - The word filter of RA7 misses an order or payment operation worded otherwise, or with its words
   run together (`/api/createorder`); matching inside words would leave out `discard` and
   `border`. Such an

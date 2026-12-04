@@ -16,7 +16,7 @@ import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
-import { escaped } from "../api/api-agent.mjs";
+import { escaped, tokenFromText } from "../api/api-agent.mjs";
 import { textWidth } from "../text/textwidth.mjs";
 
 /** No key for this long before the question may open by itself (decision 14). */
@@ -458,7 +458,7 @@ function writeVerb(w) {
 function writeParts(w, { long = true } = {}) {
   const write =
     /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown,
-     *   graphql?: unknown, unknown?: unknown }} */ (
+     *   graphql?: unknown, unknown?: unknown, derived?: unknown }} */ (
       w.write &&
       // Stryker disable next-line ConditionalExpression: a write that is no object reads as {} does: it has no fields, more, long or headers
       typeof w.write === "object"
@@ -482,6 +482,15 @@ function writeParts(w, { long = true } = {}) {
     });
   }
   const fields = Array.isArray(write.fields) ? write.fields : [];
+  // recorded-apis behaviour 27: the reads Vimma makes after the yes for the values the site
+  // derives, by id, after the body; said for each request of a batch that needs one.
+  const reads = Array.isArray(write.derived)
+    ? write.derived.map((id) => (typeof id === "string" ? clean(id) : "")).filter(Boolean)
+    : [];
+  /** @type {Part[]} */
+  const readsPart = reads.length
+    ? [{ text: ` · ${tokenFromText(reads)}`, isolate: /** @type {const} */ ("ltr") }]
+    : [];
   // recorded-apis behaviour 26: a GraphQL write names its operation, then its variables as a
   // body's fields; one of unknown type says that nobody can tell what it does.
   const graphql = typeof write.graphql === "string" ? clean(write.graphql) : "";
@@ -501,7 +510,7 @@ function writeParts(w, { long = true } = {}) {
     ...(graphql ? [{ text: graphql, isolate: /** @type {const} */ ("ltr") }, { text: "  " }] : []),
   ];
   if (!fields.length && !Number(write.more)) {
-    return [...parts, { text: graphql ? "no variables" : "no body" }, ...longPart];
+    return [...parts, { text: graphql ? "no variables" : "no body" }, ...readsPart, ...longPart];
   }
   // Every field, however long the line: it wraps, and a field left out of sight would be sent
   // unseen (Delivery 6's review). callWhat refuses a body with more than it can list.
@@ -517,7 +526,7 @@ function writeParts(w, { long = true } = {}) {
     said = true;
   }
   if (left) parts.push({ text: `${said ? ", " : ""}+ ${left} more` });
-  return [...parts, ...longPart];
+  return [...parts, ...readsPart, ...longPart];
 }
 
 /** A count with a comma between each three digits, as the API results write it. */

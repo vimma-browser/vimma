@@ -36,6 +36,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs": typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mjs");
   "chrome://browser/content/vimma/core/actions.mjs": typeof import("../src/browser/base/content/vimma/core/actions.mjs");
   "chrome://browser/content/vimma/core/addon-commands.mjs": typeof import("../src/browser/base/content/vimma/core/addon-commands.mjs");
+  "chrome://browser/content/vimma/core/addon-run.mjs": typeof import("../src/browser/base/content/vimma/core/addon-run.mjs");
   "chrome://browser/content/vimma/core/addons.mjs": typeof import("../src/browser/base/content/vimma/core/addons.mjs");
   "chrome://browser/content/vimma/core/agent-act.mjs": typeof import("../src/browser/base/content/vimma/core/agent-act.mjs");
   "chrome://browser/content/vimma/core/agent-budget.mjs": typeof import("../src/browser/base/content/vimma/core/agent-budget.mjs");
@@ -100,6 +101,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/escape.mjs": typeof import("../src/browser/base/content/vimma/core/escape.mjs");
   "chrome://browser/content/vimma/core/find.mjs": typeof import("../src/browser/base/content/vimma/core/find.mjs");
   "chrome://browser/content/vimma/core/firefox-keys.mjs": typeof import("../src/browser/base/content/vimma/core/firefox-keys.mjs");
+  "chrome://browser/content/vimma/core/frame-hints.mjs": typeof import("../src/browser/base/content/vimma/core/frame-hints.mjs");
   "chrome://browser/content/vimma/core/grep.mjs": typeof import("../src/browser/base/content/vimma/core/grep.mjs");
   "chrome://browser/content/vimma/core/help.mjs": typeof import("../src/browser/base/content/vimma/core/help.mjs");
   "chrome://browser/content/vimma/core/hints.mjs": typeof import("../src/browser/base/content/vimma/core/hints.mjs");
@@ -110,6 +112,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/layouts.mjs": typeof import("../src/browser/base/content/vimma/core/layouts.mjs");
   "chrome://browser/content/vimma/core/link-urls.mjs": typeof import("../src/browser/base/content/vimma/core/link-urls.mjs");
   "chrome://browser/content/vimma/core/load-errors.mjs": typeof import("../src/browser/base/content/vimma/core/load-errors.mjs");
+  "chrome://browser/content/vimma/core/logins.mjs": typeof import("../src/browser/base/content/vimma/core/logins.mjs");
   "chrome://browser/content/vimma/core/modes.mjs": typeof import("../src/browser/base/content/vimma/core/modes.mjs");
   "chrome://browser/content/vimma/core/motions.mjs": typeof import("../src/browser/base/content/vimma/core/motions.mjs");
   "chrome://browser/content/vimma/core/nativeswap.mjs": typeof import("../src/browser/base/content/vimma/core/nativeswap.mjs");

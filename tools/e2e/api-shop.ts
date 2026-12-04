@@ -20,7 +20,8 @@
 // The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
 // `X-CSRF-Token` equal to the `shop_csrf` cookie, an Origin of an https host of the shop and a
 // Referer of one of its pages):
-//   GET    /api/session              the user and a one-use `csrfToken` (401 signed out)
+//   GET    /api/session              the user and a one-use `csrfToken`, `tok-` and 8 digits
+//                                    (401 signed out)
 //   GET    /api/products/{id}        a product (public; 404 past 9); `lang` is accepted
 //   GET    /api/search?q=&first=     products whose name holds q
 //   GET    /api/basket               the session's basket (401 signed out)
@@ -265,7 +266,7 @@ export function createShop(host: string) {
     if (!user) return reply(401, { error: "sign in" });
 
     if (path === "/api/session" && method === "GET") {
-      const token = `tok-${++minted}`;
+      const token = `tok-${String(++minted).padStart(8, "0")}`;
       tokens[user] = token;
       return reply(200, { user: { name: user }, csrfToken: token });
     }

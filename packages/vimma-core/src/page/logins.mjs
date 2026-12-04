@@ -1,0 +1,187 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The password managers the login key knows, and what `[passwords] manager` resolves to
+ * (docs/specs/keyboard-logins.md, behaviours 2, 6 and 7, decisions 7, 15 and 20). The only part
+ * of the extension layer that knows about logins besides host/login-ops.mjs: it turns the
+ * setting into a target, and the layer runs it like any other.
+ */
+
+/**
+ * What the extension layer runs: one of the add-on's commands, or (`command: null`) its toolbar
+ * button. The same shape as ui/addon-run.mjs's AddonTarget.
+ * @typedef {{ id: string, command: string | null }} AddonTarget
+ */
+
+/**
+ * One manager of behaviour 6. Ids and command names only (decision 7): Vimma ships no manager's
+ * code and reads nothing from a vault, so an entry can go stale but cannot do harm. `readAt` is
+ * the add-on version the id and command were read from (the spec's Research, "The common
+ * managers"); `fill: null` means the popup.
+ * @typedef {{ name: string, id: string, label: string, fill: string | null, readAt: string }} LoginManager
+ */
+
+/** @type {readonly Readonly<LoginManager>[]} */
+export const LOGIN_MANAGERS = Object.freeze(
+  /** @type {LoginManager[]} */ ([
+    {
+      name: "bitwarden",
+      id: "{446900e4-71c2-419f-a6a7-df9c091e268b}",
+      label: "Bitwarden",
+      fill: "autofill_login",
+      readAt: "2026.11.0",
+    },
+    {
+      name: "keepassxc",
+      id: "keepassxc-browser@keepassxc.org",
+      label: "KeePassXC-Browser",
+      fill: "fill_username_password",
+      readAt: "1.10.4.1",
+    },
+    {
+      name: "1password",
+      id: "{d634138d-c276-4fc8-924b-40a0ea21d284}",
+      label: "1Password",
+      fill: null,
+      readAt: "8.12.46.29",
+    },
+    {
+      name: "proton-pass",
+      id: "78272b6fa58f4a1abaac99321d503a20@proton.me",
+      label: "Proton Pass",
+      fill: null,
+      readAt: "1.45.0",
+    },
+    {
+      name: "lastpass",
+      id: "support@lastpass.com",
+      label: "LastPass",
+      fill: null,
+      readAt: "4.157.0",
+    },
+    {
+      name: "nordpass",
+      id: "nordpassStandalone@nordsecurity.com",
+      label: "NordPass",
+      fill: null,
+      readAt: "7.13.7",
+    },
+    {
+      name: "dashlane",
+      id: "jetpack-extension@dashlane.com",
+      label: "Dashlane",
+      fill: null,
+      readAt: "6.2649.0",
+    },
+    {
+      name: "keeper",
+      id: "KeeperFFStoreExtension@KeeperSecurityInc",
+      label: "Keeper",
+      fill: null,
+      readAt: "18.3.1",
+    },
+  ]).map((m) => Object.freeze(m)),
+);
+
+export const NO_LOGIN_FIELD = "no login field on this page";
+export const SAVED_LOGINS_OFF = "saved logins are off ([passwords] save)";
+export const SEVERAL_MANAGERS = "several password managers: set [passwords] manager in config.toml";
+
+/**
+ * @param {string} host  the login field's host
+ * @returns {string}
+ */
+export function noSavedLoginText(host) {
+  return `no saved login for ${host}`;
+}
+
+/**
+ * @typedef {{ kind: "browser" }
+ *   | { kind: "addon", target: AddonTarget, label?: string }
+ *   | { kind: "refuse", text: string }} LoginManagerChoice
+ */
+
+/**
+ * A table entry as a target, with a non-empty `fill_command` in place of the table's command
+ * (behaviour 7). A fresh object each time, so that no caller can change the table.
+ * @param {Readonly<LoginManager>} entry
+ * @param {string} fillCommand
+ * @returns {LoginManagerChoice}
+ */
+function entryChoice(entry, fillCommand) {
+  return {
+    kind: "addon",
+    target: { id: entry.id, command: fillCommand || entry.fill },
+    label: entry.label,
+  };
+}
+
+/**
+ * What the login key uses for `[passwords] manager`. `"browser"` is Firefox's saved logins.
+ * `"auto"` is the one enabled add-on of the table, Firefox's saved logins when there is none,
+ * and a refusal when there are several, since Vimma cannot tell which vault is meant
+ * (decision 15). A table name is that entry whether or not it is installed, so that the layer
+ * says `<label> is not installed` rather than quietly using another store, because the user
+ * named a manager. Anything
+ * else is an add-on id, whose empty `fill_command` means its popup.
+ *
+ * The caller runs an `addon` choice with `missing: "popup"` (behaviour 7).
+ * @param {{ manager: string, fillCommand: string }} setting  Passwords.loginManager()
+ * @param {readonly string[]} enabledIds  ids of the enabled add-ons the add-on picker lists
+ * @returns {LoginManagerChoice}
+ */
+export function resolveLoginManager(setting, enabledIds) {
+  const { manager, fillCommand } = setting;
+  if (manager === "browser") return { kind: "browser" };
+  if (manager === "auto") {
+    const enabled = new Set(enabledIds);
+    const found = LOGIN_MANAGERS.filter((m) => enabled.has(m.id));
+    const [only, ...more] = found;
+    if (!only) return { kind: "browser" };
+    if (more.length > 0) return { kind: "refuse", text: SEVERAL_MANAGERS };
+    return entryChoice(only, fillCommand);
+  }
+  const named = LOGIN_MANAGERS.find((m) => m.name === manager);
+  if (named) return entryChoice(named, fillCommand);
+  return { kind: "addon", target: { id: manager, command: fillCommand || null } };
+}
+
+/**
+ * An own data property of `obj`, or undefined.
+ * @param {object} obj
+ * @param {string} key
+ * @returns {unknown}
+ */
+function ownValue(obj, key) {
+  const desc = Object.getOwnPropertyDescriptor(obj, key);
+  return desc && "value" in desc ? desc.value : undefined;
+}
+
+/**
+ * A `Vimma:LoginField` reply from a content process, which may be compromised: null, or exactly
+ * `{ kind: "username" | "password", focused: boolean }`; anything else is null. Never throws.
+ * Only own data properties of a plain record count, so that no getter runs and no prototype
+ * supplies a value. A structured-cloned reply holds no accessor or proxy; the check is for a
+ * caller that hands in anything else. The prototype is compared by shape, not with this realm's
+ * `Object.prototype`, because the reply may come from another global.
+ * @param {unknown} raw
+ * @returns {{ kind: "username" | "password", focused: boolean } | null}
+ */
+export function parseLoginFieldReply(raw) {
+  try {
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const proto = Object.getPrototypeOf(raw);
+    if (proto !== null && Object.getPrototypeOf(proto) !== null) return null;
+    const keys = Reflect.ownKeys(raw);
+    if (keys.length !== 2 || !keys.includes("kind") || !keys.includes("focused")) return null;
+    const kind = ownValue(raw, "kind");
+    const focused = ownValue(raw, "focused");
+    if (kind !== "username" && kind !== "password") return null;
+    if (typeof focused !== "boolean") return null;
+    return { kind, focused };
+  } catch {
+    return null;
+  }
+}
