@@ -317,6 +317,32 @@ addShopTask(async function k_keeps_the_marked_and_a_relabelled_operation_runs_as
   });
 });
 
+// Security review: only Esc on the purpose prompt brings the picker back. A close for any other
+// reason, such as the user going to another tab, leaves the modal list closed, so that it never
+// stands over that tab or over a question that took the line. And `k` held in the picker types
+// nothing into the prompt it opened.
+addShopTask(async function only_esc_on_the_purpose_brings_the_picker_back() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(READ)?.marked, "marked");
+    EventUtils.synthesizeKey("k", { repeat: 5 });
+    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+    Assert.equal(promptInput()?.value, "", "the held k typed nothing");
+    EventUtils.sendString("x");
+    Assert.equal(promptInput()?.value, "x", "a key pressed afresh types");
+
+    const tab = BrowserTestUtils.addTab(gBrowser, "about:blank");
+    gBrowser.selectedTab = tab;
+    await until(() => !promptText(), "going to another tab closes the prompt");
+    for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r));
+    Assert.ok(!list()?.open, ":api does not open over the other tab");
+    BrowserTestUtils.removeTab(tab);
+    Assert.equal(await IOUtils.readUTF8(toml).catch(() => null), null, "nothing was kept");
+  });
+});
+
 // Behaviour 20: a keep with a write left unlabelled turns writes on, as `k` on a proposal does.
 addShopTask(async function a_kept_unlabelled_write_turns_writes_on() {
   await withSeenShop(async ({ toml }) => {

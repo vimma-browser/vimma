@@ -21,7 +21,7 @@ import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services
 import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
 import { MAX_ONLY_IDS, isOwnHost } from "./recorded-description.mjs";
-import { relabelRefusal } from "./recorded-index.mjs";
+import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
@@ -917,7 +917,8 @@ function pickDetail(op) {
   const parts = [`${op.method} ${op.host}${op.path}`];
   if (op.query.length) parts.push(`query ${sorted(op.query)}`);
   if (op.kind === "graphql" && op.graphql) {
-    parts.push(`GraphQL ${op.graphql.type} ${op.graphql.name}`);
+    const { type, name } = op.graphql;
+    parts.push(`GraphQL ${type}${name ? ` ${name}` : ""}`);
     const vars = Object.keys(op.graphql.variables);
     if (vars.length) parts.push(`variables ${sorted(vars)}`);
   } else if (op.body?.type === "json") {
@@ -944,7 +945,7 @@ export function pickState(name, description) {
     }
     return {
       id: op.id,
-      read: relabel === "it is a read already",
+      read: recordedRead(op),
       relabel,
       unpickable,
       method: shownName(op.method),

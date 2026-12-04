@@ -116,6 +116,26 @@ describe("relabelRefusal (decision 20)", () => {
     }
   });
 
+  test("a GET, HEAD or query recorded as a write keeps the description's word", () => {
+    for (const op of [
+      rest({ method: "GET", read: false }),
+      rest({ method: "HEAD", read: false }),
+      gql({ read: false }, { type: "query" }),
+    ]) {
+      expect(relabelRefusal(op)).toBe(
+        "it was recorded as a write, and a label does not change that",
+      );
+    }
+  });
+
+  test("a GraphQL shape Vimma cannot send stays a write, said so", () => {
+    const op = gql(
+      { read: false },
+      { type: "query", hash: null, document: "query Other { a }", name: "SearchProducts" },
+    );
+    expect(relabelRefusal(op)).toBe("Vimma cannot send it as recorded, so it stays a write");
+  });
+
   test("a GraphQL operation of unknown type stays a write: nobody can see what it does", () => {
     expect(relabelRefusal(gql({ read: false }, { type: "unknown" }))).toBe(
       "Vimma cannot tell whether it reads or writes (a hash, with no query to read), so it " +
@@ -298,6 +318,14 @@ describe("the picker of a seen list (behaviour 20)", () => {
     const mutation = pickLines(after(to(MUTATION))).rows.find((r) => r.selected);
     expect(mutation?.detail).toBe(
       "POST api.shop.example/graphql · GraphQL mutation PlaceOrder · variables method",
+    );
+  });
+
+  test("a GraphQL operation without a name shows its type alone", () => {
+    const anon = gql({ id: "api:query" }, { name: null as unknown as string });
+    const [row] = pickLines(pickState("shop", { ...SHOP, operations: [anon] })).rows;
+    expect(row?.detail).toBe(
+      "POST api.shop.example/graphql · GraphQL query · variables first, term",
     );
   });
 

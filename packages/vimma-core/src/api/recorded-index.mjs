@@ -146,9 +146,14 @@ function readOf(op, readOps) {
 export function relabelRefusal(op) {
   if (readOf(op, [])) return "it is a read already";
   if (readOf(op, [op.id])) return null;
-  const type = op.kind === "graphql" ? op.graphql?.type : undefined;
+  /** As recorded, a read by its method or type, but not a read in the description. */
+  const asWrite = "it was recorded as a write, and a label does not change that";
   if (op.kind === "graphql") {
-    if ((type === "mutation" || type === "subscription") && graphqlSendable(op.graphql)) {
+    const type = op.graphql?.type;
+    if (!graphqlSendable(op.graphql))
+      return "Vimma cannot send it as recorded, so it stays a write";
+    if (type === "query") return asWrite;
+    if (type === "mutation" || type === "subscription") {
       return `a GraphQL ${type} stays a write: its type says it changes something`;
     }
     return (
@@ -156,8 +161,16 @@ export function relabelRefusal(op) {
       "stays a write"
     );
   }
+  if (op.method === "GET" || op.method === "HEAD") return asWrite;
   return `a ${op.method} stays a write: its method says it changes something`;
 }
+
+/**
+ * Whether `op` is a read without any label (behaviour 12 as the index reads it): what the
+ * picker of a seen list shows for an operation nobody labelled.
+ * @param {RecordedOperation} op
+ */
+export const recordedRead = (op) => readOf(op, []);
 
 /** The path's template names, `{p1}` and the like, in order. @param {string} path */
 const pathNames = (path) => [...path.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");

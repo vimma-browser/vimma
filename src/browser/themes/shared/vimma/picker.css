@@ -159,6 +159,8 @@
      names on a line of its own under them, whole, because a path cut short hides what it does. */
   &#vimma-api-list .vimma-api-pick .vimma-picker-row {
     grid-template-columns: 2.5ch minmax(0, 1fr) minmax(0, max-content);
+    /* The detail line belongs to its row: no gap between them. */
+    row-gap: 0;
   }
 
   &#vimma-api-list .vimma-api-pick-detail {

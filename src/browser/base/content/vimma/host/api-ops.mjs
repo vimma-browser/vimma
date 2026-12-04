@@ -191,7 +191,8 @@ export async function apiPick(id) {
  * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
  * @param {PickState} pick  the picker as it was
  * @param {{ say: Say, prompt: (options: { label: string, value?: string,
- *   placeholder?: string, submit: (text: string) => void, cancel?: () => void }) => boolean,
+ *   placeholder?: string, submit: (text: string) => void, escape?: () => void,
+ *   dropHeld?: boolean }) => boolean,
  *   back: () => void }} ui  `back`: the picker again, as it was
  * @param {string} [value]  the purpose typed before, when it is asked for again
  */
@@ -216,7 +217,11 @@ export function askKeepPicked(keep, pick, ui, value = "") {
         },
       );
     },
-    cancel: ui.back,
+    // Esc alone goes back to the picker: a close for any other reason (a tab switch, another
+    // question on the line) must not bring the modal list back over it (security review).
+    escape: ui.back,
+    // `k` held in the picker would otherwise type the purpose.
+    dropHeld: true,
   });
 }
 
