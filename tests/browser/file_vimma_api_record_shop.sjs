@@ -1,0 +1,538 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// The fixture shop of the recorded-apis mochitests (docs/specs/recorded-apis.md, Tests), built
+// on phase 0's probe fixture: a shop at example.com whose page (file_vimma_api_record_shop.html)
+// calls its JSON API with fetch and XMLHttpRequest. The API lives at real paths, `/api/...` and
+// `/graphql` on every host of example.com, so that a recording sees path templates as on a real
+// site: the `install` case registers them on the test server (httpd.js registerPathHandler),
+// which keeps them for the rest of the run. Its cases:
+// - `install`: registers the paths and empties the shop's state (log, baskets, tokens, orders,
+//   drift);
+// - `signin&user=<u>`: a page that signs `u` in: the session cookie `shop_session` (HttpOnly,
+//   SameSite=Lax) and the anti-forgery cookie `shop_csrf` (`<u>-csrf`, readable by the page's
+//   script, SameSite=Strict), both for every host of example.com;
+// - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
+// - `drift&drift=status|field|html|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`: how the API
+//   answers from now on, as a site that changed does (spec behaviour 29).
+//
+// The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
+// `X-CSRF-Token` equal to the `shop_csrf` cookie, an Origin of an https host of example.com and
+// a Referer of one of its pages):
+//   GET    /api/session              the user and a one-use `csrfToken` (401 signed out)
+//   GET    /api/products/{1..20}     a product (public; 404 past 9); `lang` is accepted
+//   GET    /api/search?q=&first=     products whose name holds q
+//   GET    /api/basket               the session's basket (401 signed out)
+//   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
+//   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
+//   DELETE /api/basket/items/{id}    guarded
+//   POST   /api/favourites           { product }, needs `X-Session-Token` equal to the
+//                                    session's latest `csrfToken`, which it spends
+//   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
+//   GET    /api/notice               text/plain
+//   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
+//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutation
+//                                    PlaceOrder; an unknown hash sent without its document
+//                                    answers 200 with PERSISTED_QUERY_NOT_FOUND, as Apollo does
+
+/** The shop's products by id. */
+const PRODUCTS = [
+  { id: 1, name: "Oat drink", price: { amount: 1.89, currency: "EUR" }, tags: ["dairy-free"] },
+  { id: 2, name: "Rye bread", price: { amount: 2.49, currency: "EUR" }, tags: ["bakery"] },
+  { id: 3, name: "Blueberries", price: { amount: 3.99, currency: "EUR" }, tags: ["fruit"] },
+  { id: 4, name: "Coffee beans", price: { amount: 8.9, currency: "EUR" }, tags: [] },
+  { id: 5, name: "Butter", price: { amount: 2.79, currency: "EUR" }, tags: ["dairy"] },
+  { id: 6, name: "Apples", price: { amount: 2.2, currency: "EUR" }, tags: ["fruit"] },
+  { id: 7, name: "Cheese", price: { amount: 5.4, currency: "EUR" }, tags: ["dairy"] },
+  { id: 8, name: "Pasta", price: { amount: 1.3, currency: "EUR" }, tags: [] },
+  { id: 9, name: "Tomatoes", price: { amount: 2.1, currency: "EUR" }, tags: ["vegetable"] },
+];
+/** Product and basket line ids with a registered path: past the last product, a JSON 404. */
+const IDS = 20;
+
+/**
+ * The persisted GraphQL documents by SHA-256 hash (head_vimma_api_record.js SHOP_HASHES).
+ * @type {Record<string, string>}
+ */
+const PERSISTED = {
+  f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9:
+    "query SearchProducts($term: String!, $first: Int) { search(term: $term, first: $first) " +
+    "{ total items { id name } } }",
+  "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467":
+    "query Basket { basket { count lines { product name quantity } } }",
+  d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85:
+    "mutation PlaceOrder($payment: String!) { placeOrder(payment: $payment) { id } }",
+};
+
+/** The log's length cap: a test reads a few requests. */
+const MAX_LOG = 500;
+
+/** @type {Record<number, string>} */
+const REASONS = {
+  200: "OK",
+  204: "No Content",
+  401: "Unauthorized",
+  403: "Forbidden",
+  404: "Not Found",
+  410: "Gone",
+  422: "Unprocessable Content",
+  429: "Too Many Requests",
+  500: "Internal Server Error",
+  503: "Service Unavailable",
+};
+
+/**
+ * @typedef {object} ShopState
+ * @property {object[]} log
+ * @property {Record<string, { product: number, quantity: number }[]>} baskets  by user
+ * @property {Record<string, number[]>} favourites  by user
+ * @property {Record<string, string>} tokens  each user's latest session token
+ * @property {number} minted  session tokens made so far
+ * @property {Record<string, { id: string, lines: number }[]>} orders  by user
+ * @property {number} placed  orders made so far
+ * @property {{ mode: string, code: number, retry: number, path: string }} drift
+ */
+
+/** @returns {ShopState} */
+function emptyState() {
+  return {
+    log: [],
+    baskets: {},
+    favourites: {},
+    tokens: {},
+    minted: 0,
+    orders: {},
+    placed: 0,
+    drift: { mode: "off", code: 404, retry: 0, path: "" },
+  };
+}
+
+// The state lives under one shared key, since the API's handlers run outside this file's path.
+/** @returns {ShopState} */
+const load = () => JSON.parse(getSharedState("vimma-record-shop") || "null") ?? emptyState();
+/** @param {ShopState} state */
+const save = (state) => setSharedState("vimma-record-shop", JSON.stringify(state));
+
+/** @param {nsIHttpRequest} request @param {string} name */
+const header = (request, name) => (request.hasHeader(name) ? request.getHeader(name) : "");
+
+/** @param {nsIHttpRequest} request */
+function bodyOf(request) {
+  if (request.method === "GET" || request.method === "HEAD") return "";
+  const stream = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
+  stream.setInputStream(request.bodyInputStream);
+  return stream.readBytes(stream.available());
+}
+
+/** @param {nsIHttpRequest} request @param {string} name */
+function cookie(request, name) {
+  for (const pair of header(request, "Cookie").split(/;\s*/)) {
+    if (pair.startsWith(`${name}=`)) return pair.slice(name.length + 1);
+  }
+  return "";
+}
+
+/** example.com or a host under it: the shop's own hosts. @param {string} host */
+const ownHost = (host) => host === "example.com" || host.endsWith(".example.com");
+
+/** An Origin header of an https own host. @param {string} origin */
+function ownOrigin(origin) {
+  try {
+    const u = new URL(origin);
+    return u.protocol === "https:" && ownHost(u.hostname) && u.origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+/** @param {nsIHttpResponse} response @param {number} status */
+function statusLine(response, status) {
+  response.setStatusLine("1.1", status, REASONS[status] ?? "");
+}
+
+/** @param {nsIHttpResponse} response @param {number} status @param {unknown} value */
+function json(response, status, value) {
+  statusLine(response, status);
+  response.setHeader("Content-Type", "application/json", false);
+  response.write(JSON.stringify(value));
+}
+
+/** @param {nsIHttpResponse} response @param {string} type @param {string} text */
+function text(response, type, text) {
+  statusLine(response, 200);
+  response.setHeader("Content-Type", type, false);
+  response.write(text);
+}
+
+/**
+ * A reply an API handler answers with: its status and JSON, or a text of another type.
+ * @typedef {{ status: number, json?: unknown, type?: string, text?: string }} Reply
+ */
+
+/** @param {number} status @param {unknown} value @returns {Reply} */
+const reply = (status, value) => ({ status, json: value });
+
+/** @param {ShopState} state @param {string} user */
+function basketOf(state, user) {
+  const lines = (state.baskets[user] ??= []);
+  return {
+    lines,
+    view: () => ({
+      count: lines.reduce((n, l) => n + l.quantity, 0),
+      lines: lines.map((l) => line(l)),
+    }),
+  };
+}
+
+/** @param {{ product: number, quantity: number }} l */
+function line(l) {
+  const p = PRODUCTS.find((x) => x.id === l.product);
+  return { name: p?.name ?? "", product: l.product, quantity: l.quantity };
+}
+
+/**
+ * The anti-forgery checks of a guarded write: the names of those that failed.
+ * @param {nsIHttpRequest} request
+ */
+function guard(request) {
+  const failed = [];
+  if (!ownOrigin(header(request, "Origin"))) failed.push("origin");
+  const referer = header(request, "Referer");
+  if (!ownOrigin(referer.replace(/^(https:\/\/[^/]+).*$/, "$1"))) failed.push("referer");
+  const token = cookie(request, "shop_csrf");
+  if (!token || header(request, "X-CSRF-Token") !== token) failed.push("token");
+  return failed;
+}
+
+/** @param {string} body */
+function parsed(body) {
+  try {
+    const value = JSON.parse(body);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** @param {unknown} n */
+const positive = (n) => Number.isInteger(n) && /** @type {number} */ (n) > 0;
+
+/**
+ * Runs one of the GraphQL documents the shop knows, picked by its operation's name.
+ * @param {ShopState} state @param {string | null} user @param {string} document
+ * @param {Record<string, unknown>} variables
+ * @returns {Reply}
+ */
+function runGraphql(state, user, document, variables) {
+  const name = /^\s*(?:query|mutation)\s+(\w+)/.exec(document)?.[1] ?? "";
+  if (name === "SearchProducts") {
+    const term = String(variables.term ?? "").toLowerCase();
+    const first = positive(variables.first) ? Number(variables.first) : 10;
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(term));
+    return reply(200, {
+      data: {
+        search: {
+          items: hits.slice(0, first).map((p) => ({ id: String(p.id), name: p.name })),
+          total: hits.length,
+        },
+      },
+    });
+  }
+  if (!user)
+    return reply(200, {
+      errors: [{ message: "sign in", extensions: { code: "UNAUTHENTICATED" } }],
+    });
+  if (name === "Basket") return reply(200, { data: { basket: basketOf(state, user).view() } });
+  if (name === "PlaceOrder") return reply(200, { data: { placeOrder: place(state, user) } });
+  return reply(200, { errors: [{ message: `Unknown operation "${name}"` }] });
+}
+
+/** Places the user's basket as an order. @param {ShopState} state @param {string} user */
+function place(state, user) {
+  const basket = basketOf(state, user);
+  const order = { id: `order-${++state.placed}`, lines: basket.lines.length };
+  (state.orders[user] ??= []).push(order);
+  basket.lines.length = 0;
+  return order;
+}
+
+/**
+ * The shop's API: the reply to one request.
+ * @param {nsIHttpRequest} request @param {ShopState} state @param {string} body  its body's text
+ * @returns {Reply}
+ */
+function api(request, state, body) {
+  const { method, path } = request;
+  const params = new URLSearchParams(request.queryString);
+  const user = cookie(request, "shop_session") || null;
+
+  if (request.host === "example.org") {
+    if (path === "/api/ads" && method === "GET") {
+      return reply(200, { slot: params.get("slot") ?? "", ads: [{ id: 1, text: "Fresh bread" }] });
+    }
+    return reply(404, { error: "not found" });
+  }
+  if (!ownHost(request.host)) return reply(404, { error: "not found" });
+
+  if (path === "/graphql") {
+    /** @type {{ query?: string, variables?: Record<string, unknown>,
+     *   extensions?: { persistedQuery?: { sha256Hash?: string } } } | null} */
+    let sent = {};
+    if (method === "GET") {
+      sent = {
+        query: params.get("query") ?? undefined,
+        variables: parsed(params.get("variables") ?? "") ?? {},
+        extensions: parsed(params.get("extensions") ?? "") ?? {},
+      };
+    } else {
+      sent = parsed(body);
+      if (!sent) return reply(200, { errors: [{ message: "Invalid JSON" }] });
+    }
+    const hash = String(sent.extensions?.persistedQuery?.sha256Hash ?? "");
+    const known = state.drift.mode === "pq" ? undefined : PERSISTED[hash];
+    const document = sent.query ?? (hash ? known : undefined);
+    if (!document) {
+      return reply(200, {
+        errors: [
+          { message: "PersistedQueryNotFound", extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } },
+        ],
+      });
+    }
+    return runGraphql(state, user, document, sent.variables ?? {});
+  }
+
+  const product = /^\/api\/products\/(\d+)$/.exec(path);
+  if (product && method === "GET") {
+    const p = PRODUCTS.find((x) => x.id === Number(product[1]));
+    return p ? reply(200, p) : reply(404, { error: "no such product" });
+  }
+  if (path === "/api/search" && method === "GET") {
+    const q = (params.get("q") ?? "").toLowerCase();
+    const first = Number(params.get("first")) || 10;
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      query: params.get("q") ?? "",
+      total: hits.length,
+      items: hits.slice(0, first),
+    });
+  }
+  if (path === "/api/notice" && method === "GET") {
+    return { status: 200, type: "text/plain", text: "Deliveries resume on Monday." };
+  }
+
+  // A guarded write is checked before its session, as frameworks' anti-forgery middleware runs
+  // first: a write from outside the shop's pages is a 403 that names each failed check.
+  const item = /^\/api\/basket\/items(?:\/(\d+))?$/.exec(path);
+  const guarded = item || path === "/api/checkout";
+  if (guarded && ["POST", "PATCH", "DELETE"].includes(method)) {
+    const failed = guard(request);
+    if (failed.length) return reply(403, { error: "forbidden", failed });
+  }
+  if (!user) return reply(401, { error: "sign in" });
+
+  if (path === "/api/session" && method === "GET") {
+    const token = `tok-${++state.minted}`;
+    state.tokens[user] = token;
+    return reply(200, { user: { name: user }, csrfToken: token });
+  }
+  if (path === "/api/basket" && method === "GET") return reply(200, basketOf(state, user).view());
+  if (path === "/api/orders" && method === "GET")
+    return reply(200, { orders: state.orders[user] ?? [] });
+  if (path === "/api/favourites" && method === "POST") {
+    const token = header(request, "X-Session-Token");
+    if (!token || state.tokens[user] !== token) return reply(403, { error: "forbidden" });
+    delete state.tokens[user];
+    const sent = parsed(body);
+    if (!positive(sent?.product)) return reply(422, { error: "invalid", fields: ["product"] });
+    const list = (state.favourites[user] ??= []);
+    if (!list.includes(sent.product)) list.push(sent.product);
+    return reply(200, { favourites: list });
+  }
+
+  if (path === "/api/checkout" && method === "POST") {
+    const sent = parsed(body);
+    if (typeof sent?.paymentMethod !== "string") {
+      return reply(422, { error: "invalid", fields: ["paymentMethod"] });
+    }
+    return reply(200, { order: place(state, user) });
+  }
+  if (item) {
+    const basket = basketOf(state, user);
+    const sent = parsed(body);
+    if (!item[1] && method === "POST") {
+      if (!sent || !PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.quantity)) {
+        return reply(422, { error: "invalid", fields: ["product", "quantity"] });
+      }
+      let l = basket.lines.find((x) => x.product === sent.product);
+      if (l) l.quantity += sent.quantity;
+      else basket.lines.push((l = { product: sent.product, quantity: sent.quantity }));
+      return reply(200, { count: basket.view().count, line: line(l) });
+    }
+    const at = basket.lines.findIndex((x) => x.product === Number(item[1]));
+    if (item[1] && at < 0) return reply(404, { error: "no such line" });
+    if (item[1] && method === "PATCH") {
+      if (!positive(sent?.quantity)) return reply(422, { error: "invalid", fields: ["quantity"] });
+      basket.lines[at].quantity = sent.quantity;
+      return reply(200, { count: basket.view().count, line: line(basket.lines[at]) });
+    }
+    if (item[1] && method === "DELETE") {
+      basket.lines.splice(at, 1);
+      return reply(200, { count: basket.view().count, removed: Number(item[1]) });
+    }
+  }
+  return reply(404, { error: "not found" });
+}
+
+/**
+ * The reply as the drift switch changes it.
+ * @param {Reply} r @param {ShopState} state @param {string} path
+ * @returns {Reply}
+ */
+function drifted(r, state, path) {
+  const { mode, code, path: only } = state.drift;
+  if (only && !path.startsWith(only)) return r;
+  if (mode === "status") return reply(code, { error: "this API has changed" });
+  if (mode === "html") {
+    return {
+      status: 200,
+      type: "text/html;charset=utf-8",
+      text: '<!doctype html><meta charset="utf-8"><title>Just a moment</title><p>Checking',
+    };
+  }
+  if (mode === "field" && r.json !== undefined) return reply(r.status, { result: r.json });
+  return r;
+}
+
+/**
+ * Answers a cross-origin request of an own host, or another site's request for the ads.
+ * @param {nsIHttpRequest} request @param {nsIHttpResponse} response
+ */
+function cors(request, response) {
+  const origin = header(request, "Origin");
+  if (request.host === "example.org") {
+    response.setHeader("Access-Control-Allow-Origin", "*", false);
+  } else if (ownOrigin(origin)) {
+    response.setHeader("Access-Control-Allow-Origin", origin, false);
+    response.setHeader("Access-Control-Allow-Credentials", "true", false);
+    response.setHeader("Vary", "Origin", false);
+  }
+}
+
+/** The handler of every API path. @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
+function handleApi(request, response) {
+  response.setHeader("Cache-Control", "no-store", false);
+  cors(request, response);
+  if (request.method === "OPTIONS") {
+    statusLine(response, 204);
+    response.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE", false);
+    response.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, X-CSRF-Token, X-Session-Token",
+      false,
+    );
+    return;
+  }
+  const state = load();
+  const body = bodyOf(request);
+  let r = api(request, state, body);
+  if (request.host !== "example.org") r = drifted(r, state, request.path);
+  state.log.push({
+    method: request.method,
+    host: request.host,
+    path: request.path,
+    query: request.queryString,
+    user: cookie(request, "shop_session") || null,
+    csrf: header(request, "X-CSRF-Token"),
+    token: header(request, "X-Session-Token"),
+    origin: header(request, "Origin"),
+    referer: header(request, "Referer"),
+    fetchSite: header(request, "Sec-Fetch-Site"),
+    contentType: header(request, "Content-Type"),
+    body: body.slice(0, 2000),
+    status: r.status,
+  });
+  state.log.splice(0, Math.max(0, state.log.length - MAX_LOG));
+  save(state);
+  if (r.status === 429 && state.drift.retry) {
+    response.setHeader("Retry-After", String(state.drift.retry), false);
+  }
+  if (r.json !== undefined) json(response, r.status, r.json);
+  else {
+    statusLine(response, r.status);
+    response.setHeader("Content-Type", r.type ?? "text/plain", false);
+    response.write(r.text ?? "");
+  }
+}
+
+/** Every path of the API. */
+function apiPaths() {
+  const paths = [
+    "/api/session",
+    "/api/search",
+    "/api/basket",
+    "/api/basket/items",
+    "/api/favourites",
+    "/api/orders",
+    "/api/checkout",
+    "/api/notice",
+    "/api/ads",
+    "/graphql",
+  ];
+  for (let id = 1; id <= IDS; id++) paths.push(`/api/products/${id}`, `/api/basket/items/${id}`);
+  return paths;
+}
+
+/** @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
+function handleRequest(request, response) {
+  const params = new URLSearchParams(request.queryString);
+  const kind = params.get("case");
+  response.setHeader("Cache-Control", "no-store", false);
+
+  if (kind === "install") {
+    for (const path of apiPaths()) registerPathHandler(path, handleApi);
+    save(emptyState());
+    json(response, 200, { installed: apiPaths().length });
+    return;
+  }
+
+  if (kind === "signin") {
+    const user = (params.get("user") ?? "").replace(/[^\w-]/g, "");
+    for (const [name, value, rest] of [
+      ["shop_session", user, "HttpOnly; SameSite=Lax"],
+      ["shop_csrf", `${user}-csrf`, "SameSite=Strict"],
+    ]) {
+      response.setHeader(
+        "Set-Cookie",
+        `${name}=${value}; Domain=example.com; Path=/; Secure; ${rest}`,
+        true,
+      );
+    }
+    text(
+      response,
+      "text/html;charset=utf-8",
+      `<!doctype html><meta charset="utf-8"><title>Signed in</title><p>Signed in as ${user}`,
+    );
+    return;
+  }
+
+  if (kind === "log") {
+    json(response, 200, { requests: load().log });
+    return;
+  }
+
+  if (kind === "drift") {
+    const state = load();
+    state.drift = {
+      mode: params.get("drift") ?? "off",
+      code: Number(params.get("code")) || 404,
+      retry: Number(params.get("retry")) || 0,
+      path: params.get("path") ?? "",
+    };
+    save(state);
+    json(response, 200, { drift: state.drift });
+    return;
+  }
+
+  json(response, 404, { error: "unknown case" });
+}

@@ -989,3 +989,13 @@ support-files = [
   "file_vimma_api_record_probe.sjs",
   "head_vimma_api_record_probe.js",
 ]
+
+["browser_vimma_api_record_seen.js"]
+support-files = ["head_vimma_api_record.js"]
+
+["browser_vimma_api_record_shop.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+]

@@ -166,6 +166,13 @@
   });
   TabSleep.watch(win);
 
+  // Recorded site APIs (docs/specs/recorded-apis.md), behind vimma.feature.api_record: the
+  // recorder learns whether MCP is on from the host, handed over here (ADR-026).
+  const { ApiRecorder } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+  );
+  ApiRecorder.init({ mcp: McpHost });
+
   // The first-run setup (docs/specs/first-run-setup.md): about:vimma-setup once per process, and
   // the welcome screen in front on a profile's first start, after the window's own first tab.
   const { SetupHost } = ChromeUtils.importESModule(

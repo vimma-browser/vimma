@@ -11,6 +11,9 @@ sets the last values again as the first window opens. `ApiHost.sys.mjs` holds th
 agents may call, one file each in `apis/` beside `config.toml`, which `config/ConfigHost.sys.mjs` reads and hands it, and
 downloads each service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts
 into an operation index it caches in the profile.
+`ApiRecorder.sys.mjs` records a site's own requests in the agent workspace as a recorded service's
+operations, behind `vimma.feature.api_record`; so far it keeps the seen lists of stopped
+recordings, in memory only, and learns whether MCP is on from what `vimma.js` hands its `init`.
 `end-process.mjs` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
 
@@ -18,7 +21,7 @@ ends) without leaving the worker's answer uncaught when the process has just exi
 before anything starts Firefox's shell service. `Passwords.configure()`, called by
 `config/ConfigHost.sys.mjs`; `Passwords.init()` is one of the `init()`s `vimma.js` calls.
 `ApiHost` has none: ConfigHost hands it the folder's files on each poll, and `host/api-ops.mjs` runs
-`:api`.
+`:api`. `ApiRecorder.init()` is one of the `init()`s `vimma.js` calls.
 
 **May import (layer 1, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` only.
 
@@ -26,4 +29,5 @@ before anything starts Firefox's shell service. `Passwords.configure()`, called 
 [wake-lock](../../../../../../docs/specs/wake-lock.md), [downloads](../../../../../../docs/specs/downloads.md),
 [tab-sleep](../../../../../../docs/specs/tab-sleep.md),
 [password-storage](../../../../../../docs/specs/password-storage.md),
-[agent-apis](../../../../../../docs/specs/agent-apis.md).
+[agent-apis](../../../../../../docs/specs/agent-apis.md),
+[recorded-apis](../../../../../../docs/specs/recorded-apis.md).

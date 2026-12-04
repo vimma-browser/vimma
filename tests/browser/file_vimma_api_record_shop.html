@@ -1,0 +1,250 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- The fixture shop of the recorded-apis mochitests: a page whose scripts call the shop's JSON
+     API (file_vimma_api_record_shop.sjs) as a shop's own scripts do, with fetch and
+     XMLHttpRequest, its anti-forgery cookie echoed in a header and a token read before a write.
+     Each function hands back the status, the reply's media type and its text, for tests to call
+     (head_vimma_api_record.js shopCall); the buttons call the same functions for a person or an
+     agent's page tools. `?api=<host>` sends the API calls to another host of example.com;
+     `?pay=1` shows a card field from the start. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture shop</title>
+    <style>
+      body {
+        margin: 0 auto;
+        max-width: 560px;
+        padding: 24px;
+        font: 16px/1.5 sans-serif;
+      }
+      li {
+        margin: 4px 0;
+      }
+    </style>
+    <script>
+      const QUERY = new URLSearchParams(location.search);
+      /**
+       * The API's origin: this page's, or another host of the shop with `?api=<host>`. Only the
+       * shop's own hosts are taken, so that the address bar cannot send the page's requests,
+       * with their anti-forgery header, to another site.
+       */
+      const API_HOSTS = {
+        "example.com": "https://example.com",
+        "www.example.com": "https://www.example.com",
+        "test1.example.com": "https://test1.example.com",
+        "test2.example.com": "https://test2.example.com",
+      };
+      const API = API_HOSTS[QUERY.get("api") ?? ""] ?? "";
+      /** The persisted documents' hashes (the .sjs's PERSISTED). */
+      const HASHES = {
+        SearchProducts: "f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9",
+        Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467",
+        PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85",
+      };
+
+      /** The anti-forgery cookie, which the shop wants back in X-CSRF-Token. */
+      function csrfCookie() {
+        const pair = document.cookie.split(/;\s*/).find((p) => p.startsWith("shop_csrf="));
+        return pair ? pair.slice("shop_csrf=".length) : "";
+      }
+
+      /** What a call hands back: its status, the reply's media type and its text. */
+      async function result(r) {
+        const type = (r.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+        return { status: r.status, type, text: await r.text() };
+      }
+
+      /**
+       * Sends `method` to `path` of the API with `body` as JSON and `headers`, with the
+       * session's cookies; no anti-forgery header unless `headers` has one. `options` adds to
+       * fetch's own (a `referrerPolicy`, for one).
+       */
+      async function send(method, path, body, headers = {}, options = {}) {
+        const init = { ...options, method, headers: { ...headers }, credentials: "include" };
+        if (body !== undefined) {
+          init.headers["Content-Type"] = "application/json";
+          init.body = JSON.stringify(body);
+        }
+        return result(await fetch(`${API}${path}`, init));
+      }
+
+      /** A guarded write, as the shop's own script makes it. */
+      function guarded(method, path, body) {
+        return send(method, path, body, { "X-CSRF-Token": csrfCookie() });
+      }
+
+      function product(id, lang) {
+        return send("GET", `/api/products/${id}${lang ? `?lang=${lang}` : ""}`);
+      }
+      function search(q, first) {
+        const query = new URLSearchParams({ q });
+        if (first) query.set("first", String(first));
+        return send("GET", `/api/search?${query}`);
+      }
+      /** The search with XMLHttpRequest, as an older shop script makes it. */
+      function searchXhr(q) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("GET", `${API}/api/search?${new URLSearchParams({ q })}`);
+          xhr.withCredentials = true;
+          xhr.onload = () =>
+            resolve({
+              status: xhr.status,
+              type: (xhr.getResponseHeader("Content-Type") ?? "").split(";")[0],
+              text: xhr.responseText,
+            });
+          xhr.onerror = () => reject(new Error("xhr failed"));
+          xhr.send();
+        });
+      }
+      function session() {
+        return send("GET", "/api/session");
+      }
+      function basket() {
+        return send("GET", "/api/basket");
+      }
+      function addToBasket(productId, quantity) {
+        return guarded("POST", "/api/basket/items", { product: productId, quantity });
+      }
+      function changeLine(productId, quantity) {
+        return guarded("PATCH", `/api/basket/items/${productId}`, { quantity });
+      }
+      function removeLine(productId) {
+        return guarded("DELETE", `/api/basket/items/${productId}`);
+      }
+      /** A write that needs a token the shop hands out in the session's reply. */
+      async function favourite(productId) {
+        const s = await session();
+        if (s.status !== 200) return s;
+        return favouriteWith(JSON.parse(s.text).csrfToken, productId);
+      }
+      function favouriteWith(token, productId) {
+        return send(
+          "POST",
+          "/api/favourites",
+          { product: productId },
+          { "X-Session-Token": token },
+        );
+      }
+      function orders() {
+        return send("GET", "/api/orders");
+      }
+      function checkout(paymentMethod) {
+        return guarded("POST", "/api/checkout", { paymentMethod });
+      }
+      function notice() {
+        return send("GET", "/api/notice");
+      }
+      /** Another site's request, which a recording of the shop ignores. */
+      async function ads() {
+        return result(await fetch("https://example.org/api/ads?slot=top", { credentials: "omit" }));
+      }
+
+      /** Runs the persisted query `name` by its hash alone, as Apollo Client sends one. */
+      function persisted(name, hash, variables) {
+        return send("POST", "/graphql", {
+          operationName: name,
+          variables,
+          extensions: { persistedQuery: { version: 1, sha256Hash: hash } },
+        });
+      }
+      function searchGraphql(term, first) {
+        return persisted("SearchProducts", HASHES.SearchProducts, { term, first });
+      }
+      /** The same query in the query string, as Apollo's GET transport sends it. */
+      function searchGraphqlGet(term) {
+        const query = new URLSearchParams({
+          operationName: "SearchProducts",
+          variables: JSON.stringify({ term }),
+          extensions: JSON.stringify({
+            persistedQuery: { version: 1, sha256Hash: HASHES.SearchProducts },
+          }),
+        });
+        return send("GET", `/graphql?${query}`);
+      }
+      function basketGraphql() {
+        return persisted("Basket", HASHES.Basket, {});
+      }
+      function placeOrder(payment) {
+        return persisted("PlaceOrder", HASHES.PlaceOrder, { payment });
+      }
+
+      /** Adds a payment card field to the page, as a checkout step does. */
+      function showCardField() {
+        if (!document.getElementById("card")) {
+          const label = document.createElement("label");
+          label.textContent = "Card number ";
+          const input = document.createElement("input");
+          input.id = "card";
+          input.name = "cardnumber";
+          input.autocomplete = "cc-number";
+          label.append(input);
+          document.getElementById("pay").append(label);
+        }
+        return { status: 200, type: "text/plain", text: "shown" };
+      }
+
+      /** Shows the basket on the page. */
+      async function renderBasket() {
+        const r = await basket();
+        const list = document.getElementById("basket");
+        list.textContent = "";
+        if (r.status !== 200) {
+          list.textContent = r.status === 401 ? "Sign in to see your basket." : `Error ${r.status}`;
+          return r;
+        }
+        for (const l of JSON.parse(r.text).lines) {
+          const li = document.createElement("li");
+          li.textContent = `${l.quantity} × ${l.name}`;
+          list.append(li);
+        }
+        return r;
+      }
+
+      addEventListener("DOMContentLoaded", () => {
+        if (QUERY.get("pay")) showCardField();
+        document.getElementById("search").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const r = await search(document.getElementById("q").value);
+          const out = document.getElementById("results");
+          out.textContent = "";
+          for (const p of r.status === 200 ? JSON.parse(r.text).items : []) {
+            const li = document.createElement("li");
+            li.textContent = `${p.name}, ${p.price.amount} ${p.price.currency}`;
+            out.append(li);
+          }
+        });
+      });
+    </script>
+  </head>
+  <body>
+    <h1>Fixture shop</h1>
+    <form id="search" role="search">
+      <label>Search <input id="q" name="q" type="search" /></label>
+      <button>Search</button>
+    </form>
+    <ul id="results"></ul>
+    <h2>Products</h2>
+    <ul>
+      <li>
+        Oat drink
+        <button onclick="addToBasket(1, 1).then(renderBasket)">Add Oat drink to basket</button>
+      </li>
+      <li>
+        Rye bread
+        <button onclick="addToBasket(2, 1).then(renderBasket)">Add Rye bread to basket</button>
+      </li>
+      <li>
+        Blueberries
+        <button onclick="addToBasket(3, 1).then(renderBasket)">Add Blueberries to basket</button>
+      </li>
+    </ul>
+    <h2>Basket</h2>
+    <button onclick="renderBasket()">Show basket</button>
+    <ul id="basket"></ul>
+    <div id="pay"></div>
+  </body>
+</html>

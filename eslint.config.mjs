@@ -164,6 +164,12 @@ export default [
     languageOptions: { globals: { ChromeWorker: "readonly", Cu: "readonly" } },
   },
   {
+    // Recorded site APIs (docs/specs/recorded-apis.md): a seen list seeded without a recording,
+    // only under a harness (Cu.isInAutomation).
+    files: ["src/**/vimma/services/ApiRecorder.sys.mjs"],
+    languageOptions: { globals: { Cu: "readonly" } },
+  },
+  {
     // The agent APIs' requests (docs/specs/agent-apis.md decision 5): a channel's results and the
     // exception a stream listener throws to stop a decoder.
     files: ["src/**/vimma/services/api-net.mjs"],
