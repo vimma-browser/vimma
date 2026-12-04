@@ -1660,9 +1660,9 @@ value, a select counting when its choice differs from the page's default; a fiel
 if the page covers or hides it otherwise, and a frame that fails counts as showing one. A
 frame that has no Vimma actor (a data: or blob: document) or does not answer in 5 s refuses
 the screenshot too, saying that Vimma could not check every frame. A frame of an extension
-embedded in the page refuses it before any frame is asked, with a notice of its own (M92). A
-scroll of the top frame
-between the two checks discards the image. The agent's own steps on that tab and its
+embedded in the page refuses it, looked for before any frame is asked and again after the
+drawing, with a notice of its own (M92). A scroll of the top frame between the two checks
+discards the image. The agent's own steps on that tab and its
 screenshot exclude each other: from the first check to the second, `agent-keys`,
 `agent-activate` and `agent-fill` there are denied as `in-use` (a running `agent-keys` stops
 before its next step), and a screenshot is refused while one of them runs, so the agent cannot
@@ -3380,8 +3380,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   manager's menu lists the user's account names (behaviour 15 and decision 21). The parent
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
-  about its fields and again as soon as the drawing is done, so that a frame added during the
-  drawing discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
+  about its fields and again as soon as the drawing is done, so that a frame added after the
+  first look discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
   and says
   `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
   It does not rest on F21, whose refusal of a frame without the main content actor (K7)

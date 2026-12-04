@@ -53,7 +53,7 @@ async function installFrameAddon({
           const host = document.createElement("div");
           const root = host.attachShadow({ mode: "closed" });
           const frame = document.createElement("iframe");
-          if (${sandbox}) frame.sandbox = "";
+          if (${JSON.stringify(!!sandbox)}) frame.sandbox = "";
           frame.src = browser.runtime.getURL("menu.html");
           frame.style = ${JSON.stringify(style)};
           root.append(frame);

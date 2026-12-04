@@ -65,6 +65,7 @@ const LOGINS_PREF = "vimma.feature.keyboard_logins";
 
 registerCleanupFunction(async () => {
   AgentDrive._drawMs = null;
+  AgentShot._beforeDraw = null;
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   Services.prefs.clearUserPref(ASK_TIMEOUT);
   await VimmaControl.settled();
@@ -585,6 +586,7 @@ add_task(async function test_screenshot_refused_while_an_extension_frame_is_in_t
     ["drawn in a closed shadow root", {}, FRAME_PAGE],
     ["hidden", { style: "width: 300px; height: 120px; visibility: hidden" }, FRAME_PAGE],
     ["inserted with display: none", { style: "display: none" }, FRAME_PAGE],
+    ["at opacity 0", { style: "width: 300px; height: 120px; opacity: 0" }, FRAME_PAGE],
     [
       "in a frame of another site",
       { matches: "https://example.org/*file_vimma_agent_shot_card.html*", allFrames: true },
@@ -625,7 +627,8 @@ add_task(
     const tab = await openAgentTab(FRAME_PAGE);
     let r = await screenshot(c, tab);
     Assert.ok(r.ok, `before the add-on draws its frame, the page is captured: ${r.error?.message}`);
-    // The frame arrives after the first look and before the drawing: the image would show it.
+    // The frame arrives after the first look, while the screenshot is under way, and before the
+    // drawing itself: the image would show it, and only the look after the drawing can catch it.
     AgentShot._beforeDraw = async () => {
       await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
         content.document.dispatchEvent(new content.Event("vimma-test-draw-menu"));

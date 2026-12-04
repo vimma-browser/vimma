@@ -65,14 +65,16 @@ const onTheWeb = (principal) =>
   !!principal?.isContentPrincipal && (principal.schemeIs("http") || principal.schemeIs("https"));
 
 /**
- * Whether any browsing context of the tab of `browser`, in its page or in any frame of it, is a
- * frame of an extension, hidden ones included. Read in the parent from each context's document
- * principal; no content process is asked. A sandboxed document of an extension has a null
- * principal and is not one: F21's check refuses it as a frame it cannot check.
- * @param {MozBrowser} browser
+ * Whether any browsing context under `top`, the tab's page or any frame of it, is a frame of an
+ * extension, hidden ones included. Read in the parent from each context's document principal; no
+ * content process is asked. A sandboxed document of an extension has a null principal and is not
+ * one: F21's check refuses it as a frame it cannot check.
+ * @param {BrowsingContext | null | undefined} top  in the parent, so each is a canonical one
  */
-const extensionFrameIn = (browser) =>
-  !!browser.browsingContext?.getAllBrowsingContextsInSubtree().some(isEmbeddedExtensionFrame);
+const extensionFrameIn = (top) =>
+  /** @type {CanonicalBrowsingContext[]} */ (top?.getAllBrowsingContextsInSubtree() ?? []).some(
+    (bc) => isEmbeddedExtensionFrame(bc),
+  );
 
 /** The built-in vimma hint colours (hints.css), for a theme that sets none. */
 const HINT_BG = "#ff4fb8";
@@ -262,7 +264,7 @@ export const AgentShot = {
     };
     // Before any frame is asked about its fields, so that this refusal is the one given and not
     // F21's for a frame without Vimma's actor.
-    if (extensionFrameIn(browser)) return { refused: SHOT_REFUSALS.extensionFrame };
+    if (extensionFrameIn(wg.browsingContext)) return { refused: SHOT_REFUSALS.extensionFrame };
     const before = await secret();
     if (before) return { refused: before };
     const scrolled = await VimmaActors.scrollPosition(browser);
@@ -273,8 +275,9 @@ export const AgentShot = {
       null,
     );
     if (!bitmap) return { refused: SHOT_REFUSALS.unpainted };
-    // A frame that arrived during the drawing may be in the image.
-    if (extensionFrameIn(browser)) {
+    // A frame that arrived after the first look may be in the image: the contexts under the
+    // document that was drawn, and the tab's, in case its page was replaced meanwhile.
+    if (extensionFrameIn(wg.browsingContext) || extensionFrameIn(browser.browsingContext)) {
       bitmap.close();
       return { refused: SHOT_REFUSALS.extensionFrame };
     }
