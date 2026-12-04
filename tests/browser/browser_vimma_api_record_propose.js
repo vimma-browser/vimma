@@ -411,6 +411,28 @@ add_task(async function t_tries_and_api_keep_writes_what_k_would_have() {
   });
 });
 
+// Decision 16: with the feature off, a recorded try is in force for no agent, and nothing of it
+// can be kept.
+add_task(async function turning_the_feature_off_ends_a_recorded_try() {
+  await withRecorded({}, async (paths) => {
+    const c = await agentClient();
+    await grant(c);
+    Assert.equal((await propose(c, [READ], "try")).result?.tried, "shop");
+    Services.prefs.setBoolPref(API_RECORD_PREF, false);
+    await ConfigHost.reload();
+    Assert.equal(
+      (await listed(c)).find((s) => s.name === "shop"),
+      undefined,
+      "neither the try nor the seen list is listed",
+    );
+    await runCommand("api keep shop");
+    await until(() => noticeText().includes("shop:"), "the keep is refused");
+    Assert.equal(await fileText(paths.toml), null, "nothing was written");
+    Services.prefs.setBoolPref(API_RECORD_PREF, true);
+    c.close();
+  });
+});
+
 // Behaviour 19, decision 27: a widening asks again with t and n; `:api keep` sets write = true
 // only when it adds a write to an only that held none, leaves a write off the user set, and
 // says so.
@@ -504,7 +526,7 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
     );
     Assert.equal(lines[0], "state | recorded, not kept");
     Assert.ok(
-      lines.includes(`operation | ${WRITE}  POST example.com/api/basket/items  write  seen 2`),
+      lines.includes(`operation | ${WRITE} · POST example.com/api/basket/items · write · seen 2`),
       lines.join("\n"),
     );
     await runCommand("api remove shop");
@@ -536,7 +558,7 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
 // allowed learns nothing of the recordings before a yes. A proposal that the checks refuse asks
 // as any command first; one that passes them is asked its own question alone.
 add_task(async function an_agent_without_a_grant_learns_nothing_before_a_yes() {
-  await withRecorded({}, async () => {
+  await withRecorded({}, async (paths) => {
     const c = await agentClient();
     const id = c.request("agent-api-propose", {
       name: "shop",
@@ -570,5 +592,20 @@ add_task(async function an_agent_without_a_grant_learns_nothing_before_a_yes() {
     AgentGate.answer(same.id, { kind: "deny" });
     Assert.equal((await d.response(none)).error?.code, "denied");
     d.close();
+
+    // A kept recorded service's call, refused until recorded calls are built, names its site
+    // only after the same question.
+    await IOUtils.writeUTF8(paths.json, descriptionText(shopDescription()));
+    await IOUtils.writeUTF8(paths.toml, keptToml([READ], false));
+    await ConfigHost.reload();
+    const e = await agentClient("third-agent");
+    const call = e.request("agent-api-call", { service: "shop", operation: READ });
+    const before = await question();
+    Assert.equal(before.tool, "vimma_api_call", "a call of a kept recorded service asks first");
+    AgentGate.answer(before.id, { kind: "deny" });
+    const r = await e.response(call);
+    Assert.equal(r.error?.code, "denied");
+    Assert.ok(!String(r.error?.message).includes("example.com"), "the site is not said");
+    e.close();
   });
 });

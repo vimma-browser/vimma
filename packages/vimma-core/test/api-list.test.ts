@@ -1292,8 +1292,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "state | recorded, not kept",
       "site | example.com",
       "recorded | 2026-12-04 · 2 operations seen · 2 requests not recorded (order or payment)",
-      "operation | get-api-basket  GET example.com/api/basket  read  seen 3",
-      "operation | post-api-basket-items  POST example.com/api/basket/items  write  seen 2",
+      "operation | get-api-basket · GET example.com/api/basket · read · seen 3",
+      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2",
       "file | none: an agent proposes the operations it needs (:api remove shop forgets the list)",
     ]);
   });
@@ -1339,7 +1339,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     ]);
     expect(text).not.toContainEqual(expect.stringMatching(/^(base|spec|auth|token) \|/));
     expect(text).toContain(
-      "operation | post-api-basket-items  POST example.com/api/basket/items  write  seen 2  " +
+      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
         "not approved",
     );
     expect(text).toContain(

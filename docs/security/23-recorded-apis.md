@@ -137,12 +137,17 @@ container's origin attributes carries that container's cookies and no other's (M
   An agent without a grant learns nothing of your recordings before your yes: a proposal or a
   find that a check of a recording refuses (no recording of that name, one that still runs, an
   id it does not hold, a name a published service holds) is said only after the question every
-  command asks such an agent (M1), and a find of a name that holds nothing asks that question
-  too while Vimma records sites, so that the agent cannot tell which names you recorded, whether
-  one runs or which ids it holds. A proposal that passes the checks asks its own question alone,
-  which it asks every time anyway, so an agent under a grant, and a proposal that passes, are
-  asked no more than before. The cost is one question, before a tool error, for an agent you
-  have not allowed that names a recording wrongly.
+  command asks such an agent (M1); while the feature's pref is on, a find of a name that holds
+  nothing asks that question too, and so does a call of a kept recorded service, whose refusal
+  names its site. Such an agent cannot tell which seen lists there are, whether a recording runs
+  or which ids it holds. The name of a kept recorded service is as visible to it as a published
+  one's: a proposal of a taken name is refused as taken before anything is asked (agent-apis
+  behaviour 22). A proposal that passes the checks asks its own question alone, which it asks
+  every time anyway, so an agent under a grant, and a proposal that passes, are asked no more
+  than before. The cost is one question, before a tool error, for an agent you have not allowed
+  that names a recording wrongly. Accepted: a conversation's checkpoint waits for your answer
+  while its task runs and the question before a refusal does not, so a conversation whose
+  questions you leave unanswered can tell the two apart by whether its call ends.
   Tests:
   [`an id the recording does not hold is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation off the site's own hosts is refused, by its host or by its page's`](../../packages/vimma-core/test/recorded-propose.test.ts),
@@ -162,7 +167,8 @@ container's origin attributes carries that container's cookies and no other's (M
   [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js).
+  [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   A recording that still runs is refused in core alone until the recorder runs one; the
   picker's relabel: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from

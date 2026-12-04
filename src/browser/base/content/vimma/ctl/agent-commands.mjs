@@ -81,7 +81,7 @@ import {
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { BATCH_WAIT_MAX_MS, pauseNotice } from "../core/api-rate.mjs";
 import { tokenRefusedNotice } from "../core/api-services.mjs";
 import {
@@ -1118,7 +1118,11 @@ async function apiBatch(conn, state, args, rid) {
   const readKind = service.proposed ? "proposed-read" : "read";
   let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
   if (!("slot" in taken)) throw busy(taken);
-  if (service.source === "recorded") throw new AgentError("failed", recordedNotYet(service));
+  if (service.source === "recorded") {
+    // As a single call (RA8): said only after the question any command asks (M1).
+    await ask(conn, "agent-api-call", { service: service.name, detail: service.name }, state, rid);
+    throw new AgentError("failed", recordedNotYet(service));
+  }
   // A batch holds writes only, and a tried service reads only (behaviour 31).
   if (ApiHost.isTried(service.name, conn)) {
     throw new AgentError("invalid-args", triedReadsOnly(service.name, "a batch of writes"));
@@ -1446,7 +1450,9 @@ const COMMANDS = {
       return McpHost.config?.apiPropose === "off" ? { services, proposals: false } : { services };
     }
     const service = ApiHost.serviceFor(args.service, conn);
-    const recording = ApiRecorder.enabled;
+    // While recorded services may be in force (the feature's pref), MCP on or not: the built-in
+    // agent's conversations reach them with MCP off.
+    const recording = Services.prefs.getBoolPref(API_RECORD_PREF, false);
     const seen = !service && recording && ApiHost.seenNamed(args.service, conn);
     if (!service && !seen) {
       // recorded-apis RA8: while Vimma records sites, a name with nothing is said only after
@@ -1537,7 +1543,18 @@ const COMMANDS = {
     const readKind = service.proposed ? "proposed-read" : "read";
     let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
     if (!("slot" in taken)) throw busy(taken);
-    if (service.source === "recorded") throw new AgentError("failed", recordedNotYet(service));
+    if (service.source === "recorded") {
+      // recorded-apis RA8: after the question any command asks an agent without a grant (M1),
+      // so that such an agent learns nothing of the recording, its site included.
+      await ask(
+        conn,
+        "agent-api-call",
+        { service: service.name, detail: service.name },
+        state,
+        rid,
+      );
+      throw new AgentError("failed", recordedNotYet(service));
+    }
     const tried = ApiHost.isTried(service.name, conn);
     const withToken = service.auth !== "none";
     const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);

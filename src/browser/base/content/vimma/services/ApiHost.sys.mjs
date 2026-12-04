@@ -1426,6 +1426,10 @@ async function keptRecorded(service) {
       error: `${shown} is missing: record ${service.site} again with :api record ${service.name}`,
     };
   }
+  // A link is not followed (F11): the description is the file Vimma wrote beside the service's.
+  const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  if (file.isSymlink()) return { error: `${shown} is a link; Vimma reads only the file it wrote` };
   const stamp = JSON.stringify([info.lastModified, info.size, service.site, service.readOps]);
   const memo = recordedKept.get(service.name);
   if (memo?.stamp === stamp) return memo;
@@ -1489,6 +1493,8 @@ function recordedTriedService(p) {
  */
 async function writeRecorded(p, description, { keeping } = {}) {
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  // A file written while the feature is off would read as an error (decision 16).
+  if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
   const fileName = serviceFileName(p.name);
   const json = recordedName(p.name);
   if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
@@ -1895,6 +1901,9 @@ export const ApiHost = {
     for (const old of was) {
       if (!sameService(serviceNamed(old.name), old)) serviceChanged(old.name);
     }
+    // recorded-apis decision 16: with the feature off, no recorded try stays in force (a recorded
+    // file's widening goes with its file, which then reads as an error).
+    if (!recordedOn()) endTries((t) => !!t.description);
     // Behaviour 55: a widening holds only while its file reads as when the user answered; once it
     // does not (an edit, a removal, a rename), it is gone for good, so that the file put back
     // later does not bring it back unasked (review of Delivery 11).
@@ -2251,6 +2260,9 @@ export const ApiHost = {
     const p = prepared.proposal;
     if (prepared.current)
       return { error: "a widening is kept with :api keep; nothing was written" };
+    if (revokes !== prepared.revokes) {
+      return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
+    }
     if (ApiRecorder.seen(p.name)?.description !== prepared.description) {
       return { error: `${p.name} changed while the user was asked; nothing was written` };
     }

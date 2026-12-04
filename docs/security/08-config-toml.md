@@ -630,13 +630,15 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   takes the description back when the service file cannot be written; `:api remove` moves both
   aside and `:api restore` brings both back. A file whose `site` is not a registrable domain by
   the public suffix list (a suffix such as `github.io`) is out of force, since every site under it
-  would be one of its own hosts:
+  would be one of its own hosts. A description that is a link is not read. With the feature's
+  pref off, a recorded try ends and nothing is kept:
   [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.js).
+  [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   The picker's `k`, the diff's `y` and the sign-in question's answer:
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - F12. The caps of recordings and recorded services (spec:

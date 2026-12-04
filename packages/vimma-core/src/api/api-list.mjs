@@ -830,8 +830,8 @@ function recordedHead(rec, line) {
 
 /**
  * One line for each seen operation (recorded-apis behaviour 14): its id, method, host and path
- * template, read or write, and how often it was seen; one outside a kept `only` ends as an
- * agent's find marks it. Each escaped: a page's requests made them.
+ * template, read or write, and how often it was seen; one outside a kept `only` says it is not
+ * approved. Each escaped: a page's requests made them.
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedOperations(rec, line) {
@@ -839,8 +839,8 @@ function recordedOperations(rec, line) {
     line(
       "operation",
       shownName(
-        `${op.id}  ${op.method} ${op.host}${op.path}  ${op.read ? "read" : "write"}  seen ${op.seen}` +
-          (op.approved ? "" : "  not approved"),
+        `${op.id} · ${op.method} ${op.host}${op.path} · ${op.read ? "read" : "write"} · ` +
+          `seen ${op.seen}${op.approved ? "" : " · not approved"}`,
       ),
     );
   }
