@@ -394,6 +394,10 @@ add_task(async function after_esc_the_key_puts_typing_in_the_field() {
   await TestUtils.waitForCondition(() => mode() === "insert", "gi enters insert");
   EventUtils.synthesizeKey("KEY_Escape");
   await TestUtils.waitForCondition(() => mode() === "normal", "Esc returns to normal");
+  // The hold is on: the page's own focus on a field leaves the tab in normal mode.
+  await focusField(browser, "search");
+  await SpecialPowers.spawn(browser, [], () => {});
+  Assert.equal(mode(), "normal", "the page's focus does not end the hold");
   await pressTheKeyForTheList();
   await closeList();
   Assert.equal(mode(), "insert", "the key put the tab in insert mode");
