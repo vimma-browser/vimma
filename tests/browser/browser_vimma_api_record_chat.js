@@ -12,7 +12,7 @@
 "use strict";
 
 /* global requests, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global apisFolder -- from head_vimma_apis.js */
+/* global apisFolder, writeApis -- from head_vimma_apis.js */
 /* global seedShopSeen, tidyShop -- from head_vimma_api_record.js */
 /* global add_setup -- the harness */
 
@@ -86,12 +86,14 @@ add_setup(async () => {
 /**
  * A throwaway config folder (with `config` after its schema line), MCP on or off, and the shop's
  * seen list seeded unless `seed` is false, for `task`; every conversation is dropped after it.
- * @param {{ config?: string, mcp?: boolean, seed?: boolean }} options
+ * `apis`, when given, is written as the files of apis/.
+ * @param {{ config?: string, mcp?: boolean, seed?: boolean, apis?: string }} options
  * @param {(folder: string) => Promise<void>} task
  */
-async function withSeen({ config = "", mcp = true, seed = true }, task) {
+async function withSeen({ config = "", mcp = true, seed = true, apis }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-api-record-chat");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
+  if (apis !== undefined) await writeApis(dir, apis);
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
@@ -225,4 +227,19 @@ add_task(async function mcp_off_or_proposals_off_offer_no_api_tool_for_a_seen_li
     await runTask(NOTHING);
     Assert.deepEqual(apiToolsOffered(), [], "proposals off: no API tool");
   });
+});
+
+// Behaviour 45: a seen list whose name a service file holds, here one with an error that puts it
+// out of force, can only be refused as taken, so it offers no API tool.
+add_task(async function a_seen_list_whose_name_is_taken_offers_no_api_tool() {
+  await withSeen(
+    {
+      apis: '[api.shop]\nspec = "https://example.com/openapi.json"\nbase = "http://example.com/v1"\n',
+    },
+    async () => {
+      Assert.equal(ApiHost.servicesFor(null).length, 0, "the file's error keeps it out of force");
+      await runTask(NOTHING);
+      Assert.deepEqual(apiToolsOffered(), [], "no API tool");
+    },
+  );
 });

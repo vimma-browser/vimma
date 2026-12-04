@@ -742,12 +742,14 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
 
 45. A conversation of the built-in agent with a model is offered the three API tools while a
     seen list waits that it could propose, as it is while a service is in force (agent-apis
-    decision 11): MCP is on, `[mcp] api_propose` is not `"off"`, and the task was sent with
-    `Enter`, under the conversation's grant. A task sent with `ctrl+Enter` is offered them for
+    decision 11): MCP is on, `[mcp] api_propose` is not `"off"`, no service file, other
+    agent's try or running recording holds the seen list's name (each of which a proposal is
+    refused for), and the task was sent with `Enter`, under the conversation's grant. A task
+    sent with `ctrl+Enter` is offered them for
     no seen list, and with nothing recorded and no service in force no task is offered them.
     The list is read as a task starts. The find and the proposal of such a task run as an MCP
     agent's do (behaviours 15 to 19), and the question's hint names the try's length as
-    `t try in this conversation` (decision 28).
+    `t try in this conversation` (agent-apis behaviour 55). Decision 28 says why.
 
 ## Research
 
@@ -1750,8 +1752,8 @@ Written first and seen to fail, in the phase that builds each part.
 - `browser_vimma_api_record_chat.js`: a conversation with a scripted model is offered the
   three API tools while a seen list waits and none is kept, its find lists the seen list, and
   its proposal asks with `t try in this conversation`; `k` keeps it; with nothing recorded,
-  with MCP off, with `[mcp] api_propose = "off"` and for a task sent with `ctrl+Enter`, no API
-  tool is offered (behaviour 45).
+  with MCP off, with `[mcp] api_propose = "off"`, for a seen list whose name a service file
+  holds and for a task sent with `ctrl+Enter`, no API tool is offered (behaviour 45).
 - `browser_vimma_api_record_call.js`: a read with the container's cookies; under a grant no
   read asks, the first of a connection included, and without a grant a read's question
   names the sign-in; a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the

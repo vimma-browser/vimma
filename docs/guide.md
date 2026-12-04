@@ -4207,7 +4207,8 @@ first uses it.
 
 With no service in force (none kept and on, and none being tried), the tools find nothing but
 a [recording](#recording-a-sites-api) you have not kept yet, and Vimma's own agent is offered
-them only while such a recording waits. An MCP agent can still propose a service, whose
+them only while such a recording waits, for a task sent with `Enter` while agents are on
+([below](#keeping-what-an-agent-proposes)). An MCP agent can still propose a service, whose
 description Vimma reads before it asks you. `[mcp] api_propose = "off"` in `config.toml` refuses
 every proposal before anything is read or asked; with that and no service file, agents have no
 API and Vimma downloads no description.
@@ -5048,8 +5049,9 @@ kept shop: 2 reads, 1 write · each write asks, and m on its question allows 50 
 - **Vimma's own agent** proposes as an MCP agent does: in a conversation with a model, a task
   sent with `Enter` is offered the API tools while a recording waits to be kept, and its `t`
   reads in that conversation (`t try in this conversation, reads only`). A task sent with
-  `ctrl+Enter`, which asks before each step, is not told of a recording you have not kept.
-  After the keep the chat calls the service either way.
+  `ctrl+Enter`, which asks before each step, gets no tool list that tells it of a recording
+  you have not kept; if a service is in force, its find names one only after your `y`. After
+  the keep the chat calls the service either way.
 
 ##### Picking operations yourself
 

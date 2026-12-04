@@ -2900,6 +2900,21 @@ export const ApiHost = {
   },
 
   /**
+   * The seen lists a proposal of `owner` could keep now (recorded-apis behaviour 45): those
+   * proposableSeen lists, but not one whose name a service file (one with an error included) or
+   * another agent's try holds, nor one whose name a running recording records again, which a
+   * proposal is refused for (behaviour 16, agent-apis behaviour 22).
+   * @param {ConnId | null} owner
+   */
+  offerableSeen(owner) {
+    const taken = ApiHost.takenNames;
+    const running = ApiRecorder.running?.name;
+    return ApiHost.proposableSeen(owner).filter(
+      (s) => !taken.includes(s.name) && s.name !== running,
+    );
+  },
+
+  /**
    * Whether a stopped recording's seen list of that name is held and listed (recorded-apis
    * behaviour 14): no service file has the name.
    * @param {string} name

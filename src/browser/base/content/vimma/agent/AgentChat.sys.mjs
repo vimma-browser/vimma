@@ -546,7 +546,8 @@ const isRunning = (c) => (c.task !== null && !c.stopped) || c.starting;
  * Whether a task of `c` offers its model the API tools (docs/specs/agent-apis.md decision 11,
  * recorded-apis behaviour 45): while a service is in force for it, a service this conversation
  * tries included (agent-apis behaviour 31), and while a seen list waits that it could propose:
- * MCP on, proposals not off, and the task sent with Enter, under the conversation's grant. A task
+ * MCP on, proposals not off, a name nothing else holds, and the task sent with Enter, under the
+ * conversation's grant. A task
  * without the grant is offered them for no seen list, so that its tool list tells it nothing of
  * the user's recordings before a yes (RA8). Read once, as the task starts.
  * @param {Conversation} c
@@ -558,7 +559,7 @@ function offersApis(c) {
     !!mcp &&
     mcp.apiPropose !== "off" &&
     AgentGate.grants().some((g) => g.conn === c.conn) &&
-    ApiHost.proposableSeen(c.conn).length > 0
+    ApiHost.offerableSeen(c.conn).length > 0
   );
 }
 

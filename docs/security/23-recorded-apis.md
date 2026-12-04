@@ -177,15 +177,16 @@ container's cookies and no other's (M87).
   day's cap is `busy` before anything is asked, as a call over the rates is. Such an agent cannot tell which seen lists there are, whether a recording runs
   or which ids it holds. A conversation of the built-in agent with a model, whose tool list
   reaches the model before any question, is offered the API tools for a seen list only when
-  its task was sent with `Enter`, under the conversation's grant, with MCP on and
-  `[mcp] api_propose` not `"off"`; a task sent with `ctrl+Enter` gets them only while a
+  its task was sent with `Enter`, under the conversation's grant, with MCP on,
+  `[mcp] api_propose` not `"off"` and a seen list whose name nothing else holds; a task sent with `ctrl+Enter` gets them only while a
   service is in force, as before, so its tool list says nothing of a seen list (spec behaviour
   45, decision 28). The tool list decides nothing else: such a conversation's find,
   proposal and calls pass the same checks and questions as an MCP agent's:
   [`a_conversation_proposes_a_first_recording_from_its_own_tools`](../../tests/browser/browser_vimma_api_record_chat.js),
   [`a_task_without_the_grant_is_not_offered_them_for_a_seen_list`](../../tests/browser/browser_vimma_api_record_chat.js),
   [`mcp_off_or_proposals_off_offer_no_api_tool_for_a_seen_list`](../../tests/browser/browser_vimma_api_record_chat.js),
-  [`no_api_tool_without_a_seen_list_or_a_service`](../../tests/browser/browser_vimma_api_record_chat.js). The name of a kept recorded service is as visible to it as a published
+  [`no_api_tool_without_a_seen_list_or_a_service`](../../tests/browser/browser_vimma_api_record_chat.js),
+  [`a_seen_list_whose_name_is_taken_offers_no_api_tool`](../../tests/browser/browser_vimma_api_record_chat.js). The name of a kept recorded service is as visible to it as a published
   one's: a proposal of a taken name is refused as taken before anything is asked (agent-apis
   behaviour 22). A proposal that passes the checks asks its own question alone, which it asks
   every time anyway, so an agent under a grant, and a proposal that passes, are asked no more
