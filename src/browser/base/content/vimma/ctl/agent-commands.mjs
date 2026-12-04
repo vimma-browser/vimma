@@ -42,12 +42,16 @@ import {
   callWhat,
   findResult,
   findWhat,
+  recordedFindResult,
+  recordedRow,
   requestText,
   savedLine,
   serviceRow,
+  signInWord,
   siteServices,
   writeRecord,
 } from "../core/api-agent.mjs";
+import { recordedProposeWhat } from "../core/recorded-propose.mjs";
 import {
   ApiProposeError,
   PROPOSALS_PER_CONNECTION,
@@ -77,6 +81,7 @@ import {
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { BATCH_WAIT_MAX_MS, pauseNotice } from "../core/api-rate.mjs";
 import { tokenRefusedNotice } from "../core/api-services.mjs";
 import {
@@ -174,6 +179,7 @@ export { AgentError };
 
 /** @import { ConnId, LogOutcome } from "../core/agent.mjs" */
 /** @import { ApiService } from "../core/apis-file.mjs" */
+/** @import { FindOutcome, FindRow } from "../core/api-agent.mjs" */
 /** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
 /** @import { AgentArgs, AgentCommand } from "../core/control.mjs" */
 /** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
@@ -692,6 +698,98 @@ async function widenService(conn, state, rid, proposal, before) {
   return { widened: proposal.name, operations: done.operations };
 }
 
+/**
+ * What `agent-api-propose` returns (agent-apis behaviours 24, 31 and 55): the name added, tried or
+ * widened, its operations, and for a recording (recorded-apis behaviours 18 and 44) the marker
+ * and whose sign-in its calls use.
+ * @typedef {{ tried?: string, added?: string, widened?: string, operations: number,
+ *   recorded?: true, sign_in?: "workspace" | "conversation" | "shared" }} ProposeOutcome
+ */
+
+/**
+ * docs/specs/recorded-apis.md Delivery 1 (gap G7): until recorded calls are built, a call of a
+ * recorded service sends nothing and sends the agent to the site's pages.
+ * @param {Pick<ApiService, "name" | "site">} service
+ */
+const recordedNotYet = ({ name, site }) =>
+  `${name} was recorded from ${site}'s own requests, and Vimma does not call recorded ` +
+  "operations yet: use the site's pages";
+
+/**
+ * A recording's proposal (docs/specs/recorded-apis.md behaviours 5 and 16 to 19, RA8): checked
+ * against the description of that name before anything is asked, then asked every time, under
+ * any grant, with `t`, `k` and `n` (a widening with `t` and `n`), naming every operation, reads
+ * first, and the purpose last. A check that fails is said only after the question any command
+ * asks an agent without a grant (M1), so that an agent the user has not allowed learns nothing
+ * of the recordings, their names, ids or whether one runs; a proposal that passes them asks only
+ * its own question, which is a checkpoint that the user answers for the operations it names.
+ * After `t` the operations are tried for this connection alone, reads only; after `k` the
+ * service's two files are written and its writes are on (decision 27).
+ * @param {ConnId} conn @param {AgentConn} state
+ * @param {AgentArgs["agent-api-propose"]} args @param {number | undefined} rid
+ * @param {Record<string, unknown>} named  the proposal as the log names it before its checks
+ * @returns {Promise<ProposeOutcome>}
+ */
+async function proposeRecorded(conn, state, args, rid, named) {
+  const tool = "vimma_api_propose";
+  const prepared = await ApiHost.prepareRecorded(args, conn);
+  if ("error" in prepared) {
+    await ask(conn, "agent-api-propose", named, state, rid);
+    refuseProposal(conn, named);
+    AgentGate.note(conn, tool, named, "stopped", "not asked");
+    throw new AgentError(prepared.args ? "invalid-args" : "failed", prepared.error);
+  }
+  if (ApiHost.isOff(args.name)) {
+    await ask(conn, "agent-api-propose", named, state, rid);
+    throw new AgentError("failed", offApi(args.name));
+  }
+  if (!AgentGate.isConnected(conn)) {
+    throw new AgentError("failed", "the connection closed; nothing was asked");
+  }
+  const conversation = isBuiltinConn(conn);
+  const widen = prepared.current !== null;
+  const service = prepared.current ?? { sharedSignIn: null };
+  const what = recordedProposeWhat(prepared.proposal, {
+    lifetime: conversation ? "conversation" : "connection",
+    ...(widen ? { adds: prepared.adds, keepWrites: prepared.keepWrites } : {}),
+    // Behaviour 19: said on a widening only when a conversation's calls of the operations it
+    // adds use the agent workspace's sign-in, which its own pages do not have.
+    signIn: signInWord(service, { conversation }) === "shared" ? "workspace" : "conversation",
+  });
+  // Behaviour 17: every time, under any grant, the conversation's included; a checkpoint, so its
+  // answer makes no grant, and only `t` or `k` (on a widening, `t`) allows it.
+  const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+  refuseProposal(conn, what);
+  const trying = outcome.choice === "try";
+  if (!trying && (widen || outcome.choice !== "keep")) {
+    AgentGate.note(conn, tool, what, "stopped", "no answer");
+    throw new AgentError("failed", "the user did not answer whether to try or keep it");
+  }
+  if (!AgentGate.isConnected(conn)) {
+    throw new AgentError("failed", "the connection closed; nothing was tried");
+  }
+  const done = trying
+    ? ApiHost.tryRecorded(prepared, conn, state.agent?.client ?? "an agent")
+    : await ApiHost.keepRecorded(prepared);
+  if ("error" in done) {
+    AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
+    throw new AgentError("failed", done.error);
+  }
+  AgentGate.note(conn, tool, what, trying ? "tried" : "added");
+  // Behaviour 18: the keep's notice says what it turned on and how to turn it off.
+  const notice = /** @type {{ notice?: string }} */ (done).notice ?? "";
+  if (notice) AgentGate.notify(notice);
+  const kept = ApiHost.serviceFor(args.name, conn);
+  const signIn = signInWord(kept ?? service, { conversation });
+  const marks = {
+    operations: done.operations,
+    recorded: /** @type {const} */ (true),
+    sign_in: signIn,
+  };
+  if (widen) return { widened: args.name, ...marks };
+  return trying ? { tried: args.name, ...marks } : { added: args.name, ...marks };
+}
+
 /** The refusal of a proposal without spec and base while Vimma records nothing (I13). */
 const RECORDED_UNAVAILABLE =
   "a proposal without spec and base names operations of a recording, and this Vimma has no " +
@@ -1020,6 +1118,7 @@ async function apiBatch(conn, state, args, rid) {
   const readKind = service.proposed ? "proposed-read" : "read";
   let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
   if (!("slot" in taken)) throw busy(taken);
+  if (service.source === "recorded") throw new AgentError("failed", recordedNotYet(service));
   // A batch holds writes only, and a tried service reads only (behaviour 31).
   if (ApiHost.isTried(service.name, conn)) {
     throw new AgentError("invalid-args", triedReadsOnly(service.name, "a batch of writes"));
@@ -1291,6 +1390,7 @@ const COMMANDS = {
    * needs the index to build the request it asks about (docs/security/12-agents-mcp.md M70).
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-find"]} args
    * @param {number | undefined} rid
+   * @returns {Promise<{ services: FindRow[], proposals?: boolean } | FindOutcome>}
    */
   async "agent-api-find"(conn, state, args, rid) {
     const tool = "vimma_api_find";
@@ -1307,10 +1407,20 @@ const COMMANDS = {
       await ask(conn, "agent-api-find", what, state, rid);
       // agent-apis behaviours 31 and 55: this connection's tries, and `:api add`'s, are listed
       // after the kept services, marked tried.
+      const conversation = isBuiltinConn(conn);
       const services = await Promise.all(
         ApiHost.servicesFor(conn).map(async ({ service: s, tried }) => {
           // Behaviour 54: the operations its servers place elsewhere than base are counted.
           const counts = await ApiHost.cachedCounts(s.name, conn);
+          // recorded-apis behaviours 15 and 44: a recorded service's row names no token and
+          // says whose sign-in this caller's calls use.
+          if (s.source === "recorded") {
+            return recordedRow({ name: s.name, site: s.site ?? "" }, counts?.kept ?? null, {
+              signIn: signInWord(s, { conversation }),
+              tried,
+              proposed: s.proposed,
+            });
+          }
           return serviceRow(
             s,
             counts?.kept ?? null,
@@ -1320,17 +1430,52 @@ const COMMANDS = {
           );
         }),
       );
+      // recorded-apis gap G4: the stopped recordings' seen lists, so that an agent learns the
+      // name it proposes their operations by; none while Vimma records nothing.
+      if (ApiRecorder.enabled) {
+        for (const seen of ApiHost.seenFor(conn)) {
+          services.push(
+            recordedRow({ name: seen.name, site: seen.site }, seen.operations, {
+              signIn: signInWord({ sharedSignIn: null }, { conversation }),
+              approved: false,
+            }),
+          );
+        }
+      }
       // agent-apis behaviour 22: while proposals are off, the agent is not pointed to them.
       return McpHost.config?.apiPropose === "off" ? { services, proposals: false } : { services };
     }
     const service = ApiHost.serviceFor(args.service, conn);
-    if (!service) {
+    const recording = ApiRecorder.enabled;
+    const seen = !service && recording && ApiHost.seenNamed(args.service, conn);
+    if (!service && !seen) {
+      // recorded-apis RA8: while Vimma records sites, a name with nothing is said only after
+      // the question any command asks an agent without a grant, as a seen list's operations
+      // are, so that such an agent cannot tell which names the user recorded.
+      if (recording) await ask(conn, "agent-api-find", what, state, rid);
       throw new AgentError(
         "failed",
         ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
       );
     }
     await ask(conn, "agent-api-find", what, state, rid);
+    if (seen || service?.source === "recorded") {
+      // recorded-apis behaviours 15 and 22, I13: every seen operation, those not approved
+      // marked, from the description Vimma recorded.
+      const found = await ApiHost.recordedFind(args.service, conn);
+      if (!found) throw new AgentError("failed", noApi(args.service));
+      if ("error" in found) throw new AgentError("failed", `${args.service}: ${found.error}`);
+      try {
+        return recordedFindResult(args.service, found.index, args, {
+          only: found.only,
+          readOps: found.readOps,
+        });
+      } catch (e) {
+        if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
+        throw e;
+      }
+    }
+    if (!service) throw new AgentError("failed", noApi(args.service));
     const indexed = await ApiHost.index(service.name, { owner: conn });
     // Behaviour 58: turned off while the question waited or the description downloaded; the
     // agent is told so in its own words, never the command that turns the service on.
@@ -1392,6 +1537,7 @@ const COMMANDS = {
     const readKind = service.proposed ? "proposed-read" : "read";
     let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
     if (!("slot" in taken)) throw busy(taken);
+    if (service.source === "recorded") throw new AgentError("failed", recordedNotYet(service));
     const tried = ApiHost.isTried(service.name, conn);
     const withToken = service.auth !== "none";
     const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
@@ -1668,6 +1814,7 @@ const COMMANDS = {
    * anything is asked until Vimma records them.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
    * @param {number | undefined} rid
+   * @returns {Promise<ProposeOutcome>}
    */
   async "agent-api-propose"(conn, state, args, rid) {
     const tool = "vimma_api_propose";
@@ -1689,13 +1836,14 @@ const COMMANDS = {
     }
     proposalCounts.set(conn, made + 1);
     // docs/specs/recorded-apis.md behaviour 16, I13: without spec and base (the validator lets
-    // through both or neither) the proposal names operations of a recording. Vimma records none
-    // yet (vimma.feature.api_record is unfinished, and `:api record` does not exist), so it is
-    // refused before anything is asked, with words that send an agent that forgot the two
-    // addresses back to them rather than the user to a command that is not there. Counted above,
-    // as any refused proposal is (M73).
+    // through both or neither) the proposal names operations of a recording. While Vimma records
+    // nothing (vimma.feature.api_record or MCP off), it is refused before anything is asked, with
+    // words that send an agent that forgot the two addresses back to them rather than the user
+    // to a command that is not there; with the feature on, a name nobody recorded is told who
+    // starts one (behaviour 5). Counted above, as any refused proposal is (M73).
     if (args.spec === undefined || args.base === undefined) {
-      throw new AgentError("invalid-args", RECORDED_UNAVAILABLE);
+      if (!ApiRecorder.enabled) throw new AgentError("invalid-args", RECORDED_UNAVAILABLE);
+      return proposeRecorded(conn, state, args, rid, named);
     }
     // agent-apis behaviours 37 and 55: a name in force for this agent (a kept service, or its
     // own try) is not taken here; the proposal may widen it, checked once its values are.

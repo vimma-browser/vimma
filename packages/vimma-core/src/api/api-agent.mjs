@@ -58,6 +58,22 @@ export class ApiAgentError extends Error {
 const hostOf = (base) => new URL(base).host;
 
 /**
+ * One row of `vimma_api_find`'s list (behaviour 9): a published service's, or a recorded service's
+ * or a seen list's with the markers of recorded-apis behaviours 15 and 44 (I13).
+ * @typedef {{ name: string, host: string, auth: string, token: boolean,
+ *   operations: number | null, proposed: boolean, tried?: boolean, left_out?: number,
+ *   recorded?: boolean, approved?: boolean, stale?: number,
+ *   sign_in?: "workspace" | "conversation" | "shared" }} FindRow
+ */
+/**
+ * What `vimma_api_find` with a service returns: its operation lines or one signature, a seen list's
+ * marked `approved: false` (recorded-apis behaviour 15).
+ * @typedef {{ service: string, operations: string, count: number, approved?: boolean,
+ *   signature?: undefined } | { service: string, signature: string, approved?: boolean,
+ *   operations?: undefined, count?: undefined }} FindOutcome
+ */
+
+/**
  * One service as `vimma_api_find` with no arguments lists it (behaviour 9): its name, the host
  * of its base, whether it has a token (never the token) and its operations once indexed.
  * @param {Pick<ApiService, "name" | "base" | "auth" | "proposed">} service
@@ -66,6 +82,7 @@ const hostOf = (base) => new URL(base).host;
  * @param {{ tried?: boolean, leftOut?: number }} [options]  a service tried in memory
  *   (behaviours 31 and 55): marked tried, and not proposed, since no file of it carries the marker
  *   yet; `leftOut`: operations left out for their servers (behaviour 54), said only when some were
+ * @returns {FindRow}
  */
 export function serviceRow(
   service,
@@ -119,7 +136,7 @@ export function siteServices(services, url, told) {
  * @param {Pick<ApiService, "name" | "only" | "readOps">} service
  * @param {ApiIndex} index  the service's whole index; `only` is applied here
  * @param {{ query?: string, operation?: string }} find
- * @returns {{ service: string, operations: string, count: number } | { service: string, signature: string }}
+ * @returns {FindOutcome}
  * @throws {ApiAgentError}
  */
 export function findResult(service, index, { query, operation }) {
@@ -177,6 +194,7 @@ export function signInWord(service, { conversation }) {
  * @param {number | null} operations  after `only`; a seen list's every operation
  * @param {{ signIn: "workspace" | "conversation" | "shared", approved?: boolean,
  *   tried?: boolean, proposed?: boolean }} options
+ * @returns {FindRow}
  */
 export function recordedRow({ name, site }, operations, options) {
   const { signIn, approved = true, tried = false, proposed = false } = options;
@@ -204,6 +222,8 @@ export function recordedRow({ name, site }, operations, options) {
  * @param {string} name @param {ApiIndex} index  the description's whole index (recordedIndex)
  * @param {{ query?: string, operation?: string }} find
  * @param {{ only: readonly string[] | null, readOps?: readonly string[] }} scope
+ * @returns {FindOutcome}
+ * @throws {ApiAgentError}
  */
 export function recordedFindResult(name, index, { query, operation }, { only, readOps = [] }) {
   const approved = only === null ? null : new Set(only);

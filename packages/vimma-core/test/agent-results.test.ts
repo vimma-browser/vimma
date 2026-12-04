@@ -1049,9 +1049,9 @@ describe("the API tools", () => {
         "the agent workspace's sign-in on shop.example",
     );
     for (const sign_in of ["own", 1]) {
-      expect(
-        toolResult("vimma_api_find", {}, { services: [{ ...row, sign_in }] }).isError,
-      ).toBe(true);
+      expect(toolResult("vimma_api_find", {}, { services: [{ ...row, sign_in }] }).isError).toBe(
+        true,
+      );
     }
     const published = { ...row, recorded: undefined, sign_in: "workspace" };
     expect(toolResult("vimma_api_find", {}, { services: [published] }).isError).toBe(true);

@@ -27,6 +27,7 @@ import {
   tabAddSpec,
 } from "../core/api-services.mjs";
 import {
+  SEEN_ID,
   TRIED_ID,
   addQuestion,
   apiItems,
@@ -369,7 +370,7 @@ function askConfirm(name, say, ask) {
       }
       const { service, operations, ids } = plan;
       const asked = ask?.(
-        confirmQuestion({ ...service, operations }),
+        confirmQuestion({ ...service, operations, recorded: plan.recorded }),
         () => {
           ApiHost.confirm(service, ids).then(tell, (e) => {
             console.error("vimma: :api confirm failed", e);
@@ -572,6 +573,10 @@ export function runApi(win, text, say, ui = {}) {
       const said = ApiHost.drop(name);
       return { text: said.text, error: said.error, ms: OUTCOME_MS };
     }
+    // docs/specs/recorded-apis.md behaviour 14: a seen list is in memory only; it goes at once.
+    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.forgetSeen(name)) {
+      return { text: `${name}: seen list forgotten`, error: false, ms: OUTCOME_MS };
+    }
     if (!ApiHost.rows.some((r) => r.fileName === fileName)) {
       const names = ApiHost.rows.map((r) => serviceStem(r.fileName) ?? r.fileName);
       return {
@@ -687,6 +692,11 @@ function refreshAll(say) {
  * @returns {import("../core/api-list.mjs").ApiKeyRow | null}
  */
 function keyRow(id) {
+  if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
+    const name = id.slice(SEEN_ID.length);
+    if (!ApiHost.hasSeen(name)) return null;
+    return { fileName: "", name, state: "recorded, not kept", write: false, path: null, file: "" };
+  }
   if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
     const name = id.slice(TRIED_ID.length);
     if (!ApiHost.hasTry(name)) return null;

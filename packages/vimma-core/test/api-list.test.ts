@@ -1347,7 +1347,6 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     );
     const shared = serviceView(
       {
-        ...(view as never),
         name: "shop",
         state: "kept",
         proposed: false,
@@ -1366,7 +1365,13 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
         file: "",
         description: null,
         error: null,
-        recorded: { site: "example.com", day: "2026-12-04", excluded: 0, signIn: true, operations: [] },
+        recorded: {
+          site: "example.com",
+          day: "2026-12-04",
+          excluded: 0,
+          signIn: true,
+          operations: [],
+        },
       },
       "2026-12-04",
     );
@@ -1437,7 +1442,11 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
         spec: "shop.recorded.json",
         purpose: "weekly groceries",
         operations: "2 of 9 operations",
-        recorded: { site: "example.com", reads: ["get-api-basket"], writes: ["post-api-basket-items"] },
+        recorded: {
+          site: "example.com",
+          reads: ["get-api-basket"],
+          writes: ["post-api-basket-items"],
+        },
       }),
     ).toBe(
       "confirm API shop (recorded) on example.com? " +

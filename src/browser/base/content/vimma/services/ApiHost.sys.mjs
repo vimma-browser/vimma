@@ -54,6 +54,7 @@ import {
   widening,
 } from "../core/api-propose.mjs";
 import {
+  SEEN_ID,
   TRIED_ID,
   checkRename,
   confirmSeenNotice,
@@ -67,11 +68,26 @@ import { followPages, pageFailure, pageRequest, remainText } from "../core/api-p
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
+import {
+  MAX_DESCRIPTION_CHARS as MAX_RECORDED_CHARS,
+  RECORDED_SUFFIX,
+  descriptionText,
+  readDescription as readRecordedText,
+} from "../core/recorded-description.mjs";
+import { recordedIndex } from "../core/recorded-index.mjs";
+import {
+  checkRecordedProposal,
+  keptWrite,
+  recordedFileText,
+  recordedKeepNotice,
+} from "../core/recorded-propose.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
+import { API_RECORD_PREF, ApiRecorder } from "./ApiRecorder.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
 import {
   MAX_DESCRIPTION_CHARS,
   atBase,
+  isRead,
   outsideWithin,
   selectOperations,
 } from "../core/openapi-index.mjs";
@@ -104,6 +120,9 @@ import {
 
 /** @import { ApiService } from "../core/apis-file.mjs" */
 /** @import { ConfigError } from "../core/config.mjs" */
+/** @import { RecordedDescription } from "../core/recorded-description.mjs" */
+/** @import { RecordedProposal } from "../core/recorded-propose.mjs" */
+/** @import { RecordedView } from "../core/api-list.mjs" */
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
 /** @import { CacheEntry, OperationsSeen, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
@@ -263,9 +282,11 @@ let sweepTimer = null;
  * Vimma quits only so that `:api keep` can still write it), and whether its file would carry
  * `proposed = true`. `token` is the token the user typed for a try of `:api add`, held here alone
  * until the try ends or `:api keep` stores it (behaviour 45), with its dates; never an agent's.
+ * A try of a recorded proposal (docs/specs/recorded-apis.md behaviour 18) holds the seen list's
+ * `description` it was approved from, which `:api keep` writes beside its file.
  * @typedef {{ service: ApiService, entry: CacheEntry, owner: ConnId | null, by: string,
  *   ended: boolean, proposed: boolean, token: string | null,
- *   dates: { expires: string | null } | null }} Try
+ *   dates: { expires: string | null } | null, description?: RecordedDescription }} Try
  * @type {Map<string, Try>} every try, by name
  */
 const tries = new Map();
@@ -382,6 +403,17 @@ let revokes = 0;
  *   access: string, revokes: number }} PreparedWidening
  */
 /**
+ * An agent's proposal of operations of a recording, checked before its question
+ * (docs/specs/recorded-apis.md behaviours 16 and 19): the proposal, the ids it adds, the
+ * description it names them in (the seen list, or a kept or tried service's), and for a widening
+ * the service it widens as the agent saw it (`current`), the kept file it was read from
+ * (`base`) or the agent's own try (`tried`); `keepWrites`: `:api keep` of the widening then
+ * leaves writes on (behaviour 19); the count of `:mcp revoke`s when it was checked.
+ * @typedef {{ proposal: RecordedProposal, adds: string[], description: RecordedDescription,
+ *   current: ApiService | null, base: ApiService | null, tried: Try | null,
+ *   keepWrites: boolean, revokes: number }} PreparedRecorded
+ */
+/**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
  * says to sign in (behaviour 46) and how many operations its servers place elsewhere than base
  * (behaviour 54).
@@ -391,15 +423,17 @@ let revokes = 0;
 /**
  * The folder apis/'s one writer, which ConfigHost hands in (ADR-026: services/ reaches config/
  * through an interface object), every step in ConfigHost's one edit queue: `create` writes a new
- * file from `compute` (handed "" when the name is taken, null when it is free) and never over one;
+ * file from `compute` (handed "" when the name is taken, null when it is free) and never over one,
+ * with `beside` first when given (a recorded service's description, recorded-apis behaviour 21),
+ * which it takes back when the file cannot be written;
  * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
  * back; `rename` moves one file to a free name when `check` accepts its text as read now; `edit`
  * rewrites one file in place with what `compute` makes of its text as read now (behaviours 43 to
  * 45), never a file that is gone; `reload` reads the folder again.
  * @typedef {{
  *   dir: () => string,
- *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string })
- *     => Promise<{ text: string } | { error: string }>,
+ *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string },
+ *     beside?: { fileName: string, text: string }) => Promise<{ text: string } | { error: string }>,
  *   trash: (fileNames: string[]) => Promise<{ moved: [string, string][] } | { error: string }>,
  *   restore: (fileName: string, withIt: string[])
  *     => Promise<{ restored: string[], kept: string[] } | { error: string }>,
@@ -414,6 +448,22 @@ let revokes = 0;
 let writer = null;
 
 const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
+
+/**
+ * Whether recorded services may be in force (docs/specs/recorded-apis.md decision 16): a file
+ * with `source = "recorded"` is that file's error while vimma.feature.api_record is off.
+ */
+const recordedOn = () => Services.prefs.getBoolPref(API_RECORD_PREF, false);
+/** @param {Pick<ApiService, "source"> | null | undefined} s */
+const isRecorded = (s) => s?.source === "recorded";
+/**
+ * A service file read as the folder's reader reads it, recorded services allowed while the
+ * feature is on.
+ * @param {string} fileName @param {string} text
+ */
+const parseFile = (fileName, text) => parseServiceFile(fileName, text, { recorded: recordedOn() });
+/** A recorded service's description beside its file (recorded-apis behaviour 21). @param {string} name */
+const recordedName = (name) => `${name}${RECORDED_SUFFIX}`;
 
 /** @param {string} text */
 function sha256(text) {
@@ -1168,7 +1218,16 @@ function serviceIndex(index, service) {
   if (!byBase) atBaseMemo.set(index, (byBase = new Map()));
   const key = `${service.base}\n${service.spec}`;
   let at = byBase.get(key);
-  if (!at) byBase.set(key, (at = atBase(index, service.base, service.spec)));
+  // recorded-apis I3: a recorded index is never run through atBase, which would drop the
+  // operations of the site's other hosts (`api.<site>`); its requests are bound to the site's own
+  // hosts when they are built (recorded-request.mjs).
+  if (!at) {
+    at =
+      index.openapi === "recorded"
+        ? { ...index, outside: 0 }
+        : atBase(index, service.base, service.spec);
+    byBase.set(key, at);
+  }
   return at;
 }
 
@@ -1224,7 +1283,7 @@ async function proposalIndex(spec) {
 function triedService(p, { proposed, signIn = NO_SIGN_IN }) {
   if (proposed && signIn.auth !== "none") return null;
   const fileName = serviceFileName(p.name);
-  const r = parseServiceFile(fileName, proposalFileText(p, { proposed, signIn }));
+  const r = parseFile(fileName, proposalFileText(p, { proposed, signIn }));
   return r.service && !r.service.write && r.service.auth === signIn.auth ? r.service : null;
 }
 
@@ -1246,10 +1305,10 @@ async function editKept(asRead, edits, { joinLists = false } = {}) {
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(asRead.name);
   const r = await writer.edit(fileName, (text) => {
-    if (!sameService(parseServiceFile(fileName, text).service, asRead)) {
+    if (!sameService(parseFile(fileName, text).service, asRead)) {
       return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
     }
-    return editServiceFile(fileName, text, edits, { joinLists });
+    return editServiceFile(fileName, text, edits, { joinLists, recorded: recordedOn() });
   });
   if ("error" in r) return r;
   await writer.reload();
@@ -1328,6 +1387,173 @@ async function writeKept(p, entry, { proposed, keeping, signIn = NO_SIGN_IN }) {
 }
 
 /**
+ * Each kept recorded service's description as last read from `apis/<name>.recorded.json`, with
+ * its index (recorded-apis behaviour 22), by name; read again when the file, the site or
+ * `read_ops` changes. Never in the disk cache: the file is the description.
+ * @type {Map<string, { stamp: string, description: RecordedDescription, index: ApiIndex }>}
+ */
+const recordedKept = new Map();
+/** Each seen list's index, by its description (frozen, and replaced by a new recording). */
+const seenIndexes = new WeakMap();
+
+/**
+ * A seen list's index (recorded-apis behaviour 15): every seen operation, nobody's relabel.
+ * @param {RecordedDescription} description
+ * @returns {ApiIndex}
+ */
+function seenIndex(description) {
+  let index = seenIndexes.get(description);
+  if (!index) seenIndexes.set(description, (index = recordedIndex(description)));
+  return index;
+}
+
+/**
+ * A kept recorded service's description and index (recorded-apis behaviours 21 and 22): read
+ * from `apis/<name>.recorded.json` beside its file, through the same byte cap a description
+ * file has, and refused when it does not read (recorded-description.mjs readDescription) or
+ * was recorded on another site than the file names.
+ * @param {ApiService} service  one with `source = "recorded"`
+ * @returns {Promise<{ description: RecordedDescription, index: ApiIndex } | { error: string }>}
+ */
+async function keptRecorded(service) {
+  const shown = `${APIS_DIR}/${service.spec}`;
+  const path = PathUtils.join(filePath, service.spec);
+  let info;
+  try {
+    info = await IOUtils.stat(path);
+  } catch {
+    return {
+      error: `${shown} is missing: record ${service.site} again with :api record ${service.name}`,
+    };
+  }
+  const stamp = JSON.stringify([info.lastModified, info.size, service.site, service.readOps]);
+  const memo = recordedKept.get(service.name);
+  if (memo?.stamp === stamp) return memo;
+  const got = await readDescription(path, MAX_RECORDED_CHARS);
+  if ("error" in got) return { error: `${shown}: ${got.error}` };
+  if (!("bytes" in got)) return { error: `${shown} cannot be read` };
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(got.bytes);
+  } catch {
+    return { error: `${shown} is not UTF-8 text` };
+  }
+  const r = readRecordedText(text);
+  if ("error" in r) return { error: `${shown}: ${r.error}` };
+  if (r.description.site !== service.site) {
+    return { error: `${shown} was recorded on ${r.description.site}, not on ${service.site}` };
+  }
+  const entry = {
+    stamp,
+    description: r.description,
+    index: recordedIndex(r.description, { readOps: service.readOps }),
+  };
+  recordedKept.set(service.name, entry);
+  return entry;
+}
+
+/**
+ * Whether the operation `id` of a recorded index is a write, the user's relabel applied
+ * (recorded-index.mjs bakes `read_ops` into each entry).
+ * @param {ApiIndex} index @param {string} id
+ */
+function recordedWrite(index, id) {
+  const op = index.operations.find((o) => o.id === id);
+  return !!op && !isRead(op);
+}
+
+/**
+ * The service a recorded try holds (recorded-apis behaviour 18): what `:api keep` would write,
+ * read back, with writes off, since a try reads only whatever its kept file would say.
+ * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">} p
+ * @returns {ApiService | null}
+ */
+function recordedTriedService(p) {
+  const fileName = serviceFileName(p.name);
+  const r = parseServiceFile(fileName, recordedFileText(p), { recorded: true });
+  return r.service ? { ...r.service, write: false } : null;
+}
+
+/**
+ * Writes a recorded service's two files (recorded-apis behaviour 21, F11): `apis/<name>.toml`
+ * from the values the question showed (recordedFileText) and `apis/<name>.recorded.json`, the
+ * seen list it was approved from, both mode 0600, the description first, through ConfigHost's
+ * writer, which never writes over a file and takes the description back when the service file
+ * cannot be written. Only when neither file is there and the folder holds fewer than
+ * MAX_SERVICES service files; the folder is then read again, so the service is in force for
+ * every connection.
+ * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">} p
+ * @param {RecordedDescription} description
+ * @param {{ keeping?: Try }} [options]  the try `:api keep` writes, which alone may hold the name
+ * @returns {Promise<{ ok: true } | { error: string }>}
+ */
+async function writeRecorded(p, description, { keeping } = {}) {
+  if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  const fileName = serviceFileName(p.name);
+  const json = recordedName(p.name);
+  if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
+    return { error: `${APIS_DIR}/${fileName} exists now; nothing was written` };
+  }
+  if (folderNames.includes(json)) {
+    return {
+      error: `${APIS_DIR}/${json} is there without its service file; nothing was written (move it away, then keep again)`,
+    };
+  }
+  const running = tries.get(p.name);
+  if (running && !running.ended && running !== keeping) {
+    return { error: `a tried service is named ${p.name} now; nothing was written` };
+  }
+  if (rows.length >= MAX_SERVICES) {
+    return {
+      error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
+    };
+  }
+  const text = recordedFileText(p);
+  // What the question showed, read back as the folder's reader will read it.
+  const back = parseServiceFile(fileName, text, { recorded: true }).service;
+  if (!back || back.site !== p.site || back.only.join() !== p.only.join()) {
+    return { error: "the service would not read back as proposed; nothing was written" };
+  }
+  const w = writer;
+  const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
+  const written = await asVimmaWrite([fileName], async () => {
+    const r = await w.create(
+      fileName,
+      (now) => {
+        hook?.();
+        return now === null
+          ? { text }
+          : { error: `${APIS_DIR}/${fileName} exists now; nothing was written` };
+      },
+      { fileName: json, text: descriptionText(description) },
+    );
+    if ("error" in r) return r;
+    (await loadSeen()).add(fileName);
+    await saveSeen();
+    await readAgain(w);
+    return r;
+  });
+  if ("error" in written) return { error: written.error };
+  return { ok: true };
+}
+
+/**
+ * The notice of a keep of the recorded service `service` as its file now reads (recorded-apis
+ * behaviours 18 and 19): its reads and writes counted in `index`.
+ * @param {ApiService} service @param {ApiIndex} index
+ */
+function keptNotice(service, index) {
+  const writes = service.only.filter((id) => recordedWrite(index, id)).length;
+  return recordedKeepNotice({
+    name: service.name,
+    reads: service.only.length - writes,
+    writes,
+    write: service.write,
+    writeAllowance: service.writeAllowance,
+  });
+}
+
+/**
  * The steps of `:api rename` once its names are checked (ApiHost.rename): the file, then the
  * token, the file back when the token cannot move, then the seen record and a failed refresh's
  * reason under the new name, and the folder read again.
@@ -1357,7 +1583,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
     };
   }
   /** The file at `name` still reads as the service the command named. @param {string} text */
-  const asNamed = (text) => sameService(parseServiceFile(fromFile, text).service, asRead);
+  const asNamed = (text) => sameService(parseFile(fromFile, text).service, asRead);
   const known = await loadSeen();
   // Vimma writes the new name: no notice of a new file, also for a poll during the move.
   const toWasSeen = known.has(toFile);
@@ -1436,6 +1662,14 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
  *   outside: number, failed?: string, fetched?: boolean, unseen?: number } | { error: string }>}
  */
 async function keptIndex(service, force) {
+  if (isRecorded(service)) {
+    // recorded-apis behaviour 22: its index comes from the description beside its file, never
+    // from a download or the disk cache, and `:api refresh` does not apply (gap G11).
+    const r = await keptRecorded(service);
+    if ("error" in r) return r;
+    const at = serviceIndex(r.index, service);
+    return { index: at, whole: r.index, total: at.operations.length, outside: 0 };
+  }
   const name = service.name;
   const location = locate(service);
   if (location.kind === "error") return { error: location.message };
@@ -1494,6 +1728,36 @@ async function keptIndex(service, force) {
   }
   return result;
 }
+
+/**
+ * A recorded service's or a seen list's part of `:api`'s view (recorded-apis behaviours 14 and
+ * 18): every seen operation, read or write as the index labels it, `approved` false for one
+ * outside `only` (null: a seen list, where none is marked).
+ * @param {RecordedDescription} description @param {ApiIndex} index
+ * @param {readonly string[] | null} only @param {boolean | null} signIn  the file's
+ *   `shared_sign_in`
+ * @returns {RecordedView}
+ */
+function recordedView(description, index, only, signIn) {
+  return {
+    site: description.site,
+    day: description.recorded,
+    excluded: description.excluded,
+    signIn,
+    operations: description.operations.map((op) => ({
+      id: op.id,
+      method: op.method,
+      host: op.host,
+      path: op.path,
+      read: !recordedWrite(index, op.id),
+      seen: op.seen,
+      approved: only === null || only.includes(op.id),
+    })),
+  };
+}
+
+/** A recording's day and counts on a row (recorded-apis behaviour 14). @param {RecordedDescription} d */
+const recordedRowOf = (d) => ({ site: d.site, day: d.recorded, excluded: d.excluded });
 
 /**
  * Every connection's API rates, each service's pause and the loop breaker's records
@@ -1571,7 +1835,24 @@ export const ApiHost = {
         });
         continue;
       }
-      const r = parseServiceFile(f.fileName, f.text);
+      let r = parseFile(f.fileName, f.text);
+      // recorded-apis I1: a recorded service's site must be a registrable domain by the public
+      // suffix list, which core cannot read: on a public suffix, every site under it would be
+      // one of its own hosts.
+      const rs = r.service;
+      if (rs && isRecorded(rs) && registrable(rs.site ?? "") !== rs.site) {
+        r = {
+          ...r,
+          service: null,
+          errors: [
+            {
+              file: `${APIS_DIR}/${f.fileName}`,
+              path: "site",
+              message: `site ${rs.site} is not a site's registrable domain (it is a public suffix, or not a name the suffix list knows): record the site's own name`,
+            },
+          ],
+        };
+      }
       next.push({
         fileName: f.fileName,
         path: f.path,
@@ -1794,6 +2075,263 @@ export const ApiHost = {
   },
 
   /**
+   * An agent's proposal of operations of a recording before its question
+   * (docs/specs/recorded-apis.md behaviours 5, 16 and 19, RA8): the description of that name
+   * (a kept recorded service's, the agent's own recorded try's, or else a stopped recording's
+   * seen list) and behaviour 16's checks (checkRecordedProposal); a name a published service, a
+   * file with an error, another agent's try or a rename holds is taken. A proposal that names a
+   * recorded service in force for the agent widens it. Nothing is written or asked here.
+   * @param {{ name: string, purpose: unknown, only?: unknown, spec?: unknown, base?: unknown }}
+   *   args
+   * @param {ConnId} owner  the proposing connection
+   * @returns {Promise<PreparedRecorded | { error: string, args?: true }>}  `args`: the agent's
+   *   own error (an id, a name, a purpose), as opposed to Vimma's state
+   */
+  async prepareRecorded(args, owner) {
+    const { name } = args;
+    const revoked = revokes;
+    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
+    const kept = serviceNamed(name);
+    const t = kept ? null : liveTry(name, owner);
+    const taken = {
+      args: /** @type {const} */ (true),
+      error: `Vimma already has a service named ${name} that is not a recording: propose another name`,
+    };
+    /** @type {RecordedDescription | null} */
+    let description;
+    /** @type {ApiService | null} */
+    let current = null;
+    if (kept) {
+      if (!isRecorded(kept)) return taken;
+      const r = await keptRecorded(kept);
+      if ("error" in r) return { error: `${name}: ${r.error}; nothing was asked` };
+      description = r.description;
+      current = liveWidening(name, owner)?.service ?? kept;
+      const other = widenings.get(name);
+      if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+        return {
+          error: `another agent is trying a wider ${name} now; propose it again once that ends`,
+        };
+      }
+    } else if (t && t.owner === owner && t.description) {
+      description = t.description;
+      current = t.service;
+    } else if (ApiHost.takenNames.includes(name)) {
+      return taken;
+    } else {
+      description = ApiRecorder.seen(name)?.description ?? null;
+      if (description && rows.length >= MAX_SERVICES) {
+        return {
+          error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
+        };
+      }
+    }
+    const r = checkRecordedProposal(
+      { only: undefined, ...args },
+      {
+        description,
+        running: ApiRecorder.running?.name === name,
+        inForce: current ? current.only : null,
+      },
+    );
+    if ("error" in r) return { args: true, error: r.error };
+    const d = /** @type {RecordedDescription} */ (description);
+    let keepWrites = false;
+    if (current) {
+      // Behaviour 19, decision 27: whether `:api keep` of this widening leaves writes on, so
+      // that its question's hint can say so; counted as the file's `read_ops` labels them.
+      const index = kept
+        ? /** @type {{ index: ApiIndex }} */ (recordedKept.get(name)).index
+        : seenIndex(d);
+      const isWrite = (/** @type {string} */ id) => recordedWrite(index, id);
+      const addedWrites = r.adds.filter(isWrite).length;
+      keepWrites =
+        addedWrites > 0 &&
+        (kept
+          ? keptWrite({
+              write: kept.write,
+              keptWrites: kept.only.filter(isWrite).length,
+              addedWrites,
+            })
+          : true);
+    }
+    return {
+      proposal: r.proposal,
+      adds: r.adds,
+      description: d,
+      current,
+      base: kept,
+      tried: kept ? null : (t ?? null),
+      keepWrites,
+      revokes: revoked,
+    };
+  },
+
+  /**
+   * `t` on a recorded proposal's question (recorded-apis behaviours 18 and 19): the operations
+   * in force in memory for `owner` alone, reads only, as a try is (agent-apis behaviour 31); a
+   * widening of a kept file is held as a published one's is (`:api keep` writes it), and the
+   * agent's own try is widened in place. Nothing is written. Refused when the name, the file or
+   * the try changed meanwhile, or every try was ended since the question was asked.
+   * @param {PreparedRecorded} prepared @param {ConnId} owner
+   * @param {string} by  what `:api` calls that agent
+   * @returns {{ operations: number } | { error: string }}
+   */
+  tryRecorded(prepared, owner, by) {
+    const p = prepared.proposal;
+    if (revokes !== prepared.revokes) {
+      return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
+    }
+    const changedNow = { error: `${p.name} changed while the user was asked; nothing was tried` };
+    const operations = p.only.length;
+    if (prepared.tried) {
+      const t = prepared.tried;
+      if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
+        return changedNow;
+      const service = recordedTriedService(p);
+      if (!service) return { error: "the service would not read back widened; nothing was tried" };
+      t.service = service;
+      return { operations };
+    }
+    if (prepared.base) {
+      const kept = serviceNamed(p.name);
+      if (!kept || !sameService(kept, prepared.base)) return changedNow;
+      const current = prepared.current;
+      if (!current || !sameService(liveWidening(p.name, owner)?.service ?? kept, current)) {
+        return changedNow;
+      }
+      const other = widenings.get(p.name);
+      if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+        return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
+      }
+      widenings.set(p.name, {
+        base: kept,
+        service: { ...kept, only: [...p.only], purpose: p.purpose },
+        owner,
+        by,
+        ended: false,
+      });
+      return { operations };
+    }
+    if (serviceNamed(p.name) || ApiHost.takenNames.includes(p.name)) {
+      return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
+    }
+    // A new recording of the name replaced the seen list while the question waited.
+    if (ApiRecorder.seen(p.name)?.description !== prepared.description) return changedNow;
+    const service = recordedTriedService(p);
+    if (!service)
+      return { error: "the service would not read back as proposed; nothing was tried" };
+    tries.set(p.name, {
+      service,
+      entry: {
+        key: `recorded:${p.name}`,
+        etag: null,
+        checked: Date.now(),
+        index: seenIndex(prepared.description),
+      },
+      owner,
+      by,
+      ended: false,
+      proposed: false,
+      token: null,
+      dates: null,
+      description: prepared.description,
+    });
+    return { operations };
+  },
+
+  /**
+   * `k` on a recorded proposal's question (recorded-apis behaviours 18 and 21, decision 27): the
+   * two files written (writeRecorded), with no `proposed` line and `write = true` when a kept
+   * operation is a write, and the keep's notice. A widening is never kept by `k` (decision 48).
+   * @param {PreparedRecorded} prepared
+   * @returns {Promise<{ operations: number, notice: string } | { error: string }>}
+   */
+  async keepRecorded(prepared) {
+    const p = prepared.proposal;
+    if (prepared.current)
+      return { error: "a widening is kept with :api keep; nothing was written" };
+    if (ApiRecorder.seen(p.name)?.description !== prepared.description) {
+      return { error: `${p.name} changed while the user was asked; nothing was written` };
+    }
+    const written = await writeRecorded(p, prepared.description);
+    if ("error" in written) return written;
+    const kept = serviceNamed(p.name);
+    const notice = kept ? keptNotice(kept, seenIndex(prepared.description)) : "";
+    return { operations: p.only.length, notice };
+  },
+
+  /**
+   * Whether a seen list of that name is one `owner` can find and propose from (recorded-apis
+   * behaviour 15): a stopped recording's, while the feature is on, and no service of that name
+   * is in force for it.
+   * @param {string} name @param {ConnId | null} owner
+   */
+  seenNamed(name, owner) {
+    return !!ApiRecorder.seen(name) && !ApiHost.serviceFor(name, owner) && !ApiHost.isOff(name);
+  },
+
+  /**
+   * The seen lists `vimma_api_find` lists after the services in force (recorded-apis gap G4):
+   * each stopped recording's, by name, with its site and its count of seen operations, unless
+   * a service of that name is in force for `owner`.
+   * @param {ConnId | null} owner
+   * @returns {{ name: string, site: string, operations: number }[]}
+   */
+  seenFor(owner) {
+    return ApiRecorder.seenNames.flatMap((name) => {
+      const seen = ApiRecorder.seen(name);
+      if (!seen || !ApiHost.seenNamed(name, owner)) return [];
+      return [{ name, site: seen.site, operations: seen.description.operations.length }];
+    });
+  },
+
+  /**
+   * Whether a stopped recording's seen list of that name is held and listed (recorded-apis
+   * behaviour 14): no service file has the name.
+   * @param {string} name
+   */
+  hasSeen(name) {
+    return !!ApiRecorder.seen(name) && !rows.some((r) => r.fileName === serviceFileName(name));
+  },
+
+  /**
+   * `:api remove <name>` of a seen list that no file has (recorded-apis behaviour 14): forgotten
+   * at once, since it is shapes in memory and nothing to move aside; whether there was one.
+   * @param {string} name
+   */
+  forgetSeen(name) {
+    return ApiHost.hasSeen(name) && ApiRecorder.forget(name);
+  },
+
+  /**
+   * What a find of a recorded service or a seen list reads (recorded-apis behaviours 15 and 22,
+   * I13): the description's whole index, `only` for a service in force for `owner` (null for a
+   * seen list nobody approved) and its `read_ops`; null when `name` is neither.
+   * @param {string} name @param {ConnId | null} owner
+   * @returns {Promise<{ index: ApiIndex, only: readonly string[] | null,
+   *   readOps: readonly string[] } | { error: string } | null>}
+   */
+  async recordedFind(name, owner) {
+    const kept = serviceNamed(name);
+    if (kept) {
+      if (!isRecorded(kept) || !kept.enabled) return null;
+      const r = await keptRecorded(kept);
+      if ("error" in r) return r;
+      return {
+        index: r.index,
+        only: (liveWidening(name, owner)?.service ?? kept).only,
+        readOps: kept.readOps,
+      };
+    }
+    const t = liveTry(name, owner);
+    if (t)
+      return t.description ? { index: t.entry.index, only: t.service.only, readOps: [] } : null;
+    const seen = ApiRecorder.seen(name);
+    return seen ? { index: seenIndex(seen.description), only: null, readOps: [] } : null;
+  },
+
+  /**
    * `:api add <address> [<name>] [<base>]` before its question (behaviours 33 and 54, decisions
    * 29 and 47): the address checked as a proposal's `spec`, a name given checked and not taken,
    * the description downloaded at once and indexed, `base` the one given or taken from its
@@ -1926,17 +2464,40 @@ export const ApiHost = {
     // `only` and `purpose` lines, whoever wrote it, because the user typed this command.
     const w = widenedFile(name);
     if (w) {
+      /** @type {ServiceLineEdit[]} */
+      const edits = [
+        { key: "only", value: w.service.only },
+        { key: "purpose", value: w.service.purpose },
+      ];
+      /** @type {ApiIndex | null} */
+      let recordedIndexNow = null;
+      if (isRecorded(w.base)) {
+        // recorded-apis behaviour 19, decision 27: `write = true` only when the widening adds
+        // a write to an `only` that held none; else `write` stays as the user left it.
+        const r = await keptRecorded(w.base);
+        if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+        recordedIndexNow = r.index;
+        const isWrite = (/** @type {string} */ id) => recordedWrite(r.index, id);
+        const write = keptWrite({
+          write: w.base.write,
+          keptWrites: w.base.only.filter(isWrite).length,
+          addedWrites: w.service.only.filter((id) => !w.base.only.includes(id) && isWrite(id))
+            .length,
+        });
+        if (write !== w.base.write) edits.push({ key: "write", value: write });
+      }
       const r = await editKept(
         w.base,
-        [
-          { key: "only", value: w.service.only },
-          { key: "purpose", value: w.service.purpose },
-        ],
+        edits,
         // The list the widening's question showed is written whole, as one line.
         { joinLists: true },
       );
       if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
       if (widenings.get(name) === w) widenings.delete(name);
+      const now = serviceNamed(name);
+      if (recordedIndexNow && now) {
+        return { text: keptNotice(now, recordedIndexNow), error: false };
+      }
       return {
         text: `${name}: widening kept in ${APIS_DIR}/${name}.toml, its only and purpose lines rewritten`,
         error: false,
@@ -1949,6 +2510,27 @@ export const ApiHost = {
           ? `${name}: kept already, in ${APIS_DIR}/${name}.toml`
           : `${name}: no tried service ${name} (:api lists the tries)`,
         error: true,
+      };
+    }
+    if (t.description) {
+      // recorded-apis behaviour 18: the same two files `k` on its proposal would have written.
+      const written = await writeRecorded(
+        {
+          name,
+          site: t.service.site ?? "",
+          purpose: t.service.purpose ?? "",
+          only: t.service.only,
+          writes: t.service.only.filter((id) => recordedWrite(t.entry.index, id)),
+        },
+        t.description,
+        { keeping: t },
+      );
+      if ("error" in written) return { text: `${name}: ${written.error}`, error: true };
+      if (tries.get(name) === t) tries.delete(name);
+      const now = serviceNamed(name);
+      return {
+        text: now ? keptNotice(now, t.entry.index) : `${name}: kept in ${APIS_DIR}/${name}.toml`,
+        error: false,
       };
     }
     // Taken now: the try may end while the file is written, which drops its token.
@@ -2148,7 +2730,11 @@ export const ApiHost = {
     }
     const row = rows.find((r) => r.fileName === fileName);
     if (!row) return null;
-    const json = row.service ? ownDescription(row.service) : null;
+    const stem = serviceStem(fileName);
+    // recorded-apis behaviour 21: a recorded service's description goes with it, and so does
+    // one beside a file with an error, which may be a recorded service's being edited.
+    const recorded = stem && (!row.service || isRecorded(row.service)) ? recordedName(stem) : null;
+    const json = row.service && !isRecorded(row.service) ? ownDescription(row.service) : recorded;
     return {
       row,
       files: [fileName, ...(json && folderNames.includes(json) ? [json] : [])],
@@ -2190,6 +2776,9 @@ export const ApiHost = {
           tokenKept = true;
         }
         problems.delete(name);
+        recordedKept.delete(name);
+        // recorded-apis behaviour 14: `:api remove` forgets the seen list of the name too.
+        ApiRecorder.forget(name);
       }
       // Moved aside, a file is no longer seen: one copied back by hand is said again.
       (await loadSeen()).delete(fileName);
@@ -2225,7 +2814,7 @@ export const ApiHost = {
     }
     const w = writer;
     const r = await asVimmaWrite([fileName], async () => {
-      const back = await w.restore(fileName, [`${stem}.json`]);
+      const back = await w.restore(fileName, [`${stem}.json`, recordedName(stem)]);
       if ("error" in back) return back;
       (await loadSeen()).add(fileName);
       await saveSeen();
@@ -2251,6 +2840,14 @@ export const ApiHost = {
    */
   async rename(from, to) {
     if (!writer) return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
+    // recorded-apis gap G11: a recorded service keeps the name its operations were approved and
+    // recorded under; a new name is a new recording.
+    if (isRecorded(serviceNamed(from))) {
+      return {
+        text: `${from}: a recorded service keeps its name; record the site again under the new one with :api record ${to}`,
+        error: true,
+      };
+    }
     const plan = checkRename(from, to, { rows, folderNames, tries: [...tries.keys()] });
     if ("error" in plan) return { text: plan.error, error: true };
     if (renaming.has(to)) {
@@ -2794,6 +3391,13 @@ export const ApiHost = {
   tokenTarget(name) {
     const service = ApiHost.service(name);
     if (!service) return { error: noService(name) };
+    // recorded-apis behaviour 24: its calls carry the container's cookies, and no token.
+    if (isRecorded(service)) {
+      return {
+        error:
+          "a recorded service takes no token: its calls carry the sign-in of the container they are made in",
+      };
+    }
     return { service, setsAuth: service.auth === "none" };
   },
 
@@ -2873,7 +3477,10 @@ export const ApiHost = {
    * nothing to confirm.
    * @param {string} name
    * `ids`: the operations in force under `only` now, which a yes records as seen.
-   * @returns {Promise<{ service: ApiService, operations: string | null, ids: string[] | null }
+   * `recorded`: a recorded service's site and operations, which its question names
+   * (recorded-apis gap G11).
+   * @returns {Promise<{ service: ApiService, operations: string | null, ids: string[] | null,
+   *   recorded?: { site: string, reads: string[], writes: string[] } }
    *   | { seen: ApiService, ids: string[], added: string[], gone: string[] }
    *   | { error: string }>}
    */
@@ -2881,6 +3488,26 @@ export const ApiHost = {
     const kept = keptToEdit(name, `then :api confirm ${name}`);
     if ("error" in kept) return kept;
     const { service } = kept;
+    if (isRecorded(service)) {
+      // recorded-apis gap G11: a hand-written `proposed = true` is confirmed as on any service,
+      // the question naming the site and the operations as the proposal's did.
+      if (!service.proposed) {
+        return { error: `${name}: not proposed by an agent; there is nothing to confirm` };
+      }
+      const r = await keptRecorded(service);
+      if ("error" in r) return { error: `${name}: ${r.error}` };
+      const writes = service.only.filter((id) => recordedWrite(r.index, id));
+      return {
+        service,
+        operations: operationsText(countsOf(r.index, service, service.only)),
+        ids: null,
+        recorded: {
+          site: service.site ?? "",
+          reads: service.only.filter((id) => !writes.includes(id)),
+          writes,
+        },
+      };
+    }
     const location = locate(service);
     const entry =
       location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
@@ -3417,6 +4044,13 @@ export const ApiHost = {
   async refresh(name) {
     const service = serviceNamed(name);
     if (!service) return { text: noService(name), error: true };
+    // recorded-apis gap G11: its description is a recording, which only a new one changes.
+    if (isRecorded(service)) {
+      return {
+        text: `${name}: a recorded service is refreshed by recording ${service.site} again, with :api record ${name}`,
+        error: true,
+      };
+    }
     if (ApiHost.isOff(name)) return { text: offText(name), error: true };
     const location = locate(service);
     const before =
@@ -3486,6 +4120,7 @@ export const ApiHost = {
               write: false,
               operations: operationsText(countsOf(t.entry.index, t.service, t.service.only)),
               paused: rates.servicePause(t.service, Date.now()),
+              ...(t.description ? { recorded: recordedRowOf(t.description) } : {}),
             },
           ],
     );
@@ -3511,10 +4146,37 @@ export const ApiHost = {
             operations: null,
           };
         }
+        const w = widenedFile(s.name);
+        if (isRecorded(s)) {
+          // recorded-apis behaviour 21: the description beside the file is the index.
+          const r = await keptRecorded(s);
+          const ok = !("error" in r);
+          /** @param {readonly string[]} only */
+          const count = (only) => (ok ? operationsText(countsOf(r.index, s, only)) : "");
+          return {
+            fileName: row.fileName,
+            name: s.name,
+            file: shown,
+            description: shownPath(PathUtils.join(filePath, s.spec)),
+            state: s.proposed ? /** @type {const} */ ("proposed") : /** @type {const} */ ("kept"),
+            error: ok ? null : r.error,
+            base: s.base,
+            purpose: s.purpose,
+            auth: s.auth,
+            token: false,
+            write: s.write,
+            off: !s.enabled,
+            operations: ok ? count(s.only) : null,
+            paused: rates.servicePause(s, Date.now()),
+            widened: w
+              ? { by: `agent ${w.by}`, ended: w.ended, operations: count(w.service.only) }
+              : null,
+            recorded: ok ? recordedRowOf(r.description) : null,
+          };
+        }
         const location = locate(s);
         const p = problems.get(s.name);
         const problem = p?.spec === s.spec ? p : null;
-        const w = widenedFile(s.name);
         let operations = null;
         let wider = "";
         let unseen = 0;
@@ -3566,7 +4228,31 @@ export const ApiHost = {
         };
       }),
     );
-    return [...files, ...tried];
+    // recorded-apis behaviour 14: a stopped recording's seen list, until it is kept, removed or
+    // replaced, or Vimma quits.
+    const seenRows = ApiRecorder.seenNames.flatMap((name) => {
+      const seen = ApiRecorder.seen(name);
+      if (!seen || rows.some((r) => r.fileName === serviceFileName(name))) return [];
+      const d = seen.description;
+      const n = d.operations.length;
+      return [
+        {
+          fileName: "",
+          name,
+          file: "",
+          description: null,
+          state: /** @type {const} */ ("recorded, not kept"),
+          error: null,
+          base: `https://${d.site}`,
+          auth: "none",
+          token: false,
+          write: false,
+          operations: `${n} operation${n === 1 ? "" : "s"} seen`,
+          recorded: recordedRowOf(d),
+        },
+      ];
+    });
+    return [...files, ...tried, ...seenRows];
   },
 
   /**
@@ -3659,12 +4345,42 @@ export const ApiHost = {
       loops: rates.connectionPauses(s, now),
       lastCall: rates.lastCall(s),
     });
+    if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
+      // recorded-apis behaviour 14: every seen operation of a stopped recording.
+      const name = id.slice(SEEN_ID.length);
+      const seen = ApiRecorder.seen(name);
+      if (!seen || rows.some((r) => r.fileName === serviceFileName(name))) return null;
+      return {
+        name,
+        state: "recorded, not kept",
+        proposed: false,
+        base: `https://${seen.site}`,
+        spec: undefined,
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: undefined,
+        only: undefined,
+        operations: null,
+        write: false,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "",
+        description: null,
+        error: null,
+        recorded: recordedView(seen.description, seenIndex(seen.description), null, null),
+      };
+    }
     if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
       const name = id.slice(TRIED_ID.length);
       const t = tries.get(name);
       if (!t || serviceNamed(name)) return null;
       const s = t.service;
       return {
+        ...(t.description
+          ? { recorded: recordedView(t.description, t.entry.index, s.only, null) }
+          : {}),
         name,
         state: t.ended ? "tried, ended" : "tried",
         proposed: t.proposed,
@@ -3717,8 +4433,17 @@ export const ApiHost = {
     let unreachable = null;
     /** @type {ApiViewData["seen"]} */
     let seen = null;
+    /** @type {RecordedView | undefined} */
+    let recorded;
     if (!s) {
       error = formatConfigError(/** @type {ConfigError} */ (row.errors[0]), row.fileName);
+    } else if (isRecorded(s)) {
+      const r = await keptRecorded(s);
+      if ("error" in r) error = r.error;
+      else {
+        operations = countsOf(r.index, s, s.only);
+        recorded = recordedView(r.description, r.index, s.only, s.sharedSignIn ?? null);
+      }
     } else {
       const location = locate(s);
       const problem = problems.get(s.name);
@@ -3738,8 +4463,9 @@ export const ApiHost = {
         }
       }
     }
-    const json = s ? ownDescription(s) : null;
+    const json = s ? (isRecorded(s) ? s.spec : ownDescription(s)) : null;
     return {
+      ...(recorded ? { recorded } : {}),
       name,
       state: s ? "kept" : "error",
       proposed: p.proposed ?? false,
@@ -3789,6 +4515,13 @@ export const ApiHost = {
     const t = s ? null : liveTry(name, owner);
     if (t) return countsOf(t.entry.index, t.service, t.service.only);
     if (!s) return null;
+    if (isRecorded(s)) {
+      // A local file Vimma wrote, read without a request (recorded-apis behaviour 22).
+      const r = await keptRecorded(s);
+      return "error" in r
+        ? null
+        : countsOf(r.index, s, (liveWidening(name, owner)?.service ?? s).only);
+    }
     const location = locate(s);
     if (location.kind === "error") return null;
     const entry = await cached(cacheKeySource(location), { keep: false });

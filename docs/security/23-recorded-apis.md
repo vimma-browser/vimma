@@ -34,18 +34,20 @@ container's origin attributes carries that container's cookies and no other's (M
   recording starts only after your `y` to a notice in Vimma's own interface that says what is
   kept and that the site may not allow automated use. No agent tool, page or control-socket
   command **ever** starts, stops or approves one: a tool argument that asks for a recording is
-  refused as an unknown argument, and until Vimma records sites a proposal of a recording is
-  refused before anything is asked, with words that name `spec` and `base` for a published API
-  (spec behaviours 1, 2 and 5, decision 1). The control protocol has no command that names a
+  refused as an unknown argument, and while Vimma records nothing (the feature or MCP off) a
+  proposal of a recording is refused before anything is asked, with words that name `spec` and
+  `base` for a published API; with the feature on, a proposal of a name nobody recorded is the
+  tool error of behaviour 5, which says that you start one with `:api record <name>` (spec
+  behaviours 1, 2 and 5, decision 1). The control protocol has no command that names a
   recording, no API command or MCP tool takes an argument that asks for one, and the MCP
   instructions tell an agent never to ask a tool to start one:
   [`no command of any role or version names a recording`](../../packages/vimma-core/test/control-api.test.ts),
   [`no API command takes an argument that asks for a recording`](../../packages/vimma-core/test/control-api.test.ts),
   [`a_proposal_needs_no_address_and_no_tool_starts_a_recording`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
   [`the_instructions_say_only_the_user_starts_a_recording`](../../tools/vimma-ctl/src/mcp/instructions.rs),
-  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js).
-  The commands, the notice, the stop, and the tool error of behaviour 5 for a name that is not
-  recorded, which says that you start one with `:api record <name>`: **⚠ gap**
+  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_name_nobody_recorded_is_refused_with_the_users_command`](../../tests/browser/browser_vimma_api_record_propose.js).
+  The commands, the notice and the stop: **⚠ gap**
   ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA2. While a recording runs, the status bar of every window **must** show its mark with the
   name and the number of seen operations (`● rec shop 9`), for as long as any request is
@@ -132,8 +134,16 @@ container's origin attributes carries that container's cookies and no other's (M
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
   to read, so nobody can see what it does): each stays a write and asks as a write does (M89).
-  Tests so far (the checks, the question, its hints and the file text a keep writes, in core;
-  the host's keep, which writes that text, waits on the recorder):
+  An agent without a grant learns nothing of your recordings before your yes: a proposal or a
+  find that a check of a recording refuses (no recording of that name, one that still runs, an
+  id it does not hold, a name a published service holds) is said only after the question every
+  command asks such an agent (M1), and a find of a name that holds nothing asks that question
+  too while Vimma records sites, so that the agent cannot tell which names you recorded, whether
+  one runs or which ids it holds. A proposal that passes the checks asks its own question alone,
+  which it asks every time anyway, so an agent under a grant, and a proposal that passes, are
+  asked no more than before. The cost is one question, before a tool error, for an agent you
+  have not allowed that names a recording wrongly.
+  Tests:
   [`an id the recording does not hold is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation off the site's own hosts is refused, by its host or by its page's`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation Vimma cannot send is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
@@ -146,8 +156,15 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a kept widening sets write = true only when it adds a write to an only that held none`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`read_ops never relabels a hash-only GraphQL operation of unknown type`](../../packages/vimma-core/test/recorded-index.test.ts),
-  [`an index that calls a GraphQL operation of unknown type a read is refused`](../../packages/vimma-core/test/recorded-request.test.ts)
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`an index that calls a GraphQL operation of unknown type a read is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`the_question_names_every_operation_and_a_no_keeps_nothing`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js).
+  A recording that still runs is refused in core alone until the recorder runs one; the
+  picker's relabel: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
   the recorded host and path template with each path argument encoded as one segment, the
   declared query parameters, and top-level body fields among the recorded ones. An operation outside `only` and an argument the shape does not hold are tool errors before anything is asked,

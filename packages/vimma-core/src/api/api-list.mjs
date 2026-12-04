@@ -329,7 +329,9 @@ export function apiRowKey(key, row) {
   if (key === "y") return { copy: name, said: `copied the name ${shown}` };
   // recorded-apis behaviour 14: a seen list is shapes in memory, with no file, token or write.
   if (row.state === SEEN_STATE) {
-    return { refuse: `${shown}: a seen list has no file; ${seenUse(shown).replace("; ", ", and ")}` };
+    return {
+      refuse: `${shown}: a seen list has no file; ${seenUse(shown).replace("; ", ", and ")}`,
+    };
   }
   if (key === "o" || key === "shift+y") {
     if (row.path === null) {

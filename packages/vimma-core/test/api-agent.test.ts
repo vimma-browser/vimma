@@ -1173,6 +1173,12 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
   );
   const index = recordedIndex(SHOP);
+  const find = (...a: Parameters<typeof recordedFindResult>) =>
+    recordedFindResult(...a) as unknown as {
+      approved?: boolean;
+      operations: string;
+      signature: string;
+    };
 
   test("whose sign-in: the MCP agent's own, a conversation's own, or the shared one", () => {
     const service = (sharedSignIn: boolean | null) => ({ sharedSignIn });
@@ -1213,28 +1219,33 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
   });
 
   test("a seen list lists every operation, approved: false, with no mark on a line", () => {
-    const r = recordedFindResult("shop", index, { query: "products" }, { only: null });
+    const r = find("shop", index, { query: "products" }, { only: null });
     expect(r.approved).toBe(false);
     expect(r.operations).not.toContain("not approved");
     expect(r.operations).toContain("get-api-products-p1  GET /api/products/{p1}");
-    const sig = recordedFindResult("shop", index, { operation: "get-api-products-p1" }, {
-      only: null,
-    });
+    const sig = find(
+      "shop",
+      index,
+      { operation: "get-api-products-p1" },
+      {
+        only: null,
+      },
+    );
     expect(sig).toMatchObject({ service: "shop", approved: false });
   });
 
   test("a kept service lists every seen operation; those outside only end in not approved", () => {
     const only = ["get-api-products-p1"];
-    const r = recordedFindResult("shop", index, { query: "products basket search" }, { only });
+    const r = find("shop", index, { query: "products basket search" }, { only });
     expect(r).not.toHaveProperty("approved");
     const lines = r.operations.split("\n");
     const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
     expect(line("get-api-products-p1")).not.toMatch(/not approved$/);
-    expect(line("post-api-basket-items")).toMatch(/\S  not approved$/);
-    expect(line("api:query-SearchProducts")).toMatch(/\S  not approved$/);
-    const sig = recordedFindResult("shop", index, { operation: "post-api-basket-items" }, { only });
-    expect(sig.signature.split("\n")[1]).toMatch(/  write  not approved$/);
-    const own = recordedFindResult("shop", index, { operation: "get-api-products-p1" }, { only });
+    expect(line("post-api-basket-items")).toMatch(/\S {2}not approved$/);
+    expect(line("api:query-SearchProducts")).toMatch(/\S {2}not approved$/);
+    const sig = find("shop", index, { operation: "post-api-basket-items" }, { only });
+    expect(sig.signature.split("\n")[1]).toMatch(/ {2}write {2}not approved$/);
+    const own = find("shop", index, { operation: "get-api-products-p1" }, { only });
     expect(own.signature).not.toContain("not approved");
   });
 
@@ -1242,8 +1253,8 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     expect(() =>
       recordedFindResult("shop", index, { operation: "get-nothing" }, { only: null }),
     ).toThrow(/shop has no operation "get-nothing"/);
-    expect(() =>
-      recordedFindResult("shop", index, { query: "zebra" }, { only: null }),
-    ).toThrow(/no operation of shop matches those words/);
+    expect(() => recordedFindResult("shop", index, { query: "zebra" }, { only: null })).toThrow(
+      /no operation of shop matches those words/,
+    );
   });
 });

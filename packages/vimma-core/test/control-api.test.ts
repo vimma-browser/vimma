@@ -505,9 +505,9 @@ describe("sign_in on a recorded row and a recorded proposal (recorded-apis behav
     expect(services([{ ...published, sign_in: "workspace" }])).toEqual([
       "result.services[0].sign_in is for a recorded service",
     ]);
-    expect(result("agent-api-propose", { added: "pets", operations: 1, sign_in: "workspace" })).toEqual([
-      "result.sign_in is for a recorded service",
-    ]);
+    expect(
+      result("agent-api-propose", { added: "pets", operations: 1, sign_in: "workspace" }),
+    ).toEqual(["result.sign_in is for a recorded service"]);
   });
 });
 
