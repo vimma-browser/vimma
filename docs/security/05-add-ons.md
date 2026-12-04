@@ -59,7 +59,12 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   (the login key opens the popup instead, A6). The extension gets what its own shortcut would
   give it, and no more: the `commands.onCommand` event or its popup, with `activeTab` on the
   selected tab (spec [keyboard-logins](../specs/keyboard-logins.md), decisions 5 and 6,
-  behaviour 13).
+  behaviour 13). Firefox gives `activeTab` to the most recent browser window's selected tab at
+  the moment of the call, so with no await between the last check and the call the key's window
+  **must** still be the most recent one, its selected tab the one of the key, and the running
+  extension the one looked up (still allowed there in a private window); otherwise nothing runs
+  and the notice asks for the key again. An add-on that is enabled but not running (blocklisted,
+  unsigned) runs nothing and says `<name> is not running`.
   [`a disabled add-on is refused`](../../packages/vimma-core/test/addon-run.test.ts),
   [`a private window refuses an add-on not allowed there`](../../packages/vimma-core/test/addon-run.test.ts),
   [`a command the add-on does not declare is refused`](../../packages/vimma-core/test/addon-run.test.ts),

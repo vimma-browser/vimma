@@ -13,7 +13,13 @@
 import { notImplementedText } from "../core/actions.mjs";
 import { commandRecords } from "../core/addon-commands.mjs";
 import { planAddonRun } from "../core/addon-run.mjs";
-import { addonChanged, addonItems, bestAddon, removeAddonQuestion } from "../core/addons.mjs";
+import {
+  addonChanged,
+  addonItems,
+  bestAddon,
+  isListedAddon,
+  removeAddonQuestion,
+} from "../core/addons.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 
 /** @import { AddonRunState, AddonTarget } from "../core/addon-run.mjs" */
@@ -196,11 +202,13 @@ export function addonNames() {
  * @param {BrowserWindow} win
  * @param {AddonItem} item
  * @param {WebExtensionPolicy} policy
+ * @param {() => void} beforeRun  run right before the button is pressed, only when it is
  * @returns {string | null}
  */
-function pressButton(win, item, policy) {
+function pressButton(win, item, policy, beforeRun) {
   const action = win.gUnifiedExtensions?.browserActionFor(policy);
   if (!action) return `${item.display}: no popup or button`;
+  beforeRun();
   // A hidden toolbar shows in full first, so the popup hangs from its own button or the
   // extensions menu as with the toolbar shown (docs/specs/toolbar-toggle.md decision 10).
   if (action.action?.getPopupUrl?.(win.gBrowser.selectedTab)) {
@@ -267,12 +275,14 @@ function stillTheSame(win, tab, policy, privateWindow) {
  * @param {BrowserWindow} win  the window of the key, whose selected tab the extension is given;
  *   a run whose window or tab changed while the add-on was looked up runs nothing
  * @param {AddonTarget} target
- * @param {{ missing?: "refuse" | "popup", label?: string }} [options]  missing: what a command
- *   the add-on does not declare does; label: the name to say when the add-on is not installed
+ * @param {{ missing?: "refuse" | "popup", label?: string, tab?: MozTabbrowserTab }} [options]
+ *   missing: what a command the add-on does not declare does; label: the name to say when the
+ *   add-on is not installed; tab: the tab selected when the key was pressed, for a caller that
+ *   awaited before calling (else the one selected now)
  * @returns {Promise<string | null>} the notice's text
  */
-export async function runAddonTarget(win, target, { missing = "refuse", label } = {}) {
-  const tab = win.gBrowser.selectedTab;
+export async function runAddonTarget(win, target, { missing = "refuse", label, tab } = {}) {
+  const keyTab = tab ?? win.gBrowser.selectedTab;
   const privateWindow = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
   const found = await listed(target.id);
   const policy = found?.item.enabled ? runningPolicy(target.id) : null;
@@ -294,21 +304,25 @@ export async function runAddonTarget(win, target, { missing = "refuse", label } 
   if ("refuse" in plan) return plan.refuse;
   // planAddonRun refuses a missing or disabled add-on, and a running one has its policy.
   if (!found || !policy) return null;
-  const changed = stillTheSame(win, tab, policy, privateWindow);
+  const changed = stillTheSame(win, keyTab, policy, privateWindow);
   if (changed) return changed;
   // The run is the user's own action on the tab, as a key the page gets is, so it ends the hold
-  // of Esc (docs/security/13-page-modes.md, K4): a field the extension focuses in answer, or its
-  // frame in the page, takes the keys. A Vimma key never ends that hold by itself.
-  // Imported at the call: VimmaHost imports this module, and a static import back would make
-  // the two depend on which loads first.
-  ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
-  ).VimmaHost.onUserClick(tab.linkedBrowser);
+  // of Esc (docs/security/13-page-modes.md, K4) right before the call, and only when something
+  // runs: a field the extension focuses in answer, or its frame in the page, takes the keys. A
+  // Vimma key never ends that hold by itself. Imported at the call: VimmaHost imports this
+  // module, and a static import back would make the two depend on which loads first.
+  const beforeRun = () =>
+    ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+    ).VimmaHost.onUserClick(keyTab.linkedBrowser);
   if (plan.run === "command") {
-    policy.extension.shortcuts?.onCommand(plan.command);
+    const shortcuts = policy.extension.shortcuts;
+    if (!shortcuts) return null;
+    beforeRun();
+    shortcuts.onCommand(plan.command);
     return null;
   }
-  return pressButton(win, found.item, policy) ?? plan.notice ?? null;
+  return pressButton(win, found.item, policy, beforeRun) ?? plan.notice ?? null;
 }
 
 /**
@@ -331,8 +345,13 @@ export async function enabledAddonIds() {
  * @returns {Promise<CommandRecord[]>}
  */
 export async function addonCommandRecords(addonId = null) {
+  // Core's filter first, so no system, built-in or hidden add-on's commands are even read.
   const running = (await readAddons()).records.filter(
-    (r) => (addonId === null || r.id === addonId) && runningPolicy(r.id),
+    (r) =>
+      isListedAddon(r) &&
+      r.enabled &&
+      (addonId === null || r.id === addonId) &&
+      runningPolicy(r.id),
   );
   /** @type {Map<string, readonly DeclaredCommand[]>} */
   const declared = new Map(
@@ -352,9 +371,11 @@ export async function addonCommandRecords(addonId = null) {
  * @returns {Promise<string | null>}
  */
 export async function openAddonByName(win, text) {
+  // The tab of the key, before the lookup of the names awaits.
+  const tab = win.gBrowser.selectedTab;
   const item = bestAddon(await addonPickerItems(), text);
   if (!item) return `no add-on matches "${text}"`;
-  return runAddonTarget(win, { id: item.addonId, command: null });
+  return runAddonTarget(win, { id: item.addonId, command: null }, { tab });
 }
 
 /**

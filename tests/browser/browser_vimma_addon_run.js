@@ -21,9 +21,8 @@ const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/Addo
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
-const { runAddonTarget, enabledAddonIds, addonCommandRecords } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/host/addon-ops.mjs",
-);
+const { runAddonTarget, enabledAddonIds, addonCommandRecords, openAddonByName } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/host/addon-ops.mjs");
 
 const PREF = "vimma.feature.keyboard_logins";
 const PAGE = "https://example.com/";
@@ -218,9 +217,10 @@ add_task(async function a_private_window_refuses_an_add_on_not_allowed_there() {
   }
   // The add-on saw no command from the private window. Firefox would refuse activeTab on a private
   // tab too, so this alone does not show Vimma's check; the refusal texts above do.
+  // Another command: a queued report of a refused "nokey" cannot answer for it.
   await focusPage();
-  const next = cmd.command("nokey");
-  await runAddonTarget(window, { id: CMD.id, command: "nokey" });
+  const next = cmd.command("go");
+  await runAddonTarget(window, { id: CMD.id, command: "go" });
   Assert.equal((await next).n, n + 1, "nothing ran in the private window");
 });
 
@@ -239,10 +239,16 @@ add_task(async function a_run_whose_tab_changed_during_the_lookup_runs_nothing()
   const button = runAddonTarget(window, { id: POPUP.id, command: null });
   gBrowser.selectedTab = other;
   Assert.equal(await button, "the tab changed: press the key again", "and the button");
+  gBrowser.selectedTab = tab;
+  // `:addon`, which looks the names up before the run: the tab is the one of the key.
+  const byName = openAddonByName(window, POPUP.name);
+  gBrowser.selectedTab = other;
+  Assert.equal(await byName, "the tab changed: press the key again", "and :addon");
   BrowserTestUtils.removeTab(other);
+  // Another command: a queued report of a refused "nokey" cannot answer for it.
   await focusPage();
-  const next = cmd.command("nokey");
-  await runAddonTarget(window, { id: CMD.id, command: "nokey" });
+  const next = cmd.command("go");
+  await runAddonTarget(window, { id: CMD.id, command: "go" });
   Assert.equal((await next).n, n + 1, "the refused run reached the add-on not at all");
 });
 

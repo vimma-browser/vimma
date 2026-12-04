@@ -29,8 +29,9 @@ embed.
 - K4. After `Esc`, a page **must not** put the tab back in insert by focusing a field other than
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
   it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, a run of an
-  extension's command or button through `runAddonTarget`) or another top document ends this. A key the user pressed after `Esc`, that a page in a content process
-  handled before the blur arrived, keeps the focus it gave (insert-focus behaviour 8), and its
+  extension's command or button through `runAddonTarget`) or another top document ends this. A
+  key the user pressed after `Esc`, that a page in a content process handled before the blur
+  arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
   generation and do not undo normal mode. This holds for an uncompromised content process: a report's `user` and
@@ -232,8 +233,8 @@ embed.
   **must** end it, returning the tab to normal mode and focus to the page, and K4's hold covers
   these frames too: after `Esc`, a script that focuses an extension's frame again does not put
   the tab back in insert until the user's next action (a mouse press in the tab, which the
-  chrome window sees before the page; a key the page gets; `i`, `gi`, a hint) or another top
-  document. The keys go to the extension's document, not to the page embedding it, which
+  chrome window sees before the page; a key the page gets; `i`, `gi`, a hint; a run of an
+  extension's command or button) or another top document. The keys go to the extension's document, not to the page embedding it, which
   cannot read them across the origin boundary. Accepted risk: a page can embed an extension's
   web-accessible page and focus it from script; the user's next keys then go to that
   extension's frame until `Esc`, and the status bar shows insert mode. Such a frame counts as
