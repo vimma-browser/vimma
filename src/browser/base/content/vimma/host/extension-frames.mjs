@@ -29,6 +29,24 @@ export function isEmbeddedExtensionFrame(bc) {
 }
 
 /**
+ * Whether `bc`'s document is an extension's or sits in a frame of one: its principal, or a
+ * sandboxed document's precursor principal, has an add-on policy, or its address is
+ * `moz-extension:`, for it or any frame above it. Read in the parent from the browsing contexts,
+ * as isEmbeddedExtensionFrame; an agent's console read leaves such frames out (security.md M30).
+ * @param {BrowsingContext | null | undefined} bc
+ * @returns {boolean}
+ */
+export function inExtensionFrame(bc) {
+  for (let c = bc; c; c = c.parent) {
+    const global = /** @type {CanonicalBrowsingContext} */ (c).currentWindowGlobal;
+    const principal = global?.documentPrincipal;
+    if (principal?.addonPolicy || principal?.precursorPrincipal?.addonPolicy) return true;
+    if (global?.documentURI?.schemeIs("moz-extension")) return true;
+  }
+  return false;
+}
+
+/**
  * The focused frame of `browser`'s tab when it is one
  * (Services.focus.focusedContentBrowsingContext), else null.
  * @param {MozBrowser} browser

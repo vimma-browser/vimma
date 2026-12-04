@@ -1035,6 +1035,8 @@ declare function fixtureBackground(click: boolean, fieldCommand: string | null):
  *   selected tab's page and focuses it before it reports its run
  * @param {boolean} [options.privateAllowed]  allowed in private windows
  * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
+ * @param {Record<string, string>} [options.files]  more files (a content script), or one that
+ *   replaces the fixture's own; a background script of its own sends `background-ready` too
  * @returns {Promise<FixtureAddon>}
  */
 declare function installFixtureAddon({
@@ -1046,6 +1048,7 @@ declare function installFixtureAddon({
   privateAllowed,
   fieldCommand,
   manifest,
+  files,
 }: {
   id: string;
   name?: string;
@@ -1055,6 +1058,7 @@ declare function installFixtureAddon({
   fieldCommand?: string;
   privateAllowed?: boolean;
   manifest?: Record<string, unknown>;
+  files?: Record<string, string>;
 }): Promise<FixtureAddon>;
 /**
  * Whether focus is inside an add-on's popup in `win`.
