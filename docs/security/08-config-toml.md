@@ -664,13 +664,14 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   or an id and one of its commands after the first `/`, each at most 128 characters, with no
   control character), **must** be checked strings, fixed when the file loads; a value of
   another type, length or form is an error at its key (F2), and an `[addons.keys]` value is
-  checked as a `[keys]` binding is. They only name an installed add-on
-  and a command its own manifest declares: Vimma looks the name up among that add-on's commands
-  and **never** runs it as a command of the system or evaluates it (F3), and no key typed later,
-  page or agent supplies or changes it (A4). An `[addons.keys]` binding on a key that `[keys]`,
-  `[modal]` or a default already binds is an error that names both; that binding is dropped and
-  the rest of the file loads (spec [keyboard-logins](../specs/keyboard-logins.md), behaviours 2,
-  7 and 12, decision 10).
+  checked as a `[keys]` binding is. They only name an add-on and, optionally, one of the
+  commands its own manifest declares, both looked up among the installed add-ons when the key
+  is pressed, so an entry for an add-on that is not installed loads and says so when pressed:
+  Vimma **never** runs the name as a command of the system or evaluates it (F3), and no key
+  typed later, page or agent supplies or changes it (A4). An `[addons.keys]` binding on a key
+  that `[keys]`, `[modal]` or a default already binds is an error that names both; that binding
+  is dropped and the rest of the file loads (spec [keyboard-logins](../specs/keyboard-logins.md),
+  behaviours 2, 7 and 12, decision 10).
   `[passwords] manager` and `fill_command`: **⚠ gap**
   ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
   `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).

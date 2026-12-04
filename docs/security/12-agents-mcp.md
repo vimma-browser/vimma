@@ -3339,14 +3339,15 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   control socket's agent role runs them, names an add-on's command or button, or runs anything
   of an extension (A4). The login key works in an agent tab the user brought forward as in any
   other tab, because the key is the user's own and grants a site nothing (decision 19); an
-  agent still cannot press it, read a password field or fill one (M27).
+  agent still cannot press it, read a password field or fill one (M25, M27).
   **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - M92. An agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels)
   **must never** ask the `VimmaFrameHints` actor (K18) and holds nothing from a frame of an
   extension embedded in a page: no label, text, rectangle or element, so an agent cannot list
   or press an entry of a password manager's menu (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
-  the user's own `f` asks that actor.
+  the user's own `f` asks that actor. A screenshot's image is outside this rule: it shows what
+  the tab shows.
   **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves

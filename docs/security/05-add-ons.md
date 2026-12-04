@@ -8,8 +8,7 @@ key (`login.fill`) with a password manager add-on all call it. Only the table of
 managers (core `page/logins.mjs`) and the saved-login path (`host/login-ops.mjs`) know about
 logins. Specs: [addon-manager](../specs/addon-manager.md),
 [keyboard-logins](../specs/keyboard-logins.md) (decision 13). The layer is built behind
-`vimma.feature.keyboard_logins` (default `false`); its rules carry a gap mark until the code
-meets them.
+`vimma.feature.keyboard_logins` (default `false`).
 
 **Reach:** you only (keys, `:addon`, `:login`, `:addoncommands`, the add-on and command pickers,
 and the `[addons.keys]` of your `config.toml`); nothing in it is reachable from pages or agents.
@@ -39,11 +38,12 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   command line or picker row in the focused window: `Enter` in the add-on picker, `:addon`,
   `Enter` in the command picker, an `[addons.keys]` binding, and the login key. The target (an
   add-on id with one of its commands, or with its button) comes only from the table of password
-  managers, from `config.toml`, or from the row the user picked, and **never** from a page, an
+  managers, from `config.toml`, from the row the user picked, or from the name the user typed
+  after `:addon`, matched through the add-on picker's filter, and **never** from a page, an
   actor message, an agent or the control socket's agent role (spec
   [keyboard-logins](../specs/keyboard-logins.md), decisions 10 and 13, Security and privacy).
-  `runAddonTarget` is the only code of Vimma that calls an extension's `shortcuts.onCommand` or
-  its `triggerAction`, and it has no caller outside `host/`.
+  Every call in Vimma's code of an extension's `shortcuts.onCommand` or `triggerAction` goes
+  through `runAddonTarget`, which has no caller outside `host/`.
   The one path, with `Enter` in the add-on picker and `:addon`: **⚠ gap**
   ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
   The command picker: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
@@ -60,13 +60,14 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   behaviour 13). **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - A6. The table of password managers (core `page/logins.mjs`) **must** hold only, for each
   manager, its add-on id, the name of its fill command or none, the short name `config.toml`
-  uses, its label and the add-on version it was read at: Vimma ships no code of a manager and
-  **never** reads its vault or storage. An entry chooses which installed add-on the login key
-  runs and nothing more, so a stale one can do no harm: a command the installed version no
-  longer declares opens the add-on's popup and says
+  uses, its display name and the add-on version it was read at: Vimma ships no code of a
+  manager and **never** reads its vault or storage. An entry chooses which installed add-on the
+  login key runs and nothing more, so a stale one can do no harm: a command the installed
+  version no longer declares opens the add-on's popup and says
   `<add-on> has no command <name>: opened its popup`. `"auto"` takes a table entry only when
-  exactly one is enabled; with two or more it fills nothing and says so (spec [keyboard-logins](../specs/keyboard-logins.md), behaviours 2,
-  6 and 7, decisions 7, 15 and 20).
+  exactly one is enabled; with two or more it fills nothing and says so (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviours 2, 6 and 7, decisions 7, 15
+  and 20).
   The table and `"auto"`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
   The login key's use of them: **⚠ gap**
   ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).

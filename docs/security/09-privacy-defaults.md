@@ -161,7 +161,9 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   4 and 16) asks the page's frames which field Firefox's login manager treats as a login field,
   focuses it as `gi` does and opens Firefox's own list (the form fill controller's
   `showPopup()`): the list, the fill, the primary password prompt and the "connection is not
-  secure" row stay Firefox's, and nothing is written into the page before the user's `Enter`. A
+  secure" row stay Firefox's, and nothing is written into the page before the user's `Enter`.
+  Vimma selects the list's first login, and **none** when the list starts with Firefox's
+  "connection is not secure" row, so that `Enter` alone fills nothing there. A
   frame's answer is only the field's kind and whether it has focus (`parseLoginFieldReply`;
   anything else is dropped). The one fact about saved logins the parent reads is whether Firefox
   holds any for the field's origin, read in the parent from the frame's principal, never from
