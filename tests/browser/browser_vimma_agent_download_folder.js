@@ -40,7 +40,10 @@ const props =
 const refused = PathUtils.join(PathUtils.profileDir, "vimma-agent-refused");
 
 let fakeHome = "";
-/** The fake system downloads folder, as XDG_DOWNLOAD_DIR="$HOME/downloads" gives it. */
+/**
+ * The fake system downloads folder, as XDG_DOWNLOAD_DIR="$HOME/dl" gives it: not `downloads`,
+ * which is `~/Downloads` itself on a case-insensitive file system (macOS).
+ */
 let xdg = "";
 
 /**
@@ -91,7 +94,7 @@ add_task(async function setup() {
     Services.dirsvc.get("Home", Ci.nsIFile).path,
     "vimma-test-home",
   );
-  xdg = PathUtils.join(fakeHome, "downloads");
+  xdg = PathUtils.join(fakeHome, "dl");
   await IOUtils.makeDirectory(xdg);
   registerCleanupFunction(async () => {
     unsetDir("DfltDwnld");
@@ -177,7 +180,7 @@ add_task(async function test_the_default_is_vimma_agent_in_the_system_downloads_
   Assert.ok(!(await exists(PathUtils.join(fakeHome, "Downloads"))), "no ~/Downloads");
   Assert.equal(AgentDownloads.overrideDir(), dir, "agent tabs download into it");
   const folder = await AgentDownloads.saveFolder();
-  Assert.equal(folder.shown, "~/downloads/vimma-agent", "shown with ~");
+  Assert.equal(folder.shown, "~/dl/vimma-agent", "shown with ~");
 
   // Never the downloads folder itself, however it is named.
   readConfig(xdg);
