@@ -21,8 +21,8 @@ recorded service only through `vimma_api_find` and `vimma_api_call`, under the a
 for a service decides whether conversations use the agent workspace's sign-in for it (M87).
 
 **Groundwork.** A rule below that carries a gap mark is not yet met by code, and the pull request
-that builds it replaces the mark with its tests; RA5 and RA7 are met by the shapes a recording
-keeps, and keep their mark for the recorder that feeds them. Two facts of Firefox that they rely on are
+that builds it replaces the mark with its tests; RA1 to RA7 are met by the recorder and the
+shapes it keeps, but for RA1's tool error, which comes with the proposal of a recording. Two facts of Firefox that they rely on are
 checked already by the phase 0 probes, which run no Vimma code: an observer in the parent can
 tell a request's container and turn away the requests of another container or of none (RA4), and a request the parent makes with a
 container's origin attributes carries that container's cookies and no other's (M87).
@@ -38,7 +38,8 @@ container's origin attributes carries that container's cookies and no other's (M
   proposal of a recording is refused before anything is asked, with words that name `spec` and
   `base` for a published API; with the feature on, a proposal of a name nobody recorded is the
   tool error of behaviour 5, which says that you start one with `:api record <name>` (spec
-  behaviours 1, 2 and 5, decision 1). The control protocol has no command that names a
+  behaviours 1, 2 and 5, decision 1). Full control (`:control on`, S13) can type the command and
+  its `y` as it can any key; nothing less can. The control protocol has no command that names a
   recording, no API command or MCP tool takes an argument that asks for one, and the MCP
   instructions tell an agent never to ask a tool to start one:
   [`no command of any role or version names a recording`](../../packages/vimma-core/test/control-api.test.ts),
@@ -47,18 +48,25 @@ container's origin attributes carries that container's cookies and no other's (M
   [`the_instructions_say_only_the_user_starts_a_recording`](../../tools/vimma-ctl/src/mcp/instructions.rs),
   [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_name_nobody_recorded_is_refused_with_the_users_command`](../../tests/browser/browser_vimma_api_record_propose.js).
-  The commands, the notice and the stop: **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  The commands, each refusal before the notice, the notice and its `y` and `n`, and the stop:
+  [`each_refusal_says_why_before_any_question`](../../tests/browser/browser_vimma_api_record.js),
+  [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
 - RA2. While a recording runs, the status bar of every window **must** show its mark with the
   name and the number of seen operations (`● rec shop 9`), for as long as any request is
-  observed (behaviour 3). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  observed (behaviour 3). The observer is made after nothing can refuse the start, and it is
+  destroyed before the mark goes:
+  [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
 - RA3. A recording **must** end by itself: at its caps of time and of observed requests (30
   minutes and 1,000 requests by default, `record_max_minutes` and `record_max_requests` within
   the bounds of F12, which no value lifts), when the tab it started on closes, when the agent
   workspace is closed or removed, when Vimma quits, and when MCP or the feature is turned off.
   A running recording keeps the caps it started with, and a stop for any reason but the command
-  shows a notice that names the reason (behaviours 4, 33 to 35, decisions 2 and 17).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  shows a notice that names the reason (behaviours 4, 33 to 35, decisions 2 and 17). A close of
+  the agent workspace is told from a close of the tab by the tabs of its container that close
+  in the same task. The stop at quit has no test, since a test cannot quit the browser it runs
+  in; its raw traffic is in memory only (RA6), which the quit ends either way.
+  [`each_stop_names_its_reason`](../../tests/browser/browser_vimma_api_record.js),
+  [`the_caps_stop_a_recording`](../../tests/browser/browser_vimma_api_record.js).
 - RA4. Only the agent workspace and the site's own hosts are observed, **never** another
   workspace or a private window. `:api record` is refused outside the agent workspace, on a page
   that is not `https`, on a local address and in a private window. A request is observed only
@@ -66,8 +74,17 @@ container's origin attributes carries that container's cookies and no other's (M
   `https` on one of the site's own hosts (the registrable domain and the hosts under it), was
   made by a page's script with `fetch` or `XMLHttpRequest`, and has a JSON reply (content type `application/json` or a type ending in `+json`); documents,
   images, scripts, fonts, beacons, WebSockets and requests to other sites are ignored
-  (behaviours 1, 7 and 32, decision 2).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  (behaviours 1, 7 and 32, decision 2). Only the agent workspace's own container is observed,
+  not a conversation's, whose pages are a conversation's own. Vimma's own requests are
+  **never** observed: the document that made a request must be https on the site, so a request
+  whose loading or triggering principal is the system's, an add-on's or a frame of another site
+  inside the site's page is turned away, as is one that comes from no tab (the parent's API
+  channel, a service worker's own request). A request a service worker passes on is therefore
+  kept once, as the page's. Each request is decided once, at its first notification.
+  [`a_frame_of_another_site_and_a_large_upload_are_not_observed`](../../tests/browser/browser_vimma_api_record_scope.js),
+  [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
+  [`a_request_a_service_worker_passes_on_is_kept_once`](../../tests/browser/browser_vimma_api_record_scope.js),
+  [`each_refusal_says_why_before_any_question`](../../tests/browser/browser_vimma_api_record.js).
 - RA5. No value is kept, only shapes: the method, the host, a path template, the names of query
   parameters, the names and JSON types of body and reply fields to three levels, the reply's
   status, and for GraphQL the operation's name, type, variable names and types, the
@@ -88,13 +105,18 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a document with a string or number literal is not kept; without a hash, not callable`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts).
   The recorder's part, that nothing but these shapes leaves it:
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
 - RA6. Raw traffic (addresses with their values, headers, bodies) **must** stay in the parent
   process's memory while the recording runs and be dropped when it stops. It **never** reaches
   the profile, a file, the browser console, `:mcp log`, a tool result or a model. After the
   stop the seen list, shapes only, stays in memory until Vimma quits, `:api remove <name>` or a
-  new recording of that name (behaviours 13 and 14, decision 5).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  new recording of that name (behaviours 13 and 14, decision 5). A request's bodies are held
+  only from its start to the end of its reply: a request whose upload is over 512 KiB is not
+  observed, so the parent never reads it, a reply over 512 KiB is shaped without its body, and
+  at most 64 requests are observed at once. A reply still coming in at the stop is read to its
+  end by Firefox's observer, which cannot let go of it earlier, but is never kept. An error the
+  recorder logs names no value.
+  [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
 - RA7. Order, checkout and payment requests leave no shape: a request whose path, GraphQL
   operation name or top-level body field names hold one of the words order, checkout, pay,
   payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
@@ -109,8 +131,11 @@ container's origin attributes carries that container's cookies and no other's (M
   [`each request of a batch is read`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`a persisted query without a name is left out: its kind cannot be told`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`the payment signal of the page`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts).
-  The recorder's part, the payment signal of the tab's page at the time of the request:
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  The recorder's part, the payment signal of the tab's page at the time of the request: each
+  observed request asks every frame of its tab, as it starts, whether it shows a card field,
+  and a frame that does not answer within 3 seconds, or a check that fails, counts as one, so
+  that a doubt leaves the request out. The requests a tab makes while its check runs share it.
+  [`order_and_payment_requests_leave_no_shape`](../../tests/browser/browser_vimma_api_record_payment.js).
 - RA8. A proposal **must** name only operations Vimma recorded, on the site's own hosts. An agent
   supplies no part of a recorded description: `vimma_api_propose` on a recorded name is refused
   before anything is asked when a recording of that name still runs, when an id is not in the

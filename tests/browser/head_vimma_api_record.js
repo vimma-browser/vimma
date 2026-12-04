@@ -11,9 +11,13 @@
 
 "use strict";
 
+/* global focusContent -- from head.js */
+
 /* exported SHOP_ORIGIN, SHOP_PAGE, SHOP_HASHES, shopUrl, shopApi, installShop, shopLog,
    setShopDrift, shopAgentContainer, shopOtherContainer, signInShop, signOutShop,
-   shopSessionCookie, openShop, shopCall, shopDescription, seedShopSeen, shopTask, tidyShop */
+   shopSessionCookie, openShop, shopCall, shopDescription, seedShopSeen, shopTask, tidyShop,
+   withShopRecording, showShopTab, startShopRecording, shopStatusText, shopNoticeText,
+   shopPromptText, typeShopCommand, untilShopStopped, addShopTask */
 
 const { ApiRecorder: ShopRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
@@ -21,8 +25,21 @@ const { ApiRecorder: ShopRecorder } = ChromeUtils.importESModule(
 const { WorkspaceStore: ShopWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
+const { WindowWorkspaces: ShopWindowWorkspaces } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+const { ConfigHost: ShopConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { VimmaControl: ShopControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
 
 /**
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ *   .SeenRecording} ShopSeenRecording
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ *   .StopReason} ShopStopReason
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
  *   .RecordedDescription} ShopRecordedDescription
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
@@ -414,4 +431,123 @@ function shopTask(task) {
   };
   Object.defineProperty(tidy, "name", { value: task.name });
   return tidy;
+}
+
+/**
+ * Turns recorded APIs and MCP on with a throwaway config.toml (`config`: more of it, such as
+ * `[mcp]` caps), the question's arming delay off and the config poll held off, for `task`.
+ * Afterwards a recording left running is stopped, every seen list is forgotten, and each window
+ * shows the workspace it showed before.
+ * `back` shows that workspace again, behind which openShop's agent tabs are hidden.
+ * @param {string} config
+ * @param {(paths: { dir: string, file: string, back: () => void }) => Promise<void>} task
+ */
+async function withShopRecording(config, task) {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-api-record");
+  const file = PathUtils.join(dir, "config.toml");
+  await IOUtils.writeUTF8(file, `schema = 2\n${config}`);
+  const ww = /** @type {LiveWorkspaces} */ (ShopWindowWorkspaces.get(window));
+  const shown = ww.model.active;
+  const tabsBefore = new Set(gBrowser.tabs);
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.feature.api_record", true],
+      ["vimma.mcp.enabled", true],
+      ["vimma.config.path", file],
+      ["vimma.config.pollMs", 600000],
+      ["security.dialog_enable_delay", 0],
+    ],
+  });
+  await ShopControl.settled();
+  try {
+    await ShopConfigHost.reload();
+    await task({ dir, file, back: () => ww.switchTo({ id: shown }) });
+  } finally {
+    ww.switchTo({ id: shown });
+    // A workspace a task emptied while it was shown gets a new tab, which the task did not open.
+    for (const tab of [...gBrowser.tabs]) if (!tabsBefore.has(tab)) BrowserTestUtils.removeTab(tab);
+    ShopRecorder.stop();
+    ShopRecorder.limits.minuteMs = null;
+    for (const name of ShopRecorder.seenNames) ShopRecorder.forget(name);
+    await SpecialPowers.popPrefEnv();
+    await ShopControl.settled();
+    await ShopConfigHost.reload();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+}
+
+/**
+ * Shows `tab`'s workspace in its window with `tab` selected, as the user does to record it.
+ * @param {MozTabbrowserTab} tab
+ */
+async function showShopTab(tab) {
+  const win = /** @type {BrowserWindow} */ (tab.ownerDocument.defaultView);
+  const why = ShopWindowWorkspaces.get(win)?.showTab(tab);
+  Assert.equal(why, null, "the tab's workspace is shown");
+  await TestUtils.waitForCondition(() => win.gBrowser.selectedTab === tab, "the tab is selected");
+}
+
+/**
+ * Shows `tab` and starts a recording `name` of its site, as the user's `y` does.
+ * @param {MozTabbrowserTab} tab @param {string} [name]
+ */
+async function startShopRecording(tab, name = "shop") {
+  await showShopTab(tab);
+  const win = /** @type {BrowserWindow} */ (tab.ownerDocument.defaultView);
+  const started = ShopRecorder.start(win, name);
+  Assert.deepEqual(started, { ok: true, site: "example.com" }, `recording ${name} started`);
+}
+
+/** The status bar's text in `win`. @param {Window} [win] */
+function shopStatusText(win = window) {
+  return win.document.getElementById("vimma-statusbar")?.textContent ?? "";
+}
+
+/** The notice's text in `win`. @param {Window} [win] */
+function shopNoticeText(win = window) {
+  return win.document.getElementById("vimma-notice")?.textContent ?? "";
+}
+
+/** The question line's text while it is shown, else "". */
+function shopPromptText() {
+  const el = document.getElementById("vimma-rename");
+  return el && !el.hidden ? (el.textContent ?? "") : "";
+}
+
+/**
+ * `:line` Enter in the selected page, in normal mode; the notice is emptied first.
+ * @param {string} line
+ */
+async function typeShopCommand(line) {
+  const browser = gBrowser.selectedBrowser;
+  await TestUtils.waitForCondition(
+    () => !browser.webProgress?.isLoadingDocument,
+    "the selected page has loaded",
+  );
+  await focusContent(browser);
+  const el = document.getElementById("vimma-notice");
+  if (el) el.textContent = "";
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString(line);
+  EventUtils.synthesizeKey("KEY_Enter", {});
+}
+
+/**
+ * Waits for the recording to stop, then returns its seen list.
+ * @param {string} [name]
+ * @returns {Promise<ShopSeenRecording>}
+ */
+async function untilShopStopped(name = "shop") {
+  await TestUtils.waitForCondition(() => !ShopRecorder.running, `recording ${name} stopped`);
+  const seen = ShopRecorder.seen(name);
+  Assert.ok(seen, `${name} left a seen list`);
+  return /** @type {ShopSeenRecording} */ (seen);
+}
+
+/**
+ * add_task(shopTask(task)), under a name docs/security/'s link check reads as a task's.
+ * @param {() => Promise<void>} task
+ */
+function addShopTask(task) {
+  add_task(shopTask(task));
 }

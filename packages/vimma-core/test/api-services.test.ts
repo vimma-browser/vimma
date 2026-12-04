@@ -21,6 +21,8 @@ import {
   laterStage,
   dayBefore,
   parseApiCommand,
+  recordQuestion,
+  recordStopText,
   readCacheEntry,
   operationChanges,
   operationsSeen,
@@ -50,6 +52,25 @@ const serviceWith = (spec: string) => {
 const WHERE = { folder: "/home/u/.config/vimma", home: "/home/u" };
 
 describe("parseApiCommand", () => {
+  // recorded-apis behaviours 1 and 4: `:api record <name>` starts a recording of the current tab's
+  // site, `:api record stop` ends it; the name follows agent-apis behaviour 2.
+  test("record <name> and record stop", () => {
+    expect(parseApiCommand("record shop")).toEqual({ kind: "record", name: "shop" });
+    expect(parseApiCommand("  record   my-shop2 ")).toEqual({ kind: "record", name: "my-shop2" });
+    expect(parseApiCommand("record stop")).toEqual({ kind: "record-stop" });
+    for (const text of [
+      "record",
+      "record Shop",
+      "record shop now",
+      "record stop now",
+      "record 1x",
+    ]) {
+      const r = parseApiCommand(text);
+      expect(r.kind, text).toBe("refuse");
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api record takes a name/);
+    }
+  });
+
   // Decisions 59 and 60: `:api` and `:api list` are the list; remove and restore take one name.
   test("list, remove <name> and restore <name>", () => {
     expect(parseApiCommand("list")).toEqual({ kind: "list" });
@@ -1048,5 +1069,49 @@ describe("the operations seen under only", () => {
   test("the notice names the service and every operation not seen", () => {
     expect(newOperationsNotice("github", 12)).toBe("github: 12 new operations since you approved");
     expect(newOperationsNotice("pets", 1)).toBe("pets: 1 new operation since you approved");
+  });
+});
+
+// recorded-apis behaviour 2: the notice before a recording starts, and behaviour 4: what a stop
+// says, with its reason for every stop but the command's.
+describe("the recording's question and stop notices", () => {
+  test("the question names the site and the name and says what is kept and the risk", () => {
+    expect(recordQuestion("shop.example", "shop")).toBe(
+      'Record shop.example as "shop"? Vimma keeps the shapes of the site\'s JSON requests, not ' +
+        "their values. The site may not allow automated use and may restrict your account.   " +
+        "y record · n no",
+    );
+  });
+
+  test("each stop names its reason, the operations seen and those left out", () => {
+    const base = { name: "shop", operations: 9, excluded: 0, minutes: 30, requests: 1000 };
+    expect(recordStopText({ ...base, reason: "command" })).toBe(
+      "recording shop stopped: 9 operations seen (:api lists them)",
+    );
+    expect(recordStopText({ ...base, operations: 1, excluded: 3, reason: "command" })).toBe(
+      "recording shop stopped: 1 operation seen, 3 requests not recorded (order or payment) " +
+        "(:api lists them)",
+    );
+    expect(recordStopText({ ...base, excluded: 1, reason: "command" })).toContain(
+      "1 request not recorded (order or payment)",
+    );
+    const why = {
+      "tab-closed": "the tab it started on closed",
+      "workspace-closed": "the agent workspace was closed",
+      quit: "Vimma quit",
+      "mcp-off": "MCP was turned off",
+      "feature-off": "recorded APIs were turned off",
+      time: "it ran 30 minutes ([mcp] record_max_minutes)",
+      requests: "it observed 1000 requests ([mcp] record_max_requests)",
+    } as const;
+    for (const [reason, text] of Object.entries(why)) {
+      expect(recordStopText({ ...base, reason: reason as keyof typeof why })).toBe(
+        `recording shop stopped, ${text}: 9 operations seen (:api lists them)`,
+      );
+    }
+    expect(recordStopText({ ...base, minutes: 1, reason: "time" })).toContain("it ran 1 minute ");
+    expect(recordStopText({ ...base, operations: 0, reason: "command" })).toBe(
+      "recording shop stopped: no operation seen",
+    );
   });
 });

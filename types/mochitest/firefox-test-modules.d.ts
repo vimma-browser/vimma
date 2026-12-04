@@ -175,16 +175,6 @@ interface VimmaModules {
       ): void;
     };
   };
-  // engine/devtools/shared/network-observer/NetworkObserver.sys.mjs: DevTools' observer of
-  // requests and their bodies, which the recorded-apis probes run from chrome code.
-  "resource://devtools/shared/network-observer/NetworkObserver.sys.mjs": {
-    NetworkObserver: new (options: {
-      ignoreChannelFunction: (channel: nsIChannel) => boolean;
-      onNetworkEvent: (event: unknown, channel: nsIChannel) => object;
-      decodeResponseBodies?: boolean;
-      bodyLimit?: number;
-    }) => { destroy(): void };
-  };
   // engine/toolkit/components/passwordmgr/test/LoginTestUtils.sys.mjs: a primary password set
   // and removed again.
   "resource://testing-common/LoginTestUtils.sys.mjs": {

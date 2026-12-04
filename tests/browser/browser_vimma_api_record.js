@@ -1,0 +1,365 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md, behaviours 1 to 4, 14, 32, 33 and 35, decisions 1 and 2.
+// `:api record <name>` refuses, with the reason, outside the agent workspace, on a page that is
+// not https or is on a local host, in a private window, while a recording runs, for a name a
+// service of another kind has, and with the feature or MCP off; otherwise it asks behaviour 2's
+// question, and `y` starts a recording whose mark, `● rec shop 9`, every window's status bar
+// shows while it runs. It stops on `:api record stop`, with its tab, with the agent workspace,
+// with MCP or the feature turned off, and at its caps of time and requests from `[mcp]`; a stop
+// the user did not ask for names its reason, and a running recording keeps the caps it started
+// with. The fixture shop is head_vimma_api_record.js's.
+
+"use strict";
+
+/* global installShop, signInShop, openShop, shopCall, addShopTask, shopAgentContainer,
+   withShopRecording, showShopTab, startShopRecording, shopStatusText, shopNoticeText,
+   shopPromptText, typeShopCommand, untilShopStopped, SHOP_PAGE
+   -- from head_vimma_api_record.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ApiRecorder, API_RECORD_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+
+const QUESTION =
+  'Record example.com as "shop"? Vimma keeps the shapes of the site\'s JSON requests, not ' +
+  "their values. The site may not allow automated use and may restrict your account.   " +
+  "y record · n no";
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/**
+ * A tab of the agent workspace on `url`, loaded or failed to load, closed after the task.
+ * @param {string} url
+ */
+async function agentTabOn(url) {
+  const tab = gBrowser.addTab(url, {
+    userContextId: shopAgentContainer(),
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  registerCleanupFunction(() => tab.isConnected && BrowserTestUtils.removeTab(tab));
+  await until(
+    () =>
+      tab.linkedBrowser.currentURI?.spec === url &&
+      !tab.linkedBrowser.webProgress?.isLoadingDocument,
+    `the tab is on ${url}`,
+  );
+  return tab;
+}
+
+/** Why `:api record <name>` is refused in `win`, or "". @param {BrowserWindow} win */
+const refusalIn = (win, name = "shop") => {
+  const r = ApiRecorder.check(win, name);
+  return "error" in r ? r.error : "";
+};
+const refusal = (name = "shop") => refusalIn(/** @type {BrowserWindow} */ (window), name);
+
+// Behaviours 1 and 32: each refusal says why, before any question, and nothing is recorded.
+addShopTask(async function each_refusal_says_why_before_any_question() {
+  await installShop();
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+
+    Assert.stringContains(
+      refusal(),
+      "the current tab is not in the agent workspace",
+      "a tab of the user's own workspace",
+    );
+    await typeShopCommand("api record shop");
+    await until(
+      () => shopNoticeText().includes("not in the agent workspace"),
+      "the command says why",
+    );
+    Assert.equal(shopPromptText(), "", "and asks nothing");
+
+    await showShopTab(shop);
+    Assert.deepEqual(ApiRecorder.check(window, "shop"), { site: "example.com" }, "the shop");
+
+    const plain = await agentTabOn(
+      SHOP_PAGE.replace("https://example.com", "http://mochi.test:8888"),
+    );
+    await showShopTab(plain);
+    Assert.stringContains(refusal(), "the page is not https", "an http page");
+    const local = await agentTabOn("https://localhost/");
+    await showShopTab(local);
+    Assert.stringContains(refusal(), "localhost is a local address", "a local host");
+    const ip = await agentTabOn("https://127.0.0.1/");
+    await showShopTab(ip);
+    Assert.stringContains(refusal(), "127.0.0.1 is a local address", "an IP address");
+    await showShopTab(shop);
+
+    // The name of a published service in apis/ is taken; a recording would replace its file.
+    const apis = PathUtils.join(dir, "apis");
+    await IOUtils.makeDirectory(apis);
+    await IOUtils.writeUTF8(
+      PathUtils.join(apis, "shop.toml"),
+      'spec = "https://example.com/openapi.json"\nbase = "https://example.com"\n',
+    );
+    await ConfigHost.reload();
+    Assert.ok(
+      ApiHost.rows.some((/** @type {{ fileName: string }} */ r) => r.fileName === "shop.toml"),
+      "apis/shop.toml is read",
+    );
+    Assert.equal(
+      refusal(),
+      "the name shop is taken by apis/shop.toml: choose another name",
+      "a published service's name",
+    );
+    Assert.deepEqual(ApiRecorder.check(window, "market"), { site: "example.com" }, "another");
+    await IOUtils.remove(PathUtils.join(apis, "shop.toml"));
+    await ConfigHost.reload();
+
+    await startShopRecording(shop, "market");
+    Assert.equal(
+      refusal(),
+      "market is recording example.com: :api record stop first",
+      "one recording at a time",
+    );
+    ApiRecorder.stop();
+
+    const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    Assert.equal(
+      refusalIn(/** @type {BrowserWindow} */ (priv)),
+      "a private window has no agent workspace to record",
+      "a private window",
+    );
+    await BrowserTestUtils.closeWindow(priv);
+
+    await SpecialPowers.pushPrefEnv({ set: [[MCP_ENABLED_PREF, false]] });
+    await VimmaControl.settled();
+    Assert.equal(refusal(), "MCP is off: :mcp on, then record", "MCP off");
+    await SpecialPowers.popPrefEnv();
+    await VimmaControl.settled();
+    await SpecialPowers.pushPrefEnv({ set: [[API_RECORD_PREF, false]] });
+    Assert.equal(refusal(), `recorded APIs are off (${API_RECORD_PREF})`, "the feature off");
+    await typeShopCommand("api record shop");
+    await until(
+      () => shopNoticeText().includes("recorded APIs are off"),
+      "the command says the feature is off",
+    );
+    await SpecialPowers.popPrefEnv();
+    Assert.strictEqual(ApiRecorder.running, null, "nothing was recorded");
+  });
+});
+
+// Behaviours 2, 3, 4 and 14: the question; `n` records nothing; `y` starts, every window's status
+// bar shows the mark with the count of seen operations, and `:api record stop` ends it and
+// keeps the seen list.
+addShopTask(async function the_question_the_mark_and_the_stop() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await showShopTab(shop);
+
+    await typeShopCommand("api record shop");
+    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    Assert.equal(shopPromptText().trim(), QUESTION, "behaviour 2's words");
+    EventUtils.synthesizeKey("n");
+    await until(() => shopNoticeText() === "shop: not recorded", "n records nothing");
+    Assert.strictEqual(ApiRecorder.running, null, "no recording runs");
+
+    await typeShopCommand("api record shop");
+    await until(() => shopPromptText().includes("Record example.com"), "asked again");
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText() === "recording shop on example.com: :api record stop ends it",
+      "y starts the recording",
+    );
+    Assert.equal(ApiRecorder.running?.name, "shop", "it runs");
+    Assert.equal(ApiRecorder.running?.site, "example.com", "on the tab's site");
+    await until(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
+
+    await shopCall(shop, "product", [1]);
+    await shopCall(shop, "search", ["oat"]);
+    await shopCall(shop, "basket");
+    await until(() => shopStatusText().includes("● rec shop 3"), "the mark counts operations");
+    const other = await BrowserTestUtils.openNewBrowserWindow();
+    await until(() => shopStatusText(other).includes("● rec shop 3"), "in every window");
+    await BrowserTestUtils.closeWindow(other);
+    Assert.deepEqual(ApiRecorder.status(), { name: "shop", count: 3 }, "status()");
+
+    await typeShopCommand("api record stop");
+    await until(
+      () => shopNoticeText() === "recording shop stopped: 3 operations seen (:api lists them)",
+      "the stop says what it saw",
+    );
+    await until(() => !shopStatusText().includes("● rec"), "the mark goes");
+    const seen = await untilShopStopped();
+    Assert.equal(seen.reason, "command", "stopped by the command");
+    Assert.deepEqual(
+      seen.description.operations.map((op) => op.id),
+      ["get-api-basket", "get-api-products-p1", "get-api-search"],
+      "the seen operations",
+    );
+
+    await typeShopCommand("api record stop");
+    await until(
+      () => shopNoticeText() === "api record: no recording runs",
+      "a stop without a recording says so",
+    );
+
+    // A new recording of the name replaces its seen list (behaviour 14).
+    await startShopRecording(shop);
+    await shopCall(shop, "session");
+    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    ApiRecorder.stop();
+    Assert.deepEqual(
+      ApiRecorder.seen("shop")?.description.operations.map((op) => op.id),
+      ["get-api-session"],
+      "the new list replaced the old",
+    );
+  });
+});
+
+/**
+ * Starts a recording on a fresh shop tab, runs `stopIt`, and checks the stop's reason and notice.
+ * @param {ShopStopReason} reason @param {string} words
+ * @param {(tab: MozTabbrowserTab) => Promise<void>} stopIt
+ * @param {() => void} back  shows the user's workspace, behind which openShop hides its tab
+ */
+async function stopsWith(reason, words, stopIt, back) {
+  back();
+  const shop = await openShop();
+  await startShopRecording(shop);
+  await shopCall(shop, "product", [1]);
+  await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+  await stopIt(shop);
+  await until(() => !ApiRecorder.running, `${reason}: the recording stopped`);
+  await until(
+    () =>
+      shopNoticeText() === `recording shop stopped, ${words}: 1 operation seen (:api lists them)`,
+    `${reason}: the notice names the reason`,
+  );
+  Assert.equal(ApiRecorder.seen("shop")?.reason, reason, `${reason}: kept with its reason`);
+  await until(() => !shopStatusText().includes("● rec"), `${reason}: the mark goes`);
+}
+
+// Behaviour 4: every stop but the command's names its reason.
+addShopTask(async function each_stop_names_its_reason() {
+  await installShop();
+  await withShopRecording("", async ({ back }) => {
+    await stopsWith(
+      "tab-closed",
+      "the tab it started on closed",
+      async (tab) => BrowserTestUtils.removeTab(tab),
+      back,
+    );
+    await stopsWith(
+      "workspace-closed",
+      "the agent workspace was closed",
+      async () => {
+        // A second tab of the agent workspace, closed with it.
+        gBrowser.addTab(SHOP_PAGE, {
+          userContextId: shopAgentContainer(),
+          triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+        });
+        const agent = /** @type {{ id: string }} */ (WorkspaceStore.agent);
+        await WorkspaceStore.closeWorkspace(agent.id, { confirmed: true });
+      },
+      back,
+    );
+    await stopsWith(
+      "mcp-off",
+      "MCP was turned off",
+      async () => {
+        await SpecialPowers.pushPrefEnv({ set: [[MCP_ENABLED_PREF, false]] });
+        await VimmaControl.settled();
+      },
+      back,
+    );
+    await SpecialPowers.popPrefEnv();
+    await VimmaControl.settled();
+    await stopsWith(
+      "feature-off",
+      "recorded APIs were turned off",
+      async () => {
+        await SpecialPowers.pushPrefEnv({ set: [[API_RECORD_PREF, false]] });
+        Assert.strictEqual(ApiRecorder.status(), null, "no mark with the feature off");
+        await SpecialPowers.popPrefEnv();
+      },
+      back,
+    );
+  });
+});
+
+// Behaviours 33 and 35: a recording stops at its caps of requests and of time, which `[mcp]`
+// sets within bounds, and keeps the caps it started with when config.toml changes.
+addShopTask(async function the_caps_stop_a_recording() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    Assert.deepEqual(ApiRecorder.caps, { minutes: 30, requests: 1000 }, "the defaults");
+    const r = /** @type {NonNullable<typeof ApiRecorder.running>} */ (ApiRecorder.running);
+    Assert.equal(r.endsAt - r.startedAt, 30 * 60_000, "it ends after 30 minutes");
+    ApiRecorder.stop();
+  });
+
+  await withShopRecording(
+    "[mcp]\nrecord_max_requests = 10\nrecord_max_minutes = 2\n",
+    async ({ file }) => {
+      const shop = await openShop();
+      await startShopRecording(shop);
+      Assert.deepEqual(ApiRecorder.caps, { minutes: 2, requests: 10 }, "the config's caps");
+      // A change to the file applies to the next recording, not to this one.
+      await IOUtils.writeUTF8(file, "schema = 2\n[mcp]\nrecord_max_requests = 5000\n");
+      await ConfigHost.reload();
+      Assert.deepEqual(ApiRecorder.caps, { minutes: 2, requests: 10 }, "kept while it runs");
+      // A reply that is not JSON is not observed, so it counts towards no cap.
+      await shopCall(shop, "notice");
+      for (let i = 1; i <= 9; i++) await shopCall(shop, "product", [i]);
+      await until(() => ApiRecorder.status()?.count === 1, "nine reads of one operation");
+      Assert.ok(ApiRecorder.running, "nine observed requests: still running");
+      await shopCall(shop, "search", ["rye"]);
+      const seen = await untilShopStopped();
+      Assert.equal(seen.reason, "requests", "the tenth observed request stopped it");
+      await until(
+        () =>
+          shopNoticeText() ===
+          "recording shop stopped, it observed 10 requests ([mcp] record_max_requests): " +
+            "2 operations seen (:api lists them)",
+        "the notice names the cap",
+      );
+      Assert.deepEqual(
+        seen.description.operations.map((op) => op.id),
+        ["get-api-products-p1", "get-api-search"],
+        "and what it saw is kept",
+      );
+    },
+  );
+
+  await withShopRecording("[mcp]\nrecord_max_minutes = 2\n", async () => {
+    ApiRecorder.limits.minuteMs = 300;
+    const shop = await openShop();
+    await startShopRecording(shop);
+    const seen = await untilShopStopped();
+    Assert.equal(seen.reason, "time", "the time cap stopped it");
+    await until(
+      () =>
+        shopNoticeText() ===
+        "recording shop stopped, it ran 2 minutes ([mcp] record_max_minutes): no operation seen",
+      "the notice names the cap",
+    );
+  });
+});
