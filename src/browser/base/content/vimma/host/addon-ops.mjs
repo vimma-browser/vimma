@@ -8,12 +8,14 @@
 // is never acted on. Chrome-only: VimmaHost runs these from keys and the command line, nothing
 // from page content. Each op returns the text for the notice, or null.
 
+import { notImplementedText } from "../core/actions.mjs";
 import { addonChanged, addonItems, bestAddon, removeAddonQuestion } from "../core/addons.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 
 /** @import { AddonItem, AddonRecord } from "../core/addons.mjs" */
 /** @import { AddonOp } from "../core/picker.mjs" */
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
+/** @typedef {{ id: string, command: string | null }} AddonTarget */
 
 const lazy = /** @type {Lazy<"AddonManager" | "ExtensionPermissions">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -33,6 +35,51 @@ const PRIVATE_BROWSING_PERM = "internal:privateBrowsingAllowed";
 const privateBrowsingPerms = () => ({ permissions: [PRIVATE_BROWSING_PERM], origins: [] });
 
 export const ADDON_GONE = "that add-on is gone";
+
+/**
+ * Keyboard logins and the extension layer (docs/specs/keyboard-logins.md, Delivery) stay hidden
+ * until the pull request that finishes them removes this pref (CONTRIBUTING.md, "Unfinished
+ * features").
+ */
+export const KEYBOARD_LOGINS_PREF = "vimma.feature.keyboard_logins";
+
+/** Whether keyboard logins are on, read at each call so that a change of the pref applies. */
+export function keyboardLoginsOn() {
+  return Services.prefs.getBoolPref(KEYBOARD_LOGINS_PREF, false);
+}
+
+/** Hidden while the pref is off: ids for the command line, names for ctrl+b ? and about:vimma. */
+export const KEYBOARD_LOGINS_IDS = Object.freeze(["login.fill", "addons.commands"]);
+export const KEYBOARD_LOGINS_NAMES = Object.freeze(["login_fill", "addon_commands"]);
+
+/**
+ * `addons.run`, the action of an `[addons.keys]` binding (docs/specs/keyboard-logins.md
+ * behaviour 12). Resolves to the notice's text, or null for an action without a target.
+ * @param {WindowState} _s
+ * @param {AddonTarget | undefined} target
+ * @returns {Promise<string | null>}
+ */
+export async function runAddonKey(_s, target) {
+  // The keymap is compiled without Firefox, so a table written while the pref is off still binds
+  // its keys; a press says so instead of running anything.
+  if (!keyboardLoginsOn()) return "[addons.keys] is not available in this build";
+  if (!target) return null;
+  return notImplementedText({ id: "addons.run" });
+}
+
+/**
+ * `addons.commands`, and `c` in the add-on picker with that add-on's id: the picker of every
+ * add-on's commands (docs/specs/keyboard-logins.md behaviour 11).
+ * @param {WindowState} _s
+ * @param {string | null} [_addonId]  one add-on's commands only
+ * @returns {Promise<string | null>}
+ */
+// eslint-disable-next-line no-unused-vars -- the picker's signature, which its builder fills in
+export async function openAddonCommands(_s, _addonId = null) {
+  // A key bound to addon_commands, or a `:addoncommands` binding, reaches here while it is hidden.
+  if (!keyboardLoginsOn()) return 'not a command: "addoncommands"';
+  return notImplementedText({ id: "addons.commands" });
+}
 
 /**
  * Every installed extension, as core reads them.

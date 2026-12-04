@@ -35,6 +35,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/config/BookmarksFile.sys.mjs": typeof import("../src/browser/base/content/vimma/config/BookmarksFile.sys.mjs");
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs": typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mjs");
   "chrome://browser/content/vimma/core/actions.mjs": typeof import("../src/browser/base/content/vimma/core/actions.mjs");
+  "chrome://browser/content/vimma/core/addon-commands.mjs": typeof import("../src/browser/base/content/vimma/core/addon-commands.mjs");
   "chrome://browser/content/vimma/core/addon-run.mjs": typeof import("../src/browser/base/content/vimma/core/addon-run.mjs");
   "chrome://browser/content/vimma/core/addons.mjs": typeof import("../src/browser/base/content/vimma/core/addons.mjs");
   "chrome://browser/content/vimma/core/agent-act.mjs": typeof import("../src/browser/base/content/vimma/core/agent-act.mjs");
@@ -211,6 +212,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/hover-ops.mjs": typeof import("../src/browser/base/content/vimma/host/hover-ops.mjs");
   "chrome://browser/content/vimma/host/hypr/HyprIpc.sys.mjs": typeof import("../src/browser/base/content/vimma/host/hypr/HyprIpc.sys.mjs");
   "chrome://browser/content/vimma/host/key-log.mjs": typeof import("../src/browser/base/content/vimma/host/key-log.mjs");
+  "chrome://browser/content/vimma/host/login-ops.mjs": typeof import("../src/browser/base/content/vimma/host/login-ops.mjs");
   "chrome://browser/content/vimma/host/mcp-ops.mjs": typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs");
   "chrome://browser/content/vimma/host/native-swap.mjs": typeof import("../src/browser/base/content/vimma/host/native-swap.mjs");
   "chrome://browser/content/vimma/host/open-menus.mjs": typeof import("../src/browser/base/content/vimma/host/open-menus.mjs");

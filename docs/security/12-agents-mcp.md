@@ -3364,7 +3364,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   of an extension (A4). The login key works in an agent tab the user brought forward as in any
   other tab, because the key is the user's own and grants a site nothing (decision 19); an
   agent still cannot press it, read a password field or fill one (M25, M27).
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  [`login.fill, addons.commands and addons.run are not agent actions`](../../packages/vimma-core/test/agent-keys.test.ts);
+  that `vimma_keys` refuses the login key: **⚠ gap**
+  ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - M92. An agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels)
   **must never** ask the `VimmaFrameHints` actor (K18) and holds nothing from a frame of an
   extension embedded in a page: no label, text, rectangle or element, so an agent cannot list

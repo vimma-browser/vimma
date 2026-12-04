@@ -16,8 +16,10 @@ import { COUNT_MODES, isContext, isMode } from "./modes.mjs";
 /** @import { ActionDef } from "./actions.mjs" */
 
 /**
- * `line`: the command line a `:` binding runs (docs/specs/firefox-keys.md decision 5).
- * @typedef {{ id: string, count?: number, arg?: number, char?: string, line?: string }} Action
+ * `line`: the command line a `:` binding runs (docs/specs/firefox-keys.md decision 5). `addon`: the
+ * add-on and command an `[addons.keys]` binding runs (docs/specs/keyboard-logins.md behaviour 12).
+ * @typedef {{ id: string, count?: number, arg?: number, char?: string, line?: string,
+ *   addon?: { id: string, command: string | null } }} Action
  */
 /**
  * @typedef {{ kind: "action", action: Action, replay?: true }
@@ -83,6 +85,7 @@ export function createDispatcher(keymap) {
     const action = { id: def.id };
     if (def.arg !== undefined) action.arg = def.arg;
     if (def.line !== undefined) action.line = def.line;
+    if (def.addon !== undefined) action.addon = def.addon;
     if (count) action.count = Number(count);
     if (char !== undefined) action.char = char;
     reset();
