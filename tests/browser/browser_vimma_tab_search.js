@@ -248,6 +248,12 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   Assert.equal(selected()?.dataset.id, top, "ctrl+k moves up");
   Assert.equal(query.textContent, "/kilo", "neither types into the query");
   Assert.ok(isOpen(), "the picker stays open");
+  // Issue #1990: the hint names the chords that move.
+  Assert.equal(
+    shown().querySelector(".vimma-picker-hint")?.textContent,
+    "type to search · ctrl+j/k move · Tab section · Enter go · Esc close",
+    "the hint names ctrl+j/k",
+  );
   Assert.equal(gBrowser.selectedTab, current, "nothing reached Firefox or the page");
   EventUtils.synthesizeKey("KEY_Escape");
   await until(() => !isOpen(), "Esc closes it");

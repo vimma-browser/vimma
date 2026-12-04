@@ -96,7 +96,7 @@ const GOTO = {
   id: PICKER_ID,
   title: "Tabs",
   listLabel: "Tabs",
-  hint: "type to search · ctrl+n/p move · Tab section · Enter go · Esc close",
+  hint: "type to search · ctrl+j/k move · Tab section · Enter go · Esc close",
   cells: (/** @type {PickerItem} */ item) => [
     item.closed ? "" : String(item.tabIndex),
     item.closedWindow ? closedWindowText(item.tabCount ?? 0) : hostOf(item.url),
@@ -253,7 +253,7 @@ const BOOKMARKS = {
   id: BOOKMARK_PICKER_ID,
   title: "Bookmarks",
   listLabel: "Bookmarks",
-  hint: "type to search · ctrl+n/p move · Enter open · Esc close",
+  hint: "type to search · ctrl+j/k move · Enter open · Esc close",
   cells: (/** @type {BookmarkItem} */ item) => ["", item.detail],
   typeFirst: true,
 };

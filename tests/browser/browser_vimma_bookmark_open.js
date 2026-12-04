@@ -207,6 +207,12 @@ add_task(async function no_title_lists_every_bookmark() {
   await runCommand("bookmarkopen");
   await until(pickerOpen, "the picker opens");
   Assert.equal(pickerRows().length, 6, "every bookmark, no folder");
+  // Issue #1990: the hint names the chords that move (as in tab search, #1847).
+  Assert.equal(
+    picker()?.querySelector(".vimma-picker-hint")?.textContent,
+    "type to search · ctrl+j/k move · Enter open · Esc close",
+    "the hint names ctrl+j/k",
+  );
   EventUtils.sendString("shopping");
   await until(() => rowTitle(selectedRow()) === "Google Shopping", "typed from the first key");
   await closePicker();

@@ -56,6 +56,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** Where a message that was not sent is when its conversation was deleted meanwhile. */
 const DROPPED = "its conversation was deleted, and the message with it";
 
+/** The chords that move a list's selection, as in every picker (issue #1847, #1990). */
+const LIST_MOVES = new Map([
+  ["ctrl+j", "down"],
+  ["ctrl+n", "down"],
+  ["ctrl+k", "up"],
+  ["ctrl+p", "up"],
+]);
+
 /**
  * @typedef {import("../core/config.mjs").AgentProviderConfig} AgentProviderConfig
  * @typedef {import("../core/config.mjs").AgentConfig} AgentConfig
@@ -670,9 +678,10 @@ export class AgentChatWindow {
       return false;
     }
     if (this.view !== "chat") {
-      if (chord.ctrl || chord.alt || chord.meta) return false;
+      const move = LIST_MOVES.get(key);
+      if (!move && (chord.ctrl || chord.alt || chord.meta)) return false;
       consume();
-      this.listKey(key);
+      this.listKey(move ?? key);
       return true;
     }
     if (this.win.document.activeElement === this.input) {
