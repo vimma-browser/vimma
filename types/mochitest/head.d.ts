@@ -906,6 +906,105 @@ declare class Client {
   close(): void;
 }
 
+// tests/browser/head_vimma_extensions.js
+
+type FixtureCommand =
+  | string
+  | {
+      name: string;
+      description?: string;
+      shortcut?: string;
+    };
+type FixtureCommandRun = {
+  n: number;
+  tabUrl: string | null;
+  page: string;
+};
+type FixtureAddon = {
+  id: string;
+  ext: ExtensionWrapper;
+  /**
+   * the next run of `name`
+   */
+  command: (name: string) => Promise<FixtureCommandRun>;
+  /**
+   * the selected tab's address as the add-on's own script
+   * reads it now, outside a command, or `refused: <why>`
+   */
+  probe: () => Promise<string>;
+};
+/**
+ * One command of a fixture add-on: its name alone, or with the description and the shortcut its
+ * manifest declares (`suggested_key.default`).
+ * @typedef {string | { name: string, description?: string, shortcut?: string }} FixtureCommand
+ */
+/**
+ * What a command sent: `n` counts the commands the add-on has run since it started, so a run that
+ * should not have happened shows as a count one too high; `tabUrl` is the tab the event named
+ * (null without `activeTab` on it); `page` is the selected tab's address as a script the add-on
+ * ran there read it, or `refused: <why>` when Firefox would not let it.
+ * @typedef {{ n: number, tabUrl: string | null, page: string }} FixtureCommandRun
+ */
+/**
+ * @typedef {object} FixtureAddon
+ * @property {string} id
+ * @property {ExtensionWrapper} ext
+ * @property {(name: string) => Promise<FixtureCommandRun>} command  the next run of `name`
+ * @property {() => Promise<string>} probe  the selected tab's address as the add-on's own script
+ *   reads it now, outside a command, or `refused: <why>`
+ */
+/** @type {{ id: string, ext: ExtensionWrapper }[]} */
+declare const fixtureExtensions: {
+  id: string;
+  ext: ExtensionWrapper;
+}[];
+/**
+ * The background script: every argument is JSON, so nothing a test writes runs as code.
+ * @param {boolean} click  the button has no popup and reports its click
+ */
+declare function fixtureBackground(click: boolean): string;
+/**
+ * Installs a fixture add-on and waits for its background script.
+ * @param {object} options
+ * @param {string} options.id
+ * @param {string} [options.name]  the add-on's name; its id when left out
+ * @param {FixtureCommand[]} [options.commands]
+ * @param {boolean} [options.popup]  the button opens a popup (`popup.html`, which has a field and
+ *   sends `popup-ready`); false: the button's click sends `clicked`
+ * @param {boolean} [options.button]  false: no toolbar button at all
+ * @param {boolean} [options.privateAllowed]  allowed in private windows
+ * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
+ * @returns {Promise<FixtureAddon>}
+ */
+declare function installFixtureAddon({
+  id,
+  name,
+  commands,
+  popup,
+  button,
+  privateAllowed,
+  manifest,
+}: {
+  id: string;
+  name?: string;
+  commands?: FixtureCommand[];
+  popup?: boolean;
+  button?: boolean;
+  privateAllowed?: boolean;
+  manifest?: Record<string, unknown>;
+}): Promise<FixtureAddon>;
+/**
+ * Whether focus is inside an add-on's popup in `win`.
+ * @param {Window} [win]
+ */
+declare function fixturePopupFocused(win?: Window): boolean;
+/**
+ * head.js's focusContent for a browser of any window (a private one): focuses it and resolves
+ * once its page has focus.
+ * @param {XULBrowserElement} browser
+ */
+declare function focusWindowContent(browser: XULBrowserElement): Promise<void>;
+
 // tests/browser/head_vimma_grep.js
 
 /** @type {VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"]} */

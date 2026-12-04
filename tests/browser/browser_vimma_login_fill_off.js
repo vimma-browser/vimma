@@ -251,9 +251,10 @@ add_task(async function with_the_pref_on_the_commands_keys_and_rows_answer() {
     kind: "action",
     action: { id: "addons.run", addon: { id: "uBlock0@raymondhill.net", command: null } },
   });
+  // The extension layer runs it (browser_vimma_addon_run.js); this add-on is not installed here.
   await TestUtils.waitForCondition(
-    () => noticeText() === "addons.run: not implemented yet",
-    "addons.run answers with its stub",
+    () => noticeText() === "uBlock0@raymondhill.net is not installed",
+    "addons.run runs its target",
   );
   VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
   BrowserTestUtils.removeTab(tab);

@@ -1077,11 +1077,13 @@ interface SidebarHistoryElement extends HTMLElement {
 // engine/toolkit/components/extensions/ExtensionXPCShellUtils.sys.mjs (ExtensionWrapper): what
 // ExtensionTestUtils.loadExtension returns, a test extension. startup() and unload() reject when
 // the extension is not in the state they start from; awaitMessage resolves with the first
-// argument the extension sent with `msg` (browser.test.sendMessage), undefined without one.
+// argument the extension sent with `msg` (browser.test.sendMessage), undefined without one;
+// sendMessage reaches the extension's browser.test.onMessage listeners.
 interface ExtensionWrapper {
   startup(): Promise<unknown>;
   unload(): Promise<void>;
   awaitMessage(msg: string): Promise<unknown>;
+  sendMessage(msg: string, ...args: unknown[]): void;
 }
 // The WebExtension API a test extension's own scripts see as their global `browser`: the members
 // they call. runtime.getBrowserInfo resolves with a BrowserInfo

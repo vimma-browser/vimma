@@ -165,6 +165,15 @@ registerCleanupFunction(async () => {
   }
 });
 
+/**
+ * head.js's focusContent for a browser of another window.
+ * @param {XULBrowserElement} browser
+ */
+async function focusIn(browser) {
+  await SimpleTest.promiseFocus(browser);
+  Assert.equal(browser.ownerDocument.activeElement, browser, "focus is in the content browser");
+}
+
 /** Focuses the test page, so keys reach Vimma in normal mode. */
 async function focusPage() {
   if (isOpen()) EventUtils.synthesizeKey("KEY_Escape"); // left open by a failed task
@@ -349,6 +358,49 @@ add_task(async function colon_addon_opens_a_popup_with_tab_completion() {
   EventUtils.synthesizeKey("KEY_Enter");
   await until(() => noticeText() === 'no add-on matches "zzzz"', "no match says so");
 });
+
+// docs/specs/keyboard-logins.md behaviour 13: Enter and :addon go through the extension layer,
+// which refuses an add-on not allowed in private windows there, as Firefox's own key set does.
+add_task(
+  async function colon_addon_and_enter_refuse_a_private_window_for_an_add_on_not_allowed_there() {
+    const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    try {
+      const privTab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE);
+      const refused = `${POPUP.name} is not allowed in private windows (P in ctrl+b e)`;
+      const notice = () => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
+      const popupShown = () =>
+        !!win.document.activeElement?.classList?.contains("webextension-popup-browser");
+
+      await focusIn(privTab.linkedBrowser);
+      EventUtils.synthesizeKey(":", { shiftKey: true }, win);
+      EventUtils.sendString("addon popu", win);
+      EventUtils.synthesizeKey("KEY_Enter", {}, win);
+      await until(() => notice() === refused, ":addon refuses");
+      Assert.ok(!popupShown(), "no popup");
+
+      await focusIn(privTab.linkedBrowser);
+      EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
+      EventUtils.synthesizeKey("e", {}, win);
+      const privPicker = () => win.document.getElementById(PICKER_ID);
+      await until(() => /** @type {HTMLDialogElement | null} */ (privPicker())?.open, "the picker");
+      EventUtils.synthesizeKey("/", {}, win);
+      EventUtils.sendString("popup", win);
+      EventUtils.synthesizeKey("KEY_Escape", {}, win);
+      await until(
+        () =>
+          /** @type {HTMLElement | null} */ (
+            privPicker()?.querySelector("[role=option][aria-selected=true]")
+          )?.dataset.id === POPUP.id,
+        "the popup add-on is selected",
+      );
+      EventUtils.synthesizeKey("KEY_Enter", {}, win);
+      await until(() => notice() === refused, "Enter refuses");
+      Assert.ok(!popupShown(), "no popup");
+    } finally {
+      await BrowserTestUtils.closeWindow(win);
+    }
+  },
+);
 
 add_task(async function d_removes_after_yes_and_keeps_after_no() {
   await pick("plain", PLAIN.id);

@@ -362,6 +362,35 @@ describe("chrome code", () => {
     ]);
   });
 
+  // security.md A4 and A5 (docs/specs/keyboard-logins.md decision 13): an extension's button or
+  // command runs through one function, runAddonTarget, which makes the checks first; nothing else
+  // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
+  test("runs an extension's button or command only through runAddonTarget, from host/", () => {
+    const OPS = "src/browser/base/content/vimma/host/addon-ops.mjs";
+    const at = (h: string) => h.replace(/:\d+:/, ":");
+    const calls = hits(/\.triggerAction\(|shortcuts\??\.onCommand\(|\bbrowserActionFor\(/);
+    // Comments name the calls too; the code's lines are what counts.
+    const code = calls.filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h));
+    expect(code.map(at)).toEqual([
+      `${OPS}: const action = win.gUnifiedExtensions?.browserActionFor(policy);`,
+      `${OPS}: action.triggerAction(win);`,
+      `${OPS}: policy.extension.shortcuts?.onCommand(plan.command);`,
+    ]);
+    const text = readFileSync(join(ROOT, OPS), "utf8");
+    // The button's helper has one caller, runAddonTarget, after planAddonRun's checks.
+    expect(text.match(/\bpressButton\(/g)).toHaveLength(2);
+    const run = text.slice(text.indexOf("export async function runAddonTarget("));
+    const body = run.slice(0, run.indexOf("\n}\n"));
+    expect(body.indexOf("planAddonRun(")).toBeGreaterThan(body.indexOf("await listed("));
+    expect(body.indexOf("pressButton(")).toBeGreaterThan(body.indexOf("planAddonRun("));
+    expect(body.indexOf(".onCommand(")).toBeGreaterThan(body.indexOf("planAddonRun("));
+    expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
+    const reach = sources().filter(
+      ({ path, text: t }) => path !== OPS && /\brunAddonTarget\b/.test(t),
+    );
+    expect(reach.map((r) => r.path).filter((p) => !p.includes("/vimma/host/"))).toEqual([]);
+  });
+
   // security.md P11: Firefox's primary password dialog, and the system login asked before it,
   // are opened only by the setup host.
   test("opens the primary password dialog only from the setup host", () => {

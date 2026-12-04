@@ -3,24 +3,40 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The add-on picker's and `:addon`'s operations (docs/specs/addon-manager.md) over Firefox's
-// AddonManager, the way about:addons does them (toolkit/mozapps/extensions/content/). Every op
-// looks the add-on up again by id through core's filter, so a system, built-in or hidden add-on
-// is never acted on. Chrome-only: VimmaHost runs these from keys and the command line, nothing
-// from page content. Each op returns the text for the notice, or null.
+// AddonManager, the way about:addons does them (toolkit/mozapps/extensions/content/), and the
+// extension layer's one path that runs an add-on's button or command (runAddonTarget,
+// docs/specs/keyboard-logins.md decision 13). Every op looks the add-on up again by id through
+// core's filter, so a system, built-in or hidden add-on is never acted on. Chrome-only: VimmaHost
+// runs these from keys and the command line, nothing from page content. Each op returns the text
+// for the notice, or null.
 
 import { notImplementedText } from "../core/actions.mjs";
+import {
+  addonTargetText,
+  parseAddonTarget,
+  planAddonRun,
+  UNSUPPORTED_COMMANDS,
+} from "../core/addon-run.mjs";
 import { addonChanged, addonItems, bestAddon, removeAddonQuestion } from "../core/addons.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 
+/** @import { AddonRunState, AddonTarget } from "../core/addon-run.mjs" */
 /** @import { AddonItem, AddonRecord } from "../core/addons.mjs" */
 /** @import { AddonOp } from "../core/picker.mjs" */
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
-/** @typedef {{ id: string, command: string | null }} AddonTarget */
+/**
+ * One command an add-on declares, as the command picker lists it (docs/specs/keyboard-logins.md,
+ * the plan's I6; core `ui/addon-commands.mjs` holds the same shape).
+ * @typedef {{ addonId: string, addon: string, name: string, description: string, shortcut: string }} CommandRecord
+ *   description and shortcut are "" when the add-on gives none
+ */
 
-const lazy = /** @type {Lazy<"AddonManager" | "ExtensionPermissions">} */ ({});
+const lazy =
+  /** @type {Lazy<"AddonManager" | "ExtensionPermissions" | "PrivateBrowsingUtils">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 const addonManager = () => lazy.AddonManager;
 const extensionPermissions = () => lazy.ExtensionPermissions;
@@ -55,16 +71,16 @@ export const KEYBOARD_LOGINS_NAMES = Object.freeze(["login_fill", "addon_command
 /**
  * `addons.run`, the action of an `[addons.keys]` binding (docs/specs/keyboard-logins.md
  * behaviour 12). Resolves to the notice's text, or null for an action without a target.
- * @param {WindowState} _s
- * @param {AddonTarget | undefined} target
+ * @param {WindowState} s
+ * @param {AddonTarget | undefined} target  fixed when config.toml loaded (decision 10)
  * @returns {Promise<string | null>}
  */
-export async function runAddonKey(_s, target) {
+export async function runAddonKey(s, target) {
   // The keymap is compiled without Firefox, so a table written while the pref is off still binds
   // its keys; a press says so instead of running anything.
   if (!keyboardLoginsOn()) return "[addons.keys] is not available in this build";
   if (!target) return null;
-  return notImplementedText({ id: "addons.run" });
+  return runAddonTarget(s.win, target);
 }
 
 /**
@@ -182,18 +198,17 @@ export function addonNames() {
 }
 
 /**
- * Enter in the picker, and `:addon`: the add-on's toolbar button as a click, through Firefox's
- * own keyboard path (the `_execute_action` shortcut's `triggerAction`): its popup, which takes
- * focus, or its `onClicked` command. A button in the Unified Extensions panel opens that panel
- * first and the popup anchors there.
+ * The add-on's toolbar button as a click, through Firefox's own keyboard path (the
+ * `_execute_action` shortcut's `triggerAction`): its popup, which takes focus, or its `onClicked`
+ * command. A button in the Unified Extensions panel opens that panel first and the popup anchors
+ * there. Only runAddonTarget calls it, after its checks.
  * @param {BrowserWindow} win
  * @param {AddonItem} item
+ * @param {WebExtensionPolicy} policy
  * @returns {string | null}
  */
-export function openAddonPopup(win, item) {
-  if (!item.enabled) return `${item.display} is disabled (x in ctrl+b e enables it)`;
-  const policy = globalThis.WebExtensionPolicy.getByID(item.addonId);
-  const action = policy && win.gUnifiedExtensions?.browserActionFor(policy);
+function pressButton(win, item, policy) {
+  const action = win.gUnifiedExtensions?.browserActionFor(policy);
   if (!action) return `${item.display}: no popup or button`;
   // A hidden toolbar shows in full first, so the popup hangs from its own button or the
   // extensions menu as with the toolbar shown (docs/specs/toolbar-toggle.md decision 10).
@@ -205,7 +220,99 @@ export function openAddonPopup(win, item) {
 }
 
 /**
- * `:addon <name>`: the best match's popup.
+ * The commands the add-on declares, with a shortcut or without; none for an add-on whose
+ * manifest has no `commands` (it has no shortcuts object, ext-commands.js onManifestEntry).
+ * @param {WebExtensionPolicy | null} policy
+ */
+async function declaredCommands(policy) {
+  const shortcuts = policy?.extension?.shortcuts;
+  return shortcuts ? shortcuts.allCommands() : [];
+}
+
+/**
+ * The one way Vimma runs something of an extension (docs/specs/keyboard-logins.md decisions 5, 6
+ * and 13): looks the add-on up again by id through the add-on picker's filter, reads the
+ * commands it declares, takes core's planAddonRun, then makes one of the two calls Firefox's own
+ * key listener makes (ExtensionShortcuts.sys.mjs, buildKey): `triggerAction` for the button,
+ * `shortcuts.onCommand(name)` for a command, which gives the extension `activeTab` on the
+ * selected tab as its own shortcut would. It has no gate of its own and no caller outside host/:
+ * the target comes only from config.toml, the table of password managers or the row or name the
+ * user picked (docs/security/05-add-ons.md, A4), never from a page, an actor message or the
+ * control socket.
+ * @param {BrowserWindow} win  the window of the key, whose selected tab the extension is given
+ * @param {AddonTarget} target
+ * @param {{ missing?: "refuse" | "popup", label?: string }} [options]  missing: what a command
+ *   the add-on does not declare does; label: the name to say when the add-on is not installed
+ * @returns {Promise<string | null>} the notice's text
+ */
+export async function runAddonTarget(win, target, { missing = "refuse", label } = {}) {
+  const found = await listed(target.id);
+  const policy = found?.item.enabled ? globalThis.WebExtensionPolicy.getByID(target.id) : null;
+  /** @type {AddonRunState | null} */
+  const state = found && {
+    name: found.item.display,
+    enabled: found.item.enabled,
+    // Both the permission the picker shows and the running extension's own flag, which is
+    // what Firefox's key set checks (registerKeysToDocument): either one's no refuses.
+    privateAllowed: found.item.privateAllowed && !!policy?.privateBrowsingAllowed,
+    commands: (await declaredCommands(policy)).map((c) => c.name),
+  };
+  const privateWindow = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+  const plan = planAddonRun(target, state, { privateWindow, missing, label });
+  if ("refuse" in plan) return plan.refuse;
+  // planAddonRun refuses a missing add-on, so `found` is set here; an enabled add-on without a
+  // policy is one still starting or failing to.
+  if (!found || !policy) return `${found?.item.display ?? target.id}: no popup or button`;
+  if (plan.run === "command") {
+    policy.extension.shortcuts?.onCommand(plan.command);
+    return null;
+  }
+  return pressButton(win, found.item, policy) ?? plan.notice ?? null;
+}
+
+/**
+ * Ids of the enabled, listed add-ons: what the login key's `"auto"` chooses among
+ * (core `page/logins.mjs`, resolveLoginManager).
+ * @returns {Promise<string[]>}
+ */
+export async function enabledAddonIds() {
+  return (await addonPickerItems()).filter((i) => i.enabled).map((i) => i.addonId);
+}
+
+/**
+ * Every command the enabled, listed add-ons declare, in each add-on's own order; one add-on's
+ * with `addonId`. Page actions and sidebars are left out (UNSUPPORTED_COMMANDS), and so is a
+ * name no target can hold (parseAddonTarget), so every record is one runAddonTarget can run.
+ * @param {string | null} [addonId]
+ * @returns {Promise<CommandRecord[]>}
+ */
+export async function addonCommandRecords(addonId = null) {
+  const items = (await addonPickerItems()).filter(
+    (i) => i.enabled && (addonId === null || i.addonId === addonId),
+  );
+  const perAddon = await Promise.all(
+    items.map(async (item) => {
+      const commands = await declaredCommands(globalThis.WebExtensionPolicy.getByID(item.addonId));
+      return commands
+        .filter(
+          ({ name }) =>
+            !UNSUPPORTED_COMMANDS.includes(name) &&
+            "target" in parseAddonTarget(addonTargetText({ id: item.addonId, command: name })),
+        )
+        .map(({ name, description, shortcut }) => ({
+          addonId: item.addonId,
+          addon: item.display,
+          name,
+          description: description ?? "",
+          shortcut: shortcut ?? "",
+        }));
+    }),
+  );
+  return perAddon.flat();
+}
+
+/**
+ * `:addon <name>`: the best match's button, through the extension layer.
  * @param {BrowserWindow} win
  * @param {string} text
  * @returns {Promise<string | null>}
@@ -213,18 +320,19 @@ export function openAddonPopup(win, item) {
 export async function openAddonByName(win, text) {
   const item = bestAddon(await addonPickerItems(), text);
   if (!item) return `no add-on matches "${text}"`;
-  return openAddonPopup(win, item);
+  return runAddonTarget(win, { id: item.addonId, command: null });
 }
 
 /**
- * Enter in the picker: the add-on with `id`.
+ * Enter in the picker: the add-on with `id`'s button, through the extension layer. A row whose
+ * add-on went away while the picker was open says so as the picker's other keys do.
  * @param {BrowserWindow} win
  * @param {string} id
  * @returns {Promise<string | null>}
  */
 export async function openAddonById(win, id) {
-  const found = await listed(id);
-  return found ? openAddonPopup(win, found.item) : ADDON_GONE;
+  if (!(await listed(id))) return ADDON_GONE;
+  return runAddonTarget(win, { id, command: null });
 }
 
 /**
