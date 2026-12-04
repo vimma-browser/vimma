@@ -10,99 +10,130 @@ Vimma is in alpha. The guide describes what works now; known gaps are listed in
 
 ## Features at a glance
 
-What works today, each with the section that explains it:
+What works today. Each line links to the section that explains it.
 
-- **Vim on the page** ([the two layers](#the-two-layers)): `j`/`k`/`h`/`l` scroll, `d`/`u`
-  half a page, `gg`/`G` top and bottom, `gs` to choose [which panel](#pages-with-several-scrolling-panels)
-  they move, `H`/`L` back and forward; `f` link hints (`gF` in a
-  new tab: in the background, or with an upper-case last key, switching to it); `gh`
-  [hovers](#hovering-an-element) what a page shows only under the mouse; `F` [element focus](#copying-a-paragraph-element-focus) to copy a paragraph,
-  list item or code block with `y`; `/` find as you type, in frames and PDFs too; `v` copy mode
-  with Vim motions and `y`; `gy` copies the address of the link at the caret, in the selection
-  or that a find landed on; insert mode in text fields, `Esc` to leave; `:` a
-  [command line](#the-command-line) with completion and history.
+**On the page, Vim-style keys**
+
+- **Moving** ([the two layers](#the-two-layers)): `j`/`k`/`h`/`l` scroll, `d`/`u` move half a
+  page, `gg`/`G` go to the top and bottom, and `H`/`L` go back and forward. `gs` chooses
+  [which panel](#pages-with-several-scrolling-panels) they scroll.
+- **[Link hints](#link-hints):** `f` labels every link, button and field, and a label's letters
+  follow it. `gF` opens a link in a new tab: in the background, or with an upper-case last key,
+  switching to it. `gh` [hovers](#hovering-an-element) what a page shows only under the mouse.
+- **Copying:** `F` ([element focus](#copying-a-paragraph-element-focus)) copies a paragraph,
+  list item or code block with `y`. `v` is [copy mode](#copy-mode), with Vim motions and `y`.
+  `gy` copies the address of the link at the caret, in the selection or that a find landed on.
+- **Finding:** `/` [finds](#find) as you type, in frames and PDFs too. `ctrl+b f g`
+  ([live grep](#live-grep)) searches the text of every tab in the workspace.
+- **Typing** ([normal and insert mode](#normal-and-insert-mode)): text fields take insert mode,
+  and `Esc` leaves it. One `Esc` also leaves the address bar for the page.
+- **[Command line](#the-command-line):** `:` with completion and history.
 - **[PDFs with the same keys](#pdf-viewer):** `J`/`K` and `12G` by page, zoom and fit (`+`, `-`,
-  `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter,
-  marks, presentation with `:present`, `page 3/12` with the match count in the status bar, and
-  the viewer in your theme. Vimma's own keys keep their meaning there.
-- **tmux for the window** (prefix `ctrl+b`, [keys](#keys)): tabs (`c` new, `n`/`p`, `1..9`,
-  found and renamed with [tab search](#tab-search-and-tab-rename)); up to 8 split panes (`v`, `-`,
-  `h/j/k/l`, `z` zoom, swap, resize); [several splits](#several-splits) in a workspace, one shown
-  at a time (`]s` / `[s` to step, `ctrl+b shift+s` to pick); tiling [layouts](#layouts) (`enter`
-  dwindle, `space` cycles tmux's presets); `ctrl+b ?` lists every binding, searchable.
-- **[Workspaces](#workspaces):** each one a container with its own logins and cookies, kept
-  with its tabs and split layout across restarts; `ctrl+^` goes back to the last one; a
-  [private workspace](#private-workspace) (`ctrl+b shift+p`);
-  [temporary containers](#temporary-containers) (`ctrl+b t`, `:tmp`), a tab with cookies of its
-  own beside your signed-in tabs, even in one split, deleted when its last tab closes; a
-  [side panel](#side-panel) (`ctrl+b b`) that reaches any tab with Vim's counts (`4j`, `12G`)
+  `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter, marks,
+  presentation with `:present`, and `page 3/12` with the match count in the status bar. The
+  viewer follows your theme, and Vimma's own keys keep their meaning there.
+
+**In the window, tmux-style keys after the prefix `ctrl+b`**
+
+- **Tabs** ([keys](#keys)): after the prefix, `c` opens one, and `n`/`p` and `1..9` move
+  between them. [Tab search and tab rename](#tab-search-and-tab-rename) find a tab in any
+  workspace and give it a name of your own.
+- **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, swap, resize),
+  in tiling
+  [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
+  [several splits](#several-splits), one shown at a time (`]s` / `[s` to step,
+  `ctrl+b shift+s` to pick).
+- **[Workspaces](#workspaces):** each one a container with its own logins and cookies, kept with
+  its tabs and split layout across restarts. `ctrl+^` goes back to the last one.
+- **[Private workspace](#private-workspace)** (`ctrl+b shift+p`): Firefox's private browsing,
+  one key away.
+- **[Temporary containers](#temporary-containers)** (`ctrl+b t`, `:tmp`): a tab with cookies of
+  its own beside your signed-in tabs, even in one split, deleted when its last tab closes.
+- **[Side panel](#side-panel)** (`ctrl+b b`): reaches any tab with Vim's counts (`4j`, `12G`)
   and shows marked tabs together as panes.
-- **[Every key is yours](#every-key-is-yours):** any binding, the prefix and the leader remap
-  in [config.toml](#configtoml), which applies on save; Firefox's own shortcuts are Vimma
-  bindings too ([Firefox's own shortcuts](#firefoxs-own-shortcuts)).
-- **[Search engines](#search-engines)** and `@aliases` from `config.toml`, such as `@gh vimma`.
-- **[Bookmarks in a file](#bookmarks-in-a-file):** each workspace's bookmarks in
-  `bookmarks.toml` beside `config.toml`, mirrored into Firefox's bookmarks and reloaded on save;
-  changes made in Firefox's Library or by Sync are written back, keeping your comments, and
-  `:bookmarks export` writes the file from the bookmarks you already have.
+- **[Tab line](#tab-line):** a row of text at the top of the window that lists this workspace's
+  tabs with their numbers once there are two or more. `gb` labels them and one more key goes
+  there; `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches to it and
+  a double click closes it.
 - **[No toolbar](#hiding-the-toolbar)** by default: the page reaches the top of the window, the
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
-- **[Tab line](#tab-line):** a row of text at the top of the window that lists this
-  workspace's tabs with their numbers once there are two or more; `gb` labels them and one more
-  key goes there, `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches
-  to it and a double click closes it.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
   page and keeps its place, history and scroll position; selecting it loads it again. Tabs on
   screen, playing sound or sharing a camera stay loaded, and `[tabs] sleep_after` sets the time.
   `:sleep` puts this workspace's other tabs to sleep at once, and `z` in the side panel the
   highlighted or marked ones.
-- **[Downloads from the keyboard](#downloads):** `ctrl+b d` lists them with live progress, and
-  one key opens a file, shows it in its folder, pauses, retries, removes or deletes it, or allows
-  a blocked one through Firefox's own warning; the status bar shows `↓ 42%` while they run and
-  `↓ done`, `↓ failed` or `↓ blocked` after, so Firefox's downloads panel no longer drops the
-  toolbar over the page.
+- **[Downloads](#downloads):** `ctrl+b d` lists them with live progress. One key opens a file,
+  shows it in its folder, pauses, retries, removes or deletes it, or allows a blocked one
+  through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
+  `↓ failed` or `↓ blocked` after, so Firefox's downloads panel no longer drops the toolbar over
+  the page.
+
+**Yours to change**
+
+- **[Every key is yours](#every-key-is-yours):** any binding, the prefix and the leader remap in
+  [config.toml](#configtoml), which applies on save. Firefox's own shortcuts are Vimma bindings
+  too ([Firefox's own shortcuts](#firefoxs-own-shortcuts)), and `ctrl+b ?` lists every binding,
+  searchable.
+- **[Search engines](#search-engines)** and `@aliases` from `config.toml`, such as `@gh vimma`.
+- **[Bookmarks in a file](#bookmarks-in-a-file):** each workspace's bookmarks in
+  `bookmarks.toml` beside `config.toml`, mirrored into Firefox's bookmarks and reloaded on save.
+  Changes made in Firefox's Library or by Sync are written back, keeping your comments, and
+  `:bookmarks export` writes the file from the bookmarks you already have.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
-  take your own colours; [one setting](#text-size) makes Vimma's own text larger or smaller
-  without touching web pages.
+  take your own colours. [`[theme] font_size`](#text-size) makes Vimma's own text larger or
+  smaller without touching web pages.
 - **[Accessible](#accessibility):** Vimma's own UI works with a screen reader and meets WCAG AA
   contrast in dark and light themes.
-- **[Update checks](#updates)** (from 0.1.2): the status bar says when a newer Vimma exists (red
-  for a security release), a short message announces each new version once, a security release
-  asks once per session whether to show the update command, and `:update` shows the exact
-  commands for how you installed it. The AppImage replaces its own file with a newer release
-  checked against the signed update file, and runs it from the next start; a tarball built with
-  Firefox's updater installs a signed update at its next start. Vimma's signed apt, dnf, zypper
-  and pacman [repositories](#package-repositories) update it with the rest of the system. Once a
-  security release is in place it asks once per session to restart, and `:restart` restarts into it.
-- **Firefox underneath** ([privacy defaults](#privacy-defaults)): the same user agent and
-  [add-on](#add-ons) compatibility as Firefox; no studies, sponsored content or telemetry
-  uploads; Safe Browsing on; a site's permissions shown and changed from the keyboard with
-  [`:site`](#site-permissions).
+
+**Firefox underneath, and updates**
+
+- **[Privacy defaults](#privacy-defaults):** the same user agent and [add-on](#add-ons)
+  compatibility as Firefox; no studies, sponsored content or telemetry uploads; Safe Browsing
+  on. [`:site`](#site-permissions) shows and changes a site's permissions from the keyboard.
+- **[Update checks](#updates)** (from 0.1.2): the status bar says when a newer Vimma exists, in
+  red for a security release, and `:update` shows the exact commands for how you installed it.
+  - The AppImage replaces its own file with a newer release checked against the signed update
+    file, and runs it from the next start. A tarball built with Firefox's updater installs a
+    signed update at its next start.
+  - Vimma's signed apt, dnf, zypper and pacman [repositories](#package-repositories) update it
+    with the rest of the system.
+  - A short message announces each new version once. A security release asks once per session
+    whether to show the update command and, once it is in place, whether to restart; `:restart`
+    restarts into it.
+
+**Agents and scripts**
+
 - **Scriptable** ([vimma-ctl](#scripting-with-vimma-ctl), shipped and updated with Vimma): a
-  token-protected control socket; AI agents reach one [agent workspace](#agent-workspace)
-  through MCP, where they can read pages (an overview first, then the part they need), open,
-  scroll and search them, follow their links, list and click their buttons, fill their fields
-  (never a password or card number), take a screenshot, read a page's errors and show you a page.
-  An agent asks you first, one answer lets it work through its task until it quits, and paying or
+  token-protected control socket for your own scripts and window-manager bindings.
+- **AI agents in a workspace of their own** ([agent workspace](#agent-workspace)): Claude Code,
+  Codex, opencode and Copilot reach one workspace through MCP, with its own cookies and logins.
+  There they read pages (an overview first, then the part they need), open, scroll and search
+  them, follow their links, list and click their buttons, fill their fields (never a password or
+  card number), take a screenshot, read a page's errors and show you a page.
+- **You stay in charge** ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)): an
+  agent asks you first, and one answer lets it work through its task until it quits. Paying or
   sending a form with text or personal details still asks, showing what is sent or the total the
-  page states, except for a form button you allow for the grant, a button whose script sends data
-  without a form, and a checkout Vimma does not recognise as one
-  ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
-- **[APIs for agents](#apis-for-agents)**: add a service as a file in `~/.config/vimma/apis/` by
-  its OpenAPI description (JSON, OpenAPI 3.x or Swagger 2.0), or with `:api add` and its address, or try one an agent proposes for that agent
-  alone before keeping it, and an agent calls its API instead of working through its pages,
-  with only the fields it needs; Vimma holds the token, every change asks you unless you allowed
-  more writes like it on an earlier question, and `:mcp request` shows the whole request.
-- **[Vimma's own agent](#vimmas-own-agent)**: `ctrl+b i` opens a chat window where you write a
-  task and watch every step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one
-  by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
-  you already have, on its own login. It works in the agent workspace through the same tools
-  and checkpoints; a checkpoint waits for your answer however long you take, and a notice says
-  when a task ends or asks. Several conversations run at once, each on its own tabs and logins.
-  They are kept, encrypted, without page text, with a record of every checkpoint you answered;
-  `E` saves one as a Markdown file, and the agent saves a CSV or other text file only after
-  asking.
+  page states. The exceptions are a form button you allow for the grant, a button whose script
+  sends data without a form, and a checkout Vimma does not recognise as one.
+- **[APIs for agents](#apis-for-agents):** an agent calls a service's API instead of working
+  through its pages, with only the fields it needs. Add a service with `:api add` and the
+  address of its OpenAPI description (JSON, OpenAPI 3.0 or 3.1, or Swagger 2.0), write its file in
+  `~/.config/vimma/apis/`, or try one an agent proposes for that agent alone before keeping it.
+  Vimma holds the token. Every change asks you, unless you allowed more writes like it on an
+  earlier question, and `:mcp request` shows the whole request.
+- **[Vimma's own agent](#vimmas-own-agent):** `ctrl+b i` opens a chat window where you write a
+  task and watch every step. It runs a local model (Ollama, LM Studio, llama.cpp), a hosted one
+  by API key, or the
+  [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window) you already have,
+  on its own login.
+  - It works in the agent workspace through the same tools and checkpoints. A checkpoint waits
+    for your answer however long you take, and a notice says when a task ends or asks.
+  - Several conversations run at once, each on its own tabs and logins; `gt` goes to the tab a
+    conversation works on.
+  - Conversations are kept, encrypted, without page text, with a record of every checkpoint you
+    answered. `E` saves one as a Markdown file, and the agent saves a CSV or other text file
+    only after asking.
 
 ## Every key is yours
 
@@ -1891,6 +1922,12 @@ for bindings that do not run are dimmed, under a legend that says so; actions yo
 `config.toml` rebinds are marked `*`. In normal mode bare digits start a count (`3j`), so a
 page's own digit shortcuts need `i` first.
 
+In every picker (tab search, live grep, and the workspace, split, downloads, add-on, bookmark,
+site permission and `:api` lists among them), `ctrl+n` or `ctrl+j` moves the selection down and
+`ctrl+p` or `ctrl+k` moves it up, as the arrow keys do. They also work while you type a filter,
+where plain `j` and `k` are text. The agent chat's model picker and conversation list move with
+`j` and `k` or the arrow keys; the `ctrl` chords do not move them.
+
 Clicking into a pane focuses it, as `ctrl+b h/j/k/l` would. So does selecting a pane's tab any
 other way (tab search, `ctrl+tab`, `alt+1..9`): the status bar's `pane n/m` and the
 address bar follow, and a zoom ends, as it does when a pane key moves.
@@ -2477,11 +2514,13 @@ asks `close this window? … y/N` first when the window holds other workspaces' 
 
 ### Agent workspace
 
-Every profile has a workspace named `agent`, for AI agents (Claude Code, Codex CLI,
-opencode, GitHub Copilot) to use through `vimma-ctl mcp`. It is a workspace like the others, with a container of
-its own, so its cookies and logins are apart from `main`, `work` and the rest. An agent only
-ever reaches this workspace, and nothing it does runs until you allow it: its first request asks
-you, and `a` lets it work without asking until it quits, except where
+Every profile has a workspace named `agent`, for AI agents to work in: Claude Code, Codex CLI,
+opencode and GitHub Copilot through `vimma-ctl mcp`, and [Vimma's own agent](#vimmas-own-agent).
+It is a workspace like the others, with a container of its own, so its cookies and logins are
+apart from `main`, `work` and the rest.
+
+An agent only ever reaches this workspace, and nothing it does runs until you allow it. Its
+first request asks you, and `a` lets it work without asking until it quits, except where
 [a grant still asks](#what-a-grant-covers). To let one in, see
 [Connecting an agent's tool](#connecting-an-agents-tool).
 
@@ -2497,8 +2536,7 @@ you, and `a` lets it work without asking until it quits, except where
 - **Emptied, never deleted.** `ctrl+b shift+d` in it asks
   `Close the 2 tabs of "agent"? It stays, with its cookies and logins (:mcp forget clears them). y/N`:
   its tabs close, the conversations' included, and its containers stay. It never counts as the
-  last workspace, so `main` (or
-  your last other one) stays too. Renaming it is refused
+  last workspace, so `main` (or your last other one) stays too. Renaming it is refused
   (`its name is [mcp] workspace in config.toml`); to use another name, set `[mcp] workspace`.
   The old one then becomes an ordinary workspace.
 - **Sharing a tab with an agent is moving it** there (`m` in the picker, or `:wsmove agent`),
@@ -2509,16 +2547,20 @@ you, and `a` lets it work without asking until it quits, except where
   agent's (or your first one), and the window switches there (a sent tab opens in the background,
   and the status bar says `opened in "<workspace>"`). "Open links in the current tab" never replaces
   an agent tab: the link gets a new tab in that workspace. A password-reset or login link is then
-  never in reach of an agent. What you open while in the agent workspace (`ctrl+t`, `:open`, the address
-  bar, a bookmark) stays there.
+  never in reach of an agent. What you open while in the agent workspace (`ctrl+t`, `:open`, the
+  address bar, a bookmark) stays there.
 - **Its pages open no tabs or windows of their own.** Pop-ups are blocked there, and a link you
   ctrl-click (cmd-click on macOS), shift-click or middle-click in an agent tab opens nothing,
   because a page can script those clicks while you are using it; the status bar says so, at most
   once every few seconds per tab. To open a link in a new tab there, use `gF` (follow a link in a
-  new tab) or the link's context menu, which only you reach.
-  A link dragged out of an agent tab onto the tab strip, the new-tab button, the address bar or a
-  page of another workspace opens nothing either, because the page decides which link a drag
-  carries.
+  new tab) or the link's context menu, which only you reach. A link dragged out of an agent tab
+  onto the tab strip, the new-tab button, the address bar or a page of another workspace opens
+  nothing either, because the page decides which link a drag carries.
+
+#### The `:mcp` commands
+
+These turn MCP agents on and off, end what you allowed them, and show what they did. The last
+two rows are the key that answers a request and the switch for full control.
 
 | Command          | What it does                                                                                                                                                                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2579,25 +2621,43 @@ you choose applies to the open conversation; choosing sends none of your text or
   context, which shares its weights, and once you pick it Vimma loads it (with no prompt) and
   says where it runs, such as `qwen3:14b-ctx32768 runs on the GPU, with 32,768 tokens of context`;
 - `add: Anthropic (Messages API)` and `add: OpenAI-compatible endpoint`, which ask on the prompt
-  line for the endpoint (an `https://` address), the model and its prices, then for the API key
-  in a masked field in the window ([Hosted APIs by key](#choosing-a-model-for-the-agent-chat));
+  line for the model and its prices, then for the API key in a masked field in the window
+  ([Hosted APIs by key](#choosing-a-model-for-the-agent-chat)). The OpenAI-compatible row asks
+  for the endpoint first, an `https://` address;
 - `add: agent CLI (Claude Code, Codex, Gemini CLI)`, and once one is set up, its models
   ([Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window)).
 
-A model you pick that `config.toml` does not list is added there, never with its key, and the
-first one becomes `[agent] default`, which new conversations use. Each conversation keeps its
-own provider and model, across restarts too, so one can run locally and another on a hosted
-model. `[agent] local_only = true` refuses every model that is not on this machine.
+`Enter` uses the selected model, and `D` uses it and makes it `[agent] default` in
+`config.toml`.
+
+- **What is written.** Your first model, a hosted model you add and an agent CLI you set up are
+  added to `config.toml`, never with a key, and the first one becomes `[agent] default`. Any
+  other model picked with `Enter` lasts until a restart, and the notice says so:
+  `agent: ollama · qwen3:14b-ctx32768 until a restart; D in the picker makes it the default`.
+- **New conversations** use the model you picked last in this session, and after a restart
+  `[agent] default`.
+- **Each conversation keeps its own provider and model,** across restarts too, so one can run
+  locally and another on a hosted model.
+- **`[agent] local_only = true`** refuses every model that is not on this machine.
+
 [Choosing a model for the agent chat](#choosing-a-model-for-the-agent-chat) covers local
 servers, hosted APIs, what a model needs and how to measure your own.
 
 **Where your data goes.** The window's first line names the model and where the data goes:
-`stays on this machine` for a local server's model you picked, or `page text sent to
-api.anthropic.com`. Before the first task to a model off this machine, the window says what is
-sent (page text the agent reads, field values it sees, screenshots and your messages) and sends
-nothing until you press `y`. The provider's own terms apply to what it receives. A local address
-you typed yourself says `local endpoint 127.0.0.1:8000`: that server's own settings decide
-whether it sends anything on.
+
+| The model's address                                                  | The line says                                                                   |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `127.0.0.1` on the port of Ollama, LM Studio or the llama.cpp server | `stays on this machine`                                                         |
+| Another address on this machine, such as `127.0.0.1:8000`            | `local endpoint 127.0.0.1:8000`                                                 |
+| Any other address                                                    | `page text sent to` and the host, such as `page text sent to api.anthropic.com` |
+| An agent CLI                                                         | `sent where Claude Code sends it`                                               |
+
+The line goes by the address alone. A server on this machine can itself forward to a hosted
+model, and its own settings decide whether it sends anything on.
+
+Before the first task to a model off this machine, the window says what is sent (page text the
+agent reads, field values it sees, screenshots and your messages) and sends nothing until you
+press `y`. The provider's own terms apply to what it receives.
 
 ##### Sending a task
 
@@ -2614,8 +2674,8 @@ one task and ends with it, whether it finishes, you stop it, or it reaches its b
 error; `:mcp revoke`, deleting the conversation and restarting Vimma end it too (after
 `:mcp revoke`, the task's later steps ask). The next task you send with `Enter` grants again,
 so `◇ agent granted` shows only while an agent works with your permission. A message sent while
-a task runs reaches the model at its next turn. While a task runs, the status bar shows its steps and tokens,
-`◇ built-in 14/100 · 212k tok`, even with the window closed.
+a task runs reaches the model at its next turn. While a task runs, the status bar shows its
+steps and tokens, `◇ built-in 14/100 · 212k tok`, even with the window closed.
 
 ##### Questions and checkpoints in the window
 
@@ -2651,28 +2711,29 @@ the question shows in a bordered slot above the input; otherwise it waits on the
 In normal mode (after `Esc`), and with the `:agent` word that does the same from the command
 line:
 
-| Key                                  | `:agent`       | What it does                                                                                 |
-| ------------------------------------ | -------------- | -------------------------------------------------------------------------------------------- |
-| `j` `k`, `ctrl+d` `ctrl+u`, `gg` `G` |                | Move through the transcript, selecting an entry.                                             |
-| `i` or `a`                           |                | Back to the input.                                                                           |
-| `s`                                  | `stop`         | Stops the running task.                                                                      |
-| `r`                                  |                | Puts the last task's text back in the input, to edit or send again; it sends nothing itself. |
-| `m`                                  | `model`        | Opens the model picker.                                                                      |
-| `n`                                  | `new`          | Starts a new conversation.                                                                   |
-| `c`                                  | `list`         | Lists the conversations.                                                                     |
-| `C`                                  | `clear`        | Clears the context between tasks: the model no longer gets the pages read before.            |
-| `P`                                  | `give`         | Gives the selected tab to the agent, after a question.                                       |
-| `gt`                                 | `tab`          | Goes to the tab the conversation's agent used last.                                          |
-|                                      | `release`      | Makes the selected tab no conversation's, so MCP agents can use it.                          |
-| `y`                                  |                | Copies the selected entry, a reply as the model wrote it, Markdown included.                 |
-| `Y`                                  |                | Copies the final reply of the task the selected entry belongs to.                            |
-| `e`                                  | `export reply` | Saves that reply as a Markdown file.                                                         |
-| `E`                                  | `export`       | Saves the conversation as a Markdown file.                                                   |
-| `gx`                                 |                | Follows a link in the selected reply, in the agent workspace.                                |
-| `/`, then `n` `N`                    |                | Selects the next entry that contains the text, ignoring case; `Esc` ends the find.           |
-| `Enter`                              |                | Shows or hides more of the selected entry: an agent CLI's tool list, a tool's whole input.   |
-| `q`                                  |                | Closes the window.                                                                           |
-|                                      | `forget all`   | Deletes every conversation, after a `y/N`.                                                   |
+| Key               | `:agent`       | What it does                                                                                 |
+| ----------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `j` `k`, `gg` `G` |                | Move through the transcript, selecting an entry.                                             |
+| `ctrl+d` `ctrl+u` |                | Scroll the transcript half a window.                                                         |
+| `i` or `a`        |                | Back to the input.                                                                           |
+| `s`               | `stop`         | Stops the running task.                                                                      |
+| `r`               |                | Puts the last task's text back in the input, to edit or send again; it sends nothing itself. |
+| `m`               | `model`        | Opens the model picker.                                                                      |
+| `n`               | `new`          | Starts a new conversation.                                                                   |
+| `c`               | `list`         | Lists the conversations.                                                                     |
+| `C`               | `clear`        | Clears the context between tasks: the model no longer gets the pages read before.            |
+| `P`               | `give`         | Gives the selected tab to the agent, after a question.                                       |
+| `gt`              | `tab`          | Goes to the tab the conversation's agent used last.                                          |
+|                   | `release`      | Makes the selected tab no conversation's, so MCP agents can use it.                          |
+| `y`               |                | Copies the selected entry, a reply as the model wrote it, Markdown included.                 |
+| `Y`               |                | Copies the final reply of the task the selected entry belongs to.                            |
+| `e`               | `export reply` | Saves that reply as a Markdown file.                                                         |
+| `E`               | `export`       | Saves the conversation as a Markdown file.                                                   |
+| `gx`              |                | Follows a link in the selected reply, in the agent workspace.                                |
+| `/`, then `n` `N` |                | Selects the next entry that contains the text, ignoring case; `Esc` ends the find.           |
+| `Enter`           |                | Shows or hides more of the selected entry: an agent CLI's tool list, a tool's whole input.   |
+| `q`               |                | Closes the window.                                                                           |
+|                   | `forget all`   | Deletes every conversation, after a `y/N`.                                                   |
 
 In the conversation list, `j` and `k` move, `Enter` opens one, `n` starts a new one, `d`
 deletes one after a `y/N`, `/` filters by title, and `q` or `Esc` goes back.
@@ -2763,9 +2824,10 @@ and those its pages opened); it cannot see another conversation's tabs or an MCP
   owns it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
   transcript says `you released tab "…"`. The tab is reopened by its address in the agent
   workspace's own container, so the MCP agent gets none of the conversation's logins, and the
-  conversation keeps its container and its other tabs. It waits until the conversation's task
-  has ended, and has no key, so that a mistyped key never hands a tab to other agents. Giving or
-  releasing another conversation's tab names that conversation:
+  conversation keeps its container and its other tabs. While the conversation's task runs it is
+  refused (`a task is running; s stops it`), and it has no key, so that a mistyped key never
+  hands a tab to other agents. Giving or releasing another conversation's tab names that
+  conversation:
   `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
 - **After a restart.** Vimma restores the agent workspace's tabs, but they belong to no
   conversation until you say so, since the pages may have changed. The first time you open a
@@ -2800,11 +2862,11 @@ Up to `[agent] max_running` (3) tasks run at once, one per conversation. A task 
   go on, so you can keep the list open and see which conversation needs you.
 - **What to do next.** The line under a task's last line says it:
   `send "continue" to go on from here` after a limit, `r brings the task back to the input`
-  after you stopped it or the provider stayed busy or out of reach, `Esc m to change the model or its key` when the provider
-  refused the key, and `Esc m to change the model` when it does not know the model. `continue`
-  as your next message after a limit goes on with the same task and gives each limit once more,
-  with the counts going on from where they stood (`114/200 steps`); anywhere else it is an
-  ordinary message.
+  after you stopped it or the provider stayed busy or out of reach,
+  `Esc m to change the model or its key` when the provider refused the key, and
+  `Esc m to change the model` when it does not know the model. `continue` as your next message
+  after a limit goes on with the same task and gives each limit once more, with the counts going
+  on from where they stood (`114/200 steps`); anywhere else it is an ordinary message.
 - **A busy or unreachable provider.** A rate limit (HTTP 429) does not end the task: the agent
   waits and sends the same request again, for as long as the provider's `Retry-After` asks, or
   else 5, 20 and 60 seconds (`waiting 20 s (rate limit)`). A provider it cannot reach is tried
@@ -2817,9 +2879,10 @@ Up to `[agent] max_running` (3) tasks run at once, one per conversation. A task 
   `built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
   `built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
   window is not the one you are using, a desktop notification says `Vimma's agent: task done`
-  (or `task stopped`, `task failed`, `asks to pay`), with no title, site or address, since it
-  can show on a lock screen or a shared screen. `[mcp] notify = false` turns the desktop
-  notification off, as it does for MCP agents' questions.
+  (or `task stopped`, `task failed`, or what it asks, such as `asks to pay` or
+  `asks to send a form`), with no title, site or address, since it can show on a lock screen or
+  a shared screen. `[mcp] notify = false` turns the desktop notification off, as it does for MCP
+  agents' questions.
 
 ##### What is kept
 
@@ -2833,8 +2896,9 @@ Linux system without libsecret it lives in the profile, protected as saved passw
   `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
   or `save a .csv file: yes`, and one for each [API](#apis-for-agents) write the agent sent with
   your yes, with the service's answer: `POST api.github.com/repos/o/r/issues/12/labels → 200`
-  (`→ no reply` when none came). A write's line names its method, host and path, never the
-  query or what it sent; a write that never left Vimma has none. A checkpoint's line is written
+  (`→ no reply` when none came). A write you refused has a line too, ending in `: no`. A write's
+  line names its method, host and path, never the query or what it sent; a write that never left
+  Vimma for another reason has none. A checkpoint's line is written
   when you answer, so it survives a crash too, and a write's when its call ends; a task keeps at
   most 50 lines (`and 12 more`). The model reads it with the summary, so a conversation you
   reopen knows that an order was already paid. A form sent under the task's grant without a
@@ -3041,9 +3105,9 @@ model = "gpt-4.1"
   limit on for the conversations that pick it next.
 
 **Switching.** The picker (`Esc`, then `m`) changes the open conversation's model and sends
-nothing. New conversations start with `[agent] default`. A model you pick that `config.toml`
-does not list is added there, and becomes the default only when none was set; to change the
-default, edit `[agent] default`.
+nothing. `Enter` uses the selected model, and new conversations use it too until a restart; `D`
+uses it and writes it to `config.toml` as `[agent] default`, which new conversations use after a
+restart.
 
 **Claude Code, Codex and Gemini CLI** run as programs on your computer rather than as models Vimma calls,
 so they are not set up by endpoint: see
@@ -3052,7 +3116,7 @@ so they are not set up by endpoint: see
 #### Connecting an agent's tool
 
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
-and output, connects to Vimma as an agent (never with full control), and offers thirteen tools:
+and output, connects to Vimma as an agent (never with full control), and offers sixteen tools:
 
 | Tool                | What the agent can do                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -3069,6 +3133,9 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_console`     | Read one of its tabs' script errors, console errors and warnings, and failed requests.                   |
 | `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.     |
 | `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                   |
+| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
+| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
+| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -3680,14 +3747,16 @@ with the rest of your computer.
   instructions inside them are not yours. This lowers the risk of prompt injection; it does not
   remove it.
 - is held by limits: 4 waiting requests per agent and 16 in all, 15 new tabs a minute, 60 pages
-  loaded into its open tabs a minute (by `vimma_open` with a tab, a click, a follow or a fill), 30
-  `vimma_keys` calls, 30 `vimma_elements` calls, 30 clicks and fills, 12 screenshots, 30 console reads, 6 `vimma_show` calls and
-  6 bookmarklets a minute, and a minute of silence after three noes in a row. A call over one of these rates is refused with the limit it hit and the seconds
-  until the next call is allowed, so the agent waits for the rate, not for you; Vimma's own
-  agent waits it out by itself, and its step says `waiting 40 s (rate limit)`. An open, a click
-  or a fill over the rate is refused before you are asked. The two page limits are yours to set
-  in config.toml, from 1 to 600 a minute; they cannot be turned off, because nothing else stops an
-  agent you allowed that runs in a loop:
+  loaded into its open tabs a minute (by `vimma_open` with a tab, a click, a follow or a fill),
+  30 `vimma_keys` calls, 30 `vimma_elements` calls, 30 clicks and fills, 12 screenshots, 30
+  console reads, 6 `vimma_show` calls and 6 bookmarklets a minute, and a minute of silence after
+  three noes in a row. [API calls](#limits-on-api-calls) have limits of their own. A call over
+  one of these rates is refused with the limit it hit and the seconds until the next call is
+  allowed, so the agent waits for the rate, not for you; Vimma's own agent waits it out by
+  itself, and its step says `waiting 40 s (rate limit)`. An open, a click or a fill over the
+  rate is refused before you are asked. The two page limits are yours to set in config.toml,
+  from 1 to 600 a minute; they cannot be turned off, because nothing else stops an agent you
+  allowed that runs in a loop:
 
   ```toml
   [mcp]
@@ -3695,19 +3764,25 @@ with the rest of your computer.
   load_per_minute = 60   # pages loaded into its open tabs a minute
   ```
 
-  A saved change holds from the agent's next call, without a restart.
-  `vimma-ctl mcp` holds an agent's parallel calls past 4 and sends them as earlier ones finish. Its pages get no permission prompts, pop-ups or other
-  apps, and its downloads ask and are kept apart
-  ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
+  A saved change holds from the agent's next call, without a restart. `vimma-ctl mcp` holds an
+  agent's parallel calls past 4 and sends them as earlier ones finish.
+
+- has pages that get no permission prompts, pop-ups or other apps, and downloads that ask and
+  are kept apart ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
+- calls only the [APIs you set up or agreed to try](#apis-for-agents), each at its one `base`
+  address, never a local address and never through a redirect. Vimma holds a service's token
+  and adds it itself, so the agent never sees it, and every call that changes something asks
+  you unless you allowed more writes like it.
 
 **What Vimma does not protect:**
 
 - **Grants are wide.** A grant lets that agent use every tool without asking until it ends: read,
   open, press keys, click, fill, take screenshots and download, and send by a click a form of hidden
   fields, numbers, dates, checkboxes and list choices that are not personal details, including ones
-  it filled in. Only paying, sending a form with text or personal details, showing you a page,
-  running a bookmarklet, and a dangerous download, one ClamAV could not fully scan or one a page
-  started by itself still ask ([What a grant covers](#what-a-grant-covers)). A grant
+  it filled in. What still asks is listed in [What a grant covers](#what-a-grant-covers):
+  paying; sending a form with text or personal details; showing you a page; running a
+  bookmarklet; a dangerous download, one ClamAV could not fully scan or one a page started by
+  itself; a change through an API; and saving a file, among others. A grant
   given for a read therefore also means "let it fetch any address", and an address can carry what
   the agent has read elsewhere. `a always here` on a form's question lets that button on that site
   send its later forms without asking until the grant ends, whatever text or personal details they
@@ -3721,6 +3796,11 @@ with the rest of your computer.
   `:mcp log`, so you can see where it went. A bare `a` lasts until the agent quits, which can be
   hours: give a grant for a task you are watching, a count (`15a`) when you want it to lapse by
   itself, and answer `y` one at a time otherwise.
+- **A token reaches your account at that service.** The agent workspace's pages hold only its
+  own logins, but a token you gave a [service's API](#apis-for-agents) is yours. Once you allow
+  an agent with a grant to read with it, the agent reads whatever the token can read, and what
+  it reads can leave in the address of a page it opens later. Make the token as narrow as the task, and remember that `m` on a write's
+  question allows up to 10 more writes that you do not see before they are sent.
 - **The name is the agent's claim.** `claude-code` in the question is what the agent says it is.
   Grants belong to the connection, not the name, and `:mcp` shows the program that started it.
   Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`, and a conversation that runs
@@ -3870,7 +3950,7 @@ focus and hint mode.
   value.
 - **Links without their addresses.** An agent follows a link by its label, so the list gives a
   link without its address, which was the largest part of a list: about half the tokens of a
-  list on the pages measured. A link to another site names that site (`"site":"example.org"`),
+  list on the pages measured. A link to another site names its host (`"site":"example.org"`),
   a link that is no web page its scheme (`"site":"mailto:"`), and an address that is no URL
   says `"site":"invalid:"`, because `vimma_activate` clicks none of these; the agent follows a
   link to another site with `vimma_keys`. `hrefs: true`, on `vimma_elements` or
@@ -4100,20 +4180,100 @@ agent sends `vimma_bookmarklet` with the tab and the title, and the question nam
 #### APIs for agents
 
 An agent can call a service's HTTP API instead of working through its pages. A list of 30 issues
-read through an API with only the fields a task needs is a few thousand characters, where the
-pages that show them are tens of thousands, and one call takes the place of an open, a read and
-a click per page. Each service is one file, `<name>.toml`, in the folder `apis/` beside
-`config.toml` (`~/.config/vimma/apis/github.toml`): the name is the file's name, and the file
-holds the address of the OpenAPI description the service publishes and the one address its
-requests may go to. Vimma
-reads the description when an agent first uses it, gives the agent three tools to find an
-operation, call it and propose a service, and holds any token itself, so the agent never sees it.
+read through an API, with only the fields a task needs, is a few thousand characters; the pages
+that show them are tens of thousands. One call also takes the place of an open, a read and a
+click per page.
 
-With no file in `apis/`, an agent's API tools find no service and Vimma's own agent is not
-offered them. An agent can still propose a service, whose description Vimma reads before asking
-you to try or keep it. `[mcp] api_propose = "off"` in `config.toml` refuses every proposal before
-anything is read or asked, so with that and no file in `apis/`, agents have no API and Vimma
-downloads no description.
+You decide which services an agent may call, and Vimma stands between the two:
+
+- **One file per service.** It names the OpenAPI description the service publishes and the one
+  address its requests may go to.
+- **Vimma holds the token**, so the agent never sees it.
+- **Reads run under the agent's grant**, as a page read does. Every call that changes something
+  asks you first, unless you allowed more writes like it.
+
+The agent gets three tools: `vimma_api_find` finds an operation, `vimma_api_call` calls it, and
+`vimma_api_propose` asks you to add a service. Vimma reads a service's description when an agent
+first uses it.
+
+With no service in force (none kept and on, and none being tried), the tools find nothing, and
+Vimma's own agent is not offered them. An MCP agent can still propose a service, whose
+description Vimma reads before it asks you. `[mcp] api_propose = "off"` in `config.toml` refuses
+every proposal before anything is read or asked; with that and no service file, agents have no
+API and Vimma downloads no description.
+
+APIs belong to the agent workspace: a private window lists no service. A service with a token
+reaches your account at that service, which the agent workspace's pages do not; the
+[security notes](#what-vimma-protects-and-what-it-does-not) say what this does and does not
+cover.
+
+##### Adding a service
+
+`:api add` sets a service up from the address of its OpenAPI description, which you find on the
+service's developer pages:
+
+1. Run `:api add https://petstore3.swagger.io/api/v3/openapi.json petstore`. Vimma downloads the
+   description at once and asks whether to try or keep the service.
+2. Press `k` to keep it in a file, or `t` to try it first.
+3. If the service needs a token, run `:api token petstore` and type it in the masked field
+   ([Tokens](#tokens-for-a-service)).
+4. Ask the agent for something the API can answer.
+5. A kept service only reads at first. Run `:api set petstore write on` when the agent should
+   change things; each change still asks.
+
+Vimma takes `base`, the address requests go to, from the first `https` server the description
+names (a relative one, such as `/api/v3`, is on the description's own host). The second word
+names the service; without it, Vimma names the service after the first part of that host that
+is not `api` or `www` (`petstore3` here). It then asks the same question as for a service an
+agent proposes, with every operation counted.
+
+| Answer | What it does                                                                            |
+| ------ | --------------------------------------------------------------------------------------- |
+| `t`    | Tries the service for every agent until Vimma quits or `:api drop`; nothing is written. |
+| `k`    | Keeps it in `apis/<name>.toml`, without `proposed`, since the address came from you.    |
+| `n`    | Adds nothing.                                                                           |
+
+A name that is taken, a description whose servers are all local addresses and one that does not
+convert are refused, and nothing is asked.
+
+- **How the service signs in.** The question says what the description declares:
+  `token in Authorization: Bearer`, `token in header X-Api-Key`,
+  `token in query parameter api_key`, `user name and password`, or `no token`. `k` keeps `auth`
+  (and the header's or parameter's name) in the file, so you only run `:api token petstore`.
+- **A token on a try.** `:api token petstore` works on a service you try this way too. The token
+  is held in memory only, sent to the service while the try lasts and gone when it ends;
+  `:api keep petstore` while the try runs stores it as any token is stored. A tried service
+  still only reads until you keep it and turn its writes on.
+- **Several servers.** Some descriptions name several servers, such as production and a sandbox,
+  or a template with a region in it. Vimma does not pick one for you, since your token goes
+  where `base` points. It lists them
+  (`the description names several servers: https://api.example.com/v1, https://sandbox.example.com/v1; give the one you mean after the address (or after the name)`),
+  and you run the command again with the one you mean, after
+  the address or after a name:
+  `:api add https://example.com/openapi.json https://sandbox.example.com/v1`. Any address you
+  give is held to the same rules as `base` in a file (`https`, not a local address).
+- **Operations on another server.** A few operations name servers of their own, such as an
+  upload host. Vimma sends every request to `base`, where those do not exist, so it leaves them
+  out, and the question, `:api` and an agent's list of APIs say how many
+  (`12 operations, 2 left out: on another server than base`).
+- **From a tab.** When the description is open in a tab, `:api add` with no address takes that
+  tab's address, and `:api add petstore` names the service too; a server goes after the name
+  (`:api add shop https://sandbox.example.com/v1`). It works when the tab shows a JSON document,
+  as Firefox's JSON viewer does for `application/json`. Vimma then downloads the description
+  itself rather than read what the tab shows, and the question shows the address whole. A tab
+  that shows something else, such as a description served as plain text or a documentation
+  page, is refused with `:api add needs an address: this tab shows no JSON description`: type
+  the address there. A tab of the agent workspace is refused too, because an agent may have
+  opened it; an agent [proposes](#services-an-agent-proposes) a service it found instead, and
+  that proposal keeps its `proposed` line.
+
+You can also write the service's file yourself (next), or let an agent
+[propose](#services-an-agent-proposes) a service.
+
+##### The service file
+
+Each service is one file, `<name>.toml`, in the folder `apis/` beside `config.toml`, such as
+`~/.config/vimma/apis/github.toml`. The service's name is the file's name.
 
 ```toml
 # ~/.config/vimma/apis/github.toml
@@ -4130,120 +4290,152 @@ spec = "https://petstore3.swagger.io/api/v3/openapi.json"
 base = "https://petstore3.swagger.io/api/v3"
 ```
 
+| Key               | Default                 | What it sets                                                                                      |
+| ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `spec`            | required                | The description: an `https://` address, or a file.                                                |
+| `base`            | required                | The one address every request goes to.                                                            |
+| `auth`            | `"none"`                | How the service signs in: `"none"`, `"token"` or `"basic"`.                                       |
+| `token_header`    | `Authorization: Bearer` | With `auth = "token"`: the header the token goes in.                                              |
+| `token_query`     | unset                   | With `auth = "token"`: the query parameter the token goes in, instead of a header.                |
+| `only`            | every operation         | The tags or paths whose operations are kept.                                                      |
+| `read_ops`        | none                    | Operations that only read although their method is not `GET`, such as a search by `POST`.         |
+| `write`           | `true`                  | `false` refuses every call that would change something; a file Vimma creates sets it to `false`.  |
+| `write_allowance` | `true`                  | `false` never offers `m` on a write's question ([below](#allowing-more-writes-of-one-operation)). |
+| `max_chars`       | 20,000                  | The longest reply an agent gets, in characters (1,000 to 500,000).                                |
+| `sites`           | none                    | The hosts of the service's own pages.                                                             |
+| `purpose`         | none                    | A line that says what the service is for (up to 120 characters).                                  |
+| `enabled`         | `true`                  | `false` turns the service off without removing it; `:api set <name> off` writes it.               |
+| `proposed`        | `false`                 | `true` marks a service an agent proposed, until you confirm it.                                   |
+| `[headers]`       | none                    | Up to 8 headers sent with every request.                                                          |
+
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
-  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON,
-  or an older Swagger 2.0 one in JSON, which Vimma reads as its 3.0 form (Netlify and Slack publish only
-  2.0). Its `host` and `basePath` give `:api add` an `https` address; a 2.0 description that
-  lists only `http`, or whose `host` is not a plain name, is refused. YAML is refused with a
-  message that says so. Vimma reads the operations as the description states them: a
-  body that takes one of several shapes (DigitalOcean's droplet actions, Cloudflare's DNS
-  records) is shown to the agent shape by shape, each with the value that picks it or its
-  title, and an operation the description writes with a fixed query, as OpenAI writes
-  `/responses?beta=true`, sends that query with every request.
-- **`base`** is where every request goes: `https`, with a host that is not a local address or
-  name (`localhost`, `192.168.…`, `*.local`, `*.internal` and the like). A request goes only
-  under `base`, never follows a redirect, and is never sent to a name that turns out to be a
-  local address.
-- **`auth`** is `"none"` (the default), `"token"` or `"basic"`. With `"token"`,
-  **`token_header`** names the header a token goes in when the service does not take
-  `Authorization: Bearer`, or **`token_query`** names the query parameter it goes in for a
-  service that takes its key only in the address, such as `token_query = "api_key"`; a file
-  holds one of the two. `"basic"` sends a user name and password as basic authentication.
-- **`only`** keeps the operations with one of these tags, or under one of these paths (`/repos`
-  keeps `/repos` and `/repos/…`, never `/repositories`). **`read_ops`** names operations that
-  only read although their method is not `GET`, such as a search by `POST`.
-- **`write = false`** refuses every call that would change something. **`max_chars`** caps a
-  reply (20,000 characters by default, at most 500,000).
-- **`sites`** lists the hosts of the service's own pages: an agent working on one of them is
-  told once that the API is set up.
+  `github.toml` (or an absolute or `~/` path). It holds an OpenAPI 3.0 or 3.1 description in
+  JSON, or an older Swagger 2.0 one in JSON, which Vimma reads as its 3.0 form (Netlify and
+  Slack publish only 2.0). YAML is refused with a message that says so.
+  - A Swagger 2.0 description's `host` and `basePath` give `:api add` an `https` address; one
+    that lists only `http`, or whose `host` is not a plain name, is refused.
+  - Vimma reads the operations as the description states them. A body that takes one of several
+    shapes (DigitalOcean's droplet actions, Cloudflare's DNS records) is shown to the agent
+    shape by shape, each with the value that picks it or its title. An operation the
+    description writes with a fixed query, as OpenAI writes `/responses?beta=true`, sends that
+    query with every request.
+- **`base`** is `https`, with a host that is not a local address or name (`localhost`,
+  `192.168.…`, `*.local`, `*.internal` and the like). A request goes only under `base`, never
+  follows a redirect, and is never sent to a name that turns out to be a local address.
+- **`auth = "token"`** sends a token as `Authorization: Bearer`, in the header `token_header`
+  names, or in the query parameter `token_query` names (`token_query = "api_key"`); a file holds
+  one of the two. **`auth = "basic"`** sends a user name and password as basic authentication.
+  [Tokens](#tokens-for-a-service) has the details.
+- **`only`** keeps the operations with one of these tags, or under one of these paths: `/repos`
+  keeps `/repos` and `/repos/…`, never `/repositories`.
+- **`sites`**: an agent working on one of these hosts is told once that the API is set up.
+- **`write_allowance = false`** suits a service that moves money or holds what must not change
+  unseen.
 
-- **`purpose`** says in a line what the service is for (up to 120 characters).
-- **`enabled = false`** turns the service off for a while without removing it (the default is
-  `true`); `:api set <name> off` writes it.
-- **`write_allowance = false`** never offers `m`, the standing allowance below, for this
-  service's writes (the default is `true`); set it for a service that moves money or holds what
-  must not change unseen. `:api set <name> write_allowance off` writes it.
-- **`[headers]`**, the one table a service file may hold, at its end, lists up to 8 headers sent
-  with every request of the service, each a header name and a value of 1 to 256 printable
-  ASCII characters, such as a version a service asks for:
+**Headers.** `[headers]` is the one table a service file may hold, at its end. It lists up to 8
+headers sent with every request of the service, each a header name and a value of 1 to 256
+printable ASCII characters, such as a version a service asks for:
 
-  ```toml
-  [headers]
-  X-Api-Version = "2024-01-01"
-  ```
+```toml
+[headers]
+X-Api-Version = "2024-01-01"
+```
 
-  A header the description requires with one allowed value or a default is sent with that value
-  without it; one the description leaves open makes the call fail with a message that names the
-  header and this table, until you set it here. A credential never goes in the table: a name
-  such as `Authorization`, `Cookie`, or one with `auth`, `token`, `key`, `secret`, `session`,
-  `passw`, `passphrase`, `credential`, `signature`, `csrf`, `jwt` or `bearer` in it is an error
-  that points to `token_header` and `:api token`, which keep the value in Vimma's store rather
-  than in a file you may share. Names the browser sets or that route a request, such as `Host`,
-  `Content-Type` or `X-Original-URL`, are errors too. Only you write the table: no command,
-  proposal or answer does. A write's question ends with `· with 2 headers (:mcp request shows
-them)` when headers go with it, and its `:mcp request` shows each, with its value.
+- A header the description requires with one allowed value, or with a default, is sent with that
+  value without the table. One the description leaves open makes the call fail with a message
+  that names the header and this table, until you set it here.
+- A credential never goes in the table. A name such as `Authorization` or `Cookie`, or one with
+  `auth`, `token`, `key`, `secret`, `session`, `passw`, `passphrase`, `credential`, `signature`,
+  `csrf`, `jwt` or `bearer` in it, is an error that points to `token_header` and `:api token`,
+  which keep the value in Vimma's store rather than in a file you may share.
+- Names the browser sets or that route a request, such as `Host`, `Content-Type` or
+  `X-Original-URL`, are errors too.
+- Only you write the table: no command, proposal or answer does. A write's question ends with
+  `· with 2 headers (:mcp request shows them)` when headers go with it, or with
+  `· with headers` for several writes under one question, and its `:mcp request` shows each,
+  with its value.
 
-A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
-are read, in name order. A file with an error puts only its own service out of force: the status
-bar shows the error with the file and its line, or `apis: 2 files with errors · :api` for more
-than one, and `:api` lists each. Vimma never replaces a service file, and changes one only when
-you run `:api confirm`, `:api set` or `:api token` on it, one line each, keeping your comments
-and every other line; when it creates one, the file is readable by you alone, and so is the
-folder it creates.
+**Names and errors.** A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At
+most 32 service files are read, in name order. A file with an error puts only its own service
+out of force: the status bar shows the error with the file and its line, or
+`apis: 2 files with errors · :api` for more than one, and `:api` lists each.
+
+**What Vimma writes.** Vimma never replaces a service file. It changes one only when you run
+`:api confirm`, `:api set` or `:api token` on it, one line each; `:api keep` of a widening
+rewrites its `only` and `purpose` lines. Your comments and every other line stay. A file it
+creates is readable by you alone, and so is the folder it creates.
 
 **Moving a service to another machine** is copying its file into that machine's folder; enter its
 token there again, since tokens stay in the profile. A file that appears in the folder without
 Vimma writing it, copied in or brought by a sync, is said once:
-`new API file github.toml → https://api.github.com`. Bring service files only from a
-repository you control, as for `routes.toml`: a service file decides where an agent's requests
-go.
+`new API file github.toml → https://api.github.com`. Bring service files only from a repository
+you control, as for `routes.toml`: a service file decides where an agent's requests go.
+
+##### Tokens for a service
 
 **Getting a token.** Make one in the service's own settings, as narrow as the task: read-only,
 and limited to the repositories or projects the agent works on. A token's reads are within an
 agent's reach for as long as you let it read, and what it reads can leave in the address of a
-page it opens later, as page text can. Then run `:api token github`: a masked field opens at
-the foot of the window, names the service, the origin the token is sent to (`https://api.github.com`)
-and the service's file, and takes the token: type the command on its own and the token in
-the field, since the command line shows what you type (a token typed after the name is not
-used). `Enter` takes it and asks when it expires: type the date the service showed when you
-made the token, as `YYYY-MM-DD`, or press `Enter` again to skip it. `Enter` then stores the
-token, encrypted, as Vimma's own agent stores its keys; `Esc` cancels. With a date, `:api`
-shows it on the service's line, says `token expires in 3 days` from a week before, and a
-notice says so then, on the day and once it has passed, each once, naming `:api token github`.
-The date is your note: Vimma still sends the token after it, and the service decides whether
-it works. On a service without `auth = "token"`, such as one you kept from an agent's proposal,
-the field says that storing a token also sets `auth = "token"` in its file, and Vimma writes
-that line only when you enter one. The token is sent only to that origin: change `base` to
-another origin and the service has no token until you enter one again. No agent, page or
-`vimma-ctl` command opens the field or supplies a token, and a token is never shown in a
-result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token]`.
-`:api token github --forget` removes it.
+page it opens later, as page text can.
 
-**A key in the address, and a user name and password.** Some services take their key only as a
-query parameter. With `token_query = "api_key"` in the service's file, Vimma adds the token to
-each request's address as that parameter, and every address it shows or keeps (the question,
-notices, `:mcp log`, results and errors) reads `api_key=[token]` instead; an agent cannot set
-that parameter itself. The service, and any proxy on the way, still sees the key in the address
-and may keep it in its own logs, so prefer a header when the service takes one. For a service
-that signs in with a user name and password, set `auth = "basic"`: the field of
-`:api token <name>` then takes them as `user name:password` (a password of at least 8
-characters, without spaces), and Vimma sends them as basic authentication. A pair entered this
-way is kept for basic authentication only: change the file's `auth` and enter the credential
-again. The pair, the password and the encoded form are each shown as `[token]` in a
-reply; the user name alone is not, since replies often name the signed-in user (without a
-password, the user name is the key, and it is hidden too). A service that signs in only with
-OAuth works with an access token you paste in the field until that token expires; the `401`
-after that asks you to enter a new one, so prefer a long-lived token when the service lets you
-make one.
+**Entering it.** Run `:api token github`. A masked field opens at the foot of the window. It
+names the service, the origin the token is sent to (`https://api.github.com`) and the service's
+file.
 
-When the service refuses the token (a reply with status `401`), a notice says so once,
-`github: token refused (401), run :api token github`, and `:api` marks the service
+1. Type the token in the field, not after the command: the command line shows what you type, so
+   a token typed after the name is not used. `Enter` takes it.
+2. Type the date the token expires, as `YYYY-MM-DD`, as the service showed it when you made the
+   token, or press `Enter` again to skip it.
+3. `Enter` stores the token, encrypted, as Vimma's own agent stores its keys. `Esc` cancels.
+
+- **Bound to one origin.** The token is sent only to that origin: change `base` to another
+  origin and the service has no token until you enter one again.
+- **Never shown.** No agent, page or `vimma-ctl` command opens the field or supplies a token. A
+  token is never shown in a result, a question, a notice or `:mcp log`; a reply that echoes it
+  shows `[token]`.
+- **A service without `auth = "token"`,** such as one you kept from an agent's proposal: the
+  field says that storing a token also sets `auth = "token"` in its file, and Vimma writes that
+  line only when you enter one.
+- **Removing it.** `:api token github --forget` removes the token.
+
+**The expiry date.** With a date, `:api` shows it on the service's line and says
+`token expires in 3 days` from a week before. A notice says so then, on the day and once it has
+passed, each once, naming `:api token github`. The date is your note: Vimma still sends the
+token after it, and the service decides whether it works.
+
+**A key in the address.** Some services take their key only as a query parameter. With
+`token_query = "api_key"` in the service's file, Vimma adds the token to each request's address
+as that parameter. Every address it shows or keeps (the question, notices, `:mcp log`, results
+and errors) reads `api_key=[token]` instead, and an agent cannot set that parameter itself. The
+service, and any proxy on the way, still sees the key in the address and may keep it in its own
+logs, so prefer a header when the service takes one.
+
+**A user name and password.** For a service that signs in with them, set `auth = "basic"`. The
+field of `:api token <name>` then takes them as `user name:password` (a password of at least 8
+characters, without spaces), and Vimma sends them as basic authentication.
+
+- A pair entered this way is kept for basic authentication only: change the file's `auth` and
+  enter the credential again.
+- The pair, the password and the encoded form are each shown as `[token]` in a reply. The user
+  name alone is not, since replies often name the signed-in user; without a password, the user
+  name is the key, and it is hidden too.
+
+**OAuth.** A service that signs in only with OAuth works with an access token you paste in the
+field, until that token expires. The `401` after that asks you to enter a new one, so prefer a
+long-lived token when the service lets you make one.
+
+**A refused token.** When the service refuses the token (a reply with status `401`), a notice
+says so once, `github: token refused (401), run :api token github`. `:api` marks the service
 `token refused 14:02` on its line and in its view, until a call with the token works again or
-you enter or remove the token; the mark lasts until Vimma quits. A token that no service uses
-(its file was removed, or its `base` now names another origin) is listed at the end of `:api`
-under "Tokens without a service", with the origin it is bound to and the date you entered it.
-`d` on that line asks, then forgets the token; a forgotten token cannot be brought back, so
-you would enter it again. Opening the list never asks for your primary password or keyring.
+you enter or remove the token; the mark lasts until Vimma quits.
+
+**Tokens without a service.** A token that no service uses (its file was removed, or its `base`
+now names another origin) is listed at the end of `:api` under "Tokens without a service", with
+the origin it is bound to and the date you entered it. `d` on that line asks, then forgets the
+token; a forgotten token cannot be brought back, so you would enter it again. Opening the list
+never asks for your primary password or keyring.
+
+##### The `:api` commands
 
 | Command                       | What it does                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -4256,7 +4448,7 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api confirm <name>`         | Asks about a proposed service (base and description whole); marks new operations under `only` seen.    |
 | `:api set <name> write on`    | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
-| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base` (below).        |
+| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base`.                |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
@@ -4266,185 +4458,358 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
 | `:mcp request`                | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
-**Keeping descriptions current.** Vimma checks a description it has cached at most once a day,
-while the service is used, and `:api refresh github` checks it at once. Each refresh ends in a
-notice that counts the operations an agent can reach: `github: unchanged`, `github: 9 new, 3 gone`,
-or why it failed, `github: description unreachable (the description's server answered 503)`.
-`:api refresh` alone refreshes every service you kept that is on, one after the other, each with its own
-notice; `:messages` keeps them all. When a refresh fails, your own or the daily check, agents
-keep the operations of the last description that worked, since a server that is down for an hour
-says nothing about the API, and `:api` marks the service `description unreachable since 14:02`
-until a refresh succeeds. A description in a file beside the service's own (`spec = "github.json"`)
-is yours to fix: when it no longer converts, the service has no operations until it does.
+##### The list and a service's view
+
+`:api` (or `:api list`) opens the list of the APIs added: one line for each file of the folder
+and each service tried, by name. `j` and `k` move, `/` searches, and `Esc` or `q` closes.
+
+A line shows:
+
+- whether the service is kept, proposed, has an error (with the error and its line), is `tried`
+  (by which agent, or `:api add`) or `tried, ended`;
+- its base and its purpose;
+- whether a token is set and whether writes are on;
+- its operation count, once its description is downloaded;
+- the file. A tried service's line says how to keep it.
+
+`Enter` opens the selected service's view in place of the list, one line each; `j` and `k`
+scroll it, and `Esc` or `q` returns to the list. The view shows:
+
+- its state, and its base and description address whole;
+- how the token is sent and the dates it was entered and expires, never the token;
+- its purpose, and its operations under `only`
+  (`87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`);
+- whether writes are on;
+- a pause with the time it ends, and each agent paused for a loop
+  (`claude-code paused until 14:06: the same read four times`);
+- the last call with its time, agent, method and status;
+- the file. A file with an error shows what could still be read, then the error with its line.
+
+These keys act on the selected service, in the list and in its view, so you need not type its
+name. Each does what its command does, with the same question and notice, and a key that does
+not apply says why:
+
+| Key | What it does                                                                                        |
+| --- | --------------------------------------------------------------------------------------------------- |
+| `t` | Opens the masked field for the service's token (`:api token`).                                      |
+| `w` | Turns its writes on or off (`:api set <name> write`).                                               |
+| `c` | Asks `:api confirm`'s question for a service an agent proposed.                                     |
+| `r` | Downloads its description again (`:api refresh`).                                                   |
+| `l` | Opens `:mcp log` with this service's calls only (`:api log`).                                       |
+| `o` | Opens its file in a tab, read-only, as `:config` does; not from the agent workspace.                |
+| `y` | Copies its name.                                                                                    |
+| `Y` | Copies its file's path.                                                                             |
+| `d` | In the list only: removes the service, after a question ([below](#changing-or-removing-a-service)). |
+
+##### Changing or removing a service
+
+Each of these rewrites or adds one line of the service's file, keeps your comments and every
+other line, and says the new value in a notice:
+
+| Command                                            | What it changes                                                   |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| `:api set github purpose triage my open issues`    | The purpose (up to 120 characters).                               |
+| `:api set github sites github.com gist.github.com` | The hosts of its pages.                                           |
+| `:api set github max_chars 50000`                  | The cap of a reply (1,000 to 500,000).                            |
+| `:api set github only +pulls`                      | Adds a tag or path to `only`; `only -pulls` removes one.          |
+| `:api set github write on`                         | Allows its writes; `write off` refuses them.                      |
+| `:api set github write_allowance off`              | Stops `m` from being offered on its writes; `on` offers it again. |
+| `:api set github base https://api.github.example`  | The address its requests go to, after a question.                 |
+| `:api set github off`                              | Turns the service off; `on` turns it back on.                     |
+
+- **`sites`** with no host removes the line, and no page names the API.
+- **`only`**: the notice gives the operations before and after
+  (`github: only +pulls, 87 → 111 operations`). The last entry is never removed, because a file
+  without `only` keeps every operation: remove the line by hand when you mean that.
+- **`write_allowance on`**: the notice says what it lets an agent do.
+- **`base`** asks first, showing both addresses whole. When the origin changes, your token stays
+  bound to the old one, so the service has no token until you run `:api token github` again.
+- **`spec`, `auth`, `token_header` and `read_ops`** stay edits of the file.
+- `:api set` is refused for a tried service (keep it first with `:api keep`), for a file with an
+  error, and in a private window.
+
+**Turning a service off.** `:api set github off` writes `enabled = false`: it turns a service
+off without removing it, for a task that should go through the pages or a quota nearly spent:
+
+- agents no longer see it in their list;
+- a call that names it is refused before anything is asked or sent, with a message that tells
+  the agent to use the service's pages;
+- its description is not downloaded, and its pages no longer name it.
+
+Its token, its cached operations and what you allowed agents stay. `:api` marks it `off`, and
+`:api set github on` turns it back on.
+
+**Renaming a service.** `:api rename github gh` moves `github.toml` to `gh.toml` and its token
+with it, so you need not enter the token again, as you would after renaming the file by hand.
+
+- It never replaces anything: a name that a file, a tried service or a stored token already has
+  is refused.
+- What you allowed an agent for `github`, such as reading it with your token, is not carried
+  over to `gh`, since it was given for the old name.
+- The description Vimma cached is used under the new name without a new download, and a
+  description file beside it, such as `github.json`, keeps its name.
+- A tried service has no file to rename: keep it first with `:api keep`.
+
+**Removing a service.** `d`, in the `:api` list only, removes the selected service. It asks once,
+naming the files, then moves `github.toml` (and `github.json` when that is its description)
+aside to `github.toml.removed`, forgets its token, and ends any
+[allowance of more writes](#allowing-more-writes-of-one-operation) an agent had for it.
+`:api remove github` does the same from the command line, and `:api restore github` brings the
+file back; enter its token again then. Vimma moves only that service's files, never another file
+of the folder.
+
+##### Keeping descriptions current
+
+Vimma checks a description it has cached at most once a day, while the service is used, and
+`:api refresh github` checks it at once. `:api refresh` alone refreshes every service you kept
+that is on, one after the other.
+
+- **Each refresh ends in a notice** that counts the operations an agent can reach:
+  `github: unchanged`, `github: 9 new, 3 gone`, or why it failed,
+  `github: description unreachable (the description's server answered 503)`. `:messages` keeps
+  them all.
+- **When a refresh fails,** your own or the daily check, agents keep the operations of the last
+  description that worked, since a server that is down for an hour says nothing about the API.
+  `:api` marks the service `description unreachable since 14:02` until a refresh succeeds.
+- **A description in a file** beside the service's own (`spec = "github.json"`) is yours to fix:
+  when it no longer converts, the service has no operations until it does.
 
 **New operations under `only`.** A service you set up for a purpose keeps the tags and paths its
-`only` names, and a publisher can add operations under a tag you accepted. Agents can use them at
-once, under the same questions as the others, and Vimma keeps them visible: the refresh's notice
-says `github: 9 new, 3 gone; 12 new operations since you approved`, the daily check says
-`github: 12 new operations since you approved` once, `:api` shows the count on the service's line,
-and the service's view lists the operations added and gone by name. `:api confirm github`, or `c`
-in the list, marks them as seen. Changing `only` yourself, with `:api set` or in the file, counts
-as approving what it now holds. The record lives in your profile, never in the service's file.
+`only` names, and a publisher can add operations under a tag you accepted. Agents can use them
+at once, under the same questions as the others, and Vimma keeps them visible:
 
-**What asks.**
+- the refresh's notice says `github: 9 new, 3 gone; 12 new operations since you approved`;
+- the daily check says `github: 12 new operations since you approved` once;
+- `:api` shows the count on the service's line, and the service's view lists the operations
+  added and gone by name.
 
-- Finding operations and reading run under the agent's grant, as a page read does, and are in
-  `:mcp log` with the address. The log keeps the last 500 requests of the API tools (finding,
-  calls and proposals) apart from the last 100 other agent requests, so a long task's browsing
-  does not push a service's calls out. `:api log github`, or `l` in the list, shows that
-  service's rows alone.
-- The first read with your token on a connection asks even under a grant:
-  `◇ claude-code wants to read github with your token: GET api.github.com/user/repos`. `a`
-  there covers that service until the grant ends.
-- Every call that changes something asks, under any grant, unless you allowed more writes like it
-  on an earlier question (`m`, in "Several writes of one operation without a question" below).
-  The question shows the method, the whole address and each top-level field of the body, cut at
-  40 columns:
-  `▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues
-title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. Press `:` and
-  run `:mcp request` (in the chat window of Vimma's own agent, `:` alone) to see the whole body,
-  indented, every value uncut; `j`/`k` scroll it and
-  `q` closes it, and the question comes back. What a `y` sends is exactly what was shown: if
-  the service's file or the token changes while the question waits, nothing is sent.
-- An agent can send up to 20 writes of one service under one question, such as labelling 20
-  issues: `▲ claude-code wants to send 3 requests: github → 1. POST … · 2. POST … · 3. POST …`,
-  each request numbered and shown as a single write's. The list of every request with its body
-  whole opens with the question, so that none waits behind a line the window cut; `q` closes
-  it, and `y` sends all of them, in order, one a second, while `n` sends none. Vimma checks the
-  service's file and token again before each request, and stops at the first request that
-  fails: the agent learns which were sent, which failed and why, and which were not sent.
-- A batch of one operation is summed up on one line, what is equal once and what differs as a
-  range or a list. It is summed up only when the line shows every value of every request; then
-  no list opens, and `:mcp request` still shows each request whole:
+`:api confirm github`, or `c` in the list, marks them as seen. Changing `only` yourself, with
+`:api set` or in the file, counts as approving what it now holds. The record lives in your
+profile, never in the service's file.
 
-  ```text
-  ▲ claude-code wants to send 20 requests: github → 20× POST https://api.github.com/repos/o/r/issues/{issue_number}/labels  labels ["triage"] · issue_number 31–50
-  ```
+##### What asks
 
-- When the service refuses a request of a batch with 429 (too many requests), or with 403 and a
-  `Retry-After` header, and names a wait of a minute or less, Vimma waits, sends that request
-  once more and goes on; a longer wait, a refusal that names no wait, or a second refusal stops
-  the batch.
-- A write whose reply does not come within 30 seconds, or whose connection fails after it was
-  sent, is reported to the agent as `outcome unknown`: the service may have made the change, so
-  the agent is told to read it before it sends the write again. Where the service's description
-  declares an `Idempotency-Key` header, Vimma sends a key with each write, and the same key when
-  the agent sends the same write again after such an outcome, so that the service makes the
-  change once.
-- **Several writes of one operation without a question.** A task that finds its writes as it
-  goes, such as labelling each issue a search turns up, would ask once a write. While an agent
-  has a grant, the question of a single write offers `m`, and its hint says what it allows:
+| The agent wants to                   | What happens                                                              |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| Find an operation, or read           | Runs under the agent's grant, as a page read does.                        |
+| Read with your token, the first time | Asks, even under a grant; `a` covers the service until the grant ends.    |
+| Change something                     | Asks every time, under any grant, unless you allowed more writes like it. |
+| Save a whole reply to a file         | Asks every time ([below](#saving-a-whole-reply)).                         |
+| Add or widen a service               | Asks every time ([below](#services-an-agent-proposes)).                   |
 
-  ```text
-  ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues/31/labels  labels ["triage"]   y send it · m this and 10 more issues/add-labels in o/r, any issue_number · n stop
-  ```
+**Reads.** Finding operations and reading are in `:mcp log` with the address. The log keeps the
+last 500 requests of the API tools (finding, calls and proposals) apart from the last 100 other
+agent requests, so a long task's browsing does not push a service's calls out. `:api log github`,
+or `l` in the list, shows that service's rows alone.
 
-  `m` sends this write and lets up to 10 more writes of the same operation of the same service
-  run without a question, as long as each is shaped like the one you saw: the same body fields
-  and query parameters, and every path argument but the last as it was (here `o/r`); the last
-  one (here `issue_number`) and the values are free, and a body may be at most twice as long, or
-  2,000 characters. Those requests are ones you do not see before they are sent, chosen by an
-  agent that a page it reads can steer: within the token's reach it can, for instance, put other
-  labels on other issues of that repository. Each one is shown as it happens, in a notice
-  (`github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), a
-  `:mcp log` row and a line of Vimma's chat, and the status bar shows the writes left
-  (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance. A write that does not fit
-  asks as any write does, and the allowance stays for those that do. The allowance ends after
-  10 writes, when the grant ends (`ctrl+b shift+a`, `:mcp revoke`, the agent quitting, the end or
-  stop of a task of Vimma's own agent), when the service's file or its token changes, when one
-  of its writes fails, and when Vimma quits; pressing `m` again starts a new count of 10. A count
-  typed before `m` is ignored. `m` is never offered without a grant, on a tried service, on a
-  service still marked `proposed` (until `:api confirm`), on a batch's question, for a `DELETE`, for an operation whose name or summary reads as deleting,
-  removing, cancelling, revoking, transferring, archiving, merging, publishing, inviting,
-  sending or paying, or for a service whose file sets `write_allowance = false`. `a` on a
-  write's question sends that one write only. Covered writes count towards the write limit
-  below, and one over it is refused without ending the allowance.
+The first read with your token on a connection asks even under a grant:
+`◇ claude-code wants to read github with your token: GET api.github.com/user/repos`. `a` there
+covers that service until the grant ends.
 
-- A write whose body is longer than 500 characters says so on its question
-  (`the body (662 characters) is not shown whole`), since the line cuts each value at 40
-  columns; `:mcp request` shows it whole.
-- Calls are limited by kind, for each agent and for each service, since two agents on one
-  service spend one quota with it: 120 finds a minute; `[mcp] api_per_minute` reads a minute
-  (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you
-  confirm it; and 30 writes a minute. A call over a limit is refused with the wait, and nothing
-  is sent.
-- When a service asks Vimma to slow down (a `429`, Notion's `529`, a `Retry-After`, or rate
-  headers that say nothing is left), every agent's calls to it wait for the time it names, at
-  most 5 minutes. Vimma reads the rate headers of GitHub, GitLab, DigitalOcean, Cloudflare,
-  Discord, Jira, OpenAI, Sentry and the others that use the common `RateLimit` and
-  `X-RateLimit` names. A notice says so, `github paused until 14:05 (429)`, and `:api` marks
-  the service `paused`. A `403` that names no wait is shown as the failure it is, since it
-  usually means the token lacks a permission.
-- An agent that sends the same read a fourth time in a minute, or calls after five failed
-  replies in a row, has its calls to that service refused for a minute, with a message that
-  tells it to change the request or use the service's pages. Other agents carry on. The
-  service's view in `:api` shows which agent is paused, until when and why.
+**Writes.** Every call that changes something asks, under any grant, unless you allowed more
+writes like it on an earlier question
+([`m`](#allowing-more-writes-of-one-operation)). The question shows the method, the whole
+address and each top-level field of the body, cut at 40 columns:
 
-**Saving a whole reply.** To keep a large reply, such as every open issue in a spreadsheet, an
-agent calls the operation with `save_as`, a `.csv` or `.json` file name. The read runs as any
-read does; once the reply has arrived, Vimma asks every time, also under your grant, with `y` and
-`n` only:
+```text
+▲ claude-code wants to send a request with your token: github → POST https://api.github.com/repos/o/r/issues  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]   y send it · n stop · :mcp request shows it whole
+```
+
+- **Seeing the whole request.** Press `:` and run `:mcp request` (in the chat window of Vimma's
+  own agent, `:` alone) to see the whole body, indented, every value uncut. `j`/`k` scroll it
+  and `q` closes it, and the question comes back.
+- **A long body says so.** A write whose body is longer than 500 characters says so on its
+  question (`the body (662 characters) is not shown whole`), since the line cuts each value at
+  40 columns; `:mcp request` shows it whole.
+- **What `y` sends is exactly what was shown.** If the service's file or the token changes while
+  the question waits, nothing is sent.
+- **`a` on a write's question** sends that one write only.
+
+**A write with no answer.** A write whose reply does not come within 30 seconds, or whose
+connection fails after it was sent, is reported to the agent as `outcome unknown`. The service
+may have made the change, so the agent is told to read it before it sends the write again. Where
+the service's description declares an `Idempotency-Key` header, Vimma sends a key with each
+write, and the same key when the agent sends the same write again after such an outcome, so that
+the service makes the change once.
+
+##### Several writes under one question
+
+An agent can send up to 20 writes of one service under one question, such as labelling 20
+issues:
+
+```text
+▲ claude-code wants to send 3 requests with your token: github → 1. POST … · 2. POST … · 3. POST …
+```
+
+Each request is numbered and shown as a single write's.
+
+- **The whole list opens with the question,** every request with its body whole, so that none
+  waits behind a line the window cut; `q` closes it.
+- **`y` sends all of them,** in order, one a second. `n` sends none.
+- **It stops at the first failure.** Vimma checks the service's file and token again before each
+  request, and stops at the first request that fails. The agent learns which were sent, which
+  failed and why, and which were not sent.
+- **A refusal that names a short wait is waited out.** When the service refuses a request of a
+  batch with 429 (too many requests), or with 403 and a `Retry-After` header, and names a wait
+  of a minute or less, Vimma waits, sends that request once more and goes on. A longer wait, a
+  refusal that names no wait, or a second refusal stops the batch.
+
+A batch of one operation is summed up on one line: what is equal once, and what differs as a
+range or a list.
+
+```text
+▲ claude-code wants to send 20 requests with your token: github → 20× POST https://api.github.com/repos/o/r/issues/{issue_number}/labels  labels ["triage"] · issue_number 31–50
+```
+
+It is summed up only when the line shows every value of every request. Then no list opens, and
+`:mcp request` still shows each request whole.
+
+##### Allowing more writes of one operation
+
+A task that finds its writes as it goes, such as labelling each issue a search turns up, would
+ask once a write. While an agent has a grant, the question of a single write offers `m`, and its
+hint says what it allows:
+
+```text
+▲ claude-code wants to send a request with your token: github → POST https://api.github.com/repos/o/r/issues/31/labels  labels ["triage"]   y send it · m this and 10 more issues/add-labels in o/r, any issue_number · n stop · :mcp request shows it whole
+```
+
+`m` sends this write and lets up to 10 more writes of the same operation of the same service run
+without a question, as long as each is shaped like the one you saw:
+
+- the same body fields and query parameters;
+- every path argument but the last as it was (here `o/r`);
+- the last path argument (here `issue_number`) and the values are free;
+- a body may be at most twice as long, or 2,000 characters.
+
+**What you are allowing.** Those requests are ones you do not see before they are sent, chosen by
+an agent that a page it reads can steer: within the token's reach it can, for instance, put
+other labels on other issues of that repository.
+
+**Where you see them:**
+
+- in a notice, `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`;
+- in a `:mcp log` row and a line of Vimma's chat;
+- in the status bar, which shows the writes left (`▲ github issues/add-labels 7 left`);
+- in `:mcp`, which lists each allowance.
+
+A write that does not fit asks as any write does, and the allowance stays for those that do.
+Covered writes count towards the [write limit](#limits-on-api-calls), and one over it is refused
+without ending the allowance.
+
+**The allowance ends:**
+
+- after 10 writes;
+- when the grant ends (`ctrl+b shift+a`, `:mcp revoke`, the agent quitting, the end or stop of a
+  task of Vimma's own agent);
+- when the service's file or its token changes;
+- when one of its writes fails;
+- when Vimma quits.
+
+Pressing `m` again starts a new count of 10. A count typed before `m` is ignored.
+
+**`m` is never offered:**
+
+- without a grant;
+- on a tried service, or one still marked `proposed` (until `:api confirm`);
+- on a batch's question;
+- for a `DELETE`, or for an operation whose name, path or summary reads as deleting, removing,
+  destroying, cancelling, revoking, transferring, archiving, merging, publishing, inviting,
+  sending or paying;
+- for a service whose file sets `write_allowance = false`.
+
+##### Limits on API calls
+
+Calls are limited by kind, for each agent and for each service, since two agents on one service
+spend one quota with it. A call over a limit is refused with the wait, and nothing is sent.
+
+| Kind of call                                                | Limit                                                            |
+| ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| Finding an operation                                        | 120 a minute.                                                    |
+| A read                                                      | `[mcp] api_per_minute` a minute (120), and 30 in any 10 seconds. |
+| A read of a service an agent proposed, until you confirm it | 60 a minute.                                                     |
+| A write                                                     | 30 a minute.                                                     |
+| Proposing a service                                         | 3 a minute, and 10 on one connection.                            |
+
+**When a service asks Vimma to slow down** (a `429`, Notion's `529`, a `Retry-After`, or rate
+headers that say nothing is left), every agent's calls to it wait for the time it names, at most
+5 minutes. A notice says so, `github paused until 14:05 (429)`, and `:api` marks the service
+`paused`.
+
+- Vimma reads the rate headers of GitHub, GitLab, DigitalOcean, Cloudflare, Discord, Jira,
+  OpenAI, Sentry and the others that use the common `RateLimit` and `X-RateLimit` names.
+- A `403` that names no wait is shown as the failure it is, since it usually means the token
+  lacks a permission.
+
+**When an agent loops.** An agent that sends the same read a fourth time in a minute, or calls
+after five failed replies in a row, has its calls to that service refused for a minute, with a
+message that tells it to change the request or use the service's pages. Other agents carry on.
+The service's view in `:api` shows which agent is paused, until when and why.
+
+##### Saving a whole reply
+
+To keep a large reply, such as every open issue in a spreadsheet, an agent calls the operation
+with `save_as`, a `.csv` or `.json` file name. The read runs as any read does. Once the reply has
+arrived, Vimma asks every time, also under your grant, with `y` and `n` only:
 
 ```text
 ▲ claude-code wants to save an API reply: petstore → "pets.csv" text/csv (.csv) 86 kB, 1,240 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
 ```
 
-- `y` writes the whole reply, after the agent's `fields`, as a
-  [file Vimma's own agent saves](#vimmas-own-agent) is written: to the agent download folder,
+- **`y` writes the whole reply,** after the agent's `fields`, as a
+  [file Vimma's own agent saves](#saving-to-a-file) is written: to the agent download folder,
   readable by you alone, never over another file, scanned when ClamAV is set up and listed with
-  `◇ agent`. The agent is told only one line, such as
+  `◇ agent`.
+- **The rows never pass through the model.** The agent is told only one line, such as
   `saved 1,240 rows to pets.csv (86 kB) in ~/Downloads/vimma-agent`, with a `.csv` file's
-  columns when it named no `fields`. The rows never pass
-  through the model, so it spends no tokens on them and cannot change a value on the way, and a
-  reply longer than `max_chars` is saved whole, up to a reply's 5 MiB.
-- A `.json` file holds the reply indented. A `.csv` file needs a list of objects: one row each,
-  a column for each of the agent's `fields` in order, or for each key of the first object, and
-  a nested value as JSON text in its cell; text cells are quoted, and a cell that starts like a
-  formula gets a `'`. `:mcp request` (in the chat window, `:`) shows the file's whole text
-  before you answer.
-- Your token is never in the file: Vimma writes it from the reply after replacing the token with
-  `[token]`, and refuses a file that would still hold it.
-- `n` writes nothing, and the agent gets none of the reply. A save counts against the 5 saves a
-  minute and 50 a connection that a file Vimma's own agent saves does. A call that changes something, and a
-  batch, cannot use `save_as`; a read whose reply is an error comes back to the agent as without
-  it.
-- A service that splits a list into pages and names the next one in a `Link` header, as GitHub
-  and many others do, is saved whole in one file: Vimma reads the next pages itself, under the
-  same approval as the read, before the save asks, and then asks once. The
-  question and the agent's line count the pages, and say when more remain and why:
+  columns when it named no `fields`. It spends no tokens on the rows and cannot change a value
+  on the way, and a reply longer than `max_chars` is saved whole, up to a reply's 5 MiB.
+- **`n` writes nothing,** and the agent gets none of the reply.
+- **Your token is never in the file.** Vimma writes it from the reply after replacing the token
+  with `[token]`, and refuses a file that would still hold it.
+- **Seeing the file first.** `:mcp request` (in the chat window, `:`) shows the file's whole
+  text before you answer.
+
+**The two formats.** A `.json` file holds the reply indented. A `.csv` file needs a list of
+objects: one row each, a column for each of the agent's `fields` in order, or for each key of
+the first object, and a nested value as JSON text in its cell. Text cells are quoted, and a cell
+that starts like a formula gets a `'`.
+
+**Lists in several pages.** A service that splits a list into pages and names the next one in a
+`Link` header, as GitHub and many others do, is saved whole in one file. Vimma reads the next
+pages itself, under the same approval as the read, before the save asks, and then asks once.
+
+- The question and the agent's line count the pages, and say when more remain and why:
   `saved 4,800 rows from 20 pages to orders.csv (2.1 MB) in ~/Downloads/vimma-agent; more remain (20 pages)`.
-  Vimma follows only an `https` address under the service's `base`, never one the agent
-  names, sends each page with your token and counts it against the service's rates, and stops
-  after 20 pages, 50 MiB or 5 minutes, or at a next page elsewhere. A `.csv` file takes the
-  first page's columns; a `.json` file holds one list of every page's items. If any page fails,
-  nothing is saved and nothing is asked.
+- Vimma follows only an `https` address under the service's `base`, never one the agent names.
+  It sends each page with your token and counts it against the service's rates.
+- It stops after 20 pages, 50 MiB or 5 minutes, or at a next page elsewhere.
+- A `.csv` file takes the first page's columns; a `.json` file holds one list of every page's
+  items.
+- If any page fails, nothing is saved and nothing is asked.
 
-**Proposals.** An agent that finds a service's description can propose it, saying what it means
-to do with it:
-`▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · purpose "list the pets that are sold"   t try until this agent quits · k keep · n no`.
-Vimma reads the description before it asks, so the question counts the operations the agent
-would reach and is never asked about a description that does not name that `base` as its
-server. A description that gives its server as a template, such as
-`https://{region}.api.example.com`, accepts a `base` that fills it in, as long as the template
-spells out the domain itself (`example.com`). An agent you have not allowed is first asked, as for any step, whether it may have
-Vimma read the description at its address. A large service is proposed for a part of it: the
-agent names the tags or paths it needs, each of which must keep an operation of the
-description, and the question shows what they keep, such as
-`87 of 1,281 operations ("issues", "/repos/{owner}/{repo}/labels")`. A proposal of more than 100
-operations is refused before you are asked, and the agent is told the description's tags so it
-can choose fewer. The purpose comes last on the line, in quotes, after what Vimma itself checked,
-so that the agent's words cannot pass for the address or the count. The purpose is shown only to
-you, in the question and in `:api`, and never goes back to an agent. The proposal asks every
-time, and your answer picks how long the service lasts:
+**Limits.** A call that changes something, and several writes under one question, cannot use
+`save_as`. A read whose reply is an error comes back to the agent as without it. A save counts
+against the 5 saves a minute and 50 a connection that a file Vimma's own agent saves does.
 
-- **`t` tries it** for that agent alone, while you see whether it helps: the service is held in
-  memory, read-only and without a token, and nothing is written. The try lasts until the agent
-  disconnects (in the chat window of Vimma's own agent, the hint says
-  `t try in this conversation`, and it lasts until you delete the conversation), and ends
-  earlier with `:mcp revoke`, `:api drop petstore` or a restart. No other agent sees it. A call
-  that would change something is refused before anything is asked, and `:api token petstore`
-  is refused until you keep it.
-- **`k` keeps it**: Vimma creates `apis/petstore.toml` with `spec`, `base`, the `purpose`, the
+##### Services an agent proposes
+
+An agent that finds a service's description can propose it, saying what it means to do with it:
+
+```text
+▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · purpose "list the pets that are sold"   t try until this agent quits · k keep · n no
+```
+
+The proposal asks every time, and your answer picks how long the service lasts:
+
+- **`t` tries it** for that agent alone, while you see whether it helps. The service is held in
+  memory, read-only and without a token, and nothing is written.
+  - The try lasts until the agent disconnects. In the chat window of Vimma's own agent, the hint
+    says `t try in this conversation`, and it lasts until you delete the conversation.
+  - It ends earlier with `:mcp revoke`, `:api drop petstore` or a restart.
+  - No other agent sees it. A call that would change something is refused before anything is
+    asked, and `:api token petstore` is refused until you keep it.
+- **`k` keeps it.** Vimma creates `apis/petstore.toml` with `spec`, `base`, the `purpose`, the
   `only` list when the agent named one, `write = false` and `proposed = true`, and never
   replaces a file of that name. Its description is cached only then.
 - **`n`**, `Esc` or `x` refuses it. `y`, `a` and a count are no answer, so a key pressed by habit
@@ -4453,147 +4818,61 @@ time, and your answer picks how long the service lasts:
 `:api keep petstore` keeps a tried service later, without a new question: while the try runs,
 and after it ended, until Vimma quits, so you can decide once the task is done.
 
+**What Vimma checks before it asks.**
+
+- Vimma reads the description first, so the question counts the operations the agent would
+  reach, and you are never asked about a description that does not name that `base` as its
+  server. A
+  description that gives its server as a template, such as `https://{region}.api.example.com`,
+  accepts a `base` that fills it in, as long as the template spells out the domain itself
+  (`example.com`).
+- For an agent you have not allowed, you are first asked, as for any step, whether it may have
+  Vimma read the description at its address.
+- A large service is proposed for a part of it. The agent names the tags or paths it needs, up
+  to 16, each of which must keep an operation of the description, and the question shows what
+  they keep, such as `87 of 1,281 operations ("issues", "/repos/{owner}/{repo}/labels")`.
+- A proposal of more than 100 operations is refused before you are asked, and the agent is told
+  the description's tags so it can choose fewer.
+- The purpose comes last on the line, in quotes, after what Vimma itself checked, so that the
+  agent's words cannot pass for the address or the count. It is shown only to you, in the
+  question and in `:api`, and never goes back to an agent.
+
+**A proposed service reads only until you have looked at it.** `proposed = true` marks a
+service an agent proposed. While the line is there:
+
+- the service is listed as proposed;
+- its first call on each later connection asks even under a grant;
+- `:api token` on it warns you to check that its origin is the service's own;
+- `:api set petstore write on` is refused.
+
+Check `base`, and confirm the service with `:api confirm petstore`: it shows `base`, the
+description's address, the purpose and the operations, and `y` removes the `proposed` line
+(deleting the line by hand confirms it too). `:api set petstore write on` then allows its
+writes, each asked as [above](#what-asks).
+
 **Widening a service.** An agent that needs more of a service it already has proposes it again,
 with the same description and `base` and the tags or paths to add. The question says what the
 widening adds to what is in force, and what the service may do as its file says:
-`▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · purpose "label the stale pull requests too"   t try until this agent quits · n no`.
-A widening is always a try: `t` gives that agent the wider service until it disconnects, and
-writes nothing; no other agent sees the added operations, and `:api drop github` ends it. `:api keep github` then writes it to
-the service's file, whoever wrote the file, by rewriting only its `only` and `purpose` lines and
-keeping your comments and every other line. A widening ends for good when you edit the file, and
-holds at most 100 operations, as a proposal does. `:mcp request` shows the whole `only` list when
-the question cuts it. Another description or `base` under the same name, or a list that adds
-nothing, is refused before you are asked.
 
-**Adding a service yourself.** `:api add https://petstore3.swagger.io/api/v3/openapi.json` takes
-the address of a description you found, such as on a service's developer page. Vimma downloads
-it at once, takes `base` from the first `https` server it names (a relative one, such as
-`/api/v3`, on the description's own host), and names the service after the first part of that
-host that is not `api` or `www` (`petstore3` here); a second word after the address names it
-yourself. It then asks the proposal's question with every operation counted. `t` tries it for
-every agent until Vimma quits or `:api drop`, `k` keeps it in its file without `proposed`, since
-the address came from you. A name that is taken, a description whose servers are all local
-addresses and one that does not convert are refused, and nothing is asked.
+```text
+▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · purpose "label the stale pull requests too"   t try until this agent quits · n no
+```
 
-Some descriptions name several servers, such as production and a sandbox, or a template with a
-region in it. Vimma does not pick one for you, since your token goes where `base` points: it
-lists them (`the description names several servers: https://api.example.com/v1,
-https://sandbox.example.com/v1; give the one you mean after the address (or after the name)`),
-and you run the command again with the one you mean, after the address or after a name:
-`:api add https://example.com/openapi.json https://sandbox.example.com/v1`. With the
-description open in a tab, the server goes after a name: `:api add shop https://sandbox.example.com/v1`. Any address you give
-is held to the same rules as `base` in a file (`https`, not a local address). A few operations
-name servers of their own, such as an upload host; Vimma sends every request to `base`, where
-those do not exist, so it leaves them out, and the question, `:api` and an agent's list of APIs
-say how many (`12 operations, 2 left out: on another server than base`).
+- **A widening is always a try.** `t` gives that agent the wider service until it disconnects,
+  and writes nothing. No other agent sees the added operations, and `:api drop github` ends it.
+- **`:api keep github` then writes it** to the service's file, whoever wrote the file, by
+  rewriting only its `only` and `purpose` lines and keeping your comments and every other line.
+- A widening ends for good when you edit the file, and holds at most 100 operations, as a
+  proposal does.
+- `:mcp request` shows the whole `only` list when the question cuts it.
+- Another description or `base` under the same name, or a list that adds nothing, is refused
+  before you are asked.
 
-The question also says how the description signs in: `token in Authorization: Bearer`,
-`token in header X-Api-Key`, `token in query parameter api_key`, `user name and password`, or
-`no token`. `k` then keeps `auth` (and the header's or parameter's name) in the file, so you only
-run `:api token petstore`. A service you try this way takes a token as well: `:api token petstore` opens the same field, and
-the token is held in memory only, sent to the service while the try lasts and gone when it
-ends; `:api keep petstore` while the try runs stores it as any token is stored. It still reads
-only until you keep it and turn its writes on.
-
-When the description is open in a tab, `:api add` with no address takes that tab's address, and
-`:api add petstore` names the service too. It works when the tab shows a JSON document, as
-Firefox's JSON viewer does for `application/json`; Vimma then downloads the description itself
-rather than read what the tab shows, and the question shows the address whole. A tab that shows
-something else, such as a description served as plain text or a documentation page, is refused
-with `:api add needs an address: this tab shows no JSON description`: type the address there. A
-tab of the agent workspace is refused too, because an agent may have opened it; an agent
-proposes a service it found instead, and that proposal keeps its `proposed` line.
-
-- **`proposed = true`** marks an entry an agent proposed. While it is there, the entry is
-  listed as proposed, its first call on each later connection asks even under a grant, and
-  `:api token` on it warns you to check that its origin is the service's own. Check `base`, and
-  confirm the entry with `:api confirm petstore`: it shows `base`, the description's address,
-  the purpose and the operations, and `y` removes the `proposed` line (deleting the line by hand
-  confirms it too). `:api set petstore write on` then allows its writes, each asked as above; it
-  is refused while the entry is proposed, so a service whose address an agent chose reads only
-  until you have looked at it.
-
-**The list and removing a service.** `:api` (or `:api list`) opens the list of the APIs added,
-one line for each file of the folder and each service tried, by name: whether it is kept,
-proposed, has an error (with the error and its line), is `tried` (by which agent, or
-`:api add`) or `tried, ended`, its base, its purpose, whether a token is set, whether writes are
-on, its operation count once its description is downloaded, and the file; a tried service's line
-says how to keep it. `j` and `k` move, `/` searches, and `Esc` or `q` closes. `Enter` opens the
-selected service's view in place of the list, one line each: its state, its base and
-description address whole, how the token is sent and the dates it was entered and expires
-(never the token), its purpose, its operations under `only`
-(`87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`), whether writes are on, a
-pause with the time it ends, each agent paused for a loop
-(`claude-code paused until 14:06: the same read four times`), the last call with its time,
-agent, method and status, and the file; a file with an error shows what could still be read,
-then the error with its line. `j` and `k` scroll it, and `Esc` or `q` returns to the list.
-
-These keys act on the selected service, in the list and in its view, so you need not type its
-name; each does what its command does, with the same question and notice, and a key that does
-not apply says why:
-
-| Key | What it does                                                                         |
-| --- | ------------------------------------------------------------------------------------ |
-| `t` | Opens the masked field for the service's token (`:api token`).                       |
-| `w` | Turns its writes on or off (`:api set <name> write`).                                |
-| `c` | Asks `:api confirm`'s question for a service an agent proposed.                      |
-| `r` | Downloads its description again (`:api refresh`).                                    |
-| `l` | Opens `:mcp log` with this service's calls only (`:api log`).                        |
-| `o` | Opens its file in a tab, read-only, as `:config` does; not from the agent workspace. |
-| `y` | Copies its name.                                                                     |
-| `Y` | Copies its file's path.                                                              |
-
-`d`, in the list only, removes the selected service: it asks once, naming the files, then
-moves `github.toml` (and `github.json` when that is its description) aside to
-`github.toml.removed`, forgets its token, and ends any agent's allowance for it.
-`:api remove github` does the same from the command line, and `:api restore github` brings the
-file back; enter its token again then. Vimma moves only that service's files, never another
-file of the folder.
-
-**Changing a service from the command line.** Each of these rewrites or adds one line of the
-service's file, keeps your comments and every other line, and says the new value in a notice:
-
-- `:api set github purpose triage my open issues` sets the purpose (up to 120 characters).
-- `:api set github sites github.com gist.github.com` sets the hosts of its pages; with no host
-  the line goes, and no page names the API.
-- `:api set github max_chars 50000` caps a reply (1,000 to 500,000).
-- `:api set github only +pulls` adds a tag or path to `only` and `only -pulls` removes one; the
-  notice gives the operations before and after (`github: only +pulls, 87 → 111 operations`).
-  The last entry is never removed, because a file without `only` keeps every operation: remove
-  the line by hand when you mean that.
-- `:api set github write_allowance off` stops `m` from being offered on the service's writes,
-  and `write_allowance on` offers it again; the notice says what `on` lets an agent do.
-- `:api set github base https://api.github.example` asks first, showing both addresses whole.
-  When the origin changes, your token stays bound to the old one, so the service has no token
-  until you run `:api token github` again.
-
-`:api set github off` turns a service off without removing it, for a task that should go
-through the pages or a quota nearly spent: agents no longer see it in their list, a call that
-names it is refused before anything is asked or sent, with a message that tells the agent to use
-the service's pages, its description is not downloaded, and its pages no longer name it. Its
-token, its cached operations and what you allowed agents stay; `:api` marks it `off`, and
-`:api set github on` turns it back on. `:api set` refuses a tried service until you keep it with
-`:api keep`, a file with an error, and a private window. `spec`, `auth`, `token_header` and
-`read_ops` stay edits of the file.
-
-**Renaming a service.** `:api rename github gh` moves `github.toml` to `gh.toml` and its token
-with it, so you need not enter the token again, as you would after renaming the file by hand. It
-never replaces anything: a name that a file, a tried service or a stored token already has is
-refused. What you allowed an agent for `github`, such as reading it with your token, is not
-carried over to `gh`, since it was given for the old name. The description Vimma cached is used
-under the new name without a new download, and a description file beside it, such as
-`github.json`, keeps its name. A tried service has no file to rename: keep it first with
-`:api keep`.
-
-- **`[mcp] api_propose = "off"`** in `config.toml` refuses every proposal before anything is
-  asked, and an agent that lists the APIs is not pointed to proposing one. Until Vimma has read
-  a valid `config.toml` (while it starts, or while the file has errors), every proposal is
-  refused and the agent is told to try again, so the setting holds from the first moment.
-
-APIs belong to the agent workspace: a private window lists no service. A service with a token
-reaches your account at that service, which the agent workspace's pages do not; the
-[security notes](#what-vimma-protects-and-what-it-does-not) say what this does and does not
-cover.
+**Turning proposals off.** `[mcp] api_propose = "off"` in `config.toml` refuses every proposal
+before anything is asked, and an agent that lists the APIs is not pointed to proposing one.
+Until Vimma has read a valid `config.toml` (while it starts, or while the file has errors),
+every proposal is refused and the agent is told to try again, so the setting holds from the
+first moment.
 
 #### Keeping agents out of your Vimma profile
 
@@ -4702,13 +4981,13 @@ of agent tabs for the tab list.
 
 One grant covers a task. Answer any request with `a`, and that agent may use every tool until
 it quits, without asking: read pages, list tabs, open and close tabs, press keys and follow
-links, list a page's buttons and fields, click, fill, take screenshots, read a page's errors and
-download. The notice says so:
+links, list a page's buttons and fields, click, fill, take screenshots, read a page's errors,
+download, and find and read through the [APIs you set up](#apis-for-agents). The notice says so:
 `claude-code may use the agent workspace until it quits; paying and sending text or personal details still ask (ctrl+b shift+a ends it)`.
+
 Answer `15a` instead to allow it for 15 minutes only; `[mcp] grant_minutes` makes a bare `a` a
-grant of that many minutes.
-The question's hint leaves that out, so the line stays short; the notice says it the moment you
-answer. Requests that wait when you answer run at once.
+grant of that many minutes. The question's hint leaves that out, so the line stays short; the
+notice says it the moment you answer. Requests that wait when you answer run at once.
 
 These still ask under any grant, and your yes allows that one step without making a grant or
 ending the one in force:
@@ -4730,6 +5009,12 @@ ending the one in force:
   and a download a page started by itself
   ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)). Without ClamAV
   nothing is scanned, and that alone does not ask.
+- **Changing something through an API** ([What asks](#what-asks)): every write asks, unless you
+  allowed more writes like it on an earlier question. So do a proposal to add a service and
+  saving a whole reply to a file. The first read with your token asks too; `a` there covers
+  that service until the grant ends.
+- **Saving a file** ([A file the agent makes](#saving-to-a-file)): each file Vimma's own agent
+  saves asks first.
 
 A grant belongs to one agent session, the one `vimma-ctl mcp` process your agent tool started:
 another agent asks again. If that agent's connection drops (a suspended laptop, Vimma closing an

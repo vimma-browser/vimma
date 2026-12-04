@@ -26,7 +26,7 @@ const NAME_CHARS = 60;
  * stays under the 255 bytes Linux allows a name, whatever letters the title has.
  */
 const NAME_BYTES = 200;
-/** Names tried after the first before an export gives up. */
+/** Names tried, the first included, before an export gives up. */
 const MAX_TRIES = 10_000;
 
 /**
@@ -69,31 +69,35 @@ const quoted = (text) => block(text).replace(OWN_LINE, (line) => `\\${line.trimS
 
 /**
  * The file's name (behaviour 3): the title in lower case with each run of characters other
- * than letters and digits made one `-`, cut at 60 characters, then `-reply` for a reply, the
- * date and `.md`. An untitled conversation, or one whose title has no letter or digit, is
+ * than letters and digits made one `-`, cut at 60 characters and at NAME_BYTES UTF-8 bytes, then
+ * `-reply` for a reply, the date and `.md`. An untitled conversation, or one whose title has no letter or digit, is
  * `conversation`. No name holds a path separator or starts with a dot.
  * @param {string} title @param {number} now  ms since the epoch
  * @param {{ reply?: boolean }} [opts]
  */
 export function exportName(title, now, { reply = false } = {}) {
-  const words = [
+  const chars = [
     ...String(title ?? "")
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-"),
-  ]
-    .slice(0, NAME_CHARS)
-    .reduce(
-      (kept, ch) => (new TextEncoder().encode(kept + ch).length <= NAME_BYTES ? kept + ch : kept),
-      "",
-    )
-    .replace(/^-+|-+$/g, "");
+  ].slice(0, NAME_CHARS);
+  // Stop at the first character over the byte limit rather than skip it: keeping narrower ones
+  // after a skipped one would drop a letter from the middle and could join two `-` into a run.
+  const encoder = new TextEncoder();
+  let words = "";
+  for (const ch of chars) {
+    if (encoder.encode(words + ch).length > NAME_BYTES) break;
+    words += ch;
+  }
+  words = words.replace(/^-+|-+$/g, "");
   return `${words || "conversation"}${reply ? "-reply" : ""}-${day(now)}.md`;
 }
 
 /**
  * The names to try in turn: `name`, then ` (1)`, ` (2)` and so on before its extension, so that
  * a file in use is never replaced (behaviour 3).
- * @param {string} name  ends in an extension, as exportName's do
+ * @param {string} name  ends in an extension, as exportName's do; one without, or whose only dot
+ *   starts it, gets the count at its end
  */
 export function* uniqueNames(name) {
   const dot = name.lastIndexOf(".");
