@@ -274,6 +274,9 @@ first, so that what the guide says a model can do is what the bench measured.
     (Since changed: the marker is `●`, and a running conversation's row shows its steps against
     the limit, its cost when one is known and `asks` while a question of it waits, in place of
     its last use, and changes while the list is open; agent-chat-v2 Behaviour 34.)
+    (Since changed: `ctrl+j`/`ctrl+k` and `ctrl+n`/`ctrl+p` move too, here and in the model
+    picker, because every other picker moves with them (tab-search Behaviour 5) and a chord
+    that moves in one list should move in all. Issue #1990.)
 20. **Kept across restarts, without page text.** For each conversation Vimma stores the user's
     messages, the agent's replies, a summary per task, the provider and model, and nothing else:
     no page text, tool results, element lists, screenshots or transcript step lines. A task's

@@ -1922,11 +1922,12 @@ for bindings that do not run are dimmed, under a legend that says so; actions yo
 `config.toml` rebinds are marked `*`. In normal mode bare digits start a count (`3j`), so a
 page's own digit shortcuts need `i` first.
 
-In every picker (tab search, live grep, and the workspace, split, downloads, add-on, bookmark,
-site permission and `:api` lists among them), `ctrl+n` or `ctrl+j` moves the selection down and
-`ctrl+p` or `ctrl+k` moves it up, as the arrow keys do. They also work while you type a filter,
-where plain `j` and `k` are text. The agent chat's model picker and conversation list move with
-`j` and `k` or the arrow keys; the `ctrl` chords do not move them.
+In every picker (tab search, live grep, the workspace, split, downloads, add-on, bookmark,
+site permission and `:api` lists, and the agent chat's model picker and conversation list),
+`ctrl+n` or `ctrl+j` moves the selection down and `ctrl+p` or `ctrl+k` moves it up, as the arrow
+keys do. They also work while you type a filter, where plain `j` and `k` are text. The command
+line's completion list is not a picker: `Tab`, `shift+Tab` and the arrow keys move in it, and
+`ctrl+j` runs the line as `Enter` does, as in Vim ([The command line](#the-command-line)).
 
 Clicking into a pane focuses it, as `ctrl+b h/j/k/l` would. So does selecting a pane's tab any
 other way (tab search, `ctrl+tab`, `alt+1..9`): the status bar's `pane n/m` and the
@@ -2735,8 +2736,8 @@ line:
 | `q`               |                | Closes the window.                                                                           |
 |                   | `forget all`   | Deletes every conversation, after a `y/N`.                                                   |
 
-In the conversation list, `j` and `k` move, `Enter` opens one, `n` starts a new one, `d`
-deletes one after a `y/N`, `/` filters by title, and `q` or `Esc` goes back.
+In the conversation list, `j` and `k` (or `ctrl+j` and `ctrl+k`) move, `Enter` opens one, `n`
+starts a new one, `d` deletes one after a `y/N`, `/` filters by title, and `q` or `Esc` goes back.
 
 ##### Reading the transcript
 

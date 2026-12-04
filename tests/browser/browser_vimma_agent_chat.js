@@ -1411,6 +1411,43 @@ addTidyTask(async function test_ctrl_p_and_ctrl_n_recall_the_messages_sent() {
   Assert.equal(document.activeElement, input(), "focus stayed in the input");
 });
 
+// Issue #1990: the model picker and the conversation list move with ctrl+j / ctrl+k and
+// ctrl+n / ctrl+p, as every other picker does (#1847), instead of handing them to the keymap,
+// where ctrl+j is the web search.
+addTidyTask(async function test_ctrl_j_k_n_p_move_in_the_models_and_the_conversations() {
+  await openChat();
+  AgentChat.create({ provider: PROVIDER, title: "second" });
+  AgentChat.create({ provider: PROVIDER, title: "third" });
+  const chat = hostState().agentChat;
+  const rows = () => [...log().querySelectorAll(".vimma-agent-chat-row")];
+  const selected = () => rows().findIndex((r) => r.getAttribute("aria-selected") === "true");
+  /** @param {string} letter @param {number} want @param {string} msg */
+  const press = (letter, want, msg) => {
+    EventUtils.synthesizeKey(letter, { ctrlKey: true });
+    Assert.equal(selected(), want, msg);
+    Assert.ok(chat.focused, `${msg}, and the window keeps the key`);
+  };
+  for (const [key, view] of /** @type {const} */ ([
+    ["c", "list"],
+    ["m", "models"],
+  ])) {
+    EventUtils.synthesizeKey("KEY_Escape");
+    EventUtils.synthesizeKey(key);
+    await until(() => chat.view === view && rows().length >= 3, `${key} opens the ${view}`);
+    const at = selected();
+    for (let i = 0; i < at; i++) EventUtils.synthesizeKey("k");
+    Assert.equal(selected(), 0, `${view}: from the first row`);
+    press("j", 1, `${view}: ctrl+j moves down`);
+    press("j", 2, `${view}: ctrl+j again`);
+    press("k", 1, `${view}: ctrl+k moves up`);
+    press("n", 2, `${view}: ctrl+n moves down`);
+    press("p", 1, `${view}: ctrl+p moves up`);
+    Assert.equal(chat.view, view, `${view}: still open`);
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => document.activeElement === input(), `${view}: Esc goes back to the input`);
+  }
+});
+
 addTidyTask(async function test_Y_copies_the_final_reply_of_the_selected_task() {
   await openChat();
   send(script([{ reply: "first **answer**" }]));
