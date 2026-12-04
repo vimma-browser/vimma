@@ -2174,7 +2174,11 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
     cookies: jarCookies(site, request.url, userContextId),
     replies: new Map(),
   });
-  if ("missing" in own) return null;
+  if ("missing" in own || own.some(([header]) => tokenHeaderProblem(header) !== null)) return null;
+  // agent-apis behaviour 48: a back-off the site asked for holds for Vimma's own read too.
+  if (rates.servicePause(asked, Date.now())) {
+    return { net: "paused", error: `${name} asked Vimma to wait; nothing was sent` };
+  }
   const over = recordedCounts.over(name, "read", Date.now(), hook.cap());
   if (over) return { net: "off", error: over.message, refusal: over };
   const taken = hook.take();
@@ -2241,7 +2245,16 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
     },
     now,
   );
-  if (backOff) rates.pause(asked, backOff, now);
+  // Behaviour 39: the site's back-off is `busy`, which leaves a standing allowance as it was.
+  if (backOff) {
+    const started = rates.pause(asked, backOff, now);
+    const pause = started ? rates.servicePause(asked, now) : null;
+    return {
+      net: "paused",
+      error: `${name} asked Vimma to wait; nothing was sent`,
+      ...(pause ? { pause } : {}),
+    };
+  }
   if (net.status < 200 || net.status > 299 || !isJsonType(net.contentType ?? "")) return null;
   try {
     return { reply: JSON.parse(new TextDecoder("utf-8").decode(net.bytes)) };

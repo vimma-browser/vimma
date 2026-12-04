@@ -748,13 +748,15 @@ function ownRead(conn, service, forId) {
 
 /**
  * Whether the reads a call's derived values need would pass the day's cap of reads (behaviours
- * 27 and 33), checked before anything is asked as the call's own cap is; null when they fit.
+ * 27 and 33), checked before anything is asked as the call's own cap is, with `own` reads of the
+ * call itself counted beside them; null when they fit.
  * @param {string} name
  * @param {readonly Readonly<import("../core/api-request.mjs").ApiRequest>[]} requests
+ * @param {number} [own]
  */
-function derivedReadsOver(name, requests) {
+function derivedReadsOver(name, requests, own = 0) {
   const n = requests.reduce((sum, r) => sum + derivedReads(r.recorded?.derived ?? []).length, 0);
-  return n ? ApiHost.recordedOver(name, "read", recordedReadsPerDay(), n) : null;
+  return n ? ApiHost.recordedOver(name, "read", recordedReadsPerDay(), n + own) : null;
 }
 
 /**
@@ -992,7 +994,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   const cap = request.read ? recordedReadsPerDay : recordedWritesPerDay;
   const over =
     ApiHost.recordedOver(name, request.read ? "read" : "write", cap()) ??
-    derivedReadsOver(name, [request]);
+    derivedReadsOver(name, [request], request.read ? 1 : 0);
   if (over) throw busy(over);
   // agent-apis behaviour 49, step 1 of behaviour 24: the fourth read of the same bytes in a
   // minute is refused before anything is asked; a read that is then not sent is taken back.
@@ -1310,13 +1312,14 @@ async function recordedSend(conn, state, args, rid, call) {
   }
   if (NOT_SENT.has(sent.net) && !("sent" in sent && sent.sent)) same?.release();
   if (paceHeld.by) throw busy(paceHeld.by);
+  // A pause started by the reply, or by the read Vimma made for a derived value, is said.
+  if (sent.pause) AgentGate.notify(pauseNotice(name, sent.pause));
   if (sent.net === "paused" && "error" in sent) {
     throw busy(
       apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
     );
   }
   if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
-  if (sent.pause) AgentGate.notify(pauseNotice(name, sent.pause));
   if (refusal) throw busy(refusal);
   if ("error" in sent && sent.net === "changed") {
     AgentGate.note(conn, tool, what, "changed");

@@ -462,6 +462,33 @@ addShopTask(async function an_allowance_fetches_each_token_and_ends_when_it_cann
   });
 });
 
+// Behaviour 39, agent-apis behaviour 48: the site's back-off on the read for a token is `busy`,
+// sends nothing and leaves the standing allowance as it was.
+addShopTask(async function a_back_off_on_the_tokens_read_is_busy_and_keeps_the_allowance() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    try {
+      const first = agent.call(favourite(1));
+      AgentGate.answer((await questionOf(agent.conn)).id, { kind: "more" });
+      Assert.equal((await first).result?.status, 200);
+      await setShopDrift("status", { code: 429, retry: 30, path: "/api/session" });
+      const asked = AgentGate.waiting.length;
+      const busy = await agent.call(favourite(2));
+      Assert.equal(busy.error?.reason, "busy", "the site asked Vimma to wait");
+      Assert.equal(AgentGate.waiting.length, asked, "covered, so nothing was asked");
+      Assert.equal(AgentGate.writeAllowances().length, 1, "and the allowance stays");
+      Assert.deepEqual(await seen(), [
+        "GET /api/session ann - 200",
+        "POST /api/favourites ann tok-00000001 200",
+        "GET /api/session ann - 429",
+      ]);
+    } finally {
+      agent.c.close();
+    }
+  });
+});
+
 // Behaviours 26 and 27: a batch asks once, naming the read for each write that needs it, and
 // each of its writes is sent with a token read for it alone.
 addShopTask(async function a_batch_reads_a_token_for_each_of_its_writes() {

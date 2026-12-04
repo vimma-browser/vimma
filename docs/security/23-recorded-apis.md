@@ -310,9 +310,10 @@ container's origin attributes carries that container's cookies and no other's (M
   that one request (and again for each write an allowance covers, or each write of a batch),
   and go nowhere but its headers. A field's value comes from a read Vimma makes itself in the
   call's container: any read of the kept description, in `only` or not, that needs no argument
-  and is not marked stale, sent as a recorded read is (RA9), counted as a read towards the day's
-  cap (RA10) and the agent's rates, before anything is asked as well as when it is sent, and
-  logged in `:mcp log` as Vimma's own; the write's question names it
+  and is not marked stale, sent as a recorded read is (RA9), checked against the day's cap of
+  reads (RA10) with the call's own read before anything is asked, counted towards that cap and
+  the agent's rates when it is sent, and logged in `:mcp log` as Vimma's own; a back-off the
+  site asks for on it is `busy`, which leaves a standing allowance (M89); the write's question names it
   (`with a token from get-session`). A cookie is taken only from the cookies that the jar of the
   call's container (M87: the caller's own, or the agent container for a conversation's call of
   a service you let use that sign-in) sends to the operation's own URL, never one of that name
@@ -336,6 +337,8 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a_cookie_value_comes_from_the_jar_of_each_callers_container`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_token_from_a_read_is_fetched_fresh_in_each_callers_container`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_value_that_cannot_be_fetched_sends_nothing`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`a_back_off_on_the_tokens_read_is_busy_and_keeps_the_allowance`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`under_a_shared_sign_in_the_values_come_from_the_agent_workspace`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_batch_reads_a_token_for_each_of_its_writes`](../../tests/browser/browser_vimma_api_record_derived.js).
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and
@@ -371,7 +374,10 @@ container's origin attributes carries that container's cookies and no other's (M
   that is data (a map keyed by user names such as `john_doe`), and a bare enum value written
   into a GraphQL document (`user(name: johnsmith)`).
 - A `GET` that changes state, on a site that misuses the method, runs as a read and is not asked
-  each time.
+  each time. That holds for the read Vimma makes for a derived value too (RA12), which may be one
+  outside `only`; a write's question names that read by its id, not by its address.
+- A derived value whose source is a write you relabelled as a read (`read_ops`) is never fetched:
+  each call of the write that needs it is asked, then fails and says to use the pages.
 - The word filter of RA7 misses an order or payment operation worded otherwise, or with its words
   run together (`/api/createorder`); matching inside words would leave out `discard` and
   `border`. Such an
