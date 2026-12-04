@@ -330,7 +330,9 @@ support-files = [
   "file_vimma_agent_form.html",
   "file_vimma_agent_page.html",
   "file_vimma_agent_widget.html",
+  "file_vimma_extension_frame.html",
   "head_vimma_control.js",
+  "head_vimma_extension_frames.js",
 ]
 
 ["browser_vimma_mcp_activate.js"]
