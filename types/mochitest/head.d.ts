@@ -911,10 +911,31 @@ declare class Client {
 declare const FRAME_ADDON_ID = "frames@vimma.test";
 declare const FRAME_PAGE: string;
 /**
- * Installs and starts the fixture add-on; the caller unloads it.
+ * Installs and starts the fixture add-on; the caller unloads it. By default it draws its menu at
+ * once, in the fixture page's top document; the options draw it elsewhere or otherwise.
+ * @param {{ matches?: string, allFrames?: boolean, style?: string, sandbox?: boolean,
+ *   when?: string }} [o]
+ *   matches: the pages it draws in, as a content script's match pattern;
+ *   allFrames: in frames of other sites too, not only in top documents;
+ *   style: the frame's own style (hidden, for example);
+ *   sandbox: a sandboxed frame, whose document's principal is a null principal and so carries
+ *   no add-on policy;
+ *   when: the name of an event on the page's document that draws it, instead of at once.
  * @returns {Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>}
  */
-declare function installFrameAddon(): Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>;
+declare function installFrameAddon({
+  matches,
+  allFrames,
+  style,
+  sandbox,
+  when,
+}?: {
+  matches?: string;
+  allFrames?: boolean;
+  style?: string;
+  sandbox?: boolean;
+  when?: string;
+}): Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>;
 /**
  * The add-on's frame in `browser`'s fixture page, once its document is in and laid out.
  * @param {XULBrowserElement} browser

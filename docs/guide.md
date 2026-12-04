@@ -4096,7 +4096,10 @@ has not scrolled since.
   page or any of its frames, has a value, the screenshot is refused, because a card number shows
   in clear: the agent is told to scroll past it or to ask you. A card number the page copies into
   other text, or draws itself, is not recognised. A page with a frame Vimma cannot check (a
-  data: or blob: frame) is refused too.
+  data: or blob: frame) is refused too, and so is a page with a frame of an extension in it,
+  shown or hidden, such as a password manager's menu or the icon it puts in a login field,
+  because the menu lists your account names: the agent is told that an extension has a frame
+  on the page.
 - **Untrusted, like page text.** The agent is told that text in the image is web content, not
   yours. Only the viewport of an http or https page is captured, never the browser around it,
   another tab, or a settings page or local file opened in the agent workspace.
