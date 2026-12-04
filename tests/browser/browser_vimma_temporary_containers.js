@@ -216,6 +216,38 @@ add_task(async function a_popup_from_a_temporary_tab_shares_its_container() {
   BrowserTestUtils.removeTab(home);
 });
 
+// A window that closes with its temporary tabs fires no TabClose. SessionStore decides at the
+// close whether the window is worth keeping from the updates it has, and again once it has the
+// tabs' last updates, which can come after their browsers are gone: a pop-up that closes before
+// its first update arrives (no_auto_updates holds the updates until a flush) is kept only then.
+// The container is deleted after that, so nothing of the window is left to reopen (W10).
+add_task(async function a_window_closed_with_its_temporary_tab_leaves_nothing_to_reopen() {
+  await SpecialPowers.pushPrefEnv({ set: [["browser.sessionstore.debug.no_auto_updates", true]] });
+  const home = await workspaceTab();
+  const tab = await tmp(SITE, SITE);
+  const ucid = tab.userContextId;
+  const url = `${SITE}?popup-closed`;
+  const popupOpened = BrowserTestUtils.waitForNewWindow({ url });
+  await SpecialPowers.spawn(tab.linkedBrowser, [url], (u) => {
+    content.open(u, "", "popup,width=300,height=300");
+  });
+  const popup = await popupOpened;
+  BrowserTestUtils.removeTab(tab);
+  await BrowserTestUtils.closeWindow(popup);
+  await until(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
+  await new Promise((r) => setTimeout(r, 1000));
+  Assert.deepEqual(
+    SessionStore.getClosedWindowData().filter((w) =>
+      (w.tabs ?? []).some((t) => t.userContextId === ucid),
+    ),
+    [],
+    "undo-close-window cannot bring the pop-up back",
+  );
+  Assert.deepEqual(closedOf(ucid), [], "nor undo-close-tab its opener");
+  await SpecialPowers.popPrefEnv();
+  BrowserTestUtils.removeTab(home);
+});
+
 /** Whether history has a visit to `url`. @param {string} url */
 const visited = (url) => PlacesUtils.history.hasVisits(url);
 

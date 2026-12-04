@@ -71,6 +71,9 @@ const { ContextualIdentityService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
 );
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const { SessionStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -352,6 +355,16 @@ addTidyTask(async function test_deleting_a_conversation_deletes_its_container() 
   Assert.ok(!ContextualIdentityService.getPublicIdentityFromId(ucid), "no container");
   Assert.deepEqual(cookiesIn(ucid), [], "and no cookie");
   Assert.equal(WorkspaceStore.conversationContainer(c.uid), null, "nothing named by its id");
+  // The deletion waits for SessionStore's last update of the closed tab, which would list it
+  // again after the container's closed tabs were forgotten (docs/security/03 W10).
+  await new Promise((r) => setTimeout(r, 1000));
+  Assert.deepEqual(
+    SessionStore.getClosedTabDataForWindow(window).filter(
+      (/** @type {{ state?: { userContextId?: number } }} */ t) => t.state?.userContextId === ucid,
+    ),
+    [],
+    "undo-close-tab cannot bring its tab back",
+  );
 });
 
 addTidyTask(async function test_clear_keeps_the_container() {

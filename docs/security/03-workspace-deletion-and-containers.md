@@ -69,14 +69,22 @@ can delete containers.
   [`planTemporaryCleanup (decisions 5 and 18)`](../../packages/vimma-core/test/tempcontainers.test.ts),
   [`a_renamed_recorded_container_is_kept`](../../tests/browser/browser_vimma_temporary_containers.js)
 - W10. When the last tab of a temporary container closes, in any window (a pop-up window its page
-  opened included), the container **must** be deleted with its cookies, storage and cache
-  through `ContextualIdentityService.remove`, once each closing tab's content browser is gone
-  and SessionStore has that tab's last session update, which can come after its browser is gone:
-  the deletion makes SessionStore forget the container's closed tabs, and an update after it
-  would list one again. Undo-close-tab cannot bring them back, into the deleted container or any
-  other. The workspace's container keeps its data.
+  opened included, and a window that closes with its tabs), the container **must** be deleted
+  with its cookies, storage and cache through `ContextualIdentityService.remove`, once each
+  closing tab's content browser is gone and SessionStore has that tab's last session update,
+  which can come after its browser is gone: the deletion makes SessionStore forget the
+  container's closed tabs and closed windows, and an update after it would list one again. A
+  window that closes with its tabs fires no `TabClose`, and SessionStore decides whether to keep
+  it once its tabs' last updates came, so its tabs are waited for in the same way. Deleting a
+  workspace's container (W1) or a conversation's waits for the same before the removal.
+  Undo-close-tab and undo-close-window cannot bring any of them back, into the deleted container
+  or any other. A browser that never gets its last update is waited for at most 5 seconds after
+  it is gone, so that no deletion is held for good. The workspace's container keeps its data.
   [`closing_the_last_temporary_tab_removes_the_container_and_its_cookies`](../../tests/browser/browser_vimma_temporary_containers.js),
-  [`a_popup_from_a_temporary_tab_shares_its_container`](../../tests/browser/browser_vimma_temporary_containers.js)
+  [`a_popup_from_a_temporary_tab_shares_its_container`](../../tests/browser/browser_vimma_temporary_containers.js),
+  [`a_window_closed_with_its_temporary_tab_leaves_nothing_to_reopen`](../../tests/browser/browser_vimma_temporary_containers.js),
+  [`a_deleted_workspaces_closed_tab_cannot_be_reopened`](../../tests/browser/browser_vimma_workspace_store.js),
+  [`test_deleting_a_conversation_deletes_its_container`](../../tests/browser/browser_vimma_agent_containers.js)
 - W11. A temporary container a crash or a quit left **must** be deleted at the next start (W9's
   check first), and a tab session restore brings back in it is closed, its data deleted once more
   after its browser is gone (a selected one loaded its page meanwhile), and not left in the

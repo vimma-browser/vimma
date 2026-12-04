@@ -13,6 +13,9 @@ const { WorkspaceStoreImpl } = ChromeUtils.importESModule(
 const { ContextualIdentityService: CIS } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
 );
+const { SessionStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+);
 
 let fileNo = 0;
 /** @type {string[]} */
@@ -233,6 +236,30 @@ add_task(async function a_confirmed_delete_removes_the_container_and_its_cookies
     JSON.stringify({ userContextId: work.userContextId }),
     "example.com",
   );
+});
+
+// Deleting the container makes SessionStore forget its closed tabs; a closing tab's last session
+// update can come after its browser is gone and would list it again, so the deletion waits for
+// it (docs/security/03 W10).
+add_task(async function a_deleted_workspaces_closed_tab_cannot_be_reopened() {
+  const store = await started(freshPath());
+  const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
+  const ucid = /** @type {number} */ (shop.userContextId);
+  const url = "https://example.com/?deleted-workspace";
+  const tab = BrowserTestUtils.addTab(gBrowser, url, { userContextId: ucid });
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  await store.deleteWorkspace(shop.id, { confirmed: true });
+  Assert.ok(!tab.isConnected || tab.closing, "its tab closed");
+  Assert.ok(!identity(ucid), "the container is gone");
+  await new Promise((r) => setTimeout(r, 1000));
+  Assert.deepEqual(
+    SessionStore.getClosedTabDataForWindow(window).filter(
+      (/** @type {{ state?: { userContextId?: number } }} */ t) => t.state?.userContextId === ucid,
+    ),
+    [],
+    "undo-close-tab cannot bring its tab back",
+  );
+  await store.finalize();
 });
 
 // Flipping privacy.userContext.enabled itself makes Firefox wipe every container (CIS observe),
