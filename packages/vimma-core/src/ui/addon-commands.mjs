@@ -37,14 +37,15 @@ import { xulKeyChord } from "../keys/firefox-keys.mjs";
  * @property {string} display     the description, or the name when it has none
  * @property {string} addon       the add-on's name
  * @property {string} shortcut    as the add-on declares it ("Ctrl+Shift+Y"), or ""
- * @property {string | null} takenBy  the Vimma action that has the shortcut's chord
+ * @property {string | null} takenBy  the Vimma action that has the shortcut's chord, or `prefix`
+ *   or `leader` (shortcutTakenBy)
  * @property {boolean} active     never
  */
 
 /**
- * Page actions and sidebars, which Vimma does not run (docs/specs/addon-manager.md, Out of scope;
- * the plan's gap G1). The toolbar button's `_execute_action` and `_execute_browser_action` are
- * listed: the layer runs them as the button.
+ * Page actions and sidebars, which Vimma does not run (docs/specs/addon-manager.md, Out of
+ * scope). The toolbar button's `_execute_action` and `_execute_browser_action` are listed: the
+ * extension layer runs them as the button.
  */
 const UNLISTED_COMMANDS = Object.freeze(["_execute_page_action", "_execute_sidebar_action"]);
 
@@ -165,11 +166,14 @@ function shortcutChord(shortcut, { mac = false } = {}) {
 }
 
 /**
- * The name of what binds the shortcut's chord as its first key outside the prefix (the action,
- * or `prefix` for the prefix itself), or null. Vimma keeps such a chord (decision 11): the
- * picker marks the command and still runs it.
+ * What takes the shortcut's chord as its first key outside the prefix: the action's name,
+ * `prefix` for the prefix itself, or `leader` when the chord is the leader that some binding
+ * starts with (keysOutsidePrefix files it under that binding's action). Null when nothing does.
+ * Vimma keeps such a chord (keyboard-logins decision 11): the picker marks the command and
+ * still runs it. Firefox's keysets of add-ons are never turned off by `[firefox] disable`, so
+ * these are all the chords Vimma takes from an add-on.
  * @param {string} shortcut  as the add-on declares it ("Ctrl+Shift+Y")
- * @param {{ prefix: import("../keys/keys.mjs").Chord,
+ * @param {{ prefix: import("../keys/keys.mjs").Chord, leader: import("../keys/keys.mjs").Chord,
  *   keysOutsidePrefix: () => Map<string, string> }} keymap
  * @param {{ mac?: boolean }} [options]
  * @returns {string | null}
@@ -178,5 +182,6 @@ export function shortcutTakenBy(shortcut, keymap, { mac = false } = {}) {
   const chord = shortcut ? shortcutChord(shortcut, { mac }) : null;
   if (!chord) return null;
   if (chord === formatKey(keymap.prefix)) return "prefix";
-  return keymap.keysOutsidePrefix().get(chord) ?? null;
+  const name = keymap.keysOutsidePrefix().get(chord) ?? null;
+  return name && chord === formatKey(keymap.leader) ? "leader" : name;
 }

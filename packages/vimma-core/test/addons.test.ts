@@ -386,6 +386,22 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
     expect(shortcutTakenBy("Command+Shift+Y", compileKeymap())).toBe("downloads");
   });
 
+  test("a moved prefix takes its new chord and frees ctrl+b; a modified leader is named as such", () => {
+    const keymap = compileKeymap({
+      keys: { prefix: "ctrl+a", quit: ["<leader>q"] },
+      modal: { leader: "alt+shift+l" },
+    });
+    expect(shortcutTakenBy("Ctrl+A", keymap)).toBe("prefix");
+    expect(shortcutTakenBy("Ctrl+B", keymap)).toBeNull();
+    expect(shortcutTakenBy("Alt+Shift+L", keymap)).toBe("leader");
+  });
+
+  test("a modifier Firefox does not know is no shortcut; shift on Comma types <", () => {
+    const keymap = compileKeymap({ keys: { quit: ["ctrl+<", "meta+y"] } });
+    expect(shortcutTakenBy("Super+Y", keymap)).toBeNull();
+    expect(shortcutTakenBy("Ctrl+Shift+Comma", keymap)).toBe("quit");
+  });
+
   test("on macOS Ctrl and Command are cmd, MacCtrl is ctrl", () => {
     const keymap = compileKeymap({}, { mac: true });
     expect(shortcutTakenBy("Ctrl+Shift+Y", keymap, { mac: true })).toBeNull();

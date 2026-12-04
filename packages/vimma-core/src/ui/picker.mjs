@@ -408,8 +408,8 @@ function mergeRanges(a, b) {
 }
 
 /**
- * The id an item is selected by: a tab's, a workspace's, an add-on's, a permission's, a pop-up
- * bar row's or a bookmark's.
+ * The id an item is selected by: a tab's, a workspace's, an add-on's, an add-on command's
+ * (`<add-on id>/<command>`), a permission's, a pop-up bar row's or a bookmark's.
  * @param {AnyItem} item
  */
 export function itemId(item) {
