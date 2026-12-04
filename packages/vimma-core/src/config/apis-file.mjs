@@ -1145,7 +1145,8 @@ export function removedStems(present) {
 
 /**
  * The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45, 57 and
- * 58). `spec`, `read_ops` and `[headers]` stay edits of the file (decision 50, behaviour 52). A key
+ * 58). `spec`, `read_ops` and `[headers]` stay edits of the file (decision 50, behaviour 52), but
+ * for one narrowing of a recorded file's `read_ops` (editServiceFile, recorded-apis decision 20). A key
  * the file lacks is added where its top level ends: above `[headers]`, or at the end of a file
  * without that table.
  */
@@ -1167,7 +1168,8 @@ const EDITABLE = new Set([
 /**
  * One line of a service file set or removed by a command: `value` null removes the key's line.
  * @typedef {{ key: "proposed" | "write" | "write_allowance" | "shared_sign_in" | "auth"
- *   | "token_header" | "enabled" | "purpose" | "sites" | "max_chars" | "only" | "base",
+ *   | "token_header" | "enabled" | "purpose" | "sites" | "max_chars" | "only" | "base"
+ *   | "read_ops",
  *   value: string | boolean | bigint | readonly string[] | null }} ServiceLineEdit
  */
 
@@ -1298,7 +1300,8 @@ function headersStart(text) {
 /**
  * A service file's text with `edits` made by their lines alone (agent-apis behaviours 43 to 45,
  * 57 and 58, decisions 38, 50 and 51): `:api confirm` removes `proposed`, `:api set` sets
- * `write`, `enabled` and the keys of behaviour 57, and the token step sets `auth`. A key's line,
+ * `write`, `enabled` and the keys of behaviour 57, the token step sets `auth`, and the `y` to a
+ * new recording's diff narrows a recorded file's `read_ops` (recorded-apis decision 20). A key's line,
  * an array's included when it is on one line, is rewritten in place, its comment kept, or removed whole;
  * a key the file lacks is added as a line where the top level ends (headersStart). Every other
  * line stays byte for byte, `[headers]` included, which only the user writes (behaviour 52). The result is parsed again and must be the old file with those
@@ -1322,13 +1325,29 @@ export function editServiceFile(
   { joinLists = false, recorded = false } = {},
 ) {
   const file = `${APIS_DIR}/${fileName}`;
-  for (const { key } of edits) {
-    if (!EDITABLE.has(key))
-      return { error: `${file}: ${key} is not set by a command; change it in the file` };
+  /** @param {string} key */
+  const notSet = (key) => ({
+    error: `${file}: ${key} is not set by a command; change it in the file`,
+  });
+  for (const { key, value } of edits) {
+    // read_ops only narrows, and only a recorded file's: checked against the file below.
+    if (key === "read_ops" ? value !== null && !Array.isArray(value) : !EDITABLE.has(key)) {
+      return notSet(key);
+    }
   }
   const before = parseToml(text, { integersAsBigInt: true });
-  if (!before.ok || !parseServiceFile(fileName, text, { recorded }).service) {
+  const service = parseServiceFile(fileName, text, { recorded }).service;
+  if (!before.ok || !service) {
     return { error: `${file} has an error (:api lists it); nothing was written` };
+  }
+  for (const { key, value } of edits) {
+    if (key !== "read_ops") continue;
+    // The `y` to a new recording's diff drops labels (recorded-apis decision 20); a label is
+    // otherwise the user's edit of the file alone (decision 50), so nothing here adds one.
+    const ids = /** @type {readonly string[] | null} */ (value) ?? [];
+    if (service.source !== "recorded" || !ids.every((id) => service.readOps.includes(id))) {
+      return notSet(key);
+    }
   }
   const want = structuredClone(before.value);
   const eol = text.includes("\r\n") ? "\r\n" : "\n";

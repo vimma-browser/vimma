@@ -1362,6 +1362,32 @@ describe("source = recorded", () => {
     });
   });
 
+  // recorded-apis decision 20, agent-apis decision 50: the one edit of read_ops Vimma makes is
+  // the `y` to a new recording's diff, which drops labels; it never adds one, and never touches
+  // a published file's read_ops.
+  test("Vimma narrows a recorded file's read_ops and never widens it", () => {
+    const file = shop(['read_ops = ["post-api-search", "post-api-list"]  # mine', "write = true"]);
+    const edit = (text: string, value: string[] | null) =>
+      editServiceFile("shop.toml", text, [{ key: "read_ops", value }], { recorded: true });
+    expect(edit(file, ["post-api-list"])).toEqual({
+      text: file.replace('["post-api-search", "post-api-list"]', '["post-api-list"]'),
+    });
+    expect(edit(file, null)).toEqual({
+      text: file.replace('read_ops = ["post-api-search", "post-api-list"]  # mine\n', ""),
+    });
+    const refused = {
+      error: "apis/shop.toml: read_ops is not set by a command; change it in the file",
+    };
+    expect(edit(file, ["post-api-list", "post-api-other"])).toEqual(refused);
+    expect(edit(file, ["post-api-other"])).toEqual(refused);
+    expect(edit(shop([]), ["post-api-search"])).toEqual(refused);
+    // A published file's read_ops stays the user's alone.
+    const pets = oneEntry(['base = "https://pets.example"', 'read_ops = ["search"]']);
+    expect(editServiceFile("pets.toml", pets, [{ key: "read_ops", value: null }])).toEqual({
+      error: "apis/pets.toml: read_ops is not set by a command; change it in the file",
+    });
+  });
+
   test("a recorded file with an error keeps what passed its own checks", () => {
     const r = parseServiceFile("shop.toml", shop(['base = "https://shop.example"']), on);
     expect(r.service).toBeNull();

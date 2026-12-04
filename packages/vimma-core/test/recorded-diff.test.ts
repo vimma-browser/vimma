@@ -1,7 +1,9 @@
 // The diff of a new recording of a kept service against its kept description
 // (docs/specs/recorded-apis.md behaviour 30, security RA13): operations added, gone and changed,
 // by id, and the ids of `only` that are gone, which the host removes from `only` on the user's `y`.
-// A new recording never adds an id to `only`. The text names each id as the site made it, so it is
+// A new recording never adds an id to `only`, and a `y` drops the read label (`read_ops`) of every
+// id whose operation changed, went away or is new, since a changed operation may no longer be a
+// read (decision 20). The text names each id as the site made it, so it is
 // escaped and cut as a question shows untrusted ids.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
@@ -10,8 +12,9 @@ import {
   callShape,
   diffDescriptions,
   diffText,
-  changedRelabels,
+  droppedRelabels,
   narrowedOnly,
+  narrowedReadOps,
   replaceQuestion,
 } from "../src/api/recorded-diff.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
@@ -285,25 +288,39 @@ describe("replaceQuestion", () => {
   });
 });
 
-describe("changedRelabels", () => {
-  test("names the relabelled ids whose operation changed, in read_ops' order", () => {
-    const diff = { added: [], gone: ["post-b"], changed: [WRITE, "post-c"], onlyGone: [] };
-    expect(changedRelabels(["post-c", "post-b", WRITE], diff)).toEqual(["post-c", WRITE]);
-    expect(changedRelabels([], diff)).toEqual([]);
-    expect(changedRelabels(["post-c"], {} as unknown as typeof diff)).toEqual([]);
+describe("droppedRelabels and narrowedReadOps (decision 20)", () => {
+  test("drop the labels of ids changed, gone or new, in read_ops' order, and keep the rest", () => {
+    const diff = { added: ["post-d"], gone: ["post-b"], changed: [WRITE, "post-c"], onlyGone: [] };
+    const readOps = ["post-c", "post-b", "post-a", WRITE, "post-d"];
+    expect(droppedRelabels(readOps, diff)).toEqual(["post-c", "post-b", WRITE, "post-d"]);
+    expect(narrowedReadOps(readOps, diff)).toEqual(["post-a"]);
+    expect(droppedRelabels([], diff)).toEqual([]);
+    expect(narrowedReadOps(["post-a"], none)).toEqual(["post-a"]);
+    // A diff of the wrong shape drops nothing and adds nothing.
+    const bad = {} as unknown as typeof diff;
+    expect(droppedRelabels(["post-c"], bad)).toEqual([]);
+    expect(narrowedReadOps(["post-c"], bad)).toEqual(["post-c"]);
   });
 
-  test("the question names them, escaped and counted as any group of ids", () => {
+  test("the diff of the fixture drops the label of a write whose body changed", () => {
+    const fresh = changed(WRITE, (op) => {
+      op.body = { type: "json", fields: { product: "number", note: "string" } };
+    });
+    const diff = diffDescriptions(shop(), fresh, [READ, WRITE]);
+    expect(narrowedReadOps([WRITE], diff)).toEqual([]);
+  });
+
+  test("the question says the labels are dropped, escaped and counted as any group of ids", () => {
     expect(
       replaceQuestion({
         name: "shop",
         site: "shop.example",
         diff: { ...none, changed: [WRITE] },
-        relabelled: [WRITE, "get-\u202e"],
+        dropped: [WRITE, "get-\u202e"],
       }),
     ).toBe(
-      `shop was recorded again on shop.example: 1 changed: ${WRITE} · changed and still ` +
-        `labelled reads: ${WRITE}, "get-\\u202e". Replace the kept description? ` +
+      `shop was recorded again on shop.example: 1 changed: ${WRITE} · no longer labelled ` +
+        `reads: ${WRITE}, "get-\\u202e". Replace the kept description? ` +
         "Nothing is added to only.   y replace · n keep the old one",
     );
   });

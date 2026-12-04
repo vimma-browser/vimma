@@ -3069,14 +3069,17 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   its reply is dropped unread when the peer is local; the site's own pages in that container,
   whose same-origin requests Firefox lets through the same way, have that reach already.
 
-  Not covered either: a TLS client certificate. Firefox withholds one only from a connection
-  made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a recorded call
-  cannot use, and has no other switch for a channel. When a site asks for one, a certificate picked
-  earlier for that host in the call's container (the remembered decision is kept per
-  container and partition) is sent, one is chosen with `security.default_personal_cert` set to
-  select automatically, and otherwise Firefox shows its certificate picker, also for a call the
-  user did not start. A profile without a personal certificate sends none; the pages of the
-  site in that container present the same certificate.
+  Accepted, not an open point: a TLS client certificate
+  ([recorded-apis](../specs/recorded-apis.md) decision 11). Firefox withholds one only from a
+  connection made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a
+  recorded call cannot use, since it would carry no cookie either, and has no other switch for a
+  channel. When a site asks for one, a certificate picked earlier for that host in the call's
+  container (the remembered decision is kept per container and partition) is sent, one is
+  chosen with `security.default_personal_cert` set to select automatically, and otherwise
+  Firefox shows its certificate picker, also for a call the user did not start. A profile
+  without a personal certificate sends none. This is accepted because the site's own pages in
+  that container present the same certificate, so a call gains no identity the caller's pages
+  lack: the certificate is that container's sign-in for the site, as its cookies are.
 
   One exception to "the caller's own" exists, and only the user makes it, for one service at
   a time: while a service's file says `shared_sign_in = true`, every conversation's call of
