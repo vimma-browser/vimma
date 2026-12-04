@@ -208,8 +208,9 @@ export class WorkspaceStoreImpl {
   /** @type {readonly TemporaryRecord[]} */
   #temporary = [];
   /**
-   * Recorded containers the startup cleanup deleted this session, and conversations' containers
-   * deleted (agent-chat-v2 V26): a tab session restore brings back in one is closed
+   * Recorded containers the startup cleanup deleted this session, conversations' containers
+   * deleted (agent-chat-v2 V26) and deleted workspaces' containers: a tab session restore (or
+   * undo-close-tab during a deletion) brings back in one is closed
    * (WindowWorkspaces), since its container is gone (decision 18).
    * @type {Set<number>}
    */
@@ -1132,11 +1133,20 @@ export class WorkspaceStoreImpl {
     this.#watchBrowsers();
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       const gBrowser = /** @type {BrowserWindow} */ (win).gBrowser;
-      for (const tab of (gBrowser?.tabs ?? []).filter((t) => t.userContextId === ucid).reverse()) {
+      const tabs = gBrowser?.tabs ?? [];
+      if (win.closed) {
+        // A closing window takes its tabs with it, and SessionStore keeps it once every tab of
+        // it has its last update (#windowClosed).
+        if (tabs.some((t) => t.userContextId === ucid)) {
+          for (const tab of tabs) this.#waitForClose(ucid, tab);
+        }
+        continue;
+      }
+      for (const tab of tabs.filter((t) => t.userContextId === ucid).reverse()) {
         this.#waitForClose(ucid, tab);
-        // A closing window takes its tabs with it. The user answered yes to the deletion: a
-        // page's "leave this page?" question would hold it, with the container kept.
-        if (!win.closed) gBrowser.removeTab(tab, { skipPermitUnload: true });
+        // The user answered yes to the deletion: a page's "leave this page?" question would
+        // hold it, with the container kept.
+        gBrowser.removeTab(tab, { skipPermitUnload: true });
       }
     }
     return new Promise((resolve) => {
@@ -1195,7 +1205,7 @@ export class WorkspaceStoreImpl {
     for (const waits of this.#closing.values()) waits.delete(id);
     const browser = this.#remotes.get(id);
     this.#remotes.delete(id);
-    if (browser) {
+    if (browser && [...this.#closing.values()].some((waits) => waits.has(browser))) {
       const limit = setTimeout(() => this.#sessionFlushed(browser), this.#sessionUpdateLimitMs);
       this.#limits.set(browser, limit);
     }

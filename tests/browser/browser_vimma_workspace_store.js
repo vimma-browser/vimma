@@ -283,10 +283,12 @@ add_task(async function a_page_that_asks_before_leaving_does_not_hold_the_deleti
     set: [["dom.require_user_interaction_for_beforeunload", false]],
   });
   const store = await started(freshPath());
+  /** @type {MozTabbrowserTab | null} */
+  let tab = null;
   try {
     const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
     const ucid = /** @type {number} */ (shop.userContextId);
-    const tab = await tabIn(ucid, "https://example.com/?asks-before-leaving");
+    tab = await tabIn(ucid, "https://example.com/?asks-before-leaving");
     await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
       content.addEventListener("beforeunload", (e) => e.preventDefault());
     });
@@ -295,6 +297,7 @@ add_task(async function a_page_that_asks_before_leaving_does_not_hold_the_deleti
     Assert.ok(await Promise.race([deleted, late]), "the deletion went on without asking");
     Assert.ok(!identity(ucid), "the container is gone");
   } finally {
+    if (tab?.isConnected && !tab.closing) gBrowser.removeTab(tab, { skipPermitUnload: true });
     await store.finalize();
     await SpecialPowers.popPrefEnv();
   }
@@ -319,7 +322,8 @@ add_task(async function a_last_update_that_never_comes_holds_the_deletion_only_s
   };
   const release = () => {
     Services.obs.removeObserver(hold, TOPIC);
-    for (const o of observers) Services.obs.addObserver(o, TOPIC);
+    // SessionStore holds it weakly (SessionStore.sys.mjs, its observer registration).
+    for (const o of observers) Services.obs.addObserver(o, TOPIC, true);
     for (const [s, t, d] of held) for (const o of observers) o.observe(s, t, d);
     held.length = 0;
   };

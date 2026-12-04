@@ -304,7 +304,8 @@ add_task(async function a_window_closed_with_a_temporary_and_another_tab_keeps_n
       await TestUtils.waitForTick();
     } finally {
       Services.obs.removeObserver(delay, TOPIC);
-      for (const o of observers) Services.obs.addObserver(o, TOPIC);
+      // SessionStore holds it weakly (SessionStore.sys.mjs, its observer registration).
+      for (const o of observers) Services.obs.addObserver(o, TOPIC, true);
     }
     Assert.deepEqual(
       SessionStore.getClosedWindowData().filter((w) =>

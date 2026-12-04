@@ -192,6 +192,7 @@ interface nsIObserverService {
   addObserver(
     observer: (subject: unknown, topic: string, data: string | null) => void,
     topic: string,
+    ownsWeak?: boolean,
   ): void;
   removeObserver(
     observer: (subject: unknown, topic: string, data: string | null) => void,
