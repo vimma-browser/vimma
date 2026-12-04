@@ -969,6 +969,13 @@ support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 run-if = ["os == 'linux'"]
 support-files = ["file_vimma_agent_page.html"]
 
+["browser_vimma_api_record_net.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "file_vimma_api_record_probe.sjs",
+  "head_vimma_api_record_probe.js",
+]
+
 ["browser_vimma_api_record_probe_cookies.js"]
 support-files = ["file_vimma_api_record_probe.sjs", "head_vimma_api_record_probe.js"]
 
