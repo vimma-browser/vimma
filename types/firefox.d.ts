@@ -198,6 +198,8 @@ interface nsIObserverService {
     topic: string,
   ): void;
   notifyObservers(subject: unknown, topic: string, data?: string): void;
+  /** nsISimpleEnumerator, which JS iterates. */
+  enumerateObservers(topic: string): Iterable<nsISupports>;
 }
 
 // engine/toolkit/components/windowwatcher/nsIWindowWatcher.idl

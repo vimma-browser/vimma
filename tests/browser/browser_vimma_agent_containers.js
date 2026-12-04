@@ -350,6 +350,11 @@ addTidyTask(async function test_deleting_a_conversation_deletes_its_container() 
   const tab = await tabAt(`${SHOP}?set=gone`);
   const ucid = tab.userContextId;
   Assert.deepEqual(cookiesIn(ucid), ["gone"], "its basket is in its container");
+  const browser = tab.linkedBrowser;
+  const updated = TestUtils.topicObserved(
+    "sessionstore-browser-shutdown-flush",
+    (s) => s === browser,
+  );
   await AgentChat.delete(c.id);
   Assert.ok(!tab.isConnected || tab.closing, "its tab closed (Behaviour 40)");
   Assert.ok(!ContextualIdentityService.getPublicIdentityFromId(ucid), "no container");
@@ -357,7 +362,8 @@ addTidyTask(async function test_deleting_a_conversation_deletes_its_container() 
   Assert.equal(WorkspaceStore.conversationContainer(c.uid), null, "nothing named by its id");
   // The deletion waits for SessionStore's last update of the closed tab, which would list it
   // again after the container's closed tabs were forgotten (docs/security/03 W10).
-  await new Promise((r) => setTimeout(r, 1000));
+  await updated;
+  await TestUtils.waitForTick();
   Assert.deepEqual(
     SessionStore.getClosedTabDataForWindow(window).filter(
       (/** @type {{ state?: { userContextId?: number } }} */ t) => t.state?.userContextId === ucid,

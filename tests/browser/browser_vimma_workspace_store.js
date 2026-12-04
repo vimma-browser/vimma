@@ -238,28 +238,112 @@ add_task(async function a_confirmed_delete_removes_the_container_and_its_cookies
   );
 });
 
+/** The closed tabs SessionStore lists in container `ucid` in this window. @param {number} ucid */
+const closedIn = (ucid) =>
+  SessionStore.getClosedTabDataForWindow(window).filter(
+    (/** @type {{ state?: { userContextId?: number } }} */ t) => t.state?.userContextId === ucid,
+  );
+
+/** SessionStore's last session update of `browser` (the deletion waits for it). */
+const lastUpdate = (/** @type {Element} */ browser) =>
+  TestUtils.topicObserved("sessionstore-browser-shutdown-flush", (s) => s === browser);
+
+/** A loaded tab in container `ucid`. @param {number} ucid @param {string} url */
+async function tabIn(ucid, url) {
+  const tab = BrowserTestUtils.addTab(gBrowser, url, { userContextId: ucid });
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  return tab;
+}
+
 // Deleting the container makes SessionStore forget its closed tabs; a closing tab's last session
 // update can come after its browser is gone and would list it again, so the deletion waits for
 // it (docs/security/03 W10).
 add_task(async function a_deleted_workspaces_closed_tab_cannot_be_reopened() {
   const store = await started(freshPath());
-  const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
-  const ucid = /** @type {number} */ (shop.userContextId);
-  const url = "https://example.com/?deleted-workspace";
-  const tab = BrowserTestUtils.addTab(gBrowser, url, { userContextId: ucid });
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await store.deleteWorkspace(shop.id, { confirmed: true });
-  Assert.ok(!tab.isConnected || tab.closing, "its tab closed");
-  Assert.ok(!identity(ucid), "the container is gone");
-  await new Promise((r) => setTimeout(r, 1000));
-  Assert.deepEqual(
-    SessionStore.getClosedTabDataForWindow(window).filter(
-      (/** @type {{ state?: { userContextId?: number } }} */ t) => t.state?.userContextId === ucid,
-    ),
-    [],
-    "undo-close-tab cannot bring its tab back",
+  try {
+    const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
+    const ucid = /** @type {number} */ (shop.userContextId);
+    const tab = await tabIn(ucid, "https://example.com/?deleted-workspace");
+    const updated = lastUpdate(tab.linkedBrowser);
+    await store.deleteWorkspace(shop.id, { confirmed: true });
+    Assert.ok(!tab.isConnected || tab.closing, "its tab closed");
+    Assert.ok(!identity(ucid), "the container is gone");
+    await updated;
+    await TestUtils.waitForTick();
+    Assert.deepEqual(closedIn(ucid), [], "undo-close-tab cannot bring its tab back");
+  } finally {
+    await store.finalize();
+  }
+});
+
+// You answered y: a page's "leave this page?" question does not hold the deletion, which would
+// otherwise wait on it with the container kept.
+add_task(async function a_page_that_asks_before_leaving_does_not_hold_the_deletion() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.require_user_interaction_for_beforeunload", false]],
+  });
+  const store = await started(freshPath());
+  try {
+    const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
+    const ucid = /** @type {number} */ (shop.userContextId);
+    const tab = await tabIn(ucid, "https://example.com/?asks-before-leaving");
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+      content.addEventListener("beforeunload", (e) => e.preventDefault());
+    });
+    const deleted = store.deleteWorkspace(shop.id, { confirmed: true }).then(() => true);
+    const late = new Promise((r) => setTimeout(() => r(false), 4000));
+    Assert.ok(await Promise.race([deleted, late]), "the deletion went on without asking");
+    Assert.ok(!identity(ucid), "the container is gone");
+  } finally {
+    await store.finalize();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+// A browser whose last update never comes (Firefox sends none for a replaced browsing context)
+// holds the deletion only for the store's limit after it is gone. Here SessionStore's updates
+// are held back until the deletion is done, as if the last one never came.
+add_task(async function a_last_update_that_never_comes_holds_the_deletion_only_so_long() {
+  const TOPIC = "browser-shutdown-tabstate-updated";
+  const store = await started(freshPath(), { sessionUpdateLimitMs: 300 });
+  /** @type {nsIObserver[]} */
+  const observers = [...Services.obs.enumerateObservers(TOPIC)].map((o) =>
+    o.QueryInterface(Ci.nsIObserver),
   );
-  await store.finalize();
+  /** @type {[nsISupports, string, string][]} */
+  const held = [];
+  const hold = {
+    observe(/** @type {nsISupports} */ s, /** @type {string} */ t, /** @type {string} */ d) {
+      held.push([s, t, d]);
+    },
+  };
+  const release = () => {
+    Services.obs.removeObserver(hold, TOPIC);
+    for (const o of observers) Services.obs.addObserver(o, TOPIC);
+    for (const [s, t, d] of held) for (const o of observers) o.observe(s, t, d);
+    held.length = 0;
+  };
+  let ucid = 0;
+  for (const o of observers) Services.obs.removeObserver(o, TOPIC);
+  Services.obs.addObserver(hold, TOPIC);
+  try {
+    const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
+    ucid = /** @type {number} */ (shop.userContextId);
+    await tabIn(ucid, "https://example.com/?never-updated");
+    const deleted = store.deleteWorkspace(shop.id, { confirmed: true }).then(() => true);
+    const late = new Promise((r) => setTimeout(() => r(false), 3000));
+    Assert.ok(await Promise.race([deleted, late]), "the deletion went on after the limit");
+    Assert.ok(!identity(ucid), "the container is gone");
+  } finally {
+    release();
+    await store.finalize();
+    // The held update lists the tab once it comes (docs/security/03 W10, the limit).
+    await TestUtils.waitForTick();
+    for (let i = SessionStore.getClosedTabDataForWindow(window).length - 1; i >= 0; i--) {
+      const t = SessionStore.getClosedTabDataForWindow(window)[i];
+      if (t?.state?.userContextId === ucid) SessionStore.forgetClosedTab(window, i);
+    }
+  }
 });
 
 // Flipping privacy.userContext.enabled itself makes Firefox wipe every container (CIS observe),

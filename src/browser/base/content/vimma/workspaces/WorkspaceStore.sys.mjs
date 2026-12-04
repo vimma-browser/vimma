@@ -57,7 +57,9 @@ import {
  *   | "PrivateBrowsingUtils" | "WorkspaceRouter"} LazyName
  */
 // System modules have no timer globals.
-const { setTimeout } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
+const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
+  "resource://gre/modules/Timer.sys.mjs",
+);
 
 const lazy = /** @type {Lazy<LazyName>} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -105,8 +107,8 @@ const WINDOW_CLOSED_TOPIC = "domwindowclosed";
  * How long a deletion waits for a closing tab's last session update once its content browser is
  * gone. The update comes within milliseconds; the limit is for a browser that never gets one
  * (nsFrameLoader::RequestFinalTabStateFlush sends nothing for a replaced browsing context), so a
- * deletion is never held for good: a workspace's container is deleted with nothing left to
- * delete it later.
+ * deletion is not held for good once the browser is gone: a workspace's container is deleted
+ * with nothing left to delete it later. An update later than the limit lists the tab again.
  */
 const SESSION_UPDATE_LIMIT_MS = 5000;
 
@@ -232,13 +234,17 @@ export class WorkspaceStoreImpl {
   /** Deletions waiting for #closing to clear their container (#closeContainerTabs). */
   /** @type {Map<number, (() => void)[]>} */
   #settled = new Map();
+  /** The SESSION_UPDATE_LIMIT_MS timer of each gone browser still waited for. */
+  /** @type {Map<Element, ReturnType<typeof setTimeout>>} */
+  #limits = new Map();
+  #sessionUpdateLimitMs;
   #watchingBrowsers = false;
 
   /**
    * @param {{ path?: string, config?: readonly Workspace[],
    *   enabled?: () => boolean, saveDelayMs?: number, cachePref?: string | null,
    *   watch?: boolean, agent?: string | null, agentPref?: string | null,
-   *   agentCachePref?: string | null }} [options]
+   *   agentCachePref?: string | null, sessionUpdateLimitMs?: number }} [options]
    *   `config` is the resolved `[workspaces]` (core `mergeWithDefaults(...).workspaces`);
    *   ConfigHost passes it once it reads `config.toml`. `enabled` reads the containers pref.
    *   `cachePref` (the app's store only) caches, for the next start, the container of the last
@@ -246,7 +252,7 @@ export class WorkspaceStoreImpl {
    *   `watch` (the app's store only) replaces a workspace's container deleted outside Vimma.
    *   `agent` is the agent workspace's name (`[mcp] workspace`), ensured at every reconcile
    *   (docs/specs/vimma-mcp.md, decision 8); null for none. `agentPref` records the id of one
-   *   the store made.
+   *   the store made. `sessionUpdateLimitMs` replaces SESSION_UPDATE_LIMIT_MS (a test's store).
    */
   constructor({
     path = PathUtils.join(PathUtils.profileDir, DEFINITIONS_FILE),
@@ -258,7 +264,9 @@ export class WorkspaceStoreImpl {
     watch = false,
     agent = null,
     agentPref = null,
+    sessionUpdateLimitMs = SESSION_UPDATE_LIMIT_MS,
   } = {}) {
+    this.#sessionUpdateLimitMs = sessionUpdateLimitMs;
     this.#agent = agent;
     this.#agentPref = agentPref;
     this.#cachePref = cachePref;
@@ -497,6 +505,10 @@ export class WorkspaceStoreImpl {
     this.#save();
     if (ours) {
       await this.#closeContainerTabs(ucid);
+      // A tab reopened in it during the wait (undo-close-tab, a page's pop-up) is closed by its
+      // window once the container is gone, and its data deleted once more, as for a
+      // conversation's container below.
+      this.#purged.add(ucid);
       CIS.remove(ucid);
     }
     this.#notify([id]);
@@ -1119,11 +1131,12 @@ export class WorkspaceStoreImpl {
   #closeContainerTabs(ucid) {
     this.#watchBrowsers();
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      if (win.closed) continue;
       const gBrowser = /** @type {BrowserWindow} */ (win).gBrowser;
       for (const tab of (gBrowser?.tabs ?? []).filter((t) => t.userContextId === ucid).reverse()) {
         this.#waitForClose(ucid, tab);
-        gBrowser.removeTab(tab);
+        // A closing window takes its tabs with it. The user answered yes to the deletion: a
+        // page's "leave this page?" question would hold it, with the container kept.
+        if (!win.closed) gBrowser.removeTab(tab, { skipPermitUnload: true });
       }
     }
     return new Promise((resolve) => {
@@ -1148,12 +1161,17 @@ export class WorkspaceStoreImpl {
     Services.obs.removeObserver(this.#frameLoaderCrashed, FRAMELOADER_CRASHED_TOPIC);
     Services.obs.removeObserver(this.#windowClosed, WINDOW_CLOSED_TOPIC);
     this.#remotes.clear();
+    for (const limit of this.#limits.values()) clearTimeout(limit);
+    this.#limits.clear();
     this.#watchingBrowsers = false;
   }
 
   /** @param {unknown} subject  the `<browser>` whose last session update SessionStore has */
   #sessionFlushed = (subject) => {
-    for (const waits of this.#closing.values()) waits.delete(/** @type {Element} */ (subject));
+    const browser = /** @type {Element} */ (subject);
+    clearTimeout(this.#limits.get(browser));
+    this.#limits.delete(browser);
+    for (const waits of this.#closing.values()) waits.delete(browser);
     Services.tm.dispatchToMainThread(this.#sweep);
   };
 
@@ -1178,19 +1196,30 @@ export class WorkspaceStoreImpl {
     const browser = this.#remotes.get(id);
     this.#remotes.delete(id);
     if (browser) {
-      setTimeout(() => this.#sessionFlushed(browser), SESSION_UPDATE_LIMIT_MS);
+      const limit = setTimeout(() => this.#sessionFlushed(browser), this.#sessionUpdateLimitMs);
+      this.#limits.set(browser, limit);
     }
     Services.tm.dispatchToMainThread(this.#sweep);
   };
 
   /**
-   * A window closed with its tabs, which fire no TabClose: its temporary tabs and its tabs of a
-   * deleted container are waited for as closing tabs are.
+   * A window closed with its tabs, which fire no TabClose: its temporary tabs, and while the
+   * store watches browsers its tabs of a deleted container, are waited for as closing tabs are.
+   * SessionStore decides to keep the closed window once every tab of it has its last update, so
+   * their containers wait for all of the window's tabs, those of other containers included.
    * @param {unknown} subject  the window
    */
   #windowClosed = (subject) => {
     const win = /** @type {{ gBrowser?: { tabs: MozTabbrowserTab[] } }} */ (subject);
-    for (const tab of win.gBrowser?.tabs ?? []) {
+    const tabs = win.gBrowser?.tabs ?? [];
+    const ucids = new Set(
+      tabs
+        .map((t) => t.userContextId)
+        .filter((u) => this.#purged.has(u) || this.isTemporaryContainer(u)),
+    );
+    if (!ucids.size) return;
+    for (const tab of tabs) {
+      for (const ucid of ucids) this.#waitForClose(ucid, tab);
       if (!tab.closing) this.temporaryTabClosing(tab);
     }
   };
@@ -1264,6 +1293,10 @@ export class WorkspaceStoreImpl {
   async finalize() {
     if (this.#watching) Services.obs.removeObserver(this.#onDeleted, DELETED_TOPIC);
     this.#watching = false;
+    // A deletion still waiting goes on: nothing tells the store about its tabs from here.
+    for (const resolves of this.#settled.values()) for (const resolve of resolves) resolve();
+    this.#settled.clear();
+    this.#closing.clear();
     this.#unwatchBrowsers();
     if (this.#file) await this.#file.finalize();
   }

@@ -224,28 +224,99 @@ add_task(async function a_popup_from_a_temporary_tab_shares_its_container() {
 add_task(async function a_window_closed_with_its_temporary_tab_leaves_nothing_to_reopen() {
   await SpecialPowers.pushPrefEnv({ set: [["browser.sessionstore.debug.no_auto_updates", true]] });
   const home = await workspaceTab();
-  const tab = await tmp(SITE, SITE);
-  const ucid = tab.userContextId;
-  const url = `${SITE}?popup-closed`;
-  const popupOpened = BrowserTestUtils.waitForNewWindow({ url });
-  await SpecialPowers.spawn(tab.linkedBrowser, [url], (u) => {
-    content.open(u, "", "popup,width=300,height=300");
-  });
-  const popup = await popupOpened;
-  BrowserTestUtils.removeTab(tab);
-  await BrowserTestUtils.closeWindow(popup);
-  await until(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
-  await new Promise((r) => setTimeout(r, 1000));
-  Assert.deepEqual(
-    SessionStore.getClosedWindowData().filter((w) =>
-      (w.tabs ?? []).some((t) => t.userContextId === ucid),
-    ),
-    [],
-    "undo-close-window cannot bring the pop-up back",
-  );
-  Assert.deepEqual(closedOf(ucid), [], "nor undo-close-tab its opener");
-  await SpecialPowers.popPrefEnv();
-  BrowserTestUtils.removeTab(home);
+  try {
+    const tab = await tmp(SITE, SITE);
+    const ucid = tab.userContextId;
+    const url = `${SITE}?popup-closed`;
+    const popupOpened = BrowserTestUtils.waitForNewWindow({ url });
+    await SpecialPowers.spawn(tab.linkedBrowser, [url], (u) => {
+      content.open(u, "", "popup,width=300,height=300");
+    });
+    const popup = await popupOpened;
+    const browser = popup.gBrowser.selectedBrowser;
+    const updated = TestUtils.topicObserved(
+      "sessionstore-browser-shutdown-flush",
+      (s) => s === browser,
+    );
+    BrowserTestUtils.removeTab(tab);
+    await BrowserTestUtils.closeWindow(popup);
+    await until(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
+    await updated;
+    await TestUtils.waitForTick();
+    Assert.deepEqual(
+      SessionStore.getClosedWindowData().filter((w) =>
+        (w.tabs ?? []).some((t) => t.userContextId === ucid),
+      ),
+      [],
+      "undo-close-window cannot bring the pop-up back",
+    );
+    Assert.deepEqual(closedOf(ucid), [], "nor undo-close-tab its opener");
+  } finally {
+    await SpecialPowers.popPrefEnv();
+    BrowserTestUtils.removeTab(home);
+  }
+});
+
+// A closing window's other tabs hold SessionStore's decision to keep it: it is kept once every
+// tab of the window has its last update. A temporary container in it is deleted only after
+// that, or the window would be kept with its temporary tab once a slower tab's update came.
+add_task(async function a_window_closed_with_a_temporary_and_another_tab_keeps_neither_back() {
+  await SpecialPowers.pushPrefEnv({ set: [["browser.sessionstore.debug.no_auto_updates", true]] });
+  const home = await workspaceTab();
+  try {
+    const tab = await tmp(SITE, SITE);
+    const ucid = tab.userContextId;
+    const url = `${SITE}?popup-two-tabs`;
+    const popupOpened = BrowserTestUtils.waitForNewWindow({ url });
+    await SpecialPowers.spawn(tab.linkedBrowser, [url], (u) => {
+      content.open(u, "", "popup,width=300,height=300");
+    });
+    const popup = await popupOpened;
+    // A tab of the workspace's container beside it, whose last update comes 300 ms late.
+    const other = BrowserTestUtils.addTab(popup.gBrowser, `${SITE}?other`, {
+      userContextId: mainDef().userContextId,
+    });
+    await BrowserTestUtils.browserLoaded(other.linkedBrowser, false, `${SITE}?other`);
+    const slow = other.linkedBrowser;
+    const TOPIC = "browser-shutdown-tabstate-updated";
+    /** @type {nsIObserver[]} */
+    const observers = [...Services.obs.enumerateObservers(TOPIC)].map((o) =>
+      o.QueryInterface(Ci.nsIObserver),
+    );
+    const delay = {
+      observe(/** @type {nsISupports} */ s, /** @type {string} */ t, /** @type {string} */ d) {
+        const pass = () => observers.forEach((o) => o.observe(s, t, d));
+        if (/** @type {unknown} */ (s) === slow) setTimeout(pass, 300);
+        else pass();
+      },
+    };
+    for (const o of observers) Services.obs.removeObserver(o, TOPIC);
+    Services.obs.addObserver(delay, TOPIC);
+    const slowUpdated = TestUtils.topicObserved(
+      "sessionstore-browser-shutdown-flush",
+      (s) => s === slow,
+    );
+    try {
+      BrowserTestUtils.removeTab(tab);
+      await BrowserTestUtils.closeWindow(popup);
+      await until(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
+      await slowUpdated;
+      await TestUtils.waitForTick();
+    } finally {
+      Services.obs.removeObserver(delay, TOPIC);
+      for (const o of observers) Services.obs.addObserver(o, TOPIC);
+    }
+    Assert.deepEqual(
+      SessionStore.getClosedWindowData().filter((w) =>
+        (w.tabs ?? []).some((t) => t.userContextId === ucid),
+      ),
+      [],
+      "undo-close-window cannot bring the temporary tab back",
+    );
+  } finally {
+    await SpecialPowers.popPrefEnv();
+    BrowserTestUtils.removeTab(home);
+  }
 });
 
 /** Whether history has a visit to `url`. @param {string} url */
