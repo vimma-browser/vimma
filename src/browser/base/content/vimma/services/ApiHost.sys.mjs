@@ -4038,6 +4038,36 @@ export const ApiHost = {
   },
 
   /**
+   * The `shared_sign_in` line of a kept recorded service written (docs/specs/recorded-apis.md
+   * behaviours 41 and 42, decision 25), and nothing else: by the user's `:api set <name>
+   * shared_sign_in on|off`, or by the user's answer to the sign-in question, which passes the
+   * revision the question was asked at (`rev`), so that an answer to a file that changed while
+   * it waited writes nothing. Refused for a published service, which has no such key, and for a
+   * try, which has no file to keep it in. The change of the file ends every allowance of the
+   * service and denies every question of it that waits (agent-apis behaviour 18).
+   * @param {string} name @param {boolean} on @param {{ rev?: number }} [options]
+   * @returns {Promise<{ ok: true, site: string } | { error: string, changed?: true }>}
+   */
+  async setSharedSignIn(name, on, { rev } = {}) {
+    const kept = keptToEdit(name, `then :api set ${name} shared_sign_in ${on ? "on" : "off"}`);
+    if ("error" in kept) return { error: kept.error };
+    const { service } = kept;
+    if (!isRecorded(service) || !service.site) {
+      return {
+        error:
+          `${name}: shared_sign_in is for a service recorded from a site's own requests; ` +
+          `${name} is a published API`,
+      };
+    }
+    if (rev !== undefined && ApiHost.revision(name) !== rev) {
+      return { error: `${name} changed while the user was asked`, changed: true };
+    }
+    const r = await editKept(service, [{ key: "shared_sign_in", value: on }]);
+    if ("error" in r) return { error: `${name}: ${r.error}` };
+    return { ok: true, site: service.site };
+  },
+
+  /**
    * `:api set <name> write_allowance on|off` (behaviour 57 with Delivery 13): the
    * `write_allowance` line rewritten, or added, and nothing else; the notice says what `on` lets
    * an agent do. The file's change ends every allowance made for it (behaviour 41).

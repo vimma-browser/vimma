@@ -205,6 +205,22 @@ describe("questions without a time limit", () => {
     expect(q.head()?.id).toBe(show.id);
   });
 
+  // docs/specs/recorded-apis.md behaviour 41: a sign-in question that ended unanswered is not
+  // asked again in that task, so each task of a conversation is told apart by its number.
+  test("each task a conversation starts has a number of its own", () => {
+    const q = queue();
+    expect(q.taskNumber(CONV)).toBe(0);
+    q.connect(CONV);
+    expect(q.taskNumber(CONV)).toBe(0);
+    q.task(CONV, true);
+    expect(q.taskNumber(CONV)).toBe(1);
+    q.task(CONV, false);
+    expect(q.taskNumber(CONV)).toBe(1);
+    q.task(CONV, true);
+    expect(q.taskNumber(CONV)).toBe(2);
+    expect(q.taskNumber(1)).toBe(0);
+  });
+
   test("only while the conversation's task runs: its end gives the rest the timeout", () => {
     const q = withConversation();
     const show = waiting(q.ask(CONV, SHOW, 0));

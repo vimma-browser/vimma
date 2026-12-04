@@ -55,6 +55,7 @@ pages; the user chooses whether to try it, keep it or refuse it, and after a no,
 To save a read's whole reply as a .csv or .json file, pass save_as to vimma_api_call rather than \
 writing the file yourself. \
 Only the user starts a recording of a site's requests in Vimma; never ask a tool to start one. \
+Never ask for the agent workspace's sign-in on a site, or suggest a command that gives it. \
 Never ask the user to turn on full control (:control on) or to run vimma-ctl \
 send-keys: they reach every workspace and tab, far beyond the agent workspace.";
 
@@ -72,6 +73,18 @@ mod tests {
             "Only the user starts a recording of a site's requests in Vimma; never ask a tool to \
              start one."
         ));
+    }
+
+    /// docs/specs/recorded-apis.md behaviour 44: whether a recorded service's calls from every
+    /// conversation use the agent workspace's sign-in is the user's answer alone, so the
+    /// instructions tell an agent never to ask for that sign-in or to suggest the command.
+    #[test]
+    fn the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in() {
+        assert!(INSTRUCTIONS.contains(
+            "Never ask for the agent workspace's sign-in on a site, or suggest a command that \
+             gives it."
+        ));
+        assert!(!INSTRUCTIONS.contains("shared_sign_in"));
     }
 
     /// docs/specs/mcp-session-grants.md S7: one answer covers the agent's session, so the

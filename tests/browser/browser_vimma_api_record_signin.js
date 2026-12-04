@@ -1,0 +1,379 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md, behaviours 41 to 44, decision 25 (security M87). A
+// conversation's call of the kept fixture shop (head_vimma_api_record.js) from a container with
+// no cookie for the site asks, once for the service, whether every conversation's calls may use
+// the agent workspace's sign-in, when that container holds one: `y` writes
+// `shared_sign_in = true` and the call goes on with the agent workspace's cookies, none copied to
+// the conversation; `n` writes `false` and refuses. A question that ends unanswered writes
+// nothing, shows the notice of behaviour 44 and is not asked again in that task. `:api set <name>
+// shared_sign_in on|off` writes the line with its notices.
+
+"use strict";
+
+/* global apisFolder -- from head_vimma_apis.js */
+/* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, signOutShop,
+   shopSessionCookie, shopDescription, withShopRecording, addShopTask, shopNoticeText,
+   typeShopCommand, Client -- from head_vimma_api_record.js and head_vimma_control.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
+const { questionLine } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
+const { descriptionText } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/recorded-description.mjs",
+);
+
+const READ = "get-api-basket";
+const NOT_SIGNED_IN = "sign in on the site's page in this conversation first";
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/** The session-only denies a recorded call leaves on the shop's origin, in any container. */
+function clearDenies() {
+  for (const p of Services.perms.all) {
+    if (
+      ["loopback-network", "local-network"].includes(p.type) &&
+      p.principal.originNoSuffix === SHOP_ORIGIN
+    ) {
+      Services.perms.removePermission(p);
+    }
+  }
+}
+registerCleanupFunction(clearDenies);
+
+/**
+ * The shop kept with its reads (and `line` as its `shared_sign_in`, when given), for `task`;
+ * afterwards every grant, count and mark is gone.
+ * @param {{ line?: boolean }} options
+ * @param {(paths: { toml: string, dir: string }) => Promise<void>} task
+ */
+async function withSignInShop({ line }, task) {
+  await withShopRecording("", async ({ dir }) => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    const folder = apisFolder(dir);
+    await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "shop.recorded.json"),
+      descriptionText(shopDescription()),
+    );
+    const toml = PathUtils.join(folder, "shop.toml");
+    await IOUtils.writeUTF8(
+      toml,
+      `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
+        `only = ["${READ}", "get-api-search"]\nwrite = false\n` +
+        (line === undefined ? "" : `shared_sign_in = ${line}\n`),
+    );
+    await ConfigHost.reload();
+    try {
+      await task({ toml, dir });
+    } finally {
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+}
+
+/**
+ * A conversation of the built-in agent with its own container, under a grant, its task running.
+ * @param {string} name
+ */
+function conversation(name) {
+  const conn = `builtin:api-record-signin-${name}`;
+  const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+  /** @type {Parameters<typeof builtinHello>[1]} */
+  const state = {};
+  builtinHello(conn, state, { client: `built-in · ${name}` });
+  AgentTabOwners.storedId(conn, uid);
+  AgentGate.grantConnection(conn);
+  AgentGate.task(conn, true);
+  const userContextId = WorkspaceStore.createConversationContainer(uid);
+  return {
+    conn,
+    userContextId,
+    /** @param {string} [operation] */
+    read: (operation = READ) =>
+      runAgentCommand(conn, state, "agent-api-call", { service: "shop", operation }),
+    async close() {
+      AgentGate.task(conn, false);
+      AgentGate.disconnect(conn);
+      forgetAgentConnection(conn);
+      signOutShop(userContextId);
+      await WorkspaceStore.deleteConversationContainer(uid);
+    },
+  };
+}
+
+/**
+ * The error a call ended with, or null when it ended with a result.
+ * @param {Promise<unknown>} call
+ * @returns {Promise<Error | null>}
+ */
+const errorOf = (call) =>
+  call.then(
+    () => null,
+    (/** @type {Error} */ e) => e,
+  );
+
+/** The sign-in question that waits, once there is one. */
+async function signInQuestion() {
+  await until(
+    () => AgentGate.waiting.some((q) => q.what?.shareSignIn === true),
+    "the sign-in question",
+  );
+  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.what?.shareSignIn === true));
+}
+
+/** @param {AskedQuestion} q */
+const textOf = (q) =>
+  questionLine(q, { grantMinutes: 0 })
+    .parts.map((p) => p.text)
+    .join("");
+
+const fileText = (/** @type {string} */ path) => IOUtils.readUTF8(path);
+const usersSeen = async () => (await shopLog()).map((e) => e.user);
+
+// Behaviours 41 and 43: asked before anything is sent, under the conversation's grant, showing
+// the call; `y` writes the line, the call goes on with the agent workspace's cookies, no cookie
+// reaches the conversation's container, and other conversations then call without a question,
+// one whose own container holds a cookie included.
+addShopTask(async function y_lets_every_conversation_use_the_agent_workspaces_sign_in() {
+  await withSignInShop({}, async ({ toml }) => {
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("one");
+    const two = conversation("two");
+    try {
+      const pending = one.read();
+      const q = await signInQuestion();
+      Assert.deepEqual(await usersSeen(), [], "nothing is sent before the answer");
+      const text = textOf(q);
+      Assert.stringContains(
+        text,
+        "wants to call shop with the agent workspace's sign-in on example.com: this " +
+          "conversation has none of its own",
+      );
+      Assert.stringContains(text, "GET");
+      Assert.stringContains(
+        questionLine(q, { grantMinutes: 0 }).hint,
+        "y allow · n no, each conversation signs in itself",
+      );
+      // `a` makes no grant here: it is one yes.
+      const grantsBefore = AgentGate.grants().length;
+      AgentGate.answer(q.id, { kind: "grant", minutes: null });
+      const got = /** @type {{ status: number }} */ (await pending);
+      Assert.equal(got.status, 200, "the call went on");
+      Assert.equal(AgentGate.grants().length, grantsBefore, "the yes made no grant");
+      Assert.stringContains(await fileText(toml), "shared_sign_in = true\n");
+      Assert.deepEqual(await usersSeen(), ["ann"], "with the agent workspace's cookies");
+      Assert.equal(shopSessionCookie(one.userContextId), null, "none copied to the conversation");
+      await until(
+        () => shopNoticeText().includes("every conversation's calls use the agent workspace's"),
+        "the notice of the yes",
+      );
+      // Another conversation, whose own container holds a cookie, calls with ann's, unasked.
+      await signInShop(two.userContextId, "bob");
+      const asked = AgentGate.waiting.length;
+      await two.read();
+      Assert.equal(AgentGate.waiting.length, asked, "no question");
+      Assert.deepEqual(await usersSeen(), ["ann", "ann"], "the agent workspace's, not bob's");
+      Assert.equal(shopSessionCookie(two.userContextId), "bob", "its own stays as it was");
+    } finally {
+      await one.close();
+      await two.close();
+    }
+  });
+});
+
+// Behaviour 41: `n` writes `false`, refuses with where to sign in, and is not asked again, in
+// that conversation or another.
+addShopTask(async function n_keeps_each_conversation_to_its_own_sign_in() {
+  await withSignInShop({}, async ({ toml }) => {
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("one");
+    const two = conversation("two");
+    try {
+      const pending = one.read();
+      AgentGate.answer((await signInQuestion()).id, { kind: "deny" });
+      await Assert.rejects(pending, new RegExp(NOT_SIGNED_IN));
+      Assert.stringContains(await fileText(toml), "shared_sign_in = false\n");
+      const asked = AgentGate.waiting.length;
+      await Assert.rejects(two.read(), new RegExp(NOT_SIGNED_IN));
+      Assert.equal(AgentGate.waiting.length, asked, "not asked again");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+    } finally {
+      await one.close();
+      await two.close();
+    }
+  });
+});
+
+// Behaviours 41 and 44: no question for an MCP agent, nor when the conversation's own container
+// holds a cookie, nor when the agent workspace's holds none; then the notice names both
+// remedies, once a task, and no tool error names the key.
+addShopTask(async function no_question_when_a_yes_would_change_nothing() {
+  await withSignInShop({}, async () => {
+    const one = conversation("one");
+    try {
+      // Neither container is signed in: refused with the notice, no question.
+      const e = await errorOf(one.read());
+      Assert.equal(e?.message, NOT_SIGNED_IN);
+      Assert.ok(!String(e?.message).includes("shared_sign_in"), "the error names no key");
+      Assert.equal(AgentGate.waiting.length, 0, "no question");
+      await until(
+        () => shopNoticeText().includes("this conversation is not signed in on example.com"),
+        "behaviour 44's notice",
+      );
+      Assert.stringContains(shopNoticeText(), ":api set shop shared_sign_in on");
+      // Its own sign-in: no question, its own cookies.
+      await signInShop(one.userContextId, "bob");
+      await signInShop(shopAgentContainer(), "ann");
+      await one.read();
+      Assert.deepEqual(await usersSeen(), ["bob"]);
+      // An MCP agent's call is made in the agent workspace already.
+      const c = new Client(/** @type {number} */ (VimmaControl.port));
+      await c.handshake({ protocol: 2, role: "agent" });
+      await c.call("agent-hello", { client: { name: "shop-agent" } });
+      const id = c.request("agent-api-find", {});
+      await until(() => AgentGate.waiting.length > 0, "the find asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+        kind: "grant",
+        minutes: null,
+      });
+      await c.response(id);
+      const r = await c.call("agent-api-call", { service: "shop", operation: READ });
+      Assert.equal(r.result?.status, 200);
+      Assert.deepEqual(await usersSeen(), ["bob", "ann"]);
+      c.close();
+    } finally {
+      await one.close();
+    }
+  });
+});
+
+// Behaviour 41: a question that ends unanswered (a stop) writes nothing, shows the notice and
+// is not asked again in that task; the next task asks again.
+addShopTask(async function a_stop_writes_nothing_and_the_task_is_not_asked_again() {
+  await withSignInShop({}, async ({ toml }) => {
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("one");
+    try {
+      const pending = one.read();
+      await signInQuestion();
+      AgentGate.withdraw(one.conn);
+      await Assert.rejects(pending, new RegExp(NOT_SIGNED_IN));
+      Assert.ok(!(await fileText(toml)).includes("shared_sign_in"), "nothing written");
+      await until(
+        () => shopNoticeText().includes("this conversation is not signed in"),
+        "the notice",
+      );
+      await Assert.rejects(one.read(), new RegExp(NOT_SIGNED_IN));
+      Assert.equal(AgentGate.waiting.length, 0, "not asked again in that task");
+      AgentGate.task(one.conn, false);
+      AgentGate.task(one.conn, true);
+      const again = one.read();
+      AgentGate.answer((await signInQuestion()).id, { kind: "deny" });
+      await Assert.rejects(again, new RegExp(NOT_SIGNED_IN));
+    } finally {
+      await one.close();
+    }
+  });
+});
+
+// Behaviours 41 and 43: two conversations' calls raise one question and both go on by its
+// answer; `:api set` typed while one waits denies it as `changed` and writes nothing more.
+addShopTask(async function one_question_for_two_calls_and_a_change_while_it_waits() {
+  await withSignInShop({}, async ({ toml }) => {
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("one");
+    const two = conversation("two");
+    try {
+      const first = one.read();
+      const q = await signInQuestion();
+      const second = two.read();
+      await TestUtils.waitForTick();
+      Assert.equal(
+        AgentGate.waiting.filter((x) => x.what?.shareSignIn === true).length,
+        1,
+        "one question",
+      );
+      AgentGate.answer(q.id, { kind: "once" });
+      await Promise.all([first, second]);
+      Assert.deepEqual(await usersSeen(), ["ann", "ann"], "both went on");
+
+      // A change of the file while the question waits.
+      await IOUtils.writeUTF8(toml, (await fileText(toml)).replace("shared_sign_in = true\n", ""));
+      await ConfigHost.reload();
+      const third = one.read();
+      const q3 = await signInQuestion();
+      await typeShopCommand("api set shop shared_sign_in off");
+      await until(() => ApiHost.service("shop")?.sharedSignIn === false, "the command wrote it");
+      AgentGate.answer(q3.id, { kind: "once" });
+      const e = await errorOf(third);
+      Assert.ok(/changed/.test(String(e?.message)), `denied as changed: ${e?.message}`);
+      Assert.stringContains(await fileText(toml), "shared_sign_in = false\n");
+    } finally {
+      await one.close();
+      await two.close();
+    }
+  });
+});
+
+// Behaviour 42: `:api set <name> shared_sign_in on|off` writes the line with its notices, and is
+// refused for a published service.
+addShopTask(async function api_set_shared_sign_in_with_its_notices() {
+  await withSignInShop({}, async ({ toml, dir }) => {
+    await typeShopCommand("api set shop shared_sign_in on");
+    await until(
+      () =>
+        shopNoticeText() ===
+        "shop: every conversation's calls use the agent workspace's sign-in on example.com " +
+          "(:api set shop shared_sign_in off ends it)",
+      "the notice of on",
+    );
+    Assert.stringContains(await fileText(toml), "shared_sign_in = true\n");
+    await typeShopCommand("api set shop shared_sign_in off");
+    await until(
+      () =>
+        shopNoticeText() ===
+        "shop: each conversation's calls use its own sign-in on example.com " +
+          "(:api set shop shared_sign_in on changes it)",
+      "the notice of off",
+    );
+    Assert.stringContains(await fileText(toml), "shared_sign_in = false\n");
+    await IOUtils.writeUTF8(
+      PathUtils.join(apisFolder(dir), "pets.toml"),
+      'spec = "https://example.com/openapi.json"\nbase = "https://example.com"\n',
+    );
+    await ConfigHost.reload();
+    await typeShopCommand("api set pets shared_sign_in on");
+    await until(
+      () => shopNoticeText().includes("shared_sign_in is for a service recorded"),
+      "refused for a published service",
+    );
+  });
+});

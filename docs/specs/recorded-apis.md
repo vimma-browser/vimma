@@ -1,7 +1,8 @@
 # Spec: recorded-apis
 
 Status: accepted (phase 0, the technical check on `fixture:` pages, passed: phases 1 to 4 can be
-built) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`: one request and
+built; phase 2, a recorded service's reads with the sign-in question of behaviour 41, is built
+behind `vimma.feature.api_record`) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`: one request and
 its reply in, a shape out; new `recorded-index.mjs`: a recorded description in, the operation
 index of agent-apis out; `config/apis-file.mjs` for `source` and `shared_sign_in`;
 `api/api-allowance.mjs` and
