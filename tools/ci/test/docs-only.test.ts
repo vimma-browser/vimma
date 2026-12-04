@@ -473,7 +473,7 @@ describe("workflow wiring", () => {
     const text = workflow("e2e.yml");
     const mac = job(text, "mochitest-macos");
     expect(mac).toMatch(
-      /^ {4}name: mochitest \(artifact build, macOS, shard \$\{\{ matrix.shard \}\}\/2\)$/m,
+      /^ {4}name: mochitest \(artifact build, macOS, shard \$\{\{ matrix.shard \}\}\/3\)$/m,
     );
     expect(mac).toMatch(/^ {4}runs-on: macos-15$/m);
     expect(mac).toMatch(/^ {4}needs: changes$/m);

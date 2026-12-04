@@ -9,7 +9,7 @@ these status checks must pass:
 - `semgrep (javascript, typescript, rust, secrets, github-actions)` (semgrep.yml)
 - `CodeQL (javascript-typescript)` and `CodeQL (rust)` (codeql.yml)
 
-The macOS shards `mochitest (artifact build, macOS, shard 1/2)` and `shard 2/2` (e2e.yml) are
+The macOS shards `mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3` (e2e.yml) are
 deliberately not in this list ("macOS mochitests" below, with the rule for merging past a red
 shard).
 
