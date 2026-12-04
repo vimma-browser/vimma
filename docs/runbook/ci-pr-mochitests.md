@@ -27,9 +27,10 @@ for review or `gh workflow run e2e.yml --ref <branch>`.
 Each builds `vimma-ctl` (`browser_vimma_control.js` needs it) and repeats the Firefox download,
 the import, the checks and the artifact build, about 3 minutes. `fail-fast` is off, so one job's
 failure does not cancel the others. The required check `mochitest (artifact build)` is a short
-job that needs all four and fails unless every one succeeded; it runs under the same `if:`, so a
+job that needs all four and fails unless every one succeeded. It has the same gate, so a
 docs-only or draft pull request skips both and the check reports success, and ruleset "main" names
-the same check as before.
+the same check as before. On a cancelled run it still runs (`always()`) and fails, so a head
+whose suites never finished cannot show it as passed.
 
 **Why shards.** As one job, the green runs of 18 November to 4 December 2026 took 38.1 minutes
 (median of 205; p95 45.1) against a 50-minute limit, and the mochitests step grew from 18.4 to

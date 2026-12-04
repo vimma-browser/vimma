@@ -110,15 +110,19 @@ describe("the required check, mochitest (artifact build)", () => {
     expect(aggregate().name).toBe(REQUIRED);
     expect(aggregate().needs).toEqual(["changes", "suites"]);
     expect(suites().needs).toBe("changes");
-    // a docs-only or draft pull request skips both, and the skipped aggregate reports success
-    expect(aggregate().if).toBe(suites().if);
+    // A docs-only or draft pull request skips both, and the skipped aggregate reports success.
+    // On a cancelled run the aggregate still runs (always(), not !cancelled()) and fails: skipped,
+    // the required check would pass on a head whose suites never finished.
+    expect(String(suites().if).startsWith("${{ !cancelled() && ")).toBe(true);
+    expect(aggregate().if).toBe(String(suites().if).replace("!cancelled()", "always()"));
     expect(aggregate().strategy).toBeUndefined();
   });
 
   it("fails unless every suite job succeeded", () => {
     const check = runStep(aggregate(), "RESULT");
     expect(check.env).toEqual({ RESULT: "${{ needs.suites.result }}" });
-    expect(check.if).toBeUndefined();
+    // every step of a job skipped, it concludes success: this one runs on a cancelled run too
+    expect(check.if).toBe("always()");
     expect(steps(aggregate())[0]).toBe(check);
     expect(runScript(String(check.run), { RESULT: "success" }).status).toBe(0);
     for (const result of ["failure", "cancelled", "skipped", ""]) {

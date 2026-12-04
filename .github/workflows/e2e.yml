@@ -396,19 +396,24 @@ jobs:
           retention-days: 1
 
   # The required check (ruleset "main"), one name whatever the number of jobs above (issue #2005).
-  # It needs every Linux suite job and fails unless all of them succeeded. Under the same `if:` as
+  # It needs every Linux suite job and fails unless all of them succeeded. Under the same gate as
   # they, so a docs-only or draft pull request skips both, and the skipped check reports success
-  # as the single job did. In Beta mode it combines the jobs' parts into suite-results.json.
+  # as the single job did. always() where they have !cancelled(): on a cancelled run (by hand, or
+  # by a newer push) it still runs and fails; skipped, it would pass a head whose suites never
+  # finished.
+  # In Beta mode it combines the jobs' parts into suite-results.json.
   mochitest:
     name: mochitest (artifact build)
     needs: [changes, suites]
-    if: ${{ !cancelled() && needs.changes.outputs.browser-tests != 'false' && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}
+    if: ${{ always() && needs.changes.outputs.browser-tests != 'false' && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       # A matrix job's result is success only when every one of its jobs succeeded. A Beta-mode
       # job succeeds after a failed suite (continue-on-error), never after a failed import or build.
+      # always(): on a cancelled run every other step skips, and a job of skipped steps succeeds.
       - name: Every Linux suite job succeeded
+        if: always()
         env:
           RESULT: ${{ needs.suites.result }}
         run: |

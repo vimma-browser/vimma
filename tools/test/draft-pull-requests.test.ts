@@ -134,7 +134,10 @@ describe("draft pull requests", () => {
       const job = all.get(feed.job) as Job;
       const check = all.get(feed.feeds) as Job;
       expect(check.needs, feed.job).toContain(feed.job);
-      expect(condition(job.if), feed.job).toBe(condition(check.if));
+      // the check also runs on a cancelled run (always()), so that it fails there
+      expect(condition(job.if), feed.job).toBe(
+        condition(check.if).replace(/^always\(\)/, "!cancelled()"),
+      );
       expect(condition(job.if).endsWith(` && ${RUNS}`), feed.job).toBe(true);
       for (const name of checkNames(job)) expect(REQUIRED, name).not.toContain(name);
     }
