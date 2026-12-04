@@ -107,6 +107,23 @@ export function driftOf(recorded, reply) {
   return null;
 }
 
+/**
+ * Whether a covered write's reply fits the description (behaviour 39), so that its allowance
+ * stays: a status below 400, no drift signal of driftOf (one reply of another status class
+ * included, which marks nothing stale but ends the allowance), and for a GraphQL operation no
+ * `errors` at the top level, whatever the status, since a GraphQL server reports a refused
+ * mutation with a 200.
+ * @param {DriftShape} recorded
+ * @param {{ status: number, contentType: string, text: string, retryAfter?: string }} reply
+ */
+export function replyFits(recorded, reply) {
+  if (reply.status >= 400 || driftOf(recorded, reply) !== null) return false;
+  if (!recorded.graphql) return true;
+  // driftOf read it as JSON already.
+  const value = JSON.parse(reply.text);
+  return !(isObject(value) && Object.hasOwn(value, "errors"));
+}
+
 /** Replies of another status class in a row that mark an operation stale (gap G2, decided). */
 export const STALE_RUN = 3;
 

@@ -84,6 +84,12 @@ const LNA_PREFS = [
  * @property {number} [userContextId]  the container the request is made in; 0 is none
  * @property {Session} [session]  a recorded call's: the request carries the container's
  *   session on the site (docs/specs/recorded-apis.md behaviour 24), while API_RECORD_PREF is on
+ * @property {() => Promise<boolean>} [ready]  the caller's last step before the channel opens,
+ *   awaited after the name lookup, with no wait between its end and the open: a recorded call
+ *   takes its turn of the pace of one request a second there (recorded-apis behaviour 28) and
+ *   checks and counts its cap (behaviour 33), so that neither is spent before a lookup that
+ *   waits; false sends nothing (`{ kind: "error", unsent: true }`, which the caller reads as its
+ *   own refusal)
  */
 
 /**
@@ -645,7 +651,10 @@ export const ApiNet = {
     const userContextId = request.userContextId ?? 0;
     const carried = sessionOf(request, userContextId);
     if (carried === "refused") return { kind: "error", unsent: true };
-    if (!carried) return open(request, null, request.timeoutMs);
+    if (!carried) {
+      if (request.ready && !(await request.ready())) return { kind: "error", unsent: true };
+      return open(request, null, request.timeoutMs);
+    }
     const started = Date.now();
     const found = await ApiNet.resolve(request.url, userContextId, request.timeoutMs, {
       origin: carried.origin,
@@ -654,6 +663,9 @@ export const ApiNet = {
     if (found?.kind === "local" || found?.kind === "error")
       return { kind: found.kind, unsent: true };
     if (found) return found;
-    return open(request, carried, Math.max(1, request.timeoutMs - (Date.now() - started)));
+    // The time limit is the lookup's and the request's; the caller's own wait is not in it.
+    const left = Math.max(1, request.timeoutMs - (Date.now() - started));
+    if (request.ready && !(await request.ready())) return { kind: "error", unsent: true };
+    return open(request, carried, left);
   },
 };

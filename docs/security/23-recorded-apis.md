@@ -251,9 +251,14 @@ container's origin attributes carries that container's cookies and no other's (M
   before anything is asked and again after a question's wait, right before the read is sent:
   [`one count for a service, whichever connection made the calls`](../../packages/vimma-core/test/recorded-caps.test.ts),
   [`over_the_days_cap_a_read_is_busy_before_anything_is_sent`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js).
-  Writes and their pace come with their questions: **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`the_days_cap_of_writes_refuses_before_anything_is_asked`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_batch_asks_once_and_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`m_sends_the_write_and_the_next_writes_run_unasked`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.js).
+  A write's turn of the pace is taken after the name lookup that a call with a session makes,
+  right before its channel opens, so that a slow lookup of one request cannot bring the next
+  closer than a second; the cap is checked and the call counted in the same step.
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge), lacks a top-level field the shape holds, or reports an unknown persisted query;
@@ -272,9 +277,9 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a 401, a 403 and a back-off mark nothing and leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`each_drift_signal_marks_the_operation_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`three_replies_of_another_class_in_a_row_mark_it`](../../tests/browser/browser_vimma_api_record_stale.js),
-  [`a_401_says_where_to_sign_in_and_marks_nothing`](../../tests/browser/browser_vimma_api_record_stale.js).
-  The allowance's end comes with the allowance: **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`a_401_says_where_to_sign_in_and_marks_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_stale_mark_made_by_another_caller_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_that_fails_ends_the_allowance`](../../tests/browser/browser_vimma_api_record_allowance.js).
 - RA12. A value the site derives (an anti-forgery token, a cookie echoed as a header) **must**
   be fetched fresh for one call and **never** stored: the recorded description holds only where
   it comes from, a field of another recorded reply or a cookie's name. A call whose derived value

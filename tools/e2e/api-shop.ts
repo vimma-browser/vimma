@@ -29,6 +29,9 @@
 //   DELETE /api/basket/items/{id}    guarded
 //   POST   /api/favourites           { product }, needs `X-Session-Token` equal to the
 //                                    session's latest `csrfToken`, which it spends
+//   POST   /api/list/items           { product, quantity } on the session's shopping list, not
+//                                    guarded; 422 on a bad body, 401 signed out
+//   PATCH  /api/list/items/{id}      { quantity }; 404 without that line
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/notice               text/plain
 //   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutation
@@ -122,6 +125,7 @@ function parsed(text: string): Record<string, unknown> | null {
  */
 export function createShop(host: string) {
   const baskets: Record<string, Line[]> = {};
+  const lists: Record<string, Line[]> = {};
   const favourites: Record<string, number[]> = {};
   const tokens: Record<string, string> = {};
   const orders: Record<string, Order[]> = {};
@@ -284,6 +288,33 @@ export function createShop(host: string) {
         return reply(422, { error: "invalid", fields: ["paymentMethod"] });
       }
       return reply(200, { order: place(user) });
+    }
+    // The shopping list: a write without an anti-forgery token, as a site that guards only its
+    // checkout (the .sjs's list).
+    const listed = /^\/api\/list\/items(?:\/(\d+))?$/.exec(path);
+    if (listed) {
+      const lines = (lists[user] ??= []);
+      const count = () => lines.reduce((n, l) => n + l.quantity, 0);
+      const sent = parsed(body);
+      if (!listed[1] && method === "POST") {
+        const product = PRODUCTS.find((p) => p.id === sent?.product)?.id;
+        const quantity = sent?.quantity;
+        if (product === undefined || !positive(quantity)) {
+          return reply(422, { error: "invalid", fields: ["product", "quantity"] });
+        }
+        let l = lines.find((x) => x.product === product);
+        if (l) l.quantity += quantity;
+        else lines.push((l = { product, quantity }));
+        return reply(200, { count: count(), line: lineOf(l) });
+      }
+      const found = lines.find((x) => x.product === Number(listed[1]));
+      if (listed[1] && method === "PATCH") {
+        if (!found) return reply(404, { error: "no such line" });
+        if (!positive(sent?.quantity))
+          return reply(422, { error: "invalid", fields: ["quantity"] });
+        found.quantity = sent.quantity;
+        return reply(200, { count: count(), line: lineOf(found) });
+      }
     }
     if (item) {
       const basket = basketOf(user);

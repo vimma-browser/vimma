@@ -22,11 +22,15 @@ import {
   batchSummary,
   batchWhat,
   buildBatch,
+  buildRecordedBatch,
 } from "../src/api/api-batch.mjs";
 import { ApiRates, API_WRITE_PER_MINUTE, batchWaitOf } from "../src/api/api-rate.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { readDescription } from "../src/api/recorded-description.mjs";
+import { recordedIndex } from "../src/api/recorded-index.mjs";
+import { readFileSync } from "node:fs";
 import { parseAgentRequest, validateMessage } from "../src/control/control.mjs";
 
 const DESCRIPTION = {
@@ -706,5 +710,93 @@ describe("a long body is said on a write's question (behaviour 56, decision 49)"
       expect(t).toMatch(/ · 2 bodies over 500 characters are not shown whole$/);
       expect(t.match(/not shown whole/g)).toHaveLength(1);
     }
+  });
+});
+
+// recorded-apis behaviours 26 and 31: a recorded service's batch of writes is built as its single
+// calls are, from the recorded shapes, and its one question names whose sign-in the requests
+// use and an old description's age.
+describe("a recorded service's batch (recorded-apis behaviours 26 and 31)", () => {
+  const read = readDescription(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  if (!("description" in read)) throw new Error(read.error);
+  const shopIndex = recordedIndex(read.description);
+  const shop = {
+    name: "shop",
+    site: "shop.example",
+    only: shopIndex.operations.map((o) => o.id),
+    write: true,
+  };
+  const add = (productId: number) => ({
+    operation: "post-api-basket-items",
+    body: { productId, quantity: 1 },
+  });
+  const asked = (what: object) => ({
+    id: 1,
+    tool: "vimma_api_call",
+    label: { client: "claude-code" },
+    what,
+  });
+  const AGE = "recorded 34 days ago; record it again with :api record shop";
+
+  test("each item is built as a recorded call, and a read or a bad item refuses the batch", () => {
+    const requests = buildRecordedBatch(shop, shopIndex, [add(1), add(2)]);
+    expect(requests.map((r) => [r.method, r.url, r.body, r.recorded?.site])).toEqual([
+      [
+        "POST",
+        "https://shop.example/api/basket/items",
+        '{"productId":1,"quantity":1}',
+        "shop.example",
+      ],
+      [
+        "POST",
+        "https://shop.example/api/basket/items",
+        '{"productId":2,"quantity":1}',
+        "shop.example",
+      ],
+    ]);
+    expect(Object.isFrozen(requests)).toBe(true);
+    const refused = (calls: unknown[]) => {
+      try {
+        buildRecordedBatch(shop, shopIndex, calls as never);
+      } catch (e) {
+        expect(e).toBeInstanceOf(ApiAgentError);
+        return (e as Error).message;
+      }
+      throw new Error("expected an ApiAgentError");
+    };
+    expect(refused([add(1), { operation: "get-api-products-p1", args: { p1: 1 } }])).toBe(
+      "calls[1]: get-api-products-p1 reads, and a batch holds writes only: call it on its own",
+    );
+    expect(
+      refused([add(1), { operation: "post-api-basket-items", body: { coupon: "x" } }]),
+    ).toMatch(/^calls\[1\]: .*coupon/);
+    // Writes off: refused as a single write is, before anything is asked.
+    expect(() => buildRecordedBatch({ ...shop, write: false }, shopIndex, [add(1)])).toThrow(
+      ApiAgentError,
+    );
+  });
+
+  test("its question names the call's sign-in and an old description's age", () => {
+    const requests = buildRecordedBatch(shop, shopIndex, [add(1), add(2)]);
+    const what = batchWhat(requests, { session: "shop.example", signIn: "conversation", age: AGE });
+    const line = questionLine(asked(what), { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code wants to send 2 requests with this conversation's sign-in on shop.example: " +
+        "shop → 1. POST https://shop.example/api/basket/items  productId 1, quantity 1 · " +
+        "2. POST https://shop.example/api/basket/items  productId 2, quantity 1 · " +
+        AGE,
+    );
+    expect(line.hint).toBe("y send all 2 · n stop · :mcp request shows them whole");
+    expect(requestView(asked(what))?.title).toBe(
+      "▲ claude-code wants to send 2 requests with this conversation's sign-in on " +
+        "shop.example: shop",
+    );
+    // The agent workspace's when not said; no age when the description is young.
+    const shared = batchWhat(requests, { session: "shop.example" });
+    expect(text(questionLine(asked(shared), { grantMinutes: 0 }))).toMatch(
+      /^▲ claude-code wants to send 2 requests with the agent workspace's sign-in on shop\.example: shop → 1\. POST .*quantity 1$/,
+    );
   });
 });
