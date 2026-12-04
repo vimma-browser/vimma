@@ -98,6 +98,7 @@ import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drif
 import { recordedIndex } from "../core/recorded-index.mjs";
 import { changedRelabels, diffDescriptions, narrowedOnly } from "../core/recorded-diff.mjs";
 import {
+  checkPicked,
   checkRecordedProposal,
   keptWrite,
   recordedFileText,
@@ -1526,10 +1527,12 @@ function recordedTriedService(p) {
  * every connection.
  * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">} p
  * @param {RecordedDescription} description
- * @param {{ keeping?: Try }} [options]  the try `:api keep` writes, which alone may hold the name
+ * @param {{ keeping?: Try, readOps?: readonly string[] }} [options]  `keeping`: the try
+ *   `:api keep` writes, which alone may hold the name; `readOps`: the writes the user labelled
+ *   reads in the picker (recorded-apis behaviour 20), never an agent's
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
-async function writeRecorded(p, description, { keeping } = {}) {
+async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   // A file written while the feature is off would read as an error (decision 16).
   if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
@@ -1552,10 +1555,15 @@ async function writeRecorded(p, description, { keeping } = {}) {
       error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
     };
   }
-  const text = recordedFileText(p);
+  const text = recordedFileText(p, { readOps });
   // What the question showed, read back as the folder's reader will read it.
   const back = parseServiceFile(fileName, text, { recorded: true }).service;
-  if (!back || back.site !== p.site || back.only.join() !== p.only.join()) {
+  if (
+    !back ||
+    back.site !== p.site ||
+    back.only.join() !== p.only.join() ||
+    back.readOps.join() !== readOps.join()
+  ) {
     return { error: "the service would not read back as proposed; nothing was written" };
   }
   const w = writer;
@@ -2833,6 +2841,45 @@ export const ApiHost = {
     const kept = serviceNamed(p.name);
     const notice = kept ? keptNotice(kept, seenIndex(prepared.description)) : "";
     return { operations: p.only.length, notice };
+  },
+
+  /**
+   * `k` in the picker of a seen list (recorded-apis behaviour 20, decisions 8 and 20): the user
+   * marked the operations and typed the purpose, so no question follows. The two files are
+   * written as `k` on a proposal writes them (writeRecorded), with `read_ops` for the writes the
+   * user labelled reads and `write = true` when a kept write is left unlabelled. Refused when a
+   * new recording replaced the seen list the picker showed, while a recording of the name runs,
+   * and when the name is taken meanwhile; checkPicked refuses an id the list does not hold, one
+   * Vimma cannot send, and a label `read_ops` would not apply.
+   * @param {{ name: string, purpose: string, only: readonly string[],
+   *   readOps: readonly string[] }} picked
+   * @param {RecordedDescription} description  the seen list the picker was opened on
+   * @returns {Promise<{ operations: number, notice: string } | { error: string,
+   *   purpose?: true }>}  `purpose`: the purpose was refused, so it is asked for again
+   */
+  async keepPicked(picked, description) {
+    const { name } = picked;
+    if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
+    if (ApiRecorder.seen(name)?.description !== description) {
+      return {
+        error: `${name}: a new recording replaced the seen list while you picked; nothing was written`,
+      };
+    }
+    if (ApiRecorder.running?.name === name) {
+      return { error: `the recording of ${name} still runs; nothing was written` };
+    }
+    if (serviceNamed(name) || ApiHost.takenNames.includes(name)) {
+      return { error: `Vimma has a service named ${name} now; nothing was written` };
+    }
+    const r = checkPicked(picked, description);
+    if ("error" in r) return r;
+    const written = await writeRecorded(r.proposal, description, { readOps: r.readOps });
+    if ("error" in written) return written;
+    const kept = serviceNamed(name);
+    const notice = kept
+      ? keptNotice(kept, recordedIndex(description, { readOps: kept.readOps }))
+      : "";
+    return { operations: r.proposal.only.length, notice };
   },
 
   /**

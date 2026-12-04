@@ -195,8 +195,28 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
-  A recording that still runs is refused in core alone until the recorder runs one; the
-  picker's relabel: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A recording that still runs is refused in core alone until the recorder runs one.
+  The picker is yours alone: `p` in a seen list's view in `:api` opens it, and no agent command
+  reaches it, within what `:control on` grants (S13). Its `k` keeps the operations you marked with the purpose you type and asks nothing
+  more, since marking them is the choice (decision 8); it checks what a proposal's keep checks
+  (ids the seen list holds, on the site's own hosts, that Vimma can send, at most 100, a
+  service file's cap), writes
+  the same two files, and refuses a seen list that a new recording replaced while you picked.
+  `r` there labels a seen write a read, written as `read_ops`, and only where `read_ops` would
+  make it one, so the picker never shows a label the index drops; a write you leave unlabelled
+  turns writes on as `k` on a proposal does. Only Esc on the purpose prompt shows the picker
+  again: a close for any other reason leaves `:api` closed, so that it never stands over the tab
+  you went to or a question that took the line, and a held `k` types nothing into the prompt.
+  No key renames an id, because a new recording's diff compares ids (RA13):
+  [`the refusal agrees with the index: a label is refused exactly when read_ops would not apply`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`a label the index would not apply is refused, as is one outside only`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`no key renames an id: every other key leaves the rows as they were`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`r_labels_a_seen_write_a_read_and_r_again_takes_it_off`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`k_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`no_key_renames_an_id`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`only_esc_on_the_purpose_brings_the_picker_back`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`a_seen_list_replaced_while_picking_is_not_kept`](../../tests/browser/browser_vimma_api_record_picker.js).
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
   the recorded host and path template with each path argument encoded as one segment, the
   declared query parameters, and top-level body fields among the recorded ones. An operation outside `only` and an argument the shape does not hold are tool errors before anything is asked,

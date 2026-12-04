@@ -36,8 +36,10 @@ import { ApiTokenField } from "../ui/api-token-field.mjs";
 import {
   apiCompletions,
   apiListRows,
+  apiPick,
   apiView,
   askForgetUnused,
+  askKeepPicked,
   askRemove,
   runApiRowKey,
 } from "./api-ops.mjs";
@@ -463,6 +465,20 @@ export function newWindowState(host, win, keymap, env) {
     apiList: new ApiListPicker(win, {
       load: apiListRows,
       view: apiView,
+      // docs/specs/recorded-apis.md behaviour 20: `p` in a seen list's view picks its
+      // operations; `k` there closes the list for the purpose prompt, and Esc on the prompt
+      // shows the picker again as it was.
+      pick: apiPick,
+      keep: (id, keep, pick) => {
+        state.apiList.close();
+        askKeepPicked(keep, pick, {
+          say: (text, options) => state.notice.show(text, options),
+          prompt: (o) => state.rename.prompt(o),
+          back: () => {
+            state.apiList.openPickWith(id, pick).catch((e) => console.error("vimma: api pick", e));
+          },
+        });
+      },
       select: () => {},
       notice: (text) => state.notice.show(text, { error: true }),
       api: (key, id) => {

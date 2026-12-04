@@ -1227,8 +1227,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       state: "recorded, not kept",
       detail:
         "example.com · recorded 2026-12-04 · 9 operations seen · 2 requests not recorded " +
-        "(order or payment) · an agent proposes the operations it needs; :api remove shop " +
-        "forgets the list",
+        "(order or payment) · an agent proposes the operations it needs, or p in its view " +
+        "picks them; :api remove shop forgets the list",
     });
     const [none] = apiItems([{ ...SEEN_ROW, recorded: { ...SEEN_ROW.recorded, excluded: 0 } }]);
     expect(none?.detail).not.toContain("not recorded");
@@ -1374,7 +1374,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "recorded | 2026-12-04 · 2 operations seen · 2 requests not recorded (order or payment)",
       "operation | get-api-basket · GET example.com/api/basket · read · seen 3",
       "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2",
-      "file | none: an agent proposes the operations it needs (:api remove shop forgets the list)",
+      "file | none: an agent proposes the operations it needs, or p picks them here " +
+        "(:api remove shop forgets the list)",
     ]);
   });
 
@@ -1506,8 +1507,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     for (const key of ["t", "w", "c", "r", "o", "shift+y"]) {
       expect(apiRowKey(key, row), key).toEqual({
         refuse:
-          "shop: a seen list has no file; an agent proposes the operations it needs, and " +
-          ":api remove shop forgets the list",
+          "shop: a seen list has no file; an agent proposes the operations it needs, or p in " +
+          "its view picks them, and :api remove shop forgets the list",
       });
     }
     expect(apiRowKey("y", row)).toEqual({ copy: "shop", said: "copied the name shop" });
