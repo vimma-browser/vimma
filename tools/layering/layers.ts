@@ -144,7 +144,8 @@ export const RESTRICTED: Record<string, Restricted> = {
   },
   /**
    * The agent APIs' requests (docs/security/12-agents-mcp.md M69): a privileged request with the
-   * local-address check at connect time, no cookie, no redirect and a byte cap. ApiHost, which
+   * local-address check at connect time, no cookie (but a recorded call's container's, M87), no
+   * redirect and a byte cap. ApiHost, which
    * sends only a request buildRequest confined to a service's base, and a description it
    * located, is its only caller; another module could reach any address with it.
    */

@@ -960,7 +960,10 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     workspace's own container and with a second one, each sending only its own cookies; the
     `Origin`, `Referer` and anti-forgery probe ran in the agent workspace's own only. A
     conversation's container is a container like those (M80), and that its call
-    passes a site's checks is **unverified** until the test of the call covers one.) That
+    passes a site's checks is **unverified** until the test of the call covers one; since
+    verified by `browser_vimma_api_record_net.js`, `a_guarded_write_passes_from_either_container`:
+    the channel's write passes the fixture's `Origin`, `Referer` and anti-forgery checks from a
+    second container as from the agent workspace's own.) That
     deny is held by the origin the call is made for, in the call's container, so while it
     is held (it is session-only: at most until Vimma quits) it also stops pages of that
     origin in that container from reaching the loopback and local network. It is set in each
@@ -987,7 +990,13 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     call to the host its page was on. What refuses such a call to a local address before its
     cookies are written is **unverified**; the pull request that builds the call settles it
     with a test, and its security review confirms it, because behaviour 23's rule must hold
-    for every recorded call and not only for one to another of the site's hosts.
+    for every recorded call and not only for one to another of the site's hosts. (Since
+    verified by `browser_vimma_api_record_net.js`: with the deny alone, a call to the origin it
+    is made for at a loopback address is connected and its TLS hello written, while one to
+    another of the site's hosts is refused at connect time. Nothing in Firefox refuses the
+    first, so `ApiNet.send` looks the name up before every call that carries a session, reads
+    included, and refuses it before its channel opens when an address is local; DNS rebinding
+    stays outside, as for agent-apis' writes, docs/security/12-agents-mcp.md M87.)
 12. **Derived values are described, not stored.** An anti-forgery token or a similar value is
     recorded as its source, a field of another recorded reply or a cookie echoed as a header,
     and fetched fresh for each call (behaviour 27), because such a value is a credential with

@@ -1931,7 +1931,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   (origin and path, each path argument one encoded segment; M8's re-check: the entry must still
   be the one the request was built from after the yes, or nothing is sent), or to the `spec`
   address `specLocation` accepted. It carries no
-  cookie or HTTP authentication (`LOAD_ANONYMOUS`), stays out of the HTTP cache, is made in the
+  cookie or HTTP authentication (`LOAD_ANONYMOUS`; a recorded call alone carries its container's
+  cookies, M87), stays out of the HTTP cache, is made in the
   agent container (a conversation's own for a conversation's call, M80; the description, which
   no agent's page asked for, in none), follows **no**
   redirect (a 3xx comes back with its status and target as untrusted content), stops after
@@ -3025,6 +3026,39 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the call's principal holds is set for the site's origin in the call's container and in no
   other, so it also stops that origin's pages there, and no other container's.
 
+  On the channel (`services/api-net.mjs`, a request given `session`, only while
+  `vimma.feature.api_record` is on): the request is made with the origin attributes of the
+  container its caller passes, which `ApiNet` never chooses, and is refused before its channel
+  opens when that container is none (0, whose jar holds the user's own sign-ins), when it names
+  a `Cookie`, `Authorization` or `Proxy-Authorization` header of its own, or when its address,
+  the origin or the referrer is not `https` of that one origin. It gets cookie jar settings
+  made for its own address, since a channel without a document sends no cookie
+  (`netwerk/base/LoadInfo.cpp`, `CreateCookieJarSettings`); its triggering principal is the
+  site's origin in the call's container, so that Firefox writes the site's `Origin` and
+  `Sec-Fetch-Site: same-origin`, and a `referrerInfo` names the site's page. It carries no HTTP
+  authentication: an empty `Authorization` header present when the channel opens makes Firefox
+  send no identity from the container's cache and answer no 401 with one (`nsHttpChannel`
+  stores it as a custom header; `AddAuthorizationHeaders`, `ProcessResponse`), and it is
+  removed when the request's `http-on-modify-request` observers run, before the request is
+  written. Everything else is M69's: no HTTP cache, no redirect, the time and byte limits,
+  `Connection: close`, the address space `Public` and the refusal while a local network pref
+  is changed.
+
+  The deny does not cover every call: Firefox grants local network access without asking the
+  permission manager when the triggering principal is same-origin with the request, secure and
+  not routed elsewhere (`netwerk/protocol/http/nsHttpChannel.cpp`,
+  `UpdateLocalNetworkAccessPermissions`), which a call to the host its page was on is; with the
+  deny alone such a call to a loopback peer is connected and its TLS hello written. Every
+  request that carries a session is therefore looked up first, as M69's write is
+  (`ApiNet.resolve`, in the call's container), and refused before its channel opens when any
+  address of the name is local by Vimma's ranges. A call to another of the site's hosts is also
+  stopped by the deny at connect time. Not covered, as for M69's write: a name whose lookup
+  answers a public address and whose connection a moment later reaches a local one (DNS
+  rebinding, another cache key, an HTTPS record's target). Then a same-origin call is written to
+  that peer, cookies included, if the peer holds a valid certificate for the site's host, and
+  its reply is dropped unread when the peer is local; the site's own pages in that container,
+  whose same-origin requests Firefox lets through the same way, have that reach already.
+
   One exception to "the caller's own" exists, and only the user makes it, for one service at
   a time: while a service's file says `shared_sign_in = true`, every conversation's call of
   that service is made in the agent container, with its cookies, whether or not the
@@ -3080,7 +3114,17 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`the sign-in question is due only when all four conditions of behaviour 41 hold`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the sign-in question shows the call that raised it`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the sign-in question names the service and the site and takes y and n only`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`the sign-in question's two notices, and the notice when no question can be asked`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  [`the sign-in question's two notices, and the notice when no question can be asked`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  the channel:
+  [`a_session_request_carries_its_containers_cookies_as_the_sites_own`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`each_container_sends_only_its_own_cookies`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`a_guarded_write_passes_from_either_container`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`the_deny_is_held_in_the_calls_container_and_in_no_other`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`without_session_or_with_the_pref_off_the_request_is_anonymous`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`a_session_request_without_a_container_or_off_https_sends_nothing`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`no_http_authentication_goes_with_a_session_request`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`a_loopback_peer_is_refused_before_a_byte_is_written`](../../tests/browser/browser_vimma_api_record_net.js)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
