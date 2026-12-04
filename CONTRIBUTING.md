@@ -34,7 +34,7 @@ How to build, run and test Vimma, and how changes get in. For why Vimma exists, 
   behaviour, research, design, security and privacy, tests, delivery and open questions, with
   platform notes; it is labelled `spec-proposal`. The maintainer decides whether a proposal
   becomes a spec: an accepted proposal is turned into a draft spec under `docs/specs/` following
-  that page, and the proposer is thanked in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+  that page, and the proposer is thanked on the issue.
 - **Security goes private.** Report a vulnerability through
   [private vulnerability reporting](https://github.com/vimma-browser/vimma/security/advisories/new),
   as [SECURITY.md](SECURITY.md) describes, never in a public issue.
@@ -69,7 +69,10 @@ change, drift past the limit), `security` means the issue needs action within da
 label's description says.
 
 [CONTRIBUTORS.md](CONTRIBUTORS.md) thanks the people whose reports, proposals and fixes shaped
-Vimma.
+Vimma. Each implemented issue is thanked on the issue; once five of the issues a person opened are
+implemented (closed as completed by a merged change, bug reports and proposals alike), the pull
+request for the fifth adds them to that page and credits them with a `Co-authored-by:` trailer.
+The threshold rewards sustained help rather than a single report.
 
 ## Build and run
 
