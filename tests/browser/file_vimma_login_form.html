@@ -7,6 +7,10 @@
    -   (none)      the search form, then a login form with a username and a password field
    -   ?password   the search form, then a form with a password field only
    -   ?frame      the search form, then the login form in a frame of https://example.org
+   -   ?both       the search form and the login form, then a frame of https://example.org with
+   -               the search form alone
+   -   ?two        the search form, then the login form in a frame of https://example.org and
+   -               again in a frame of https://test1.example.com
    -   ?inner      the login form alone (the frame's document)
    -   ?none       the search form alone: no login field
    -   ?insecure   the search form, then the login form posting to http:, which Firefox's list
@@ -44,17 +48,21 @@
         document.body.append(t.content.cloneNode(true));
       };
       if (mode !== "inner") add("search");
-      if (mode === "" || mode === "inner" || mode === "insecure") add("login");
+      if (mode === "" || mode === "inner" || mode === "insecure" || mode === "both") add("login");
       if (mode === "insecure") {
         /** @type {HTMLFormElement} */ (document.getElementById("form")).action =
           `http://example.com${location.pathname}`;
       } else if (mode === "password") add("password");
-      else if (mode === "frame") {
-        const frame = document.createElement("iframe");
-        frame.id = "frame";
-        frame.title = "login";
-        frame.src = `https://example.org${location.pathname}?inner`;
-        document.body.append(frame);
+      else if (mode === "frame" || mode === "both" || mode === "two") {
+        /** @param {string} origin @param {string} layout */
+        const frame = (origin, layout) => {
+          const el = document.createElement("iframe");
+          el.title = "login";
+          el.src = `${origin}${location.pathname}?${layout}`;
+          document.body.append(el);
+        };
+        frame("https://example.org", mode === "both" ? "none" : "inner");
+        if (mode === "two") frame("https://test1.example.com", "inner");
       }
     </script>
   </body>
