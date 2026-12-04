@@ -176,12 +176,11 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
 14. None of `login.fill`, `addons.commands`, the `[addons.keys]` actions or `:login` is available
     to an agent: `vimma_keys` refuses them, no MCP tool and no agent-role control command runs
     them, and an agent's element list never includes anything inside an extension's frame.
-15. **Screenshots.** `vimma_screenshot` **must** be refused, and no image made, while a frame of
-    an extension that is embedded in the page is drawn in the tab, in the page or in any of its
-    frames (decision 21). The refusal says
-    `an extension is showing a frame of its own on this page, such as a password manager's menu; Vimma does not capture it: try again once it is closed`.
-    A frame that is in the document but not drawn (its element or an ancestor is hidden, or has
-    no box) does not refuse. This holds with `vimma.feature.keyboard_logins` off too.
+15. **Screenshots.** `vimma_screenshot` **must** be refused, and no image returned, while a
+    frame of an extension is embedded in the tab's page or in any frame of it, whether that
+    frame is drawn or hidden (decision 21). The refusal says
+    `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
+    This holds with `vimma.feature.keyboard_logins` off too.
 
 ## Research
 
@@ -312,16 +311,24 @@ Daily users are addons.mozilla.org's `average_daily_users` for the version read.
 
 ### Screenshots of an agent tab
 
-Read in Firefox 161.0.1 and at Vimma's commit `9a2dc824`; none of it was run with a manager's
-menu open (**unverified** at run time).
+Read in Firefox 161.0.1 and at Vimma's commit `9a2dc824`. What is marked measured was run in
+an artifact build of that commit, with a fixture extension that adds a frame of its own to an
+`https` page in a background agent tab. No manager of the table was run (**unverified** for
+them).
 
-- **Vimma today.** `vimma_screenshot` draws the tab's viewport in the parent with
-  `currentWindowGlobal.drawSnapshot(null, scale, "white")` on the tab's top document
-  (`ctl/AgentShot.sys.mjs`, `draw`). Just before and again just after the drawing, every frame's
-  child says whether a password or payment card field with a value is on screen, and the
-  screenshot is refused if one is ([mcp-forms](mcp-forms.md), F21). Nothing looks at whose frame
-  is drawn, so a password manager's menu over a login field is in the image, with the account
-  names it lists.
+- **Vimma today: refused, as a side effect.** `vimma_screenshot` draws the tab's viewport in
+  the parent with `currentWindowGlobal.drawSnapshot(null, scale, "white")` on the tab's top
+  document (`ctl/AgentShot.sys.mjs`, `draw`). Just before and again just after the drawing,
+  every frame's child is asked whether a password or payment card field with a value is on
+  screen; a frame without Vimma's actor counts as `unchecked`, which refuses the screenshot
+  (`actors/AgentActors.sys.mjs`, `agentSensitiveShown`; [mcp-forms](mcp-forms.md), F21), and an
+  extension's document never has that actor (`actors/actor-for.mjs`). Measured: with the
+  fixture extension's frame in the page, whether drawn, `visibility: hidden`, `display: none`
+  or `opacity: 0`, `agent-screenshot` fails with
+  `Vimma could not check every frame of this page for payment fields`, and the same page
+  without the extension gives an image. So no image of a manager's menu reaches an agent
+  today, but no rule or test says so for an extension's frame, and the refusal's text names
+  payment fields.
 - **`drawSnapshot` cannot leave a frame out.** Its options are `resetScrollPosition` and
   `drawView` (`dom/chrome-webidl/WindowGlobalActors.webidl:89-102`); none names a frame.
 - **An extension's frame is painted as part of the page that embeds it.** Firefox loads an
@@ -329,20 +336,20 @@ menu open (**unverified** at run time).
   (`dom/ipc/ProcessIsolation.cpp:736-750`, whose comment calls this a temporary measure), and
   the content of a frame in the same process goes into the embedding document's display list
   (`layout/generic/nsSubDocumentFrame.cpp:463`), which `PaintFragment::Record` records in one
-  piece (`gfx/ipc/CrossProcessPaint.cpp:42-176`).
-  Only a frame in another process is a piece of its own (`nsDisplayRemote`,
-  `nsSubDocumentFrame.cpp:371`), and the drawing fails whole when one of those is missing
-  (`CrossProcessPaint.cpp:541-553`, `ResolveInternal`).
-- **The parent can tell that such a frame exists, and whether it is drawn.**
-  `isEmbeddedExtensionFrame` (`host/extension-frames.mjs`) reads it from a browsing context's
-  document principal, and `getAllBrowsingContextsInSubtree()` lists a tab's contexts
-  (`dom/chrome-webidl/BrowsingContext.webidl:103`). `isUnderHiddenEmbedderElement` on a context
-  says that its element or an ancestor has hidden visibility, or no box
-  (`BrowsingContext.webidl:508-512`). The layout of the embedding document sets it when the
-  frame's box is made and when its visibility changes (`nsSubDocumentFrame.cpp:183-185` and
-  `893-900`), and a frame that is not visible adds nothing to the drawing
-  (`nsSubDocumentFrame.cpp:322-326`). The frame's element, and so its rectangle, is in the
-  page's process (`embedderElement`, `BrowsingContext.webidl:116`, is null in the parent for it).
+  piece (`gfx/ipc/CrossProcessPaint.cpp:42-178`). Only a frame in another process is a piece
+  of its own (`nsDisplayRemote`, `nsSubDocumentFrame.cpp:371`), and the drawing fails whole
+  when one of those is missing (`CrossProcessPaint.cpp:541-562`, `ResolveInternal`).
+- **The parent can tell whose frame it is, but not whether it is drawn.**
+  `isEmbeddedExtensionFrame` (`host/extension-frames.mjs`) reads whose it is from a browsing
+  context's document principal, and `getAllBrowsingContextsInSubtree()` lists a tab's contexts
+  (`dom/chrome-webidl/BrowsingContext.webidl:103`). A sandboxed extension document has a null
+  principal, which names no extension (`caps/BasePrincipal.cpp:1245-1250`); it has no actor of
+  Vimma's either. `isUnderHiddenEmbedderElement` (`BrowsingContext.webidl:508-512`) is
+  inherited from every embedder above (`nsSubDocumentFrame.cpp:183-185`) and, measured, is
+  true for a frame with `visibility: hidden` and false for one with `display: none` or
+  `opacity: 0`, so it does not say that a frame is not drawn. The frame's element, and so its
+  rectangle, is in the page's process (`embedderElement`, `BrowsingContext.webidl:116`, is
+  null in the parent for it).
 
 ## Design
 
@@ -502,35 +509,43 @@ decisions 3 and 4 are about passwords.
     decision 10). Rejected: a table of Bitwarden, 1Password, Proton Pass and KeePassXC-Browser
     only, because a user of one of the other four would then have to find `manager` and their
     add-on's id.
-21. **A screenshot is refused while an extension's frame is drawn, not drawn without it.** An
-    agent's screenshot shows what the tab shows, and a password manager's menu over a login
-    field lists the user's account names, which no agent tool may hand over (behaviour 14). So
-    `vimma_screenshot` is refused while a frame of an extension embedded in the page is drawn
-    (behaviour 15). The parent decides it from the tab's own browsing contexts, each one's
-    document principal and `isUnderHiddenEmbedderElement`, just before and again just after the
-    drawing, as the check of password and card fields runs ([mcp-forms](mcp-forms.md), F21), so
-    that a menu opened during the drawing discards the image. Refusing was chosen over drawing
-    the page without the frame because it needs no rectangle from the page's process, holds
-    whichever process draws the frame, and fails towards no image: a frame the check wrongly
-    counts costs one screenshot, and the menu is open only while the user fills a login, when
-    an agent has little to look at. Rejected: leaving the
-    frame out of the drawing, because Firefox paints an extension's frame into the same piece
-    as the page that embeds it and `drawSnapshot` has no option that names a frame (Research,
-    "Screenshots of an agent tab"), so it would take a patch to Firefox's layout painting.
-    Rejected: painting over the frame's rectangle in the finished image, because the frame's
-    element is in the page's process, which would report the rectangle in a message separate
-    from the drawing, and a menu that opens, moves or grows between the two is drawn uncovered
-    with nothing to show that it was. Rejected: hiding the frame in the page while the
-    screenshot is taken, because that changes a document the page and the extension both watch
-    and can change back. A frame that is not drawn does not refuse, because a manager may keep
-    the frame of a closed menu in the document (not checked for the managers of the table);
-    Firefox's layout sets the mark before it paints, and a frame the mark wrongly calls drawn
-    only refuses. The cost is
-    that an extension which keeps a frame on screen in every page refuses every screenshot
-    there, and that a manager which draws the icon in its field as a frame (Bitwarden's
-    `overlay/menu-button.html`) refuses for as long as the icon shows. Not covered: a menu an
-    extension draws in the page's own document instead of a frame (KeePassXC-Browser's list),
-    because Firefox cannot tell it from the page's content. The refusal is outside
+21. **A screenshot is refused while an extension's frame is in the page, by a rule of its
+    own.** A password manager's menu over a login field lists the user's account names, which
+    nothing Vimma collects for an agent may include (decision 9), and a screenshot would hand
+    them over as an image. `vimma_screenshot` is therefore refused while any browsing context
+    of the tab is a frame of an extension embedded in a page (behaviour 15). The parent reads
+    it from each context's document principal (`isEmbeddedExtensionFrame`, as decision 8
+    reads whose frame has focus), just before the drawing and again as soon as it is done,
+    before any frame is asked about its fields a second time, so that a frame added during
+    the drawing discards the image. Today such a screenshot is already refused, but only
+    because an extension's frame has no actor of Vimma's and F21 refuses a page with a frame
+    it cannot check (Research, "Screenshots of an agent tab"): the refusal speaks of payment
+    fields, and no rule or test names an extension's frame, so a change to that actor's
+    matches or to F21 would open it unnoticed. The rule is therefore one of its own, with its
+    own notice and tests. Refusing was chosen over drawing the page without the frame because
+    it needs only what the parent already knows and fails towards no image. Rejected: leaving
+    the frame out of the drawing, because Firefox paints an extension's frame into the same
+    piece as the page that embeds it and `drawSnapshot` has no option that names a frame, so
+    it would take a patch to Firefox's layout painting. Rejected: painting over the frame's
+    rectangle in the finished image, because the frame's element is in the page's process,
+    which would report the rectangle in a message separate from the drawing, and a menu that
+    opens, moves or grows between the two is drawn uncovered with nothing to show that it
+    was. Rejected: hiding the frame in the page while the screenshot is taken, because that
+    changes a document the page and the extension both watch and can change back. Rejected:
+    leaving it to F21's refusal, for the reasons above. Not built: a screenshot while the
+    extension's frame is hidden, because the one mark Firefox gives the parent is false for
+    a frame with `display: none` and is inherited from the embedders above, so it cannot show
+    that a frame is not drawn, and today's refusal makes no such exception either. The cost,
+    as today, is that an extension which keeps a frame of its own in every page, drawn or
+    hidden, leaves an agent no screenshot there, and that a manager refuses for as long as
+    its menu, or the icon in its field, is a frame in the page (Bitwarden's
+    `overlay/menu-button.html`); how long the managers of the table keep their frames in a
+    page was not run. F21's refusal of a frame Vimma cannot check stays, and still covers an
+    extension's document that the principal does not name (a sandboxed one). Not covered:
+    what an extension draws in the page's own document (KeePassXC-Browser's list) or in a
+    frame of the page's own origin that its script fills (`about:blank`, `srcdoc`), because
+    Firefox cannot tell it from the page's content; and a frame that is in the page only
+    during the drawing, between the two looks. The refusal is outside
     `vimma.feature.keyboard_logins`, because add-ons draw these menus in an agent tab whether
     or not the login key exists.
 
@@ -558,14 +573,14 @@ decisions 3 and 4 are about passwords.
   request for the user's own `f`, with rectangles and kinds. The parent **must not** ask it for
   an agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels), so an
   agent cannot list or press an entry of a password manager's menu, and a screenshot is
-  refused while such a frame is drawn, so the account names in the menu do not reach an agent
-  as an image either (behaviour 15, decision 21). A menu drawn in the page's own document is
-  not a frame and is not covered. Insert mode in an extension's frame gives keys to that
+  refused while such a frame is in the page, so the account names in the menu do not reach an
+  agent as an image either (behaviour 15, decision 21). A menu drawn in the page's own
+  document is not a frame and is not covered. Insert mode in an extension's frame gives keys to that
   extension's document, not to the page embedding it: the page cannot read them across the
   origin boundary. A page can embed an extension's web-accessible page and focus it from
   script; the cost is that the user's next keys go to that extension's frame until `Esc`, which
   the status bar's mode shows, and that an agent's screenshot of that page is refused while the
-  frame is drawn.
+  frame is there, as it is of a page with a `data:` frame.
 - **The agent workspace.** Add-ons run in every workspace and saved logins are shared by all of
   them (`docs/limits.md`). The login key works in an agent tab the user brought forward as in
   any other tab (decision 19); an agent still cannot press it (behaviour 14).
@@ -639,10 +654,10 @@ popup`.
 - `browser_vimma_mcp_elements.js`: `test_an_agents_list_has_nothing_from_an_extension_frame`;
   `browser_vimma_mcp_keys.js`: `test_keys_refuses_the_login_key`.
 - `browser_vimma_mcp_screenshot.js`, with the fixture extension's frame:
-  `test_screenshot_refused_while_an_extension_frame_is_drawn` (in the page and in a
-  cross-origin frame of it, with the pref off);
-  `test_screenshot_refused_when_an_extension_frame_shows_during_the_drawing`;
-  `test_screenshot_taken_while_an_extension_frame_is_hidden`.
+  `test_screenshot_refused_while_an_extension_frame_is_in_the_page` (the refusal's own text;
+  the frame drawn, hidden, and in a cross-origin frame of the page; with the pref off), which
+  fails today on the text alone;
+  `test_screenshot_refused_when_an_extension_frame_arrives_during_the_drawing`.
 
 ### E2E (`tests/e2e/`)
 
@@ -661,7 +676,9 @@ popup`.
   keys as Vim- and tmux-style and say that each can be remapped.
 - `docs/limits.md`: what Vimma cannot do for a manager (a popup-only manager needs a pick in the
   popup; a menu that takes no keyboard focus is reached with hints only), and that an agent gets
-  no screenshot of a page while an extension shows a frame of its own on it.
+  no screenshot of a page while an extension has a frame of its own in it.
+- [mcp-forms](mcp-forms.md): F21 gets a `(Since changed: …)` note for the refusal of behaviour
+  15 and its text.
 - `docs/security/05-add-ons.md` (commands run only from the user's key, the filter, private
   windows), `08-config-toml.md` (what `[addons.keys]` and `[passwords] manager` may name),
   `09-privacy-defaults.md` (Vimma holds no login), `12-agents-mcp.md` (the exclusions
@@ -705,8 +722,9 @@ chrome code that uses it.
    `ui/addon-commands.mjs` for its rows, built on part 3.
 7. `feat(hints): labels inside an extension's frame` (behaviours 10, 14 and 15, decisions 9,
    17 and 21): the `VimmaFrameHints` actor, core `page/frame-hints.mjs`, which checks its reply,
-   the agent exclusions and their tests, and the screenshot refusal in `ctl/AgentShot.sys.mjs`,
-   which is outside the pref, after part 5. Security review by a fresh session.
+   the agent exclusions and their tests, after part 5; and the screenshot refusal in
+   `ctl/AgentShot.sys.mjs`, which is outside the pref, needs part 5 only, and brings its lines
+   of the guide and of `docs/limits.md` with it. Security review by a fresh session.
 8. `feat(addons): [addons.keys] binds a key to an add-on's popup or command` (behaviour 12,
    decisions 10 and 18), built on part 3. Security review by a fresh session.
 9. `feat(passwords): the login key is on, with gl and ctrl+b s` (decision 14): the default
