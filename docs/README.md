@@ -67,6 +67,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
 - **The page:** [m1-actor-insert-scroll](specs/m1-actor-insert-scroll.md),
   [insert-focus](specs/insert-focus.md), [element-focus](specs/element-focus.md),
   [m1-hints](specs/m1-hints.md), [follow-link-switch](specs/follow-link-switch.md),
+  [hint-text-filter](specs/hint-text-filter.md),
   [m1-find](specs/m1-find.md), [live-grep](specs/live-grep.md),
   [m1-copy-mode](specs/m1-copy-mode.md), [page-suggestions](specs/page-suggestions.md),
   [pdf-mode](specs/pdf-mode.md), [popup-blocked](specs/popup-blocked.md),
