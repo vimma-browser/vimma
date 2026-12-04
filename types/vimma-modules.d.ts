@@ -109,6 +109,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/layouts.mjs": typeof import("../src/browser/base/content/vimma/core/layouts.mjs");
   "chrome://browser/content/vimma/core/link-urls.mjs": typeof import("../src/browser/base/content/vimma/core/link-urls.mjs");
   "chrome://browser/content/vimma/core/load-errors.mjs": typeof import("../src/browser/base/content/vimma/core/load-errors.mjs");
+  "chrome://browser/content/vimma/core/logins.mjs": typeof import("../src/browser/base/content/vimma/core/logins.mjs");
   "chrome://browser/content/vimma/core/modes.mjs": typeof import("../src/browser/base/content/vimma/core/modes.mjs");
   "chrome://browser/content/vimma/core/motions.mjs": typeof import("../src/browser/base/content/vimma/core/motions.mjs");
   "chrome://browser/content/vimma/core/nativeswap.mjs": typeof import("../src/browser/base/content/vimma/core/nativeswap.mjs");
