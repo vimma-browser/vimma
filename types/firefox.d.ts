@@ -2034,13 +2034,27 @@ interface DownloadList<D extends DownloadListEntry = DownloadListEntry> {
 // object): promiseBackgroundStarted is set on an extension with a background
 // (parent/ext-backgroundPage.js); backgroundContext is undefined while it has no background page
 // (Extension.sys.mjs), and the page's xulBrowser undefined without a message manager proxy
-// (ExtensionParent.sys.mjs).
+// (ExtensionParent.sys.mjs). `shortcuts` is set only on an extension whose manifest declares
+// commands (browser/components/extensions/parent/ext-commands.js, onManifestEntry): allCommands
+// lists them with the description and shortcut, either undefined when the manifest gives none,
+// and onCommand(name) is what the command's own key runs (ExtensionShortcuts.sys.mjs, buildKey).
+// privateBrowsingAllowed is whether the running extension may act in private windows.
 interface WebExtensionPolicy {
   readonly id: string;
+  /** Whether the extension is running (WebExtensionPolicy.webidl). */
+  readonly active: boolean;
+  readonly privateBrowsingAllowed: boolean;
   readonly extension: {
     promiseBackgroundStarted(): Promise<void>;
     readonly backgroundContext: { readonly xulBrowser: MozBrowser | undefined } | undefined;
+    readonly shortcuts?: ExtensionShortcuts;
   };
+}
+interface ExtensionShortcuts {
+  allCommands(): Promise<
+    { name: string; description: string | undefined; shortcut: string | undefined }[]
+  >;
+  onCommand(name: string): void;
 }
 declare var WebExtensionPolicy: {
   prototype: WebExtensionPolicy;

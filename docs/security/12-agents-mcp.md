@@ -740,9 +740,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   key Vimma leaves to the page, a key with no name Vimma binds (an IME's `Process`, a dead key),
   a key that moves in or picks from the page's suggestions, a trusted mousedown in the frame that
   has focus (their hints' presses included), and, from the frame that has focus, a trusted
-  composition, drop, or `beforeinput` of typed, composed, pasted or dropped text. Vimma's own
-  keys do not count (a scroll, the keys that open and answer the agent's question), so the user
-  can watch the agent and answer it. A field the page's script focuses on its own with none of
+  composition, drop, or `beforeinput` of typed, composed, pasted or dropped text, and a run of an
+  extension's command or button through `runAddonTarget` (the user's key, `:addon` or picker
+  row, on the tab the extension is given; 05-add-ons.md A4). Vimma's other keys do not count (a
+  scroll, the keys that open and answer the agent's question), so the user can watch the agent
+  and answer it. A field the page's script focuses on its own with none of
   these, such as a dialog with autofocus that the agent's own click opened, is not the user's,
   and the agent may fill it (issue #1325). The page's listeners for the agent's `click()`, and
   for a checkbox's `click()` in a fill, run as handling user input, as every trusted click's do,
