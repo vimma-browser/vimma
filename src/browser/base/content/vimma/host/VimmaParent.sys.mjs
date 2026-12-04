@@ -85,6 +85,15 @@ export class VimmaParent extends JSWindowActorParent {
       PdfOps.onOutline(this, msg.data);
       return undefined;
     }
+    if (msg.name === "Vimma:FrameFocus") {
+      // This frame's window lost focus, perhaps to an extension's frame in it, which reports
+      // nothing: the status bar reads the tab's mode again, from the parent's own records
+      // (keyboard-logins decision 8). Sent from a frame that no longer has focus, so before the
+      // focus check below; a forged one only redraws the status bar.
+      const browser = /** @type {MozTabBrowser | null} */ (bc.top.embedderElement);
+      if (browser) VimmaHost.onFrameFocus(browser);
+      return undefined;
+    }
     if (!MESSAGES.has(msg.name)) return undefined;
     // From a content process, which may be compromised: only the frame that has focus speaks
     // for the tab (a hidden cross-origin frame must not flip its mode), and only a well-formed
