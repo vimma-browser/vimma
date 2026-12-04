@@ -26,8 +26,18 @@
     </style>
     <script>
       const QUERY = new URLSearchParams(location.search);
-      /** The API's origin: this page's, or another host of the shop with `?api=<host>`. */
-      const API = QUERY.get("api") ? `https://${QUERY.get("api")}` : "";
+      /**
+       * The API's origin: this page's, or another host of the shop with `?api=<host>`. Only the
+       * shop's own hosts are taken, so that the address bar cannot send the page's requests,
+       * with their anti-forgery header, to another site.
+       */
+      const API_HOSTS = {
+        "example.com": "https://example.com",
+        "www.example.com": "https://www.example.com",
+        "test1.example.com": "https://test1.example.com",
+        "test2.example.com": "https://test2.example.com",
+      };
+      const API = API_HOSTS[QUERY.get("api") ?? ""] ?? "";
       /** The persisted documents' hashes (the .sjs's PERSISTED). */
       const HASHES = {
         SearchProducts: "f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9",
