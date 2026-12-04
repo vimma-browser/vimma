@@ -19,6 +19,7 @@ import {
 } from "../config/apis-file.mjs";
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
 import { clockTime, pausedText } from "./api-rate.mjs";
+import { staleText } from "./recorded-drift.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
 
@@ -51,9 +52,11 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  *   last good index staying in force, until one succeeds (behaviour 65)
  * @property {number} [unseen]  the operations a refresh added under `only` since the user last
  *   approved (behaviour 56)
- * @property {{ site: string, day: string, excluded: number } | null} [recorded]  a recorded
- *   service's or a seen list's site, the day its recording stopped and the requests it left out
- *   (docs/specs/recorded-apis.md behaviours 8 and 14)
+ * @property {{ site: string, day: string, excluded: number, stale?: number,
+ *   age?: string | null } | null} [recorded]  a recorded service's or a seen list's site, the day
+ *   its recording stopped and the requests it left out (docs/specs/recorded-apis.md behaviours 8
+ *   and 14); a kept one's stale operations (behaviour 29) and the age warning of a description 30
+ *   days old or more (behaviour 31)
  */
 /**
  * A row's state: `recorded, not kept` is a stopped recording's seen list, in memory only
@@ -232,6 +235,10 @@ export function apiItems(rows, today = "") {
           // recorded-apis behaviour 21: a recorded service's site and the day it was recorded
           // take base's place, and it has no token: its calls carry a container's cookies.
           rec ? `${shownName(rec.site)} (recorded ${rec.day})` : (r.base ?? ""),
+          // recorded-apis behaviours 29 and 31: beside the site, where the remedy is the same,
+          // a new recording.
+          ...(rec?.stale ? [staleText(rec.stale)] : []),
+          ...(rec?.age ? [shownName(rec.age)] : []),
           // Behaviour 58: next to base, where an eye looking for why an agent cannot reach the
           // service starts, with the command that undoes it.
           ...(r.off ? [`off (:api set ${r.name} on)`] : []),
@@ -610,7 +617,10 @@ export function baseQuestion(b) {
  * 14, 18 and 42): its site, the day it was recorded, the requests left out, whose sign-in
  * conversations' calls use (`signIn`, the file's `shared_sign_in`: null without the line, and for
  * a seen list), and every seen operation, `approved` false for one outside a kept `only`.
+ * A kept one's stale operations (`stale`, behaviour 29) and an old description's age warning
+ * (`age`, behaviour 31) are problems of the view.
  * @typedef {{ site: string, day: string, excluded: number, signIn: boolean | null,
+ *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
  *   read: boolean, seen: number, approved: boolean }[] }} RecordedView
  */
@@ -658,6 +668,9 @@ export function serviceView(v, today) {
   /** @param {string} label @param {string} text */
   const line = (label, text) => lines.push({ label, text });
 
+  /** @param {string} label @param {string} text */
+  const problem = (label, text) => lines.push({ label, text, problem: true });
+
   const state =
     v.state === "error"
       ? "error, not in force"
@@ -666,6 +679,10 @@ export function serviceView(v, today) {
   const rec = v.recorded;
   if (rec) {
     recordedHead(rec, line);
+    // recorded-apis behaviours 29 and 31: each with the remedy, a new recording.
+    const again = `record it again with :api record ${name}`;
+    if (rec.stale) problem("stale", `${staleText(rec.stale)}: ${again}`);
+    if (rec.age) problem("age", shownName(rec.age));
     if (v.state === SEEN_STATE) {
       recordedOperations(rec, line);
       line("file", `none: ${seenUse(name).replace("; ", " (")})`);

@@ -6,9 +6,8 @@
 // 27. An agent proposes operations of a stopped recording's seen list (seeded here as a recording
 // of the fixture shop leaves it, head_vimma_api_record.js); Vimma refuses an id it did not
 // record before anything is asked, asks one question with t, k and n, and `k` writes the
-// service's two files, mode 0600, with `write = true` when it kept a write. Until recorded calls
-// are built (Delivery 2) every call of a recorded service is a tool error that sends the agent
-// to the site's pages.
+// service's two files, mode 0600, with `write = true` when it kept a write. The calls of a kept
+// recorded service are browser_vimma_api_record_call.js's.
 
 "use strict";
 
@@ -352,10 +351,11 @@ add_task(async function k_keeps_both_files_and_turns_the_listed_writes_on() {
     const lines = String(found(ops).operations).split("\n");
     Assert.ok(lines.some((l) => l.startsWith(`${READ}  `) && !l.endsWith("not approved")));
     Assert.ok(lines.some((l) => l.startsWith(`${WRITE2}  `) && l.endsWith("  not approved")));
-    // Until recorded calls are built, a call sends nothing and says to use the pages.
+    // Behaviour 24: with no sign-in in the agent workspace, a call sends nothing and says where
+    // to sign in (browser_vimma_api_record_call.js reads with one).
     const call = await c.call("agent-api-call", { service: "shop", operation: READ });
     Assert.equal(call.error?.code, "failed");
-    Assert.stringContains(call.error?.message ?? "", "use the site's pages");
+    Assert.equal(call.error?.message, "sign in on the site's page in the agent workspace first");
     c.close();
   });
 });
@@ -593,7 +593,7 @@ add_task(async function an_agent_without_a_grant_learns_nothing_before_a_yes() {
     Assert.equal((await d.response(none)).error?.code, "denied");
     d.close();
 
-    // A kept recorded service's call, refused until recorded calls are built, names its site
+    // A kept recorded service's call, refused with no sign-in in the agent workspace, says so
     // only after the same question.
     await IOUtils.writeUTF8(paths.json, descriptionText(shopDescription()));
     await IOUtils.writeUTF8(paths.toml, keptToml([READ], false));

@@ -1810,7 +1810,48 @@ interface nsIPromptService {
 }
 interface FirefoxServices {
   prompt: nsIPromptService;
+  cookies: nsICookieManager;
 }
+// engine/netwerk/cookie/nsICookie.idl and nsICookieManager.idl (the members Vimma and its tests use)
+interface nsICookie {
+  readonly name: string;
+  readonly value: string;
+  readonly host: string;
+  /** The host without a leading dot. */
+  readonly rawHost: string;
+  readonly path: string;
+  readonly isSession: boolean;
+  readonly expiry: number;
+  readonly isPartitioned: boolean;
+  readonly originAttributes: {
+    userContextId?: number;
+    privateBrowsingId?: number;
+    partitionKey?: string;
+  };
+}
+interface nsICookieManager {
+  add(
+    host: string,
+    path: string,
+    name: string,
+    value: string,
+    isSecure: boolean,
+    isHttpOnly: boolean,
+    isSession: boolean,
+    expiry: number,
+    originAttributes: object,
+    sameSite: number,
+    schemeMap: number,
+    isPartitioned?: boolean,
+  ): unknown;
+  remove(host: string, name: string, path: string, originAttributes: object): void;
+  removeAll(): void;
+  getCookiesFromHost(host: string, originAttributes: object, sorted?: boolean): nsICookie[];
+  /** `pattern` is an origin-attributes pattern as JSON. */
+  getCookiesWithOriginAttributes(pattern: string, host?: string, sorted?: boolean): nsICookie[];
+  removeCookiesWithOriginAttributes(pattern: string, host?: string): void;
+}
+
 // engine/dom/webidl/Localization.webidl: a missing message formats as null.
 interface FirefoxLocalization {
   formatValuesSync(keys: readonly string[]): (string | null)[];

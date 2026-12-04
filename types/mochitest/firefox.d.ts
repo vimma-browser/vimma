@@ -79,39 +79,6 @@ interface nsIClipboard {
   isClipboardTypeSupported(whichClipboard: number): boolean;
 }
 
-// engine/netwerk/cookie/nsICookie.idl and nsICookieManager.idl (the members the tests use)
-interface nsICookie {
-  readonly name: string;
-  readonly value: string;
-  readonly host: string;
-  readonly path: string;
-  readonly isSession: boolean;
-  readonly expiry: number;
-  readonly originAttributes: { userContextId?: number; privateBrowsingId?: number };
-}
-interface nsICookieManager {
-  add(
-    host: string,
-    path: string,
-    name: string,
-    value: string,
-    isSecure: boolean,
-    isHttpOnly: boolean,
-    isSession: boolean,
-    expiry: number,
-    originAttributes: object,
-    sameSite: number,
-    schemeMap: number,
-    isPartitioned?: boolean,
-  ): unknown;
-  remove(host: string, name: string, path: string, originAttributes: object): void;
-  removeAll(): void;
-  getCookiesFromHost(host: string, originAttributes: object, sorted?: boolean): nsICookie[];
-  /** `pattern` is an origin-attributes pattern as JSON. */
-  getCookiesWithOriginAttributes(pattern: string, host?: string, sorted?: boolean): nsICookie[];
-  removeCookiesWithOriginAttributes(pattern: string, host?: string): void;
-}
-
 // engine/js/xpconnect/idl/mozIJSSubScriptLoader.idl
 interface mozIJSSubScriptLoader {
   /** Runs the script at `url` with `target` as its global (`this` in a test file: its scope). */
@@ -119,7 +86,6 @@ interface mozIJSSubScriptLoader {
 }
 
 interface FirefoxServices {
-  cookies: nsICookieManager;
   // engine/intl/locale/mozILocaleService.idl
   locale: { appLocaleAsBCP47: string };
   scriptloader: mozIJSSubScriptLoader;

@@ -107,6 +107,29 @@ export function driftOf(recorded, reply) {
   return null;
 }
 
+/** Replies of another status class in a row that mark an operation stale (gap G2, decided). */
+export const STALE_RUN = 3;
+
+/**
+ * What one reply does to its operation's mark (behaviour 29, decision 14): a reply that is not
+ * JSON, a missing field and an unknown persisted query mark it at once; a reply of another status
+ * class counts towards STALE_RUN in a row, since one wrong id (a 404) or argument (a 422) is no
+ * change of the site; a reply of the recorded class starts the count again; a 401, a 403 and a
+ * back-off, for which driftOf says nothing, leave the count as it is.
+ * @param {number} run  replies of another status class in a row before this one
+ * @param {{ signal: DriftSignal } | null} drift  driftOf's of this reply
+ * @param {number} status  this reply's @param {number} recordedStatus  the operation's
+ * @returns {{ stale: boolean, run: number }}
+ */
+export function driftStep(run, drift, status, recordedStatus) {
+  if (drift === null) {
+    const same = Math.floor(status / 100) === Math.floor(recordedStatus / 100);
+    return { stale: false, run: same ? 0 : run };
+  }
+  if (drift.signal !== "status") return { stale: true, run };
+  return { stale: run + 1 >= STALE_RUN, run: run + 1 };
+}
+
 /**
  * The tool error of a stale operation: it no longer matches the site, use the pages.
  * @param {string} name  the service's @param {string} operation  its id

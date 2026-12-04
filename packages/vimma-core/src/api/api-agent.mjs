@@ -413,6 +413,27 @@ export function signInContainer(service, { conversation }) {
   return service.sharedSignIn === true ? "workspace" : "conversation";
 }
 
+/** Where a call's container is, as its refusals say it. @param {"conversation" | "workspace"} signIn */
+const signInPlace = (signIn) =>
+  signIn === "conversation" ? "in this conversation" : "in the agent workspace";
+
+/**
+ * The refusal of a recorded call whose container holds no cookie for the site
+ * (docs/specs/recorded-apis.md behaviour 24, decision 21): where to sign in, by the call's
+ * container. It names no setting (behaviour 44).
+ * @param {"conversation" | "workspace"} signIn  signInContainer's
+ */
+export const noSiteCookie = (signIn) => `sign in on the site's page ${signInPlace(signIn)} first`;
+
+/**
+ * The tool error of a recorded call answered 401 or 403 (behaviour 29): a sign-in matter, not a
+ * change of the site, so it marks nothing and says where to sign in, by the call's container.
+ * @param {string} name @param {number} status @param {"conversation" | "workspace"} signIn
+ */
+export const signInAgain = (name, status, signIn) =>
+  `${name}: the site answered ${status}: sign in on the site's pages ${signInPlace(signIn)}, ` +
+  "then call again";
+
 /**
  * Whether behaviour 41's question is due, in the place of the no-cookie refusal (step 3 of
  * behaviour 24), for a call that passed every check that does not depend on a container: the

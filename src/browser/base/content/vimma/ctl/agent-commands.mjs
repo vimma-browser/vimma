@@ -42,15 +42,19 @@ import {
   callWhat,
   findResult,
   findWhat,
+  noSiteCookie,
   recordedFindResult,
   recordedRow,
   requestText,
   savedLine,
   serviceRow,
+  signInContainer,
   signInWord,
   siteServices,
   writeRecord,
 } from "../core/api-agent.mjs";
+import { buildRecordedRequest } from "../core/recorded-request.mjs";
+import { staleError } from "../core/recorded-drift.mjs";
 import { recordedProposeWhat } from "../core/recorded-propose.mjs";
 import {
   ApiProposeError,
@@ -707,13 +711,196 @@ async function widenService(conn, state, rid, proposal, before) {
  */
 
 /**
- * docs/specs/recorded-apis.md Delivery 1 (gap G7): until recorded calls are built, a call of a
- * recorded service sends nothing and sends the agent to the site's pages.
+ * docs/specs/recorded-apis.md Delivery 3: until a recorded service's writes ask their questions,
+ * a write or a batch of one sends nothing and sends the agent to the site's pages.
  * @param {Pick<ApiService, "name" | "site">} service
  */
 const recordedNotYet = ({ name, site }) =>
-  `${name} was recorded from ${site}'s own requests, and Vimma does not call recorded ` +
-  "operations yet: use the site's pages";
+  `${name} was recorded from ${site}'s own requests, and Vimma does not send its writes yet: ` +
+  "use the site's pages";
+
+/** The day's cap of a recorded service's reads in force (recorded-apis behaviours 33 to 35). */
+const recordedReadsPerDay = () => McpHost.config?.recordedReadsPerDay ?? 1000;
+
+/**
+ * The container a recorded service's call is made in, by its words (recorded-apis behaviours 24
+ * and 43, decision 25): the agent workspace's own for an MCP agent, and for a conversation while
+ * the service's file says `shared_sign_in = true`; else the conversation's own, NO_CONTAINER
+ * (none) when it has none yet, which holds no cookie. It is never made here: a call sends
+ * nothing from a container that holds no cookie for the site.
+ * @param {ConnId} conn @param {ApiService} service
+ * @returns {{ signIn: "conversation" | "workspace", userContextId: number }}
+ */
+function recordedContainer(conn, service) {
+  const signIn = signInContainer(service, { conversation: isBuiltinConn(conn) });
+  const shared = WorkspaceStore.agent?.userContextId;
+  if (signIn === "workspace") {
+    if (typeof shared !== "number" || shared <= 0) {
+      throw new AgentError("failed", "there is no agent workspace in Vimma (containers off?)");
+    }
+    return { signIn, userContextId: shared };
+  }
+  return { signIn, userContextId: agentWorkspace(conn).userContextId };
+}
+
+/**
+ * A read of a recorded service (docs/specs/recorded-apis.md behaviours 22 to 29, 31 and 33,
+ * decisions 11, 14, 21 and 26; security RA9 to RA11, M87 and M88). Every check that does not
+ * depend on a container comes first (behaviour 24, step 1): the operation in `only` or in this
+ * agent's try, its arguments and the path-argument checks (buildRecordedRequest), a write (sent
+ * to the pages until its questions are built), the stale mark and the day's cap; then the call's
+ * container and its cookie for the site (steps 2 and 3). For an agent without a grant, a check
+ * that fails is said after the question every command asks it (M1, RA8), so that it learns
+ * nothing of the recording first; the day's cap is `busy` before anything is asked. A read then
+ * asks as any command does: under a grant nothing (decision 26), without one the question that
+ * names the call's sign-in and an old description's age. ApiHost.call checks the mark, the cap
+ * and the cookie again after that wait, sends the read with the container's session, and reads
+ * the reply for drift.
+ * @param {ConnId} conn @param {AgentConn} state
+ * @param {{ service: string, operation: string, args?: Record<string, unknown>,
+ *   body?: Record<string, unknown>, fields?: string[], max_chars?: number, save_as?: string }} args
+ * @param {number | undefined} rid
+ * @param {{ service: ApiService,
+ *   busy: (refusal: import("../core/api-rate.mjs").ApiRefusal) => AgentError }} call
+ */
+async function recordedRead(conn, state, args, rid, { service, busy }) {
+  const tool = "vimma_api_call";
+  const name = service.name;
+  /** A refusal, after M1's question for an agent without a grant (RA8). */
+  const refuse = async (/** @type {string} */ code, /** @type {string} */ message) => {
+    await ask(conn, "agent-api-call", { service: name, detail: name }, state, rid);
+    throw new AgentError(code, message);
+  };
+  const tried = ApiHost.isTried(name, conn);
+  const rc = await ApiHost.recordedCall(name, conn);
+  if (ApiHost.isOff(name)) throw new AgentError("failed", offApi(name));
+  if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`);
+  let maxChars;
+  try {
+    parseFields(args.fields);
+    maxChars = replyCap(service.maxChars, args.max_chars);
+  } catch (e) {
+    if (e instanceof ApiReplyError) return refuse("invalid-args", e.message);
+    throw e;
+  }
+  if (args.save_as !== undefined) {
+    return refuse(
+      "invalid-args",
+      `save_as saves a published API's reply; ${name} was recorded from its site: call it ` +
+        "without save_as, with fields to keep the reply small",
+    );
+  }
+  const op = (service.only ?? []).includes(args.operation)
+    ? rc.index.operations.find((o) => o.id === args.operation)
+    : undefined;
+  if (op && !isRead(op)) {
+    // agent-apis behaviour 31: a try reads only; a kept service's writes wait for Delivery 3.
+    if (tried) return refuse("invalid-args", triedReadsOnly(name, op.id));
+    if (service.write) return refuse("failed", recordedNotYet(service));
+  }
+  /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
+  let request;
+  try {
+    request = buildRecordedRequest(
+      { name, only: service.only, write: service.write, site: service.site ?? "" },
+      rc.index,
+      args.operation,
+      { args: args.args, body: args.body },
+    );
+  } catch (e) {
+    if (e instanceof ApiRequestError) return refuse("invalid-args", e.message);
+    throw e;
+  }
+  if (!request.read) return refuse("failed", recordedNotYet(service));
+  const entry = /** @type {import("../core/openapi-index.mjs").Operation} */ (op);
+  // recorded-apis behaviour 27: a value the site derives is fetched with Delivery 4.
+  if (request.recorded?.derived.length) {
+    return refuse(
+      "failed",
+      `${entry.id} of ${name} needs a value the site derives, which Vimma does not fetch yet: ` +
+        "use the site's pages",
+    );
+  }
+  // Behaviour 29, RA11: a stale operation is refused before anything is asked or sent.
+  if (ApiHost.isStale(name, rc.description, entry.id)) {
+    return refuse("failed", staleError(name, entry.id));
+  }
+  // Behaviour 33, RA10: over the day's cap, `busy` with the time it frees.
+  const cap = recordedReadsPerDay();
+  const over = ApiHost.recordedOver(name, "read", cap);
+  if (over) throw busy(over);
+  // Behaviours 24 and 43: the call's container, and its cookie for the site (decision 21).
+  const { signIn, userContextId } = recordedContainer(conn, service);
+  const site = /** @type {string} */ (service.site);
+  if (!ApiHost.hasSiteCookie(site, userContextId)) return refuse("failed", noSiteCookie(signIn));
+  // Behaviours 25 and 31: the question, when one is asked, names the call's sign-in and an old
+  // description's age; what is asked is what is sent (agent-apis decision 16).
+  const what = callWhat(request, { session: site, signIn, age: rc.age });
+  const here = !!proposedHere.get(conn)?.has(`${name} ${service.origin}`);
+  const how = callAsk(service, request, { proposedHere: here });
+  // agent-apis behaviour 49: the fourth read of the same bytes in a minute is refused.
+  const same = apiRates.sameRead(
+    conn,
+    service,
+    `${request.method} ${request.url}\n${request.body ?? ""}`,
+    Date.now(),
+  );
+  if (!("release" in same)) throw busy(same);
+  /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
+  let sent;
+  try {
+    await ask(
+      conn,
+      "agent-api-call",
+      what,
+      state,
+      rid,
+      undefined,
+      how.always ?? false,
+      how.covered,
+      how.grants ?? false,
+    );
+    const late = apiRates.paused(conn, service, Date.now());
+    if (late) throw busy(late);
+    sent = await ApiHost.call(request, {
+      asked: service,
+      owner: conn,
+      userContextId,
+      fields: args.fields,
+      maxChars,
+      serviceMax: service.maxChars,
+      recorded: { operation: entry, description: rc.description, signIn, cap },
+    });
+  } catch (e) {
+    same.release();
+    throw e;
+  }
+  if (NOT_SENT.has(sent.net) && !("sent" in sent && sent.sent)) same.release();
+  if (sent.net === "paused" && "error" in sent) {
+    throw busy(
+      apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+    );
+  }
+  if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
+  if (sent.pause) AgentGate.notify(pauseNotice(name, sent.pause));
+  if ("refusal" in sent && sent.refusal) throw busy(sent.refusal);
+  if ("error" in sent && sent.net === "changed") {
+    AgentGate.note(conn, tool, what, "changed");
+    throw new AgentError("denied", sent.error, "changed");
+  }
+  if ("result" in sent) {
+    AgentGate.note(conn, tool, what, "replied", String(sent.result.status));
+    return sent.result;
+  }
+  AgentGate.note(
+    conn,
+    tool,
+    what,
+    "stopped",
+    sent.net === "stale" ? "stale" : sent.status ? String(sent.status) : stopWhy(sent.net),
+  );
+  throw new AgentError("failed", sent.error);
+}
 
 /**
  * A recording's proposal (docs/specs/recorded-apis.md behaviours 5 and 16 to 19, RA8): checked
@@ -1544,16 +1731,10 @@ const COMMANDS = {
     let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
     if (!("slot" in taken)) throw busy(taken);
     if (service.source === "recorded") {
-      // recorded-apis RA8: after the question any command asks an agent without a grant (M1),
-      // so that such an agent learns nothing of the recording, its site included.
-      await ask(
-        conn,
-        "agent-api-call",
-        { service: service.name, detail: service.name },
-        state,
-        rid,
-      );
-      throw new AgentError("failed", recordedNotYet(service));
+      return recordedRead(conn, state, { ...args, operation: args.operation ?? "" }, rid, {
+        service,
+        busy,
+      });
     }
     const tried = ApiHost.isTried(service.name, conn);
     const withToken = service.auth !== "none";

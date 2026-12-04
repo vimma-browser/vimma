@@ -3127,13 +3127,22 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   `shared_sign_in off` ends it and `:mcp forget` deletes the sign-in. That no tool result
   names the key is no control, since the guide names it.
   Tests so far (core: the key, the container, when the question is due, its text and
-  notices; the host's call, its order of checks and the stored answer wait on the call):
+  notices; the host: the call in its container, its cookie check before anything is asked and
+  after a question's yes, and the deny; the question and its stored answer wait on the host's
+  question):
   [`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts),
   [`a conversation's call uses its own container unless the file says shared_sign_in = true`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the sign-in question is due only when all four conditions of behaviour 41 hold`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the sign-in question shows the call that raised it`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the sign-in question names the service and the site and takes y and n only`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the sign-in question's two notices, and the notice when no question can be asked`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a container without a cookie for the site: the conversation's or the agent workspace's`](../../packages/vimma-core/test/api-agent.test.ts),
+  the call:
+  [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`cookies_gone_while_the_question_waited_send_nothing`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_derived_values_source_field_reaches_no_agent`](../../tests/browser/browser_vimma_api_record_call.js),
   the channel:
   [`a_session_request_carries_its_containers_cookies_as_the_sites_own`](../../tests/browser/browser_vimma_api_record_net.js),
   [`each_container_sends_only_its_own_cookies`](../../tests/browser/browser_vimma_api_record_net.js),
@@ -3162,15 +3171,17 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   container. When the kept description is older than 30 days the question also gives its age
   and how to record it again ([recorded-apis](../specs/recorded-apis.md) behaviours 25 and
   31, decision 26).
-  Tests so far (core: no question of its own for a recorded read, a hand-written `proposed`
-  kept, and the sign-in named by the call's container; the host passes that container and
-  waits on the session channel):
+  Tests (core: no question of its own for a recorded read, a hand-written `proposed` kept,
+  and the sign-in named by the call's container; the host: no question under a grant, and
+  without one a question that names the sign-in and the age):
   [`a recorded read under a grant asks nothing, the first of a connection included`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a hand-written proposed = true keeps the first-call question, under a session key`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a read's question without a grant says whose sign-in the call uses`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a question names this conversation's or the agent workspace's sign-in by the call's container`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`an old description's first call says its age and the remedy (behaviour 31)`](../../packages/vimma-core/test/agent-prompt.test.ts)
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`an old description's first call says its age and the remedy (behaviour 31)`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`without_a_grant_the_question_names_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.js)
 - M89. A write of a recorded service **must** ask, showing the request as M72 does and naming
   whose sign-in it uses (that of the call's container, M87 and M88;
   [recorded-apis](../specs/recorded-apis.md) behaviours 24 and 25), unless a standing

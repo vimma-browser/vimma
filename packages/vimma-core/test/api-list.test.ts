@@ -1257,6 +1257,86 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     );
   });
 
+  // recorded-apis behaviours 29 and 31: a kept recorded service with stale operations says so
+  // with their count, and a description 30 days old or more says its age and the remedy.
+  test("a kept recorded row says stale with a count, and an old description's age", () => {
+    const [item] = apiItems([
+      {
+        ...KEPT,
+        fileName: "shop.toml",
+        name: "shop",
+        file: "~/.config/vimma/apis/shop.toml",
+        description: "~/.config/vimma/apis/shop.recorded.json",
+        base: "https://example.com",
+        auth: "none",
+        token: false,
+        write: false,
+        operations: "3 of 9 operations",
+        recorded: {
+          site: "example.com",
+          day: "2026-10-31",
+          excluded: 0,
+          stale: 2,
+          age: "recorded 34 days ago; record it again with :api record shop",
+        },
+      },
+    ]);
+    expect(item?.detail).toBe(
+      "example.com (recorded 2026-10-31) · stale (2 operations) · recorded 34 days ago; record " +
+        "it again with :api record shop · write off · 3 of 9 operations · " +
+        "~/.config/vimma/apis/shop.toml, shop.recorded.json",
+    );
+  });
+
+  test("a kept recorded view says stale and the age on their own lines, as problems", () => {
+    const view = serviceView(
+      {
+        name: "shop",
+        state: "kept",
+        proposed: false,
+        base: "https://example.com",
+        spec: "shop.recorded.json",
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: null,
+        only: [],
+        operations: null,
+        write: false,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "",
+        description: null,
+        error: null,
+        recorded: {
+          site: "example.com",
+          day: "2026-10-31",
+          excluded: 0,
+          signIn: null,
+          stale: 1,
+          age: "recorded 34 days ago; record it again with :api record shop",
+          operations: [],
+        },
+      },
+      "2026-12-04",
+    );
+    expect(view.lines.slice(1, 5)).toEqual([
+      { label: "site", text: "example.com" },
+      { label: "recorded", text: "2026-10-31 · 0 operations seen" },
+      {
+        label: "stale",
+        text: "stale (1 operation): record it again with :api record shop",
+        problem: true,
+      },
+      {
+        label: "age",
+        text: "recorded 34 days ago; record it again with :api record shop",
+        problem: true,
+      },
+    ]);
+  });
+
   test("a seen list's view: every seen operation, and no file", () => {
     const view = serviceView(
       {

@@ -976,6 +976,15 @@ support-files = [
   "head_vimma_api_record.js",
 ]
 
+["browser_vimma_api_record_call.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_api_record_memory.js"]
 support-files = [
   "file_vimma_api_record_shop.html",
@@ -1033,6 +1042,15 @@ support-files = [
 
 ["browser_vimma_api_record_seen.js"]
 support-files = ["head_vimma_api_record.js"]
+
+["browser_vimma_api_record_stale.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
 
 ["browser_vimma_api_record_shop.js"]
 support-files = [

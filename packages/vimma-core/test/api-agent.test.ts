@@ -12,6 +12,7 @@ import {
   callWhat,
   findResult,
   graphqlVariables,
+  noSiteCookie,
   recordedFindResult,
   recordedRow,
   signInWord,
@@ -20,6 +21,7 @@ import {
   serviceRow,
   signInAskDue,
   signInContainer,
+  signInAgain,
   signInWhat,
   siteServices,
   writeRecord,
@@ -1256,5 +1258,33 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     expect(() => recordedFindResult("shop", index, { query: "zebra" }, { only: null })).toThrow(
       /no operation of shop matches those words/,
     );
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 24 and 29, decision 21: the refusal of a container that
+// holds no cookie for the site, and the tool error of a 401 or 403, say where to sign in by the
+// call's container, never by the caller, and never name shared_sign_in (behaviour 44).
+describe("where to sign in (recorded-apis behaviours 24 and 29)", () => {
+  test("a container without a cookie for the site: the conversation's or the agent workspace's", () => {
+    expect(noSiteCookie("conversation")).toBe(
+      "sign in on the site's page in this conversation first",
+    );
+    expect(noSiteCookie("workspace")).toBe(
+      "sign in on the site's page in the agent workspace first",
+    );
+  });
+
+  test("a 401 or 403 says to sign in on the site's pages, where the call was made", () => {
+    expect(signInAgain("shop", 401, "conversation")).toBe(
+      "shop: the site answered 401: sign in on the site's pages in this conversation, then call " +
+        "again",
+    );
+    expect(signInAgain("shop", 403, "workspace")).toBe(
+      "shop: the site answered 403: sign in on the site's pages in the agent workspace, then " +
+        "call again",
+    );
+    for (const text of [noSiteCookie("conversation"), signInAgain("shop", 401, "workspace")]) {
+      expect(text).not.toContain("shared_sign_in");
+    }
   });
 });
