@@ -43,10 +43,24 @@ import {
   tokenItems,
 } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
+import { sharedSignInNotice } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { openUrl } from "./tab-ops.mjs";
+
+/**
+ * `:api set <name> shared_sign_in on|off` (docs/specs/recorded-apis.md behaviour 42): `on` asks
+ * nothing, because the user typed it; either way the notice says what the line now means for
+ * every conversation and the command that changes it.
+ * @param {string} name @param {boolean} on
+ * @returns {Promise<{ text: string, error: boolean }>}
+ */
+async function setSharedSignIn(name, on) {
+  const r = await ApiHost.setSharedSignIn(name, on);
+  if ("error" in r) return { text: r.error, error: true };
+  return { text: sharedSignInNotice(name, r.site, on), error: false };
+}
 
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
 /**
@@ -606,9 +620,11 @@ export function runApi(win, text, say, ui = {}) {
           ? ApiHost.setWrite(name, command.value)
           : command.key === "write_allowance"
             ? ApiHost.setWriteAllowance(name, command.value)
-            : command.key === "enabled"
-              ? ApiHost.setEnabled(name, command.value)
-              : ApiHost.setValue(name, command);
+            : command.key === "shared_sign_in"
+              ? setSharedSignIn(name, command.value)
+              : command.key === "enabled"
+                ? ApiHost.setEnabled(name, command.value)
+                : ApiHost.setValue(name, command);
     set.then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {

@@ -3,8 +3,10 @@
 Status: accepted (phase 0, the technical check on `fixture:` pages, passed; phase 1, record and
 propose, implemented behind `vimma.feature.api_record`: `:api record` with its mark and caps,
 the seen list, the proposal with `t` and `k`, and the first half of `recorded-api.e2e` as
-`tests/e2e/scenarios/m0-recorded-api.json`; the guide's section of "Docs and changelog" and
-phases 2 to 4 not built yet) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
+`tests/e2e/scenarios/m0-recorded-api.json`; phase 2, reads, implemented behind the same pref: a
+recorded service's reads in the call's container with drift, the daily caps and the age, and
+the sign-in question of behaviour 41 with `shared_sign_in`; the guide's section of "Docs and
+changelog" and phases 3 and 4 not built yet) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source` and `shared_sign_in`;
 `api/api-allowance.mjs` and

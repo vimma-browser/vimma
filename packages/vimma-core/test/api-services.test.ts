@@ -260,9 +260,9 @@ describe("parseApiCommand", () => {
     // there by mistake would show again.
     const other = parseApiCommand("set pets spec https://pets.example/b.json");
     expect(other.kind === "refuse" && other.text).toBe(
-      ":api set pets takes on, off, write on|off, write_allowance on|off, purpose <text>, " +
-        "sites <host> …, max_chars <n>, only +<entry>, only -<entry> or base <address>; change other keys in " +
-        "apis/pets.toml",
+      ":api set pets takes on, off, write on|off, write_allowance on|off, " +
+        "shared_sign_in on|off, purpose <text>, sites <host> …, max_chars <n>, only +<entry>, " +
+        "only -<entry> or base <address>; change other keys in apis/pets.toml",
     );
     const pasted = parseApiCommand("set pets ghp_0123456789abcdef");
     expect(JSON.stringify(pasted)).not.toContain("ghp_");
@@ -297,6 +297,29 @@ describe("parseApiCommand", () => {
     });
     const more = parseApiCommand("set pets off now");
     expect(more.kind === "refuse" && more.text).toBe(":api set pets off takes nothing more");
+  });
+
+  // docs/specs/recorded-apis.md behaviour 42: `shared_sign_in on|off`, whether every
+  // conversation's calls of a recorded service use the agent workspace's sign-in.
+  test("set <name> shared_sign_in on and off", () => {
+    expect(parseApiCommand("set shop shared_sign_in on")).toEqual({
+      kind: "set",
+      name: "shop",
+      key: "shared_sign_in",
+      value: true,
+    });
+    expect(parseApiCommand("set shop shared_sign_in off")).toEqual({
+      kind: "set",
+      name: "shop",
+      key: "shared_sign_in",
+      value: false,
+    });
+    for (const bad of ["set shop shared_sign_in", "set shop shared_sign_in true"]) {
+      const r = parseApiCommand(bad);
+      expect(r.kind === "refuse" && r.text, bad).toBe(
+        ":api set shop shared_sign_in takes on or off",
+      );
+    }
   });
 
   // Behaviour 57 with Delivery 13: `write_allowance on|off`, whether a write's question may offer

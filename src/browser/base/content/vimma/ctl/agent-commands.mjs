@@ -48,7 +48,9 @@ import {
   requestText,
   savedLine,
   serviceRow,
+  signInAskDue,
   signInContainer,
+  signInWhat,
   signInWord,
   siteServices,
   writeRecord,
@@ -96,7 +98,12 @@ import {
   parseAgentKeys,
   shownKeys,
 } from "../core/agent-keys.mjs";
-import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
+import {
+  fillFits,
+  notSignedInNotice,
+  sharedSignInNotice,
+  shownNotice,
+} from "../core/agent-prompt.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import {
   SAVES_PER_CONNECTION,
@@ -744,6 +751,115 @@ function recordedContainer(conn, service) {
 }
 
 /**
+ * The one sign-in question of each recorded service that waits (docs/specs/recorded-apis.md
+ * behaviour 41), by the service's name: its answer as the line it wrote, `unanswered` for a
+ * question that ended without one (a stop, a timeout), `changed` when the file changed while it
+ * waited, `failed` when the line could not be written.
+ * @type {Map<string, Promise<"yes" | "no" | "unanswered" | "changed" | "failed">>}
+ */
+const signInAsks = new Map();
+
+/**
+ * Each conversation's task's marks (recorded-apis behaviours 41 and 44): the services whose
+ * sign-in question ended unanswered in that task, which it does not ask again, and those whose
+ * notice it showed, once a task.
+ * @type {Map<ConnId, { task: number, unanswered: Set<string>, told: Set<string> }>}
+ */
+const signInTasks = new Map();
+
+/** `conn`'s marks for the task it runs now. @param {ConnId} conn */
+function taskMarks(conn) {
+  const task = AgentGate.taskNumber(conn);
+  let marks = signInTasks.get(conn);
+  if (!marks || marks.task !== task) {
+    marks = { task, unanswered: new Set(), told: new Set() };
+    signInTasks.set(conn, marks);
+  }
+  return marks;
+}
+
+/**
+ * Behaviour 44's notice, in Vimma's own interface only and once for each task: the
+ * conversation is not signed in on the site, and the two remedies. It names `shared_sign_in`,
+ * so it never reaches a tool result or a model.
+ * @param {ConnId} conn @param {ApiService} service
+ */
+function tellNotSignedIn(conn, service) {
+  const marks = taskMarks(conn);
+  if (marks.told.has(service.name)) return;
+  marks.told.add(service.name);
+  AgentGate.notify(notSignedInNotice(service.name, service.site));
+}
+
+/**
+ * Behaviour 41's question for `service`, raised by `request` (one read, a write or a batch's
+ * first): asked under any grant with `y` and `n` only, a checkpoint that waits while the
+ * conversation's task runs. `y` writes `shared_sign_in = true` and `n` writes `false`, each
+ * only while the file is as it was when asked; the gate shows the notice of each. At most one
+ * waits for a service: another call that would raise it waits for that answer, and is
+ * withdrawn by its own stop.
+ * The answer's notice is shown here, once the line is written, so that it says what the file
+ * holds.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {ApiService} service @param {Readonly<import("../core/api-request.mjs").ApiRequest>} request
+ * @param {number} rev  the service's revision when `service` was read
+ * @returns {Promise<"yes" | "no" | "unanswered" | "changed" | "failed" | "withdrawn">}
+ */
+async function askSignIn(conn, state, rid, service, request, rev) {
+  const name = service.name;
+  const waiting = signInAsks.get(name);
+  if (!waiting) {
+    /** @param {boolean} on */
+    const write = async (on) => {
+      const r = await ApiHost.setSharedSignIn(name, on, { rev });
+      if ("error" in r) {
+        AgentGate.notify(
+          r.changed
+            ? `${name}: the file changed while the question waited; nothing was written`
+            : `${name}: the answer could not be kept; nothing was written`,
+        );
+        return r.changed ? "changed" : "failed";
+      }
+      AgentGate.notify(sharedSignInNotice(name, r.site, on));
+      return on ? "yes" : "no";
+    };
+    const asked = (async () => {
+      try {
+        await ask(
+          conn,
+          "agent-api-call",
+          signInWhat(service, request),
+          state,
+          rid,
+          undefined,
+          true,
+        );
+      } catch (e) {
+        if (!(e instanceof AgentError)) throw e;
+        return e.reason === "user" ? write(false) : "unanswered";
+      }
+      return write(true);
+    })();
+    signInAsks.set(name, asked);
+    try {
+      return await asked;
+    } finally {
+      if (signInAsks.get(name) === asked) signInAsks.delete(name);
+    }
+  }
+  // A call that waits for another's question: its own stop withdraws it.
+  /** @type {Promise<"withdrawn">} */
+  const withdrawn = new Promise((resolve) => {
+    if (rid !== undefined) (state.cancels ??= new Map()).set(rid, () => resolve("withdrawn"));
+  });
+  try {
+    return await Promise.race([waiting, withdrawn]);
+  } finally {
+    if (rid !== undefined) state.cancels?.delete(rid);
+  }
+}
+
+/**
  * A read of a recorded service (docs/specs/recorded-apis.md behaviours 22 to 29, 31 and 33,
  * decisions 11, 14, 21 and 26; security RA9 to RA11, M87 and M88). Every check that does not
  * depend on a container comes first (behaviour 24, step 1): the operation in `only` or in this
@@ -760,11 +876,12 @@ function recordedContainer(conn, service) {
  * @param {{ service: string, operation: string, args?: Record<string, unknown>,
  *   body?: Record<string, unknown>, fields?: string[], max_chars?: number, save_as?: string }} args
  * @param {number | undefined} rid
- * @param {{ service: ApiService,
- *   busy: (refusal: import("../core/api-rate.mjs").ApiRefusal) => AgentError }} call
+ * @param {{ service: ApiService, rev: number,
+ *   busy: (refusal: import("../core/api-rate.mjs").ApiRefusal) => AgentError }} call  `rev`: the
+ *   service's revision when `service` was read, before any wait
+ * @returns {Promise<import("../services/ApiHost.sys.mjs").CallResult>}
  */
-async function recordedRead(conn, state, args, rid, { service, busy }) {
-  const tool = "vimma_api_call";
+async function recordedRead(conn, state, args, rid, { service, rev, busy }) {
   const name = service.name;
   /** A refusal, after M1's question for an agent without a grant (RA8). */
   const refuse = async (/** @type {string} */ code, /** @type {string} */ message) => {
@@ -829,6 +946,56 @@ async function recordedRead(conn, state, args, rid, { service, busy }) {
   const cap = recordedReadsPerDay();
   const over = ApiHost.recordedOver(name, "read", cap);
   if (over) throw busy(over);
+  // agent-apis behaviour 49, step 1 of behaviour 24: the fourth read of the same bytes in a
+  // minute is refused before anything is asked; a read that is then not sent is taken back.
+  const same = apiRates.sameRead(
+    conn,
+    service,
+    `${request.method} ${request.url}\n${request.body ?? ""}`,
+    Date.now(),
+  );
+  if (!("release" in same)) throw busy(same);
+  try {
+    return await recordedSend(conn, state, args, rid, {
+      service,
+      rev,
+      busy,
+      request,
+      entry,
+      rc,
+      cap,
+      maxChars,
+      tried,
+      refuse,
+      same,
+    });
+  } catch (e) {
+    same.release();
+    throw e;
+  }
+}
+
+/**
+ * Steps 2 to 5 of recorded-apis behaviour 24 for a read that passed every check of step 1
+ * (recordedRead): the call's container and its cookie, the sign-in question of behaviour 41
+ * in its place when it is due, the read's own question, and the send.
+ * @param {ConnId} conn @param {AgentConn} state
+ * @param {Parameters<typeof recordedRead>[2]} args @param {number | undefined} rid
+ * @param {{ service: ApiService, rev: number,
+ *   busy: (refusal: import("../core/api-rate.mjs").ApiRefusal) => AgentError,
+ *   request: Readonly<import("../core/api-request.mjs").ApiRequest>,
+ *   entry: import("../core/openapi-index.mjs").Operation,
+ *   rc: { description: import("../core/recorded-description.mjs").RecordedDescription,
+ *     age: string | null },
+ *   cap: number, maxChars: number, tried: boolean,
+ *   refuse: (code: string, message: string) => Promise<never>,
+ *   same: { release: () => void } }} read
+ * @returns {Promise<import("../services/ApiHost.sys.mjs").CallResult>}
+ */
+async function recordedSend(conn, state, args, rid, read) {
+  const { service, rev, busy, request, entry, rc, cap, maxChars, tried, refuse, same } = read;
+  const tool = "vimma_api_call";
+  const name = service.name;
   // Behaviours 24 and 43: the call's container, and its cookie for the site (decision 21).
   /** @type {ReturnType<typeof recordedContainer>} */
   let container;
@@ -840,23 +1007,64 @@ async function recordedRead(conn, state, args, rid, { service, busy }) {
   }
   const { signIn, userContextId } = container;
   const site = /** @type {string} */ (service.site);
-  if (!ApiHost.hasSiteCookie(site, userContextId)) return refuse("failed", noSiteCookie(signIn));
+  if (!ApiHost.hasSiteCookie(site, userContextId)) {
+    const conversation = isBuiltinConn(conn);
+    // Behaviours 41 and 44: a conversation's call of a kept service whose file has no
+    // `shared_sign_in` line may ask whether the service may use the agent workspace's sign-in,
+    // when that container holds a cookie for the site, once a service.
+    if (conversation && !tried && service.sharedSignIn === null) {
+      const shared = WorkspaceStore.agent?.userContextId ?? 0;
+      // This task's marks, taken before the question waits, so that an unanswered end marks the
+      // task that asked and not one that started meanwhile.
+      const marks = taskMarks(conn);
+      const due =
+        !marks.unanswered.has(name) &&
+        signInAskDue(service, {
+          conversation,
+          tried,
+          ownCookie: false,
+          workspaceCookie: ApiHost.hasSiteCookie(site, shared),
+        });
+      if (!due) {
+        tellNotSignedIn(conn, service);
+        return refuse("failed", noSiteCookie(signIn));
+      }
+      const answer = await askSignIn(conn, state, rid, service, request, rev);
+      if (answer === "yes") {
+        // Behaviour 41: the call starts again at step 1, held to the file as the answer wrote it;
+        // its read of the same bytes is counted there, once.
+        same.release();
+        const now = ApiHost.serviceFor(name, conn);
+        if (!now) throw new AgentError("failed", noApi(name));
+        return recordedRead(conn, state, args, rid, {
+          service: now,
+          rev: ApiHost.revision(name),
+          busy,
+        });
+      }
+      if (answer === "changed") {
+        throw new AgentError("denied", `${name} changed while the user was asked`, "changed");
+      }
+      if (answer === "withdrawn") throw denied("cancelled");
+      if (answer === "failed") {
+        throw new AgentError("failed", `the user's answer for ${name} could not be kept`);
+      }
+      if (answer === "unanswered") {
+        marks.unanswered.add(name);
+        tellNotSignedIn(conn, service);
+      }
+      throw new AgentError("failed", noSiteCookie(signIn));
+    }
+    return refuse("failed", noSiteCookie(signIn));
+  }
   // Behaviours 25 and 31: the question, when one is asked, names the call's sign-in and an old
   // description's age; what is asked is what is sent (agent-apis decision 16).
   const what = callWhat(request, { session: site, signIn, age: rc.age });
   const here = !!proposedHere.get(conn)?.has(`${name} ${service.origin}`);
   const how = callAsk(service, request, { proposedHere: here });
-  // agent-apis behaviour 49: the fourth read of the same bytes in a minute is refused.
-  const same = apiRates.sameRead(
-    conn,
-    service,
-    `${request.method} ${request.url}\n${request.body ?? ""}`,
-    Date.now(),
-  );
-  if (!("release" in same)) throw busy(same);
   /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
   let sent;
-  try {
+  {
     await ask(
       conn,
       "agent-api-call",
@@ -887,9 +1095,6 @@ async function recordedRead(conn, state, args, rid, { service, busy }) {
       serviceMax: service.maxChars,
       recorded: { operation: entry, description: rc.description, signIn, cap },
     });
-  } catch (e) {
-    same.release();
-    throw e;
   }
   if (NOT_SENT.has(sent.net) && !("sent" in sent && sent.sent)) same.release();
   if (sent.net === "paused" && "error" in sent) {
@@ -915,6 +1120,15 @@ async function recordedRead(conn, state, args, rid, { service, busy }) {
     "stopped",
     sent.net === "stale" ? "stale" : sent.status ? String(sent.status) : stopWhy(sent.net),
   );
+  // Behaviour 44: a 401 or 403 in a conversation's own container, for a file with no line.
+  if (
+    sent.net === "sign-in" &&
+    signIn === "conversation" &&
+    !tried &&
+    service.sharedSignIn === null
+  ) {
+    tellNotSignedIn(conn, service);
+  }
   throw new AgentError("failed", sent.error);
 }
 
@@ -1749,6 +1963,7 @@ const COMMANDS = {
     if (service.source === "recorded") {
       return recordedRead(conn, state, { ...args, operation: args.operation ?? "" }, rid, {
         service,
+        rev,
         busy,
       });
     }
@@ -3578,6 +3793,7 @@ export function forgetListedSites(conn) {
  * @param {ConnId} conn
  */
 export function forgetAgentConnection(conn) {
+  signInTasks.delete(conn);
   opens.forget(conn);
   loads.forget(conn);
   keyCalls.forget(conn);

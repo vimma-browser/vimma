@@ -571,6 +571,16 @@ export const AgentGate = {
   },
 
   /**
+   * The number of the task a built-in conversation runs or ran last (0 before its first), so
+   * that a question that ended unanswered is not asked again in that task
+   * (docs/specs/recorded-apis.md behaviour 41).
+   * @param {ConnId} conn
+   */
+  taskNumber(conn) {
+    return queue.taskNumber(conn);
+  },
+
+  /**
    * Withdraw every question `conn` waits on, unanswered, its connection staying open: a stop of
    * a conversation (builtin-agent Behaviour 16), whose downloads ask after the step that
    * started them and so are not among its running calls (agent-chat-v2 Behaviour 2).

@@ -615,7 +615,7 @@ export function mcpClientName(name) {
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
  *   allowed?: Set<string>,
  *   writes?: Map<string, { used: number, of: number, data: unknown, gen: number }>,
- *   task?: true }}
+ *   task?: true, tasks?: number }}
  *   ConnState  `task`: a conversation's task runs, so its
  *   checkpoints wait without a time limit (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
@@ -865,12 +865,23 @@ export class AgentQueue {
     if (!c) return [];
     if (running) {
       c.task = true;
+      c.tasks = (c.tasks ?? 0) + 1;
       return [];
     }
     delete c.task;
     const timed = this.queue.filter((r) => r.conn === conn && r.untimed);
     for (const r of timed) delete r.untimed;
     return timed.map((r) => r.id);
+  }
+
+  /**
+   * The number of the task `conn` runs or ran last, counting from 1; 0 before its first. A
+   * question that ended unanswered is not asked again in the same task (docs/specs/recorded-apis.md
+   * behaviour 41).
+   * @param {ConnId} conn
+   */
+  taskNumber(conn) {
+    return this.conns.get(conn)?.tasks ?? 0;
   }
 
   /** MCP is on again: sessions keep their grants across a reconnect as before. */

@@ -81,6 +81,7 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "confirm", name: string }
  *   | { kind: "set", name: string, key: "write", value: boolean }
  *   | { kind: "set", name: string, key: "write_allowance", value: boolean }
+ *   | { kind: "set", name: string, key: "shared_sign_in", value: boolean }
  *   | { kind: "set", name: string, key: "enabled", value: boolean }
  *   | { kind: "set", name: string, key: "purpose", value: string }
  *   | { kind: "set", name: string, key: "base", value: string }
@@ -238,6 +239,14 @@ function parseSet(text, name, rest) {
     }
     return { kind: "set", name, key, value: value === "on" };
   }
+  // docs/specs/recorded-apis.md behaviour 42: whether every conversation's calls of a recorded
+  // service use the agent workspace's sign-in; the host refuses it for any other service.
+  if (key === "shared_sign_in") {
+    if ((value !== "on" && value !== "off") || more.length) {
+      return no("shared_sign_in takes on or off");
+    }
+    return { kind: "set", name, key, value: value === "on" };
+  }
   if (key === "purpose") {
     // Quotes around the whole text are the habit of a shell, not part of the purpose.
     const quoted = /^"([^"]*)"$/.exec(tail());
@@ -279,9 +288,9 @@ function parseSet(text, name, rest) {
     return { kind: "set", name, key, value: checked.base };
   }
   return no(
-    "takes on, off, write on|off, write_allowance on|off, purpose <text>, sites <host> …, " +
-      "max_chars <n>, only +<entry>, only -<entry> or base <address>; change other keys in " +
-      `${APIS_DIR}/${name}.toml`,
+    "takes on, off, write on|off, write_allowance on|off, shared_sign_in on|off, " +
+      "purpose <text>, sites <host> …, max_chars <n>, only +<entry>, only -<entry> or base " +
+      `<address>; change other keys in ${APIS_DIR}/${name}.toml`,
   );
 }
 

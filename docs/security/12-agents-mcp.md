@@ -3126,10 +3126,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the sign-in it used and shown; each first write names the agent workspace's sign-in;
   `shared_sign_in off` ends it and `:mcp forget` deletes the sign-in. That no tool result
   names the key is no control, since the guide names it.
-  Tests so far (core: the key, the container, when the question is due, its text and
-  notices; the host: the call in its container, its cookie check before anything is asked and
-  after a question's yes, and the deny; the question and its stored answer wait on the host's
-  question):
+  Tests (core: the key, the container, when the question is due, its text and notices; the
+  host: the call in its container, its cookie check before anything is asked and after a
+  question's yes, the deny, the question and its stored answer, and the command):
   [`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts),
   [`a conversation's call uses its own container unless the file says shared_sign_in = true`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the sign-in question is due only when all four conditions of behaviour 41 hold`](../../packages/vimma-core/test/api-agent.test.ts),
@@ -3154,8 +3153,19 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js),
   [`the_lookup_reads_the_dns_entry_the_connection_reads`](../../tests/browser/browser_vimma_api_record_net.js),
   [`the_deny_alone_refuses_a_call_to_another_host_of_the_site`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`a_loopback_peer_is_refused_before_a_byte_is_written`](../../tests/browser/browser_vimma_api_record_net.js)
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`a_loopback_peer_is_refused_before_a_byte_is_written`](../../tests/browser/browser_vimma_api_record_net.js),
+  the exception:
+  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`no_question_when_a_yes_would_change_nothing`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`one_question_for_two_calls_and_a_change_while_it_waits`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`api_set_shared_sign_in_with_its_notices`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`each task a conversation starts has a number of its own`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`set <name> shared_sign_in on and off`](../../packages/vimma-core/test/api-services.test.ts),
+  [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
+  A batch and a write raise the question with their questions (M89): **⚠ gap**
+  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of

@@ -19,6 +19,7 @@ import {
   grantNotice,
   isCheckpoint,
   isProposal,
+  isSignInAsk,
   mayOpenByItself,
   moreNotice,
   noGrant,
@@ -326,7 +327,11 @@ function onGate(event) {
   const w = win && windows.get(win);
   // A built-in conversation's steps under its grant are in its transcript, and its running
   // task in the status bar (docs/specs/builtin-agent.md Behaviour 12, 35): no notice for each.
-  const quiet = event?.kind === "ran" && isBuiltinConn(event.conn);
+  // The sign-in question's notice says what its answer wrote, so it comes from the caller once
+  // the line is written (docs/specs/recorded-apis.md behaviour 42), not at the key press.
+  const quiet =
+    (event?.kind === "ran" && isBuiltinConn(event.conn)) ||
+    ((event?.kind === "answered" || event?.kind === "timeout") && isSignInAsk(event.question));
   if (event && w && !quiet) {
     if (
       event.kind === "answered" &&
