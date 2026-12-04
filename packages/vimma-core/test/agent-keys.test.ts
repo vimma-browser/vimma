@@ -105,6 +105,13 @@ describe("the whitelist (D9)", () => {
     expect(refusal("[s")).toContain("(pane.previous_split) is refused");
   });
 
+  // docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91.
+  test("login.fill, addons.commands and addons.run are not agent actions", () => {
+    for (const id of ["login.fill", "addons.commands", "addons.run"]) {
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+    }
+  });
+
   test("downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)", () => {
     expect(AGENT_KEY_ACTIONS.has("downloads.picker")).toBe(false);
     expect(refusal("ctrl+b d")).toContain("the prefix");

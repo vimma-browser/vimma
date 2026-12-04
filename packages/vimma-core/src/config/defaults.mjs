@@ -71,9 +71,11 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  *   (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
  *   (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
  *   notice stays (docs/specs/m2-tab-keys.md, Since changed)
- * @property {{ save?: boolean, fill_on_load?: boolean }} [passwords]  saving and filling saved
- *   logins, Firefox's `signon.rememberSignons` and `signon.autofillForms`
- *   (docs/specs/password-storage.md)
+ * @property {{ save?: boolean, fill_on_load?: boolean, manager?: string,
+ *   fill_command?: string }} [passwords]  saving and filling saved logins, Firefox's
+ *   `signon.rememberSignons` and `signon.autofillForms` (docs/specs/password-storage.md), and the
+ *   password manager the login key uses with the command it runs there
+ *   (docs/specs/keyboard-logins.md behaviours 2 and 7)
  * @property {{ tab?: boolean }} [statusbar]  whether the status bar keeps its tab and title while
  *   the tab line is drawn (docs/specs/tab-line.md decision 16)
  * @property {{ enabled?: boolean, workspace?: string, ask_timeout?: number,

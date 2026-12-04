@@ -1172,3 +1172,49 @@ describe(":api completion", () => {
     );
   });
 });
+
+// docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, hidden by
+// their action ids while vimma.feature.keyboard_logins is off (host/addon-ops.mjs).
+describe("parseCommandLine: keyboard logins' commands", () => {
+  test(":login runs login.fill and :addoncommands runs addons.commands", () => {
+    expect(parseCommandLine(":login")).toStrictEqual(run("login", "login.fill"));
+    expect(parseCommandLine(":addoncommands")).toStrictEqual(
+      run("addoncommands", "addons.commands"),
+    );
+    expect(COMMANDS.find((c) => c.name === "login")).toMatchObject({
+      argument: "none",
+      description: "Fill the login form from your password manager",
+    });
+    expect(COMMANDS.find((c) => c.name === "addoncommands")).toMatchObject({
+      argument: "none",
+      description: "Picker of every add-on's commands",
+    });
+  });
+
+  test(":login and :addoncommands are hidden by their ids: not run, completed or suggested", () => {
+    const hidden = ["login.fill", "addons.commands"];
+    for (const line of [":login", ":login_fill", ":addoncommands", ":addon_commands"]) {
+      expect(errorOf(line, { hidden })).toMatchObject({
+        code: "unknown-command",
+        message: `not a command: "${line.slice(1)}"`,
+      });
+    }
+    const words = (line: string, options?: { hidden: string[] }) =>
+      completeCommandLine(line, options).candidates.map((c) => c.value);
+    expect(words(":logi", { hidden })).not.toContain("login");
+    expect(words(":addonc", { hidden })).not.toContain("addoncommands");
+    expect(words(":addon_c", { hidden })).not.toContain("addon_commands");
+    expect(words(":logi")).toContain("login");
+    expect(words(":addonc")).toContain("addoncommands");
+    expect(words(":addon_c")).toContain("addon_commands");
+    // A typo suggests none of them.
+    const named = /^(login|addoncommands|addon_commands)/;
+    for (const typo of [":logn", ":login_fil", ":addoncomands", ":addon_command"]) {
+      const { suggestions } = errorOf(typo, { hidden });
+      expect(suggestions.filter((w) => named.test(w))).toEqual([]);
+    }
+    expect(errorOf(":logn").suggestions).toContain("login");
+    // :addon and :addons are another action's, and stay.
+    expect(parseCommandLine(":addons", { hidden })).toStrictEqual(run("addons", "addons.picker"));
+  });
+});

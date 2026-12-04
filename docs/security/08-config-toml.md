@@ -674,6 +674,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   that `[keys]`, `[modal]` or a default already binds is an error that names both; that binding
   is dropped and the rest of the file loads (spec [keyboard-logins](../specs/keyboard-logins.md),
   behaviours 2, 7 and 12, decision 10).
-  `[passwords] manager` and `fill_command`: **⚠ gap**
-  ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  While `vimma.feature.keyboard_logins` is off, the two `[passwords]` keys are checked and
+  parsed but `defaults.toml` and the `:config` template do not list them.
+  `[passwords] manager` and `fill_command`:
+  [`manager defaults to auto and fill_command to empty`](../../packages/vimma-core/test/config-passwords.test.ts),
+  [`a manager that is not a string is a config error`](../../packages/vimma-core/test/config-passwords.test.ts),
+  [`manager is 1 to 128 characters and fill_command 0 to 128`](../../packages/vimma-core/test/config-passwords.test.ts),
+  [`a control character in either is a config error`](../../packages/vimma-core/test/config-passwords.test.ts).
   `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
