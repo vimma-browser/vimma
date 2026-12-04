@@ -52,7 +52,12 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   [`a row's id is a target the layer parses back to its command, or to the button`](../../packages/vimma-core/test/addons.test.ts),
   [`enter_runs_a_command_without_a_shortcut`](../../tests/browser/browser_vimma_addon_commands.js),
   [`a_private_window_lists_every_command_and_refuses_one_not_allowed`](../../tests/browser/browser_vimma_addon_commands.js).
-  `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  `[addons.keys]`, whose target is fixed when `config.toml` loads:
+  [`[addons.keys] binds addons.run with the id and command`](../../packages/vimma-core/test/keymap.test.ts),
+  [`an_addons_keys_binding_runs_the_command`](../../tests/browser/browser_vimma_addon_keys.js),
+  [`an_addons_keys_binding_opens_the_popup`](../../tests/browser/browser_vimma_addon_keys.js),
+  [`a_binding_for_an_add_on_not_installed_says_so`](../../tests/browser/browser_vimma_addon_keys.js),
+  [`a_menu_the_command_focuses_after_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.js).
   The login key: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
 - A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
   filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not

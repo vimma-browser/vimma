@@ -1,6 +1,8 @@
 # Spec: keyboard-logins
 
-Status: accepted · Area: core (`packages/vimma-core/src/keys/actions.mjs`, `keys/keymap.mjs`,
+Status: accepted (Delivery parts 1, 2, 3, 5, 6 and 7 built, behind `vimma.feature.keyboard_logins`
+except part 3's path for `:addon` and the add-on picker and part 7's screenshot refusal; parts 4, 8
+and 9 to come) · Area: core (`packages/vimma-core/src/keys/actions.mjs`, `keys/keymap.mjs`,
 `keys/dispatcher.mjs`, `keys/cmdline.mjs`, `config/defaults.mjs`, `config/config.mjs`,
 `ui/addons.mjs`, `ui/picker.mjs`, `ui/help.mjs`, and new `ui/addon-run.mjs`,
 `ui/addon-commands.mjs`, `page/logins.mjs` and `page/frame-hints.mjs`), chrome
