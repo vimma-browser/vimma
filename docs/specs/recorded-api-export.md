@@ -322,7 +322,7 @@ conversation export uses.
     documents in an `x-vimma-graphql` list, because that is the bent document recorded-apis
     decision 10 rejects: another tool would show one operation and could not call it without
     reading Vimma's extension. Not built: a second file in a format of Vimma's own, because
-    no use needs it yet; it can be added later, since a persisted-query hash and a kept
+    it can be added later without changing the document: a persisted-query hash and a kept
     document are the site's program text and not the user's data.
 13. **An operation that needs a derived value is exported, and its header is a required
     parameter that names its source.** The header of an anti-forgery token from another
@@ -354,14 +354,14 @@ conversation export uses.
 16. **An exported document never comes back as a recorded service.** A document becomes a
     published service only, whose requests carry no cookie (behaviour 6), so that a recorded
     service's description stays what Vimma itself recorded or the user wrote into its file by
-    hand (recorded-apis decision 4). Rejected: a command that makes a
-    recorded service from an OpenAPI document, so that recordings can be passed between
-    users, because it gives a description that Vimma did not write the user's session on a
-    site, which a question cannot show to be honest (agent-apis decision 32, recorded-apis
-    decision 4), and it would make Vimma a way to pass around descriptions of sites' internal
-    APIs for use with a sign-in (recorded-apis decision 15). The export itself stays within
-    that decision, which says that Vimma ships no recorded description and sends none
-    anywhere, and that an export is a local file of the user's.
+    hand (recorded-apis decision 4). Rejected: a command that makes a recorded service from
+    an OpenAPI document, so that recordings can be passed between users, because it gives the
+    user's session on a site to a description that Vimma did not write, which a question
+    cannot show to be honest (agent-apis decision 32, recorded-apis decision 4), and it would
+    make Vimma a way to pass around descriptions of sites' internal APIs for use with a
+    sign-in (recorded-apis decision 15). The export itself stays within that decision, which
+    says that Vimma ships no recorded description and distributes none, and that an export
+    is a local file of the user's.
 
 ## Security and privacy
 
@@ -446,12 +446,13 @@ Written first and seen to fail.
   file is for, where it goes, what is left out, that it holds shapes and no values, to read
   it before passing it on (the limit above), and the service file that adds it back as a
   published service; a row in the table of `:api` commands.
-- [recorded-apis](recorded-apis.md): decision 15 said that Vimma "has no way to share" a
-  description. Since this spec was accepted it says that Vimma ships none and sends none
-  anywhere, and that an export is a local file of the user's.
-- `docs/security/23-recorded-apis.md`: as above. `docs/security/11-out-of-scope-and-trust-boundaries.md`
-  says the same "has no way to share one" of what the code does today, and is reworded as
-  decision 15 was when the command of Delivery 2 merges.
+- [recorded-apis](recorded-apis.md): decision 15 says that Vimma ships no recorded description
+  and distributes none, and that an export is a local file of the user's. Its decision 10
+  names the export as one of a recorded description, kept or not.
+- `docs/security/23-recorded-apis.md`: the rule and the limit that Security and privacy names.
+- `docs/security/11-out-of-scope-and-trust-boundaries.md`: its sentence that Vimma "has no way
+  to share" a recorded description is true until the command exists, and the pull request of
+  Delivery 2 rewords it as recorded-apis decision 15 reads.
 - `CHANGELOG.md`: written by release-please from the commits; nothing user-visible before
   `vimma.feature.api_record` is removed.
 
@@ -463,8 +464,9 @@ The second touches what `docs/security/` covers and gets a separate review.
 1. **The converter.** `api/recorded-export.mjs` with its tests and fuzz test. Pure; nothing
    calls it yet.
 2. **The command.** `:api export <name>` in `api-services.mjs` and `host/api-ops.mjs`, the
-   shared file writer, the notice, the mochitest, the control and tool-list tests, the guide
-   and `docs/security/23-recorded-apis.md`.
+   shared file writer, the notice, the mochitest, the control and tool-list tests, the guide,
+   `docs/security/23-recorded-apis.md` and the sentence of
+   `docs/security/11-out-of-scope-and-trust-boundaries.md`.
 
 ## Open questions
 
