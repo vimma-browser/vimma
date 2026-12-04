@@ -1,0 +1,475 @@
+{
+  "name": "m0-recorded-api",
+  "description": "docs/specs/recorded-apis.md, Tests, End to end, its first half (Delivery 1: record and propose): the fixture shop of the recorded-apis mochitests (tools/e2e/api-shop.ts, its page tests/browser/file_vimma_api_record_shop.html) served at https://shop.example for this profile alone, through a proxy only this profile uses and a CA only it trusts (tools/e2e/api-host.ts). The real vimma-ctl mcp signs the agent workspace in on the shop's sign-in page (a, a grant), opens the shop with its elements and shows it (y). The user records it with :api record shop and y, after the 1 s arming; searches oat with gi in the page, and the agent adds oat drink to the basket with the button the elements named; the shop sees each call with the agent workspace's session, and the page shows the basket. :api record stop ends the recording; vimma_api_find lists shop with its 3 seen operations, recorded and not approved; vimma_api_propose asks for the three with t, k and n, the write named (writes, asked) and the hint k keep, writes on; k keeps them: apis/shop.toml and apis/shop.recorded.json are written, and with no command after the k the service's operations are listed approved. The proposal and the keep send the shop nothing. Calls through the recorded API are the second half, from Delivery 2 on.",
+  "timeoutSeconds": 90,
+  "prefs": {
+    "vimma.feature.api_record": true
+  },
+  "apis": {
+    "shop.example": "apis/recorded-shop.json"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:long.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "hold": true
+    },
+    {
+      "mcp": {
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "claude-code",
+            "version": "2.1.0"
+          }
+        },
+        "as": "init"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "init",
+        "expect": {
+          "result": {
+            "protocolVersion": "2025-11-25"
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "notifications/initialized"
+      }
+    },
+    {
+      "keys": ": m c p space o n enter"
+    },
+    {
+      "sleep": 0.5
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "https://shop.example/signin?user=agent"
+          }
+        },
+        "as": "signin"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "mcp-result": {
+        "of": "signin",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "https://shop.example/",
+            "elements": true
+          }
+        },
+        "as": "open"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "open",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_show",
+          "arguments": {
+            "tab": "$open.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace"
+          }
+        },
+        "as": "show"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "mcp-result": {
+        "of": "show",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "wait-for-state": {
+        "workspace": "agent",
+        "tabs": [
+          {
+            "title": "Signed in"
+          },
+          {
+            "selected": true,
+            "title": "Fixture shop"
+          }
+        ]
+      }
+    },
+    {
+      "keys": ": a p i space r e c o r d space s h o p enter"
+    },
+    {
+      "wait-for-state": {
+        "prompt": true
+      }
+    },
+    {
+      "sleep": 1.2
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "wait-for-state": {
+        "prompt": false,
+        "notice": true
+      }
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "prompt": false
+      }
+    },
+    {
+      "keys": "g i"
+    },
+    {
+      "wait-for-state": {
+        "mode": "insert"
+      }
+    },
+    {
+      "type": "oat"
+    },
+    {
+      "keys": "enter"
+    },
+    {
+      "wait-for-api": [
+        {
+          "method": "GET",
+          "path": "/api/search",
+          "query": {
+            "q": "oat"
+          },
+          "user": "agent",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_activate",
+          "arguments": {
+            "tab": "$open.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace",
+            "label": "$open.result.content.3.text~\"label\":\"(\\w+)\",\"kind\":\"button\",\"text\":\"Add Oat drink to basket\""
+          }
+        },
+        "as": "add"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "add",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              }
+            ]
+          }
+        },
+        "contains": ["Clicked", "the page changed in place"]
+      }
+    },
+    {
+      "wait-for-api": [
+        {
+          "method": "GET",
+          "path": "/api/search"
+        },
+        {
+          "method": "POST",
+          "path": "/api/basket/items",
+          "body": {
+            "product": 1,
+            "quantity": 1
+          },
+          "user": "agent",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/basket",
+          "user": "agent",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_read_page",
+          "arguments": {
+            "tab": "$open.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace"
+          }
+        },
+        "as": "read"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "read",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              }
+            ]
+          }
+        },
+        "contains": ["1 × Oat drink"]
+      }
+    },
+    {
+      "keys": ": a p i space r e c o r d space s t o p enter"
+    },
+    {
+      "wait-for-state": {
+        "notice": true
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_api_find",
+          "arguments": {}
+        },
+        "as": "list"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "list",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        },
+        "contains": [
+          "- shop: shop.example, 3 operations; recorded from the site's own requests; not approved"
+        ]
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_api_propose",
+          "arguments": {
+            "name": "shop",
+            "purpose": "weekly groceries",
+            "only": ["get-api-basket", "get-api-search", "post-api-basket-items"]
+          }
+        },
+        "as": "propose"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "k"
+    },
+    {
+      "mcp-result": {
+        "of": "propose",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        },
+        "contains": [
+          "The user kept \"shop\" in Vimma, with 3 operations recorded from the site's own requests."
+        ]
+      }
+    },
+    {
+      "wait-for-profile-file": "vimma/apis/shop.toml"
+    },
+    {
+      "wait-for-profile-file": "vimma/apis/shop.recorded.json"
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_api_find",
+          "arguments": {
+            "service": "shop",
+            "query": "basket search"
+          }
+        },
+        "as": "ops"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "ops",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text",
+                "text": "<untrusted-web-content>\nget-api-basket  GET /api/basket  read\nget-api-search  GET /api/search  read  query: q\npost-api-basket-items  POST /api/basket/items  write  body: product, quantity\n</untrusted-web-content>"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "wait-for-api": [
+        {
+          "method": "GET",
+          "path": "/api/search"
+        },
+        {
+          "method": "POST",
+          "path": "/api/basket/items"
+        },
+        {
+          "method": "GET",
+          "path": "/api/basket"
+        }
+      ]
+    }
+  ]
+}

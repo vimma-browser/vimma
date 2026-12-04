@@ -14,6 +14,10 @@
 // behind one (services/api-net.mjs). The names end in `.example`, which RFC 2606 reserves and no
 // resolver answers, and the proxy tunnels only to its own services on port 443, so any other
 // https request the browser makes is refused there.
+//
+// A fixture `{ "shop": true }` serves the fixture shop of the recorded-apis e2e instead
+// (api-shop.ts, docs/specs/recorded-apis.md, Tests, End to end): a page whose scripts call the
+// shop's JSON API with its session cookie and anti-forgery token, as a recording meets a site.
 
 import {
   chmodSync,
@@ -28,6 +32,7 @@ import { createServer as createProxy } from "node:http";
 import { createServer } from "node:https";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
+import { createShop } from "./api-shop.ts";
 import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
 
@@ -37,17 +42,26 @@ export type ApiReply = { status?: number; json?: unknown; echo?: true };
  * A service: its description, at `path` on the service's host (in the fixture file, `json` or a
  * `file` beside it), and its routes, `"<METHOD> <path>"` to a reply.
  */
-export type ApiFixture = {
+export type ServiceFixture = {
   description: { path: string; json?: unknown; file?: string };
   routes: Record<string, ApiReply>;
 };
-/** A call a service saw: `body` is the JSON sent, the text when it is not JSON, or null. */
+/** The fixture shop (api-shop.ts): its page, its sign-in and its API, with their state. */
+export type ShopFixture = { shop: true };
+export type ApiFixture = ServiceFixture | ShopFixture;
+/**
+ * A call a service saw: `body` is the JSON sent, the text when it is not JSON, or null. A call
+ * of the fixture shop's API adds the session's `user` (null signed out) and the `status` it got;
+ * its page and its sign-in are not calls.
+ */
 export type ApiRequest = {
   host: string;
   method: string;
   path: string;
   query: Record<string, string>;
   body: unknown;
+  user?: string | null;
+  status?: number;
 };
 export type ApiHost = {
   proxyPort: number;
@@ -76,6 +90,13 @@ const unknownFields = (v: Record<string, unknown>, known: string[], at: string) 
 /** @returns problems, empty when `f` is a service fixture */
 export function validateApiFixture(f: unknown): string[] {
   if (!isObject(f)) return ["a service fixture is a JSON object"];
+  if ("shop" in f) {
+    const errors = f.shop === true ? [] : ["shop is true"];
+    if (Object.keys(f).some((k) => k !== "shop")) {
+      errors.push("the shop has no description or routes: it serves its own");
+    }
+    return errors;
+  }
   const errors = unknownFields(f, FIXTURE_FIELDS, "");
   const d = f.description;
   if (!isObject(d)) {
@@ -122,7 +143,8 @@ export function loadApiFixture(file: string): ApiFixture {
   const f: unknown = JSON.parse(readFileSync(file, "utf8"));
   const errors = validateApiFixture(f);
   if (errors.length) throw new Error(`${file}: ${errors.join("; ")}`);
-  const fixture = f as ApiFixture;
+  if ("shop" in (f as ApiFixture)) return { shop: true };
+  const fixture = f as ServiceFixture;
   const { path, file: own } = fixture.description;
   const json =
     own === undefined
@@ -167,6 +189,11 @@ export async function startApiHost({
   services: Record<string, ApiFixture>;
 }): Promise<ApiHost> {
   const log: ApiRequest[] = [];
+  const shops = new Map(
+    Object.entries(services)
+      .filter(([, f]) => "shop" in f)
+      .map(([name]) => [name, createShop(name)]),
+  );
   const sockets: Set<Socket> = new Set();
   const track = (s: Socket) => {
     sockets.add(s);
@@ -190,6 +217,31 @@ export async function startApiHost({
     }
     const service = services[host];
     if (!service) return reply(404, { message: `no service at ${host}` });
+    const shop = shops.get(host);
+    if (shop) {
+      const out = shop.handle({
+        method,
+        host,
+        path: url.pathname,
+        query: url.searchParams,
+        headers: req.headers,
+        body: text,
+      });
+      if (out.api) {
+        log.push({
+          host,
+          method,
+          path: url.pathname,
+          query: Object.fromEntries(url.searchParams),
+          body: bodyValue(text),
+          user: out.user,
+          status: out.status,
+        });
+      }
+      res.writeHead(out.status, out.headers).end(out.body);
+      return;
+    }
+    if (!("description" in service)) return reply(500, { message: "no such fixture" });
     if (method === "GET" && url.pathname === service.description.path) {
       return reply(200, service.description.json);
     }

@@ -239,8 +239,13 @@ service's `base` is an https name that is not local, as for a user behind a prox
 in `.example`, which no resolver answers, and the proxy tunnels to its own services on port 443
 alone, so any other https request the browser makes is refused there. A fixture file holds the
 service's `description` (its path and a `file` beside it) and its `routes`, each
-`"<METHOD> <path>"` with a status and a JSON reply or `echo`. `config` copies a folder of the
-checkout in as the profile's config folder (`tests/e2e/fixtures/apis-config` holds `apis/`), and
+`"<METHOD> <path>"` with a status and a JSON reply or `echo`. A fixture `{ "shop": true }`
+(`apis/recorded-shop.json`, for `m0-recorded-api`) serves the recorded-apis mochitests' fixture
+shop instead (`tools/e2e/api-shop.ts`): their page, a sign-in at `/signin?user=<name>` that sets
+its session and anti-forgery cookies, and its JSON API with guarded writes and a basket per user;
+a call of its API is logged with the session's `user` and its `status`, its page is not.
+`config` copies a folder of the checkout in as the profile's config folder
+(`tests/e2e/fixtures/apis-config` holds `apis/`), and
 `model` scripts Vimma's own agent: each task, as typed into the chat window, maps to its turns
 (a tool call or the closing reply), answered by an OpenAI-compatible server on 127.0.0.1 at the
 pages' port plus 1000 (`tools/e2e/model.ts`, with the promo's model server), which `config.toml`
