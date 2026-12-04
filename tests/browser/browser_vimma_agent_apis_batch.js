@@ -7,7 +7,8 @@
 // asked every time with y and n only, with `:mcp request`'s list of every body opening with it.
 // A yes sends exactly those requests, in order, one a second; Vimma checks the service again
 // before each, and the batch stops at the first request that fails. The result says what became
-// of each item. The fixture service logs each write with its number and when it came.
+// of each item. The fixture service logs each write with its number and when it came; the pace
+// is timed where Vimma sends each write (sendTimes).
 // Behaviour 51 (Delivery 12's second pull request): a batch of one operation is summed up and
 // opens no list, a 429 with a short wait is waited out and its request sent once more, and an
 // operation that declares `Idempotency-Key` gets a key, the same one again after an unknown
@@ -124,6 +125,37 @@ async function served() {
   return r.json();
 }
 
+/**
+ * Starts noting when each write's channel opens, on the monotonic clock the pace keeps; `stop`
+ * ends it and returns the times in order. Decision 44's second is between the requests Vimma
+ * sends: ApiHost.call takes a batch's turn and then opens the channel, with nothing between them
+ * that waits for a timer, a lookup or the store, and Firefox notifies http-on-opening-request
+ * inside asyncOpen (nsHttpChannel::AsyncOpen). The fixture's log says when each request reached
+ * the test server instead, after proxy resolution, the connection, the TLS tunnel and the
+ * server's own queue: a delay that differs from one request to the next, so that two requests
+ * sent a second apart may arrive closer. A wait Vimma itself added after asyncOpen would not
+ * show here; ApiHost.call adds none.
+ */
+function sendTimes() {
+  /** @type {number[]} */
+  const times = [];
+  /** @param {nsISupports} subject */
+  const opened = (subject) => {
+    const url = subject.QueryInterface(Ci.nsIChannel).URI.spec;
+    if (url.startsWith(`${SERVICE}?n=`)) times.push(ChromeUtils.now());
+  };
+  let on = true;
+  const stop = () => {
+    if (on) Services.obs.removeObserver(opened, "http-on-opening-request");
+    on = false;
+    return times;
+  };
+  Services.obs.addObserver(opened, "http-on-opening-request");
+  // A task that fails before its stop does not leave the observer to the next files.
+  registerCleanupFunction(stop);
+  return { stop };
+}
+
 /** An agent connection after its hello, with MCP on. */
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
@@ -223,13 +255,17 @@ add_task(async function a_batch_asks_once_under_a_grant_and_sends_every_request_
 add_task(async function a_batch_is_sent_one_request_a_second() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
+    const sent = sendTimes();
     const id = c.request("agent-api-call", batch([1], [2], [3]));
     AgentGate.answer((await question()).id, { kind: "once" });
     Assert.equal((await c.response(id)).result?.complete, true);
-    const at = (await served()).map((s) => s.at);
+    const at = sent.stop();
     Assert.equal(at.length, 3);
+    Assert.equal((await served()).length, 3, "the service got each request");
     for (let i = 1; i < at.length; i++) {
-      // The fixture's clock is the browser's; a timer may fire a little early.
+      // The turn is taken on the same clock; 50 ms is left for the steps from it to the
+      // channel's open, which wait for nothing but run on a main thread that the system or a
+      // garbage collection may hold (997 ms was seen on two busy CPUs).
       Assert.greaterOrEqual(at[i] - at[i - 1], 950, `request ${i + 1} a second after the last`);
     }
     c.close();
@@ -242,6 +278,7 @@ add_task(async function a_batch_is_sent_one_request_a_second() {
 add_task(async function a_late_turn_still_leaves_a_second_before_the_next() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
+    const sent = sendTimes();
     const id = c.request("agent-api-call", batch([1], [2], [3]));
     // Holds the main thread across request 2's turn, so that its timer fires about 300 ms late:
     // from 500 ms after request 1's channel opens to 1300 ms after, timed from that channel
@@ -266,8 +303,9 @@ add_task(async function a_late_turn_still_leaves_a_second_before_the_next() {
     AgentGate.answer((await question()).id, { kind: "once" });
     await held;
     Assert.equal((await c.response(id)).result?.complete, true);
-    const at = (await served()).map((/** @type {{ at: number }} */ s) => s.at);
+    const at = sent.stop();
     Assert.equal(at.length, 3);
+    Assert.equal((await served()).length, 3, "the service got each request");
     Assert.greater(at[1] - at[0], 1200, "request 2 was held up");
     Assert.greaterOrEqual(at[2] - at[1], 950, "request 3 a second after the late request 2");
     c.close();
@@ -587,14 +625,16 @@ add_task(async function two_batches_to_one_service_share_the_pace() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
     const d = await agentClient();
+    const sent = sendTimes();
     const one = c.request("agent-api-call", batch([1], [2]));
     AgentGate.answer((await question()).id, { kind: "once" });
     const two = d.request("agent-api-call", batch([3], [4]));
     AgentGate.answer((await question()).id, { kind: "once" });
     await c.response(one);
     await d.response(two);
-    const at = (await served()).map((s) => s.at).sort((a, b) => a - b);
+    const at = sent.stop();
     Assert.equal(at.length, 4);
+    Assert.equal((await served()).length, 4, "the service got each request");
     for (let i = 1; i < at.length; i++) {
       Assert.greaterOrEqual(at[i] - at[i - 1], 950, `request ${i + 1} a second after the last`);
     }
