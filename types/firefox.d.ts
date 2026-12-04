@@ -2041,6 +2041,8 @@ interface DownloadList<D extends DownloadListEntry = DownloadListEntry> {
 // privateBrowsingAllowed is whether the running extension may act in private windows.
 interface WebExtensionPolicy {
   readonly id: string;
+  /** Whether the extension is running (WebExtensionPolicy.webidl). */
+  readonly active: boolean;
   readonly privateBrowsingAllowed: boolean;
   readonly extension: {
     promiseBackgroundStarted(): Promise<void>;

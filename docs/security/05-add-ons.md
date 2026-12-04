@@ -47,7 +47,7 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   The one path, with `Enter` in the add-on picker and `:addon`:
   [`runs an extension's button or command only through runAddonTarget, from host/`](../../tools/security/test/chrome-source.test.ts),
   [`colon_addon_and_enter_refuse_a_private_window_for_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addons.js),
-  [`with_the_pref_off_an_addons_keys_binding_runs_nothing`](../../tests/browser/browser_vimma_addon_run.js).
+  [`a_run_whose_tab_changed_during_the_lookup_runs_nothing`](../../tests/browser/browser_vimma_addon_run.js).
   The command picker: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
   `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
   The login key: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).

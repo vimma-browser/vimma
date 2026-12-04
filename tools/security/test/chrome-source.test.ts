@@ -367,28 +367,66 @@ describe("chrome code", () => {
   // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
   test("runs an extension's button or command only through runAddonTarget, from host/", () => {
     const OPS = "src/browser/base/content/vimma/host/addon-ops.mjs";
+    const KEYS = "src/browser/base/content/vimma/host/firefox-keys.mjs";
     const at = (h: string) => h.replace(/:\d+:/, ":");
-    const calls = hits(/\.triggerAction\(|shortcuts\??\.onCommand\(|\bbrowserActionFor\(/);
-    // Comments name the calls too; the code's lines are what counts.
+    // The names, not only their calls: an alias, a destructuring or a .call would hold them too.
+    // An extension's own key (its ext-keyset-id- keyset) and the "command" event its shortcuts
+    // object emits are the other two ways in.
+    const calls = hits(
+      /\b(triggerAction|browserActionFor|pageActionFor|sidebarActionFor)\b|\.shortcuts\b|ext-keyset-id-|emit\(\s*["']command/,
+    );
+    // Comments name them too; the code's lines are what counts.
     const code = calls.filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h));
     expect(code.map(at)).toEqual([
       `${OPS}: const action = win.gUnifiedExtensions?.browserActionFor(policy);`,
       `${OPS}: action.triggerAction(win);`,
+      `${OPS}: const shortcuts = policy?.extension?.shortcuts;`,
       `${OPS}: policy.extension.shortcuts?.onCommand(plan.command);`,
+      // Firefox's keys Vimma lets through: the extensions' own keysets are left out of them.
+      `${KEYS}: ? [...this.win.document.querySelectorAll('keyset:not([id^="ext-keyset-id-"]) key')]`,
     ]);
     const text = readFileSync(join(ROOT, OPS), "utf8");
-    // The button's helper has one caller, runAddonTarget, after planAddonRun's checks.
+    // The button's helper has one caller, runAddonTarget, after planAddonRun's checks and the
+    // last look at the window, the tab and the extension.
     expect(text.match(/\bpressButton\(/g)).toHaveLength(2);
+    expect(text.match(/\bstillTheSame\(/g)).toHaveLength(2);
     const run = text.slice(text.indexOf("export async function runAddonTarget("));
     const body = run.slice(0, run.indexOf("\n}\n"));
-    expect(body.indexOf("planAddonRun(")).toBeGreaterThan(body.indexOf("await listed("));
-    expect(body.indexOf("pressButton(")).toBeGreaterThan(body.indexOf("planAddonRun("));
-    expect(body.indexOf(".onCommand(")).toBeGreaterThan(body.indexOf("planAddonRun("));
-    expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
-    const reach = sources().filter(
-      ({ path, text: t }) => path !== OPS && /\brunAddonTarget\b/.test(t),
+    expect(body.indexOf("planAddonRun(target, state")).toBeGreaterThan(
+      body.indexOf("await listed("),
     );
+    expect(body.indexOf("stillTheSame(")).toBeGreaterThan(
+      body.indexOf("planAddonRun(target, state"),
+    );
+    expect(body.indexOf("pressButton(")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    expect(body.indexOf(".onCommand(")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    // No await between the last check and the call.
+    expect(body.slice(body.indexOf("stillTheSame(")).includes("await")).toBe(false);
+    expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
+    // Only host/ names the functions that run something; outside it, addon-ops gives the pref.
+    const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName)\b/;
+    const reach = sources().filter(({ path, text: t }) => path !== OPS && running.test(t));
     expect(reach.map((r) => r.path).filter((p) => !p.includes("/vimma/host/"))).toEqual([]);
+    const outside = sources().filter(
+      ({ path, text: t }) => !path.includes("/vimma/host/") && /addon-ops\.mjs/.test(t),
+    );
+    expect(outside.map((o) => o.path)).toContain(
+      "src/browser/base/content/vimma/about/AboutVimma.sys.mjs",
+    );
+    for (const { path, text: t } of outside) {
+      // A namespace or dynamic import would hand over every export.
+      expect(t, path).not.toMatch(
+        /import\s+\*\s+as\s+\w+\s+from\s+"[^"]*addon-ops|import\([^)]*addon-ops|importESModule\([^)]*addon-ops/,
+      );
+      const imported = [...t.matchAll(/import \{([^}]*)\} from "[^"]*addon-ops\.mjs"/g)]
+        .flatMap((m) => (m[1] ?? "").split(","))
+        .map((n) => n.trim())
+        .filter(Boolean);
+      expect(
+        imported.filter((n) => !/^(keyboardLoginsOn|KEYBOARD_LOGINS_\w+)$/.test(n)),
+        path,
+      ).toEqual([]);
+    }
   });
 
   // security.md P11: Firefox's primary password dialog, and the system login asked before it,

@@ -188,6 +188,9 @@ add_task(async function a_private_window_refuses_an_add_on_not_allowed_there() {
   try {
     const privTab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE);
     await focusWindowContent(privTab.linkedBrowser);
+    let shown = 0;
+    const onShown = () => shown++;
+    win.document.addEventListener("popupshowing", onShown, true);
     const refused = `${CMD.name} is not allowed in private windows (P in ctrl+b e)`;
     Assert.equal(
       await runAddonTarget(win, { id: CMD.id, command: "nokey" }),
@@ -200,21 +203,46 @@ add_task(async function a_private_window_refuses_an_add_on_not_allowed_there() {
       refused,
       "and the popup fallback",
     );
-    await TestUtils.waitForTick();
-    Assert.ok(!fixturePopupFocused(win), "no popup opened in the private window");
 
-    // An add-on allowed in private windows runs there.
+    // An add-on allowed in private windows runs there. Its command's round trip through the
+    // extension's process is also long enough for a popup the refusals had opened to show.
     const ran = allowed.command("go");
     Assert.equal(await runAddonTarget(win, { id: PRIVATE.id, command: "go" }), null, "allowed");
     Assert.equal((await ran).n, 1, "its command ran");
+    win.document.removeEventListener("popupshowing", onShown, true);
+    Assert.equal(shown, 0, "no popup opened in the private window");
+    Assert.ok(!fixturePopupFocused(win), "and none has focus");
   } finally {
     await BrowserTestUtils.closeWindow(win);
   }
-  // The refused command never reached the add-on: its next run follows the one before the window.
+  // The add-on saw no command from the private window. Firefox would refuse activeTab on a private
+  // tab too, so this alone does not show Vimma's check; the refusal texts above do.
   await focusPage();
   const next = cmd.command("nokey");
   await runAddonTarget(window, { id: CMD.id, command: "nokey" });
   Assert.equal((await next).n, n + 1, "nothing ran in the private window");
+});
+
+add_task(async function a_run_whose_tab_changed_during_the_lookup_runs_nothing() {
+  await focusPage();
+  const before = cmd.command("nokey");
+  await runAddonTarget(window, { id: CMD.id, command: "nokey" });
+  const { n } = await before;
+  const other = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/");
+  gBrowser.selectedTab = tab;
+  // The key's tab is the test page; another is selected while the add-on is looked up.
+  const said = runAddonTarget(window, { id: CMD.id, command: "nokey" });
+  gBrowser.selectedTab = other;
+  Assert.equal(await said, "the tab changed: press the key again", "the command is refused");
+  gBrowser.selectedTab = tab;
+  const button = runAddonTarget(window, { id: POPUP.id, command: null });
+  gBrowser.selectedTab = other;
+  Assert.equal(await button, "the tab changed: press the key again", "and the button");
+  BrowserTestUtils.removeTab(other);
+  await focusPage();
+  const next = cmd.command("nokey");
+  await runAddonTarget(window, { id: CMD.id, command: "nokey" });
+  Assert.equal((await next).n, n + 1, "the refused run reached the add-on not at all");
 });
 
 add_task(async function a_system_add_on_is_not_installed() {

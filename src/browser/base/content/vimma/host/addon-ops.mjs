@@ -230,6 +230,40 @@ async function declaredCommands(policy) {
 }
 
 /**
+ * The running extension of a listed, enabled add-on, or null: one blocklisted, unsigned or
+ * failing to start is enabled in the AddonManager's sense but has no active policy.
+ * @param {string} id
+ */
+function runningPolicy(id) {
+  const policy = globalThis.WebExtensionPolicy.getByID(id);
+  return policy?.active ? policy : null;
+}
+
+/**
+ * Whether the run may still go ahead after the awaits of the lookup, checked with no await
+ * between it and the call: the same running extension, still allowed in a private window, and
+ * the key's window and tab still the ones the extension's `activeTab` goes to. Firefox gives
+ * activeTab to the selected tab of the most recent browser window at the time of the call
+ * (ext-commands.js, tabTracker.activeTab), not to the window it was asked from.
+ * @param {BrowserWindow} win
+ * @param {MozTabbrowserTab} tab  the tab selected when the key was pressed
+ * @param {WebExtensionPolicy} policy
+ * @param {boolean} privateWindow
+ * @returns {string | null} why not
+ */
+function stillTheSame(win, tab, policy, privateWindow) {
+  if (runningPolicy(policy.id) !== policy) return "the add-on changed: press the key again";
+  if (privateWindow && !policy.privateBrowsingAllowed) {
+    return "the add-on changed: press the key again";
+  }
+  if (Services.wm.getMostRecentWindow("navigator:browser") !== win) {
+    return "the window changed: press the key again";
+  }
+  if (win.gBrowser.selectedTab !== tab) return "the tab changed: press the key again";
+  return null;
+}
+
+/**
  * The one way Vimma runs something of an extension (docs/specs/keyboard-logins.md decisions 5, 6
  * and 13): looks the add-on up again by id through the add-on picker's filter, reads the
  * commands it declares, takes core's planAddonRun, then makes one of the two calls Firefox's own
@@ -239,15 +273,23 @@ async function declaredCommands(policy) {
  * the target comes only from config.toml, the table of password managers or the row or name the
  * user picked (docs/security/05-add-ons.md, A4), never from a page, an actor message or the
  * control socket.
- * @param {BrowserWindow} win  the window of the key, whose selected tab the extension is given
+ * @param {BrowserWindow} win  the window of the key, whose selected tab the extension is given;
+ *   a run whose window or tab changed while the add-on was looked up runs nothing
  * @param {AddonTarget} target
  * @param {{ missing?: "refuse" | "popup", label?: string }} [options]  missing: what a command
  *   the add-on does not declare does; label: the name to say when the add-on is not installed
  * @returns {Promise<string | null>} the notice's text
  */
 export async function runAddonTarget(win, target, { missing = "refuse", label } = {}) {
+  const tab = win.gBrowser.selectedTab;
+  const privateWindow = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
   const found = await listed(target.id);
-  const policy = found?.item.enabled ? globalThis.WebExtensionPolicy.getByID(target.id) : null;
+  const policy = found?.item.enabled ? runningPolicy(target.id) : null;
+  if (found?.item.enabled && !policy) {
+    // Core's text for the name, so a name cannot carry control characters into the notice.
+    const gone = planAddonRun(target, null, { privateWindow, label: found.item.display });
+    return "refuse" in gone ? gone.refuse.replace(/ is not installed$/, " is not running") : null;
+  }
   /** @type {AddonRunState | null} */
   const state = found && {
     name: found.item.display,
@@ -257,12 +299,12 @@ export async function runAddonTarget(win, target, { missing = "refuse", label } 
     privateAllowed: found.item.privateAllowed && !!policy?.privateBrowsingAllowed,
     commands: (await declaredCommands(policy)).map((c) => c.name),
   };
-  const privateWindow = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
   const plan = planAddonRun(target, state, { privateWindow, missing, label });
   if ("refuse" in plan) return plan.refuse;
-  // planAddonRun refuses a missing add-on, so `found` is set here; an enabled add-on without a
-  // policy is one still starting or failing to.
-  if (!found || !policy) return `${found?.item.display ?? target.id}: no popup or button`;
+  // planAddonRun refuses a missing or disabled add-on, and a running one has its policy.
+  if (!found || !policy) return null;
+  const changed = stillTheSame(win, tab, policy, privateWindow);
+  if (changed) return changed;
   if (plan.run === "command") {
     policy.extension.shortcuts?.onCommand(plan.command);
     return null;
@@ -271,18 +313,21 @@ export async function runAddonTarget(win, target, { missing = "refuse", label } 
 }
 
 /**
- * Ids of the enabled, listed add-ons: what the login key's `"auto"` chooses among
- * (core `page/logins.mjs`, resolveLoginManager).
+ * Ids of the enabled, listed add-ons that are running: what the login key's `"auto"` chooses
+ * among (core `page/logins.mjs`, resolveLoginManager).
  * @returns {Promise<string[]>}
  */
 export async function enabledAddonIds() {
-  return (await addonPickerItems()).filter((i) => i.enabled).map((i) => i.addonId);
+  return (await addonPickerItems())
+    .filter((i) => i.enabled && runningPolicy(i.addonId))
+    .map((i) => i.addonId);
 }
 
 /**
- * Every command the enabled, listed add-ons declare, in each add-on's own order; one add-on's
- * with `addonId`. Page actions and sidebars are left out (UNSUPPORTED_COMMANDS), and so is a
- * name no target can hold (parseAddonTarget), so every record is one runAddonTarget can run.
+ * Every command the enabled, listed, running add-ons declare, in each add-on's own order; one
+ * add-on's with `addonId`. Page actions and sidebars are left out (UNSUPPORTED_COMMANDS), and so
+ * is a name no target can hold (parseAddonTarget), so every record is one runAddonTarget can run.
+ * The description and shortcut are the add-on's own text, for the picker to render as text.
  * @param {string | null} [addonId]
  * @returns {Promise<CommandRecord[]>}
  */
@@ -292,7 +337,7 @@ export async function addonCommandRecords(addonId = null) {
   );
   const perAddon = await Promise.all(
     items.map(async (item) => {
-      const commands = await declaredCommands(globalThis.WebExtensionPolicy.getByID(item.addonId));
+      const commands = await declaredCommands(runningPolicy(item.addonId));
       return commands
         .filter(
           ({ name }) =>
@@ -331,8 +376,10 @@ export async function openAddonByName(win, text) {
  * @returns {Promise<string | null>}
  */
 export async function openAddonById(win, id) {
-  if (!(await listed(id))) return ADDON_GONE;
-  return runAddonTarget(win, { id, command: null });
+  const target = { id, command: null };
+  const said = await runAddonTarget(win, target);
+  const missing = planAddonRun(target, null, { privateWindow: false });
+  return "refuse" in missing && said === missing.refuse ? ADDON_GONE : said;
 }
 
 /**
