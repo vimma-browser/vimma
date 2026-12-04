@@ -63,7 +63,11 @@ relative to `engine/` (Firefox 157.0.1); Zen paths are relative to `zen-browser/
   dropping the identity. It does **not** close tabs. The same clear broadcasts
   `clear-origin-attributes-data`, on which SessionStore forgets closed tabs of that container
   (`browser/components/sessionstore/SessionStore.sys.mjs:1016-1024, 5004-5014`): after a delete,
-  "undo close tab" cannot bring them back.
+  "undo close tab" cannot bring them back. (Since changed: a closed tab's last session update
+  can come after its content browser is gone and would list the tab again, so a delete closes
+  the container's tabs and waits for SessionStore's `sessionstore-browser-shutdown-flush` for
+  each before `remove`, rather than `closeContainerTabs`, which waits for the browsers only;
+  [security model W10](../security/03-workspace-deletion-and-containers.md).)
 - **Prefs** (`browser/app/profile/firefox.js:2766-2771`): `privacy.userContext.enabled` (default
   true). Flipping it to false makes CIS close every container tab, clear the data of every public
   container and reset `containers.json` to the defaults (CIS:237, 268-283): every workspace
