@@ -69,6 +69,24 @@ describe("the daily caps (behaviour 33)", () => {
     expect(c.over("bank", "write", NOON, 200)).toBeNull();
   });
 
+  // Behaviour 33, RA10: the host counts a call when it passes the cap, before it is sent, so
+  // that calls made at the same time cannot all fit; a call that then sends nothing is taken
+  // back.
+  test("a call counted before it is sent and taken back when nothing went", () => {
+    const c = new RecordedCounts();
+    c.add("shop", "read", NOON);
+    expect(c.over("shop", "read", NOON, 1)).not.toBeNull();
+    c.remove("shop", "read", NOON);
+    expect(c.over("shop", "read", NOON, 1)).toBeNull();
+    // Only one call of that time is taken back, and nothing of another kind or service.
+    addMany(c, "shop", "read", 2, NOON);
+    c.add("shop", "write", NOON);
+    c.remove("shop", "read", NOON);
+    c.remove("bank", "read", NOON);
+    c.remove("shop", "read", NOON + 1);
+    expect(JSON.parse(c.text(NOON))).toEqual({ shop: { reads: [NOON], writes: [NOON] } });
+  });
+
   test("one count for a service, whichever connection made the calls", () => {
     // The host keeps one RecordedCounts for every connection (behaviour 33: "across
     // connections"), so calls of two agents add to the same count.

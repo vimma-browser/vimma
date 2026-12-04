@@ -1,0 +1,397 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md, behaviours 22 to 25, 27, 31 and 33, decisions 11, 21 and 26.
+// A read of a kept recorded service of the fixture shop (head_vimma_api_record.js) is sent from
+// the parent with the cookies of the call's container: the agent workspace's own for an MCP
+// agent, a conversation's own for a conversation, and no other. Under a grant no read asks, the
+// first of a connection included; without one the read's question names the sign-in and an old
+// description's age. A container with no cookie for the site sends nothing, before anything is
+// asked and again after a question's yes; the day's cap is `busy` before anything is asked or
+// sent; a derived value's source field never reaches the agent.
+
+"use strict";
+
+/* global Client -- from head_vimma_control.js */
+/* global apisFolder -- from head_vimma_apis.js */
+/* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, signOutShop, shopDescription,
+   withShopRecording, addShopTask -- from head_vimma_api_record.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
+const { questionLine } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
+const { descriptionText } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/recorded-description.mjs",
+);
+
+const READS = ["get-api-basket", "get-api-search", "get-api-session", "get-api-products-p1"];
+const WRITE = "post-api-basket-items";
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+const LNA_PERMISSIONS = ["loopback-network", "local-network"];
+
+/** The session-only denies a recorded call leaves on the shop's origin, in any container. */
+function clearDenies() {
+  for (const p of Services.perms.all) {
+    if (LNA_PERMISSIONS.includes(p.type) && p.principal.originNoSuffix === SHOP_ORIGIN) {
+      Services.perms.removePermission(p);
+    }
+  }
+}
+registerCleanupFunction(clearDenies);
+
+/**
+ * Whether the shop's origin in the container `userContextId` holds the deny of each LNA
+ * permission (spec behaviour 23).
+ * @param {number} userContextId
+ */
+function deniedIn(userContextId) {
+  const principal = Services.scriptSecurityManager.createContentPrincipal(
+    Services.io.newURI(SHOP_ORIGIN),
+    { userContextId },
+  );
+  return LNA_PERMISSIONS.map(
+    (type) =>
+      Services.perms.testExactPermissionFromPrincipal(principal, type) ===
+      Services.perms.DENY_ACTION,
+  );
+}
+
+/**
+ * The kept shop's two files in `dir`'s apis/, as `k` on a proposal writes them.
+ * @param {string} dir @param {{ only?: string[], write?: boolean }} [options]
+ */
+async function keepShop(dir, { only = READS, write = false } = {}) {
+  const folder = apisFolder(dir);
+  await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
+  await IOUtils.writeUTF8(
+    PathUtils.join(folder, "shop.recorded.json"),
+    descriptionText(shopDescription()),
+  );
+  await IOUtils.writeUTF8(
+    PathUtils.join(folder, "shop.toml"),
+    `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
+      `only = [${only.map((id) => `"${id}"`).join(", ")}]\nwrite = ${write}\n`,
+  );
+  await ConfigHost.reload();
+  Assert.equal(ApiHost.service("shop")?.source, "recorded", "the kept shop is in force");
+}
+
+/**
+ * The shop installed, recorded APIs and MCP on with `config` more of config.toml, the shop kept
+ * with `keep`, for `task`; afterwards every grant and count is gone.
+ * @param {{ config?: string, keep?: { only?: string[], write?: boolean } }} options
+ * @param {(paths: { dir: string }) => Promise<void>} task
+ */
+async function withKeptShop({ config = "", keep = {} }, task) {
+  await withShopRecording(config, async ({ dir }) => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    try {
+      await keepShop(dir, keep);
+      await task({ dir });
+    } finally {
+      AgentGate.revoke();
+      ApiHost.setTodayForTests(null);
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+}
+
+/** An agent connection after its hello. */
+async function agentClient() {
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name: "shop-agent" } });
+  return c;
+}
+
+/** A grant for `c`, made on a find answered `a`. @param {Client} c */
+async function grant(c) {
+  const id = c.request("agent-api-find", {});
+  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    kind: "grant",
+    minutes: null,
+  });
+  await c.response(id);
+}
+
+/** @param {AskedQuestion} q */
+const textOf = (q) =>
+  questionLine(q, { grantMinutes: 0 })
+    .parts.map((p) => p.text)
+    .join("");
+
+/**
+ * A conversation of the built-in agent with its own container, under a grant unless `granted`
+ * is false; `close` forgets it and deletes its container.
+ * @param {string} name @param {{ granted?: boolean }} [options]
+ */
+function conversation(name, { granted = true } = {}) {
+  const conn = `builtin:api-record-call-${name}`;
+  const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+  /** @type {Parameters<typeof builtinHello>[1]} */
+  const state = {};
+  builtinHello(conn, state, { client: `built-in · ${name}` });
+  AgentTabOwners.storedId(conn, uid);
+  if (granted) AgentGate.grantConnection(conn);
+  const userContextId = WorkspaceStore.createConversationContainer(uid);
+  Assert.notEqual(userContextId, shopAgentContainer(), "a container of its own");
+  return {
+    conn,
+    userContextId,
+    /** @param {Record<string, unknown>} args */
+    call: (args) => runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
+    async close() {
+      AgentGate.disconnect(conn);
+      forgetAgentConnection(conn);
+      signOutShop(userContextId);
+      await WorkspaceStore.deleteConversationContainer(uid);
+    },
+  };
+}
+
+/** The users the shop's API saw, oldest first. */
+const usersSeen = async () => (await shopLog()).map((e) => e.user);
+
+// Behaviours 24 and 25, decisions 11 and 26: an MCP agent's read carries the agent workspace's
+// session, with the site's origin and a page of it as the referrer, and under a grant no read
+// asks, the first of the connection included.
+addShopTask(async function an_mcp_agents_read_carries_the_agent_workspaces_session() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const asked = AgentGate.waiting.length;
+    const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    Assert.equal(r.error, undefined, "the read went through");
+    Assert.equal(r.result?.status, 200);
+    Assert.equal(AgentGate.waiting.length, asked, "no question under a grant");
+    const [seen] = await shopLog();
+    Assert.equal(seen?.user, "ann", "with the agent workspace's session");
+    Assert.equal(seen?.referer, "https://example.com/", "a page of the site as the referrer");
+    Assert.equal(seen?.fetchSite, "same-origin", "made for the site's origin");
+    c.close();
+  });
+});
+
+// Behaviours 25 and 31: without a grant a read asks as every command does, and its question
+// names the call's sign-in and an old description's age.
+addShopTask(async function without_a_grant_the_question_names_the_sign_in_and_the_age() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    ApiHost.setTodayForTests("2027-01-10");
+    const c = await agentClient();
+    const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    await until(() => AgentGate.waiting.length > 0, "the read asks");
+    const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+    const text = textOf(q);
+    Assert.stringContains(text, "with the agent workspace's sign-in on example.com");
+    Assert.stringContains(text, "GET example.com/api/basket");
+    Assert.stringContains(text, "recorded 37 days ago; record it again with :api record shop");
+    Assert.deepEqual(await usersSeen(), [], "nothing is sent before the yes");
+    AgentGate.answer(q.id, { kind: "once" });
+    Assert.equal((await c.response(id)).result?.status, 200);
+    Assert.deepEqual(await usersSeen(), ["ann"]);
+    c.close();
+  });
+});
+
+// Behaviour 24, decision 11 (M80): a conversation's read carries its own container's cookies and
+// none of the agent workspace's or of another conversation's; an MCP agent's none of a
+// conversation's; each question names its own sign-in.
+addShopTask(async function each_caller_reads_with_its_own_containers_session() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("one");
+    const two = conversation("two", { granted: false });
+    try {
+      await signInShop(one.userContextId, "bob");
+      await signInShop(two.userContextId, "cy");
+      const got = /** @type {{ status: number }} */ (
+        await one.call({ operation: "get-api-basket" })
+      );
+      Assert.equal(got.status, 200);
+      Assert.deepEqual(await usersSeen(), ["bob"], "the conversation's own sign-in");
+      // Behaviour 23: the local-network deny is held in the call's container alone.
+      Assert.deepEqual(deniedIn(one.userContextId), [true, true], "in the conversation's own");
+      Assert.deepEqual(deniedIn(two.userContextId), [false, false], "in no other's");
+      Assert.deepEqual(deniedIn(shopAgentContainer()), [false, false], "nor the agent's");
+      const pending = two.call({ operation: "get-api-basket" });
+      await until(() => AgentGate.waiting.some((q) => q.conn === two.conn), "two asks");
+      const q = /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => x.conn === two.conn));
+      Assert.stringContains(textOf(q), "with this conversation's sign-in on example.com");
+      AgentGate.answer(q.id, { kind: "once" });
+      await pending;
+      Assert.deepEqual(await usersSeen(), ["bob", "cy"], "the second conversation's own");
+      const c = await agentClient();
+      await grant(c);
+      await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+      Assert.deepEqual(await usersSeen(), ["bob", "cy", "ann"], "the agent workspace's own");
+      c.close();
+    } finally {
+      await one.close();
+      await two.close();
+    }
+  });
+});
+
+// Behaviour 24, decision 21: a container with no cookie for the site sends nothing, refused
+// before anything is asked, with where to sign in; it marks nothing stale and counts nothing.
+addShopTask(async function a_container_without_a_cookie_sends_nothing() {
+  await withKeptShop({ config: "[mcp]\nrecorded_reads_per_day = 1\n" }, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const asked = AgentGate.waiting.length;
+    const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    Assert.equal(r.error?.code, "failed");
+    Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+    Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
+    const one = conversation("lone");
+    try {
+      await Assert.rejects(
+        one.call({ operation: "get-api-basket" }),
+        /sign in on the site's page in this conversation first/,
+        "a conversation's refusal says where",
+      );
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+      // Nothing counted: the one read of the day's cap still goes, and nothing is stale.
+      await signInShop(shopAgentContainer(), "ann");
+      const ok = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+      Assert.equal(ok.result?.status, 200, "not stale, not counted");
+    } finally {
+      await one.close();
+    }
+    c.close();
+  });
+});
+
+// Behaviour 24, step 5: the cookie check is made again after the question's yes, since the
+// cookies can go while it waits.
+addShopTask(async function cookies_gone_while_the_question_waited_send_nothing() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    await until(() => AgentGate.waiting.length > 0, "the read asks");
+    signOutShop(shopAgentContainer());
+    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+    Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+    c.close();
+  });
+});
+
+// Behaviour 33, RA10: over the day's cap a read is busy with the time it frees, before anything
+// is asked or sent, and says to use the pages.
+addShopTask(async function over_the_days_cap_a_read_is_busy_before_anything_is_sent() {
+  await withKeptShop({ config: "[mcp]\nrecorded_reads_per_day = 1\n" }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const first = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    Assert.equal(first.result?.status, 200);
+    const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-search" });
+    Assert.equal(r.error?.code, "denied");
+    Assert.equal(r.error?.reason, "busy");
+    Assert.stringContains(r.error?.message ?? "", "recorded_reads_per_day");
+    Assert.stringContains(r.error?.message ?? "", "Use the site's pages meanwhile");
+    Assert.equal((await shopLog()).length, 1, "the second read was not sent");
+    // The count holds in the profile, times only.
+    /** @type {{ shop?: { reads: unknown[] } }} */
+    let kept = {};
+    await until(async () => {
+      kept = await IOUtils.readJSON(
+        PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-calls.json"),
+      ).catch(() => ({}));
+      return !!kept.shop;
+    }, "the count is written");
+    Assert.deepEqual(Object.keys(kept), ["shop"]);
+    Assert.equal(kept.shop?.reads.length, 1);
+    Assert.ok(
+      kept.shop?.reads.every((t) => typeof t === "number"),
+      "times only",
+    );
+    c.close();
+  });
+});
+
+// Behaviour 33, RA10: reads sent at the same time cannot pass the cap together: each is counted
+// as it passes the cap, before it is sent.
+addShopTask(async function reads_sent_at_once_do_not_pass_the_cap_together() {
+  await withKeptShop({ config: "[mcp]\nrecorded_reads_per_day = 2\n" }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const ids = ["oat", "rye", "tea"].map((q) =>
+      c.request("agent-api-call", { service: "shop", operation: "get-api-search", args: { q } }),
+    );
+    const replies = await Promise.all(ids.map((id) => c.response(id)));
+    const sent = replies.filter((r) => r.result?.status === 200).length;
+    const busy = replies.filter((r) => r.error?.reason === "busy").length;
+    Assert.deepEqual([sent, busy], [2, 1], "two sent, the third busy");
+    Assert.equal((await shopLog()).length, 2, "the site saw two");
+    c.close();
+  });
+});
+
+// Behaviour 27, RA12: a read a derived value comes from reaches the agent without that field.
+addShopTask(async function a_derived_values_source_field_reaches_no_agent() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-session" });
+    Assert.equal(r.result?.status, 200);
+    const body = String(r.result?.body ?? "");
+    Assert.stringContains(body, '"user"', "the rest of the reply");
+    Assert.ok(!body.includes("csrfToken") && !body.includes("tok-"), "no derived value");
+    c.close();
+  });
+});
+
+// Behaviours 23 and 26, Delivery 3: a write of a recorded service is sent to the pages until its
+// questions are built, with nothing asked or sent under a grant.
+addShopTask(async function a_write_is_not_sent_yet() {
+  await withKeptShop({ keep: { only: [...READS, WRITE], write: true } }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const r = await c.call("agent-api-call", {
+      service: "shop",
+      operation: WRITE,
+      body: { product: 1, quantity: 1 },
+    });
+    Assert.equal(r.error?.code, "failed");
+    Assert.stringContains(r.error?.message ?? "", "does not send its writes yet");
+    Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+    c.close();
+  });
+});

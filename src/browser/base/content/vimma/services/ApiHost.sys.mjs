@@ -62,7 +62,15 @@ import {
   shownName,
   unusedTokens,
 } from "../core/api-list.mjs";
-import { ApiAgentError, CALL_TIMEOUT_MS, callResult, callSave } from "../core/api-agent.mjs";
+import {
+  ApiAgentError,
+  CALL_TIMEOUT_MS,
+  callResult,
+  callSave,
+  noSiteCookie,
+  signInAgain,
+} from "../core/api-agent.mjs";
+import { derivedSourceFields } from "../core/recorded-derive.mjs";
 import { ApiReplyError, MAX_REPLY_BYTES, joinSave } from "../core/api-reply.mjs";
 import { followPages, pageFailure, pageRequest, remainText } from "../core/api-pages.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
@@ -72,8 +80,11 @@ import {
   MAX_DESCRIPTION_CHARS as MAX_RECORDED_CHARS,
   RECORDED_SUFFIX,
   descriptionText,
+  isOwnHost,
   readDescription as readRecordedText,
 } from "../core/recorded-description.mjs";
+import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
+import { driftOf, driftStep, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex } from "../core/recorded-index.mjs";
 import {
   checkRecordedProposal,
@@ -1762,8 +1773,294 @@ function recordedView(description, index, only, signIn) {
   };
 }
 
-/** A recording's day and counts on a row (recorded-apis behaviour 14). @param {RecordedDescription} d */
-const recordedRowOf = (d) => ({ site: d.site, day: d.recorded, excluded: d.excluded });
+/**
+ * A recording's day and counts on a row (recorded-apis behaviour 14); a kept service's or a try's
+ * stale operations and its description's age warning (behaviours 29 and 31).
+ * @param {RecordedDescription} d @param {string} [name]  the service's, for its marks and age
+ */
+const recordedRowOf = (d, name) => ({
+  site: d.site,
+  day: d.recorded,
+  excluded: d.excluded,
+  ...(name === undefined
+    ? {}
+    : { stale: staleCount(name, d), age: ageWarning(name, d.recorded, today()) }),
+});
+
+/**
+ * Where each recorded service's calls of the last 24 hours are kept, times only (recorded-apis
+ * behaviour 33, I7), so that the daily caps hold across restarts.
+ */
+const recordedCallsPath = () =>
+  PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-calls.json");
+/**
+ * Where each recorded service's stale operations are kept (behaviour 29), with the description
+ * they were marked under, so that a mark holds across restarts until a new recording replaces
+ * the description: ids only, never a reply.
+ */
+const recordedStalePath = () =>
+  PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-stale.json");
+/** Each recorded service's calls sent, across connections (behaviour 33). */
+let recordedCounts = new RecordedCounts();
+/** @type {Map<string, { description: string, ids: Set<string> }>} stale ids, by service */
+const staleMarks = new Map();
+/**
+ * Replies of another status class in a row (recorded-drift.mjs driftStep), by service, its
+ * description and the operation's id; in memory only: a restart starts each count again.
+ * @type {Map<string, number>}
+ */
+const staleRuns = new Map();
+/** @type {Promise<void> | null} the first read of both files */
+let recordedRead = null;
+/** @type {Promise<void>} the last write, so that two never interleave */
+let recordedSaved = Promise.resolve();
+/** A description's identity for its stale marks: a new recording is another description. */
+const describedAs = new WeakMap();
+
+/** @param {RecordedDescription} description */
+function descriptionKey(description) {
+  let key = describedAs.get(description);
+  if (!key) describedAs.set(description, (key = sha256(descriptionText(description))));
+  return key;
+}
+
+/** Reads the counts and the stale marks once; anything unreadable is none. */
+function loadRecorded() {
+  recordedRead ??= (async () => {
+    try {
+      recordedCounts = RecordedCounts.read(await IOUtils.readUTF8(recordedCallsPath()), Date.now());
+    } catch {
+      // No file yet: no calls.
+    }
+    try {
+      const raw = JSON.parse(await IOUtils.readUTF8(recordedStalePath()));
+      for (const [name, v] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
+        if (!isServiceName(name) || typeof v?.description !== "string") continue;
+        if (!Array.isArray(v.ids)) continue;
+        const ids = v.ids.filter((/** @type {unknown} */ id) => typeof id === "string");
+        staleMarks.set(name, { description: v.description, ids: new Set(ids) });
+      }
+    } catch {
+      // No file yet: no marks.
+    }
+  })();
+  return recordedRead;
+}
+
+/** Writes the counts and the stale marks, one write after another. */
+function saveRecorded() {
+  const calls = recordedCounts.text(Date.now());
+  const stale = JSON.stringify(
+    Object.fromEntries(
+      [...staleMarks]
+        .filter(([, m]) => m.ids.size)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([name, m]) => [name, { description: m.description, ids: [...m.ids].sort() }]),
+    ),
+  );
+  const write = async () => {
+    try {
+      /** @type {[string, string][]} */
+      const files = [
+        [recordedCallsPath(), calls],
+        [recordedStalePath(), stale],
+      ];
+      for (const [path, text] of files) {
+        await IOUtils.makeDirectory(PathUtils.parent(path) ?? "/", {
+          createAncestors: true,
+          permissions: DIR_MODE,
+        });
+        await IOUtils.writeUTF8(path, text, { tmpPath: `${path}.tmp` });
+        await IOUtils.setPermissions(path, FILE_MODE);
+      }
+    } catch (e) {
+      console.error("vimma: cannot write the recorded APIs' counts", e);
+    }
+  };
+  recordedSaved = recordedSaved.then(write);
+  return recordedSaved;
+}
+
+/**
+ * The stale ids of `name` under `description`; a mark made under another description (an older
+ * recording) is none.
+ * @param {string} name @param {RecordedDescription} description
+ * @returns {ReadonlySet<string>}
+ */
+function staleOf(name, description) {
+  const m = staleMarks.get(name);
+  return m && m.description === descriptionKey(description) ? m.ids : new Set();
+}
+
+/** @param {string} name @param {RecordedDescription} description */
+const staleCount = (name, description) => staleOf(name, description).size;
+
+/**
+ * The description in force for the recorded service `name`: a kept service's as last read, a
+ * try's seen list; null for none.
+ * @param {string} name
+ * @returns {RecordedDescription | null}
+ */
+function describedNow(name) {
+  if (serviceNamed(name)) return recordedKept.get(name)?.description ?? null;
+  return tries.get(name)?.description ?? null;
+}
+
+/**
+ * Whether the container `userContextId` holds a cookie for `site` (recorded-apis behaviour 24,
+ * decision 21): an unexpired one set for one of the site's own hosts, not partitioned under
+ * another site. getCookiesFromHost goes by the base domain, which a recorded service's site is,
+ * and matches the origin attributes exactly, so a partitioned cookie (one with a partitionKey) and
+ * another container's are not among them; each is checked again here all the same.
+ * @param {string} site @param {number} userContextId
+ */
+function siteCookie(site, userContextId) {
+  // A conversation that has no container yet (agent-tabs.mjs NO_CONTAINER) holds no cookie.
+  if (!Number.isSafeInteger(userContextId) || userContextId <= 0) return false;
+  /** @type {readonly nsICookie[]} */
+  let cookies;
+  try {
+    cookies = Services.cookies.getCookiesFromHost(site, { userContextId });
+  } catch {
+    return false;
+  }
+  const now = Date.now();
+  return cookies.some((c) => {
+    const oa = /** @type {{ userContextId?: number, partitionKey?: string }} */ (
+      c.originAttributes
+    );
+    return (
+      oa.userContextId === userContextId &&
+      !oa.partitionKey &&
+      !c.isPartitioned &&
+      isOwnHost(site, c.rawHost) &&
+      (c.isSession || c.expiry > now)
+    );
+  });
+}
+
+/**
+ * What ApiHost.call needs of a recorded read (docs/specs/recorded-apis.md behaviours 23 to 29):
+ * the operation's index entry, which holds its recorded shape (status and reply fields) for
+ * drift; the description the request was built from, for its stale marks and its derived
+ * values' source fields; the container the call is made in, by its words (signInContainer); and
+ * the day's cap in force (`[mcp] recorded_reads_per_day`).
+ * @typedef {{ operation: import("../core/openapi-index.mjs").Operation,
+ *   description: RecordedDescription, signIn: "conversation" | "workspace", cap: number }}
+ *   RecordedCallOptions
+ */
+
+/**
+ * Why ApiHost.call sends nothing of a recorded service, before anything else (decision 11, RA9):
+ * a session only with a recorded service's read that buildRecordedRequest made, on the service's
+ * site, to `https` on one of its own hosts, from a page of one, and no save; a recorded service's
+ * writes wait for their questions (Delivery 3). Null when it may go on.
+ * @param {Readonly<ApiRequest>} request @param {ApiService} asked
+ * @param {RecordedCallOptions | undefined} recorded @param {string | undefined} saveAs
+ * @returns {CallOutcome | null}
+ */
+function recordedRefusal(request, asked, recorded, saveAs) {
+  const off = (/** @type {string} */ why) => ({
+    net: "off",
+    error: `${asked.name}: ${why}; nothing was sent`,
+  });
+  const r = request.recorded;
+  const site = asked.site;
+  if (!recorded || !isRecorded(asked) || !r || !site || !recordedOn()) {
+    return off("the request is not a recorded service's call as asked");
+  }
+  if (!request.read) return off("Vimma does not send a recorded service's writes yet");
+  if (saveAs !== undefined) return off("a recorded service's reply is not saved");
+  if (r.derived.length) return off("the call needs a value the site derives");
+  const url = URL.canParse(request.url) ? new URL(request.url) : null;
+  if (
+    r.site !== site ||
+    !url ||
+    url.protocol !== "https:" ||
+    url.port !== "" ||
+    url.username !== "" ||
+    url.password !== "" ||
+    !isOwnHost(site, url.hostname) ||
+    !isOwnHost(site, r.from)
+  ) {
+    return off(`the address is not on one of ${site}'s own hosts`);
+  }
+  return null;
+}
+
+/**
+ * Step 5 of recorded-apis behaviour 24, after every wait: the operation's stale mark, the day's
+ * cap and the container's cookie, read again, since each can change while a question waits.
+ * Null when the read may be sent.
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {number} userContextId
+ * @returns {CallOutcome | null}
+ */
+function recordedLate(asked, recorded, userContextId) {
+  if (staleOf(asked.name, recorded.description).has(recorded.operation.id)) {
+    return { net: "off", error: staleError(asked.name, recorded.operation.id) };
+  }
+  const over = recordedCounts.over(asked.name, "read", Date.now(), recorded.cap);
+  if (over) return { net: "off", error: over.message, refusal: over };
+  if (!siteCookie(/** @type {string} */ (asked.site), userContextId)) {
+    return { net: "off", error: noSiteCookie(recorded.signIn) };
+  }
+  return null;
+}
+
+/**
+ * A recorded read's outcome as the agent gets it (recorded-apis behaviour 29, decision 14): its
+ * reply read for drift, which marks the operation stale at once or at the third reply of another
+ * status class in a row (driftStep) and is then the stale tool error; a 401 or 403 is the tool
+ * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
+ * class, since none is followed (RA9).
+ * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @returns {CallOutcome}
+ */
+function recordedReply(outcome, net, asked, recorded) {
+  if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
+  const { operation, description } = recorded;
+  const shape =
+    /** @type {{ status: number, replyTop: "object" | "array" | "other",
+     *   replyAlways: string[], graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
+      operation.recorded
+    );
+  const drift =
+    net.kind === "redirect"
+      ? { signal: /** @type {const} */ ("status"), detail: `a redirect, status ${net.status}` }
+      : driftOf(shape, {
+          status: net.status,
+          contentType: net.contentType,
+          text: new TextDecoder("utf-8").decode(net.bytes),
+          ...(net.retryAfter ? { retryAfter: net.retryAfter } : {}),
+        });
+  const key = `${asked.name}\n${descriptionKey(description)}\n${operation.id}`;
+  const step = driftStep(staleRuns.get(key) ?? 0, drift, net.status, shape.status);
+  if (step.run) staleRuns.set(key, step.run);
+  else staleRuns.delete(key);
+  const kept = { ...(outcome.pause ? { pause: outcome.pause } : {}), status: net.status };
+  // A reply to a call built from a description that a new recording replaced meanwhile marks
+  // nothing: its marks would be the old description's.
+  const now = describedNow(asked.name);
+  if (step.stale && now && descriptionKey(now) === descriptionKey(description)) {
+    staleRuns.delete(key);
+    const described = descriptionKey(description);
+    const m = staleMarks.get(asked.name);
+    if (m && m.description === described) m.ids.add(operation.id);
+    else staleMarks.set(asked.name, { description: described, ids: new Set([operation.id]) });
+    saveRecorded();
+    return { net: "stale", error: staleError(asked.name, operation.id), sent: true, ...kept };
+  }
+  if (net.status === 401 || net.status === 403) {
+    return {
+      net: "sign-in",
+      error: signInAgain(asked.name, net.status, recorded.signIn),
+      sent: true,
+      ...kept,
+    };
+  }
+  return outcome;
+}
 
 /**
  * Every connection's API rates, each service's pause and the loop breaker's records
@@ -2962,6 +3259,74 @@ export const ApiHost = {
   },
 
   /**
+   * What a call of the recorded service `name` is built from, for `owner` (docs/specs/
+   * recorded-apis.md behaviours 22, 23 and 31): its description and that description's whole
+   * index, since buildRecordedRequest applies `only` itself and checks a path argument against
+   * every other operation; and the age warning of a description older than 30 days. A kept
+   * service's description is the file beside it, a try's its seen list.
+   * @param {string} name @param {ConnId} owner
+   * @returns {Promise<{ index: ApiIndex, description: RecordedDescription, age: string | null }
+   *   | { error: string }>}
+   */
+  async recordedCall(name, owner) {
+    await loadRecorded();
+    const kept = serviceNamed(name);
+    /** @type {{ index: ApiIndex, description: RecordedDescription } | { error: string }} */
+    let got;
+    if (kept) got = isRecorded(kept) ? await keptRecorded(kept) : { error: noService(name) };
+    else {
+      const t = liveTry(name, owner);
+      got = t?.description
+        ? { index: t.entry.index, description: t.description }
+        : { error: noService(name) };
+    }
+    if ("error" in got) return got;
+    return {
+      index: got.index,
+      description: got.description,
+      age: ageWarning(name, got.description.recorded, today()),
+    };
+  },
+
+  /**
+   * Whether the operation `id` of the recorded service `name` is marked stale under
+   * `description` (recorded-apis behaviour 29): refused before anything is asked or sent until a
+   * new recording replaces the description.
+   * @param {string} name @param {RecordedDescription} description @param {string} id
+   */
+  isStale(name, description, id) {
+    return staleOf(name, description).has(id);
+  },
+
+  /**
+   * Whether one more recorded call of `kind` would pass the day's `cap` of the service `name`
+   * (recorded-apis behaviour 33), across connections and restarts; null when it fits.
+   * @param {string} name @param {"read" | "write"} kind @param {number} cap
+   */
+  recordedOver(name, kind, cap) {
+    return recordedCounts.over(name, kind, Date.now(), cap);
+  },
+
+  /**
+   * Whether the container `userContextId` holds a cookie for one of `site`'s own hosts
+   * (recorded-apis behaviour 24, decision 21).
+   * @param {string} site @param {number} userContextId
+   */
+  hasSiteCookie(site, userContextId) {
+    return siteCookie(site, userContextId);
+  },
+
+  /** Tests only: forgets every recorded service's counts, stale marks and runs, files included. */
+  async forgetRecordedForTests() {
+    await loadRecorded();
+    await recordedSaved;
+    recordedCounts = new RecordedCounts();
+    staleMarks.clear();
+    staleRuns.clear();
+    await saveRecorded();
+  },
+
+  /**
    * Sends one operation's request, as buildRequest made it, byte for byte (decision 16), in the
    * container `userContextId` (decision 5), through api-net.mjs, and shapes what came back
    * (behaviours 12 and 14). A service with `auth = "token"` gets its token attached here, as
@@ -2972,10 +3337,19 @@ export const ApiHost = {
    * scrubbed of it, in each of its forms, before it leaves this module. Nothing is sent for such
    * a service without a token (behaviour 7). The address sent with a query token is made here
    * and goes only to the network: everything else keeps the request's, which reads `[token]`.
+   * A recorded service's read (docs/specs/recorded-apis.md behaviours 23 to 29, decision 11)
+   * comes with `recorded` and only then carries a session: the cookies of the container
+   * `userContextId`, which the caller chose as the call's container (signInContainer), with the
+   * site's page as its origin and referrer (api-net.mjs). Its address is checked again here, an
+   * `https` address on one of the site's own hosts, and so are its stale mark, the day's cap and
+   * the container's cookie, after every wait (behaviour 24's step 5); its reply is read for drift
+   * before anything of it is shaped (behaviour 29), and the fields a derived value comes from are
+   * left out of it (behaviour 27).
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
    *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string,
-   *   saveAs?: string, follow?: SaveFollow, pace?: () => Promise<string | null> }} options
+   *   saveAs?: string, follow?: SaveFollow, pace?: () => Promise<string | null>,
+   *   recorded?: RecordedCallOptions }} options
    *   `asked`: the entry the request and its question were built from; `owner`: the connection
    *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
    *   value for a request whose operation declares it (behaviour 51); the rest as callResult
@@ -3009,11 +3383,18 @@ export const ApiHost = {
       saveAs,
       follow,
       pace,
+      recorded,
     },
   ) {
     // What is asked is what is sent (decision 16): the entry the question was built from, and
     // only while it is still the one in force, checked again after every wait below.
     const still = () => sameService(ApiHost.serviceFor(asked.name, owner), asked);
+    // recorded-apis decision 11: a session goes only with a recorded service's read that
+    // buildRecordedRequest made, and never with any other request.
+    if (recorded || isRecorded(asked) || request.recorded) {
+      const refused = recordedRefusal(request, asked, recorded, saveAs);
+      if (refused) return refused;
+    }
     // What is sent is what was asked because agent-commands passes the very object it made the
     // question from; buildRequest freezes it, and this shallow check only keeps a later caller
     // in Vimma from handing in a request it changed.
@@ -3107,7 +3488,22 @@ export const ApiHost = {
     // Behaviour 51: Vimma's own key, only where the operation declares the header; the agent
     // never sets a header (decision 8).
     if (request.idempotent && idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
-    const shape = { fields, maxChars, serviceMax, cap, token: secrets, saveAs };
+    const shape = {
+      fields,
+      maxChars,
+      serviceMax,
+      cap,
+      token: secrets,
+      saveAs,
+      // recorded-apis behaviour 27, RA12: a derived value's source field reaches no agent.
+      ...(recorded
+        ? {
+            omit: derivedSourceFields(recorded.description.operations, recorded.operation.id),
+          }
+        : {}),
+    };
+    /** @type {NetResult | null} the last reply, read for drift (recorded-apis behaviour 29) */
+    let lastNet = null;
     /**
      * Sends `req` to `to` (its address, with a query token filled in) with the headers above
      * and shapes the reply; for a page of a save too (docs/specs/agent-export.md behaviour 20).
@@ -3121,21 +3517,54 @@ export const ApiHost = {
           error: `${service.name} asked Vimma to wait; nothing was sent`,
         };
       }
-      const net = await ApiNet.send({
-        url: to,
-        method: req.method,
-        headers,
-        body: req.body,
-        contentType: req.contentType,
-        maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
-        timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
-        userContextId,
-      });
+      let counted = 0;
+      if (recorded) {
+        // recorded-apis behaviour 24, step 5: after every wait, the stale mark, the day's cap and
+        // the container's cookie again. The read is counted as it passes the cap, before the
+        // send's own wait (ApiNet.send looks the name up first), so that reads made at the same
+        // time cannot all fit (RA10); it is taken back below when nothing was sent.
+        const late = recordedLate(asked, recorded, userContextId);
+        if (late) return late;
+        counted = Date.now();
+        recordedCounts.add(service.name, "read", counted);
+      }
+      /** @type {NetResult} */
+      let net;
+      try {
+        net = await ApiNet.send({
+          url: to,
+          method: req.method,
+          headers,
+          body: req.body,
+          contentType: req.contentType,
+          maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
+          timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
+          userContextId,
+          // recorded-apis behaviour 24, I9: the site's page as origin and referrer, which hold no
+          // value of the user's.
+          ...(recorded
+            ? {
+                session: {
+                  origin: `https://${request.recorded?.from}`,
+                  referrer: `https://${request.recorded?.from}/`,
+                },
+              }
+            : {}),
+        });
+      } catch (e) {
+        if (counted) recordedCounts.remove(service.name, "read", counted);
+        throw e;
+      }
+      lastNet = net;
       // Behaviour 60: the service's view shows its last call, recorded here where the request
       // went out, so that a call refused before it was sent (a write to a local name above,
       // Firefox's check changed, its refusal before connecting, a port it never opens) is none.
       // The same test says `sent` for a conversation's record (agent-chat-v2 Behaviour 21).
       const sent = net.kind !== "unchecked" && !("unsent" in net && net.unsent);
+      // recorded-apis behaviour 33: a read sent counts towards the day's cap, kept in the
+      // profile; one refused before it went counts nothing.
+      if (counted && !sent) recordedCounts.remove(service.name, "read", counted);
+      else if (counted) saveRecorded();
       if (sent) {
         rates.called(owner ?? "", service, {
           at: Date.now(),
@@ -3175,6 +3604,7 @@ export const ApiHost = {
     };
     const startedAt = Date.now();
     const first = await once(request, url);
+    if (recorded) return recordedReply(first, lastNet, asked, recorded);
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {
       request,
@@ -4107,6 +4537,8 @@ export const ApiHost = {
    * @returns {Promise<ApiListRow[]>}
    */
   async list() {
+    // recorded-apis behaviour 29: the stale marks kept across restarts.
+    await loadRecorded();
     /** @type {ApiListRow[]} behaviour 34: the tries, running or ended, after the files */
     const tried = [...tries].flatMap(([name, t]) =>
       serviceNamed(name)
@@ -4132,7 +4564,7 @@ export const ApiHost = {
               write: false,
               operations: operationsText(countsOf(t.entry.index, t.service, t.service.only)),
               paused: rates.servicePause(t.service, Date.now()),
-              ...(t.description ? { recorded: recordedRowOf(t.description) } : {}),
+              ...(t.description ? { recorded: recordedRowOf(t.description, name) } : {}),
             },
           ],
     );
@@ -4183,7 +4615,7 @@ export const ApiHost = {
             widened: w
               ? { by: `agent ${w.by}`, ended: w.ended, operations: count(w.service.only) }
               : null,
-            recorded: ok ? recordedRowOf(r.description) : null,
+            recorded: ok ? recordedRowOf(r.description, s.name) : null,
           };
         }
         const location = locate(s);
@@ -4454,7 +4886,13 @@ export const ApiHost = {
       if ("error" in r) error = r.error;
       else {
         operations = countsOf(r.index, s, s.only);
-        recorded = recordedView(r.description, r.index, s.only, s.sharedSignIn ?? null);
+        await loadRecorded();
+        recorded = {
+          ...recordedView(r.description, r.index, s.only, s.sharedSignIn ?? null),
+          // recorded-apis behaviours 29 and 31.
+          stale: staleCount(s.name, r.description),
+          age: ageWarning(s.name, r.description.recorded, today()),
+        };
       }
     } else {
       const location = locate(s);

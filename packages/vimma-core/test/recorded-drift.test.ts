@@ -5,7 +5,7 @@
 // signal marks the operation stale at once is the caller's policy, not this module's.
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { driftOf, staleError, staleText } from "../src/api/recorded-drift.mjs";
+import { driftOf, driftStep, staleError, staleText } from "../src/api/recorded-drift.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 
 const read = readDescription(
@@ -238,5 +238,44 @@ describe("the texts", () => {
   test("staleText counts the stale operations for :api", () => {
     expect(staleText(1)).toBe("stale (1 operation)");
     expect(staleText(2)).toBe("stale (2 operations)");
+  });
+});
+
+// Behaviour 29, decision 14 (gap G2 decided): what one reply does to the operation's mark. A
+// reply that is not JSON, a missing field and an unknown persisted query mark it at once; three
+// replies of another status class in a row mark it; a 401, a 403 and a back-off leave the count
+// as it is; a reply of the recorded class starts the count again.
+describe("driftStep (behaviour 29: when a signal marks the operation stale)", () => {
+  const json = (status: number) => reply(status, JSON.stringify({ error: "x" }));
+  const step = (run: number, status: number, text?: string, type?: string, retry?: string) => {
+    const r = text === undefined ? json(status) : reply(status, text, type, retry);
+    return driftStep(run, driftOf(PRODUCT, r), r.status, PRODUCT.status);
+  };
+
+  test("not JSON, a missing field and an unknown persisted query mark it at once", () => {
+    expect(step(0, 200, "<!doctype html>", "text/html")).toEqual({ stale: true, run: 0 });
+    expect(step(0, 200, JSON.stringify({ result: {} }))).toEqual({ stale: true, run: 0 });
+    const pq = reply(
+      200,
+      JSON.stringify({ errors: [{ extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } }] }),
+    );
+    expect(driftStep(1, driftOf(SEARCH, pq), 200, SEARCH.status)).toEqual({ stale: true, run: 1 });
+  });
+
+  test("one JSON 404 or 422 marks nothing; the third reply of another class in a row does", () => {
+    expect(step(0, 404)).toEqual({ stale: false, run: 1 });
+    expect(step(1, 422)).toEqual({ stale: false, run: 2 });
+    expect(step(2, 500)).toEqual({ stale: true, run: 3 });
+  });
+
+  test("a reply of the recorded class starts the count again", () => {
+    expect(step(2, 200, GOOD)).toEqual({ stale: false, run: 0 });
+  });
+
+  test("a 401, a 403 and a back-off mark nothing and leave the count as it is", () => {
+    expect(step(2, 401)).toEqual({ stale: false, run: 2 });
+    expect(step(2, 403, "<html>", "text/html")).toEqual({ stale: false, run: 2 });
+    expect(step(2, 429)).toEqual({ stale: false, run: 2 });
+    expect(step(2, 503, JSON.stringify({}), JSON_TYPE, "30")).toEqual({ stale: false, run: 2 });
   });
 });

@@ -163,8 +163,9 @@ container's origin attributes carries that container's cookies and no other's (M
   find that a check of a recording refuses (no recording of that name, one that still runs, an
   id it does not hold, a name a published service holds) is said only after the question every
   command asks such an agent (M1); while the feature's pref is on, a find of a name that holds
-  nothing asks that question too, and so does a call of a kept recorded service, whose refusal
-  names its site. Such an agent cannot tell which seen lists there are, whether a recording runs
+  nothing asks that question too, and so does a call of a kept recorded service that a check
+  refuses (an operation outside `only`, an argument, a stale mark, no sign-in); a call over the
+  day's cap is `busy` before anything is asked, as a call over the rates is. Such an agent cannot tell which seen lists there are, whether a recording runs
   or which ids it holds. The name of a kept recorded service is as visible to it as a published
   one's: a proposal of a taken name is refused as taken before anything is asked (agent-apis
   behaviour 22). A proposal that passes the checks asks its own question alone, which it asks
@@ -227,7 +228,14 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a GET's path argument may hold one`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a path argument equal to another operation's literal at that place is refused, in any case of letters`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`property: a write's path argument holding a word of behaviour 8 is refused, a read's is not`](../../packages/vimma-core/test/recorded-request.test.ts)
-  The redirect rule: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  The host makes the call from that request alone, and checks it once more where it is sent
+  (`ApiHost.call`): a session goes **only** with a request `buildRecordedRequest` made for a
+  service whose file says `source = "recorded"`, to `https` with no port or user name on one of
+  the site's own hosts, from a page of one, while `vimma.feature.api_record` is on; the session
+  channel follows no redirect, and the 3xx comes back as it is, counted as a reply of another
+  status class (RA11):
+  [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js).
 - RA10. A recorded service is capped by day: at most 1,000 reads and 200 writes by default
   (`recorded_reads_per_day` and `recorded_writes_per_day`, within the bounds of F12), counted
   for each service across connections over the 24 hours before the call and across restarts. A
@@ -237,15 +245,36 @@ container's origin attributes carries that container's cookies and no other's (M
   is kept, and Vimma **never** makes a scheduled or background call to a recorded service
   (behaviours 28, 33 and 34, decisions 15, 17 and 18). A write that a standing allowance
   covers (M89) is counted, capped and paced as any write, and a covered write over a cap is
-  denied as `busy` with nothing sent (behaviour 40).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  denied as `busy` with nothing sent (behaviour 40). The counts are the times of the calls
+  sent, in `<profile>/vimma/api-recorded-calls.json`, and nothing else; a call refused before
+  it is sent (no sign-in, a stale mark, the cap itself) counts nothing. The cap is checked
+  before anything is asked and again after a question's wait, right before the read is sent:
+  [`one count for a service, whichever connection made the calls`](../../packages/vimma-core/test/recorded-caps.test.ts),
+  [`over_the_days_cap_a_read_is_busy_before_anything_is_sent`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js).
+  Writes and their pace come with their questions: **⚠ gap**
+  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge), lacks a top-level field the shape holds, or reports an unknown persisted query;
   it stays refused until the service is recorded again, and the error sends the agent back to
   the pages (behaviour 29, decision 14). A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A reply that is not JSON, a missing field and an unknown persisted query mark the operation
+  at once; replies of another status class mark it at the third in a row, so that one wrong id
+  or argument costs no new recording; a 401 or 403 marks nothing and says where to sign in, by
+  the call's container; a back-off marks nothing. The marks are kept in
+  `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were
+  made under, so that they hold across restarts and a new recording clears them. The mark is
+  read before anything is asked and again right before the read is sent:
+  [`not JSON, a missing field and an unknown persisted query mark it at once`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`one JSON 404 or 422 marks nothing; the third reply of another class in a row does`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a 401, a 403 and a back-off mark nothing and leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`each_drift_signal_marks_the_operation_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`three_replies_of_another_class_in_a_row_mark_it`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_401_says_where_to_sign_in_and_marks_nothing`](../../tests/browser/browser_vimma_api_record_stale.js).
+  The allowance's end comes with the allowance: **⚠ gap**
+  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA12. A value the site derives (an anti-forgery token, a cookie echoed as a header) **must**
   be fetched fresh for one call and **never** stored: the recorded description holds only where
   it comes from, a field of another recorded reply or a cookie's name. A call whose derived value
