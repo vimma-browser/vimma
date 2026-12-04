@@ -2675,6 +2675,27 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(line.hint).toBe("y send it · n stop · :mcp request shows it whole");
   });
 
+  test("a write's question says an old description's age after its body (behaviour 31)", () => {
+    const age = "recorded 34 days ago; record it again with :api record shop";
+    const write = call({
+      method: "POST",
+      url: "https://shop.example/api/basket/items",
+      write: { fields: [{ name: "quantity", value: "2" }] },
+      signIn: "conversation",
+      age,
+    });
+    expect(text(questionLine(write, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request with this conversation's sign-in on " +
+        `shop.example: shop → POST https://shop.example/api/basket/items  quantity 2 · ${age}`,
+    );
+    expect(text(questionLine(call({ ...write.what, age: "a\nb‮" }), { grantMinutes: 0 }))).toMatch(
+      / · a b$/,
+    );
+    // Without a session, no age is said: it is a recorded description's.
+    const published = { ...write, what: { ...write.what, session: undefined } };
+    expect(text(questionLine(published, { grantMinutes: 0 }))).not.toContain("recorded 34");
+  });
+
   // Behaviours 36 and 40: under a grant a recorded write offers `m` with its count of 50.
   const putLine = call({
     method: "PUT",

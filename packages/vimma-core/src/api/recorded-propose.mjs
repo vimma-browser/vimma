@@ -303,3 +303,15 @@ export function recordedKeepNotice({ name, reads, writes, write, writeAllowance 
         `its operation (:api set ${name} write off · :api set ${name} write_allowance off)`
     : `${head} · each write asks (:api set ${name} write off)`;
 }
+
+/**
+ * The notice of `:api set <name> write on` on a recorded service (behaviour 26): as a keep's that
+ * turns writes on (recordedKeepNotice), that each write asks, what `m` on its question allows and
+ * the command that turns `m` off; with `write_allowance = false`, only that each write asks.
+ * @param {string} name @param {boolean} writeAllowance  the file's `write_allowance`
+ */
+export const recordedWriteOnNotice = (name, writeAllowance) =>
+  writeAllowance
+    ? `${name}: write on; each write asks, and m on its question allows ` +
+      `${RECORDED_ALLOWANCE_WRITES} more of its operation (:api set ${name} write_allowance off)`
+    : `${name}: write on; each write asks`;

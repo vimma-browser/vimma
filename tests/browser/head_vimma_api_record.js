@@ -67,6 +67,7 @@ const SHOP_HASHES = Object.freeze({
   SearchProducts: "f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9",
   Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467",
   PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85",
+  AddToList: "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0",
 });
 
 /**
@@ -114,6 +115,7 @@ async function shopLog() {
 
 /**
  * @typedef {object} ShopLogEntry
+ * @property {number} at  the server's clock when the request came in
  * @property {string} method
  * @property {string} host
  * @property {string} path
@@ -251,11 +253,13 @@ function shopCall(tab, name, args = []) {
 /**
  * The seen list a recording of the shop leaves (spec behaviour 14), as RecordedDescription,
  * made fresh on each call. `marker`, when given, names one of the product reply's fields, so
- * that a test can look for it.
- * @param {{ marker?: string }} [options]
+ * that a test can look for it. `list` adds the shopping list's writes, which need no value the
+ * site derives: `post-api-list-items`, `patch-api-list-items-p1` and the GraphQL mutation
+ * `mutation-AddToList` (of unknown type, sent as its hash alone, with `unknown`).
+ * @param {{ marker?: string, list?: boolean, unknown?: boolean }} [options]
  * @returns {ShopRecordedDescription}
  */
-function shopDescription({ marker } = {}) {
+function shopDescription({ marker, list = false, unknown = false } = {}) {
   /**
    * @param {Partial<ShopRecordedOperation> & { id: string, method: string, path: string }} op
    * @returns {ShopRecordedOperation}
@@ -389,8 +393,69 @@ function shopDescription({ marker } = {}) {
         reply: { data: { search: { items: "array", total: "number" } } },
         replyAlways: ["data"],
       },
+      ...(list ? shopListOperations({ unknown }) : []),
     ],
   };
+}
+
+/**
+ * The shopping list's writes of shopDescription's `list`, each made as its `rest` makes one.
+ * @param {{ unknown: boolean }} options
+ * @returns {ShopRecordedOperation[]}
+ */
+function shopListOperations({ unknown }) {
+  /** @param {Partial<ShopRecordedOperation> & { id: string, method: string, path: string }} op */
+  const rest = (op) => ({
+    kind: /** @type {const} */ ("rest"),
+    read: false,
+    callable: true,
+    host: "example.com",
+    from: "example.com",
+    query: [],
+    headers: [],
+    body: null,
+    status: 200,
+    replyTop: /** @type {const} */ ("object"),
+    reply: {},
+    replyAlways: [],
+    seen: 1,
+    derived: [],
+    ...op,
+  });
+  const line = { name: "string", product: "number", quantity: "number" };
+  return [
+    rest({
+      id: "patch-api-list-items-p1",
+      method: "PATCH",
+      path: "/api/list/items/{p1}",
+      body: { type: "json", fields: { quantity: "number" } },
+      reply: { count: "number", line },
+      replyAlways: ["count", "line"],
+    }),
+    rest({
+      id: "post-api-list-items",
+      method: "POST",
+      path: "/api/list/items",
+      body: { type: "json", fields: { product: "number", quantity: "number" } },
+      reply: { count: "number", line },
+      replyAlways: ["count", "line"],
+      seen: 3,
+    }),
+    {
+      ...rest({ id: "mutation-AddToList", method: "POST", path: "/graphql" }),
+      kind: "graphql",
+      graphql: {
+        name: "AddToList",
+        type: unknown ? "unknown" : "mutation",
+        variables: { product: "number", quantity: "number" },
+        hash: SHOP_HASHES.AddToList,
+        document: null,
+        transport: "post",
+      },
+      reply: { data: { addToList: { count: "number" } } },
+      replyAlways: ["data"],
+    },
+  ];
 }
 
 /**

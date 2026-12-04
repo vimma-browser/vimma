@@ -1101,6 +1101,20 @@ export class AgentQueue {
   }
 
   /**
+   * Whether a write that takeWrite covered is still covered when it is about to be sent after a
+   * wait (recorded-apis behaviour 28's pace): `conn` holds the same allowance (`gen`, takeWrite's)
+   * under `key`, its grant is in force and it is not muted. An allowance that ended meanwhile
+   * (the grant, a failed write, a change of the service) covers none of the writes it counted
+   * before it ended.
+   * @param {ConnId} conn @param {string} key @param {number} gen @param {number} now
+   */
+  holdsWrite(conn, key, gen, now) {
+    const c = this.conns.get(conn);
+    const a = c?.writes?.get(key);
+    return !!c && !!a && a.gen === gen && c.grant > now && !(c.mutedUntil > now);
+  }
+
+  /**
    * Gives back the count of a covered write that was never sent: a pause the service asked for
    * stopped it (behaviour 50: a `busy` refusal leaves the allowance as it was).
    * Only to the allowance it was taken from: one `m` made again meanwhile starts its own count.
