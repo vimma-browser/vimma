@@ -913,9 +913,9 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     JSON because it is written and read only by Vimma, and its name does not end in `.toml`,
     so the folder's reader does not take it for a service (agent-apis behaviour 27). An export
     of a kept description as an OpenAPI document is not part of this spec and has its own
-    issue ([#1940](https://github.com/vimma-browser/vimma/issues/1940)), because it has no
-    behaviour yet (no command, no place for the file, no rule for which operations fit) and
-    nothing in phases 1 to 4 depends on it, so it must not hold up the feature.
+    issue ([#1940](https://github.com/vimma-browser/vimma/issues/1940)) and its own spec
+    ([recorded-api-export](recorded-api-export.md)), because nothing in phases 1 to 4 depends
+    on it, so it must not hold up the feature.
 11. **Recorded calls carry the cookies of the call's container, by default the caller's: a
     scoped exception to agent-apis decision 5.** A call of a service with `source = "recorded"` is sent from the
     parent process on the API channel with the origin attributes of the call's container,
@@ -1833,7 +1833,8 @@ tested on its own.
    `packages/vimma-core/src/agent/agent-prompt.mjs`).
 4. **Derived values and re-recording.** Derived values fetched fresh, the diff of a new
    recording, the picker of behaviour 20. The OpenAPI export is not delivered here:
-   [#1940](https://github.com/vimma-browser/vimma/issues/1940) holds it (decision 10).
+   [#1940](https://github.com/vimma-browser/vimma/issues/1940) and
+   [recorded-api-export](recorded-api-export.md) hold it (decision 10).
 
 ## Open questions
 
