@@ -443,7 +443,7 @@ describe("mergeWithDefaults", () => {
       },
       statusbar: { tab: true },
       tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker" },
-      passwords: { save: true, fillOnLoad: true },
+      passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
       updates: { check: true },
       search: null,
       agent: {

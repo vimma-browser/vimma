@@ -100,7 +100,16 @@ import {
 } from "./private-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { UpdateUi } from "./update-ui.mjs";
-import { addonNames, addonOp, addonPickerItems, openAddonById, sayAddon } from "./addon-ops.mjs";
+import {
+  KEYBOARD_LOGINS_IDS,
+  KEYBOARD_LOGINS_NAMES,
+  addonNames,
+  addonOp,
+  addonPickerItems,
+  keyboardLoginsOn,
+  openAddonById,
+  sayAddon,
+} from "./addon-ops.mjs";
 import { sitePermissionItems, sitePermissionKey } from "./permission-ops.mjs";
 import { popupPickerItems, popupRefusal, runPopupRow } from "./popup-ops.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
@@ -274,7 +283,15 @@ export function newWindowState(host, win, keymap, env) {
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    help: new HelpOverlay(win, keymap, env.runnable, () => state.firefoxKeys?.status().on ?? []),
+    // docs/specs/keyboard-logins.md: no row of the login key or the command picker while their
+    // feature is off.
+    help: new HelpOverlay(
+      win,
+      keymap,
+      env.runnable,
+      () => state.firefoxKeys?.status().on ?? [],
+      () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_NAMES),
+    ),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => host._runCommand(state, result),
@@ -290,6 +307,8 @@ export function newWindowState(host, win, keymap, env) {
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
       }),
+      // docs/specs/keyboard-logins.md: no `:login` or `:addoncommands` while their feature is off.
+      hidden: () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_IDS),
     }),
     tabStrip: null,
     toolbar: null,
