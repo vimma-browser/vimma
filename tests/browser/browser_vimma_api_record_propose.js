@@ -605,7 +605,7 @@ add_task(async function an_agent_without_a_grant_learns_nothing_before_a_yes() {
     AgentGate.answer(before.id, { kind: "deny" });
     const r = await e.response(call);
     Assert.equal(r.error?.code, "denied");
-    Assert.ok(!String(r.error?.message).includes("example.com"), "the site is not said");
+    Assert.ok(!/recorded from/.test(String(r.error?.message)), "nothing of the recording is said");
     e.close();
   });
 });
