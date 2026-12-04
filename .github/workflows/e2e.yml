@@ -378,22 +378,24 @@ jobs:
   # Not on a version run (upstream autopilot, Beta canary): macOS never blocks a Linux release
   # (decision 13). No vimma-ctl build (its macOS tests are in ci.yml) and no e2e scenarios
   # (sub-PR 4).
-  # Issue #1569: two parallel shards, split by file on the measured per-file times
+  # Issue #1569: parallel shards, split by file on the measured per-file times
   # (tools/mochitest-shards.ts, tools/mochitest-times.json), because one 35 to 44 minute job on a
   # shared 3-vCPU runner whose speed varies by 1.3 to 1.5 times left every test close to its
-  # limits. fail-fast: false, so one shard's failure does not cancel the other's results.
+  # limits. Issue #2005: three since December 2026, when two balanced shards of the grown suite
+  # reached their 37-minute limit (median 30.1, p95 34.7). fail-fast: false, so one shard's
+  # failure does not cancel the others' results.
   mochitest-macos:
-    name: mochitest (artifact build, macOS, shard ${{ matrix.shard }}/2)
+    name: mochitest (artifact build, macOS, shard ${{ matrix.shard }}/3)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.browser-tests != 'false' && inputs.firefox-version == '' }}
     runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-    # About 1.5 times a shard's measured run: 23.6 to 27.2 min, median 24.5, in three runs of
-    # November 2026, of which 16.4 min are mochitests (docs/runbook/ci-macos-mochitests.md). The
-    # growing suite does not hit the limit, while a hung run still fails here with its own log.
+        shard: [1, 2, 3]
+    # About 1.5 times a shard's expected run, about 21 to 24 min (issue #2005,
+    # docs/runbook/ci-macos-mochitests.md), so the growing suite does not hit the limit, while a
+    # hung run still fails here with its own log.
     timeout-minutes: 37
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -410,7 +412,9 @@ jobs:
         run: npm ci
 
       # The whole suite, unchanged: vimma-core is pure, so a failure is a test that assumes Linux.
+      # Once per run, in shard 1: each shard ran the same suite, 3 minutes apiece (issue #2005).
       - name: Vitest (npm test)
+        if: matrix.shard == 1
         run: npm test
 
       # Surfer's download needs GNU tar on macOS; verify-sha512.py needs gpgv. The image may
@@ -448,20 +452,20 @@ jobs:
       # tests that load and read hidden tabs timed out on every run (15 failures against 1 with
       # the pref off, docs/runbook/ci-macos-mochitests.md "macOS mochitests"). Agent commands raise their own tab
       # (agent-commands.mjs, raisePriority), which browser_vimma_mcp_agent.js checks either way.
-      # --shard=N/2 runs this shard's files of tests/browser/ (tools/mochitest-shards.ts).
+      # --shard=N/3 runs this shard's files of tests/browser/ (tools/mochitest-shards.ts).
       # Issue #1570: each file's time limit is 68 s here, 1.5 times the harness's 45 s (and a file's
       # requestLongerTimeout scales it alike), because this shared runner's speed varies by up to
       # 1.46 times between runs and its slowest file times in November 2026 reached 44 s of 45
       # (docs/runbook/ci-macos-mochitests.md, "Per-file time limit"). The pref, not mach's --timeout,
       # which also cuts the no-output limit of the whole run to that value plus 30 s.
-      - name: Mochitests (npm run mochitest -- --artifact --shard=N/2)
+      - name: Mochitests (npm run mochitest -- --artifact --shard=N/3)
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           npm run mochitest -- --artifact "--log-tbpl=$RUNNER_TEMP/mochitest.tbpl.log" \
             --setpref=threads.lower_mainthread_priority_in_background.enabled=false \
             --setpref=testing.browserTestHarness.timeout=68 \
-            "--shard=$SHARD/2"
+            "--shard=$SHARD/3"
           df -k .
 
       - name: Upload logs (TBPL log, configure log)

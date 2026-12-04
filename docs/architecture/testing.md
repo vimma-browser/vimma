@@ -142,10 +142,10 @@ for the same release), and runs `npm run mochitest -- --artifact tests/browser/`
 `VIMMA_REQUIRE_CTL=1`, so the vimma-ctl task fails rather than skips. Files that test
 compiled-in parts are marked `skip-if = ["artifact"]` in `browser.toml` (at present the crash
 reporter, the `--version` line and the updater); `nightly.yml` runs the whole suite on a full
-build. The separate job `mochitest-macos` only reports: on two hosted Macs at once, as
-`mochitest (artifact build, macOS, shard 1/2)` and `shard 2/2`, it runs `npm test` and half of
-the same suite each (`--shard=N/2`, split by file on measured times), without `vimma-ctl` (so
-`browser_vimma_control.js` skips), and it has no draft skip.
+build. The separate job `mochitest-macos` only reports: on three hosted Macs at once, as
+`mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3`, it runs a third of the same suite
+each (`--shard=N/3`, split by file on measured times) and `npm test` in shard 1, without
+`vimma-ctl` (so `browser_vimma_control.js` skips), and it has no draft skip.
 
 **Locally.** In a worktree, `npm run lane:setup` once (a copy of the primary checkout's engine,
 docs/runbook/parallel-browser-lanes.md, "Parallel browser lanes"), then
