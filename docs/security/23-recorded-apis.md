@@ -321,7 +321,20 @@ container's origin attributes carries that container's cookies and no other's (M
   removed from `only`, and a new recording **never** adds an operation to `only` (behaviour
   30, decision 14). Your `y` ends every standing allowance for the service, on every
   connection, because each was given for the description it replaces (M89; behaviour 39,
-  decision 23). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  decision 23). Only a recording on the kept service's own site is compared, and the `y` is
+  refused when the service file, the kept description or the new recording changed after the
+  question was asked. `only` loses the gone ids before the description is replaced, so that a
+  failure between the two leaves a narrower service, never a new description under ids it no
+  longer holds; `write`, the site and every other line stay as you wrote them; when the new
+  recording holds none of the ids `only` names, nothing is asked or replaced. A stop that is not
+  `:api record stop` asks once no field of the window has the keys, and `y` counts only as
+  typed after the arming delay, so that a key meant for a page does not answer. The day's
+  counts stay, so a new recording never resets a cap (RA10). Tests:
+  [`never adds an id: not an added one, not a changed one, not one gone twice (RA13)`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_stop_by_closing_its_tab_asks_too`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_kept_service_records_again_only_on_its_site`](../../tests/browser/browser_vimma_api_record_stale.js).
 
 **Limits.** These rules do not cover:
 

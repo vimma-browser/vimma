@@ -171,3 +171,29 @@ export function diffText(diff) {
   ];
   return parts.length ? parts.join(" · ") : "no operation added, gone or changed";
 }
+
+/**
+ * The service's `only` after the user's `y` to the diff (RA13): the ids gone from it removed,
+ * the rest in their order. Nothing is ever added, whatever the diff holds, because the ids
+ * `only` names are the approved ones and a recording is nobody's approval.
+ * @param {readonly string[]} only @param {RecordedDiff} diff
+ * @returns {string[]}
+ */
+export function narrowedOnly(only, diff) {
+  const gone = new Set(Array.isArray(diff?.onlyGone) ? diff.onlyGone.map(String) : []);
+  return (Array.isArray(only) ? only : []).filter((id) => !gone.has(id));
+}
+
+/**
+ * The question at the stop of a new recording of a kept service (behaviour 30), answered with
+ * `y` (replace the kept description) or `n` (keep it). Asked also when nothing changed, since a
+ * `y` renews the description's day (behaviour 31) and clears its stale marks (behaviour 29).
+ * @param {{ name: string, site: string, diff: RecordedDiff }} what  `name` a service name and
+ *   `site` a kept service's site, both checked when the file was read
+ */
+export function replaceQuestion({ name, site, diff }) {
+  return (
+    `${name} was recorded again on ${site}: ${diffText(diff)}. Replace the kept description? ` +
+    "Nothing is added to only.   y replace · n keep the old one"
+  );
+}

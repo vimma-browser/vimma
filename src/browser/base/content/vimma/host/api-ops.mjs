@@ -43,6 +43,7 @@ import {
   tokenItems,
 } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
+import { replaceQuestion } from "../core/recorded-diff.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
@@ -63,6 +64,7 @@ async function setSharedSignIn(name, on) {
 }
 
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
+/** @import { RecorderHost } from "../services/ApiRecorder.sys.mjs" */
 /**
  * What `:api` uses of its window: the masked token field, the list, the y/N question line, and
  * the same line with answers of its own (`:api add`'s t, k and n).
@@ -500,16 +502,116 @@ function askRecord(win, name, say, choose) {
 }
 
 /**
- * `:api record stop` (recorded-apis behaviour 4): ends the recording and says what it saw.
+ * The question at the stop of a new recording of a kept recorded service (recorded-apis
+ * behaviour 30, RA13): the diff against the kept description, `y` replaces it (ApiHost
+ * replaceRecorded), `n`, Esc or the question closed unanswered keeps the old one. Nothing is asked
+ * when `name` is no kept recorded service. `y` counts only as typed, and not within the arming
+ * delay, so that a key meant for the page does not replace a description.
+ * @param {string} name
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {(question: string, choices: Record<string, () => void>,
+ *   options: { settleMs: number, exact: boolean }) => boolean} choose
+ * @returns {Promise<void>}
+ */
+export async function askReplace(name, say, choose) {
+  /** @param {string} text @param {boolean} error */
+  const tell = (text, error) => say(text, { error, ms: OUTCOME_MS });
+  const plan = await ApiHost.replacePlan(name);
+  if (!plan) return;
+  if ("error" in plan) return tell(plan.error, true);
+  let answered = false;
+  /** @param {() => void} fn */
+  const once = (fn) => () => {
+    if (answered) return;
+    answered = true;
+    fn();
+  };
+  const keep = once(() => tell(`${name}: the kept description stays`, false));
+  const asked = choose(
+    replaceQuestion({ name, site: plan.service.site ?? "", diff: plan.diff }),
+    {
+      y: once(() => {
+        ApiHost.replaceRecorded(plan).then(
+          (r) => tell(r.text, r.error),
+          (e) => {
+            console.error("vimma: a recorded description was not replaced", e?.name);
+            tell(`${name}: the description could not be replaced`, true);
+          },
+        );
+      }),
+      n: keep,
+      Escape: keep,
+    },
+    { settleMs: Services.prefs.getIntPref(ARMING_PREF, 1000), exact: true },
+  );
+  if (!asked) tell(`${name}: leave full screen to answer; the kept description stays`, true);
+}
+
+/**
+ * The window's free moment for a question nobody typed a command for: at once when the most
+ * recent window's prompt line and command line are closed and no page field has the keys, else
+ * at its first state change that leaves it so.
+ * @param {{ promptBusy(win: BrowserWindow): boolean,
+ *   onStateChange(win: BrowserWindow, fn: () => void): () => void }} host
+ * @param {(win: BrowserWindow) => void} fn
+ */
+function whenFree(host, fn) {
+  const win = /** @type {BrowserWindow | null} */ (
+    Services.wm.getMostRecentWindow("navigator:browser")
+  );
+  if (!win) return;
+  if (!host.promptBusy(win)) {
+    fn(win);
+    return;
+  }
+  let done = false;
+  const off = host.onStateChange(win, () => {
+    if (done || host.promptBusy(win)) return;
+    done = true;
+    off();
+    fn(win);
+  });
+}
+
+/**
+ * A recording stopped by anything but `:api record stop` (its tab, the agent workspace, MCP, a
+ * cap; recorded-apis behaviours 4 and 30): for a kept recorded service, the diff's question in
+ * the most recent window once it is free, so that it does not open under keys typed into a page.
+ * It is the host's y/N question there: `y` replaces, any other key keeps the old description.
+ * @param {string} name @param {RecorderHost} host
+ */
+export function askReplaceLater(name, host) {
+  whenFree(host, (win) => {
+    askReplace(
+      name,
+      (text, options) => host.say(win, text, { ms: options?.ms }),
+      (question, choices, { settleMs }) =>
+        !!host.ask(win, question, choices.y ?? (() => {}), choices.n ?? (() => {}), {
+          settleMs,
+        }),
+    ).catch((e) => console.error("vimma: the recording's diff was not asked", e?.name));
+  });
+}
+
+/**
+ * `:api record stop` (recorded-apis behaviour 4): ends the recording and says what it saw; for
+ * a kept recorded service, the diff's question follows (behaviour 30).
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiUi["choose"]} choose
  * @returns {{ text: string, error: boolean, ms: number }}
  */
-function stopRecording() {
+function stopRecording(say, choose) {
   const running = ApiRecorder.running;
   const caps = ApiRecorder.caps;
   if (!running || !caps)
     return { text: "api record: no recording runs", error: true, ms: OUTCOME_MS };
   ApiRecorder.stop("command");
   const seen = ApiRecorder.seen(running.name)?.description;
+  if (seen && choose) {
+    askReplace(running.name, say, choose).catch((e) =>
+      console.error("vimma: the recording's diff was not asked", e?.name),
+    );
+  }
   return {
     text: recordStopText({
       name: running.name,
@@ -564,7 +666,7 @@ export function runApi(win, text, say, ui = {}) {
     return null;
   }
   if (command.kind === "record") return askRecord(win, command.name, say, choose);
-  if (command.kind === "record-stop") return stopRecording();
+  if (command.kind === "record-stop") return stopRecording(say, choose);
   if (command.kind === "refresh" && command.name === null) return refreshAll(say);
   // Every kind left names its service: only `refresh` may name none, and that returned above.
   const name = /** @type {string} */ (command.name);

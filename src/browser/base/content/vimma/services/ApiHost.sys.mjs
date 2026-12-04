@@ -86,6 +86,7 @@ import {
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { driftOf, driftStep, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex } from "../core/recorded-index.mjs";
+import { diffDescriptions, narrowedOnly } from "../core/recorded-diff.mjs";
 import {
   checkRecordedProposal,
   keptWrite,
@@ -133,6 +134,7 @@ import {
 /** @import { ConfigError } from "../core/config.mjs" */
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
 /** @import { RecordedProposal } from "../core/recorded-propose.mjs" */
+/** @import { RecordedDiff } from "../core/recorded-diff.mjs" */
 /** @import { RecordedView } from "../core/api-list.mjs" */
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
 /** @import { CacheEntry, OperationsSeen, SpecLocation } from "../core/api-services.mjs" */
@@ -425,6 +427,14 @@ let revokes = 0;
  *   keepWrites: boolean, revokes: number }} PreparedRecorded
  */
 /**
+ * A new recording of a kept recorded service, compared with its kept description and waiting
+ * for the user's `y` (recorded-apis behaviour 30, RA13): the service as its file read when the
+ * question was asked, both descriptions, their diff, and `only` as a `y` leaves it, which holds
+ * no id the old one did not.
+ * @typedef {{ name: string, service: ApiService, kept: RecordedDescription,
+ *   fresh: RecordedDescription, diff: RecordedDiff, only: string[] }} PreparedReplace
+ */
+/**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
  * says to sign in (behaviour 46) and how many operations its servers place elsewhere than base
  * (behaviour 54).
@@ -440,7 +450,8 @@ let revokes = 0;
  * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
  * back; `rename` moves one file to a free name when `check` accepts its text as read now; `edit`
  * rewrites one file in place with what `compute` makes of its text as read now (behaviours 43 to
- * 45), never a file that is gone; `reload` reads the folder again.
+ * 45), never a file that is gone nor one over `maxBytes` (a service file's cap by default);
+ * `reload` reads the folder again.
  * @typedef {{
  *   dir: () => string,
  *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string },
@@ -450,8 +461,8 @@ let revokes = 0;
  *     => Promise<{ restored: string[], kept: string[] } | { error: string }>,
  *   rename: (fromFile: string, toFile: string, check: ((text: string) => boolean) | null)
  *     => Promise<{ ok: true } | { error: string }>,
- *   edit: (fileName: string, compute: (text: string) => { text: string } | { error: string })
- *     => Promise<{ ok: true } | { error: string }>,
+ *   edit: (fileName: string, compute: (text: string) => { text: string } | { error: string },
+ *     maxBytes?: number) => Promise<{ ok: true } | { error: string }>,
  *   reload: () => Promise<void>,
  * }} ApisWriter
  * @type {ApisWriter | null}
@@ -2611,6 +2622,114 @@ export const ApiHost = {
    */
   forgetSeen(name) {
     return ApiHost.hasSeen(name) && ApiRecorder.forget(name);
+  },
+
+  /**
+   * A stopped recording of a kept recorded service's name compared with its kept description
+   * (recorded-apis behaviour 30, RA13), before the question: null when `name` is no kept
+   * recorded service or has no seen list, so the stop asks nothing; an error when the kept
+   * description cannot be read or the new recording holds none of the ids `only` names, since
+   * `only` cannot be empty and nothing may take the place of the approved ids.
+   * @param {string} name
+   * @returns {Promise<PreparedReplace | { error: string } | null>}
+   */
+  async replacePlan(name) {
+    const service = serviceNamed(name);
+    const seen = ApiRecorder.seen(name);
+    if (!service || !isRecorded(service) || !recordedOn() || !seen) return null;
+    // ApiRecorder.check refuses a recording of the name on another site; checked again here,
+    // because the service was approved for that site alone.
+    if (seen.site !== service.site) {
+      return { error: `${name}: the new recording is of ${seen.site}, not ${service.site}` };
+    }
+    const kept = await keptRecorded(service);
+    if ("error" in kept) {
+      return {
+        error: `${name}: ${kept.error}; the new recording was not compared (:api remove ${name}, then propose from it)`,
+      };
+    }
+    if (!sameService(serviceNamed(name), service) || ApiRecorder.seen(name) !== seen) {
+      return { error: `${name} changed meanwhile; record it again` };
+    }
+    const diff = diffDescriptions(kept.description, seen.description, service.only);
+    const only = narrowedOnly(service.only, diff);
+    if (!only.length) {
+      return {
+        error: `${name}: the new recording holds none of the operations only names; the kept description stays (:api remove ${name}, then propose from the new recording)`,
+      };
+    }
+    return { name, service, kept: kept.description, fresh: seen.description, diff, only };
+  },
+
+  /**
+   * `y` to the diff of a new recording (recorded-apis behaviour 30, RA13): `only` loses the ids
+   * that are gone, first, so that a failure after it leaves a narrower service and never a new
+   * description under ids it no longer holds; then the description is replaced, only while it
+   * still reads as the one compared. Nothing is added to `only`, and `write`, the site and every
+   * other line stay. The stale marks and runs go with the old description (behaviour 29), and
+   * the service's revision moves on, which ends every standing allowance and widening made for
+   * it (behaviour 39, decision 23). The day's counts stay, so a recording never resets a cap
+   * (RA10). Refused when the file, the description or the seen list changed since the question.
+   * @param {PreparedReplace} prepared
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async replaceRecorded(prepared) {
+    const { name, service } = prepared;
+    const changedNow = {
+      text: `${name} changed while you were asked; nothing was replaced`,
+      error: true,
+    };
+    if (!recordedOn()) return { text: "recorded APIs are off; nothing was replaced", error: true };
+    if (!writer) {
+      return { text: `${APIS_DIR}/ cannot be written yet; nothing was replaced`, error: true };
+    }
+    if (
+      !sameService(serviceNamed(name), service) ||
+      ApiRecorder.seen(name)?.description !== prepared.fresh
+    ) {
+      return changedNow;
+    }
+    const json = recordedName(name);
+    const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+    file.initWithPath(PathUtils.join(filePath, json));
+    // F11: only the file Vimma wrote is replaced, never one a link points to.
+    if (!file.exists() || file.isSymlink()) return changedNow;
+    if (prepared.only.length !== service.only.length) {
+      const r = await editKept(service, [{ key: "only", value: prepared.only }], {
+        joinLists: true,
+      });
+      if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    }
+    const keptText = descriptionText(prepared.kept);
+    const written = await writer.edit(
+      json,
+      (text) => {
+        const now = readRecordedText(text);
+        if ("error" in now || descriptionText(now.description) !== keptText) {
+          return { error: `${APIS_DIR}/${json} changed since it was read; nothing was written` };
+        }
+        return { text: descriptionText(prepared.fresh) };
+      },
+      MAX_RECORDED_CHARS,
+    );
+    if ("error" in written) {
+      const narrowed = prepared.only.length !== service.only.length ? "; only was narrowed" : "";
+      return { text: `${name}: ${written.error}${narrowed}`, error: true };
+    }
+    recordedKept.delete(name);
+    await loadRecorded();
+    staleMarks.delete(name);
+    for (const key of staleRuns.keys()) if (key.startsWith(`${name}\n`)) staleRuns.delete(key);
+    await saveRecorded();
+    widenings.delete(name);
+    serviceChanged(name);
+    const removed = prepared.diff.onlyGone.filter((id) => service.only.includes(id));
+    return {
+      text:
+        `${name}: the new recording is in force` +
+        (removed.length ? `; removed from only: ${removed.join(", ")}` : ""),
+      error: false,
+    };
   },
 
   /**
