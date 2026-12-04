@@ -524,11 +524,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     several lines becomes one line, and one the scan cannot read (a multi-line string in it) is
     refused with the line to set by hand. No answer to an agent's question rewrites a file: a
     widening's question offers `t` and `n` alone, and the gate refuses `k` on it. One exception
-    is specified and not yet built (F11, M87): the user's `y` or `n` to the sign-in question of
+    (F11, M87): the user's `y` or `n` to the sign-in question of
     a recorded service adds or rewrites that file's `shared_sign_in` line alone, a boolean
     whose text Vimma chooses, so no value of an agent's is written; it goes through this same
-    edit and its checks. `shared_sign_in` then joins the keys `editServiceFile` changes, and
-    `shared_sign_in on` the forms that can widen what agents reach, with a notice that says
+    edit and its checks. `shared_sign_in` is one of the keys `editServiceFile` changes, and
+    `shared_sign_in on` one of the forms that can widen what agents reach, with a notice that says
     whose sign-in every conversation's calls of the service then use. The write runs in the
     one queue through `writeFileNow` (the file's mode kept, a symlink's target replaced through
     a temporary file, refused when the text changed between its read and the rename), only

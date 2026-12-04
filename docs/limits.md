@@ -257,10 +257,11 @@ the [user guide](guide.md); planned work is on the
     in: a call from a container that only visited the site is sent signed out.
   - A `GET` that changes something, on a site that misuses the method, runs as a read under the
     grant. The words that keep ordering and paying out of a recording, and those that withhold
-    `m`, are English and never complete: an order request worded otherwise is recorded as a
-    write, which asks before it is sent.
-  - A short path segment of letters only that the recording saw with one value, such as a user
-    name in an address, is kept in the description as it is.
+    `m`, are lists, mostly English, and never complete: an order request worded otherwise is
+    recorded as a write, which asks before it is sent.
+  - A part of a path made of letters only that the recording saw with fewer than three values,
+    such as a search word or a user name in an address, is kept in the description, and in
+    the operation's id, as it is.
   - A recorded service cannot be renamed or refreshed, a reply cannot be saved with `save_as`,
     and nothing is called on a schedule or in the background.
   - A site that asks for a TLS client certificate gets the one you picked for it in that

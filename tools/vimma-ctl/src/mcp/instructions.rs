@@ -64,9 +64,8 @@ mod tests {
     use super::*;
 
     /// docs/specs/recorded-apis.md behaviour 5, I13: only the user starts a recording, so the
-    /// instructions tell an agent never to ask a tool for one. They name no command until the
-    /// recorder that answers `:api record` is in, so that no agent sends the user to a command
-    /// that is not there.
+    /// instructions tell an agent never to ask a tool for one. They name no command: the tool
+    /// error of a proposal of a name nobody recorded does (behaviour 5).
     #[test]
     fn the_instructions_say_only_the_user_starts_a_recording() {
         assert!(INSTRUCTIONS.contains(

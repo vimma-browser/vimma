@@ -57,9 +57,9 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   question.
 - **Recorded site APIs:** for a site that publishes no API, such as a grocery shop,
   `:api record` records the shapes of the requests its own pages make while you use it in the
-  agent workspace, never their values. An agent proposes the few operations a weekly task
+  agent workspace, not their values. An agent proposes the few operations a weekly task
   needs, one key keeps them, and later tasks call them with the sign-in you made on the site,
-  each change asked. Ordering and paying are never recorded.
+  each change asked. Requests that read as ordering or paying are left out.
 
 ## Install
 

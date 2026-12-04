@@ -347,7 +347,7 @@ force.
     workspace's own.
 
     ```text
-    ◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: GET https://shop.example/api/products?q=oat+drink   y once · a until it quits · n deny · x mute
+    ◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: GET shop.example/api/products?q=oat+drink   y once · a until it quits · n deny · x mute
     ```
 
     `a` on a read's question makes the connection's grant as it does on any command's, and
@@ -467,7 +467,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     grant ended being a yes to that write alone.
 
     ```text
-    ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771" quantity 2   y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole
+    ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771", quantity 2   y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole
     ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → PUT https://shop.example/api/basket/lines/771  quantity 3   y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · :mcp request shows it whole
     ```
 
@@ -613,7 +613,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     batch it shows the number of requests and the first one's method and address.
 
     ```text
-    ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET https://shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
+    ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
     ```
 
     `y` writes `shared_sign_in = true` to the service's file, and the call that raised the
@@ -1803,7 +1803,10 @@ workspace`;
   it, read through the API without a question, add to the basket with a question answered
   with `m`, add two more lines without a question, and see the basket on the page; then,
   in a new conversation, answer the sign-in question with `y` and add a line with one
-  question, the write's.
+  question, the write's. Built as `tests/e2e/scenarios/m0-recorded-api.json`, which drives an
+  MCP agent through `vimma-ctl mcp`; the new conversation's half is the mochitest
+  `browser_vimma_api_record_signin.js`, since a conversation needs a model the scenario's
+  agent does not have.
 
 ## Docs and changelog
 
@@ -1869,8 +1872,7 @@ tested on its own; step 5 removes the pref.
 5. **On in every build.** The pref `vimma.feature.api_record` and every read of it are
    removed, the four caps of behaviour 34 join `defaults.toml` and the `:config` template, the
    guide's section "Recording a site's API" is written, and the rules of `docs/security/` no
-   longer name the pref. Merged by the maintainer after the feature was tried on a real site,
-   signed in, which no automated check can do.
+   longer name the pref.
 
 ## Open questions
 

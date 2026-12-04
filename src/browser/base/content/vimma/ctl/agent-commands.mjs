@@ -2233,7 +2233,8 @@ const COMMANDS = {
         }),
       );
       // recorded-apis gap G4: the stopped recordings' seen lists, so that an agent learns the
-      // name it proposes their operations by; none while MCP is off, when nothing is recorded.
+      // name it proposes their operations by; none while MCP is off, when no proposal of one is
+      // taken.
       if (ApiRecorder.enabled) {
         for (const seen of ApiHost.seenFor(conn)) {
           services.push(
@@ -2618,8 +2619,8 @@ const COMMANDS = {
    * only (a checkpoint), showing the name, the purpose, `base` whole, the operations counted and
    * `spec` whole. After `t` the service is tried in memory, after `k` its file is written; this
    * connection is then not asked again at the entry's first call. A proposal without spec and
-   * base names operations of a recording (recorded-apis behaviour 16) and is refused before
-   * anything is asked until Vimma records them.
+   * base names operations of a recording (recorded-apis behaviour 16): proposeRecorded, or a
+   * refusal before anything is asked while MCP is off.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
    * @param {number | undefined} rid
    * @returns {Promise<ProposeOutcome>}

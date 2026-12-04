@@ -2169,7 +2169,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   same field, named as tried and without a file; the token is held in `ApiHost`'s memory only,
   never stored, sent under the same rules as a stored one (its own service, under `base`,
   scrubbed from replies; its first read on a connection asks even under a grant), and dropped
-  when the try ends (`:api drop`, a restart, the feature's pref turned off) or with `--forget`;
+  when the try ends (`:api drop`, a restart) or with `--forget`;
   `:mcp revoke`, which ends agents' tries, does not end the user's try of `:api add` and keeps
   its token. `:api keep` stores it as any token is stored only while the try still holds it,
   so a `--forget` or `:api drop` during the write is not undone. A try from an agent's proposal
@@ -2445,9 +2445,12 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   ids, each 1 to 100 of ASCII letters, digits, `_`, `.`, `/`, `:` and `-`, the characters of a
   recorded id, so that an id a refusal repeats or a question shows holds no space, markup or
   control. Whether each id is in the seen list is checked in the browser (RA8 of
-  [23-recorded-apis.md](23-recorded-apis.md)). Until Vimma records sites, such a proposal is
-  refused before anything is asked, counted towards the limits above, with words that name
-  `spec` and `base` for a published API. `vimma-ctl mcp`'s `vimma_api_propose` requires only
+  [23-recorded-apis.md](23-recorded-apis.md)). Such a proposal is counted towards the limits
+  above whatever becomes of it. While MCP is off it is refused before anything is asked, with
+  words that name `spec` and `base` for a published API; with MCP on, a name nobody recorded
+  is the tool error that says the user starts a recording with `:api record <name>`, said
+  after M1's question to an agent without a grant (RA1, RA8). `vimma-ctl mcp`'s `vimma_api_propose`
+  requires only
   `name` and `purpose` and checks the same rules, and its instructions tell an agent never to
   ask a tool to start a recording.
   [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),

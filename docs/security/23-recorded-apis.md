@@ -33,7 +33,9 @@ container's cookies and no other's (M87).
   `:api record stop` are commands of the command line, which agent keys do not have, and a
   recording starts only after your `y` to a notice in Vimma's own interface that says what is
   kept and that the site may not allow automated use. No agent tool, page or control-socket
-  command **ever** starts, stops or approves one: a tool argument that asks for a recording is
+  command **ever** starts or approves one, and none stops one but by closing the tab it started
+  on, which ends it as any close of that tab does, with its notice (RA3): a tool argument that asks
+  for a recording is
   refused as an unknown argument, and while MCP is off, when `:api record` is refused and only
   a conversation of the built-in agent can propose, a proposal of a recording is refused before
   anything is asked, with words that name `spec` and `base` for a published API; with MCP on,
