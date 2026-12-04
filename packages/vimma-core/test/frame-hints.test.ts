@@ -90,6 +90,29 @@ describe("parseFrameHintsReply", () => {
     expect(parseFrameHintsReply(reply(extra))).toBeNull();
   });
 
+  test("an accessor index on a plain array is refused, and its getter never runs", () => {
+    let ran = false;
+    const list: unknown[] = [target(0)];
+    Object.defineProperty(list, 0, {
+      get() {
+        ran = true;
+        return target(0);
+      },
+    });
+    expect(parseFrameHintsReply(reply(list))).toBeNull();
+    expect(ran).toBe(false);
+  });
+
+  test("an own __proto__ key is refused, and an inherited key is neither refused nor copied", () => {
+    const parsed: unknown = JSON.parse(
+      '{"targets":[{"id":0,"rect":{"x":1,"y":2,"width":3,"height":4},"kind":"click",' +
+        '"__proto__":{"text":"alice"}}],"ms":1}',
+    );
+    expect(parseFrameHintsReply(parsed)).toBeNull();
+    const inherited = Object.assign(Object.create({ text: "alice" }), target(0));
+    expect(parseFrameHintsReply(reply([inherited]))).toEqual({ targets: [target(0)], ms: 3 });
+  });
+
   test("too many targets are refused whole", () => {
     const max = Array.from({ length: FRAME_HINTS_MAX_TARGETS }, (_, i) => target(i));
     expect(parseFrameHintsReply(reply(max))?.targets).toHaveLength(FRAME_HINTS_MAX_TARGETS);

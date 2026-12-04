@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /**
  * The parent's check of what an extension's frame embedded in a web page may send back for `f`
  * (docs/specs/keyboard-logins.md, behaviour 10, decisions 9 and 17). Such a frame is often a
@@ -27,7 +31,8 @@ const RECT_KEYS = ["x", "y", "width", "height"];
 /**
  * The own values of `value` when it is an object whose own keys are exactly `keys`, each a plain
  * data property; else null. Read through property descriptors, so that a getter or a proxy's `get`
- * never runs: what is checked is what is copied. A symbol key, a key more or a key missing is a
+ * trap never runs (only its `ownKeys` and descriptor traps do) and each value is read once: what
+ * is checked is what is copied. A symbol key, a key more or a key missing is a
  * refusal, whatever it holds, because a key the parent ignored could still carry a text.
  * @param {unknown} value
  * @param {readonly string[]} keys
@@ -67,8 +72,8 @@ function denseArray(value, max) {
   for (let i = 0; i < length; i++) {
     const d = Reflect.getOwnPropertyDescriptor(value, String(i));
     // Stryker disable next-line ConditionalExpression,LogicalOperator: with no hole and no key
-    // more, every index below length is an own property; `in` throws on a missing one, and an
-    // array's index is an accessor only through a proxy, which no actor message carries
+    // more, every index below length is an own property, and `in` throws on a missing one; an
+    // accessor index gives an undefined value, which the target's own check refuses
     if (!d || !("value" in d)) return null;
     out.push(d.value);
   }
@@ -104,7 +109,8 @@ function parseRect(value) {
  * targets makes the whole reply null, rather than dropping the one target, because a frame that
  * sends more than it may is not one whose other targets to trust. The result is a fresh copy built
  * of numbers and a kind from `FRAME_HINT_KINDS`, so no string of the input reaches it. Never
- * throws.
+ * throws. The child sends each rect as a plain object: a `DOMRect` survives the structured clone
+ * as a `DOMRect`, whose sides are on its prototype, so it has none of the four own keys.
  * @param {unknown} raw
  * @returns {{ targets: FrameHintTarget[], ms: number } | null}
  */
@@ -130,8 +136,7 @@ export function parseFrameHintsReply(raw) {
       ids.add(id);
       const rect = parseRect(t.rect);
       if (!rect) return null;
-      // The kind is taken from the frozen list, not from the reply, so the output holds no string
-      // the frame sent.
+      // A kind is one of the two known values; `===` also refuses a String object.
       const known = FRAME_HINT_KINDS.find((k) => k === kind);
       if (!known) return null;
       targets.push({ id: /** @type {number} */ (id), rect, kind: known });
