@@ -2,18 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The recorder of recorded site APIs (docs/specs/recorded-apis.md), behind
-// vimma.feature.api_record. `:api record <name>` (host/api-ops.mjs) checks the refusals of
-// behaviour 1, asks the question of behaviour 2, then starts a recording of the current tab's
-// site: a DevTools NetworkObserver that keeps only the script-made requests of the agent
-// workspace's own container whose top-level page and address are on the site (behaviour 7), and
-// hands each one, with its reply, to RecordingShapes (core recorded-shape.mjs), which keeps
-// shapes and drops the values. The raw traffic lives in this process's memory between a
-// request's start and its reply's end, and never reaches a file, the console or a model
-// (behaviour 13). A recording stops on the command, with its tab, with the agent workspace, at
-// quit, with MCP or the feature turned off, and at its caps of time and requests (behaviours 4,
-// 33 and 35). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
-// `:api remove <name>` or a new recording of the name (behaviour 14).
+// The recorder of recorded site APIs (docs/specs/recorded-apis.md). `:api record <name>`
+// (host/api-ops.mjs) checks the refusals of behaviour 1, asks the question of behaviour 2, then
+// starts a recording of the current tab's site: a DevTools NetworkObserver that keeps only the
+// script-made requests of the agent workspace's own container whose top-level page and address
+// are on the site (behaviour 7), and hands each one, with its reply, to RecordingShapes (core
+// recorded-shape.mjs), which keeps shapes and drops the values. The raw traffic lives in this
+// process's memory between a request's start and its reply's end, and never reaches a file, the
+// console or a model (behaviour 13). A recording stops on the command, with its tab, with the
+// agent workspace, at quit, with MCP turned off, and at its caps of time and requests
+// (behaviours 4, 33 and 35). A stopped recording's shapes stay in memory as its seen list until
+// Vimma quits, `:api remove <name>` or a new recording of the name (behaviour 14).
 //
 // What it needs of higher folders (MCP's state, the agent workspace, the config, a page's
 // payment card fields, the notice) vimma.js hands to `init`, since services/ imports core/ only
@@ -38,13 +37,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 });
 
-/** Off until the feature is finished (CONTRIBUTING.md, "Unfinished features"). */
-export const API_RECORD_PREF = "vimma.feature.api_record";
-
 /**
  * Why a recording stopped (behaviour 4).
- * @typedef {"command" | "tab-closed" | "workspace-closed" | "quit" | "mcp-off" | "feature-off"
- *   | "time" | "requests"} StopReason
+ * @typedef {"command" | "tab-closed" | "workspace-closed" | "quit" | "mcp-off" | "time"
+ *   | "requests"} StopReason
  */
 /**
  * A stopped recording's seen list (behaviour 14): shapes only, frozen.
@@ -125,8 +121,6 @@ const seenLists = new Map();
 const listeners = new Set();
 /** @type {Recording | null} */
 let recording = null;
-
-const featureOn = () => Services.prefs.getBoolPref(API_RECORD_PREF, false);
 
 /** @param {string} name */
 function changed(name) {
@@ -418,7 +412,7 @@ function minuteMs() {
 
 /**
  * The listeners that stop `r` (behaviour 4): its tab closing, the agent workspace closed or
- * removed, quit, MCP or the feature turned off, and its time cap; their removals go to `r.undo`.
+ * removed, quit, MCP turned off, and its time cap; their removals go to `r.undo`.
  * @param {Recording} r
  */
 function watch(r) {
@@ -488,11 +482,6 @@ function watch(r) {
     undo.push(() => Services.prefs.removeObserver(pref, mcpOff));
   }
   observe("quit-application-granted", () => ApiRecorder.stop("quit"));
-  const pref = () => {
-    if (!featureOn()) ApiRecorder.stop("feature-off");
-  };
-  Services.prefs.addObserver(API_RECORD_PREF, pref);
-  undo.push(() => Services.prefs.removeObserver(API_RECORD_PREF, pref));
 
   const timer = lazy.setTimeout(() => ApiRecorder.stop("time"), r.endsAt - r.startedAt);
   undo.push(() => lazy.clearTimeout(timer));
@@ -514,20 +503,19 @@ export const ApiRecorder = {
     deps ??= d;
   },
 
-  /** The feature's pref is on and MCP is on: only then may a recording start. */
+  /** MCP is on: only then may a recording start. */
   get enabled() {
-    return featureOn() && deps?.mcp.state.enabled === true;
+    return deps?.mcp.state.enabled === true;
   },
 
   /**
-   * Behaviour 1's refusals, before the notice of behaviour 2, and behaviour 32's: the feature
-   * off, a private window, MCP off, a recording already running, a tab outside the agent
-   * workspace, a page that is not https or is on a local or unnamed host, and a name taken.
+   * Behaviour 1's refusals, before the notice of behaviour 2, and behaviour 32's: a private
+   * window, MCP off, a recording already running, a tab outside the agent workspace, a page that
+   * is not https or is on a local or unnamed host, and a name taken.
    * @param {BrowserWindow} win @param {string} name
    * @returns {{ site: string } | { error: string }}
    */
   check(win, name) {
-    if (!featureOn()) return { error: `recorded APIs are off (${API_RECORD_PREF})` };
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return { error: "a private window has no agent workspace to record" };
     }
@@ -758,18 +746,18 @@ export const ApiRecorder = {
   },
 
   /**
-   * A stopped recording's seen list, or null; none while the feature is off. MCP off leaves
-   * it in view, since turning MCP off is one of the stops that keep one (behaviour 4).
+   * A stopped recording's seen list, or null. MCP off leaves it in view, since turning MCP off
+   * is one of the stops that keep one (behaviour 4).
    * @param {string} name
    * @returns {SeenRecording | null}
    */
   seen(name) {
-    return (featureOn() && seenLists.get(name)) || null;
+    return seenLists.get(name) ?? null;
   },
 
-  /** The names of the seen lists, sorted; none while the feature is off. */
+  /** The names of the seen lists, sorted. */
   get seenNames() {
-    return featureOn() ? [...seenLists.keys()].sort() : [];
+    return [...seenLists.keys()].sort();
   },
 
   /**

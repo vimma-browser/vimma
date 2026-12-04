@@ -48,7 +48,8 @@ no command, no place for the file, and no rule for the operations that OpenAPI c
 
 Terms are those of recorded-apis. A recorded description holds **REST operations** and
 **GraphQL operations** (`kind` in `packages/vimma-core/src/api/recorded-description.mjs`).
-Everything here is behind `vimma.feature.api_record` for as long as that pref exists.
+recorded-apis' last pull request removed `vimma.feature.api_record`, so nothing here is behind
+a pref (decision 9).
 
 ### The command
 
@@ -297,9 +298,11 @@ conversation export uses.
    `read_ops`, the switches and the counts of behaviour 15 say how one user uses the site
    and Vimma, not what the site's API is, so the converter does not take them as input: its
    only argument is the description.
-9. **No new pref and no new store.** The export is behind `vimma.feature.api_record` while
-   that pref exists, because it reads only what that feature writes, and it keeps nothing of
-   its own: the file is the user's once written.
+9. **No new pref and no new store.** The export was to sit behind `vimma.feature.api_record`
+   while that pref existed, because it reads only what that feature writes; the pref is gone
+   since recorded-apis was finished, and the export gets none of its own, because its first
+   pull request is a converter nothing calls and its second is the whole command (Delivery).
+   It keeps nothing of its own: the file is the user's once written.
 
 ## Security and privacy
 
@@ -389,11 +392,12 @@ Written first and seen to fail.
   none anywhere, and that an export is a local file of the user's.
 - `docs/security/23-recorded-apis.md`: as above.
 - `CHANGELOG.md`: written by release-please from the commits; nothing user-visible before
-  `vimma.feature.api_record` is removed.
+  the command of Delivery 2 merges.
 
 ## Delivery
 
-Two pull requests behind `vimma.feature.api_record`, each mergeable and tested on its own.
+Two pull requests, each mergeable and tested on its own. No pref hides them (decision 9): the
+first changes nothing a user can reach, and the second is the command.
 The second touches what `docs/security/` covers and gets a separate review.
 
 1. **The converter.** `api/recorded-export.mjs` with its tests and fuzz test. Pure; nothing

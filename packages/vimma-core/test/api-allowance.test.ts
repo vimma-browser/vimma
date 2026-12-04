@@ -931,7 +931,6 @@ describe("a recorded service", () => {
       "shop.toml",
       `source = "recorded"\nsite = "shop.example"\nonly = ["post-api-basket-lines"]\n` +
         `write = true\n${extra}`,
-      { recorded: true },
     ).service;
     if (!s) throw new Error("the recorded service file did not parse");
     return { ...s, only: INDEX.operations.map((o) => o.id) };

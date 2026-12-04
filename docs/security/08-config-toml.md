@@ -630,8 +630,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   takes the description back when the service file cannot be written; `:api remove` moves both
   aside and `:api restore` brings both back. A file whose `site` is not a registrable domain by
   the public suffix list (a suffix such as `github.io`) is out of force, since every site under it
-  would be one of its own hosts. A description that is a link is not read. With the feature's
-  pref off, a recorded try ends and nothing is kept:
+  would be one of its own hosts. A description that is a link is not read. A recorded service's
+  file is read in every build, by the reader that reads a published one's, with no option that
+  turns it off:
+  [`a recorded file is read in every build: no option or switch turns it off`](../../packages/vimma-core/test/apis-file.test.ts),
   [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
@@ -639,10 +641,14 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`k_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
-  [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.js),
-  [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
-  The picker's `k`, the diff's `y` and the sign-in question's answer:
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.js).
+  The diff's `y` and the sign-in question's answer:
+  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a command writes shared_sign_in to a recorded file and nothing else`](../../packages/vimma-core/test/apis-file.test.ts)
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,
@@ -651,16 +657,17 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   integer (a float, `inf`, a string, a boolean) is an error, so F2 keeps the config last loaded
   in force. **No value turns a cap off**: every lower bound leaves a cap on, and `0` writes a day,
   the one cap that may be 0, lets no recorded service write at all. A changed value applies at
-  the next read of the file; a recording **must** keep the caps it started with. While
-  `vimma.feature.api_record` is off, the keys are checked and parsed but `defaults.toml` and the
-  `:config` template do not list them, and nothing reads them. Accepted risk, as F2 says for
+  the next read of the file; a recording **must** keep the caps it started with.
+  `defaults.toml` and the `:config` template list the four with their defaults and bounds.
+  Accepted risk, as F2 says for
   every newer key: an older build without these keys drops them with a warning; it has no
   recorded services either, so nothing goes uncapped.
   [`the defaults: 30 minutes, 1,000 requests, 1,000 reads and 200 writes a day`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
   [`each key takes its own bounds and no more`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
   [`each key is an integer: a float, a string or a boolean is an error`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
   [`no value turns a cap off: -1 and inf are errors, and 0 is a cap only for writes`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
-  [`an error in a cap keeps the config last loaded in force, as for every [mcp] key`](../../packages/vimma-core/test/config-recorded-caps.test.ts)
+  [`an error in a cap keeps the config last loaded in force, as for every [mcp] key`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
+  [`defaults.toml and the :config template list the four keys with their defaults and bounds`](../../packages/vimma-core/test/config-recorded-caps.test.ts)
 - F13. The keys `manager` (1 to 128 characters, default `"auto"`) and `fill_command` (0 to 128
   characters, default empty) of `[passwords]`, and each key of `[addons.keys]` (an add-on id,
   or an id and one of its commands after the first `/`, each at most 128 characters, with no

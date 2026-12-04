@@ -409,21 +409,20 @@ add_task(async function a_taken_name_and_a_flood_are_refused_before_asking() {
   });
 });
 
-// docs/specs/recorded-apis.md behaviour 16, I13: a proposal without spec and base names
-// operations of a recording, and Vimma records none yet: it is refused before anything is asked
-// or fetched, with words that name spec and base for a published API, and no file is written.
-// Each refusal counts towards the minute's proposals (M73), so a flood of them leaves the next
-// proposal busy.
+// docs/specs/recorded-apis.md behaviours 5 and 16, I13: a proposal without spec and base names
+// operations of a recording. For a name nobody recorded it is refused with the command the user
+// starts one with, nothing is fetched and no file is written. Each refusal counts towards the
+// minute's proposals (M73), so a flood of them leaves the next proposal busy.
 add_task(async function a_proposal_without_spec_and_base_is_refused_and_counted() {
   await withApis({ apis: null }, async (paths) => {
     const c = await agentClient();
+    await grant(c);
     for (const only of [["get-api-products-p1"], ["pet"], ["/pets"]]) {
       const r = await c.call("agent-api-propose", { name: "shop", purpose: PURPOSE, only });
       Assert.equal(r.error?.code, "invalid-args", JSON.stringify(only));
       Assert.equal(
         r.error?.message,
-        "a proposal without spec and base names operations of a recording, and this Vimma has " +
-          "no recorded services yet: for a published API, give spec and base",
+        "Vimma has no recording named shop: only the user starts one, with :api record shop",
       );
     }
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");

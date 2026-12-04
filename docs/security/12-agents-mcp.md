@@ -3026,8 +3026,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the call's principal holds is set for the site's origin in the call's container and in no
   other, so it also stops that origin's pages there, and no other container's.
 
-  On the channel (`services/api-net.mjs`, a request given `session`, only while
-  `vimma.feature.api_record` is on): the request is made with the origin attributes of the
+  On the channel (`services/api-net.mjs`, a request given `session`): the request is made with the
+  origin attributes of the
   container its caller passes, which `ApiNet` never chooses, and is refused before its channel
   opens when that container is none (0, whose jar holds the user's own sign-ins) or an id that
   is not a whole number from 1 to 2^32 - 2 (XPCOM would cut or wrap it into another container),
@@ -3147,7 +3147,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`each_container_sends_only_its_own_cookies`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_guarded_write_passes_from_either_container`](../../tests/browser/browser_vimma_api_record_net.js),
   [`the_deny_is_held_in_the_calls_container_and_in_no_other`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`without_session_or_with_the_pref_off_the_request_is_anonymous`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`without_session_the_request_is_anonymous`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_session_request_without_a_container_or_off_https_sends_nothing`](../../tests/browser/browser_vimma_api_record_net.js),
   [`no_http_authentication_goes_with_a_session_request`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js),
@@ -3164,8 +3164,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`each task a conversation starts has a number of its own`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`set <name> shared_sign_in on and off`](../../packages/vimma-core/test/api-services.test.ts),
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
-  A batch and a write raise the question with their questions (M89): **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A write and a batch raise the question before their own (M89):
+  [`a_write_raises_the_question_before_its_own`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a_batch_raises_the_question_once_and_a_no_sends_none_of_it`](../../tests/browser/browser_vimma_api_record_signin.js).
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of

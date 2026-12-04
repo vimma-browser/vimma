@@ -8,8 +8,9 @@
 // the agent workspace's sign-in, when that container holds one: `y` writes
 // `shared_sign_in = true` and the call goes on with the agent workspace's cookies, none copied to
 // the conversation; `n` writes `false` and refuses. A question that ends unanswered writes
-// nothing, shows the notice of behaviour 44 and is not asked again in that task. `:api set <name>
-// shared_sign_in on|off` writes the line with its notices.
+// nothing, shows the notice of behaviour 44 and is not asked again in that task. A write and a
+// batch raise the question as a read does, before their own. `:api set <name> shared_sign_in
+// on|off` writes the line with its notices.
 
 "use strict";
 
@@ -47,6 +48,8 @@ const { descriptionText } = ChromeUtils.importESModule(
 );
 
 const READ = "get-api-basket";
+/** The shopping list's write (shopDescription's `list`), which needs no derived value. */
+const LIST_WRITE = "post-api-list-items";
 const NOT_SIGNED_IN = "sign in on the site's page in this conversation first";
 
 /** @param {() => unknown} cond @param {string} msg */
@@ -67,11 +70,12 @@ registerCleanupFunction(clearDenies);
 
 /**
  * The shop kept with its reads (and `line` as its `shared_sign_in`, when given), for `task`;
- * afterwards every grant, count and mark is gone.
- * @param {{ line?: boolean }} options
+ * `writes` keeps the shopping list's write too, with writes on. Afterwards every grant, count
+ * and mark is gone.
+ * @param {{ line?: boolean, writes?: boolean }} options
  * @param {(paths: { toml: string, dir: string }) => Promise<void>} task
  */
-async function withSignInShop({ line }, task) {
+async function withSignInShop({ line, writes = false }, task) {
   await withShopRecording("", async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -79,20 +83,24 @@ async function withSignInShop({ line }, task) {
     await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
     await IOUtils.writeUTF8(
       PathUtils.join(folder, "shop.recorded.json"),
-      descriptionText(shopDescription()),
+      descriptionText(shopDescription({ list: writes })),
     );
     const toml = PathUtils.join(folder, "shop.toml");
+    const only = [READ, "get-api-search", ...(writes ? [LIST_WRITE] : [])];
     await IOUtils.writeUTF8(
       toml,
       `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
-        `only = ["${READ}", "get-api-search"]\nwrite = false\n` +
+        `only = [${only.map((id) => `"${id}"`).join(", ")}]\nwrite = ${writes}\n` +
         (line === undefined ? "" : `shared_sign_in = ${line}\n`),
     );
     await ConfigHost.reload();
+    // The rates hold across tasks (agent-apis behaviour 47): none counted at the start.
+    ApiHost.rates.clear();
     try {
       await task({ toml, dir });
     } finally {
       AgentGate.revoke();
+      ApiHost.rates.clear();
       await ApiHost.forgetRecordedForTests();
       clearDenies();
     }
@@ -119,6 +127,8 @@ function conversation(name) {
     /** @param {string} [operation] */
     read: (operation = READ) =>
       runAgentCommand(conn, state, "agent-api-call", { service: "shop", operation }),
+    /** A write or a batch. @param {Record<string, unknown>} args */
+    call: (args) => runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
     async close() {
       AgentGate.task(conn, false);
       AgentGate.disconnect(conn);
@@ -344,6 +354,99 @@ addShopTask(async function one_question_for_two_calls_and_a_change_while_it_wait
     } finally {
       await one.close();
       await two.close();
+    }
+  });
+});
+
+/** A write of one line to the shopping list. @param {number} product */
+const listWrite = (product) => ({ operation: LIST_WRITE, body: { product, quantity: 1 } });
+
+/** The call's own question of `conn`, once it waits. @param {string} conn */
+async function ownQuestion(conn) {
+  const own = () => AgentGate.waiting.find((q) => q.conn === conn && q.what?.shareSignIn !== true);
+  await until(own, "the call's own question");
+  return /** @type {AskedQuestion} */ (own());
+}
+
+// Behaviours 26 and 41 (M87, M89): a write raises the sign-in question before its own, showing
+// its method and address and none of its fields; after the `y` the write asks its own question,
+// which names the agent workspace's sign-in, and nothing is sent before that yes.
+addShopTask(async function a_write_raises_the_question_before_its_own() {
+  await withSignInShop({ writes: true }, async ({ toml }) => {
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("one");
+    try {
+      const pending = one.call(listWrite(7));
+      const q = await signInQuestion();
+      const text = textOf(q);
+      Assert.stringContains(
+        text,
+        "wants to call shop with the agent workspace's sign-in on example.com: this " +
+          "conversation has none of its own",
+      );
+      Assert.ok(
+        text.endsWith(
+          "Allow it for shop, in every conversation? · it starts with POST " +
+            "example.com/api/list/items",
+        ),
+        `the write's method and address, last: ${text}`,
+      );
+      Assert.ok(!text.includes("quantity"), "the write's fields are in its own question");
+      Assert.equal(
+        AgentGate.waiting.filter((x) => x.conn === one.conn).length,
+        1,
+        "the write's own question waits for this answer",
+      );
+      AgentGate.answer(q.id, { kind: "once" });
+      const own = await ownQuestion(one.conn);
+      Assert.stringContains(await fileText(toml), "shared_sign_in = true\n");
+      Assert.deepEqual(await usersSeen(), [], "the yes to the sign-in sends no write");
+      Assert.stringContains(
+        textOf(own),
+        " wants to send a request with the agent workspace's sign-in on example.com: shop → " +
+          "POST https://example.com/api/list/items  product 7, quantity 1",
+      );
+      AgentGate.answer(own.id, { kind: "once" });
+      Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);
+      Assert.deepEqual(await usersSeen(), ["ann"], "sent with the agent workspace's cookies");
+      Assert.equal(shopSessionCookie(one.userContextId), null, "none copied to the conversation");
+    } finally {
+      await one.close();
+    }
+  });
+});
+
+// Behaviours 26 and 41 (M87, M89): a batch raises the question once, with its number of
+// requests and the first one's method and address; `n` writes `false`, refuses the batch and
+// sends none of it, and the batch's own question is never asked.
+addShopTask(async function a_batch_raises_the_question_once_and_a_no_sends_none_of_it() {
+  await withSignInShop({ writes: true }, async ({ toml }) => {
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("one");
+    try {
+      const pending = one.call({ calls: [listWrite(1), listWrite(2)] });
+      const q = await signInQuestion();
+      const text = textOf(q);
+      Assert.stringContains(text, "wants to call shop with the agent workspace's sign-in");
+      Assert.ok(
+        text.endsWith(
+          "Allow it for shop, in every conversation? · it starts with 2 requests, the first " +
+            "POST example.com/api/list/items",
+        ),
+        `the batch's number of requests and its first one's method and address: ${text}`,
+      );
+      Assert.equal(
+        AgentGate.waiting.filter((x) => x.what?.shareSignIn === true).length,
+        1,
+        "one question for the batch",
+      );
+      AgentGate.answer(q.id, { kind: "deny" });
+      await Assert.rejects(pending, new RegExp(NOT_SIGNED_IN));
+      Assert.stringContains(await fileText(toml), "shared_sign_in = false\n");
+      Assert.equal(AgentGate.waiting.length, 0, "the batch's own question is not asked");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+    } finally {
+      await one.close();
     }
   });
 });

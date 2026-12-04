@@ -2,17 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md behaviours 23 and 24, decision 11; docs/security/12-agents-mcp.md
-// M87. The agent APIs' channel (services/api-net.mjs) given a `session` makes a recorded call: it
-// carries the cookies of the container it is given and of no other, with the site's own origin as
-// its triggering principal and a referrer of the site, and that origin holds the session-only
-// deny of the loopback and local network permissions in that container and in no other. Without
-// `session`, or with vimma.feature.api_record off, the request is the anonymous one of M69. A
-// redirect is not followed, and a loopback peer is refused before a byte is written, also when
-// the call goes to the very origin it is made for, where Firefox grants local network access
-// without asking the permission manager (nsHttpChannel::UpdateLocalNetworkAccessPermissions).
-// The second container stands for a conversation's own (M80): ApiNet uses the container it is
-// given and never chooses one.
+// Spec: docs/specs/recorded-apis.md behaviours 23 and 24, decision 11;
+// docs/security/12-agents-mcp.md M87. The agent APIs' channel (services/api-net.mjs) given a
+// `session` makes a recorded call: it carries the cookies of the container it is given and of no
+// other, with the site's own origin as its triggering principal and a referrer of the site, and
+// that origin holds the session-only deny of the loopback and local network permissions in that
+// container and in no other. Without `session` the request is the anonymous one of M69. A redirect
+// is not followed, and a loopback peer is refused before a byte is written, also when the call goes
+// to the very origin it is made for, where Firefox grants local network access without asking the
+// permission manager (nsHttpChannel::UpdateLocalNetworkAccessPermissions). The second container
+// stands for a conversation's own (M80): ApiNet uses the container it is given and never chooses
+// one.
 
 "use strict";
 
@@ -31,7 +31,6 @@ const { ApiNet, REQUEST_ORIGIN } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
 );
 
-const API_RECORD_PREF = "vimma.feature.api_record";
 /** The site's three SameSite cookies, by name. */
 const SAME_SITE = ["rs_strict", "rs_lax", "rs_none"];
 const LNA_PERMISSIONS = ["loopback-network", "local-network"];
@@ -115,7 +114,6 @@ async function echo({ userContextId, session, method = "POST", url = probeUrl("e
 }
 
 add_setup(async function () {
-  await SpecialPowers.pushPrefEnv({ set: [[API_RECORD_PREF, true]] });
   agent = agentContainer();
   conversation = otherContainer("net-conversation");
   await setProbeCookies(agent, "agent");
@@ -215,23 +213,13 @@ add_task(async function the_deny_is_held_in_the_calls_container_and_in_no_other(
   Assert.deepEqual(denied(PROBE_ORIGIN, 0), [false, false], "and still not in the default one");
 });
 
-add_task(async function without_session_or_with_the_pref_off_the_request_is_anonymous() {
+add_task(async function without_session_the_request_is_anonymous() {
   clearDenies();
   const plain = await echo({ userContextId: agent });
   Assert.deepEqual(plain.cookies, {}, "without session: no cookie");
   Assert.equal(plain.origin, REQUEST_ORIGIN, "and Vimma's own Origin");
   Assert.equal(plain.fetchSite, "cross-site", "and Sec-Fetch-Site cross-site");
   Assert.deepEqual(denied(PROBE_ORIGIN, agent), [false, false], "the site's origin gets no deny");
-
-  await SpecialPowers.pushPrefEnv({ set: [[API_RECORD_PREF, false]] });
-  try {
-    const off = await echo({ userContextId: agent, session: SESSION });
-    Assert.deepEqual(off.cookies, {}, "with the pref off, session is ignored: no cookie");
-    Assert.equal(off.origin, REQUEST_ORIGIN, "and Vimma's own Origin");
-    Assert.deepEqual(denied(PROBE_ORIGIN, agent), [false, false], "and no deny");
-  } finally {
-    await SpecialPowers.popPrefEnv();
-  }
 });
 
 add_task(async function a_session_request_without_a_container_or_off_https_sends_nothing() {

@@ -625,6 +625,12 @@ export const DEFAULT_CONFIG = Object.freeze({
     api_propose: /** @type {const} */ ("ask"),
     // docs/specs/agent-export.md decision 17: the most characters one vimma_save file holds.
     save_max_chars: SAVE_MAX_CHARS.default,
+    // docs/specs/recorded-apis.md behaviour 34: the caps of a recording and of a recorded
+    // service's day.
+    record_max_minutes: 30,
+    record_max_requests: 1000,
+    recorded_reads_per_day: 1000,
+    recorded_writes_per_day: 200,
   },
 });
 
@@ -1185,6 +1191,26 @@ export function configTables({ brief = false } = {}) {
             "save_max_chars",
             m.save_max_chars,
             "the most characters in a file the agent saves (1000–5000000)",
+          ),
+          set(
+            "record_max_minutes",
+            m.record_max_minutes,
+            ":api record stops after this many minutes (1–120)",
+          ),
+          set(
+            "record_max_requests",
+            m.record_max_requests,
+            "or after this many observed requests (10–5000)",
+          ),
+          set(
+            "recorded_reads_per_day",
+            m.recorded_reads_per_day,
+            "reads a recorded service may make a day (1–5000)",
+          ),
+          set(
+            "recorded_writes_per_day",
+            m.recorded_writes_per_day,
+            "its writes a day; 0 allows none (0–1000)",
           ),
         ]),
       ],

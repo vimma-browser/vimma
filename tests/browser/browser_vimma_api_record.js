@@ -5,12 +5,12 @@
 // Spec: docs/specs/recorded-apis.md, behaviours 1 to 4, 14, 32, 33 and 35, decisions 1 and 2.
 // `:api record <name>` refuses, with the reason, outside the agent workspace, on a page that is
 // not https or is on a local host, in a private window, while a recording runs, for a name a
-// service of another kind has, and with the feature or MCP off; otherwise it asks behaviour 2's
-// question, and `y` starts a recording whose mark, `● rec shop 9`, every window's status bar
-// shows while it runs. It stops on `:api record stop`, with its tab, with the agent workspace,
-// with MCP or the feature turned off, and at its caps of time and requests from `[mcp]`; a stop
-// the user did not ask for names its reason, and a running recording keeps the caps it started
-// with. The fixture shop is head_vimma_api_record.js's.
+// service of another kind has, and with MCP off; otherwise it asks behaviour 2's question, and
+// `y` starts a recording whose mark, `● rec shop 9`, every window's status bar shows while it
+// runs. It stops on `:api record stop`, with its tab, with the agent workspace, with MCP turned
+// off, and at its caps of time and requests from `[mcp]`; a stop the user did not ask for names
+// its reason, and a running recording keeps the caps it started with. The fixture shop is
+// head_vimma_api_record.js's.
 
 "use strict";
 
@@ -21,7 +21,7 @@
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
 
-const { ApiRecorder, API_RECORD_PREF } = ChromeUtils.importESModule(
+const { ApiRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
 );
 const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
@@ -148,16 +148,13 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
     await SpecialPowers.pushPrefEnv({ set: [[MCP_ENABLED_PREF, false]] });
     await VimmaControl.settled();
     Assert.equal(refusal(), "MCP is off: :mcp on, then record", "MCP off");
-    await SpecialPowers.popPrefEnv();
-    await VimmaControl.settled();
-    await SpecialPowers.pushPrefEnv({ set: [[API_RECORD_PREF, false]] });
-    Assert.equal(refusal(), `recorded APIs are off (${API_RECORD_PREF})`, "the feature off");
     await typeShopCommand("api record shop");
     await until(
-      () => shopNoticeText().includes("recorded APIs are off"),
-      "the command says the feature is off",
+      () => shopNoticeText().includes("MCP is off: :mcp on, then record"),
+      "the command says that MCP is off",
     );
     await SpecialPowers.popPrefEnv();
+    await VimmaControl.settled();
     Assert.strictEqual(ApiRecorder.running, null, "nothing was recorded");
   });
 });
@@ -290,16 +287,6 @@ addShopTask(async function each_stop_names_its_reason() {
     );
     await SpecialPowers.popPrefEnv();
     await VimmaControl.settled();
-    await stopsWith(
-      "feature-off",
-      "recorded APIs were turned off",
-      async () => {
-        await SpecialPowers.pushPrefEnv({ set: [[API_RECORD_PREF, false]] });
-        Assert.strictEqual(ApiRecorder.status(), null, "no mark with the feature off");
-        await SpecialPowers.popPrefEnv();
-      },
-      back,
-    );
   });
 });
 
