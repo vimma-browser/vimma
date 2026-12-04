@@ -13,7 +13,10 @@
 // reply line. Only an http or https page is captured, and the check of secret fields runs
 // again after the drawing; meanwhile the agent's own keys, clicks and fills on that tab are
 // `in-use`, and while one of them runs a screenshot is refused. agent-commands.mjs asked first
-// and checks the tab again afterwards.
+// and checks the tab again afterwards. While a frame of an extension is in the page, drawn or
+// hidden, nothing is drawn either (keyboard-logins behaviour 15, decision 21; security.md M92):
+// Firefox paints such a frame into the image of the page that embeds it, and a password
+// manager's menu there lists the user's account names.
 
 import {
   AGENT_SCREENSHOT,
@@ -24,6 +27,7 @@ import {
 } from "../core/agent-act.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
+import { isEmbeddedExtensionFrame } from "../host/extension-frames.mjs";
 
 /** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
 
@@ -37,10 +41,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const FRAME_TIMEOUT_MS = 5000;
 const DRAW_TIMEOUT_MS = 10000;
 
-/** Why a screenshot is refused (F18, F19, F21). */
+/** Why a screenshot is refused (F18, F19, F21; keyboard-logins behaviour 15). */
 export const SHOT_REFUSALS = Object.freeze({
   sensitive: "a payment or password field on screen has a value; Vimma does not capture it",
   unchecked: "Vimma could not check every frame of this page for payment fields",
+  extensionFrame:
+    "an extension has a frame of its own on this page, such as a password manager's menu; " +
+    "Vimma takes no screenshot of the page while it is there",
   notWeb: "screenshots are taken only of http and https pages",
   scrolled: "the page scrolled while the screenshot was taken; try again",
   acting: "the agent is acting on this tab; try again when that call is done",
@@ -56,6 +63,16 @@ export const SHOT_REFUSALS = Object.freeze({
  */
 const onTheWeb = (principal) =>
   !!principal?.isContentPrincipal && (principal.schemeIs("http") || principal.schemeIs("https"));
+
+/**
+ * Whether any browsing context of the tab of `browser`, in its page or in any frame of it, is a
+ * frame of an extension, hidden ones included. Read in the parent from each context's document
+ * principal; no content process is asked. A sandboxed document of an extension has a null
+ * principal and is not one: F21's check refuses it as a frame it cannot check.
+ * @param {MozBrowser} browser
+ */
+const extensionFrameIn = (browser) =>
+  !!browser.browsingContext?.getAllBrowsingContextsInSubtree().some(isEmbeddedExtensionFrame);
 
 /** The built-in vimma hint colours (hints.css), for a theme that sets none. */
 const HINT_BG = "#ff4fb8";
@@ -243,6 +260,9 @@ export const AgentShot = {
       if (found === "shown") return SHOT_REFUSALS.sensitive;
       return found === "unchecked" ? SHOT_REFUSALS.unchecked : null;
     };
+    // Before any frame is asked about its fields, so that this refusal is the one given and not
+    // F21's for a frame without Vimma's actor.
+    if (extensionFrameIn(browser)) return { refused: SHOT_REFUSALS.extensionFrame };
     const before = await secret();
     if (before) return { refused: before };
     const scrolled = await VimmaActors.scrollPosition(browser);
@@ -253,6 +273,11 @@ export const AgentShot = {
       null,
     );
     if (!bitmap) return { refused: SHOT_REFUSALS.unpainted };
+    // A frame that arrived during the drawing may be in the image.
+    if (extensionFrameIn(browser)) {
+      bitmap.close();
+      return { refused: SHOT_REFUSALS.extensionFrame };
+    }
     const after = await secret();
     const now = await VimmaActors.scrollPosition(browser);
     // The drawing shows the page between the two checks; a scroll between them may have shown

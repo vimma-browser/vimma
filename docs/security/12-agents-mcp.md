@@ -1660,7 +1660,8 @@ value, a select counting when its choice differs from the page's default; a fiel
 if the page covers or hides it otherwise, and a frame that fails counts as showing one. A
 frame that has no Vimma actor (a data: or blob: document) or does not answer in 5 s refuses
 the screenshot too, saying that Vimma could not check every frame. A frame of an extension
-embedded in the page is such a frame, and M92 names it. A scroll of the top frame
+embedded in the page refuses it before any frame is asked, with a notice of its own (M92). A
+scroll of the top frame
 between the two checks discards the image. The agent's own steps on that tab and its
 screenshot exclude each other: from the first check to the second, `agent-keys`,
 `agent-activate` and `agent-fill` there are denied as `in-use` (a running `agent-keys` stops
@@ -3380,17 +3381,19 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
   about its fields and again as soon as the drawing is done, so that a frame added during the
-  drawing discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`.
-  Today such a screenshot is refused by F21 alone, as one of a page with a frame Vimma cannot
-  check, since the main content actor never attaches to an extension's document (K7), and
-  with F21's text about payment fields; that refusal stays, and is the one a sandboxed
-  document of an extension gets, whose principal has no add-on policy. Not covered: what an
-  extension draws in the page's own document, in a frame of the page's own origin that its
-  script fills, or in a frame of a website that it adds, none of which Firefox can tell from
-  the page's content; and a frame that is in the page only during the drawing, between the
-  two looks.
-  The screenshot's own check, its notice and its tests: **⚠ gap**
-  ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  drawing discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
+  and says
+  `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
+  It does not rest on F21, whose refusal of a frame without the main content actor (K7)
+  would also cover such a frame, so that a change to that actor's matches or to F21 cannot
+  open it unnoticed. F21's refusal stays, and is the one a sandboxed document of an extension
+  gets, whose principal has no add-on policy. Not covered: what an extension draws in the
+  page's own document, in a frame of the page's own origin that its script fills, or in a
+  frame of a website that it adds, none of which Firefox can tell from the page's content;
+  and a frame that is in the page only during the drawing, between the two looks.
+  [`test_screenshot_refused_while_an_extension_frame_is_in_the_page`](../../tests/browser/browser_vimma_mcp_screenshot.js),
+  [`test_screenshot_refused_when_an_extension_frame_arrives_during_the_drawing`](../../tests/browser/browser_vimma_mcp_screenshot.js),
+  [`test_screenshot_of_a_sandboxed_extension_frame_is_refused`](../../tests/browser/browser_vimma_mcp_screenshot.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

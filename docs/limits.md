@@ -165,6 +165,10 @@ the [user guide](guide.md); planned work is on the
   password or payment card field on screen has a value, but a card number the page copies into
   other text, or draws on a canvas, is not recognised, nor one the user or the page shows only
   for the moment of the drawing. A page with a data: or blob: frame, which Vimma cannot check, is never captured.
+  Nor is a page with a frame of an extension in it, shown or hidden: an add-on that keeps a
+  frame of its own in every page, as some password managers do in a login field, leaves the
+  agent no screenshot there. What an extension draws in the page's own document is not told
+  apart from the page and is captured.
   Only http and https pages are captured.
 - `vimma_console` returns what Firefox still keeps: the last 250 console messages of any kind
   per content process, shared with the other tabs of the same site, and the last 1,000 console

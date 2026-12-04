@@ -7,15 +7,22 @@
 // (F18; security.md M25), as a PNG, or a JPEG when the PNG does not fit the reply line (F19), with
 // the labels of the connection's current `vimma_elements` list drawn on it when asked (F20). It is
 // refused while a password or payment card field on screen, in any frame, has a value, and at
-// most 12 are taken a connection a minute (F21; security.md M32).
+// most 12 are taken a connection a minute (F21; security.md M32). It is refused too while a frame
+// of an extension is in the page, drawn or hidden (docs/specs/keyboard-logins.md, behaviour 15
+// and decision 21; security.md M92).
 
 /* global contextOf -- from head.js */
 
 "use strict";
 
 /* global Client -- from head_vimma_control.js */
+/* global FRAME_PAGE, installFrameAddon -- from head_vimma_extension_frames.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "head_vimma_extension_frames.js",
+  this,
+);
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -51,6 +58,10 @@ const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 const SENSITIVE = "a payment or password field on screen has a value; Vimma does not capture it";
 const UNCHECKED = "Vimma could not check every frame of this page for payment fields";
+const EXTENSION_FRAME =
+  "an extension has a frame of its own on this page, such as a password manager's menu; " +
+  "Vimma takes no screenshot of the page while it is there";
+const LOGINS_PREF = "vimma.feature.keyboard_logins";
 
 registerCleanupFunction(async () => {
   AgentDrive._drawMs = null;
@@ -539,5 +550,115 @@ add_task(async function test_screenshot_under_a_grant_notice_log_and_rate() {
   c.close();
   Services.prefs.clearUserPref(ASK_TIMEOUT);
   BrowserTestUtils.removeTab(tab);
+  await mcp(false);
+});
+
+/**
+ * The fixture add-on's menu frame anywhere in `tab`'s page, once its own document is in.
+ * @param {MozTabbrowserTab} tab
+ */
+async function menuFrame(tab) {
+  /** @type {CanonicalBrowsingContext | undefined} */
+  let frame;
+  await until(() => {
+    const top = /** @type {CanonicalBrowsingContext | null} */ (tab.linkedBrowser.browsingContext);
+    frame = /** @type {CanonicalBrowsingContext[]} */ (
+      top?.getAllBrowsingContextsInSubtree() ?? []
+    ).find((bc) => bc.currentWindowGlobal?.documentURI?.spec.endsWith("/menu.html"));
+    return !!frame;
+  }, "the add-on's frame is in the page");
+  return /** @type {CanonicalBrowsingContext} */ (frame);
+}
+
+add_task(async function test_screenshot_refused_while_an_extension_frame_is_in_the_page() {
+  // The refusal does not depend on the keyboard-logins feature.
+  await SpecialPowers.pushPrefEnv({ set: [[LOGINS_PREF, false]] });
+  await mcp(true);
+  const c = await agentClient();
+  // The fixture page without the add-on is captured.
+  let tab = await openAgentTab(FRAME_PAGE);
+  let r = await screenshot(c, tab);
+  Assert.ok(r.ok, `the page alone is captured: ${JSON.stringify(r.error)}`);
+  BrowserTestUtils.removeTab(tab);
+  /** @type {[string, Parameters<typeof installFrameAddon>[0], string][]} */
+  const cases = [
+    ["drawn in a closed shadow root", {}, FRAME_PAGE],
+    ["hidden", { style: "width: 300px; height: 120px; visibility: hidden" }, FRAME_PAGE],
+    ["inserted with display: none", { style: "display: none" }, FRAME_PAGE],
+    [
+      "in a frame of another site",
+      { matches: "https://example.org/*file_vimma_agent_shot_card.html*", allFrames: true },
+      SHOT,
+    ],
+  ];
+  for (const [what, options, url] of cases) {
+    const ext = await installFrameAddon(options);
+    tab = await openAgentTab(url);
+    await menuFrame(tab);
+    r = await screenshot(c, tab);
+    Assert.equal(r.error?.code, "failed", `${what}: refused`);
+    Assert.equal(r.error?.message, EXTENSION_FRAME, `${what}: with its own notice`);
+    Assert.equal(AgentGate.log[0].outcome, "failed", `${what}: :mcp log says it failed`);
+    BrowserTestUtils.removeTab(tab);
+    await ext.unload();
+  }
+  // With the feature on, the same.
+  await SpecialPowers.pushPrefEnv({ set: [[LOGINS_PREF, true]] });
+  const ext = await installFrameAddon();
+  tab = await openAgentTab(FRAME_PAGE);
+  await menuFrame(tab);
+  r = await screenshot(c, tab);
+  Assert.equal(r.error?.message, EXTENSION_FRAME, "with the feature on too");
+  BrowserTestUtils.removeTab(tab);
+  await ext.unload();
+  await SpecialPowers.popPrefEnv();
+  c.close();
+  await mcp(false);
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(
+  async function test_screenshot_refused_when_an_extension_frame_arrives_during_the_drawing() {
+    await mcp(true);
+    const c = await agentClient();
+    const ext = await installFrameAddon({ when: "vimma-test-draw-menu" });
+    const tab = await openAgentTab(FRAME_PAGE);
+    let r = await screenshot(c, tab);
+    Assert.ok(r.ok, `before the add-on draws its frame, the page is captured: ${r.error?.message}`);
+    // The frame arrives after the first look and before the drawing: the image would show it.
+    AgentShot._beforeDraw = async () => {
+      await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+        content.document.dispatchEvent(new content.Event("vimma-test-draw-menu"));
+      });
+      await menuFrame(tab);
+    };
+    r = await screenshot(c, tab);
+    AgentShot._beforeDraw = null;
+    Assert.equal(r.error?.code, "failed", "the image is discarded");
+    Assert.equal(r.error?.message, EXTENSION_FRAME, "with the extension frame's notice");
+    BrowserTestUtils.removeTab(tab);
+    await ext.unload();
+    c.close();
+    await mcp(false);
+  },
+);
+
+add_task(async function test_screenshot_of_a_sandboxed_extension_frame_is_refused() {
+  await mcp(true);
+  const c = await agentClient();
+  const ext = await installFrameAddon({ sandbox: true });
+  const tab = await openAgentTab(FRAME_PAGE);
+  const frame = await menuFrame(tab);
+  // A sandboxed document of an extension has a null principal with no add-on policy: it is not
+  // known as the extension's, and is refused as a frame Vimma cannot check (mcp-forms F21).
+  const principal = frame.currentWindowGlobal?.documentPrincipal;
+  Assert.ok(principal?.isNullPrincipal, "the sandboxed menu has a null principal");
+  Assert.ok(!principal?.addonPolicy, "with no add-on policy");
+  const r = await screenshot(c, tab);
+  Assert.equal(r.error?.code, "failed", "refused");
+  Assert.equal(r.error?.message, UNCHECKED, "as a frame Vimma cannot check");
+  BrowserTestUtils.removeTab(tab);
+  await ext.unload();
+  c.close();
   await mcp(false);
 });
