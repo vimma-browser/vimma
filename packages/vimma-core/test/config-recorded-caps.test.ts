@@ -124,13 +124,14 @@ describe("[mcp]'s caps of recordings and recorded services (recorded-apis behavi
     // The template is the same reference with every line commented out.
     const template = formatConfigTemplate().split("\n");
     for (const [key, , value] of KEYS) {
-      const line = new RegExp(`^${key} = ${value} +# ${notes[key].replace(/[()]/g, "\\$&")}$`);
+      // `key = value`, spaces, `# note`: the note's column differs between the two.
+      const is = (l: string) => {
+        const [code, note, ...more] = l.split(/ +# /);
+        return code === `${key} = ${value}` && note === notes[key] && more.length === 0;
+      };
+      expect(defaults.filter(is), key).toHaveLength(1);
       expect(
-        defaults.filter((l) => line.test(l)),
-        key,
-      ).toHaveLength(1);
-      expect(
-        template.filter((l) => l.startsWith("# ") && line.test(l.slice(2))),
+        template.filter((l) => l.startsWith("# ") && is(l.slice(2))),
         key,
       ).toHaveLength(1);
     }
