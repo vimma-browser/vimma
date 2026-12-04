@@ -1054,10 +1054,11 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     Rejected: refreshing a description on its own from the agent's page traffic, because that
     is a recording nobody started.
 15. **Local only, with a plain notice, at the pace of a person.** Vimma ships no recorded
-    description and has no way to share one, because a description of a site's internal API
+    description and sends none anywhere, because a description of a site's internal API
     is made from one user's use of it, and distributing them would make Vimma a tool for
-    using sites against their terms at scale. `:api record` says before it starts that the
-    site may not allow automated use and may restrict the account (behaviour 2), because that
+    using sites against their terms at scale. An export is a local file of the user's
+    ([recorded-api-export](recorded-api-export.md)). `:api record` says before it starts that
+    the site may not allow automated use and may restrict the account (behaviour 2), because that
     risk is the user's and should be taken knowingly. Calls are paced and capped by day, the
     site's back-off is kept, and nothing runs in the background or on a schedule (behaviour
     28), so that a recorded service's traffic stays within what the user's own use of the
