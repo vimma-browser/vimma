@@ -27,7 +27,7 @@ import { nextTarget } from "./api-pages.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
-import { withoutDerivedFields } from "./recorded-derive.mjs";
+import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
@@ -271,6 +271,33 @@ export function findWhat({ service, query, operation }) {
 }
 
 /**
+ * How a write's question names the reads Vimma makes for its derived values (recorded-apis
+ * behaviour 27): `with a token from get-session`, or `with tokens from a, b`.
+ * @param {readonly string[]} ids
+ */
+export function tokenFromText(ids) {
+  return ids.length === 1 ? `with a token from ${ids[0]}` : `with tokens from ${ids.join(", ")}`;
+}
+
+/**
+ * What `:mcp log` shows of the read Vimma makes for a derived value (recorded-apis behaviour 27,
+ * decision 12): Vimma's own, for the write `forId`, which the agent neither chose nor sees.
+ * @param {Readonly<ApiRequest>} request  the source read's @param {string} forId
+ */
+export function derivedReadWhat(request, forId) {
+  return {
+    service: request.service,
+    method: request.method,
+    url: request.url,
+    host: new URL(request.url).host,
+    own: true,
+    detail:
+      `${request.service} ${request.method} ${request.url} · Vimma's own read, for a value ` +
+      `${forId} sends`,
+  };
+}
+
+/**
  * What a call's question, notice and `:mcp log` row show (behaviours 15, 16 and 19): the
  * service, the method and the whole address, as sent, and whether the user's token goes with it.
  * An entry an agent proposed (behaviour 25) is named as proposed, with its base whole.
@@ -324,6 +351,11 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     const long = chars > LONG_BODY_CHARS ? { long: chars } : {};
     // Behaviour 52: the question says that headers go with it; `:mcp request` shows them.
     const headers = request.headers?.length ? { headers: request.headers.length } : {};
+    // recorded-apis behaviour 27: the reads Vimma makes after the yes for the values it derives,
+    // so that the question says everything the yes sends.
+    const reads = derivedReads(request.recorded?.derived ?? []);
+    const derived = reads.length ? { derived: reads } : {};
+    const fromReads = reads.length ? ` · ${tokenFromText(reads)}` : "";
     if (graphql) {
       const unknown = graphql.type === "unknown";
       return {
@@ -334,16 +366,19 @@ export function callWhat(request, { token = false, proposed, session, age, signI
           ...(unknown ? { unknown: true } : {}),
           ...long,
           ...headers,
+          ...derived,
         },
         detail:
           `${named} ${request.method} ${request.url}  ${graphql.name}  ` +
-          `${shown.join(", ") || "no variables"}${unknown ? ` · ${UNKNOWN_TYPE}` : ""}`,
+          `${shown.join(", ") || "no variables"}${fromReads}` +
+          `${unknown ? ` · ${UNKNOWN_TYPE}` : ""}`,
       };
     }
     return {
       ...head,
-      write: { ...write, ...long, ...headers },
-      detail: `${named} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
+      write: { ...write, ...long, ...headers, ...derived },
+      detail:
+        `${named} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}` + fromReads,
     };
   }
   if (request.body === null)
@@ -658,11 +693,19 @@ function entryFields(entries) {
  * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
  * that does not parse as one escaped JSON string. The headers Vimma sends for the user come
  * first, one `name: value` a line (behaviour 52); the index and the file hold both to printable
- * ASCII.
+ * ASCII. A recorded call's derived headers follow, each by its source, never a value.
  * @param {Readonly<ApiRequest>} request
  */
 export function requestText(request) {
   const headers = (request.headers ?? []).map(([name, value]) => `${name}: ${value}`);
+  // recorded-apis behaviour 27: a derived header by its name and source, since its value is
+  // fetched after the yes and shown to nobody.
+  // readDescription holds their names to printable ASCII; any other is escaped all the same.
+  const plain = (/** @type {string} */ t) => (/^[\x20-\x7e]+$/.test(t) ? t : escaped(t));
+  for (const d of request.recorded?.derived ?? []) {
+    const source = derivedText(d).slice(d.header.length + 2);
+    headers.push(`${plain(d.header)}: (${plain(source)}, fetched after the yes)`);
+  }
   const body = bodyText(request);
   return headers.length ? `${headers.join("\n")}\n\n${body}` : body;
 }

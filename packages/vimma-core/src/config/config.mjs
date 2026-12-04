@@ -156,9 +156,11 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  *   `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
  *   (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
  *   does (docs/specs/close-last-tab.md)
- * @property {{ save: boolean, fillOnLoad: boolean }} passwords  `[passwords]`: `save` is
- *   Firefox's `signon.rememberSignons`, `fillOnLoad` its `signon.autofillForms`
- *   (docs/specs/password-storage.md)
+ * @property {{ save: boolean, fillOnLoad: boolean, manager: string, fillCommand: string }} passwords
+ *   `[passwords]`: `save` is Firefox's `signon.rememberSignons`, `fillOnLoad` its
+ *   `signon.autofillForms` (docs/specs/password-storage.md); `manager` the password manager the
+ *   login key uses and `fillCommand` (`fill_command`) the command it runs there
+ *   (docs/specs/keyboard-logins.md behaviours 2 and 7)
  * @property {ResolvedSearch | null} search              `[search]`, null without it;
  *   docs/specs/search-engines.md
  * @property {{ check: boolean }} updates                `[updates]`,
@@ -292,8 +294,24 @@ export const MAIN_SIZE_MAX = 80;
 const SITE_KEYS = ["insert", "unbind", "sleep"];
 /** `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md). */
 const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last"];
-/** `[passwords]` (docs/specs/password-storage.md, decision 9). */
-const PASSWORDS_KEYS = ["save", "fill_on_load"];
+/**
+ * `[passwords]` (docs/specs/password-storage.md, decision 9; `manager` and `fill_command`,
+ * docs/specs/keyboard-logins.md behaviours 2 and 7).
+ */
+const PASSWORDS_KEYS = ["save", "fill_on_load", "manager", "fill_command"];
+/**
+ * The longest `[passwords] manager` and `fill_command`: an add-on id or a command name
+ * (docs/security/08-config-toml.md F13).
+ */
+const MAX_LOGIN_SETTING = 128;
+
+/**
+ * The defaults of `[passwords] manager` and `fill_command` (docs/specs/keyboard-logins.md
+ * behaviours 2 and 7). Kept here rather than in DEFAULT_CONFIG while
+ * `vimma.feature.keyboard_logins` is unfinished, so defaults.toml and the `:config` template do
+ * not list keys that change nothing yet (CONTRIBUTING.md, "Unfinished features").
+ */
+export const LOGIN_DEFAULTS = Object.freeze({ manager: "auto", fillCommand: "" });
 const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "insert_editing"];
 const FIREFOX_KEYS = ["disable", "enable"];
 const FIREFOX_DISABLE = 'must be "all" or a list of keys like "ctrl+w"';
@@ -927,7 +945,14 @@ function validate(raw, warnings = []) {
     for (const [key, v] of Object.entries(raw.passwords)) {
       const path = ["passwords", key];
       if (!PASSWORDS_KEYS.includes(key)) unknownKey(path, key, PASSWORDS_KEYS);
-      else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+      else if (key === "manager" || key === "fill_command") {
+        // An add-on id or a command name, fixed when the file loads (security F13).
+        const min = key === "manager" ? 1 : 0;
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if ([...v].length < min || [...v].length > MAX_LOGIN_SETTING) {
+          fail(path, `must be ${min} to ${MAX_LOGIN_SETTING} characters`);
+        } else if (hasControl(v)) fail(path, "must not contain control characters");
+      } else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
 
@@ -1541,6 +1566,8 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
     passwords: {
       save: user.passwords?.save ?? true,
       fillOnLoad: user.passwords?.fill_on_load ?? true,
+      manager: user.passwords?.manager ?? LOGIN_DEFAULTS.manager,
+      fillCommand: user.passwords?.fill_command ?? LOGIN_DEFAULTS.fillCommand,
     },
     search: resolveSearch(user.search),
     updates: { check: user.updates?.check ?? true },

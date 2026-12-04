@@ -8,23 +8,32 @@ const toml = (...lines: string[]) => lines.join("\n") + "\n";
 
 describe("[passwords]", () => {
   test("[passwords] save and fill_on_load resolve to their defaults when absent", () => {
-    expect(parseConfig("").config?.passwords).toEqual({ save: true, fillOnLoad: true });
+    const login = { manager: "auto", fillCommand: "" };
+    expect(parseConfig("").config?.passwords).toEqual({ save: true, fillOnLoad: true, ...login });
     expect(parseConfig(toml("[passwords]")).config?.passwords).toEqual({
       save: true,
       fillOnLoad: true,
+      ...login,
     });
     expect(parseConfig(toml("[passwords]", "save = false")).config?.passwords).toEqual({
       save: false,
       fillOnLoad: true,
+      ...login,
     });
     expect(parseConfig(toml("[passwords]", "fill_on_load = false")).config?.passwords).toEqual({
       save: true,
       fillOnLoad: false,
+      ...login,
     });
   });
 
   test("save and fill_on_load default to true", () => {
-    expect(mergeWithDefaults({}).passwords).toEqual({ save: true, fillOnLoad: true });
+    expect(mergeWithDefaults({}).passwords).toEqual({
+      save: true,
+      fillOnLoad: true,
+      manager: "auto",
+      fillCommand: "",
+    });
     expect(formatDefaultsToml()).toMatch(
       /^\[passwords\]\nsave = true +# .*\nfill_on_load = true +# .*$/m,
     );
@@ -52,5 +61,77 @@ describe("[passwords]", () => {
     const r = parseConfig(toml("[passwords]", "sav = false"));
     expect(r.config).toBeNull();
     expect(r.errors[0]?.path).toBe("passwords.sav");
+  });
+});
+
+// docs/specs/keyboard-logins.md behaviours 2 and 7: which password manager the login key uses,
+// and the command it runs there. Checked strings, fixed when the file loads (security F13).
+describe("[passwords] manager and fill_command", () => {
+  test("manager defaults to auto and fill_command to empty", () => {
+    expect(parseConfig("").config?.passwords).toEqual({
+      save: true,
+      fillOnLoad: true,
+      manager: "auto",
+      fillCommand: "",
+    });
+    expect(mergeWithDefaults({}).passwords).toMatchObject({ manager: "auto", fillCommand: "" });
+  });
+
+  test("defaults.toml does not list them while their feature is unfinished", () => {
+    // CONTRIBUTING.md, "Unfinished features": the pull request that turns the login key on adds
+    // them to defaults.toml and the :config template.
+    expect(formatDefaultsToml()).not.toMatch(/^#? ?(manager|fill_command) =/m);
+  });
+
+  test("a manager and a fill_command are kept as written", () => {
+    const r = parseConfig(
+      toml("[passwords]", 'manager = "keepassxc-browser@keepassxc.org"', 'fill_command = "fill"'),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.config?.passwords).toMatchObject({
+      manager: "keepassxc-browser@keepassxc.org",
+      fillCommand: "fill",
+    });
+  });
+
+  test("a manager that is not a string is a config error", () => {
+    const r = parseConfig(toml("[passwords]", "manager = true", "fill_command = 1"));
+    expect(r.config).toBeNull();
+    expect(r.errors).toEqual([
+      { line: 2, path: "passwords.manager", message: "expected a string, got a boolean" },
+      { line: 3, path: "passwords.fill_command", message: "expected a string, got an integer" },
+    ]);
+  });
+
+  test("manager is 1 to 128 characters and fill_command 0 to 128", () => {
+    const at = (key: string, value: string) =>
+      parseConfig(toml("[passwords]", `${key} = ${JSON.stringify(value)}`));
+    expect(at("manager", "x".repeat(128)).errors).toEqual([]);
+    expect(at("fill_command", "x".repeat(128)).errors).toEqual([]);
+    expect(at("fill_command", "").errors).toEqual([]);
+    expect(at("manager", "").errors).toEqual([
+      { line: 2, path: "passwords.manager", message: "must be 1 to 128 characters" },
+    ]);
+    expect(at("manager", "x".repeat(129)).errors).toEqual([
+      { line: 2, path: "passwords.manager", message: "must be 1 to 128 characters" },
+    ]);
+    expect(at("fill_command", "x".repeat(129)).errors).toEqual([
+      { line: 2, path: "passwords.fill_command", message: "must be 0 to 128 characters" },
+    ]);
+    // Characters, not UTF-16 code units: an emoji counts once.
+    expect(at("manager", "😀".repeat(128)).errors).toEqual([]);
+    expect(at("manager", "😀".repeat(129)).errors).toEqual([
+      { line: 2, path: "passwords.manager", message: "must be 1 to 128 characters" },
+    ]);
+  });
+
+  test("a control character in either is a config error", () => {
+    for (const key of ["manager", "fill_command"]) {
+      const r = parseConfig(toml("[passwords]", `${key} = "a\\u0007b"`));
+      expect(r.config).toBeNull();
+      expect(r.errors).toEqual([
+        { line: 2, path: `passwords.${key}`, message: "must not contain control characters" },
+      ]);
+    }
   });
 });

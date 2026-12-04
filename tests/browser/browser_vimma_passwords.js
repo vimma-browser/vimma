@@ -219,3 +219,29 @@ add_task(async function configure_null_keeps_the_values_in_force() {
   Assert.equal(Services.prefs.getBoolPref(FILL), false, "filling on load stays off");
   await config("");
 });
+
+// docs/specs/keyboard-logins.md behaviours 2 and 7: the login key's manager and fill command are
+// kept in memory from each read, as the extension layer reads them at each press.
+add_task(async function config_toml_sets_the_login_manager_and_fill_command() {
+  await config("");
+  Assert.deepEqual(
+    Passwords.loginManager(),
+    { manager: "auto", fillCommand: "" },
+    "auto and no command by default",
+  );
+  await config('[passwords]\nmanager = "keepassxc"\nfill_command = "fill_totp"\n');
+  Assert.deepEqual(
+    Passwords.loginManager(),
+    { manager: "keepassxc", fillCommand: "fill_totp" },
+    "the file's values",
+  );
+  // A file with errors keeps the last, as it keeps the two prefs.
+  Passwords.configure(null);
+  Assert.deepEqual(
+    Passwords.loginManager(),
+    { manager: "keepassxc", fillCommand: "fill_totp" },
+    "the values in force stay",
+  );
+  await config("");
+  Assert.deepEqual(Passwords.loginManager(), { manager: "auto", fillCommand: "" }, "defaults");
+});

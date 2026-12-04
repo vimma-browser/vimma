@@ -108,6 +108,7 @@ Page
   view_source               gf                                                   View the page's source in a new tab
   suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
   suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  login_fill                (unbound)                                            Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -295,6 +296,7 @@ Agents
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
   addon_popup               (unbound)                                            Open an add-on's popup by name (:addon name)
+  addon_commands            (unbound)                                            Picker of every add-on's commands (:addoncommands)
 
 Site
   site_permissions          (unbound)                                            Site permissions picker: allow, block, reset (:site)
@@ -451,6 +453,7 @@ Page
   view_source               gf                                                   View the page's source in a new tab
   suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
   suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  login_fill                (unbound)                                            Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -638,6 +641,7 @@ Agents
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
   addon_popup               (unbound)                                            Open an add-on's popup by name (:addon name)
+  addon_commands            (unbound)                                            Picker of every add-on's commands (:addoncommands)
 
 Site
   site_permissions          (unbound)                                            Site permissions picker: allow, block, reset (:site)

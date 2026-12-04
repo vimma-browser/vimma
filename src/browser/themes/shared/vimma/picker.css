@@ -154,6 +154,26 @@
     color: var(--vimma-text-error, var(--vimma-text-accent, AccentColor));
   }
 
+  /* The picker of a seen list's operations (docs/specs/recorded-apis.md behaviour 20): the mark,
+     the id, then whether it reads or writes; the selected row's method, path template and field
+     names on a line of its own under them, whole, because a path cut short hides what it does. */
+  &#vimma-api-list .vimma-api-pick .vimma-picker-row {
+    grid-template-columns: 2.5ch minmax(0, 1fr) minmax(0, max-content);
+    /* The detail line belongs to its row: no gap between them. */
+    row-gap: 0;
+  }
+
+  &#vimma-api-list .vimma-api-pick-detail {
+    grid-column: 2 / -1;
+    font-family: var(--vimma-font, monospace);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &#vimma-api-list .vimma-api-pick .vimma-picker-index {
+    color: var(--vimma-text-accent, AccentColor);
+  }
+
   /* The split picker (docs/specs/multiple-splits.md decision 12): a swatch in the split's colour
      before its label, which says the same for readers who cannot tell the colours apart. */
   &#vimma-split-picker .vimma-picker-row {
