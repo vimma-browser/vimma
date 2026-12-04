@@ -4059,7 +4059,8 @@ export const ApiHost = {
           `${name} is a published API`,
       };
     }
-    if (rev !== undefined && ApiHost.revision(name) !== rev) {
+    // An answer writes only the line it was asked about: the file as it was, with no line.
+    if (rev !== undefined && (ApiHost.revision(name) !== rev || service.sharedSignIn !== null)) {
       return { error: `${name} changed while the user was asked`, changed: true };
     }
     const r = await editKept(service, [{ key: "shared_sign_in", value: on }]);

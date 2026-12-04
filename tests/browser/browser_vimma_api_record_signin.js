@@ -182,9 +182,11 @@ addShopTask(async function y_lets_every_conversation_use_the_agent_workspaces_si
         questionLine(q, { grantMinutes: 0 }).hint,
         "y allow · n no, each conversation signs in itself",
       );
-      // `a` makes no grant here: it is one yes.
+      // `a` and a count are no answer to it (behaviour 41); `y` is one yes and makes no grant.
       const grantsBefore = AgentGate.grants().length;
-      AgentGate.answer(q.id, { kind: "grant", minutes: null });
+      Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: null }), null, "a: none");
+      Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 5 }), null, "a count: none");
+      AgentGate.answer(q.id, { kind: "once" });
       const got = /** @type {{ status: number }} */ (await pending);
       Assert.equal(got.status, 200, "the call went on");
       Assert.equal(AgentGate.grants().length, grantsBefore, "the yes made no grant");
@@ -336,6 +338,9 @@ addShopTask(async function one_question_for_two_calls_and_a_change_while_it_wait
       const e = await errorOf(third);
       Assert.ok(/changed/.test(String(e?.message)), `denied as changed: ${e?.message}`);
       Assert.stringContains(await fileText(toml), "shared_sign_in = false\n");
+      // The notice says what the file holds: the answer wrote nothing.
+      await until(() => shopNoticeText().includes("nothing was written"), "the answer's notice");
+      Assert.ok(!shopNoticeText().includes("every conversation's calls use"), "no false notice");
     } finally {
       await one.close();
       await two.close();
