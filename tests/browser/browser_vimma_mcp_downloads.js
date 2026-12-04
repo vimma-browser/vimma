@@ -948,6 +948,8 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
 // user's; one that is not is refused, and so is every download meanwhile.
 add_task(async function test_a_folder_that_is_not_private_is_refused() {
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
+  // Where AgentDownloads puts an agent tab's download while the quarantine is not usable.
+  const refused = PathUtils.join(PathUtils.profileDir, "vimma-agent-refused");
   for (const [dir, why] of [
     ["/usr/share", "not yours"],
     [PathUtils.join(home, ".vimma-test-hidden"), "a hidden folder"],
@@ -961,6 +963,10 @@ add_task(async function test_a_folder_that_is_not_private_is_refused() {
     Assert.equal(AgentGate.waiting.length, 0, `${why}: without a question`);
     await noticed('"x.txt": the quarantine folder is not usable');
     Assert.ok(!(await IOUtils.exists(PathUtils.join(home, ".vimma-test-hidden"))), "not made");
+    // Its placeholder goes after it has stopped (AgentDownloads' discard); until then it holds
+    // the name, and the next download of x.txt would be x(1).txt.
+    const placeholder = PathUtils.join(refused, "x.txt");
+    await until(async () => !(await IOUtils.exists(placeholder)), `${why}: nothing is kept`);
     BrowserTestUtils.removeTab(tab);
     notices.length = 0;
   }

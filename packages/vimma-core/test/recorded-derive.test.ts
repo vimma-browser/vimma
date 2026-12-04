@@ -318,6 +318,9 @@ describe("RecordingShapes finds where a derived value comes from", () => {
     fc.assert(
       fc.property(value, value, name, name, (a, b, cookieName, field) => {
         const marker = `MARK${a}`;
+        // The cookie's and the field's names are in the description by design, and fast-check
+        // favours the same strings ("__proto__" and its parts) for names and values.
+        fc.pre(![cookieName, field].some((n) => n.includes(b) || n.includes(marker)));
         const shapes = record(
           { ...session(), replyBody: JSON.stringify({ [field]: marker, other: b }) },
           add([["X-CSRF-Token", marker]], `${cookieName}=${marker}; d=${b}`),
