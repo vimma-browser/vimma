@@ -241,6 +241,7 @@ export async function startApiHost({
       res.writeHead(out.status, out.headers).end(out.body);
       return;
     }
+    // A shop is always in `shops`: this only narrows the fixture to a service's.
     if (!("description" in service)) return reply(500, { message: "no such fixture" });
     if (method === "GET" && url.pathname === service.description.path) {
       return reply(200, service.description.json);

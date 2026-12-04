@@ -80,9 +80,6 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     await showShopTab(shop);
     await typeShopCommand("api record shop");
     await until(() => shopPromptText().includes("Record example.com"), "the question shows");
-    // The arming delay is 0 here, which still waits for its timer.
-    await TestUtils.waitForTick();
-    await TestUtils.waitForTick();
     EventUtils.synthesizeKey("y", {});
     await until(() => ApiRecorder.running?.name === "shop", "y starts the recording");
     await until(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
@@ -102,9 +99,10 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       const r = await shopCall(shop, fn, args);
       Assert.equal(r.status, 200, `the page's ${fn} is answered`);
     }
-    const log = await shopLog();
+    const writes = (await shopLog()).filter((e) => e.method !== "GET");
+    Assert.equal(writes.length, 4, "two adds, a change and the checkout");
     Assert.ok(
-      log.filter((e) => e.method !== "GET").every((e) => e.user === "agent" && e.status === 200),
+      writes.every((e) => e.user === "agent" && e.status === 200),
       "every write carried the agent workspace's session and passed the shop's checks",
     );
     await until(() => shopStatusText().includes("● rec shop 5"), "the mark counts five");
@@ -118,7 +116,13 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       "the seen list: the shop's operations by their path templates",
     );
     Assert.equal(seen.description.excluded, 2, "the orders and the checkout were left out");
-    await until(() => shopNoticeText().includes("shop"), "the stop says what it saw");
+    await until(
+      () =>
+        shopNoticeText() ===
+        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment) " +
+          "(:api lists them)",
+      "the stop says what it saw",
+    );
 
     // An agent finds the seen list and proposes three of its operations.
     const c = new Client(/** @type {number} */ (VimmaControl.port));
@@ -165,8 +169,10 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       agentLineText(),
       "t try until this agent quits, reads only · k keep, writes on · n no",
     );
-    await TestUtils.waitForTick();
-    await TestUtils.waitForTick();
+    await until(() => {
+      const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+      return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+    }, "the line is armed");
     EventUtils.synthesizeKey("k", {});
     const kept = await c.response(proposed);
     Assert.deepEqual(

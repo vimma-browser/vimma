@@ -61,6 +61,8 @@ describe("createShop", () => {
     expect(r.api).toBe(false);
     const icon = shop.handle(req("GET", "/favicon.ico"));
     expect(icon).toMatchObject({ status: 404, api: false });
+    const preflight = shop.handle(req("OPTIONS", "/api/basket/items"));
+    expect(preflight.api, "a preflight is no call").toBe(false);
   });
 
   it("signs a user in with an HttpOnly session cookie and a readable anti-forgery cookie", () => {

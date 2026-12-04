@@ -8,8 +8,10 @@
 // a recording made in the e2e meets the same site the mochitests record: the same page, served
 // from tests/browser as it is, the same products, session and anti-forgery cookies, guarded
 // writes and persisted GraphQL queries. Left out, since the e2e has one host and no switches:
-// the .sjs's other hosts of the site and its CORS, its ads of another site, its request log
-// (api-host.ts keeps its own) and its drift switch.
+// the .sjs's other hosts of the site, its CORS and preflight answers, its ads of another site,
+// its request log (api-host.ts keeps its own) and its drift switch. The .sjs registers fixed
+// paths (product and line ids up to 20); here every path under /api/ is the API's, so an unknown
+// one is a logged JSON 404 rather than the test server's own.
 //
 //   GET    /                         the shop's page
 //   GET    /signin?user=<u>          signs `u` in: `shop_session` (HttpOnly, SameSite=Lax) and
@@ -102,18 +104,21 @@ const reply = (status: number, value: unknown): Reply => ({ status, json: value 
 const positive = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
 
 /** A JSON object, or null. */
-function parsed(text: string): Record<string, any> | null {
+function parsed(text: string): Record<string, unknown> | null {
   try {
     const value = JSON.parse(text);
-    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
   } catch {
     return null;
   }
 }
 
 /**
- * A shop served at `host` (and the hosts under it, which count as its own), with its state:
- * baskets, favourites, session tokens and orders, by user, kept until it is dropped.
+ * A shop at `host`, whose anti-forgery checks also take the https hosts under it as its own,
+ * with its state: baskets, favourites, session tokens and orders, by user, kept until it is
+ * dropped.
  */
 export function createShop(host: string) {
   const baskets: Record<string, Line[]> = {};
@@ -187,7 +192,7 @@ export function createShop(host: string) {
     const user = cookie("shop_session") || null;
 
     if (path === "/graphql") {
-      let sent: Record<string, any> | null;
+      let sent: Record<string, unknown> | null;
       if (method === "GET") {
         sent = {
           query: params.get("query") ?? undefined,
@@ -198,8 +203,11 @@ export function createShop(host: string) {
         sent = parsed(body);
         if (!sent) return reply(200, { errors: [{ message: "Invalid JSON" }] });
       }
-      const hash = String(sent.extensions?.persistedQuery?.sha256Hash ?? "");
-      const document: string | undefined = sent.query ?? (hash ? PERSISTED[hash] : undefined);
+      const pq = (sent.extensions as { persistedQuery?: { sha256Hash?: unknown } } | undefined)
+        ?.persistedQuery;
+      const hash = String(pq?.sha256Hash ?? "");
+      const document =
+        typeof sent.query === "string" ? sent.query : hash ? PERSISTED[hash] : undefined;
       if (!document) {
         return reply(200, {
           errors: [
@@ -214,7 +222,7 @@ export function createShop(host: string) {
       return runGraphql(
         user,
         document,
-        variables && typeof variables === "object" ? variables : {},
+        variables && typeof variables === "object" ? (variables as Record<string, unknown>) : {},
       );
     }
 
@@ -265,10 +273,10 @@ export function createShop(host: string) {
       const token = header("x-session-token");
       if (!token || tokens[user] !== token) return reply(403, { error: "forbidden" });
       delete tokens[user];
-      const sent = parsed(body);
-      if (!positive(sent?.product)) return reply(422, { error: "invalid", fields: ["product"] });
+      const product = parsed(body)?.product;
+      if (!positive(product)) return reply(422, { error: "invalid", fields: ["product"] });
       const list = (favourites[user] ??= []);
-      if (!list.includes(sent.product)) list.push(sent.product);
+      if (!list.includes(product)) list.push(product);
       return reply(200, { favourites: list });
     }
     if (path === "/api/checkout" && method === "POST") {
@@ -281,22 +289,25 @@ export function createShop(host: string) {
       const basket = basketOf(user);
       const sent = parsed(body);
       if (!item[1] && method === "POST") {
-        if (!sent || !PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.quantity)) {
+        const product = PRODUCTS.find((p) => p.id === sent?.product)?.id;
+        const quantity = sent?.quantity;
+        if (product === undefined || !positive(quantity)) {
           return reply(422, { error: "invalid", fields: ["product", "quantity"] });
         }
-        let l = basket.lines.find((x) => x.product === sent.product);
-        if (l) l.quantity += sent.quantity;
-        else basket.lines.push((l = { product: sent.product, quantity: sent.quantity }));
+        let l = basket.lines.find((x) => x.product === product);
+        if (l) l.quantity += quantity;
+        else basket.lines.push((l = { product, quantity }));
         return reply(200, { count: basket.view().count, line: lineOf(l) });
       }
       const at = basket.lines.findIndex((x) => x.product === Number(item[1]));
       const found = basket.lines[at];
       if (item[1] && !found) return reply(404, { error: "no such line" });
       if (found && method === "PATCH") {
-        if (!positive(sent?.quantity)) {
+        const quantity = sent?.quantity;
+        if (!positive(quantity)) {
           return reply(422, { error: "invalid", fields: ["quantity"] });
         }
-        found.quantity = sent.quantity;
+        found.quantity = quantity;
         return reply(200, { count: basket.view().count, line: lineOf(found) });
       }
       if (found && method === "DELETE") {
@@ -348,7 +359,8 @@ export function createShop(host: string) {
         };
       }
       // A page's own requests that are not the API's, such as /favicon.ico, are no calls.
-      if (r.path !== "/graphql" && !r.path.startsWith("/api/")) {
+      // A preflight is no call either: the page calls its own origin and sends none.
+      if (r.method === "OPTIONS" || (r.path !== "/graphql" && !r.path.startsWith("/api/"))) {
         return {
           status: 404,
           headers: { ...noStore, "content-type": "text/plain" },
