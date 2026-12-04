@@ -26,8 +26,8 @@ Link hints have one way to pick a target: read its label, then type it
 nothing reads a target's text). On a page with many targets the labels are two letters each, and
 the eyes go from the link to its label and back to the keyboard.
 
-- A documentation page with 60 links: the user wants "Release notes" and knows the words, but
-  has to find the label `KD` beside it first.
+- A documentation page with 60 links: the reader is looking for "Release notes" and knows the
+  words, but has to find the label `KD` beside it first.
 - A user who comes from Vimperator, Tridactyl (`hintfiltermode`) or qutebrowser (`hints.mode =
 number`) has typed link text for years and finds no such setting.
 - `hint_chars = "1234567890"` is valid today (`hintLabels` takes any two or more distinct
