@@ -244,8 +244,10 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
   on disk; step lines are not stored.
 - An agent download is one from the agent workspace's container or tab, or one being written
   to the quarantine folder (M11). The folder is `[mcp] download_dir`, by default
-  `~/Downloads/vimma-agent`, checked by `resolveDownloadDir` and `quarantineProblem` and made
-  private (0700) or refused (`packages/vimma-core/src/agent/agent-downloads.mjs`; M12). The
+  `~/Downloads/vimma-agent` (Since changed: `<downloads>/vimma-agent`, in the system's
+  downloads folder, #1984; vimma-mcp decision 31 b), checked by `resolveDownloadDir` and
+  `quarantineProblem` and made private (0700) or refused
+  (`packages/vimma-core/src/agent/agent-downloads.mjs`; M12). The
   downloads picker marks a row from `HostServices.isAgentDownload` (`host/download-ops.mjs`).
 - `dangerousName`, `dangerousType`, `dangerousContent` and the ClamAV steps of M13 are pure
   functions of a name, a type, the first 512 bytes and a scanner's output (`agent-downloads.mjs`),

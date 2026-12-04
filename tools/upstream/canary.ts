@@ -322,8 +322,10 @@ function findings(input: RenderInput): {
     const checks: string[] = [];
     for (const [id, outcome] of Object.entries(suiteResults.steps ?? {})) {
       if (outcome === "success" || outcome === "skipped") continue;
-      if (id === "mochitest" && mochi.length) continue;
-      if (id === "e2e" && scenarios.length) continue;
+      // A failure the logged results show is not listed again; a suite that did not run in some
+      // shard ("not run", "missing") is, beside another shard's failures (issue #2005).
+      if (id === "mochitest" && outcome === "failure" && mochi.length) continue;
+      if (id === "e2e" && outcome === "failure" && scenarios.length) continue;
       items.push({ key: `check ${id}`, label: `${CHECKS[id] ?? id}: ${outcome}` });
       checks.push(`- ${CHECKS[id] ?? `\`${id}\``}: ${outcome}`);
     }
