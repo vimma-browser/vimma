@@ -269,8 +269,14 @@ const TOP_KEYS = [
   "statusbar",
   "tabs",
   "passwords",
+  "addons",
 ];
-const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites"]);
+const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites", "addons"]);
+/**
+ * `[addons]`: only `[addons.keys]`, whose entries compileKeymap checks
+ * (docs/specs/keyboard-logins.md behaviour 12).
+ */
+const ADDONS_KEYS = ["keys"];
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
 const THEME_KEYS = ["source", "name", "appearance", "font", "font_size", "colors"];
 const THEME_NAMES = Object.keys(BUILTIN_THEMES);
@@ -953,6 +959,13 @@ function validate(raw, warnings = []) {
           fail(path, `must be ${min} to ${MAX_LOGIN_SETTING} characters`);
         } else if (hasControl(v)) fail(path, "must not contain control characters");
       } else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+    }
+  }
+
+  if (isTable(raw.addons)) {
+    for (const [key, v] of Object.entries(raw.addons)) {
+      if (key === "keys") table(["addons", key], v);
+      else unknownKey(["addons", key], key, ADDONS_KEYS);
     }
   }
 
@@ -1659,6 +1672,7 @@ export function parseConfig(text, { mac = false, routesFile = false } = {}) {
           unbind: user.unbind,
           firefox: user.firefox,
           sites: user.sites,
+          addons: user.addons,
         },
         { mac },
       );
