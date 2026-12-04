@@ -37,6 +37,7 @@ import {
   serviceStem,
   signsIn,
   needsWords,
+  tokenHeaderProblem,
 } from "../core/apis-file.mjs";
 import {
   addBase,
@@ -70,7 +71,15 @@ import {
   noSiteCookie,
   signInAgain,
 } from "../core/api-agent.mjs";
-import { derivedSourceFields } from "../core/recorded-derive.mjs";
+import {
+  derivedHeaders,
+  derivedReads,
+  derivedSourceFields,
+  derivedText,
+  sentCookies,
+} from "../core/recorded-derive.mjs";
+import { buildRecordedRequest } from "../core/recorded-request.mjs";
+import { isJsonType } from "../core/recorded-shape.mjs";
 import { ApiReplyError, MAX_REPLY_BYTES, joinSave } from "../core/api-reply.mjs";
 import { followPages, pageFailure, pageRequest, remainText } from "../core/api-pages.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
@@ -1933,17 +1942,27 @@ function describedNow(name) {
  * @param {string} site @param {number} userContextId
  */
 function siteCookie(site, userContextId) {
+  return siteJar(site, userContextId).length > 0;
+}
+
+/**
+ * The cookies the container `userContextId` holds for `site` by siteCookie's rule: unexpired,
+ * set for one of the site's own hosts, not partitioned under another site.
+ * @param {string} site @param {number} userContextId
+ * @returns {nsICookie[]}
+ */
+function siteJar(site, userContextId) {
   // A conversation that has no container yet (agent-tabs.mjs NO_CONTAINER) holds no cookie.
-  if (!Number.isSafeInteger(userContextId) || userContextId <= 0) return false;
+  if (!Number.isSafeInteger(userContextId) || userContextId <= 0) return [];
   /** @type {readonly nsICookie[]} */
   let cookies;
   try {
     cookies = Services.cookies.getCookiesFromHost(site, { userContextId });
   } catch {
-    return false;
+    return [];
   }
   const now = Date.now();
-  return cookies.some((c) => {
+  return cookies.filter((c) => {
     const oa = /** @type {{ userContextId?: number, partitionKey?: string }} */ (
       c.originAttributes
     );
@@ -1958,22 +1977,56 @@ function siteCookie(site, userContextId) {
 }
 
 /**
+ * The cookies the jar of the container `userContextId` sends to `url`, an address of `site`, by
+ * name, that a page's script can read (recorded-derive.mjs sentCookies; RA12): what a derived
+ * value of a cookie is read from, for one request.
+ * @param {string} site @param {string} url @param {number} userContextId
+ */
+function jarCookies(site, url, userContextId) {
+  return sentCookies(
+    siteJar(site, userContextId).map((c) => ({
+      name: c.name,
+      value: c.value,
+      host: c.rawHost,
+      domain: c.isDomain,
+      path: c.path,
+      httpOnly: c.isHttpOnly,
+      created: c.creationTime,
+    })),
+    url,
+  );
+}
+
+/**
  * What ApiHost.call needs of a recorded call (docs/specs/recorded-apis.md behaviours 23 to 29):
  * the operation's index entry, which holds its recorded shape (status and reply fields) for
  * drift; the description the request was built from, for its stale marks and its derived
  * values' source fields; the container the call is made in, by its words (signInContainer); and
  * the day's cap of the call's kind (`[mcp] recorded_reads_per_day` for a read,
- * `recorded_writes_per_day` for a write), read in force at each check (behaviour 35).
+ * `recorded_writes_per_day` for a write), read in force at each check (behaviour 35); and, for a
+ * call whose derived value comes from a read, what that read of Vimma's own needs of the caller
+ * (DerivedRead).
  * @typedef {{ operation: import("../core/openapi-index.mjs").Operation,
- *   description: RecordedDescription, signIn: "conversation" | "workspace", cap: () => number }}
- *   RecordedCallOptions
+ *   description: RecordedDescription, signIn: "conversation" | "workspace", cap: () => number,
+ *   ownRead?: DerivedRead }} RecordedCallOptions
+ */
+
+/**
+ * What the read Vimma makes for a derived value needs of the caller (recorded-apis behaviour 27,
+ * decision 12): the day's cap of reads in force, its count towards the rates as a read of the
+ * call's agent (`take`; `release` gives it back when nothing was sent), and its `:mcp log` row as
+ * Vimma's own (`note`).
+ * @typedef {{ cap: () => number,
+ *   take: () => { release: () => void } | { refusal: import("../core/api-rate.mjs").ApiRefusal },
+ *   note: (request: Readonly<ApiRequest>, outcome: "replied" | "stopped", why: string) => void }}
+ *   DerivedRead
  */
 
 /**
  * Why ApiHost.call sends nothing of a recorded service, before anything else (decision 11, RA9):
  * a session only with a recorded service's call that buildRecordedRequest made, on the service's
  * site, to `https` on one of its own hosts, from a page of one, and no save; a call that needs a
- * value the site derives waits for Delivery 4. Null when it may go on.
+ * value the site derives only with what fetches it (DerivedRead). Null when it may go on.
  * @param {Readonly<ApiRequest>} request @param {ApiService} asked
  * @param {RecordedCallOptions | undefined} recorded @param {string | undefined} saveAs
  * @returns {CallOutcome | null}
@@ -1989,7 +2042,7 @@ function recordedRefusal(request, asked, recorded, saveAs) {
     return off("the request is not a recorded service's call as asked");
   }
   if (saveAs !== undefined) return off("a recorded service's reply is not saved");
-  if (r.derived.length) return off("the call needs a value the site derives");
+  if (r.derived.length && !recorded.ownRead) return off("the call needs a value the site derives");
   const url = URL.canParse(request.url) ? new URL(request.url) : null;
   if (
     r.site !== site ||
@@ -2024,6 +2077,177 @@ function recordedLate(asked, recorded, userContextId, kind) {
     return { net: "off", error: noSiteCookie(recorded.signIn) };
   }
   return null;
+}
+
+/**
+ * A recorded call's derived headers with their values fetched fresh for this one request
+ * (docs/specs/recorded-apis.md behaviour 27, decision 12; RA12), after step 5's checks (behaviour
+ * 24): each cookie from the jar of the call's container as it would send it to the request's
+ * address, each field from the reply of the read it comes from, which Vimma makes here in that
+ * container (ownRead). Nothing of it is kept: the values go into the request's headers and are
+ * withheld from its reply. A value that cannot be had refuses the call with nothing sent; the
+ * day's cap or the rates of the read it needs refuse it as `busy`.
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @param {Readonly<ApiRequest>} request @param {number} userContextId
+ * @param {{ owner: ConnId | null, still: () => boolean }} how
+ * @returns {Promise<{ headers: [string, string][] } | CallOutcome>}
+ */
+async function fetchDerived(asked, recorded, request, userContextId, { owner, still }) {
+  const derived = request.recorded?.derived ?? [];
+  const site = /** @type {string} */ (asked.site);
+  const late = recordedLate(asked, recorded, userContextId, request.read ? "read" : "write");
+  if (late) return late;
+  /** @type {Map<string, unknown>} */
+  const replies = new Map();
+  for (const id of derivedReads(derived)) {
+    const got = await ownRead(asked, recorded, id, userContextId, { owner, still });
+    if (got && "net" in got) return got;
+    if (got) replies.set(id, got.reply);
+    if (!still()) return { net: "changed", error: changed(asked) };
+  }
+  const headers = derivedHeaders(derived, {
+    cookies: jarCookies(site, request.url, userContextId),
+    replies,
+  });
+  /** @param {string} what @returns {CallOutcome} */
+  const cannot = (what) => ({
+    net: "off",
+    error: `${asked.name}: ${what} could not be fetched; nothing was sent: use the site's pages`,
+  });
+  if ("missing" in headers) {
+    const missing = headers.missing;
+    const d = derived.find((x) => derivedText(x) === `${x.header}: ${missing}`);
+    return cannot(d ? `${d.header} (${missing})` : missing);
+  }
+  // readDescription holds a derived header to the names a page may set; checked again here, since
+  // the value goes beside the container's cookies.
+  for (const [name] of headers) {
+    if (tokenHeaderProblem(name) !== null) return cannot(name);
+  }
+  return { headers };
+}
+
+/**
+ * The read `id` of a recorded call's description, made by Vimma for a derived value (behaviour
+ * 27, decision 12): any read of the kept description, in `only` or not, that needs no argument
+ * and whose own derived values are cookies (one read, never a chain), not marked stale. It is
+ * built and sent as a recorded read is, in the call's container with the site's page as its
+ * origin, and counted as a read towards the day's cap and the agent's rates; its reply goes to
+ * no agent. Its parsed JSON reply when it is a 2xx JSON reply; an outcome that refuses the call
+ * (`busy`); or null when the value cannot be had from it.
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {string} id
+ * @param {number} userContextId @param {{ owner: ConnId | null, still: () => boolean }} how
+ * @returns {Promise<{ reply: unknown } | CallOutcome | null>}
+ */
+async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
+  const hook = recorded.ownRead;
+  const { description } = recorded;
+  const name = asked.name;
+  const site = /** @type {string} */ (asked.site);
+  const source = description.operations.find((o) => o.id === id);
+  if (
+    !hook ||
+    !source ||
+    !source.read ||
+    !source.callable ||
+    source.derived.some((d) => "operation" in d.from) ||
+    staleOf(name, description).has(id)
+  ) {
+    return null;
+  }
+  /** @type {Readonly<ApiRequest>} */
+  let request;
+  try {
+    request = buildRecordedRequest(
+      { name, site, only: [id], write: false },
+      recordedIndex(description),
+      id,
+      {},
+    );
+  } catch (e) {
+    if (e instanceof ApiRequestError) return null;
+    throw e;
+  }
+  const from = request.recorded?.from;
+  if (!request.read || !from) return null;
+  const own = derivedHeaders(request.recorded?.derived ?? [], {
+    cookies: jarCookies(site, request.url, userContextId),
+    replies: new Map(),
+  });
+  if ("missing" in own) return null;
+  const over = recordedCounts.over(name, "read", Date.now(), hook.cap());
+  if (over) return { net: "off", error: over.message, refusal: over };
+  const taken = hook.take();
+  if ("refusal" in taken) {
+    return { net: "off", error: taken.refusal.message, refusal: taken.refusal };
+  }
+  /** A map without a prototype, as a call's own headers are. @type {Record<string, string>} */
+  const headers = Object.assign(Object.create(null), {
+    Accept: "application/json, text/*;q=0.5",
+  });
+  for (const [header, value] of [...(request.headers ?? []), ...own]) headers[header] = value;
+  let counted = 0;
+  /** The day's cap of reads, filled while the read waited, as the call's outcome. */
+  const hold = { why: /** @type {CallOutcome | null} */ (null) };
+  /** @type {NetResult} */
+  let net;
+  try {
+    net = await ApiNet.send({
+      url: request.url,
+      method: request.method,
+      headers,
+      body: request.body,
+      contentType: request.contentType,
+      maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
+      timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
+      userContextId,
+      session: { origin: `https://${from}`, referrer: `https://${from}/` },
+      // Its last step, as a recorded call's (ApiHost.call): the feature, the service's file, the
+      // read's stale mark, the day's cap of reads and the container's cookie again, the read
+      // counted as it passes the cap.
+      ready: async () => {
+        if (!recordedOn() || !still() || staleOf(name, description).has(id)) return false;
+        const full = recordedCounts.over(name, "read", Date.now(), hook.cap());
+        if (full) {
+          hold.why = { net: "off", error: full.message, refusal: full };
+          return false;
+        }
+        if (!siteCookie(site, userContextId)) return false;
+        counted = Date.now();
+        recordedCounts.add(name, "read", counted);
+        return true;
+      },
+    });
+  } catch (e) {
+    if (counted) recordedCounts.remove(name, "read", counted);
+    taken.release();
+    throw e;
+  }
+  const sent = net.kind !== "unchecked" && !("unsent" in net && net.unsent);
+  if (counted && !sent) recordedCounts.remove(name, "read", counted);
+  else if (counted) saveRecorded();
+  if (!sent) taken.release();
+  const status = "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed");
+  if (sent) rates.called(owner ?? "", asked, { at: Date.now(), method: request.method, status });
+  hook.note(request, sent && "status" in net ? "replied" : "stopped", sent ? status : "not sent");
+  if (hold.why) return hold.why;
+  if (net.kind !== "reply") return null;
+  // agent-apis behaviour 48: the back-off the site asks for holds for every call of the service.
+  const now = Date.now();
+  const backOff = backOffOf(
+    {
+      status: net.status,
+      headers: { ...net.rate, ...(net.retryAfter ? { "retry-after": net.retryAfter } : {}) },
+    },
+    now,
+  );
+  if (backOff) rates.pause(asked, backOff, now);
+  if (net.status < 200 || net.status > 299 || !isJsonType(net.contentType ?? "")) return null;
+  try {
+    return { reply: JSON.parse(new TextDecoder("utf-8").decode(net.bytes)) };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -3663,6 +3887,19 @@ export const ApiHost = {
       if (stop !== null) return { net: "off", error: stop };
       if (!still()) return { net: "changed", error: changed(service) };
     }
+    /** The derived values this recorded call sends, withheld from its reply (RA12). */
+    /** @type {string[]} */
+    let derivedValues = [];
+    if (recorded && request.recorded?.derived.length) {
+      // recorded-apis behaviour 24, step 5, then behaviour 27: the read for a derived value, and
+      // the cookie, fetched for this request alone, before its name lookup and its turn of the
+      // pace, so that the second the pace counts still starts at its channel's open.
+      const got = await fetchDerived(asked, recorded, request, userContextId, { owner, still });
+      if (!("headers" in got)) return got;
+      if (!still()) return { net: "changed", error: changed(service) };
+      for (const [name, value] of got.headers) headers[name] = value;
+      derivedValues = got.headers.map(([, value]) => value);
+    }
     // Behaviour 51: Vimma's own key, only where the operation declares the header; the agent
     // never sets a header (decision 8).
     if (request.idempotent && idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
@@ -3671,7 +3908,9 @@ export const ApiHost = {
       maxChars,
       serviceMax,
       cap,
-      token: secrets,
+      // recorded-apis behaviour 27, RA12: a derived value the call sent reaches no agent, also
+      // when the reply echoes it; a recorded call carries no token.
+      token: derivedValues.length ? derivedValues : secrets,
       saveAs,
       // recorded-apis behaviour 27, RA12: a derived value's source field reaches no agent.
       ...(recorded

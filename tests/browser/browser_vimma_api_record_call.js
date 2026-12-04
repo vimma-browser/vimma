@@ -572,9 +572,9 @@ addShopTask(async function the_days_cap_of_writes_refuses_before_anything_is_ask
   });
 });
 
-// Behaviours 26 and 27: `write = false` refuses a write before anything is asked; a write that
-// needs a value the site derives is sent to the pages until Vimma fetches one (phase 4).
-addShopTask(async function write_off_and_a_derived_value_refuse_before_anything_is_asked() {
+// Behaviour 26: `write = false` refuses a write and a batch before anything is asked. A write
+// that needs a value the site derives is browser_vimma_api_record_derived.js's.
+addShopTask(async function write_off_refuses_a_write_before_anything_is_asked() {
   await withKeptShop({ keep: { ...LIST, only: [...LIST.only, WRITE], write: false } }, async () => {
     await signInShop(shopAgentContainer(), "ann");
     const c = await agentClient();
@@ -589,22 +589,6 @@ addShopTask(async function write_off_and_a_derived_value_refuse_before_anything_
     });
     Assert.stringContains(batch.error?.message ?? "", "write = false");
     Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
-    c.close();
-  });
-  await withKeptShop({ keep: { ...LIST, only: [...LIST.only, WRITE] } }, async () => {
-    await signInShop(shopAgentContainer(), "ann");
-    const c = await agentClient();
-    await grant(c);
-    const asked = AgentGate.waiting.length;
-    const r = await c.call("agent-api-call", {
-      service: "shop",
-      operation: WRITE,
-      body: { product: 1, quantity: 1 },
-    });
-    Assert.equal(r.error?.code, "failed");
-    Assert.stringContains(r.error?.message ?? "", "needs a value the site derives");
-    Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
-    Assert.deepEqual(await usersSeen(), [], "nothing was sent");
     c.close();
   });
 });

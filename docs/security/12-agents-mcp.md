@@ -3300,7 +3300,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_write_asks_without_a_grant_with_y_and_n_only`](../../tests/browser/browser_vimma_api_record_call.js),
   [`under_a_grant_each_write_asks_naming_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.js),
   [`a_batch_asks_once_and_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`write_off_and_a_derived_value_refuse_before_anything_is_asked`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`write_off_refuses_a_write_before_anything_is_asked`](../../tests/browser/browser_vimma_api_record_call.js),
   [`a_tried_service_refuses_a_write_and_a_batch`](../../tests/browser/browser_vimma_api_record_call.js),
   [`m_sends_the_write_and_the_next_writes_run_unasked`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`another_operation_shape_or_caller_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
@@ -3334,11 +3334,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a recorded write's question offers m with its count of 50 and the free argument by its place`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the notice after m names the sign-in`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the log row of an m answer says 50 for a recorded write and 10 for a published one`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts).
-  Two ends come with the rules they belong to: `y` at RA13's diff, and a covered write's
-  derived value that cannot be fetched (RA12; until then a write that needs one is refused
-  before anything is asked): **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`an_allowance_fetches_each_token_and_ends_when_it_cannot`](../../tests/browser/browser_vimma_api_record_derived.js).
 
 - M90. Operation ids, field names, path templates and GraphQL names of a recording come from
   the site and are untrusted content: in tool results they are inside the untrusted-content

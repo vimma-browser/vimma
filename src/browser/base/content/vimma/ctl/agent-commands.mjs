@@ -40,6 +40,7 @@ import {
   ApiAgentError,
   callAsk,
   callWhat,
+  derivedReadWhat,
   findResult,
   findWhat,
   noSiteCookie,
@@ -56,6 +57,7 @@ import {
   writeRecord,
 } from "../core/api-agent.mjs";
 import { buildRecordedRequest } from "../core/recorded-request.mjs";
+import { derivedReads } from "../core/recorded-derive.mjs";
 import { staleError } from "../core/recorded-drift.mjs";
 import { recordedProposeWhat } from "../core/recorded-propose.mjs";
 import {
@@ -724,12 +726,36 @@ const recordedReadsPerDay = () => McpHost.config?.recordedReadsPerDay ?? 1000;
 const recordedWritesPerDay = () => McpHost.config?.recordedWritesPerDay ?? 200;
 
 /**
- * A call that needs a value the site derives waits for Delivery 4 (recorded-apis behaviour 27).
- * @param {string} name @param {string} id  the operation's
+ * What the read Vimma makes for a derived value of the write `forId` needs of its caller
+ * (docs/specs/recorded-apis.md behaviour 27, decision 12): it counts as a read of `conn` towards
+ * the rates (agent-apis behaviour 47) and the day's cap of reads, and it is a `:mcp log` row of
+ * Vimma's own; its reply goes to no agent (ApiHost.call).
+ * @param {ConnId} conn @param {ApiService} service @param {string} forId
+ * @returns {import("../services/ApiHost.sys.mjs").DerivedRead}
  */
-const derivedNotYet = (name, id) =>
-  `${id} of ${name} needs a value the site derives, which Vimma does not fetch yet: ` +
-  "use the site's pages";
+function ownRead(conn, service, forId) {
+  return {
+    cap: recordedReadsPerDay,
+    take: () => {
+      const kind = service.proposed ? "proposed-read" : "read";
+      const taken = apiRates.take(kind, conn, service, Date.now(), apiPerMinute());
+      return "slot" in taken ? { release: () => apiRates.release(taken.slot) } : { refusal: taken };
+    },
+    note: (request, outcome, why) =>
+      AgentGate.note(conn, "vimma_api_call", derivedReadWhat(request, forId), outcome, why),
+  };
+}
+
+/**
+ * Whether the reads a call's derived values need would pass the day's cap of reads (behaviours
+ * 27 and 33), checked before anything is asked as the call's own cap is; null when they fit.
+ * @param {string} name
+ * @param {readonly Readonly<import("../core/api-request.mjs").ApiRequest>[]} requests
+ */
+function derivedReadsOver(name, requests) {
+  const n = requests.reduce((sum, r) => sum + derivedReads(r.recorded?.derived ?? []).length, 0);
+  return n ? ApiHost.recordedOver(name, "read", recordedReadsPerDay(), n) : null;
+}
 
 /**
  * How a recorded call is counted towards agent-apis behaviour 47's rates so far: as a read until
@@ -887,8 +913,8 @@ async function askSignIn(conn, state, rid, service, request, rev) {
  * 22 to 29, 31, 33 and 36 to 40, decisions 9, 11, 14, 21 to 24 and 26; security RA9 to RA11, M87
  * to M89). Every check that does not depend on a container comes first (behaviour 24, step 1):
  * the operation in `only` or in this agent's try, which reads only, its arguments and the
- * path-argument checks and `write` (buildRecordedRequest), a derived value (fetched with
- * Delivery 4), the stale mark, the day's cap and the rates; then the call's container and its
+ * path-argument checks and `write` (buildRecordedRequest), the stale mark, the day's cap (of the
+ * reads its derived values need too) and the rates; then the call's container and its
  * cookie for the site (steps 2 and 3). For an agent without a grant, a check that fails is said
  * after the question every command asks it (M1, RA8), so that it learns nothing of the recording
  * first; the day's cap is `busy` before anything is asked. A read then asks as any command does:
@@ -954,8 +980,6 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   const entry = /** @type {import("../core/openapi-index.mjs").Operation} */ (op);
   // agent-apis behaviour 47: a write has its own count.
   const rate = request.read ? rated : rateAsWrite(conn, service, rated, 1, busy);
-  // recorded-apis behaviour 27: a value the site derives is fetched with Delivery 4.
-  if (request.recorded?.derived.length) return refuse("failed", derivedNotYet(name, entry.id));
   // Behaviour 29, RA11: a stale operation is refused before anything is asked or sent, and a
   // standing allowance for it ends (behaviour 39), whoever's call marked it.
   if (ApiHost.isStale(name, rc.description, entry.id)) {
@@ -966,7 +990,9 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   // The cap in force is read again at each check, so that a lowered one denies a call that
   // waited (behaviour 35).
   const cap = request.read ? recordedReadsPerDay : recordedWritesPerDay;
-  const over = ApiHost.recordedOver(name, request.read ? "read" : "write", cap());
+  const over =
+    ApiHost.recordedOver(name, request.read ? "read" : "write", cap()) ??
+    derivedReadsOver(name, [request]);
   if (over) throw busy(over);
   // agent-apis behaviour 49, step 1 of behaviour 24: the fourth read of the same bytes in a
   // minute is refused before anything is asked; a read that is then not sent is taken back.
@@ -1228,7 +1254,14 @@ async function recordedSend(conn, state, args, rid, call) {
       fields: args.fields,
       maxChars,
       serviceMax: service.maxChars,
-      recorded: { operation: entry, description: rc.description, signIn, cap },
+      recorded: {
+        operation: entry,
+        description: rc.description,
+        signIn,
+        cap,
+        // Behaviour 27: the read a derived value comes from, made after the yes, for each write.
+        ownRead: ownRead(conn, service, entry.id),
+      },
       // Behaviour 28: a write, a covered one too, at the pace of one request a second to the
       // service, its turn taken right before its channel opens. A write that waited there is
       // sent only while its agent is still there and has not withdrawn it, and a covered one
@@ -1822,13 +1855,13 @@ async function sendAsked(conn, state, rid, { fields, ...batch }) {
  * A batch of writes of a recorded service under one question (docs/specs/recorded-apis.md
  * behaviours 24, 26, 28 and 33; agent-apis behaviours 38 and 51). Step 1 of behaviour 24 for
  * every item before anything is asked: a try reads only, each item built as a single recorded
- * call is (buildRecordedBatch), a derived value (Delivery 4), a stale operation, the write rate
- * and the day's cap for all the items together; for an agent without a grant a refusal is said
- * after the question every command asks it (M1, RA8). Then the call's container and its cookie,
- * with the sign-in question of behaviour 41 raised once for the batch, and the batch's one
- * question, every time and with `y` and `n` only, naming the sign-in and an old description's
- * age. After the yes the items are sent in order, one a second, each in that container and
- * checked again as any recorded call is (ApiHost.call).
+ * call is (buildRecordedBatch), a stale operation, the write rate and the day's cap for all the
+ * items together, and of the reads their derived values need; for an agent without a grant a
+ * refusal is said after the question every command asks it (M1, RA8). Then the call's container
+ * and its cookie, with the sign-in question of behaviour 41 raised once for the batch, and the
+ * batch's one question, every time and with `y` and `n` only, naming the sign-in and an old
+ * description's age. After the yes the items are sent in order, one a second, each in that
+ * container and checked again as any recorded call is (ApiHost.call).
  * @param {ConnId} conn @param {AgentConn} state
  * @param {Parameters<typeof apiBatch>[2]} args @param {number | undefined} rid
  * @param {{ service: ApiService, rev: number, rated: Rated,
@@ -1874,13 +1907,12 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
       ),
   );
   const rate = rateAsWrite(conn, service, rated, requests.length, busy);
-  const derived = entries.find((_, i) => requests[i]?.recorded?.derived.length);
-  if (derived) return refuse("failed", derivedNotYet(name, derived.id));
   const stale = entries.find((e) => ApiHost.isStale(name, rc.description, e.id));
   if (stale) return refuse("failed", staleError(name, stale.id));
   // Behaviour 33, RA10: the batch's writes together, before anything is asked.
   const cap = recordedWritesPerDay;
-  const over = ApiHost.recordedOver(name, "write", cap(), requests.length);
+  const over =
+    ApiHost.recordedOver(name, "write", cap(), requests.length) ?? derivedReadsOver(name, requests);
   if (over) throw busy(over);
   const first = /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */ (requests[0]);
   const container = await recordedSignIn(conn, state, rid, {
@@ -2032,6 +2064,13 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
                 description: recorded.description,
                 signIn: recorded.signIn,
                 cap: recorded.cap,
+                // recorded-apis behaviour 27: each item's derived value read for it alone.
+                ownRead: ownRead(
+                  conn,
+                  service,
+                  /** @type {import("../core/openapi-index.mjs").Operation} */ (recorded.entries[i])
+                    .id,
+                ),
               },
             }
           : {}),

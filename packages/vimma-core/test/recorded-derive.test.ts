@@ -12,6 +12,8 @@ import {
   derivedHeaders,
   derivedReads,
   derivedText,
+  sentCookies,
+  type JarCookie,
 } from "../src/api/recorded-derive.mjs";
 import {
   descriptionText,
@@ -457,5 +459,64 @@ describe("derivedText and derivedReads", () => {
         { header: "D", from: { operation: "api:get-boot", field: "d" } },
       ]),
     ).toEqual(["api:get-boot", "get-session"]);
+  });
+});
+
+describe("sentCookies: the cookies a jar sends to an address (RA12)", () => {
+  const URL_ = "https://shop.example/api/basket/items";
+  const jar = (over: Partial<JarCookie>): JarCookie => ({
+    name: "XSRF-TOKEN",
+    value: TOKEN,
+    host: "shop.example",
+    domain: false,
+    path: "/",
+    httpOnly: false,
+    created: 1,
+    ...over,
+  });
+
+  test("a cookie of the host, or of a domain the host is in, on a path the address is under", () => {
+    expect(sentCookies([jar({})], URL_)).toEqual(new Map([["XSRF-TOKEN", TOKEN]]));
+    expect(sentCookies([jar({ path: "/api" })], URL_).get("XSRF-TOKEN")).toBe(TOKEN);
+    expect(sentCookies([jar({ path: "/api/" })], URL_).get("XSRF-TOKEN")).toBe(TOKEN);
+    expect(sentCookies([jar({ path: "/api/basket/items" })], URL_).size).toBe(1);
+    const sub = "https://api.shop.example/graphql";
+    expect(sentCookies([jar({ domain: true })], sub).get("XSRF-TOKEN")).toBe(TOKEN);
+  });
+
+  test("never one of another host or path, nor an HttpOnly one", () => {
+    for (const over of [
+      { host: "api.shop.example" },
+      { host: "other.example", domain: true },
+      { host: "hop.example", domain: true },
+      { path: "/ap" },
+      { path: "/api/basket/items/1" },
+      { path: "/account" },
+      { httpOnly: true },
+    ]) {
+      expect(sentCookies([jar(over)], URL_), JSON.stringify(over)).toEqual(new Map());
+    }
+    // A host-only cookie of the site is not sent to its other hosts.
+    expect(sentCookies([jar({})], "https://api.shop.example/x")).toEqual(new Map());
+  });
+
+  test("the first of a name in the browser's order: the longest path, then the oldest", () => {
+    const cookies = [
+      jar({ value: "root-old-value", created: 1 }),
+      jar({ value: "root-new-value", created: 2 }),
+      jar({ value: "api-path-value", path: "/api", created: 3 }),
+    ];
+    expect(sentCookies(cookies, URL_).get("XSRF-TOKEN")).toBe("api-path-value");
+    expect(sentCookies(cookies.slice(0, 2).reverse(), URL_).get("XSRF-TOKEN")).toBe(
+      "root-old-value",
+    );
+    // An HttpOnly cookie of the name is skipped, not sent in its place.
+    const shadow = [jar({ value: "http-only-value", path: "/api", httpOnly: true }), jar({})];
+    expect(sentCookies(shadow, URL_).get("XSRF-TOKEN")).toBe(TOKEN);
+  });
+
+  test("an address that is not https sends none", () => {
+    expect(sentCookies([jar({})], "http://shop.example/api/basket/items")).toEqual(new Map());
+    expect(sentCookies([jar({})], "not an address")).toEqual(new Map());
   });
 });

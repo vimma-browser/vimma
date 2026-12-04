@@ -1820,6 +1820,11 @@ interface nsICookie {
   /** The host without a leading dot. */
   readonly rawHost: string;
   readonly path: string;
+  /** Set with a Domain attribute: sent to the hosts under rawHost too. */
+  readonly isDomain: boolean;
+  readonly isHttpOnly: boolean;
+  /** Microseconds since the epoch. */
+  readonly creationTime: number;
   readonly isSession: boolean;
   readonly expiry: number;
   readonly isPartitioned: boolean;
