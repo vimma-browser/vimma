@@ -3368,9 +3368,24 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   extension embedded in a page: no label, text, rectangle or element, so an agent cannot list
   or press an entry of a password manager's menu (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
-  the user's own `f` asks that actor. A screenshot's image is outside this rule: it shows what
-  the tab shows.
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  the user's own `f` asks that actor.
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  A screenshot's image is inside this rule: `agent-screenshot` **must** be refused, and no
+  image made, while a frame of an extension embedded in the page is drawn in the tab, in the
+  page or in any of its frames, because Firefox paints such a frame into the same image as the
+  page that embeds it, and a password manager's menu lists the user's account names (behaviour
+  15 and decision 21). The parent decides it from the tab's own browsing contexts: whose frame
+  it is as K17 reads it, from the document's principal, and Firefox's own mark of a frame whose
+  element is hidden or has no box, which is not drawn and does not refuse. Firefox's layout
+  sets that mark in the page's process, so a page (in an uncompromised content process, as
+  K4) changes it only by hiding the frame, and no message of Vimma's from a page is asked. The
+  check runs just before and again just after the drawing, as the fields of F21 are checked,
+  so that a menu that opens during the drawing discards the image. The refusal does
+  not depend on `vimma.feature.keyboard_logins`. Not covered: a menu an extension draws in the
+  page's own document instead of a frame, which Firefox cannot tell from the page's content,
+  and what F21 already leaves open.
+  The screenshot's refusal: **⚠ gap**
+  ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
