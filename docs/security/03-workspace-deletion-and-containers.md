@@ -70,11 +70,11 @@ can delete containers.
   [`a_renamed_recorded_container_is_kept`](../../tests/browser/browser_vimma_temporary_containers.js)
 - W10. When the last tab of a temporary container closes, in any window (a pop-up window its page
   opened included), the container **must** be deleted with its cookies, storage and cache
-  through `ContextualIdentityService.remove`, once the closing tabs' content browsers are gone
-  and SessionStore has their last update, which can come after the browser is gone: the deletion
-  makes SessionStore forget their closed tabs, and an update after it would list them again.
-  Undo-close-tab cannot bring them back, into the deleted container or any other. The
-  workspace's container keeps its data.
+  through `ContextualIdentityService.remove`, once each closing tab's content browser is gone
+  and SessionStore has that tab's last session update, which can come after its browser is gone:
+  the deletion makes SessionStore forget the container's closed tabs, and an update after it
+  would list one again. Undo-close-tab cannot bring them back, into the deleted container or any
+  other. The workspace's container keeps its data.
   [`closing_the_last_temporary_tab_removes_the_container_and_its_cookies`](../../tests/browser/browser_vimma_temporary_containers.js),
   [`a_popup_from_a_temporary_tab_shares_its_container`](../../tests/browser/browser_vimma_temporary_containers.js)
 - W11. A temporary container a crash or a quit left **must** be deleted at the next start (W9's

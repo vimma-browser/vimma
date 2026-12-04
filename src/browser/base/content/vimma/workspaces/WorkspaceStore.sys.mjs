@@ -79,11 +79,20 @@ const BROWSER_DESTROYED_TOPIC = "ipc:browser-destroyed";
 /**
  * SessionStore has a closed tab's last session update (subject: its `<browser>`) and has listed
  * the tab as closed if the update makes it worth listing (SessionStore's
- * #onFinalTabStateUpdateComplete). The update waits for a round trip to the background thread for
- * the tab's session storage (nsFrameLoader::RequestFinalTabStateFlush), so it can come after
+ * #onFinalTabStateUpdateComplete). The update waits for the content process's flush reply and a
+ * round trip to the background thread for the tab's session storage
+ * (SessionStoreParent::FlushAllSessionStoreChildren,
+ * CanonicalBrowsingContext::UpdateSessionStoreSessionStorage), so it can come after
  * ipc:browser-destroyed.
  */
 const SESSION_FLUSHED_TOPIC = "sessionstore-browser-shutdown-flush";
+/**
+ * A tab's content process crashed (subject: its nsFrameLoader, whose ownerElement is the
+ * `<browser>`). A browser that crashes before its frame loader is torn down gets no last session
+ * update (nsFrameLoader::RequestFinalTabStateFlush finds no window global), and SessionStore
+ * ignores a crashed browser's updates (its #crashedBrowsers).
+ */
+const FRAMELOADER_CRASHED_TOPIC = "oop-frameloader-crashed";
 
 /**
  * Whether an extension opened this tab or window: `tabs.create` and `windows.create` pass the
@@ -193,9 +202,9 @@ export class WorkspaceStoreImpl {
   /**
    * What each container of closing temporary tabs waits for: each tab's content browser to be
    * gone (its remote tab id, until ipc:browser-destroyed) and SessionStore to have its last
-   * session update (its `<browser>`, until sessionstore-browser-shutdown-flush). The deletion
-   * makes SessionStore forget the container's closed tabs; an update after it would list the tab
-   * as closed again.
+   * session update (its `<browser>`, until sessionstore-browser-shutdown-flush, or a crash that
+   * leaves none). The deletion makes SessionStore forget the container's closed tabs; an update
+   * after it would list the tab as closed again.
    * @type {Map<number, Set<number | Element>>}
    */
   #closing = new Map();
@@ -1068,6 +1077,7 @@ export class WorkspaceStoreImpl {
     if (this.#watchingBrowsers) return;
     Services.obs.addObserver(this.#browserDestroyed, BROWSER_DESTROYED_TOPIC);
     Services.obs.addObserver(this.#sessionFlushed, SESSION_FLUSHED_TOPIC);
+    Services.obs.addObserver(this.#frameLoaderCrashed, FRAMELOADER_CRASHED_TOPIC);
     this.#watchingBrowsers = true;
   }
 
@@ -1075,12 +1085,20 @@ export class WorkspaceStoreImpl {
     if (!this.#watchingBrowsers) return;
     Services.obs.removeObserver(this.#browserDestroyed, BROWSER_DESTROYED_TOPIC);
     Services.obs.removeObserver(this.#sessionFlushed, SESSION_FLUSHED_TOPIC);
+    Services.obs.removeObserver(this.#frameLoaderCrashed, FRAMELOADER_CRASHED_TOPIC);
     this.#watchingBrowsers = false;
   }
 
   /** @param {unknown} subject  the `<browser>` whose last session update SessionStore has */
   #sessionFlushed = (subject) => {
     for (const waits of this.#closing.values()) waits.delete(/** @type {Element} */ (subject));
+    Services.tm.dispatchToMainThread(this.#sweep);
+  };
+
+  /** @param {unknown} subject  the nsFrameLoader whose content process crashed */
+  #frameLoaderCrashed = (subject) => {
+    const browser = /** @type {{ ownerElement?: Element | null }} */ (subject).ownerElement;
+    if (browser) for (const waits of this.#closing.values()) waits.delete(browser);
     Services.tm.dispatchToMainThread(this.#sweep);
   };
 
