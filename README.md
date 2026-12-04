@@ -20,8 +20,8 @@ and workspaces, and your hands never leave the keyboard.
 The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)**.
 
 - **Vim on the page:** `j`/`k` to scroll, `f` for link hints, `/` to find, `:` for commands, and
-  `Esc` to get back to normal mode. Copy a paragraph, list item or code block in three keys: `F`,
-  its label, then `y` (or `v` to adjust it first).
+  `Esc` to get back to normal mode, from the address bar too. Copy a paragraph, list item or
+  code block in three keys: `F`, its label, then `y` (or `v` to adjust it first).
 - **PDFs with the same keys:** Vimma's keys work in PDFs too, plus `J`/`K` and `12G` by page,
   zoom and fit, the outline on `Tab`, marks and presentation mode in Firefox's own PDF viewer,
   with the page count in the status bar.
@@ -33,24 +33,27 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   `config.toml`, Firefox's own keys too: every Firefox shortcut is a Vimma binding with
   Firefox's meaning, listed in `ctrl+b ?`, and `:firefox <id>` runs any other Firefox command.
 - **AI agents, kept apart:** Claude Code, Codex, opencode and Copilot reach Vimma through MCP
-  (`vimma-ctl mcp`), only in an agent workspace with its own cookies. An agent asks you first, and
-  one answer (`a`) lets an agent work through its task until it quits. There they read and open
-  pages, scroll, search and follow links with Vimma's own keys, click buttons and fill forms by hint
-  label (never a password or payment card field), see a page as a screenshot, read its errors, and
-  show you a page when they want you to look at it. Paying and sending a form with text or personal
-  details are checkpoints, asked under any grant (a form button you answer with `a always here`
-  sends without asking until the grant ends): the question shows what the form sends, or the button,
-  the site and the total the page states.
+  (`vimma-ctl mcp`), only in an agent workspace with its own cookies. An agent asks you first,
+  and one answer (`a`) lets it work through its task until it quits. There it reads pages (an
+  overview first, then the part it needs), opens them, scrolls, searches and follows links with
+  Vimma's own keys, clicks buttons and fills forms by hint label (never a password or payment
+  card field), sees a page as a screenshot, reads its errors, and shows you a page when it wants
+  you to look. Paying and sending a form with text or personal details are checkpoints, asked
+  under any grant: the question shows what the form sends, or the button, the site and the total
+  the page states. A form button you answer with `a always here` sends without asking until the
+  grant ends.
 - **An agent of its own:** `ctrl+b i` opens a chat window where you write a task and watch every
   step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one by API key, or the
   Claude Code, Codex or Gemini CLI you already have, on its own login and plan. It works only in
-  the agent workspace, through the same tools and checkpoints as an MCP agent, and a checkpoint
-  waits for your answer however long you take. Several conversations run at once, each on its
-  own tabs, and they are kept, encrypted, without the page text they read; one key saves a
-  conversation or a reply as a Markdown file.
-- **APIs for agents:** add a service by its OpenAPI description (JSON), and an agent calls its API
-  instead of working through its pages, with only the fields it needs. Vimma holds the token, and
-  a change through the API asks you, unless you allowed more writes like it on an earlier
+  the agent workspace, through the same tools and checkpoints as an MCP agent. A checkpoint
+  waits for your answer however long you take, and a notice says when a task ends or asks.
+  Several conversations run at once, each on its own tabs and logins, and they are kept,
+  encrypted, without the page text they read; one key saves a conversation or a reply as a
+  Markdown file.
+- **APIs for agents:** an agent calls a service's API instead of working through its pages, with
+  only the fields it needs. Add a service with `:api add` and the address of its OpenAPI
+  description (JSON), or try one an agent proposes before you keep it. Vimma holds the token,
+  and a change through the API asks you, unless you allowed more writes like it on an earlier
   question.
 
 ## Install
