@@ -27,7 +27,7 @@ import { nextTarget } from "./api-pages.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
-import { derivedReads, withoutDerivedFields } from "./recorded-derive.mjs";
+import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
@@ -693,11 +693,19 @@ function entryFields(entries) {
  * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
  * that does not parse as one escaped JSON string. The headers Vimma sends for the user come
  * first, one `name: value` a line (behaviour 52); the index and the file hold both to printable
- * ASCII.
+ * ASCII. A recorded call's derived headers follow, each by its source, never a value.
  * @param {Readonly<ApiRequest>} request
  */
 export function requestText(request) {
   const headers = (request.headers ?? []).map(([name, value]) => `${name}: ${value}`);
+  // recorded-apis behaviour 27: a derived header by its name and source, since its value is
+  // fetched after the yes and shown to nobody.
+  // readDescription holds their names to printable ASCII; any other is escaped all the same.
+  const plain = (/** @type {string} */ t) => (/^[\x20-\x7e]+$/.test(t) ? t : escaped(t));
+  for (const d of request.recorded?.derived ?? []) {
+    const source = derivedText(d).slice(d.header.length + 2);
+    headers.push(`${plain(d.header)}: (${plain(source)}, fetched after the yes)`);
+  }
   const body = bodyText(request);
   return headers.length ? `${headers.join("\n")}\n\n${body}` : body;
 }

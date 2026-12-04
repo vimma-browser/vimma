@@ -1021,6 +1021,14 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     };
     expect(cookie.write).not.toHaveProperty("derived");
     expect(cookie.detail).not.toContain("token from");
+    // `:mcp request` names each derived header and its source, never a value.
+    expect(requestText(send(favourite))).toBe(
+      "X-Session-Token: (field csrfToken of get-api-session, fetched after the yes)\n\n" +
+        '{\n  "productId": 7\n}',
+    );
+    expect(requestText(send(basket))).toBe(
+      "X-CSRF-Token: (cookie csrf, fetched after the yes)\n\n" + '{\n  "productId": 7\n}',
+    );
   });
 
   // Behaviour 27, decision 12: the read Vimma makes for a derived value is its own, in the log.
