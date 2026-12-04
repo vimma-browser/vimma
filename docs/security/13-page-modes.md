@@ -28,8 +28,8 @@ embed.
   [`i_falls_back_to_the_first_field_when_the_last_is_gone`](../../tests/browser/browser_vimma_insert_focus.js)
 - K4. After `Esc`, a page **must not** put the tab back in insert by focusing a field other than
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
-  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint) or another
-  top document ends this. A key the user pressed after `Esc`, that a page in a content process
+  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, a run of an
+  extension's command or button through `runAddonTarget`) or another top document ends this. A key the user pressed after `Esc`, that a page in a content process
   handled before the blur arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
@@ -37,6 +37,7 @@ embed.
   `gen` fields and `Vimma:Click` come from the content process, so a compromised one can do what
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`a_run_ends_the_hold_of_esc`](../../tests/browser/browser_vimma_addon_run.js),
   [`after_esc_on_a_trapping_page_i_click_and_tab_enter_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_right_after_tab_into_a_cross_origin_frame_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_after_esc_on_a_busy_page_keeps_its_focus`](../../tests/browser/browser_vimma_insert_focus.js),

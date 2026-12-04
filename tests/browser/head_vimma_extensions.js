@@ -53,8 +53,10 @@ registerCleanupFunction(async () => {
 /**
  * The background script: every argument is JSON, so nothing a test writes runs as code.
  * @param {boolean} click  the button has no popup and reports its click
+ * @param {string | null} fieldCommand  the command that adds a field to the selected tab's page
+ *   and focuses it, as a password manager's fill does
  */
-function fixtureBackground(click) {
+function fixtureBackground(click, fieldCommand) {
   return `"use strict";
 let runs = 0;
 async function probe() {
@@ -68,6 +70,11 @@ async function probe() {
 // browser.commands exists only for an add-on whose manifest declares commands.
 browser.commands?.onCommand.addListener(async (name, tab) => {
   const n = ++runs;
+  if (name === ${JSON.stringify(fieldCommand)}) {
+    await browser.tabs.executeScript({
+      code: "{ const f = document.createElement('input'); document.body.append(f); f.focus(); }",
+    });
+  }
   const tabUrl = tab && tab.url ? tab.url : null;
   browser.test.sendMessage("command:" + name, { n, tabUrl, page: await probe() });
 });
@@ -88,6 +95,8 @@ browser.test.sendMessage("background-ready");
  * @param {boolean} [options.popup]  the button opens a popup (`popup.html`, which has a field and
  *   sends `popup-ready`); false: the button's click sends `clicked`
  * @param {boolean} [options.button]  false: no toolbar button at all
+ * @param {string} [options.fieldCommand]  one of `commands` that, run, adds a field to the
+ *   selected tab's page and focuses it before it reports its run
  * @param {boolean} [options.privateAllowed]  allowed in private windows
  * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
  * @returns {Promise<FixtureAddon>}
@@ -99,6 +108,7 @@ async function installFixtureAddon({
   popup = false,
   button = true,
   privateAllowed = false,
+  fieldCommand,
   manifest = {},
 }) {
   /** @type {Record<string, { description?: string, suggested_key?: { default: string } }>} */
@@ -125,7 +135,7 @@ async function installFixtureAddon({
       ...manifest,
     },
     files: {
-      "background.js": fixtureBackground(button && !popup),
+      "background.js": fixtureBackground(button && !popup, fieldCommand ?? null),
       "popup.html": `<!doctype html><meta charset=utf-8><input id=i><script src=popup.js></script>`,
       "popup.js": `browser.test.sendMessage("popup-ready");`,
     },

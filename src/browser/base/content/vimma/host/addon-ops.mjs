@@ -296,6 +296,14 @@ export async function runAddonTarget(win, target, { missing = "refuse", label } 
   if (!found || !policy) return null;
   const changed = stillTheSame(win, tab, policy, privateWindow);
   if (changed) return changed;
+  // The run is the user's own action on the tab, as a key the page gets is, so it ends the hold
+  // of Esc (docs/security/13-page-modes.md, K4): a field the extension focuses in answer, or its
+  // frame in the page, takes the keys. A Vimma key never ends that hold by itself.
+  // Imported at the call: VimmaHost imports this module, and a static import back would make
+  // the two depend on which loads first.
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  ).VimmaHost.onUserClick(tab.linkedBrowser);
   if (plan.run === "command") {
     policy.extension.shortcuts?.onCommand(plan.command);
     return null;

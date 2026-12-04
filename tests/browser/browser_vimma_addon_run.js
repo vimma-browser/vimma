@@ -64,7 +64,8 @@ const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
 add_task(async function setup() {
   cmd = await installFixtureAddon({
     ...CMD,
-    commands: [{ name: "go", description: "Go", shortcut: "Alt+Shift+U" }, "nokey"],
+    commands: [{ name: "go", description: "Go", shortcut: "Alt+Shift+U" }, "nokey", "field"],
+    fieldCommand: "field",
     popup: true,
   });
   popup = await installFixtureAddon({ ...POPUP, popup: true });
@@ -245,6 +246,41 @@ add_task(async function a_run_whose_tab_changed_during_the_lookup_runs_nothing()
   Assert.equal((await next).n, n + 1, "the refused run reached the add-on not at all");
 });
 
+// K4 (docs/security/13-page-modes.md): after Esc a focus the page makes on its own does not put
+// the tab back in insert. A run is the user's own action, as their key the page gets would be,
+// so the field the extension focuses in answer is a place to type.
+add_task(async function a_run_ends_the_hold_of_esc() {
+  await focusPage();
+  // A field of the page's own, which `gi` focuses and Esc then blurs.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.body.prepend(content.document.createElement("input"));
+  });
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("i");
+  await until(() => VimmaHost.status(window).mode === "insert", "sanity: gi is insert");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => VimmaHost.status(window).mode === "normal", "sanity: normal after Esc");
+  // Esc's blur has reached the page before the run, as for a user who presses the key later.
+  await TestUtils.waitForCondition(
+    () =>
+      SpecialPowers.spawn(
+        tab.linkedBrowser,
+        [],
+        () => content.document.activeElement === content.document.body,
+      ),
+    "Esc's blur reached the page",
+  );
+  const ran = cmd.command("field");
+  Assert.equal(await runAddonTarget(window, { id: CMD.id, command: "field" }), null, "it ran");
+  await ran;
+  await until(
+    () => VimmaHost.status(window).mode === "insert",
+    "the field the extension focused takes the keys",
+  );
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => VimmaHost.status(window).mode === "normal", "Esc leaves it");
+});
+
 add_task(async function a_system_add_on_is_not_installed() {
   await focusPage();
   const system = (await AddonManager.getAddonsByTypes(["extension"])).filter(
@@ -319,6 +355,7 @@ add_task(async function command_records_list_every_declared_command() {
     [
       ["go", "Go", "Alt+Shift+U"],
       ["nokey", "", ""],
+      ["field", "", ""],
     ],
     "an add-on's commands, in its order, with description and shortcut or empty",
   );

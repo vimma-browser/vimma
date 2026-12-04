@@ -997,8 +997,10 @@ declare const fixtureExtensions: {
 /**
  * The background script: every argument is JSON, so nothing a test writes runs as code.
  * @param {boolean} click  the button has no popup and reports its click
+ * @param {string | null} fieldCommand  the command that adds a field to the selected tab's page
+ *   and focuses it, as a password manager's fill does
  */
-declare function fixtureBackground(click: boolean): string;
+declare function fixtureBackground(click: boolean, fieldCommand: string | null): string;
 /**
  * Installs a fixture add-on and waits for its background script.
  * @param {object} options
@@ -1008,6 +1010,8 @@ declare function fixtureBackground(click: boolean): string;
  * @param {boolean} [options.popup]  the button opens a popup (`popup.html`, which has a field and
  *   sends `popup-ready`); false: the button's click sends `clicked`
  * @param {boolean} [options.button]  false: no toolbar button at all
+ * @param {string} [options.fieldCommand]  one of `commands` that, run, adds a field to the
+ *   selected tab's page and focuses it before it reports its run
  * @param {boolean} [options.privateAllowed]  allowed in private windows
  * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
  * @returns {Promise<FixtureAddon>}
@@ -1019,6 +1023,7 @@ declare function installFixtureAddon({
   popup,
   button,
   privateAllowed,
+  fieldCommand,
   manifest,
 }: {
   id: string;
@@ -1026,6 +1031,7 @@ declare function installFixtureAddon({
   commands?: FixtureCommand[];
   popup?: boolean;
   button?: boolean;
+  fieldCommand?: string;
   privateAllowed?: boolean;
   manifest?: Record<string, unknown>;
 }): Promise<FixtureAddon>;
