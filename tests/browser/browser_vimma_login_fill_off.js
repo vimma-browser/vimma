@@ -6,8 +6,8 @@
 // picker's actions and commands exist from the first pull request, behind
 // vimma.feature.keyboard_logins (CONTRIBUTING.md, "Unfinished features"): while it is off,
 // nothing of them shows, and a key a user bound to one says it is not a command. With the pref
-// on, each answers: the login key with its own text, the others with their stub until the pull
-// request that builds them.
+// on, each answers: the login key with its own text, `:addoncommands` with the command picker
+// (browser_vimma_addon_commands.js).
 
 "use strict";
 
@@ -35,7 +35,7 @@ const MAC = { mac: Services.appinfo.OS === "Darwin" };
  * (testing/profiles/unittest-required/user.js).
  */
 const SAVED_LOGINS_OFF = "saved logins are off ([passwords] save)";
-const COMMANDS_STUB = "Picker of every add-on's commands (:addoncommands): not implemented yet";
+const COMMANDS_ID = "vimma-command-picker";
 
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
@@ -238,10 +238,11 @@ add_task(async function with_the_pref_on_the_commands_keys_and_rows_answer() {
     ":login runs login.fill",
   );
   runCommand("addoncommands");
-  await TestUtils.waitForCondition(
-    () => noticeText() === COMMANDS_STUB,
-    ":addoncommands runs addons.commands",
-  );
+  const commands = () =>
+    /** @type {HTMLDialogElement | null} */ (document.getElementById(COMMANDS_ID));
+  await TestUtils.waitForCondition(() => commands()?.open, ":addoncommands runs addons.commands");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await TestUtils.waitForCondition(() => !commands()?.open, "Esc closes the command picker");
   typeCommand("logi");
   Assert.ok(options().includes("login"), "the list offers login");
   EventUtils.synthesizeKey("KEY_Escape");

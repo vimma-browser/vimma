@@ -418,7 +418,7 @@ describe("chrome code", () => {
     expect(body.slice(body.indexOf("stillTheSame(")).includes("await")).toBe(false);
     expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
     // Only host/ names the functions that run something; outside it, addon-ops gives the pref.
-    const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName)\b/;
+    const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName|runCommandRow)\b/;
     const reach = sources().filter(({ path, text: t }) => path !== OPS && running.test(t));
     expect(reach.map((r) => r.path).filter((p) => !p.includes("/vimma/host/"))).toEqual([]);
     const outside = sources().filter(

@@ -416,6 +416,20 @@ describe("autopilot body", () => {
     expect(testsLine("skipped", context({ artifacts: "no" }))).toMatch(/full-build path/);
   });
 
+  // Issue #2005: the failures are in the Linux suite jobs, not in the aggregate check that needs
+  // them, so the line names jobs e2e.yml has.
+  it("points a failed run at the jobs that hold the failures", () => {
+    const e2e = readFileSync(
+      fileURLToPath(new URL("../../../.github/workflows/e2e.yml", import.meta.url)),
+      "utf8",
+    );
+    const line = testsLine("failure", context());
+    expect(line).toContain("Linux shard");
+    expect(line).toContain("`e2e scenarios (artifact build, Linux)`");
+    expect(e2e).toContain("name: e2e scenarios (artifact build, Linux)\n");
+    expect(e2e).toContain("name: mochitest (artifact build, Linux, shard 1/3)\n");
+  });
+
   it("reads patch-audit.py's totals and register verdict", () => {
     const ok =
       "Patch  Files\nx 1\nTotal: 10 patches, 11 hunks, +43 -7\nRegister matches src/ (10 patches).\n";

@@ -29,7 +29,9 @@ artifact build (and Vitest in shard 1), use about as many macOS minutes per run 
 The hosted Macs are also the scarce runner here (a shard waited up to 97 minutes for one in the
 same days), which is why the count stays as low as the time limit allows. When the shards
 approach their limit again, the next step is a fourth entry in the matrix and `--shard=N/4`; the
-split needs no other change.
+split needs no other change. The Linux mochitests use the same split in three shards too
+([ci-pr-mochitests.md](ci-pr-mochitests.md), "The Linux jobs"); keep the two counts equal, so a
+shard holds the same files on both.
 
 **How the files are split.** `--shard=N/M` (`tools/mochitest-shards.ts`) takes the test files of
 `tests/browser/browser.toml` and assigns them, longest first, each to the shard with the least
@@ -37,8 +39,8 @@ time so far, using `tools/mochitest-times.json`: each file's median seconds over
 shard jobs of 3 and 4 December 2026 (a file the job skips counts 0). A file the table does not
 name, such as a new test, counts as the median file, so it lands in a shard without an edit to
 the table. The split depends only on the manifest and the table. mach runs a shard's files in
-the alphabetical order of their paths, not the manifest's order that the Linux job's whole
-directory follows, so a file can run after files that never precede it on Linux: a file that
+the alphabetical order of their paths, not the manifest's order that a run of the whole
+directory follows, so a file can run after files that never precede it in a full run: a file that
 assumes nothing earlier left a row in the window fails only in some shard (`vimma-request-view`
 in `browser_vimma_statusbar.js`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
 With that table the three shards hold 856 to 857 s of tests each; mochitest's own

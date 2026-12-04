@@ -10,6 +10,7 @@ import {
 import {
   commandItems,
   commandRecords,
+  noCommandsText,
   commandRowText,
   shortcutTakenBy,
 } from "../src/ui/addon-commands.mjs";
@@ -280,7 +281,7 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
         commandId: "bw@x/_execute_browser_action",
         addonId: "bw@x",
         command: "_execute_browser_action",
-        display: "_execute_browser_action",
+        display: "Activate toolbar button",
         addon: "Bitwarden",
         shortcut: "Ctrl+Shift+Y",
         takenBy: null,
@@ -311,6 +312,61 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
     ]);
     expect(items.map(commandRowText)).toEqual(["Ctrl+Shift+L", "Ctrl+Shift+Y", "Alt+Shift+P", ""]);
     expect(items.map(itemId)).toEqual(items.map((i) => i.commandId));
+  });
+
+  test("a button command without a description reads as about:addons names it", () => {
+    const items = commandItems(
+      [
+        cmd({ name: "_execute_action" }),
+        cmd({ name: "_execute_browser_action", description: "Open the vault" }),
+        cmd({ name: "plain" }),
+      ],
+      none,
+    );
+    // about:addons' shortcuts view (shortcuts.ftl, shortcuts-browserAction2).
+    expect(items.map((i) => i.display)).toEqual([
+      "Activate toolbar button",
+      "Open the vault",
+      "plain",
+    ]);
+  });
+
+  test("a row carries no control or bidi character of the add-on's own text", () => {
+    const [item] = commandItems(
+      [
+        cmd({
+          addon: "Bit\u202ewarden\u0007",
+          description: "Fill\u2066 login\n",
+          shortcut: "Alt+Shift+\u200fL",
+        }),
+      ],
+      { taken: (shortcut) => (shortcut === "Alt+Shift+L" ? "quit" : null) },
+    );
+    expect(item).toMatchObject({
+      addon: "Bitwarden",
+      display: "Fill login",
+      shortcut: "Alt+Shift+L",
+      takenBy: "quit",
+    });
+    // A description of nothing but such characters is none: the row reads the command's name.
+    const [bare] = commandItems([cmd({ name: "go", description: "\u202e\u0000" })], none);
+    expect(bare?.display).toBe("go");
+  });
+
+  test("c on an add-on with nothing to list says why, as the layer would", () => {
+    expect(noCommandsText({ name: "Plain", enabled: true, running: true })).toBe(
+      "Plain has no commands",
+    );
+    expect(noCommandsText({ name: "Off", enabled: false, running: false })).toBe(
+      "Off is disabled (x in ctrl+b e enables it)",
+    );
+    expect(noCommandsText({ name: "Gone", enabled: true, running: false })).toBe(
+      "Gone is not running",
+    );
+    // The add-on's own name, without controls and cut to the notice's width.
+    expect(noCommandsText({ name: `B\u202e${"x".repeat(80)}`, enabled: true, running: true })).toBe(
+      `B${"x".repeat(62)}… has no commands`,
+    );
   });
 
   test("two add-ons with one name go by id, each keeping its commands' order", () => {
