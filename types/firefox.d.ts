@@ -1154,6 +1154,8 @@ interface WindowGlobalParent {
   getActor(
     name: "Vimma",
   ): import("../src/browser/base/content/vimma/host/VimmaParent.sys.mjs").VimmaParent;
+  /** engine/toolkit/actors/AutoCompleteParent.sys.mjs: the popup it shows the frame's list in. */
+  getActor(name: "AutoComplete"): { readonly openedPopup: Element | null };
   getActor(name: string): JSWindowActorParent;
   /** The actor if this document has one already; never creates one (WindowGlobalActors.webidl). */
   getExistingActor(name: string): JSWindowActorParent | null;

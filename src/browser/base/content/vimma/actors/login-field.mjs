@@ -58,7 +58,8 @@ const fieldOf = (el) => ({ el, kind: el.hasBeenTypePassword ? "password" : "user
  */
 export function findLoginField(doc) {
   const win = doc.defaultView;
-  if (!win) return null;
+  // A sandboxed document has no saved logins (LoginFormState.getUserNameAndPasswordFields).
+  if (!win || doc.nodePrincipal.isNullPrincipal) return null;
   let manager;
   try {
     manager = lazy.LoginManagerChild.forWindow(win);
@@ -130,9 +131,13 @@ export function openLoginList(doc, focus, frame) {
     // No AutoComplete actor in this frame: no list is open.
   }
   if (!listOpen) {
-    Cc["@mozilla.org/satchel/form-fill-controller;1"]
-      .getService(Ci.nsIFormFillController)
-      .showPopup();
+    try {
+      Cc["@mozilla.org/satchel/form-fill-controller;1"]
+        .getService(Ci.nsIFormFillController)
+        .showPopup();
+    } catch {
+      // The field has focus all the same: the key's insert mode must follow it.
+    }
   }
   return true;
 }

@@ -471,8 +471,10 @@ add_task(async function the_key_works_in_the_agent_workspace() {
 });
 
 add_task(async function counting_the_logins_asks_for_no_primary_password() {
-  // Decision 3 counts in the parent before the list opens: the count must not ask for a
-  // primary password that has not been entered (the list itself asks, as Firefox's own does).
+  // Decision 3: the key counts in the parent before Firefox's list opens, and the count must not
+  // ask for a primary password that has not been entered (the list itself asks, as Firefox's
+  // own does). On a site with no saved login the key answers from the count alone.
+  const tab = await openPage(page("https://example.net"));
   await LoginTestUtils.primaryPassword.enable();
   /** @type {string[]} */
   const asked = [];
@@ -481,10 +483,10 @@ add_task(async function counting_the_logins_asks_for_no_primary_password() {
   Services.obs.addObserver(observe, "tabmodal-dialog-loaded");
   try {
     Assert.ok(!Services.logins.isLoggedIn, "the primary password has not been entered");
-    Assert.equal(
-      await Services.logins.countLoginsAsync("https://example.com", "", null),
-      2,
-      "the count of the origin's logins",
+    pressTheKey();
+    await TestUtils.waitForCondition(
+      () => noticeText() === "no saved login for example.net",
+      "the key counts and says there is none",
     );
     Assert.ok(!Services.logins.isLoggedIn, "still not entered");
     Assert.deepEqual(asked, [], "no prompt was shown");
@@ -493,6 +495,7 @@ add_task(async function counting_the_logins_asks_for_no_primary_password() {
     Services.obs.removeObserver(observe, "tabmodal-dialog-loaded");
     await LoginTestUtils.primaryPassword.disable();
   }
+  await done(tab);
 });
 
 add_task(async function with_the_pref_off_the_key_does_nothing_on_a_login_page() {

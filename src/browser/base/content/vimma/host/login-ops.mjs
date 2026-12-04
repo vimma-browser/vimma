@@ -79,26 +79,23 @@ async function fillSavedLogin(win, enterInsert) {
   const browser = win.gBrowser.selectedBrowser;
   const found = await findLoginFrame(browser);
   if (!found) return NO_LOGIN_FIELD;
-  const { bc, wg } = found;
-  const principal = wg.documentPrincipal;
-  const origin = principal.isContentPrincipal
-    ? lazy.LoginHelper.getLoginOrigin(principal.spec)
-    : null;
-  if (!origin) return NO_LOGIN_FIELD;
+  const { bc, wg, origin } = found;
   let count = 1;
   try {
     // A count reads no login and asks for no primary password (browser_vimma_login_fill.js).
     const counts = await Promise.all(
-      siteOrigins(origin).map((o) => Services.logins.countLoginsAsync(o, "", null)),
+      // "" for the realm as well: Firefox's list offers a site's HTTP-auth logins too
+      // (LoginManagerParent.searchAndDedupeLogins with ignoreActionAndRealm).
+      siteOrigins(origin).map((o) => Services.logins.countLoginsAsync(o, "", "")),
     );
     count = counts.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0);
   } catch {
     // Storage that cannot count: Firefox's list says what it has.
   }
-  if (count === 0) return noSavedLoginText(hostOf(principal) || origin);
+  if (count === 0) return noSavedLoginText(hostOf(wg.documentPrincipal) || origin);
   // The user moved on while the count ran: another tab, or another page in this frame.
   if (win.gBrowser.selectedBrowser !== browser || bc.currentWindowGlobal !== wg) return null;
-  const select = selectFirstLogin(win, browser);
+  const select = selectFirstLogin(win, browser, wg);
   let focused = false;
   try {
     focused = (await actorFor(bc)?.sendQuery("Vimma:LoginOpen")) === true;
@@ -108,6 +105,11 @@ async function fillSavedLogin(win, enterInsert) {
   if (!focused) {
     select.cancel();
     return NO_LOGIN_FIELD;
+  }
+  // A content process that answered late, after the user moved on, gets no insert mode.
+  if (win.gBrowser.selectedBrowser !== browser || bc.currentWindowGlobal !== wg) {
+    select.cancel();
+    return null;
   }
   enterInsert(browser);
   select.listShownAlready();
@@ -164,7 +166,8 @@ function siteOrigins(origin) {
  * tab's frames in document order (behaviour 3). Every frame is asked at once, each with the time
  * hint collection gives it, and the first in that order whose reply passes the check wins.
  * @param {MozBrowser} browser
- * @returns {Promise<{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent } | null>}
+ * @returns {Promise<{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent, origin: string }
+ *   | null>}
  */
 async function findLoginFrame(browser) {
   const top = browser.browsingContext;
@@ -180,7 +183,13 @@ async function findLoginFrame(browser) {
     frames.map(async (bc) => {
       const wg = bc.currentWindowGlobal;
       const actor = actorFor(bc);
-      if (!wg || !actor) return null;
+      // Saved logins are kept by origin, read here from the frame's principal: a frame without
+      // one (sandboxed, about:, data:) has none, and the next frame is asked instead.
+      const principal = wg?.documentPrincipal;
+      const origin = principal?.isContentPrincipal
+        ? lazy.LoginHelper.getLoginOrigin(principal.spec)
+        : null;
+      if (!wg || !actor || !origin) return null;
       /** @type {number | undefined} */
       let timer;
       try {
@@ -193,7 +202,7 @@ async function findLoginFrame(browser) {
         const reply = parseLoginFieldReply(
           await Promise.race([actor.sendQuery("Vimma:LoginField"), late]),
         );
-        return reply && bc.currentWindowGlobal === wg ? { bc, wg } : null;
+        return reply && bc.currentWindowGlobal === wg ? { bc, wg, origin } : null;
       } catch {
         return null; // the frame navigated or its process went away
       } finally {
@@ -205,15 +214,32 @@ async function findLoginFrame(browser) {
 }
 
 /**
+ * Whether the window's popup shows the list of `wg`'s document: its AutoComplete actor opened it
+ * (AutoCompleteParent.sys.mjs, showPopupWithResults).
+ * @param {WindowGlobalParent} wg
+ * @param {AutoCompletePopupElement} popup
+ */
+function listOf(wg, popup) {
+  try {
+    return wg.getActor("AutoComplete").openedPopup === popup;
+  } catch {
+    return false; // the document is gone, or has no AutoComplete actor
+  }
+}
+
+/**
  * Selects the first login of Firefox's list once it shows for `browser` (decision 16), unless
  * its first row is the "connection is not secure" warning, so that `Enter` alone fills nothing
- * there; a list without a login gets no selection either. The wait ends at the first key the user presses in the window, a tab switch, or after
+ * there; a list without a login gets no selection either. Only the list of `wg`'s document
+ * counts: the window's one popup also shows other frames' lists and an extension popup's. The
+ * wait ends at the first key the user presses in the window, a tab switch, or after
  * LIST_WAIT_MS, so a list that shows later for another reason is left as Firefox opens it.
  * @param {BrowserWindow} win
  * @param {MozBrowser} browser
+ * @param {WindowGlobalParent} wg  the login field's document
  * @returns {{ cancel: () => void, listShownAlready: () => void }}
  */
-function selectFirstLogin(win, browser) {
+function selectFirstLogin(win, browser, wg) {
   const popup = browser.autoCompletePopup;
   let waiting = !!popup;
   /** @type {number | undefined} */
@@ -227,19 +253,23 @@ function selectFirstLogin(win, browser) {
     win.gBrowser.tabContainer.removeEventListener("TabSelect", cancel);
   };
   const onShown = () => {
-    const ours = waiting && win.gBrowser.selectedBrowser === browser;
+    if (!waiting || !popup || !listOf(wg, popup)) return;
+    const ours = win.gBrowser.selectedBrowser === browser;
     cancel();
-    if (!ours || !popup) return;
+    if (!ours) return;
     try {
       const view = popup.view;
-      if (!view?.matchCount || view.getStyleAt(0) === INSECURE_ROW) return;
-      // The first login, never an action row (the footer opens the password manager, another
-      // row fills a generated password).
-      for (let i = 0; i < view.matchCount; i++) {
-        if (view.getStyleAt(i) !== LOGIN_ROW) continue;
-        popup.selectedIndex = i;
-        return;
+      // Firefox selects the first row itself when the field is not the focused element of its
+      // process (AutoCompleteChild.sys.mjs, openAutocompletePopup): nothing, unless a login.
+      let index = -1;
+      if (view?.matchCount && view.getStyleAt(0) !== INSECURE_ROW) {
+        // The first login, never an action row (the footer opens the password manager, another
+        // row fills a generated password).
+        for (let i = 0; i < view.matchCount && index < 0; i++) {
+          if (view.getStyleAt(i) === LOGIN_ROW) index = i;
+        }
       }
+      popup.selectedIndex = index;
     } catch {
       // The list closed or changed under the key: it stays as Firefox shows it.
     }

@@ -175,7 +175,9 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   and reads nothing of its vault. No user name, origin of a login, field value or command
   argument is written to a log, the browser console or `about:vimma`. Accepted risk: a filled
   password is a field value the page's scripts can read, after this key as after a click, and
-  with `fill_on_load = false` the key keeps that setting's promise (P10).
+  with `fill_on_load = false` the key keeps that setting's promise (P10). Accepted risk: when
+  the user presses the key, the page can tell from whether its field takes focus whether logins
+  are saved for its site, as it can from Firefox filling a form on load.
   [`the_key_focuses_the_username_field_and_opens_the_list`](../../tests/browser/browser_vimma_login_fill.js),
   [`nothing_is_filled_before_enter`](../../tests/browser/browser_vimma_login_fill.js),
   [`enter_fills_the_selected_login`](../../tests/browser/browser_vimma_login_fill.js),
@@ -184,4 +186,5 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`the_field_in_a_cross_origin_frame_is_found`](../../tests/browser/browser_vimma_login_fill.js),
   [`no_saved_login_says_so`](../../tests/browser/browser_vimma_login_fill.js),
   [`counting_the_logins_asks_for_no_primary_password`](../../tests/browser/browser_vimma_login_fill.js),
-  [`parseLoginFieldReply`](../../packages/vimma-core/test/logins.test.ts).
+  [`parseLoginFieldReply`](../../packages/vimma-core/test/logins.test.ts),
+  [`reads saved logins only for its own keys, never a site's`](../../tools/security/test/chrome-source.test.ts).
