@@ -1541,8 +1541,9 @@ export function failureText(failure, tool) {
         return "The request was cancelled.";
       case "in-use":
         return (
-          "The user is using this tab in Vimma (typing in it, or in hint mode or a key " +
-          "sequence), so nothing was done. Try again later, or work in another agent tab."
+          "The user is using this tab in Vimma (typing in it, filling a login, or in hint mode " +
+          "or a key sequence), so nothing was done. Try again later, or work in another agent " +
+          "tab."
         );
       default:
         return `Vimma denied this request (${failure.reason}).`;
