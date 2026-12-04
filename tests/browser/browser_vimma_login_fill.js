@@ -29,6 +29,9 @@ const { LoginTestUtils } = ChromeUtils.importESModule(
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
 );
+const { LOGIN_FRAME_WAIT_MS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/login-ops.mjs",
+);
 const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
@@ -46,6 +49,8 @@ const MAC = { mac: Services.appinfo.OS === "Darwin" };
 const NOTICE_ID = "vimma-notice";
 const NO_FIELD = "no login field on this page";
 const SAVED_OFF = "saved logins are off ([passwords] save)";
+/** Well past hint collection's time for a frame (vimma.hints.frameTimeoutMs, 150 ms). */
+const LATE_MS = 600;
 
 /** @param {string} origin @param {string} [mode] the fixture's layout (file_vimma_login_form.html) */
 const page = (origin, mode = "") =>
@@ -157,6 +162,27 @@ async function closeList() {
   const hidden = BrowserTestUtils.waitForPopupEvent(popup(), "hidden");
   popup().hidePopup();
   await hidden;
+}
+
+/**
+ * Keeps the process of `bc` busy for `ms`, from before the next message Vimma sends there, as a
+ * heavy page or a busy machine would. SpecialPowers passes each spawn on to its frame's process
+ * from the parent's event queue, in order: once a spawn sent after it has come back from `other`,
+ * the busy one is on its way to `bc`'s process, ahead of any message sent later.
+ * @param {BrowsingContext} bc
+ * @param {number} ms
+ * @param {BrowsingContext} other  a frame in another process
+ * @returns {Promise<{ idle: Promise<number> }>} `idle` resolves once the process is free again
+ */
+async function busyFrame(bc, ms, other) {
+  const idle = SpecialPowers.spawn(bc, [ms], (/** @type {number} */ t) => {
+    const end = Date.now() + t;
+    let turns = 0;
+    while (Date.now() < end) turns++;
+    return turns;
+  });
+  await SpecialPowers.spawn(other, [], () => {});
+  return { idle };
 }
 
 /** What a task leaves behind. @param {MozTabbrowserTab} tab */
@@ -298,6 +324,34 @@ add_task(async function the_field_in_a_cross_origin_frame_is_found() {
     async () => (await pageState(browser, true)).pass === "secret3",
     "the frame's own saved login fills",
   );
+  await done(tab);
+});
+
+add_task(async function a_frame_that_answers_late_is_waited_for() {
+  // The frame's process is busy when the key asks it, as on a slow machine: its answer comes
+  // later than hint collection's time for a frame, and its field is still the one the key finds.
+  const tab = await openPage(page("https://example.com", "frame"), "example.org");
+  const browser = tab.linkedBrowser;
+  const top = /** @type {BrowsingContext} */ (browser.browsingContext);
+  const { idle } = await busyFrame(top.children[0], LATE_MS, top);
+  await pressTheKeyForTheList();
+  Assert.equal((await pageState(browser, true)).focused, "user", "the frame's username field");
+  await idle;
+  await done(tab);
+});
+
+add_task(async function a_late_frame_after_the_field_does_not_hold_the_key() {
+  // The page's own field comes first in the key's order, so the key does not wait for a frame
+  // after it, here one that does not answer within the key's whole wait.
+  const tab = await openPage(page("https://example.com", "both"));
+  const browser = tab.linkedBrowser;
+  const top = /** @type {BrowsingContext} */ (browser.browsingContext);
+  const { idle } = await busyFrame(top.children[0], LOGIN_FRAME_WAIT_MS + LATE_MS, top);
+  const start = ChromeUtils.now();
+  await pressTheKeyForTheList();
+  Assert.less(ChromeUtils.now() - start, LOGIN_FRAME_WAIT_MS, "the list opened without the frame");
+  Assert.equal((await pageState(browser)).focused, "user", "the page's username field");
+  await idle;
   await done(tab);
 });
 

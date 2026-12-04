@@ -37,9 +37,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
 });
 
-/** How long a subframe may take to answer, as for hints (actors/VimmaActors.sys.mjs). */
-const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
-const FRAME_TIMEOUT_DEFAULT = 150;
+/**
+ * How long the key waits for each frame's answer, in ms: as long as hints wait for the top frame,
+ * for the same reason, since the key has nothing to show until it knows which frame holds the
+ * field. Not hint collection's 150 ms for a subframe: a frame of another site answers from a
+ * process of its own, which a busy machine can keep past that, and the key then said there was
+ * no login field on a page with one.
+ */
+export const LOGIN_FRAME_WAIT_MS = HINT_TOP_TIMEOUT_MS;
 /**
  * How long the key waits for Firefox's list to show before it stops waiting to select the first
  * login: the list waits for a primary password the user is typing.
@@ -163,8 +168,10 @@ function siteOrigins(origin) {
 
 /**
  * The frame of the selected tab whose login field the key uses: the focused frame first, then the
- * tab's frames in document order (behaviour 3). Every frame is asked at once, each with the time
- * hint collection gives it, and the first in that order whose reply passes the check wins.
+ * tab's frames in document order (behaviour 3). Every frame is asked at once and given
+ * LOGIN_FRAME_WAIT_MS to answer. The first in that order whose reply passes the check wins as soon
+ * as each frame before it has answered or run out of time, so a slow frame after it does not hold
+ * the key.
  * @param {MozBrowser} browser
  * @returns {Promise<{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent, origin: string }
  *   | null>}
@@ -178,39 +185,40 @@ async function findLoginFrame(browser) {
     const at = frames.indexOf(focused);
     if (at > 0) frames.unshift(...frames.splice(at, 1));
   }
-  const frameTimeout = Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT);
-  const replies = await Promise.all(
-    frames.map(async (bc) => {
-      const wg = bc.currentWindowGlobal;
-      const actor = actorFor(bc);
-      // Saved logins are kept by origin, read here from the frame's principal: a frame without
-      // one (sandboxed, about:, data:) has none, and the next frame is asked instead.
-      const principal = wg?.documentPrincipal;
-      const origin = principal?.isContentPrincipal
-        ? lazy.LoginHelper.getLoginOrigin(principal.spec)
-        : null;
-      if (!wg || !actor || !origin) return null;
-      /** @type {number | undefined} */
-      let timer;
-      try {
-        /** @type {Promise<null>} */
-        const late = new Promise((resolve) => {
-          timer = setTimeout(resolve, bc === top ? HINT_TOP_TIMEOUT_MS : frameTimeout, null);
-        });
-        // From a content process, which may be compromised: checked, and nothing of it is kept
-        // but whether it found a field.
-        const reply = parseLoginFieldReply(
-          await Promise.race([actor.sendQuery("Vimma:LoginField"), late]),
-        );
-        return reply && bc.currentWindowGlobal === wg ? { bc, wg, origin } : null;
-      } catch {
-        return null; // the frame navigated or its process went away
-      } finally {
-        clearTimeout(timer);
-      }
-    }),
-  );
-  return replies.find((r) => r !== null) ?? null;
+  const replies = frames.map(async (bc) => {
+    const wg = bc.currentWindowGlobal;
+    const actor = actorFor(bc);
+    // Saved logins are kept by origin, read here from the frame's principal: a frame without
+    // one (sandboxed, about:, data:) has none, and the next frame is asked instead.
+    const principal = wg?.documentPrincipal;
+    const origin = principal?.isContentPrincipal
+      ? lazy.LoginHelper.getLoginOrigin(principal.spec)
+      : null;
+    if (!wg || !actor || !origin) return null;
+    /** @type {number | undefined} */
+    let timer;
+    try {
+      /** @type {Promise<null>} */
+      const late = new Promise((resolve) => {
+        timer = setTimeout(resolve, LOGIN_FRAME_WAIT_MS, null);
+      });
+      // From a content process, which may be compromised: checked, and nothing of it is kept
+      // but whether it found a field.
+      const reply = parseLoginFieldReply(
+        await Promise.race([actor.sendQuery("Vimma:LoginField"), late]),
+      );
+      return reply && bc.currentWindowGlobal === wg ? { bc, wg, origin } : null;
+    } catch {
+      return null; // the frame navigated or its process went away
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+  for (const reply of replies) {
+    const found = await reply;
+    if (found) return found;
+  }
+  return null;
 }
 
 /**
