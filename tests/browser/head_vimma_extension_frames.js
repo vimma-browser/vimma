@@ -22,27 +22,46 @@ const FRAME_PAGE = `https://example.com${getRootDirectory(gTestPath).replace(
 )}file_vimma_extension_frame.html`;
 
 /**
- * Installs and starts the fixture add-on; the caller unloads it.
+ * Installs and starts the fixture add-on; the caller unloads it. By default it draws its menu at
+ * once, in the fixture page's top document; the options draw it elsewhere or otherwise.
+ * @param {{ matches?: string, allFrames?: boolean, style?: string, sandbox?: boolean,
+ *   when?: string }} [o]
+ *   matches: the pages it draws in, as a content script's match pattern;
+ *   allFrames: in frames of other sites too, not only in top documents;
+ *   style: the frame's own style (hidden, for example);
+ *   sandbox: a sandboxed frame, whose document's principal is a null principal and so carries
+ *   no add-on policy;
+ *   when: the name of an event on the page's document that draws it, instead of at once.
  * @returns {Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>}
  */
-async function installFrameAddon() {
+async function installFrameAddon({
+  matches = "https://example.com/*file_vimma_extension_frame.html*",
+  allFrames = false,
+  style = "width: 300px; height: 120px; border: 0",
+  sandbox = false,
+  when = "",
+} = {}) {
   const ext = ExtensionTestUtils.loadExtension({
     manifest: {
       browser_specific_settings: { gecko: { id: FRAME_ADDON_ID } },
-      content_scripts: [
-        { matches: ["https://example.com/*file_vimma_extension_frame.html*"], js: ["content.js"] },
-      ],
+      content_scripts: [{ matches: [matches], js: ["content.js"], all_frames: allFrames }],
       web_accessible_resources: ["menu.html"],
     },
     files: {
       "content.js": `
-        const host = document.createElement("div");
-        const root = host.attachShadow({ mode: "closed" });
-        const frame = document.createElement("iframe");
-        frame.src = browser.runtime.getURL("menu.html");
-        frame.style = "width: 300px; height: 120px; border: 0";
-        root.append(frame);
-        document.body.prepend(host);
+        const draw = () => {
+          const host = document.createElement("div");
+          const root = host.attachShadow({ mode: "closed" });
+          const frame = document.createElement("iframe");
+          if (${JSON.stringify(!!sandbox)}) frame.sandbox = "";
+          frame.src = browser.runtime.getURL("menu.html");
+          frame.style = ${JSON.stringify(style)};
+          root.append(frame);
+          document.body.prepend(host);
+        };
+        const when = ${JSON.stringify(when)};
+        if (when) document.addEventListener(when, draw, { once: true });
+        else draw();
       `,
       "menu.html": `<!doctype html><meta charset=utf-8><title>menu</title>
         <input id="search" aria-label="Search the vault">

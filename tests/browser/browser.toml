@@ -421,7 +421,9 @@ support-files = ["file_vimma_agent_dialog.html", "head_vimma_control.js"]
 support-files = [
   "file_vimma_agent_shot.html",
   "file_vimma_agent_shot_card.html",
+  "file_vimma_extension_frame.html",
   "head_vimma_control.js",
+  "head_vimma_extension_frames.js",
 ]
 
 ["browser_vimma_mcp_console.js"]
