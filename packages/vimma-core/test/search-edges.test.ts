@@ -213,6 +213,22 @@ describe("configuredEngine", () => {
 });
 
 describe("searchCompletions", () => {
+  test("two engines with one alias keep the host's order", () => {
+    // Firefox lets two engines carry the same alias in different case; the list keeps them in
+    // the order the host gave, so the completion `:open @g` shows first stays the same one.
+    expect(
+      searchCompletions([
+        { alias: "@G", engine: "First" },
+        { alias: "@g", engine: "Second" },
+        { alias: "@a", engine: "Amazon" },
+      ]),
+    ).toEqual([
+      { name: "@a", description: "Amazon" },
+      { name: "@g", description: "First" },
+      { name: "@g", description: "Second" },
+    ]);
+  });
+
   test("only @ aliases, lower-cased and sorted", () => {
     expect(
       searchCompletions([

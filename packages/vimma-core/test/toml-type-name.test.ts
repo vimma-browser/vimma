@@ -60,6 +60,10 @@ describe("the config files name a wrong value by its TOML kind", () => {
     ]);
   });
 
+  test("null and undefined, which come only from a caller's own JSON, are no value", () => {
+    expect([tomlTypeName(null), tomlTypeName(undefined)]).toEqual(["no value", "no value"]);
+  });
+
   test("an integer theme name from config.toml is an integer, not a bigint", () => {
     const theme = { ...mergeWithDefaults({}).theme, name: 5n as never };
     expect(resolveTheme({ theme }).errors).toContainEqual({

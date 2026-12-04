@@ -150,6 +150,11 @@ describe("inlineRoutes", () => {
       defaultWorkspace: null,
     });
     expect(inlineRoutes("schema = 2\n")).toEqual({ routes: null, defaultWorkspace: null });
+    // A [routing] table without default_workspace: no line, not the [routing] header's.
+    expect(inlineRoutes("schema = 2\n[routing]\n")).toEqual({
+      routes: null,
+      defaultWorkspace: null,
+    });
     expect(inlineRoutes("[[routes]\n")).toEqual({ routes: null, defaultWorkspace: null });
   });
 });

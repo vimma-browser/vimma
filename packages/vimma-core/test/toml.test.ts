@@ -950,3 +950,15 @@ describe("setTomlKeys: a table made by dotted keys or other lines", () => {
     expect(set(text)).toEqual({ ok: true, text: out });
   });
 });
+
+describe("setTomlKeys: a dotted line is no sub-table header", () => {
+  // `a.a.b = [1]` holds a `[` and a `]`, and with its first character left out it starts with
+  // the table's name: read as `[a.…]`, the new key would go under a `[a]` header put above it,
+  // which moves the line's key to `a.a.a.b` and is refused, instead of going on a line below.
+  test("a one-letter table made by a dotted line with a bracket gets a dotted line", () => {
+    expect(setTomlKeys("a.a.b = [1]\n", [{ table: "a", key: "k", value: 1 }])).toEqual({
+      ok: true,
+      text: "a.a.b = [1]\na.k = 1\n",
+    });
+  });
+});
