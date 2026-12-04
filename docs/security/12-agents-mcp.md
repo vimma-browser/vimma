@@ -3352,6 +3352,23 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a kept service lists every seen operation; those outside only end in not approved`](../../packages/vimma-core/test/api-agent.test.ts),
   [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
   [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
+- M91. `login.fill`, `addons.commands`, `addons.run`, `:login` and `:addoncommands` are
+  **never** an agent's (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 14): none
+  is in `AGENT_KEY_ACTIONS`, so `vimma_keys` refuses them before anything is asked (M16, which
+  refuses every `:` too), and no MCP tool, no tool of the built-in agent and no command of the
+  control socket's agent role runs them, names an add-on's command or button, or runs anything
+  of an extension (A4). The login key works in an agent tab the user brought forward as in any
+  other tab, because the key is the user's own and grants a site nothing (decision 19); an
+  agent still cannot press it, read a password field or fill one (M25, M27).
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+- M92. An agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels)
+  **must never** ask the `VimmaFrameHints` actor (K18) and holds nothing from a frame of an
+  extension embedded in a page: no label, text, rectangle or element, so an agent cannot list
+  or press an entry of a password manager's menu (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
+  the user's own `f` asks that actor. A screenshot's image is outside this rule: it shows what
+  the tab shows.
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

@@ -1,9 +1,18 @@
-## 5. Add-ons (`host/addon-ops.mjs`)
+## 5. Add-ons and the extension layer (`host/addon-ops.mjs`, `host/login-ops.mjs`)
 
-The add-on picker lists, enables, disables and removes extensions. Spec:
-[addon-manager](../specs/addon-manager.md).
+The add-on picker lists, enables, disables and removes extensions. The extension layer runs an
+installed extension's toolbar button or one of its commands, through one function with one set
+of checks (`runAddonTarget` in `host/addon-ops.mjs`): `Enter` in the add-on picker, `:addon`,
+the command picker (`addons.commands`), the keys of `[addons.keys]` (`addons.run`) and the login
+key (`login.fill`) with a password manager add-on all call it. Only the table of password
+managers (core `page/logins.mjs`) and the saved-login path (`host/login-ops.mjs`) know about
+logins. Specs: [addon-manager](../specs/addon-manager.md),
+[keyboard-logins](../specs/keyboard-logins.md) (decision 13). The layer is built behind
+`vimma.feature.keyboard_logins` (default `false`).
 
-**Reach:** you only (keys and `:addon`); nothing in it is reachable from pages.
+**Reach:** you only (keys, `:addon`, `:login`, `:addoncommands`, the add-on and command pickers,
+and the `[addons.keys]` of your `config.toml`); nothing in it is reachable from pages or agents.
+A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (§1).
 
 - A1. Vimma installs an add-on **only** from the setup page (about:vimma-setup), from
   addons.mozilla.org (an https file there with a sha256 hash), after the user marked it, pressed
@@ -25,5 +34,42 @@ The add-on picker lists, enables, disables and removes extensions. Spec:
   `:addon name`.
   [`lists_extensions_but_not_system_ones`](../../tests/browser/browser_vimma_addons.js),
   [`:addon never reaches a hidden or system add-on`](../../packages/vimma-core/test/addons.test.ts)
+- A4. An extension's command or toolbar button **must** run only from the user's own key,
+  command line or picker row in the focused window: `Enter` in the add-on picker, `:addon`,
+  `Enter` in the command picker, an `[addons.keys]` binding, and the login key. The target (an
+  add-on id with one of its commands, or with its button) comes only from the table of password
+  managers, from `config.toml`, from the row the user picked, or from the name the user typed
+  after `:addon`, matched through the add-on picker's filter, and **never** from a page, an
+  actor message, an agent or the control socket's agent role (spec
+  [keyboard-logins](../specs/keyboard-logins.md), decisions 10 and 13, Security and privacy).
+  Every call in Vimma's code of an extension's `shortcuts.onCommand` or `triggerAction` goes
+  through `runAddonTarget`, which has no caller outside `host/`.
+  The one path, with `Enter` in the add-on picker and `:addon`: **⚠ gap**
+  ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The command picker: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The login key: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+- A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
+  filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not
+  allowed in private windows, on every path of A4, because calling `onCommand` directly skips
+  the key set that Firefox does not install for such an add-on there
+  (`ExtensionShortcuts.sys.mjs`). A command the add-on does not declare runs nothing and says so
+  (the login key opens the popup instead, A6). The extension gets what its own shortcut would
+  give it, and no more: the `commands.onCommand` event or its popup, with `activeTab` on the
+  selected tab (spec [keyboard-logins](../specs/keyboard-logins.md), decisions 5 and 6,
+  behaviour 13). **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+- A6. The table of password managers (core `page/logins.mjs`) **must** hold only, for each
+  manager, its add-on id, the name of its fill command or none, the short name `config.toml`
+  uses, its display name and the add-on version it was read at: Vimma ships no code of a
+  manager and **never** reads its vault or storage. An entry chooses which installed add-on the
+  login key runs and nothing more, so a stale one can do no harm: a command the installed
+  version no longer declares opens the add-on's popup and says
+  `<add-on> has no command <name>: opened its popup`. `"auto"` takes a table entry only when
+  exactly one is enabled; with two or more it fills nothing and says so (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviours 2, 6 and 7, decisions 7, 15
+  and 20).
+  The table and `"auto"`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The login key's use of them: **⚠ gap**
+  ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
 
 Allowed without a question, as in about:addons: enable, disable, and private-window access.
