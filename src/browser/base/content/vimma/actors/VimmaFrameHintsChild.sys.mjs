@@ -43,7 +43,8 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
    * @returns {unknown}
    */
   receiveMessage(msg) {
-    // Only an extension's frame inside a web page; the parent asks no other (K18).
+    // Nothing in a top-level document. The parent asks only a frame that its principal and its
+    // top's name as an extension's in a web page (isEmbeddedExtensionFrame; K18).
     if (!this.browsingContext?.parent) return null;
     switch (msg.name) {
       case "VimmaFrameHints:Collect":

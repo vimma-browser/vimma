@@ -46,6 +46,7 @@ const rules = {
   message: (files: Map<string, string>) =>
     filesWith(files, /Vimma:ActivateHint|VimmaFrameHints:Press/),
   callers: (files: Map<string, string>) => filesWith(files, /\.activateHint\(|\b_hintKey\(/),
+  frameHints: (files: Map<string, string>) => filesWith(files, /VimmaFrameHints/),
 };
 
 describe("user activation comes only from the user's hint (M26, #1303)", () => {
@@ -68,6 +69,15 @@ describe("user activation comes only from the user's hint (M26, #1303)", () => {
     ]);
   });
 
+  // security.md M92 and K18: an agent's collection never asks an extension's frame; only the
+  // user's own f, in VimmaActors, names its actor.
+  it("only VimmaActors and the frame's own child name the VimmaFrameHints actor", () => {
+    expect(rules.frameHints(tree)).toEqual([
+      "actors/VimmaActors.sys.mjs",
+      "actors/VimmaFrameHintsChild.sys.mjs",
+    ]);
+  });
+
   it("only the host calls activateHint and _hintKey", () => {
     expect(rules.callers(tree)).toEqual(["host/VimmaHost.sys.mjs"]);
   });
@@ -77,11 +87,12 @@ describe("user activation comes only from the user's hint (M26, #1303)", () => {
     broken.set(
       "ctl/AgentStray.sys.mjs",
       'win.windowUtils.setHandlingUserInput(true);\nactor.sendQuery("Vimma:ActivateHint", {});\n' +
-        "VimmaActors.activateHint(target);\n",
+        'VimmaActors.activateHint(target);\nwg.getActor("VimmaFrameHints");\n',
     );
     expect(rules.activation(broken)).toContain("ctl/AgentStray.sys.mjs");
     expect(rules.message(broken)).toContain("ctl/AgentStray.sys.mjs");
     expect(rules.callers(broken)).toContain("ctl/AgentStray.sys.mjs");
+    expect(rules.frameHints(broken)).toContain("ctl/AgentStray.sys.mjs");
     // A mention in a comment is not a call.
     const note = strip("// setHandlingUserInput, Vimma:ActivateHint, x.activateHint(\n");
     const commented = new Map([["b.mjs", note]]);

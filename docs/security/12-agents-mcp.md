@@ -3376,7 +3376,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
   the user's own `f` asks that actor.
   [`test_an_agents_list_has_nothing_from_an_extension_frame`](../../tests/browser/browser_vimma_mcp_elements.js),
-  [`an_agents_collection_never_asks_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`an_agents_collection_holds_nothing_of_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts),
   [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js).
   `agent-screenshot` **must** be refused, and no image returned, while a frame of an
   extension is embedded in the tab's page or in any frame of it, drawn or hidden, because

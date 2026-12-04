@@ -1607,7 +1607,14 @@ addTidyTask(async function test_an_agents_list_has_nothing_from_an_extension_fra
   try {
     await mcp(true);
     const tab = await openAgentTab(FRAME_PAGE);
-    await frameAddonFrame(tab.linkedBrowser);
+    const frame = await frameAddonFrame(tab.linkedBrowser);
+    // The user's own f in that tab labels the menu: the agent's list below is not empty by
+    // accident.
+    const users = await VimmaActors.collectHints(tab.linkedBrowser, "hint.follow");
+    Assert.ok(
+      users.some((t) => t.bc === frame),
+      "the user's f labels the menu's entries",
+    );
     const c = await agentClient();
     const r = await elements(c, tab);
     Assert.ok(r.ok, `the list runs: ${JSON.stringify(r.error)}`);

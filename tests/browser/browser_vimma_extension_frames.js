@@ -476,6 +476,11 @@ add_task(async function the_reply_carries_no_text() {
     const actor = /** @type {CanonicalBrowsingContext} */ (frame).currentWindowGlobal?.getActor(
       "VimmaFrameHints",
     );
+    // A value in the menu's field, as a vault search would have.
+    await SpecialPowers.spawn(frame, [], () => {
+      /** @type {HTMLInputElement} */ (content.document.getElementById("search")).value =
+        "secret-search-term";
+    });
     const raw = await actor?.sendQuery("VimmaFrameHints:Collect", { gen: 7 });
     // The real child's reply passes the parent's check whole: a refusal would read as no target.
     const reply = parseFrameHintsReply(raw);
@@ -483,7 +488,15 @@ add_task(async function the_reply_carries_no_text() {
     Assert.equal(reply?.targets.length, MENU_TARGETS.length, "with a target for each");
     Assert.deepEqual(Object.keys(/** @type {object} */ (raw)).sort(), ["ms", "targets"]);
     const sent = JSON.stringify(raw);
-    for (const text of ["user@example.com", "other@example.com", "Open the vault", "#vault"]) {
+    for (const text of [
+      "user@example.com",
+      "other@example.com",
+      "Open the vault",
+      "#vault",
+      "Search the vault",
+      "Pick a login",
+      "secret-search-term",
+    ]) {
       Assert.ok(!sent.includes(text), `the reply holds no "${text}"`);
     }
     for (const t of /** @type {{ targets: object[] }} */ (raw).targets) {
@@ -532,7 +545,7 @@ add_task(async function other_hint_actions_label_nothing_in_the_frame() {
   });
 });
 
-add_task(async function an_agents_collection_never_asks_the_frame() {
+add_task(async function an_agents_collection_holds_nothing_of_the_frame() {
   await withFramedPage(async (browser, frame) => {
     for (const options of [{ agent: true }, { agent: true, elements: true }]) {
       const targets = await VimmaActors.collectHints(browser, "hint.follow", options);
