@@ -266,5 +266,17 @@ embed.
   for the user's own `f`, never for an agent's collection (M92) or for a hint action that needs
   an address or text. The main content actor still never attaches to `moz-extension:`
   documents (K7).
-  The reply's check: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  The actor: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The press, a label the user typed in chrome, gives the frame the user's activation as a hint
+  in a page does (M26); the actor's handler of `VimmaFrameHints:Press` is its only caller of
+  `actors/user-gesture.mjs`, and `VimmaActors.activateHint` its only sender.
+  [`a reply with a text, an address or a value is refused whole`](../../packages/vimma-core/test/frame-hints.test.ts),
+  [`one key more on the reply, a target or a rect refuses the whole reply`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
+  [`never throws, and no string of the input but a kind reaches the output`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
+  [`f_labels_the_buttons_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_label_presses_the_button`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`the_reply_carries_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts).

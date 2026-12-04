@@ -43,7 +43,8 @@ function filesWith(files: Map<string, string>, pattern: RegExp): string[] {
 const rules = {
   activation: (files: Map<string, string>) =>
     filesWith(files, /\bsetHandlingUserInput\b|\bnotifyUserGestureActivation\b/),
-  message: (files: Map<string, string>) => filesWith(files, /Vimma:ActivateHint/),
+  message: (files: Map<string, string>) =>
+    filesWith(files, /Vimma:ActivateHint|VimmaFrameHints:Press/),
   callers: (files: Map<string, string>) => filesWith(files, /\.activateHint\(|\b_hintKey\(/),
 };
 
@@ -59,10 +60,11 @@ describe("user activation comes only from the user's hint (M26, #1303)", () => {
     expect(rules.activation(tree)).toEqual(["actors/user-gesture.mjs"]);
   });
 
-  it("only the parent and child actors name Vimma:ActivateHint", () => {
+  it("only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press", () => {
     expect(rules.message(tree)).toEqual([
       "actors/VimmaActors.sys.mjs",
       "actors/VimmaChild.sys.mjs",
+      "actors/VimmaFrameHintsChild.sys.mjs",
     ]);
   });
 

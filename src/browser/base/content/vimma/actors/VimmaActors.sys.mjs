@@ -20,7 +20,9 @@ import { parseScrollPosition } from "../core/find.mjs";
 import { SCROLL_STEP_DEFAULT, scrollStep } from "../core/scroll.mjs";
 import { parseScrollAreasReply } from "../core/scroll-areas.mjs";
 import { suggestionStep } from "../core/suggestions.mjs";
+import { parseFrameHintsReply } from "../core/frame-hints.mjs";
 import { NAME, actorFor } from "./actor-for.mjs";
+import { isEmbeddedExtensionFrame } from "./extension-frame.mjs";
 import { pressKeyLater } from "./enter-key.mjs";
 import { forgetMark } from "./submit-marks.mjs";
 
@@ -57,6 +59,8 @@ const START_PAGE_MATCH = "chrome://browser/content/vimma/start/start.html";
  *   `vimma_elements` only: what the element is (docs/specs/mcp-forms.md F5)
  * @property {{ key: string, method: string, action: string }} [form]  an agent's
  *   `vimma_elements` only: the element's form; `key` tells forms of different frames apart
+ * @property {true} [frameHints]  in an extension's frame embedded in the page: collected and
+ *   pressed through the VimmaFrameHints actor (docs/specs/keyboard-logins.md, decision 9)
  * @property {number} gen  the collection it came from
  * @property {number} id  the element's index in its frame's collection
  * @property {CanonicalBrowsingContext} bc  its frame
@@ -103,6 +107,25 @@ const lastReasons = new WeakMap();
 /** How long a subframe may take to answer (ms) before its targets are left out. */
 const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
 const FRAME_TIMEOUT_DEFAULT = 150;
+
+/** The hints actor of an extension's frame in a page (docs/security/13-page-modes.md, K18). */
+const FRAME_HINTS = "VimmaFrameHints";
+/** Unfinished features stay off until their last pull request (CONTRIBUTING.md); read by name,
+ * as actors/ does not import the host, which owns the feature prefs (ADR-026). */
+const KEYBOARD_LOGINS_PREF = "vimma.feature.keyboard_logins";
+
+/**
+ * The VimmaFrameHints actor of a frame's current document, or null.
+ * @param {CanonicalBrowsingContext} bc
+ * @returns {JSWindowActorParent | null}
+ */
+function frameHintsActorFor(bc) {
+  try {
+    return bc.currentWindowGlobal?.getActor(FRAME_HINTS) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** At most this many targets in all frames (each frame: core HINT_REPLY_MAX_TARGETS). */
 const MAX_HINTS = HINT_REPLY_MAX_TARGETS;
@@ -249,6 +272,17 @@ export const VimmaActors = {
       // The child only reports focus, scrolls its own page and answers about its own text; the
       // parent trusts nothing but a descriptor, which at worst flips that tab's mode, and
       // checks every other reply (core parseHintReply, parseGrepReply).
+      safeForUntrustedWebProcess: true,
+    });
+    // An extension's frame embedded in a page gets hints of its own, from an actor that answers
+    // two queries and sends nothing (keyboard-logins decision 9, K18). No parent module: only
+    // the parent asks. Safe for an untrusted web process because such a frame loads in the
+    // embedding page's process (ProcessIsolation.cpp), and the parent checks its reply whole.
+    ChromeUtils.registerWindowActor(FRAME_HINTS, {
+      child: { esModuleURI: `${BASE}VimmaFrameHintsChild.sys.mjs` },
+      allFrames: true,
+      matches: ["moz-extension://*/*"],
+      messageManagerGroups: ["browsers"],
       safeForUntrustedWebProcess: true,
     });
   },
@@ -609,9 +643,49 @@ export const VimmaActors = {
     const blocks = !agent && action === "hint.element";
     const hover = !agent && action === "hint.hover";
     const texts = agent && !elements;
+    // An extension's frame in the page is asked only for the user's own `f`: never for an
+    // agent's collection (M92), nor for an action that needs an address or a text, which never
+    // leave that frame (keyboard-logins I9, G9).
+    const frameHints =
+      !agent && action === "hint.follow" && Services.prefs.getBoolPref(KEYBOARD_LOGINS_PREF, false);
     /** @type {HintTarget[]} */
     const out = [];
     let ms = 0;
+    /**
+     * The targets of an extension's frame, through its own actor, checked whole by
+     * parseFrameHintsReply; frames inside it get no labels (keyboard-logins G6).
+     * @param {CanonicalBrowsingContext} bc
+     * @param {WindowGlobalParent | null} wg
+     * @param {Rect} frame @param {{ x: number, y: number }} origin
+     */
+    const visitExtensionFrame = async (bc, wg, frame, origin) => {
+      const actor = frameHintsActorFor(bc);
+      if (!actor || !wg) return;
+      /** @type {number | undefined} */
+      let timer;
+      /** @type {unknown} */
+      let raw;
+      try {
+        /** @type {Promise<null>} */
+        const late = new Promise((resolve) => {
+          timer = setTimeout(resolve, frameTimeout, null);
+        });
+        raw = await Promise.race([actor.sendQuery("VimmaFrameHints:Collect", { gen }), late]);
+      } catch {
+        return; // the frame navigated or its process went away
+      } finally {
+        clearTimeout(timer);
+      }
+      const reply = parseFrameHintsReply(raw);
+      if (!reply || !live() || bc.currentWindowGlobal !== wg) return;
+      ms += reply.ms;
+      for (const t of reply.targets) {
+        if (out.length >= MAX_HINTS) break;
+        const rect = intersect(offset(t.rect, origin), frame);
+        if (!rect) continue;
+        out.push({ gen, bc, wg, id: t.id, kind: t.kind, rect, frameHints: true });
+      }
+    };
     /**
      * @param {CanonicalBrowsingContext} bc
      * @param {Rect} frame the frame's viewport in top-frame pixels, as clipped by its ancestors
@@ -628,6 +702,10 @@ export const VimmaActors = {
       let timer;
       const actor = actorFor(bc);
       const queried = !!actor;
+      if (!actor && depth > 0 && frameHints && isEmbeddedExtensionFrame(bc)) {
+        await visitExtensionFrame(bc, wg, frame, origin);
+        return;
+      }
       try {
         // A busy or hung frame (its process spinning) must not hold up the others' labels.
         /** @type {Promise<null>} */
@@ -741,6 +819,12 @@ export const VimmaActors = {
     // The user's own step through their hints: a submission it causes is theirs (mcp-forms F16).
     const id = target.bc.top?.browserId;
     if (id) forgetMark(id);
+    if (target.frameHints) {
+      frameHintsActorFor(target.bc)
+        ?.sendQuery("VimmaFrameHints:Press", { gen: target.gen, id: target.id })
+        .catch(() => {});
+      return;
+    }
     actorFor(target.bc)
       ?.sendQuery("Vimma:ActivateHint", { gen: target.gen, id: target.id })
       .catch(() => {});

@@ -2655,6 +2655,9 @@ export const VimmaHost = {
           // docs/specs/follow-link-switch.md: an upper-case last key, or the switching action.
           VimmaActors.openInNewTab(session.browser, result.target, { background: !result.switch });
         } else {
+          // A label over an extension's frame is the user's move into it, as their click would
+          // be: it ends Esc's hold, and the frame is theirs (keyboard-logins decision 9; K4).
+          if (result.target.frameHints) this.onUserClick(session.browser);
           VimmaActors.activateHint(result.target);
         }
     }

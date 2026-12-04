@@ -370,6 +370,7 @@ describe("chrome code", () => {
     const KEYS = "src/browser/base/content/vimma/host/firefox-keys.mjs";
     const at = (h: string) => h.replace(/:\d+:/, ":");
     const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const ACTORS = "src/browser/base/content/vimma/actors/VimmaActors.sys.mjs";
     // The names, not only their calls: an alias, a destructuring or a .call would hold them too.
     // Every other way to an extension's commands (its shortcuts object, the "command" event it
     // emits) goes through the Extension object, so any reach of `extension` is listed; and the
@@ -380,6 +381,9 @@ describe("chrome code", () => {
     // Comments name them too; the code's lines are what counts.
     const code = calls.filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h));
     expect(code.map(at)).toEqual([
+      // The hints actor of an extension's frame (K18): a URL scheme in a match pattern, not the
+      // Extension object.
+      `${ACTORS}: matches: ["moz-extension://*/*"],`,
       // The add-on picker's list: a type name, not the Extension object.
       `${OPS}: AddonManager.getAddonsByTypes(["extension"]),`,
       `${OPS}: const action = win.gUnifiedExtensions?.browserActionFor(policy);`,

@@ -27,7 +27,9 @@ element is still on the frame's page (M25) and the click itself, the same press 
 (M26). `agent-page.mjs` is restricted too: `VimmaChild` is its one importer, so no other module
 of the content process acts in a page for an agent. The press gives no user activation; your own
 hint gets it from `actors/user-gesture.mjs`, which is restricted the same way, to `VimmaChild`,
-where only the handler of the parent's `Vimma:ActivateHint` calls it (M26).
+where only the handler of the parent's `Vimma:ActivateHint` calls it, and to the hints actor of
+an extension's frame, `VimmaFrameHintsChild`, where only the handler of
+`VimmaFrameHints:Press` calls it (M26, K18).
 
 Only the seven modules that call the gate today may import it (ADR-026, `RESTRICTED` in
 `tools/layering/layers.ts`), so a new caller, such as the parent actor, is reviewed against this
@@ -1087,9 +1089,10 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   document user activation on an agent's behalf. Your own `f` hints do give the page your
   activation, as your click would (issue #1303): the child wraps the press in
   `nsIDOMWindowUtils.setHandlingUserInput` only in `actors/user-gesture.mjs`, called only by its
-  handler of `Vimma:ActivateHint`, which the parent sends only from the hint keys you type in
-  chrome. An agent's click comes as `Vimma:AgentElement`, whose press takes no such option, and
-  a page can send neither message. A full-control connection (`send-keys`) types as your
+  handler of `Vimma:ActivateHint`, and in an extension's frame by the hints actor's handler of
+  `VimmaFrameHints:Press` (K18), which the parent sends only from the hint keys you type in
+  chrome (`VimmaActors.activateHint`). An agent's click comes as `Vimma:AgentElement`, whose
+  press takes no such option, and a page can send none of these messages. A full-control connection (`send-keys`) types as your
   keyboard, so a label it types counts as yours, as every other key it sends does. After your own
   hint in an agent tab (one `vimma_show` brought forward), the page keeps its transient activation
   for about 5 seconds, and a handler that an agent's following `vimma_activate` runs could consume
@@ -3372,7 +3375,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   or press an entry of a password manager's menu (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
   the user's own `f` asks that actor.
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  [`test_an_agents_list_has_nothing_from_an_extension_frame`](../../tests/browser/browser_vimma_mcp_elements.js),
+  [`an_agents_collection_never_asks_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js).
   `agent-screenshot` **must** be refused, and no image returned, while a frame of an
   extension is embedded in the tab's page or in any frame of it, drawn or hidden, because
   Firefox paints such a frame into the same image as the page that embeds it, and a password

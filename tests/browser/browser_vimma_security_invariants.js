@@ -215,7 +215,9 @@ add_task(async function agent_clicks_never_synthesise_input_or_user_activation()
 // docs/specs/m1-hints.md and security.md M26: the user's own hint gives the page their user
 // activation (issue #1303), and nothing an agent reaches can. The one place that gives it is
 // actors/user-gesture.mjs; only VimmaChild imports it, and only its handler of the parent's
-// Vimma:ActivateHint, which the parent sends for a label typed in chrome, calls it.
+// Vimma:ActivateHint, which the parent sends for a label typed in chrome, calls it; and
+// VimmaFrameHintsChild, only in its handler of VimmaFrameHints:Press, the same label over an
+// extension's frame (docs/security/13-page-modes.md K18).
 add_task(async function only_the_users_hints_give_user_activation() {
   const base = "chrome://browser/content/vimma/";
   const strip = (/** @type {string} */ source) =>
@@ -261,8 +263,43 @@ add_task(async function only_the_users_hints_give_user_activation() {
     "ctl/AgentDrive.sys.mjs",
   ]) {
     const source = await read(file);
-    Assert.ok(!/Vimma:ActivateHint|\.activateHint\(/.test(source), `${file} never sends it`);
+    Assert.ok(
+      !/Vimma:ActivateHint|VimmaFrameHints|\.activateHint\(/.test(source),
+      `${file} never sends it`,
+    );
   }
+  // An extension's frame (K18): its own child calls it only in #press, for
+  // VimmaFrameHints:Press, which the parent sends from the same activateHint.
+  const frameChild = await read("actors/VimmaFrameHintsChild.sys.mjs");
+  const frameImport = /import\s*\{\s*(\w+)\s*\}\s*from\s*"[^"]*user-gesture\.mjs"/.exec(frameChild);
+  Assert.ok(frameImport, "VimmaFrameHintsChild imports it by one name");
+  const {
+    0: frameLine,
+    1: frameName,
+    index: frameAt,
+  } = /** @type {RegExpExecArray} */ (frameImport);
+  const pressStart = frameChild.indexOf("  #press(data) {");
+  const pressEnd = frameChild.indexOf("\n  }\n", pressStart);
+  Assert.greater(pressStart, -1, "VimmaFrameHintsChild has #press");
+  const frameCalls = [...frameChild.matchAll(new RegExp(`\\b${frameName}\\b`, "g"))]
+    .map((m) => m.index)
+    .filter((i) => i !== frameAt + frameLine.indexOf(frameName));
+  Assert.greater(frameCalls.length, 0, `${frameName} is called in the frame's child`);
+  for (const i of frameCalls) {
+    Assert.ok(i > pressStart && i < pressEnd, `${frameName} is called only in #press`);
+  }
+  Assert.ok(
+    /case "VimmaFrameHints:Press":\s*return this\.#press\(/.test(frameChild),
+    "#press runs for VimmaFrameHints:Press",
+  );
+  Assert.equal([...frameChild.matchAll(/this\.#press\(/g)].length, 1, "and for nothing else");
+  const frameSends = [...actors.matchAll(/"VimmaFrameHints:Press"/g)].map((m) => m.index ?? -1);
+  Assert.equal(frameSends.length, 1, "one sender of VimmaFrameHints:Press");
+  const activateAt = actors.indexOf("\n  activateHint(target) {");
+  Assert.ok(
+    frameSends[0] > activateAt && frameSends[0] < actors.indexOf("\n  },\n", activateAt),
+    "in VimmaActors.activateHint",
+  );
   const host = await read("host/VimmaHost.sys.mjs");
   Assert.equal([...host.matchAll(/VimmaActors\.activateHint\(/g)].length, 1, "one caller");
   const hintKey = host.indexOf("  _hintKey(state, chord) {");

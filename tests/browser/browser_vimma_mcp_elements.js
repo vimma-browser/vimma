@@ -14,9 +14,14 @@
 
 /* global focusContent, contextOf -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
+/* global FRAME_PAGE, installFrameAddon, frameAddonFrame -- from head_vimma_extension_frames.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "head_vimma_extension_frames.js",
+  this,
+);
 // Compact lists and their filters (agent-speed S4) added three tasks: on a loaded macOS runner
 // the file outgrows the default time (47.6 s of 45).
 requestLongerTimeout(2);
@@ -1591,4 +1596,35 @@ addTidyTask(async function test_form_owners_follow_reference_targets() {
   );
   BrowserTestUtils.removeTab(tab);
   await mcp(false);
+});
+
+// docs/specs/keyboard-logins.md, behaviour 14; security.md M92: an agent's list and its `f` hold
+// nothing of an extension's frame in the page, such as a password manager's menu, with the
+// feature on and the user's own `f` labelling that frame.
+addTidyTask(async function test_an_agents_list_has_nothing_from_an_extension_frame() {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.keyboard_logins", true]] });
+  const ext = await installFrameAddon();
+  try {
+    await mcp(true);
+    const tab = await openAgentTab(FRAME_PAGE);
+    await frameAddonFrame(tab.linkedBrowser);
+    const c = await agentClient();
+    const r = await elements(c, tab);
+    Assert.ok(r.ok, `the list runs: ${JSON.stringify(r.error)}`);
+    const list = parsed(/** @type {ListResult} */ (r.result).elements);
+    Assert.equal(list.length, 1, "only the page's own field is listed");
+    const k = await keys(c, tab, "f");
+    const sent = JSON.stringify([r, k]);
+    for (const text of [
+      "user@example.com",
+      "other@example.com",
+      "Open the vault",
+      "Search the vault",
+    ]) {
+      Assert.ok(!sent.includes(text), `nothing says "${text}"`);
+    }
+  } finally {
+    await ext.unload();
+    await SpecialPowers.popPrefEnv();
+  }
 });
