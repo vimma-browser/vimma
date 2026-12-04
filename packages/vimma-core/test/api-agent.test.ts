@@ -10,6 +10,7 @@ import {
   callAsk,
   callResult,
   callWhat,
+  derivedReadWhat,
   findResult,
   graphqlVariables,
   noSiteCookie,
@@ -958,6 +959,97 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     }
     const known = callWhat(sendOf(mutation("post"), {}), { session: "shop.example" });
     expect(known.detail).not.toContain("cannot tell");
+  });
+
+  // Behaviour 27, decision 12: the question of a write whose value comes from a read names that
+  // read, which Vimma makes after the yes; a cookie needs no read and is not named.
+  test("a write that needs a token from a read names that read in its question", () => {
+    const basket = SHOP.operations.find(
+      (o) => o.id === "post-api-basket-items",
+    ) as RecordedOperation;
+    const product = SHOP.operations.find(
+      (o) => o.id === "get-api-products-p1",
+    ) as RecordedOperation;
+    const session: RecordedOperation = {
+      ...product,
+      id: "get-api-session",
+      path: "/api/session",
+      query: [],
+      reply: { csrfToken: "string" },
+      replyAlways: ["csrfToken"],
+    };
+    const favourite: RecordedOperation = {
+      ...basket,
+      id: "post-api-favourites",
+      path: "/api/favourites",
+      headers: ["X-Session-Token"],
+      derived: [
+        { header: "X-Session-Token", from: { operation: "get-api-session", field: "csrfToken" } },
+      ],
+    };
+    const description = { ...SHOP, operations: [basket, session, favourite] };
+    const send = (op: RecordedOperation) =>
+      buildRecordedRequest(
+        { name: "shop", site: "shop.example", only: [op.id], write: true },
+        recordedIndex(description),
+        op.id,
+        { body: { productId: 7 } },
+      );
+    const what = callWhat(send(favourite), { session: "shop.example", age: AGE }) as {
+      write: Record<string, unknown>;
+      detail: string;
+    };
+    expect(what.write.derived).toEqual(["get-api-session"]);
+    expect(what.detail).toBe(
+      "shop POST https://shop.example/api/favourites  productId 7 · with a token from " +
+        "get-api-session",
+    );
+    expect(
+      questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      ).label,
+    ).toBe(
+      "▲ claude-code wants to send a request with the agent workspace's sign-in on " +
+        "shop.example: shop → POST https://shop.example/api/favourites  productId 7 · with a " +
+        `token from get-api-session · ${AGE}`,
+    );
+    // The basket's value is a cookie of the sign-in: no read is made, none is named.
+    const cookie = callWhat(send(basket), { session: "shop.example" }) as {
+      write: Record<string, unknown>;
+      detail: string;
+    };
+    expect(cookie.write).not.toHaveProperty("derived");
+    expect(cookie.detail).not.toContain("token from");
+    // `:mcp request` names each derived header and its source, never a value.
+    expect(requestText(send(favourite))).toBe(
+      "X-Session-Token: (field csrfToken of get-api-session, fetched after the yes)\n\n" +
+        '{\n  "productId": 7\n}',
+    );
+    expect(requestText(send(basket))).toBe(
+      "X-CSRF-Token: (cookie csrf, fetched after the yes)\n\n" + '{\n  "productId": 7\n}',
+    );
+  });
+
+  // Behaviour 27, decision 12: the read Vimma makes for a derived value is its own, in the log.
+  test("the read Vimma makes for a derived value is logged as its own, for the write", () => {
+    const session = {
+      service: "shop",
+      method: "GET",
+      url: "https://shop.example/api/session",
+      read: true,
+      body: null,
+    } as never;
+    expect(derivedReadWhat(session, "post-api-favourites")).toEqual({
+      service: "shop",
+      method: "GET",
+      url: "https://shop.example/api/session",
+      host: "shop.example",
+      own: true,
+      detail:
+        "shop GET https://shop.example/api/session · Vimma's own read, for a value " +
+        "post-api-favourites sends",
+    });
   });
 
   test("a read's question without a grant says whose sign-in the call uses", () => {

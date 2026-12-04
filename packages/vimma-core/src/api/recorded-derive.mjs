@@ -376,6 +376,59 @@ export function derivedHeaders(derived, { cookies, replies }) {
 }
 
 /**
+ * A cookie of the call's container as the host reads it from the jar (nsICookie), unexpired and
+ * not partitioned under another site.
+ * @typedef {object} JarCookie
+ * @property {string} name
+ * @property {string} value
+ * @property {string} host  the host or domain it was set for, without a leading dot
+ * @property {boolean} domain  set with a Domain attribute: sent to the hosts under `host` too
+ * @property {string} path
+ * @property {boolean} httpOnly
+ * @property {number} created  when it was made, for the browser's order
+ */
+
+/**
+ * RFC 6265's path-match (5.1.4): the cookie's path is the request's, or a prefix of it that ends
+ * at a `/`.
+ * @param {string} requestPath @param {string} cookiePath
+ */
+function pathMatches(requestPath, cookiePath) {
+  if (requestPath === cookiePath) return true;
+  if (!requestPath.startsWith(cookiePath)) return false;
+  return cookiePath.endsWith("/") || requestPath[cookiePath.length] === "/";
+}
+
+/**
+ * The cookies `jar` sends to `url`, name to value, for derivedHeaders (RA12): only those set
+ * for the address's own host, or for a domain it is in, on a path it is under, in the browser's
+ * order (the longest path first, then the oldest), the first of a name kept, so that a cookie of
+ * that name of another host or path is never sent. An HttpOnly cookie is left out: no page
+ * script could have copied it into a header, so a header that matched one matched by chance.
+ * Nothing for an address that is not `https`, which a recorded call never is.
+ * @param {readonly JarCookie[]} jar  the container's cookies of the address's site
+ * @param {string} url
+ * @returns {Map<string, string>}
+ */
+export function sentCookies(jar, url) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  if (!URL.canParse(url)) return out;
+  const { protocol, hostname, pathname } = new URL(url);
+  if (protocol !== "https:") return out;
+  const sent = jar
+    .filter(
+      (c) =>
+        !c.httpOnly &&
+        (c.domain ? hostname === c.host || hostname.endsWith(`.${c.host}`) : hostname === c.host) &&
+        pathMatches(pathname, c.path),
+    )
+    .sort((a, b) => b.path.length - a.path.length || a.created - b.created);
+  for (const c of sent) if (!out.has(c.name)) out.set(c.name, c.value);
+  return out;
+}
+
+/**
  * The fields of the reply of `id` that a derived value of the description comes from (behaviour
  * 27), each once, sorted: what is left out of that read's reply when an agent calls it itself, so
  * that the value reaches no agent on either route. Every operation of the description counts, in

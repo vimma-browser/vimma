@@ -2696,6 +2696,62 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(text(questionLine(published, { grantMinutes: 0 }))).not.toContain("recorded 34");
   });
 
+  // Behaviour 27: a write whose value comes from a read names that read, after its body and
+  // before an old description's age; in a batch, each request that needs one says it.
+  test("a write's question names the read a token comes from", () => {
+    const age = "recorded 34 days ago; record it again with :api record shop";
+    const write = call({
+      method: "POST",
+      url: "https://shop.example/api/favourites",
+      write: { fields: [{ name: "product", value: "1" }], derived: ["get-api-session"] },
+      age,
+    });
+    expect(text(questionLine(write, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request with the agent workspace's sign-in on " +
+        "shop.example: shop → POST https://shop.example/api/favourites  product 1 · with a " +
+        `token from get-api-session · ${age}`,
+    );
+    const two = call({
+      method: "POST",
+      url: "https://shop.example/api/favourites",
+      write: { fields: [], derived: ["api:get-boot", "get-api-session"] },
+    });
+    expect(text(questionLine(two, { grantMinutes: 0 }))).toMatch(
+      /no body · with tokens from api:get-boot, get-api-session$/,
+    );
+    const steered = call({
+      method: "POST",
+      url: "https://shop.example/api/favourites",
+      write: { fields: [], derived: ["get\nx\u202e", 5, "get-api-session"] },
+    });
+    const shown = text(questionLine(steered, { grantMinutes: 0 }));
+    expect(shown).not.toMatch(/[\n\u202e]/);
+    expect(shown).toMatch(/with tokens from get x, get-api-session$/);
+    const batch = call({
+      service: "shop",
+      write: {},
+      batch: [
+        {
+          method: "POST",
+          url: "https://shop.example/api/favourites",
+          host: "shop.example",
+          write: { fields: [{ name: "product", value: "1" }], derived: ["get-api-session"] },
+        },
+        {
+          method: "POST",
+          url: "https://shop.example/api/basket/items",
+          host: "shop.example",
+          write: { fields: [{ name: "product", value: "2" }] },
+        },
+      ],
+    });
+    expect(text(questionLine(batch, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send 2 requests with the agent workspace's sign-in on " +
+        "shop.example: shop → 1. POST https://shop.example/api/favourites  product 1 · with a " +
+        "token from get-api-session · 2. POST https://shop.example/api/basket/items  product 2",
+    );
+  });
+
   // Behaviours 36 and 40: under a grant a recorded write offers `m` with its count of 50.
   const putLine = call({
     method: "PUT",

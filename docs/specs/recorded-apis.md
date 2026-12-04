@@ -8,8 +8,9 @@ recorded service's reads in the call's container with drift, the daily caps and 
 the sign-in question of behaviour 41 with `shared_sign_in`; phase 3, writes, implemented behind
 the same pref: a write asked unless the standing allowance of `m` covers it, batches asked once
 and sent at one request a second, `recorded_writes_per_day`, and the notice of `:api set <name>
-write on`, with a write that needs a derived value refused until phase 4; the guide's section
-of "Docs and changelog" and phase 4 not built yet) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
+write on`; phase 4 in part, behind the same pref: derived values fetched fresh for each call
+(behaviour 27) and a kept service recorded again with its diff (behaviour 30); the picker of
+seen operations (behaviour 20) and the guide's section of "Docs and changelog" not built yet) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source` and `shared_sign_in`;
 `api/api-allowance.mjs` and
@@ -1721,13 +1722,21 @@ Written first and seen to fail, in the phase that builds each part.
   container holds none either or the file says `shared_sign_in = false`), with its text
   for a conversation and for an MCP agent,
   with nothing marked stale and nothing counted, and refused after the yes when the cookies
-  went while the question waited; a derived value's cookie read, and its read made, in the
-  caller's container; a call to a loopback
+  went while the question waited; a call to a loopback
   address refused, to the host of its page and to another of the site's hosts, a page of
   that origin in the caller's container refused the loopback after it, and the deny held by
-  that origin in the caller's container and in no other; a derived value fetched fresh by a
-  read outside `only`, counted and logged as Vimma's own, its reply absent from the tool
-  result and its id in the write's question.
+  that origin in the caller's container and in no other.
+- `browser_vimma_api_record_derived.js`: a recording of the shop's pages describes the
+  basket's header as its cookie and the favourites' as a field of the session's reply, by
+  name alone; a derived value's cookie read, and its read made, in the call's container: an
+  MCP agent's, a conversation's own, and the agent workspace's own for a conversation under
+  `shared_sign_in = true`; a derived value fetched fresh for each write by a read outside
+  `only`, counted towards the day's cap of reads (`busy` before anything is asked once it is
+  full) and logged as Vimma's own, its reply and the value absent from the tool result and its
+  id in the write's question; a source read that fails and a cookie that went each send
+  nothing, with the tool error that says to use the pages; the value fetched again for each
+  write an allowance covers, and the allowance ended by one that cannot be fetched; a batch
+  that reads a token for each of its writes.
 - `browser_vimma_api_record_signin.js`: a conversation's call from a container with no cookie
   asks behaviour 41's question when the agent workspace's own container holds one, before
   the call's own question and with `y` and `n` only; `y` writes `shared_sign_in = true`,
@@ -1739,8 +1748,8 @@ Written first and seen to fail, in the phase that builds each part.
   conversation calls without a question, a conversation whose own container holds a
   cookie uses the agent workspace's too, no cookie appears in a conversation's container,
   a page of the conversation on the site stays signed out, and the local-network deny is
-  held in the agent workspace's own container alone; a derived value's cookie and read in
-  that container; the 401 text says `in the agent workspace`;
+  held in the agent workspace's own container alone; the 401 text says `in the agent
+workspace`;
   `:api set <name> shared_sign_in on|off` with its notices, refused on a published and on a
   tried service;
   a change of the line ends an allowance and denies a waiting question as `changed`; the
@@ -1773,8 +1782,8 @@ Written first and seen to fail, in the phase that builds each part.
   JSON, one with status 422, a GraphQL reply with `errors` and status 200, and one from a
   container whose cookies were cleared each end it; a covered write over
   `recorded_writes_per_day` is `busy` and the allowance stays; covered writes count towards
-  the day's cap and run no faster than one a second; the derived value is fetched again for
-  each covered write; `write_allowance = false` and a batch offer no `m`; `m` is offered
+  the day's cap and run no faster than one a second; `write_allowance = false` and a batch
+  offer no `m`; `m` is offered
   for a GraphQL operation of unknown type; `:api set <name> write on` is refused while a
   file carries a `proposed = true` written by hand, and its notice names `m` and
   `write_allowance off`, as the notice of a `k` that turns writes on does.
