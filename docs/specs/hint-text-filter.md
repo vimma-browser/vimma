@@ -37,7 +37,8 @@ number`) has typed link text for years and finds no such setting.
 ## Behaviour
 
 "Target" is anything a hint key labels: a link, button or field for `f`, a link for `gF`, a text
-block for `F` (element focus), a hover target for `gh`. Decision 6 defines a target's "text". Requirements in bold are tested (Tests).
+block for `F` (element focus), a hover target for `gh`. Decision 6 defines a target's "text".
+Requirements in bold are tested (Tests).
 
 1. **The setting.** `[modal] hint_filter` takes `"label"` (the default) or `"text"`. Any other
    value **must** be a config error that names the two values, and the default stays in force.
