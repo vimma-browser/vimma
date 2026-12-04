@@ -688,6 +688,16 @@ export class VimmaChild extends JSWindowActorChild {
         this.#report(deepActiveElement(doc) ?? doc.body, "focusin");
         return;
       }
+      case "blur":
+        // The window lost focus, perhaps to a frame of its own: an extension's frame has no
+        // actor of Vimma's to report its focus, so the parent looks at the focused frame itself
+        // (docs/specs/keyboard-logins.md decision 8). The message carries nothing to trust. The
+        // pref by its name: actors/ cannot import host/.
+        if (event.originalTarget !== this.contentWindow) return;
+        if (Services.prefs.getBoolPref("vimma.feature.keyboard_logins", false)) {
+          this.sendAsyncMessage("Vimma:FrameFocus");
+        }
+        return;
       case "mousedown": {
         this.#dragging = false;
         this.#watchSelection();
