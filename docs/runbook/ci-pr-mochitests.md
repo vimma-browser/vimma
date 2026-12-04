@@ -11,9 +11,44 @@ npm run mochitest -- --artifact tests/browser/
 ```
 
 It runs on every PR except one whose changes cannot reach the browser ("Pull requests the browser
-jobs skip" above), a docs-only one included. Before the Firefox download it builds `vimma-ctl` and
-runs the e2e harness's tests; after the mochitests, `npm run e2e -- --artifact`. For a PR opened
-with `GITHUB_TOKEN`, mark it ready for review or `gh workflow run e2e.yml --ref <branch>`.
+jobs skip" above), a docs-only one included. For a PR opened with `GITHUB_TOKEN`, mark it ready
+for review or `gh workflow run e2e.yml --ref <branch>`.
+
+**The Linux jobs** ([#2005](https://github.com/vimma-browser/vimma/issues/2005)). The job
+`suites` runs four jobs in parallel, each on a runner of its own:
+
+- `mochitest (artifact build, Linux, shard 1/3)` to `shard 3/3`:
+  `npm run mochitest -- --artifact --shard=N/3`, the same split of `tests/browser/` as the macOS
+  shards ("macOS mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md), "How the files
+  are split");
+- `e2e scenarios (artifact build, Linux)`: the e2e harness's own tests, `npm run e2e -- --artifact`,
+  the site snapshot gate and the agent bench.
+
+Each builds `vimma-ctl` (`browser_vimma_control.js` needs it) and repeats the Firefox download,
+the import, the checks and the artifact build, about 3 minutes. `fail-fast` is off, so one job's
+failure does not cancel the others. The required check `mochitest (artifact build)` is a short
+job that needs all four and fails unless every one succeeded; it runs under the same `if:`, so a
+docs-only or draft pull request skips both and the check reports success, and ruleset "main" names
+the same check as before.
+
+**Why shards.** As one job, the green runs of 18 November to 4 December 2026 took 38.1 minutes
+(median of 205; p95 45.1) against a 50-minute limit, and the mochitests step grew from 18.4 to
+30.3 minutes in those days, about 0.75 minutes a day; on the head of #2006 the job took 47.7
+minutes. Three shards use the macOS split unchanged (the same table, the same count), so each
+shard holds the same files on both systems and an order dependency the split exposes shows on
+both. On the Linux times of that run the three hold 12.6, 12.0 and 12.0 minutes of tests. A
+shard job takes about 13 to 16 minutes and the e2e job about 10; the macOS shards, which also
+queue for a Mac, end later. `timeout-minutes` is 25, about 1.5 times a shard on the slowest
+measured runner. When a shard's job approaches 20 minutes, add a fourth shard to both matrices
+(`--shard=N/4` in both mochitest steps) and a fourth `--part` to the aggregate's suite-results
+step; the split needs no other change. One shard locally: `npm run mochitest -- --artifact
+--shard=2/3`.
+
+**Beta mode** (spec upstream-beta-canary, decision 4). Each Linux job hands over its part, its
+steps context with its TBPL log or e2e report (artifact `suite-part-<part>`, kept a day), and the
+aggregate combines them with `tools/upstream/suite-results.ts` into the one `suite-results`
+artifact the canary reads. A job that was cancelled or timed out hands over nothing; its suites
+are then recorded as `missing`.
 
 What it does not cover: compiled-in build config (C++ defines such as `--version`'s display
 version and `MOZ_APP_NAME`, `--disable-crashreporter`; ADR-010 "Known gaps"). Tests of that carry

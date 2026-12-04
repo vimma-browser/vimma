@@ -59,15 +59,28 @@ const HEAVY: { file: string; job: string; skip: "job" | "steps"; checks: string[
 ];
 
 /**
+ * The jobs a heavy required check needs, which do its work (issue #2005: the Linux suites run as
+ * parallel jobs under the aggregate "mochitest (artifact build)"). Each skips a draft under the
+ * same `if:` as the check it feeds, so the two skip together and the check reports success.
+ */
+const FEEDS: { file: string; job: string; feeds: string }[] = [
+  { file: "e2e.yml", job: "suites", feeds: "mochitest" },
+];
+
+/**
  * @returns the check names the job reports
  */
 function checkNames(job: Job): string[] {
   const name = String(job.name ?? "");
   const m = /\$\{\{\s*matrix\.([\w-]+)\s*\}\}/.exec(name);
   if (!m?.[1]) return [name];
+  const key = m[1];
   const matrix = job.strategy?.matrix;
-  const values = matrix?.[m[1]];
-  if (!Array.isArray(values)) throw new Error(`job ${name}: matrix.${m[1]} is not a list`);
+  const include = matrix?.include;
+  const values = Array.isArray(include)
+    ? include.map((e: Record<string, unknown>) => e[key])
+    : matrix?.[key];
+  if (!Array.isArray(values)) throw new Error(`job ${name}: matrix.${key} is not a list`);
   return values.map((v) => name.replace(m[0], String(v)));
 }
 
@@ -115,6 +128,18 @@ describe("draft pull requests", () => {
     }
   }
 
+  it("the jobs a required check needs skip a draft under that check's own if:", () => {
+    for (const feed of FEEDS) {
+      const all = jobs(read(feed.file)) as Map<string, Job>;
+      const job = all.get(feed.job) as Job;
+      const check = all.get(feed.feeds) as Job;
+      expect(check.needs, feed.job).toContain(feed.job);
+      expect(condition(job.if), feed.job).toBe(condition(check.if));
+      expect(condition(job.if).endsWith(` && ${RUNS}`), feed.job).toBe(true);
+      for (const name of checkNames(job)) expect(REQUIRED, name).not.toContain(name);
+    }
+  });
+
   it("each runs on every pull request push and when a draft is marked ready", () => {
     for (const heavy of HEAVY) {
       const on = parseWorkflow(read(heavy.file)).on as { pull_request: { types: string[] } };
@@ -143,6 +168,7 @@ describe("draft pull requests", () => {
     for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
       for (const [id, job] of jobs(read(file))) {
         if (HEAVY.some((h) => h.file === file && h.job === id)) continue;
+        if (FEEDS.some((f) => f.file === file && f.job === id)) continue;
         expect(JSON.stringify(job), `${file} ${id}`).not.toContain("pull_request.draft");
       }
     }

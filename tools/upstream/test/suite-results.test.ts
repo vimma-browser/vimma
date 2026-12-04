@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mochitestFailures, suiteResults } from "../suite-results.ts";
+import { PART_STEPS, mochitestFailures, suiteResults } from "../suite-results.ts";
+import type { Part } from "../suite-results.ts";
 import { tempDir } from "../../test/temp-dir.ts";
 
 // tools/upstream/suite-results.ts: e2e.yml's Beta mode writes suite-results.json from each
 // step's outcome, the mochitest log and the e2e harness's --report-json (spec
-// upstream-beta-canary, decision 4). The mochitest log is the TBPL file mozlog writes for
+// upstream-beta-canary, decision 4). Since issue #2005 the Linux suites run as parallel jobs (three
+// mochitest shards and the e2e job), each handing over its part, and one suite-results.json
+// combines them. The mochitest log is the TBPL file mozlog writes for
 // --log-tbpl (testing/mozbase/mozlog/mozlog/formatters/tbplformatter.py): a failed check is
 // "TEST-UNEXPECTED-FAIL | test | subtest - message", its stack on the lines after it.
 const SCRIPT = fileURLToPath(new URL("../suite-results.ts", import.meta.url));
@@ -55,6 +58,14 @@ describe("mochitestFailures", () => {
   });
 });
 
+const SHARED = ["brandings", "import", "branding", "upstream-prefs", "artifact-build"];
+const E2E_STEPS = ["e2e", "sites-offline", "agent-bench"];
+/** @returns the steps context of a part where every step it runs succeeded */
+const allOk = (kind: "mochitest" | "e2e") =>
+  Object.fromEntries(PART_STEPS[kind].map((id) => [id, OK]));
+/** The steps a mochitest shard skips by its `if:` (the e2e job's), as GitHub records them. */
+const SKIPPED = { outcome: "skipped", conclusion: "skipped", outputs: {} };
+
 describe("suiteResults", () => {
   const e2eReport = {
     passed: 9,
@@ -62,22 +73,36 @@ describe("suiteResults", () => {
     pending: [],
   };
 
+  it("each part owns the build steps and its own suites", () => {
+    expect(PART_STEPS.mochitest).toEqual([...SHARED, "mochitest"]);
+    expect(PART_STEPS.e2e).toEqual([...SHARED, ...E2E_STEPS]);
+  });
+
   it("records every step's outcome and every failure, and is not ok when one failed", () => {
     const r = suiteResults({
       version: "159.0b1",
-      steps: {
-        brandings: OK,
-        import: OK,
-        branding: OK,
-        "upstream-prefs": FAILED,
-        "artifact-build": OK,
-        mochitest: FAILED,
-        e2e: FAILED,
-        "sites-offline": FAILED,
-        "agent-bench": FAILED,
-      },
-      mochitestLog: LOG,
-      e2eReport,
+      parts: [
+        {
+          kind: "mochitest",
+          name: "mochitest-1",
+          steps: { ...allOk("mochitest"), "upstream-prefs": FAILED, mochitest: FAILED },
+          mochitestLog: LOG,
+          e2eReport: null,
+        },
+        {
+          kind: "e2e",
+          name: "e2e",
+          steps: {
+            ...allOk("e2e"),
+            "upstream-prefs": FAILED,
+            e2e: FAILED,
+            "sites-offline": FAILED,
+            "agent-bench": FAILED,
+          },
+          mochitestLog: null,
+          e2eReport,
+        },
+      ],
     });
     expect(r.version).toBe("159.0b1");
     expect(r.ok).toBe(false);
@@ -99,95 +124,229 @@ describe("suiteResults", () => {
   it("a step that never ran is skipped, and the run is not ok", () => {
     const r = suiteResults({
       version: "159.0b1",
-      steps: { import: FAILED },
-      mochitestLog: null,
-      e2eReport: null,
+      parts: [
+        {
+          kind: "mochitest",
+          name: "mochitest-1",
+          steps: { import: FAILED },
+          mochitestLog: null,
+          e2eReport: null,
+        },
+        {
+          kind: "e2e",
+          name: "e2e",
+          steps: { import: FAILED },
+          mochitestLog: null,
+          e2eReport: null,
+        },
+      ],
     });
     expect(r.ok).toBe(false);
+    expect(r.steps.import).toBe("failure");
     expect(r.steps.mochitest).toBe("skipped");
     expect(r.steps.e2e).toBe("skipped");
     expect(r.mochitest).toEqual({ log: false, failures: [] });
     expect(r.e2e).toBeNull();
   });
 
-  it("is ok only when every step succeeded", () => {
-    const steps = Object.fromEntries(
-      [
-        "brandings",
-        "import",
-        "branding",
-        "upstream-prefs",
-        "artifact-build",
-        "mochitest",
-        "e2e",
-        "sites-offline",
-        "agent-bench",
-      ].map((s) => [s, OK]),
-    );
-    const r = suiteResults({
-      version: "159.0b2",
-      steps,
-      mochitestLog: "",
+  /** Three shards and the e2e job, as e2e.yml runs them, every step a success. */
+  const green = (): Part[] => [
+    ...[1, 2, 3].map((n): Part => ({
+      kind: "mochitest",
+      name: `mochitest-${n}`,
+      // the e2e job's steps, skipped here by their `if:`, are not this part's
+      steps: { ...allOk("mochitest"), ...Object.fromEntries(E2E_STEPS.map((id) => [id, SKIPPED])) },
+      mochitestLog: "TEST-PASS | a.js | ok\n",
+      e2eReport: null,
+    })),
+    {
+      kind: "e2e",
+      name: "e2e",
+      steps: { ...allOk("e2e"), mochitest: SKIPPED },
+      mochitestLog: null,
       e2eReport: { passed: 10, failed: [], pending: [] },
-    });
+    },
+  ];
+
+  it("is ok only when every step of every part succeeded; another part's skipped steps do not count", () => {
+    const r = suiteResults({ version: "159.0b2", parts: green() });
     expect(r.ok).toBe(true);
+    expect(Object.values(r.steps).every((o) => o === "success")).toBe(true);
+    expect(r.mochitest).toEqual({ log: true, failures: [] });
+    expect(r.e2e).toEqual({ passed: 10, failed: [], pending: [] });
+  });
+
+  it("one shard's failure fails its suite, with the failures of every shard's log", () => {
+    const parts = green();
+    parts[1] = {
+      ...parts[1]!,
+      steps: { ...parts[1]!.steps!, mochitest: FAILED },
+      mochitestLog: LOG,
+    };
+    parts[2] = {
+      ...parts[2]!,
+      mochitestLog: "TEST-UNEXPECTED-FAIL | browser/y.js | only in shard 3\n",
+      steps: { ...parts[2]!.steps!, mochitest: FAILED },
+    };
+    const r = suiteResults({ version: "159.0b2", parts });
+    expect(r.ok).toBe(false);
+    expect(r.steps.mochitest).toBe("failure");
+    expect(r.steps.e2e).toBe("success");
+    expect(r.mochitest.log).toBe(true);
+    expect(r.mochitest.failures.map((f) => f.test)).toEqual([
+      "browser/base/zen-components/tests/browser/browser_vimma_sidebar_theme.js",
+      "browser/base/zen-components/tests/browser/browser_vimma_x.js",
+      "Shutdown",
+      "browser/y.js",
+    ]);
+  });
+
+  it("a shard whose import failed fails the import and leaves its suite not a success", () => {
+    const parts = green();
+    parts[1] = {
+      ...parts[1]!,
+      steps: { ...allOk("mochitest"), import: FAILED, mochitest: SKIPPED },
+    };
+    const r = suiteResults({ version: "159.0b2", parts });
+    expect(r.ok).toBe(false);
+    expect(r.steps.import).toBe("failure");
+    expect(r.steps.mochitest).toBe("skipped");
+  });
+
+  it("a part that handed nothing over (its job cancelled or timed out) leaves its suites missing", () => {
+    const parts = green();
+    parts[2] = { ...parts[2]!, steps: null, mochitestLog: null };
+    const r = suiteResults({ version: "159.0b2", parts });
+    expect(r.ok).toBe(false);
+    expect(r.steps.mochitest).toBe("missing");
+    // the other parts ran the build steps
+    for (const id of SHARED) expect(r.steps[id], id).toBe("success");
+    expect(r.mochitest.log).toBe(false);
+
+    const noE2e = green();
+    noE2e[3] = { ...noE2e[3]!, steps: null, e2eReport: null };
+    const e = suiteResults({ version: "159.0b2", parts: noE2e });
+    for (const id of E2E_STEPS) expect(e.steps[id], id).toBe("missing");
+    expect(e.steps.mochitest).toBe("success");
+    expect(e.e2e).toBeNull();
+  });
+
+  it("a failure outranks a cancellation, which outranks a missing part", () => {
+    const parts = green();
+    parts[0] = { ...parts[0]!, steps: null };
+    parts[1] = {
+      ...parts[1]!,
+      steps: { ...parts[1]!.steps!, mochitest: { outcome: "cancelled" } },
+    };
+    expect(suiteResults({ version: "159.0b2", parts }).steps.mochitest).toBe("cancelled");
+    parts[2] = { ...parts[2]!, steps: { ...parts[2]!.steps!, mochitest: FAILED } };
+    expect(suiteResults({ version: "159.0b2", parts }).steps.mochitest).toBe("failure");
+  });
+
+  it("no part at all is skipped everywhere, not ok", () => {
+    const r = suiteResults({ version: "159.0b2", parts: [] });
+    expect(r.ok).toBe(false);
+    expect(Object.values(r.steps).every((o) => o === "skipped")).toBe(true);
+    expect(r.mochitest).toEqual({ log: false, failures: [] });
   });
 });
 
+/**
+ * @param dir  where the parts' artifacts were downloaded
+ * @param name  the part's folder (suite-part-<part>)
+ */
+function writePart(
+  dir: string,
+  name: string,
+  files: { steps?: unknown; log?: string; report?: unknown },
+): string {
+  const part = join(dir, name);
+  mkdirSync(part, { recursive: true });
+  if (files.steps !== undefined)
+    writeFileSync(join(part, "steps.json"), JSON.stringify(files.steps));
+  if (files.log !== undefined) writeFileSync(join(part, "mochitest.tbpl.log"), files.log);
+  if (files.report !== undefined) {
+    writeFileSync(join(part, "e2e-report.json"), JSON.stringify(files.report));
+  }
+  return part;
+}
+
 describe("node tools/upstream/suite-results.ts", () => {
-  it("writes suite-results.json from the steps context and exits 1 when a suite failed", () => {
+  const run = (args: string[]) =>
+    spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env } });
+
+  it("writes suite-results.json from the parts' folders and exits 1 when a suite failed", () => {
     const dir = tempDir("suite-results-");
-    writeFileSync(join(dir, "mochitest.tbpl.log"), LOG);
-    writeFileSync(
-      join(dir, "e2e-report.json"),
-      JSON.stringify({ passed: 1, failed: [], pending: [] }),
-    );
+    const shard = writePart(dir, "suite-part-mochitest-1", {
+      steps: { ...allOk("mochitest"), mochitest: FAILED },
+      log: LOG,
+    });
+    const e2e = writePart(dir, "suite-part-e2e", {
+      steps: allOk("e2e"),
+      report: { passed: 1, failed: [], pending: [] },
+    });
     const out = join(dir, "suite-results.json");
-    const steps = {
-      import: OK,
-      branding: OK,
-      "upstream-prefs": OK,
-      "artifact-build": OK,
-      mochitest: FAILED,
-      e2e: OK,
-    };
-    const r = spawnSync(
-      process.execPath,
-      [
-        SCRIPT,
-        ...["--version", "159.0b1", "--out", out],
-        ...[
-          "--mochitest-log",
-          join(dir, "mochitest.tbpl.log"),
-          "--e2e-report",
-          join(dir, "e2e-report.json"),
-        ],
-      ],
-      { encoding: "utf8", env: { ...process.env, STEPS: JSON.stringify(steps) } },
-    );
+    const r = run([
+      ...["--version", "159.0b1", "--out", out],
+      ...["--part", `mochitest=${shard}`, "--part", `e2e=${e2e}`],
+    ]);
     expect(r.status, r.stderr).toBe(1);
     const written = JSON.parse(readFileSync(out, "utf8"));
     expect(written.ok).toBe(false);
     expect(written.steps.mochitest).toBe("failure");
+    expect(written.steps.e2e).toBe("success");
     expect(written.mochitest.failures[0].test).toMatch(/browser_vimma_sidebar_theme\.js$/);
+    expect(written.e2e).toEqual({ passed: 1, failed: [], pending: [] });
     expect(r.stdout).toMatch(/mochitest: failure, 3 unexpected/);
   });
 
-  it("missing log and report files are recorded, not an error", () => {
+  it("exits 0 when every part's every step succeeded", () => {
     const dir = tempDir("suite-results-");
-    const out = join(dir, "suite-results.json");
-    const r = spawnSync(
-      process.execPath,
-      [
-        SCRIPT,
-        ...["--version", "159.0b1", "--out", out],
-        ...["--mochitest-log", join(dir, "none.log"), "--e2e-report", join(dir, "none.json")],
-      ],
-      { encoding: "utf8", env: { ...process.env, STEPS: JSON.stringify({ import: FAILED }) } },
+    const parts = [1, 2, 3].map((n) =>
+      writePart(dir, `suite-part-mochitest-${n}`, { steps: allOk("mochitest"), log: "" }),
     );
+    const e2e = writePart(dir, "suite-part-e2e", {
+      steps: allOk("e2e"),
+      report: { passed: 3, failed: [], pending: [] },
+    });
+    const out = join(dir, "suite-results.json");
+    const r = run([
+      ...["--version", "159.0b1", "--out", out],
+      ...parts.flatMap((p) => ["--part", `mochitest=${p}`]),
+      ...["--part", `e2e=${e2e}`],
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(out, "utf8")).ok).toBe(true);
+  });
+
+  it("a missing folder, log or report is recorded, not an error", () => {
+    const dir = tempDir("suite-results-");
+    const shard = writePart(dir, "suite-part-mochitest-1", { steps: { import: FAILED } });
+    const out = join(dir, "suite-results.json");
+    const r = run([
+      ...["--version", "159.0b1", "--out", out],
+      ...["--part", `mochitest=${shard}`, "--part", `e2e=${join(dir, "suite-part-e2e")}`],
+    ]);
     expect(r.status, r.stderr).toBe(1);
     const written = JSON.parse(readFileSync(out, "utf8"));
     expect(written.e2e).toBeNull();
     expect(written.mochitest.log).toBe(false);
+    expect(written.steps.e2e).toBe("missing");
+    expect(r.stdout).toContain("suite-part-e2e: nothing handed over");
+  });
+
+  it("is a usage error (2) without a part, with an unknown kind, or with unreadable steps", () => {
+    const dir = tempDir("suite-results-");
+    const out = join(dir, "suite-results.json");
+    const base = ["--version", "159.0b1", "--out", out];
+    expect(run(base).status).toBe(2);
+    expect(run([...base, "--part", `bench=${dir}`]).status).toBe(2);
+    expect(run([...base, "--part", dir]).status).toBe(2);
+    const bad = join(dir, "suite-part-mochitest-1");
+    mkdirSync(bad);
+    writeFileSync(join(bad, "steps.json"), "{ not json");
+    const r = run([...base, "--part", `mochitest=${bad}`]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("steps.json");
   });
 });

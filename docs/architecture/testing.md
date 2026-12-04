@@ -16,7 +16,7 @@ to test pull requests on artifact builds is [ADR-010](../adr/010-pr-artifact-bui
 sequenceDiagram
   participant Dev as Contributor
   participant CI as ci.yml, check job
-  participant E2E as e2e.yml, mochitest job
+  participant E2E as e2e.yml, Linux jobs
   participant Scan as semgrep, CodeQL, key guard
   participant Main as main
   participant Sched as nightly, fuzz, sites, mutation
@@ -24,7 +24,7 @@ sequenceDiagram
   Dev->>CI: push the pull request
   CI->>CI: lint, typecheck, Vitest with coverage, bench, cargo, licences, commitlint
   Dev->>E2E: the same push
-  E2E->>E2E: artifact build, mochitests, e2e, site snapshots, agent bench
+  E2E->>E2E: artifact build; three mochitest shards; e2e, site snapshots, agent bench
   Dev->>Scan: the same push
   CI-->>Main: required: lint, typecheck, test, commitlint, licences
   E2E-->>Main: required: mochitest (artifact build)
@@ -134,12 +134,14 @@ agent gate, theme and config loading. The files are `tests/browser/browser_vimma
 `file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.js`
 also checks key-to-paint times against budgets set from CI runs.
 
-**Where.** The required `mochitest (artifact build)` job of `e2e.yml`, on a hosted Linux runner.
-It downloads Firefox's source for `surfer.json`'s release and checks it
+**Where.** Three jobs of `e2e.yml` on hosted Linux runners, `mochitest (artifact build, Linux,
+shard 1/3)` to `shard 3/3`, which the required check `mochitest (artifact build)` needs. Each
+downloads Firefox's source for `surfer.json`'s release and checks it
 (`tools/upstream/firefox-source.sh`), runs `npm run import`, makes the artifact build
 (`tools/artifact-build/artifact-build.ts`: Vimma's front end over Mozilla's compiled binaries
-for the same release), and runs `npm run mochitest -- --artifact tests/browser/` with
-`VIMMA_REQUIRE_CTL=1`, so the vimma-ctl task fails rather than skips. Files that test
+for the same release), and runs its third of the suite,
+`npm run mochitest -- --artifact --shard=N/3`, with `VIMMA_REQUIRE_CTL=1`, so the vimma-ctl task
+fails rather than skips. Files that test
 compiled-in parts are marked `skip-if = ["artifact"]` in `browser.toml` (at present the crash
 reporter, the `--version` line and the updater); `nightly.yml` runs the whole suite on a full
 build. The separate job `mochitest-macos` only reports: on three hosted Macs at once, as
@@ -216,9 +218,10 @@ or `RefusedUpdate`, which says what it assumes.
 what a scenario says, driven only from outside through the control socket, and that the screens
 it photographs match their baselines.
 
-**Where.** In the same `e2e.yml` job: first the harness's own tests (`npx vitest run
-tools/e2e/`, with a real Xvfb and vimma-ctl), and after the mochitests the scenarios,
-`npm run e2e -- --artifact`. `tools/e2e/e2e.ts` runs each JSON scenario in
+**Where.** In the job `e2e scenarios (artifact build, Linux)` of `e2e.yml`, beside the mochitest
+shards and with the same setup, which the required check `mochitest (artifact build)` also needs:
+first the harness's own tests (`npx vitest run tools/e2e/`, with a real Xvfb and vimma-ctl), then
+the scenarios, `npm run e2e -- --artifact`. `tools/e2e/e2e.ts` runs each JSON scenario in
 `tests/e2e/scenarios/` in its own temporary profile and browser under its own Xvfb, sends keys
 and reads state with vimma-ctl, and can restart the browser on the same profile, or kill it as a
 crash would. A screenshot is compared with `tests/e2e/baselines/<name>.png` (`screenshot.ts`): a

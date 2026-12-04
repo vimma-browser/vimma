@@ -298,7 +298,10 @@ detect ──► source-check ──► test (e2e.yml) ──► render ──�
      `testing/mozbase/mozlog/mozlog/formatters/tbplformatter.py:242` in Firefox 157.0.1, and the
      e2e harness's failed scenarios), uploads it with the e2e report, and then fails the job if
      any step failed, so the run is red once every suite has reported. It does not run on a
-     cancelled run.
+     cancelled run. (Since changed: the Linux suites run as three mochitest shards and an e2e
+     job ([#2005](https://github.com/vimma-browser/vimma/issues/2005)); each hands over its steps
+     and its log or report, and the aggregate job `mochitest (artifact build)` combines them
+     into the same `suite-results.json`, a job that handed nothing over recorded as `missing`.)
    - A `workflow_call` input `fail-on-findings` (default `true`) lets the canary keep the job
      green after recording findings (B9): with `false`, the final step exits 0 when
      `suite-results.mjs` reports findings (exit 1) and still fails on a usage error. A failed

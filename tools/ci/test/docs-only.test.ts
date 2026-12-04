@@ -454,17 +454,23 @@ describe("workflow wiring", () => {
   // failed, leaves it empty, and the job runs.
   const RUNS = "needs.changes.outputs.browser-tests != 'false'";
 
-  it("e2e.yml: the mochitest job runs unless the change cannot reach the browser", () => {
+  // Issue #2005: the Linux suites run as the jobs of `suites`, which the required check
+  // "mochitest (artifact build)" needs; both are gated alike.
+  it("e2e.yml: the mochitest jobs run unless the change cannot reach the browser", () => {
     const text = workflow("e2e.yml");
     expectChangesJob(text);
     const mochitest = job(text, "mochitest");
+    const suites = job(text, "suites");
     expect(mochitest).toMatch(/^ {4}name: mochitest \(artifact build\)$/m);
-    expect(mochitest).toMatch(/^ {4}needs: changes$/m);
+    expect(mochitest).toMatch(/^ {4}needs: \[changes, suites\]$/m);
+    expect(suites).toMatch(/^ {4}needs: changes$/m);
     // !cancelled(), not success(): a failed classifier runs the job instead of skipping it.
     // A draft pull request skips it too (issue #443, tools/test/draft-pull-requests.test.mjs).
-    expect(jobIf(mochitest)).toBe(
-      `\${{ !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
-    );
+    for (const block of [mochitest, suites]) {
+      expect(jobIf(block)).toBe(
+        `\${{ !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
+      );
+    }
   });
 
   // Spec macos-build, sub-PR 1: the same gate, and never on a version run (the upstream
