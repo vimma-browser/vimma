@@ -65,6 +65,7 @@ import { graphemes } from "../text/textwidth.mjs";
  * @property {boolean} active  never
  */
 /** @import { AddonItem } from "./addons.mjs" */
+/** @import { CommandItem } from "./addon-commands.mjs" */
 /** @import { PermissionItem, PermissionOp } from "./sitepermissions.mjs" */
 /** @import { PopupItem } from "./popups.mjs" */
 /** @import { DownloadItem } from "./downloads.mjs" */
@@ -72,8 +73,8 @@ import { graphemes } from "../text/textwidth.mjs";
 /** @import { BookmarkItem } from "./bookmark-open.mjs" */
 /** @import { ApiItem } from "../api/api-list.mjs" */
 /**
- * @typedef {PickerItem | WorkspaceItem | AddonItem | LogItem | PermissionItem | PopupItem
- *   | DownloadItem | SplitItem | BookmarkItem | ApiItem} AnyItem
+ * @typedef {PickerItem | WorkspaceItem | AddonItem | CommandItem | LogItem | PermissionItem
+ *   | PopupItem | DownloadItem | SplitItem | BookmarkItem | ApiItem} AnyItem
  */
 /** @typedef {"display" | "title" | "url" | "workspace" | "markers"} Field */
 /** @typedef {[start: number, end: number]} Range */
@@ -107,7 +108,11 @@ import { graphemes } from "../text/textwidth.mjs";
  *   | { type: "download", key: string, id: string }
  *   | { type: "api", key: string, id: string }} PickerEffect
  */
-/** @typedef {"options" | "toggle" | "remove" | "update" | "private"} AddonOp */
+/**
+ * `commands`: `c`, the command picker with that add-on's commands only
+ * (docs/specs/keyboard-logins.md behaviour 11).
+ * @typedef {"options" | "toggle" | "remove" | "update" | "private" | "commands"} AddonOp
+ */
 
 /**
  * The add-on picker's own keys in browse mode.
@@ -119,6 +124,7 @@ const ADDON_KEYS = Object.freeze({
   d: "remove",
   u: "update",
   "shift+p": "private",
+  c: "commands",
 });
 
 /**
@@ -415,6 +421,7 @@ export function itemId(item) {
   if (item.kind === "split") return item.splitId;
   if (item.kind === "bookmark") return item.bookmarkId;
   if (item.kind === "api") return item.apiId;
+  if (item.kind === "command") return item.commandId;
   return item.kind === "addon" ? item.addonId : item.workspaceId;
 }
 
@@ -422,7 +429,9 @@ export function itemId(item) {
  * Every whitespace-separated term must match some field; per term the best field counts. A
  * workspace or an add-on matches by its name only; a download by its name, then by its host,
  * state word and workspace (docs/specs/downloads.md, Behaviour 6); a bookmark by its title, then
- * by its host and folders (docs/specs/bookmark-open.md).
+ * by its host and folders (docs/specs/bookmark-open.md); an add-on's command by its description (or
+ * name) and the add-on's name, in the muted cell's field as a bookmark's folders are
+ * (docs/specs/keyboard-logins.md behaviour 11).
  * @param {AnyItem} item
  * @param {string} query
  * @returns {Match | null}
@@ -448,7 +457,12 @@ export function matchItem(item, query) {
                 ["display", item.display],
                 ["markers", `${item.state} ${item.detail}`],
               ]
-            : [["display", item.display]]
+            : item.kind === "command"
+              ? [
+                  ["display", item.display],
+                  ["workspace", item.addon],
+                ]
+              : [["display", item.display]]
       : [
           ["display", item.display],
           ...(item.label ? [/** @type {[Field, string]} */ (["title", item.title])] : []),
