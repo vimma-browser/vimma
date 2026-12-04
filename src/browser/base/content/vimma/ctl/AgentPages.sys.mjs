@@ -136,6 +136,9 @@ function quarantine(bc) {
   } catch (e) {
     console.error("vimma agent pages: no quarantine folder", e);
   }
+  // Not checked yet for the folder in force (agents off, #1984): checked now, then every agent
+  // tab's folder set again. Once checked, checkForTab gives false, so the sweep ends there.
+  AgentDownloads.checkForTab().then((ran) => ran && sweep());
 }
 
 /** @param {unknown} subject  a BrowsingContext, just attached */

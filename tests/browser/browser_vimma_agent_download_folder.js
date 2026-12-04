@@ -4,14 +4,14 @@
 
 // Spec: docs/specs/vimma-mcp.md decision 31 b and its note on when the folder is made (#1984);
 // docs/security/12-agents-mcp.md M12. The agent download folder is checked and made only once
-// config.toml has been read, and only while agents are on or at the first agent download or
-// save; until it is checked, an agent tab's bytes go to the profile's refusal folder. The default
-// is `vimma-agent` in the system's downloads folder (Firefox's `DfltDwnld`, which follows
-// XDG_DOWNLOAD_DIR), not a fixed `~/Downloads`.
+// config.toml has been read, and only while agents are on, a tab of the agent workspace is open,
+// or at the first agent save; until it is checked, an agent tab's bytes go to the profile's
+// refusal folder. The default is `vimma-agent` in the system's downloads folder (Firefox's
+// `DfltDwnld`, which follows XDG_DOWNLOAD_DIR), not a fixed `~/Downloads`.
 //
 // The home and downloads folders are the directory service's, set to a throwaway folder here, so
 // that nothing is made in the real ones. It sits in the real home because a quarantine is never
-// in /tmp (M12), and is removed afterwards.
+// in /tmp (M12), and is removed afterwards (a run that crashes first leaves `~/vimma-test-home*`).
 
 "use strict";
 
@@ -20,6 +20,9 @@ const { AgentDownloads } = ChromeUtils.importESModule(
 );
 const { McpHost, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -139,6 +142,28 @@ add_task(async function test_agents_off_make_no_folder_until_the_first_agent_use
   Assert.equal(folder.dir, later, "the configured folder");
   Assert.ok(await exists(later), "made at the first use");
   Assert.equal(AgentDownloads.overrideDir(), later, "agent tabs download into it from then on");
+
+  // A tab of the agent workspace is an agent use too: its folder is checked at once, so that a
+  // download Firefox opens without the dialog (written straight to the tab's folder) lands in it.
+  const tabs = PathUtils.join(fakeHome, "tabs");
+  readConfig(tabs);
+  await AgentDownloads.ensureQuarantine();
+  Assert.ok(!(await exists(tabs)), "agents off, no agent tab: no folder");
+  const agent = WorkspaceStore.agent;
+  Assert.ok(agent?.userContextId, "the agent workspace has a container");
+  const tab = gBrowser.addTab("about:blank", {
+    userContextId: agent?.userContextId,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  registerCleanupFunction(() => {
+    if (!tab.closing && tab.linkedBrowser) BrowserTestUtils.removeTab(tab);
+  });
+  await TestUtils.waitForCondition(() => IOUtils.exists(tabs), "made for the agent tab");
+  await TestUtils.waitForCondition(
+    () => tab.linkedBrowser.browsingContext?.downloadFolderOverride === tabs,
+    "and the tab downloads into it",
+  );
+  BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function test_the_default_is_vimma_agent_in_the_system_downloads_folder() {

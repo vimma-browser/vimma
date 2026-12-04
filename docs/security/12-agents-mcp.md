@@ -616,9 +616,12 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   missing and chmod 0700, which fails on a folder that is not the user's: then, or with any
   other problem, every agent download is refused with a notice, and the tab's bytes go to the
   profile's own refusal folder). The folder **must not** be checked or made before config.toml
-  has been read, nor while agents are off until the first agent download or save; until it has
-  been checked, an agent tab's bytes go to the refusal folder and the download is refused unless
-  the check at its final name passes (#1984). It is written as its `.part` and under its name
+  has been read (until then, and while a file with errors stands in, agent downloads and saves
+  are refused), nor while agents are off unless a tab of the agent workspace is open or an agent
+  saves or downloads (#1984). Until it has been checked, an agent tab's
+  `downloadFolderOverride` is the refusal folder; the tab's attach checks it, then sets every
+  agent tab's folder again, so that a download Firefox opens without its dialog, written
+  straight to that folder, lands in the checked one. It is written as its `.part` and under its name
   (the agent tab's `downloadFolderOverride`, and Firefox's download dialog wrapped so it never
   offers "open with"), saved with mode 0600 (no exec bit), and **never** opened by Vimma, then or
   later from the downloads list.

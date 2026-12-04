@@ -707,9 +707,11 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
     `<downloads>/vimma-agent`, where `<downloads>` is the system's downloads folder (Firefox's
     `DfltDwnld`, which follows `XDG_DOWNLOAD_DIR` on Linux), because a fixed `~/Downloads` made
     a folder the user's system does not use. The folder is checked and made only once
-    config.toml has been read, and only while agents are on or at the first agent download or
-    save, because a check before the read made the default for users whose file names another
-    folder, and a user who never turns agents on needs none. Until it is checked an agent tab's
+    config.toml has been read, and only while agents are on, a tab of the agent workspace is
+    open, or an agent saves or downloads, because a check before the read made the default for
+    users whose file names another folder, and a user who never uses agents needs none; an
+    agent tab counts because Firefox writes a download it opens without its dialog straight
+    to the tab's folder, which must be checked first. Until it is checked an agent tab's
     bytes go to `vimma-agent-refused`; docs/security/12-agents-mcp.md M12.)
     c. Never opened by Vimma, no "open with" handler, saved without the executable bit (mode
     0600 at most). `launchDownload` refuses any agent download (or a file in the quarantine

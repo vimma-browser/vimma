@@ -5152,11 +5152,13 @@ gave.
   downloads folder your system names, `XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), never to
   your downloads folder itself, with mode 0600: no one else can read them and nothing can run
   them. Until a file has passed every check it keeps a `.part` name there. The folder itself is
-  kept private (mode 0700), and made only while agents are on, or at the first agent download or
-  save, once your `config.toml` has been read: with agents off, none is made. It may not be your home folder, your Downloads folder, a hidden folder
-  of your home (such as `~/.local/bin`), or `/tmp`, `/var/tmp` or `/dev/shm`. If the folder is not
-  yours or cannot be made private, every agent download is refused, with a notice that says
-  why.
+  kept private (mode 0700). It is made once your `config.toml` has been read, and only while
+  agents are on, a tab of the agent workspace is open, or the built-in agent saves a file: if you
+  never use agents, none is made. While `config.toml` has errors from the start, agent downloads
+  and saves are refused, since the folder it names is not known. It may not be your home folder,
+  your Downloads folder, a hidden folder of your home (such as `~/.local/bin`), or `/tmp`,
+  `/var/tmp` or `/dev/shm`. If the folder is not yours or cannot be made private, every agent
+  download is refused, with a notice that says why.
 - **Never opened.** Vimma never opens an agent's download, offers no "open with", and refuses
   to open one from the downloads list later (`agent downloads are never opened by Vimma`). Open
   it yourself from the folder once you trust it.

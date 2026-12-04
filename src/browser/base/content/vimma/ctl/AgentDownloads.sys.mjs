@@ -122,6 +122,8 @@ let initialised = false;
  * @type {{ dir: string, problem: string | null } | null}
  */
 let folder = null;
+/** @type {Promise<boolean> | null} checkForTab's check while it runs: one for many tabs. */
+let tabCheck = null;
 
 const services = Services;
 
@@ -135,17 +137,35 @@ function isAgentContainer(userContextId) {
 
 const home = () => services.dirsvc.get("Home", Ci.nsIFile).path;
 
+/** The system's downloads folder as last looked up (systemDownloads), or null. */
+let downloadsFolder = /** @type {string | null} */ (null);
+
 /**
  * The system's downloads folder, as Firefox's own downloads find it
  * (DownloadIntegration.getSystemDownloadsDirectory): `DfltDwnld`, which follows XDG_DOWNLOAD_DIR
- * on Linux, else `Downloads` in home.
+ * on Linux, else the localized `Downloads` in home. Looked up again only at a check of the
+ * folder (`fresh`): every lookup of `DfltDwnld` reads user-dirs.dirs and makes a missing XDG
+ * folder (xpcom/io/SpecialSystemDirectory.cpp), and every download's classification needs it.
+ * @param {boolean} [fresh]
  */
-function systemDownloads() {
+function systemDownloads(fresh = false) {
+  if (downloadsFolder && !fresh) return downloadsFolder;
+  let path;
   try {
-    return services.dirsvc.get("DfltDwnld", Ci.nsIFile).path;
+    path = services.dirsvc.get("DfltDwnld", Ci.nsIFile).path;
   } catch {
-    return PathUtils.join(home(), "Downloads");
+    let name = "Downloads";
+    try {
+      name = Services.strings
+        .createBundle("chrome://mozapps/locale/downloads/downloads.properties")
+        .GetStringFromName("downloadsFolder");
+    } catch {
+      // Firefox's own name for it is missing: the English one.
+    }
+    path = PathUtils.join(home(), name);
   }
+  downloadsFolder = resolveDownloadDir(path, home(), "");
+  return downloadsFolder;
 }
 
 /**
@@ -169,16 +189,19 @@ function placeProblem(dir) {
   if (fixed) return fixed;
   const downloads = [systemDownloads()];
   const pref = Services.prefs.getStringPref("browser.download.dir", "");
-  if (pref) downloads.push(pref);
+  // Spelt as the folder is, so that `~/./dl` or `~//dl` is the same folder as `~/dl`.
+  if (pref.startsWith("/")) downloads.push(resolveDownloadDir(pref, home(), ""));
   return downloads.includes(dir) ? "must not be the Downloads folder itself" : null;
 }
 
 /**
  * The folder an agent tab downloads into (its `downloadFolderOverride`): the quarantine once it
  * has been checked and is usable, else the profile's refusal folder. Fail closed: before
- * config.toml is read, while agents are off and nothing checked it yet (#1984), or once it is not
- * usable, the bytes go to the profile; the helper-app dialog checks the folder for the download's
- * final name (saveToQuarantine), and the question refuses what is not in it.
+ * config.toml is read, before the first check (#1984), or once it is not usable, the bytes go to
+ * the profile; the helper-app dialog checks the folder for the download's final name
+ * (saveToQuarantine), and the question refuses what is not in it. A download Firefox opens
+ * without the dialog (SetDownloadToLaunch) is written to this folder directly, so an agent tab
+ * has the folder checked as soon as it is attached (checkForTab).
  */
 function overrideDir() {
   if (!folder || folder.problem) return refusedDir();
@@ -196,6 +219,7 @@ const NOT_READ = "config.toml has not been read yet, or has errors";
  * @returns {Promise<string | null>}
  */
 async function checkFolder() {
+  systemDownloads(true);
   const dir = quarantineDir();
   let problem = McpHost.config ? placeProblem(dir) : NOT_READ;
   if (!problem) {
@@ -1301,13 +1325,36 @@ export const AgentDownloads = {
   /**
    * Check (and make) the quarantine folder now, when `[mcp]` changes (startup's call comes
    * before config.toml is read): only once config.toml has been read, and only while agents are
-   * on (#1984). A user who never turns agents on gets no folder; an agent download or save
-   * checks it first all the same (admit, saveToQuarantine, saveFolder).
+   * on (#1984). A user who never turns agents on gets no folder; a tab of the agent workspace
+   * (checkForTab) and an agent download or save check it first all the same (admit,
+   * saveToQuarantine, saveFolder).
    * @returns {Promise<void>}
    */
   async ensureQuarantine() {
     if (!McpHost.config || !McpHost.state.enabled) return;
     await checkFolder().catch((e) => console.error("vimma: quarantine", e));
+  },
+
+  /**
+   * A tab of the agent workspace is attached (AgentPages): once config.toml has been read, the
+   * folder is checked now unless it was for the folder in force, so that the tab's first
+   * download goes into it, even one opened without the dialog. True when a check ran and the
+   * tabs' folders should be set again. With agents off, this is what makes the folder: an agent
+   * tab is the first agent use.
+   * @returns {Promise<boolean>}
+   */
+  checkForTab() {
+    if (!McpHost.config || folder?.dir === quarantineDir()) return Promise.resolve(false);
+    tabCheck ??= checkFolder()
+      .then(() => folder?.dir === quarantineDir())
+      .catch((e) => {
+        console.error("vimma: quarantine", e);
+        return false;
+      })
+      .finally(() => {
+        tabCheck = null;
+      });
+    return tabCheck;
   },
 
   /**
