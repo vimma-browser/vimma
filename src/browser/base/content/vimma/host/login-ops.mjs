@@ -41,8 +41,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * How long the key waits for each frame's answer, in ms: as long as hints wait for the top frame,
  * for the same reason, since the key has nothing to show until it knows which frame holds the
  * field. Not hint collection's 150 ms for a subframe: a frame of another site answers from a
- * process of its own, which a busy machine can keep past that, and the key then said there was
- * no login field on a page with one.
+ * process of its own, which a busy machine can keep past that, and the key would then say there
+ * is no login field on a page with one.
  */
 export const LOGIN_FRAME_WAIT_MS = HINT_TOP_TIMEOUT_MS;
 /**
@@ -98,7 +98,8 @@ async function fillSavedLogin(win, enterInsert) {
     // Storage that cannot count: Firefox's list says what it has.
   }
   if (count === 0) return noSavedLoginText(hostOf(wg.documentPrincipal) || origin);
-  // The user moved on while the count ran: another tab, or another page in this frame.
+  // The user moved on while the frames answered or the count ran: another tab, or another page
+  // in this frame.
   if (win.gBrowser.selectedBrowser !== browser || bc.currentWindowGlobal !== wg) return null;
   const select = selectFirstLogin(win, browser, wg);
   let focused = false;
@@ -186,18 +187,19 @@ async function findLoginFrame(browser) {
     if (at > 0) frames.unshift(...frames.splice(at, 1));
   }
   const replies = frames.map(async (bc) => {
-    const wg = bc.currentWindowGlobal;
-    const actor = actorFor(bc);
-    // Saved logins are kept by origin, read here from the frame's principal: a frame without
-    // one (sandboxed, about:, data:) has none, and the next frame is asked instead.
-    const principal = wg?.documentPrincipal;
-    const origin = principal?.isContentPrincipal
-      ? lazy.LoginHelper.getLoginOrigin(principal.spec)
-      : null;
-    if (!wg || !actor || !origin) return null;
     /** @type {number | undefined} */
     let timer;
+    // All of it in the try: the replies after the winner are never awaited, so none may reject.
     try {
+      const wg = bc.currentWindowGlobal;
+      const actor = actorFor(bc);
+      // Saved logins are kept by origin, read here from the frame's principal: a frame without
+      // one (sandboxed, about:, data:) has none, and the next frame is asked instead.
+      const principal = wg?.documentPrincipal;
+      const origin = principal?.isContentPrincipal
+        ? lazy.LoginHelper.getLoginOrigin(principal.spec)
+        : null;
+      if (!wg || !actor || !origin) return null;
       /** @type {Promise<null>} */
       const late = new Promise((resolve) => {
         timer = setTimeout(resolve, LOGIN_FRAME_WAIT_MS, null);

@@ -340,6 +340,19 @@ add_task(async function a_frame_that_answers_late_is_waited_for() {
   await done(tab);
 });
 
+add_task(async function the_first_frame_in_order_wins_over_one_that_answers_sooner() {
+  // Behaviour 3's order, not the order of the answers: the first frame with a field wins, also
+  // when it answers late and a frame after it, in the page's own process, answers first.
+  const tab = await openPage(page("https://example.com", "two"), "example.org");
+  const browser = tab.linkedBrowser;
+  const top = /** @type {BrowsingContext} */ (browser.browsingContext);
+  const { idle } = await busyFrame(top.children[0], LATE_MS, top);
+  await pressTheKeyForTheList();
+  Assert.equal((await pageState(browser, true)).focused, "user", "the first frame's field");
+  await idle;
+  await done(tab);
+});
+
 add_task(async function a_late_frame_after_the_field_does_not_hold_the_key() {
   // The page's own field comes first in the key's order, so the key does not wait for a frame
   // after it, here one that does not answer within the key's whole wait.
