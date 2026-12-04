@@ -465,16 +465,15 @@ describe("workflow wiring", () => {
     expect(mochitest).toMatch(/^ {4}needs: \[changes, suites\]$/m);
     expect(suites).toMatch(/^ {4}needs: changes$/m);
     // !cancelled(), not success(): a failed classifier runs the job instead of skipping it.
-    // A draft pull request skips it too (issue #443, tools/test/draft-pull-requests.test.mjs).
-    // The required check runs on a cancelled run too (always()), so that it fails there.
-    for (const [block, start] of [
-      [suites, "!cancelled()"],
-      [mochitest, "always()"],
-    ] as const) {
-      expect(jobIf(block)).toBe(
-        `\${{ ${start} && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
-      );
-    }
+    // A draft pull request skips the suites too (issue #443, tools/test/draft-pull-requests.test.ts),
+    // while the required check runs there and fails; it also runs and fails on a cancelled pull
+    // request run (tools/test/linux-mochitest-workflow.test.ts).
+    expect(jobIf(suites)).toBe(
+      `\${{ !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
+    );
+    expect(jobIf(mochitest)).toBe(
+      `\${{ ((github.event_name == 'pull_request' && always()) || !cancelled()) && ${RUNS} }}`,
+    );
   });
 
   // Spec macos-build, sub-PR 1: the same gate, and never on a version run (the upstream

@@ -106,15 +106,25 @@ describe("the Linux suites in e2e.yml", () => {
 });
 
 describe("the required check, mochitest (artifact build)", () => {
-  it("needs every Linux suite job, and skips exactly when they skip", () => {
+  // A skipped required check counts as passed, and GitHub creates the aggregate's check only once
+  // the suites end, 13 to 16 minutes after a run starts. So the aggregate skips only where the
+  // suites can never run (a change that cannot reach the browser). On a draft it runs and fails,
+  // so that after "ready for review" the head shows a failure, not a skipped pass, until the
+  // suites end. On a cancelled pull request run (by hand, or by a newer push) it still runs and
+  // fails; on a cancelled upstream autopilot or canary run it does not run, so that their callers
+  // still read the run as cancelled.
+  it("needs every Linux suite job, and skips only where they cannot run", () => {
     expect(aggregate().name).toBe(REQUIRED);
     expect(aggregate().needs).toEqual(["changes", "suites"]);
     expect(suites().needs).toBe("changes");
-    // A docs-only or draft pull request skips both, and the skipped aggregate reports success.
-    // On a cancelled run the aggregate still runs (always(), not !cancelled()) and fails: skipped,
-    // the required check would pass on a head whose suites never finished.
-    expect(String(suites().if).startsWith("${{ !cancelled() && ")).toBe(true);
-    expect(aggregate().if).toBe(String(suites().if).replace("!cancelled()", "always()"));
+    const gate = "needs.changes.outputs.browser-tests != 'false'";
+    const draft =
+      "!(github.event.pull_request.draft == true && " +
+      "(github.event.action == 'opened' || github.event.action == 'synchronize'))";
+    expect(suites().if).toBe(`\${{ !cancelled() && ${gate} && ${draft} }}`);
+    expect(aggregate().if).toBe(
+      `\${{ ((github.event_name == 'pull_request' && always()) || !cancelled()) && ${gate} }}`,
+    );
     expect(aggregate().strategy).toBeUndefined();
   });
 
@@ -130,6 +140,10 @@ describe("the required check, mochitest (artifact build)", () => {
       expect(r.status, result).toBe(1);
       expect(r.stdout, result).toContain("::error::");
     }
+    // on a draft, the failure says how to run the suites
+    expect(runScript(String(check.run), { RESULT: "skipped" }).stdout).toContain(
+      "mark it ready for review",
+    );
   });
 
   it("runs no browser and holds no write permission", () => {
@@ -151,22 +165,26 @@ describe("Beta mode across the Linux suite jobs", () => {
   it("each job hands over its steps, log and report as suite-part-<part>", () => {
     const handover = runStep(suites(), "steps.json");
     expect(handover.if).toBe(BETA);
-    expect(handover.env).toEqual({ STEPS: "${{ toJSON(steps) }}" });
+    expect(handover.env).toEqual({ STEPS: "${{ toJSON(steps) }}", PART: "${{ matrix.part }}" });
     const upload = steps(suites()).find((s) => s.with?.name === "suite-part-${{ matrix.part }}");
     expect(upload?.if).toBe(BETA);
-    expect(upload?.with?.path).toBe("${{ runner.temp }}/suite-part/");
+    // the folder above the part's own, so each artifact holds suite-part-<part>/ at its root
+    expect(upload?.with?.path).toBe("${{ runner.temp }}/suite-parts/");
     expect(steps(suites()).indexOf(handover)).toBeLessThan(steps(suites()).indexOf(upload ?? {}));
     expect(suites().outputs).toEqual({ beta: "${{ steps.mode.outputs.beta }}" });
 
     const dir = tempDir("e2e-handover-");
     writeFileSync(join(dir, "mochitest.tbpl.log"), "TEST-PASS | a.js | ok\n");
-    const r = runScript(String(handover.run), { RUNNER_TEMP: dir, STEPS: '{"import":{}}' });
-    expect(r.status, r.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(dir, "suite-part/steps.json"), "utf8"))).toEqual({
-      import: {},
+    const r = runScript(String(handover.run), {
+      RUNNER_TEMP: dir,
+      STEPS: '{"import":{}}',
+      PART: "mochitest-2",
     });
-    expect(readFileSync(join(dir, "suite-part/mochitest.tbpl.log"), "utf8")).toContain("a.js");
-    expect(existsSync(join(dir, "suite-part/e2e-report.json"))).toBe(false);
+    expect(r.status, r.stderr).toBe(0);
+    const part = join(dir, "suite-parts/suite-part-mochitest-2");
+    expect(JSON.parse(readFileSync(join(part, "steps.json"), "utf8"))).toEqual({ import: {} });
+    expect(readFileSync(join(part, "mochitest.tbpl.log"), "utf8")).toContain("a.js");
+    expect(existsSync(join(part, "e2e-report.json"))).toBe(false);
   });
 
   it("the aggregate combines one part per suite job, then uploads suite-results as before", () => {
@@ -174,7 +192,13 @@ describe("Beta mode across the Linux suite jobs", () => {
       String(s.uses ?? "").startsWith("actions/download-artifact@"),
     );
     expect(download?.if).toBe(AGGREGATE_BETA);
-    expect(download?.with).toEqual({ pattern: "suite-part-*", path: "${{ runner.temp }}/parts" });
+    // merged: download-artifact puts a lone artifact's files straight into path, without its
+    // name's folder, so each artifact carries its own suite-part-<part>/ folder instead
+    expect(download?.with).toEqual({
+      pattern: "suite-part-*",
+      path: "${{ runner.temp }}/parts",
+      "merge-multiple": true,
+    });
 
     const write = byId(aggregate(), "suite-results");
     expect(write.if).toBe(AGGREGATE_BETA);

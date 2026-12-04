@@ -121,7 +121,9 @@ describe("suiteResults", () => {
     expect(r.e2e).toEqual(e2eReport);
   });
 
-  it("a step that never ran is skipped, and the run is not ok", () => {
+  // Every step a part owns runs in its job unless an earlier step failed: one that did not run
+  // there is "not run", which the canary reports, not "skipped", which it leaves out.
+  it("a step its part never ran is not run, and the run is not ok", () => {
     const r = suiteResults({
       version: "159.0b1",
       parts: [
@@ -143,8 +145,9 @@ describe("suiteResults", () => {
     });
     expect(r.ok).toBe(false);
     expect(r.steps.import).toBe("failure");
-    expect(r.steps.mochitest).toBe("skipped");
-    expect(r.steps.e2e).toBe("skipped");
+    expect(r.steps.mochitest).toBe("not run");
+    expect(r.steps.e2e).toBe("not run");
+    expect(r.steps.brandings).toBe("not run");
     expect(r.mochitest).toEqual({ log: false, failures: [] });
     expect(r.e2e).toBeNull();
   });
@@ -201,7 +204,7 @@ describe("suiteResults", () => {
     ]);
   });
 
-  it("a shard whose import failed fails the import and leaves its suite not a success", () => {
+  it("a shard whose import failed fails the import and reports its suite as not run", () => {
     const parts = green();
     parts[1] = {
       ...parts[1]!,
@@ -210,7 +213,13 @@ describe("suiteResults", () => {
     const r = suiteResults({ version: "159.0b2", parts });
     expect(r.ok).toBe(false);
     expect(r.steps.import).toBe("failure");
-    expect(r.steps.mochitest).toBe("skipped");
+    expect(r.steps.mochitest).toBe("not run");
+    // a step that failed before any named one (npm ci, the source download) leaves all not run
+    parts[1] = { ...parts[1]!, steps: {} };
+    const early = suiteResults({ version: "159.0b2", parts });
+    expect(early.steps.import).toBe("not run");
+    expect(early.steps.mochitest).toBe("not run");
+    expect(early.steps.e2e).toBe("success");
   });
 
   it("a part that handed nothing over (its job cancelled or timed out) leaves its suites missing", () => {
@@ -231,9 +240,11 @@ describe("suiteResults", () => {
     expect(e.e2e).toBeNull();
   });
 
-  it("a failure outranks a cancellation, which outranks a missing part", () => {
+  it("a failure outranks a cancellation, which outranks a step not run, then a missing part", () => {
     const parts = green();
     parts[0] = { ...parts[0]!, steps: null };
+    parts[2] = { ...parts[2]!, steps: { ...parts[2]!.steps!, mochitest: SKIPPED } };
+    expect(suiteResults({ version: "159.0b2", parts }).steps.mochitest).toBe("not run");
     parts[1] = {
       ...parts[1]!,
       steps: { ...parts[1]!.steps!, mochitest: { outcome: "cancelled" } },

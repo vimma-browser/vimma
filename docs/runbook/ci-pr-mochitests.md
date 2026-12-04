@@ -1,8 +1,9 @@
 ### PR mochitests (`e2e.yml`, ADR-010)
 
 PRs run `tests/browser/` on an **artifact build**: our front end built on Mozilla's compiled
-binaries for the release in `surfer.json`, on a GitHub-hosted runner. No runner, secret or
-variable to set up. Same thing locally, next to the full build (≈ 0.6 GB, `engine/obj-artifact`):
+binaries for the release in `surfer.json`, on GitHub-hosted runners, in three shards (below). No
+runner, secret or variable to set up. The whole suite locally, next to the full build (≈ 0.6 GB,
+`engine/obj-artifact`):
 
 ```sh
 npm run import
@@ -27,10 +28,14 @@ for review or `gh workflow run e2e.yml --ref <branch>`.
 Each builds `vimma-ctl` (`browser_vimma_control.js` needs it) and repeats the Firefox download,
 the import, the checks and the artifact build, about 3 minutes. `fail-fast` is off, so one job's
 failure does not cancel the others. The required check `mochitest (artifact build)` is a short
-job that needs all four and fails unless every one succeeded. It has the same gate, so a
-docs-only or draft pull request skips both and the check reports success, and ruleset "main" names
-the same check as before. On a cancelled run it still runs (`always()`) and fails, so a head
-whose suites never finished cannot show it as passed.
+job that needs all four and fails unless every one succeeded, so ruleset "main" names the same
+check as before. A change that cannot reach the browser skips the four and the check, which then
+reports success. A skipped check counts as passed, and GitHub creates this one only once the four
+end, so elsewhere it never skips: on a draft pull request, whose suites skip, it runs and fails
+("Draft pull requests" in [ci-draft-pull-requests.md](ci-draft-pull-requests.md)), and on a
+cancelled pull request run it runs (`always()`) and fails, so a head whose suites never finished
+cannot show it as passed. On a cancelled upstream autopilot or canary run it does not run, so
+their callers still read the run as cancelled.
 
 **Why shards.** As one job, the green runs of 18 November to 4 December 2026 took 38.1 minutes
 (median of 205; p95 45.1) against a 50-minute limit, and the mochitests step grew from 18.4 to
@@ -48,8 +53,9 @@ step; the split needs no other change. One shard locally: `npm run mochitest -- 
 **Beta mode** (spec upstream-beta-canary, decision 4). Each Linux job hands over its part, its
 steps context with its TBPL log or e2e report (artifact `suite-part-<part>`, kept a day), and the
 aggregate combines them with `tools/upstream/suite-results.ts` into the one `suite-results`
-artifact the canary reads. A job that was cancelled or timed out hands over nothing; its suites
-are then recorded as `missing`.
+artifact the canary reads. A step a job never reached, because an earlier one failed, is
+recorded as `not run`; a job that was cancelled or timed out hands over nothing, and its suites
+are recorded as `missing`.
 
 What it does not cover: compiled-in build config (C++ defines such as `--version`'s display
 version and `MOZ_APP_NAME`, `--disable-crashreporter`; ADR-010 "Known gaps"). Tests of that carry

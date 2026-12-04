@@ -5,16 +5,17 @@
 # no secrets: safe for pull requests from forks once the repo is public (read-only token). So no
 # Google Safe Browsing key either: the build is keyless, as browser_vimma_safebrowsing.js checks
 # (spec m0-safebrowsing-key). Never add SAFEBROWSING_API_KEY here.
-# Spec m0-e2e-harness: the same job builds vimma-ctl and runs the e2e harness's own tests (fake
-# control server, real Xvfb) first, and the socket-driven scenarios on the artifact build last.
-# A scenario marked pending is reported as a notice and passes nothing.
+# Spec m0-e2e-harness: the e2e job of `suites` builds vimma-ctl and runs the e2e harness's own
+# tests (fake control server, real Xvfb) first, and the socket-driven scenarios on the artifact
+# build after them. A scenario marked pending is reported as a notice and passes nothing.
 # Spec m7-upstream-autopilot: upstream.yml calls this workflow (workflow_call) with a newer
-# Firefox version; the job then bumps surfer.json in its own checkout first and runs the same
-# suites on that release. Nothing is pushed from here: the token stays read-only.
+# Firefox version; each Linux job then bumps surfer.json in its own checkout first and runs the
+# same suites on that release. Nothing is pushed from here: the token stays read-only.
 # Spec upstream-beta-canary, decision 4: a Firefox Beta version (^\d+\.0b\d+$, from the canary or
 # a manual run) turns on Beta mode. The checks and suites then run with continue-on-error, so each
-# one runs and is reported, and suite-results.json records every failure; the job still fails at
-# the end. Any other version, PR CI and the release autopilot included, fails on the first failure.
+# one runs and is reported, and suite-results.json (combined by "mochitest (artifact build)")
+# records every failure; that job still fails at the end. Any other version, PR CI and the release
+# autopilot included, fails on the first failure.
 name: e2e
 
 on:
@@ -104,7 +105,8 @@ jobs:
   # in December 2026, the mochitests alone growing about 0.75 min a day. Three mochitest shards,
   # split by file on the measured times as the macOS shards are (tools/mochitest-shards.ts): the
   # same file lists on both, so an order dependency a split exposes shows on both. The fourth job
-  # runs the e2e harness tests, the scenarios, the site gate and the agent bench (about 7 min).
+  # runs the e2e harness tests, the scenarios, the site gate and the agent bench (about 7 min of
+  # its 10).
   # Each repeats the setup and the artifact build, about 3 min. None of them is a required check:
   # "mochitest (artifact build)" below needs them all. fail-fast: false, so one job's failure
   # does not cancel the others' results.
@@ -378,8 +380,9 @@ jobs:
         if: "!cancelled() && steps.mode.outputs.beta == 'true'"
         env:
           STEPS: ${{ toJSON(steps) }}
+          PART: ${{ matrix.part }}
         run: |
-          part="$RUNNER_TEMP/suite-part"
+          part="$RUNNER_TEMP/suite-parts/suite-part-$PART"
           mkdir -p "$part"
           printf '%s\n' "$STEPS" > "$part/steps.json"
           for f in mochitest.tbpl.log e2e-report.json; do
@@ -391,21 +394,26 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suite-part-${{ matrix.part }}
-          path: ${{ runner.temp }}/suite-part/
+          # the folder above the part's: each artifact holds its suite-part-<part>/ at its root
+          path: ${{ runner.temp }}/suite-parts/
           if-no-files-found: warn
           retention-days: 1
 
   # The required check (ruleset "main"), one name whatever the number of jobs above (issue #2005).
-  # It needs every Linux suite job and fails unless all of them succeeded. Under the same gate as
-  # they, so a docs-only or draft pull request skips both, and the skipped check reports success
-  # as the single job did. always() where they have !cancelled(): on a cancelled run (by hand, or
-  # by a newer push) it still runs and fails; skipped, it would pass a head whose suites never
-  # finished.
+  # It needs every Linux suite job and fails unless all of them succeeded. A skipped check counts
+  # as passed, and GitHub creates this one only once the suites end, so it skips only where they
+  # can never run (a change that cannot reach the browser, and then reports success):
+  # - on a draft (opened, synchronize) it runs and fails. Marked ready, the head then shows that
+  #   failure, not a skipped pass, until the new run's suites end (docs/runbook/ci-draft-pull-
+  #   requests.md);
+  # - on a cancelled pull request run (by hand, or by a newer push) it runs and fails, for the
+  #   same reason. On a cancelled upstream autopilot or canary run it does not run, so that their
+  #   callers still read the run as cancelled, not as failed suites.
   # In Beta mode it combines the jobs' parts into suite-results.json.
   mochitest:
     name: mochitest (artifact build)
     needs: [changes, suites]
-    if: ${{ always() && needs.changes.outputs.browser-tests != 'false' && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}
+    if: ${{ ((github.event_name == 'pull_request' && always()) || !cancelled()) && needs.changes.outputs.browser-tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -418,6 +426,10 @@ jobs:
           RESULT: ${{ needs.suites.result }}
         run: |
           echo "The Linux suite jobs: $RESULT"
+          if [ "$RESULT" = skipped ]; then
+            echo "::error::The Linux suites did not run: on a draft pull request, mark it ready for review"
+            exit 1
+          fi
           if [ "$RESULT" != success ]; then
             echo "::error::A Linux suite job did not succeed ($RESULT): see this run's shard and e2e jobs"
             exit 1
@@ -440,9 +452,12 @@ jobs:
       - name: Download the suite jobs' results (Beta mode)
         if: "!cancelled() && needs.suites.outputs.beta == 'true'"
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # Merged: download-artifact puts a lone matching artifact's files straight into path, without
+        # the folder of its name, so each artifact carries its own suite-part-<part>/ instead.
         with:
           pattern: suite-part-*
           path: ${{ runner.temp }}/parts
+          merge-multiple: true
 
       # suite-results.ts exits 1 when any step did not succeed, so the run fails once everything
       # reported, unless the caller passed fail-on-findings: false (the canary, whose findings go

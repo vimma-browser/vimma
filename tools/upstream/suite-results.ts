@@ -50,12 +50,20 @@ export const PART_STEPS = {
 export type Kind = keyof typeof PART_STEPS;
 
 /**
- * Worst first when parts disagree. "missing": a part that should have run the step handed nothing
- * over (its job was cancelled or timed out), which must not read as a success or as a step its
- * job chose to skip. An outcome GitHub may add later ranks as a failure.
+ * Worst first when parts disagree. "not run": a job runs every step of its part unless an earlier
+ * step failed, so one it skipped, or never reached, did not run there (the canary reports it,
+ * while it leaves "skipped" out). "missing": a part that should have run the step handed nothing
+ * over (its job was cancelled or timed out). "skipped" is left only for a step no part runs. An
+ * outcome GitHub may add later ranks as a failure.
  */
-const RANK: Record<string, number> = { cancelled: 3, missing: 2, skipped: 1, success: 0 };
-const rank = (outcome: string) => RANK[outcome] ?? 4;
+const RANK: Record<string, number> = {
+  cancelled: 4,
+  "not run": 3,
+  missing: 2,
+  skipped: 1,
+  success: 0,
+};
+const rank = (outcome: string) => RANK[outcome] ?? 5;
 
 export type MochitestFailure = { status: string; test: string; message: string };
 export type E2eReport = {
@@ -108,7 +116,8 @@ function combinedOutcome(id: string, parts: Part[]): string {
       if (!SHARED.includes(id)) outcomes.push("missing");
       continue;
     }
-    outcomes.push(part.steps[id]?.outcome || "skipped");
+    const outcome = part.steps[id]?.outcome || "skipped";
+    outcomes.push(outcome === "skipped" ? "not run" : outcome);
   }
   if (!outcomes.length) return "skipped";
   return outcomes.reduce((worst, o) => (rank(o) > rank(worst) ? o : worst));

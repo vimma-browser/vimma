@@ -116,9 +116,12 @@ Taskcluster index) and this repository. Nothing here runs code from a pull reque
   head commit, and **never** any other PR. The merge goes through `RELEASE_PLEASE_TOKEN` and
   GitHub's auto-merge, so the `main` ruleset's required checks still gate it. The release PR
   opens as a draft, whose rebuilds skip the mochitests, Semgrep and CodeQL while still reporting
-  every required check (docs/runbook/ci-draft-pull-requests.md, "Draft pull requests"); the job marks it ready for review
+  every required check, Semgrep's as a skipped success and `mochitest (artifact build)` as a
+  failure (docs/runbook/ci-draft-pull-requests.md, "Draft pull requests"); the job marks it ready for review
   through the same token, which starts those checks on the pinned head, and sets auto-merge only
-  once the newest mochitest and Semgrep checks there are not the draft's skips. No CodeQL
+  once the newest mochitest and Semgrep checks there are not the draft's skips. The mochitest
+  check of the ready run appears only once its Linux suite jobs end, and until then the draft's
+  failure holds the merge. No CodeQL
   analysis exists for a draft's head, so the code scanning rule also holds the merge until the
   run after "ready for review" has uploaded one. Only `opened` and `synchronize` skip, so no
   skipped success ever replaces a real result on a head, and a run whose checks were skipped
