@@ -530,7 +530,22 @@ const count = (/** @type {number} */ n) => String(n).replace(/\B(?=(\d{3})+(?!\d
  */
 const batchVerb = (w) => {
   const n = Array.isArray(w.batch) ? w.batch.length : 0;
+  // docs/specs/recorded-apis.md behaviour 26: a recorded service's batch names whose sign-in its
+  // requests use, in the words of a single write's question.
+  const session = sessionOf(w);
+  if (session) return `wants to send ${n} requests with ${whoseSignIn(w)} sign-in on ${session}`;
   return `wants to send ${n} requests${w.token === true ? " with your token" : ""}`;
+};
+
+/**
+ * An old recorded description's age after a write's or a batch's requests (recorded-apis
+ * behaviour 31), as a read's question says it; nothing without a session.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+const ageParts = (w) => {
+  const age = clean(w.age);
+  return sessionOf(w) && age ? [{ text: ` · ${age}` }] : [];
 };
 
 /**
@@ -1092,6 +1107,7 @@ function checkpointLine(q, who, slot) {
         { text: batchVerb(w), warn: true },
         { text: ": " },
         ...batchParts(w),
+        ...ageParts(w),
       ],
       // agent-apis behaviour 38: one yes sends them all, in order; `:mcp request` shows each
       // body whole, and opens with the question (decision 44).
@@ -1108,6 +1124,7 @@ function checkpointLine(q, who, slot) {
         ...writeVerb(w),
         { text: ": " },
         ...writeParts(w),
+        ...ageParts(w),
       ],
       // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
       // agent-apis behaviour 50: under a grant, `m` allows more writes of this operation (10,

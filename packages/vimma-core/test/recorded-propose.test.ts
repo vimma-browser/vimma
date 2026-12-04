@@ -9,6 +9,7 @@ import {
   recordedFileText,
   recordedKeepNotice,
   recordedProposeWhat,
+  recordedWriteOnNotice,
 } from "../src/api/recorded-propose.mjs";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
@@ -381,5 +382,17 @@ describe("recordedKeepNotice (behaviours 18 and 19)", () => {
     expect(
       recordedKeepNotice({ name: "shop", reads: 0, writes: 2, write: false, writeAllowance: true }),
     ).toBe("kept shop: 2 writes · write is off, so each is refused (:api set shop write on)");
+  });
+});
+
+// Behaviour 26: the notice of `:api set <name> write on` on a recorded service says, as a keep's
+// does, that a write asks, what `m` on its question allows and how to turn that off.
+describe("recordedWriteOnNotice (behaviour 26)", () => {
+  test("it names m and write_allowance off, or says that each write asks when m is off", () => {
+    expect(recordedWriteOnNotice("shop", true)).toBe(
+      "shop: write on; each write asks, and m on its question allows 50 more of its operation " +
+        "(:api set shop write_allowance off)",
+    );
+    expect(recordedWriteOnNotice("shop", false)).toBe("shop: write on; each write asks");
   });
 });

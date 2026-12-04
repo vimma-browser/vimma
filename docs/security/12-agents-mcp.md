@@ -3278,7 +3278,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     site. A `busy` denial (the write rate, the site's back-off, RA10's cap) sends nothing
     and leaves it as it was.
   - **Caps.** Every covered write counts towards RA10's writes a day and runs at RA10's pace;
-    the read Vimma makes for its derived value counts as a read.
+    the read Vimma makes for its derived value counts as a read. A covered write that waits
+    for its turn of the pace is sent only while its allowance, the grant and the connection
+    still hold, and a write withdrawn while it waits is not sent.
   - **Shown.** The notice after `m` names whose sign-in the writes use, and the notice of
     `:api set <name> write on` says that `m` allows 50 more writes of an operation and that
     `write_allowance off` turns that off. The operation's id is shown as M90 shows one.
@@ -3295,8 +3297,25 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   a try, when the question that listed them has gone; `:api set <name> write off` turns
   them off. Mitigations: those of M86, the sign-in named in the question, RA7 with RA9's check of
   path arguments, RA10's cap, and the first write of each operation asked in each grant.
-  Tests (core; the host passes the caller's container and the offer's count, counts a covered
-  write against RA10 and ends the allowance on the failures above with the recorded call):
+  [`a_write_asks_without_a_grant_with_y_and_n_only`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`under_a_grant_each_write_asks_naming_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_batch_asks_once_and_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`write_off_and_a_derived_value_refuse_before_anything_is_asked`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_tried_service_refuses_a_write_and_a_batch`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`m_sends_the_write_and_the_next_writes_run_unasked`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`another_operation_shape_or_caller_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_that_fails_ends_the_allowance`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_stale_mark_made_by_another_caller_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_waiting_for_its_turn_is_not_sent_once_it_ended`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a taken write is still held only while its allowance, grant and connection are`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`where_m_is_offered_and_a_change_of_the_file_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`write_on_names_m_and_is_refused_for_a_proposed_file`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a status of 400 or above, another class, a reply that is not JSON or lacks a field`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a GraphQL reply whose top level holds errors, at status 200 too`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`its question names the call's sign-in and an old description's age`](../../packages/vimma-core/test/api-batch.test.ts),
+  [`a write's question says an old description's age after its body (behaviour 31)`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`it names m and write_allowance off, or says that each write asks when m is off`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`m is offered with a count of 50`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is offered with a derived value and for a GraphQL operation of unknown type`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is never offered for DELETE or a word of the list in an id, a path, a GraphQL name or a path argument`](../../packages/vimma-core/test/api-allowance.test.ts),
@@ -3315,8 +3334,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a recorded write's question offers m with its count of 50 and the free argument by its place`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the notice after m names the sign-in`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the log row of an m answer says 50 for a recorded write and 10 for a published one`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts)
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts).
+  Two ends come with the rules they belong to: `y` at RA13's diff, and a covered write's
+  derived value that cannot be fetched (RA12; until then a write that needs one is refused
+  before anything is asked): **⚠ gap**
+  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 - M90. Operation ids, field names, path templates and GraphQL names of a recording come from
   the site and are untrusted content: in tool results they are inside the untrusted-content
@@ -3332,6 +3354,23 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a kept service lists every seen operation; those outside only end in not approved`](../../packages/vimma-core/test/api-agent.test.ts),
   [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
   [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
+- M91. `login.fill`, `addons.commands`, `addons.run`, `:login` and `:addoncommands` are
+  **never** an agent's (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 14): none
+  is in `AGENT_KEY_ACTIONS`, so `vimma_keys` refuses them before anything is asked (M16, which
+  refuses every `:` too), and no MCP tool, no tool of the built-in agent and no command of the
+  control socket's agent role runs them, names an add-on's command or button, or runs anything
+  of an extension (A4). The login key works in an agent tab the user brought forward as in any
+  other tab, because the key is the user's own and grants a site nothing (decision 19); an
+  agent still cannot press it, read a password field or fill one (M25, M27).
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+- M92. An agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels)
+  **must never** ask the `VimmaFrameHints` actor (K18) and holds nothing from a frame of an
+  extension embedded in a page: no label, text, rectangle or element, so an agent cannot list
+  or press an entry of a password manager's menu (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
+  the user's own `f` asks that actor. A screenshot's image is outside this rule: it shows what
+  the tab shows.
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

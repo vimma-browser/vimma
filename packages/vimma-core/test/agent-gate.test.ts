@@ -2313,6 +2313,26 @@ describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
     expect(q.writeAllowances(2)).toEqual([]);
   });
 
+  test("a taken write is still held only while its allowance, grant and connection are", () => {
+    const q = allowed(50);
+    const taken = q.takeWrite(1, KEY, 2);
+    expect(taken).not.toBeNull();
+    const gen = taken?.gen ?? -1;
+    expect(q.holdsWrite(1, KEY, gen, 3)).toBe(true);
+    expect(q.holdsWrite(2, KEY, gen, 3)).toBe(false);
+    expect(q.holdsWrite(1, KEY, gen + 1, 3)).toBe(false);
+    // The grant ends (10 minutes from 0): a queued covered write is no longer held.
+    expect(q.holdsWrite(1, KEY, gen, 10 * 60_000 + 1)).toBe(false);
+    const ended = allowed(50);
+    const t = ended.takeWrite(1, KEY, 2);
+    ended.endWrite(1, KEY);
+    expect(ended.holdsWrite(1, KEY, t?.gen ?? -1, 3)).toBe(false);
+    const revoked = allowed(50);
+    const r = revoked.takeWrite(1, KEY, 2);
+    revoked.revoke();
+    expect(revoked.holdsWrite(1, KEY, r?.gen ?? -1, 3)).toBe(false);
+  });
+
   test("a count above 50 is clamped, one below 1 or not a whole number is 10, as is none", () => {
     expect(allowed(500).takeWrite(1, KEY, 2)?.of).toBe(50);
     expect(allowed(Infinity).takeWrite(1, KEY, 2)?.of).toBe(50);
