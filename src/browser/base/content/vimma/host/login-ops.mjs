@@ -7,23 +7,254 @@
 // which it runs through the extension layer (host/addon-ops.mjs). Chrome-only: VimmaHost runs it
 // from the user's key and command line, never from a page or an agent (behaviour 14). Hidden
 // while vimma.feature.keyboard_logins is off.
+//
+// Firefox's saved logins (behaviour 3, decisions 3, 4 and 16): the child in each frame finds the
+// login field as Firefox's login manager does (actors/login-field.mjs); this side counts the
+// logins of that frame's site (siteOrigins), from the origin of its principal, and asks the child
+// to focus the field and open Firefox's own list. The logins stay in Firefox's code: Vimma counts
+// them and never reads one, and logs nothing of a field, a user name or an origin.
 
 import { notImplementedText } from "../core/actions.mjs";
+import { HINT_TOP_TIMEOUT_MS } from "../core/hints.mjs";
+import {
+  NO_LOGIN_FIELD,
+  SAVED_LOGINS_OFF,
+  noSavedLoginText,
+  parseLoginFieldReply,
+} from "../core/logins.mjs";
+import { actorFor } from "../actors/actor-for.mjs";
+import { Passwords, SAVE_PREF } from "../services/Passwords.sys.mjs";
 import { keyboardLoginsOn } from "./addon-ops.mjs";
 
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
 
+const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
+  "resource://gre/modules/Timer.sys.mjs",
+);
+
+const lazy = /** @type {Lazy<"LoginHelper">} */ ({});
+ChromeUtils.defineESModuleGetters(lazy, {
+  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+});
+
+/** How long a subframe may take to answer, as for hints (actors/VimmaActors.sys.mjs). */
+const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
+const FRAME_TIMEOUT_DEFAULT = 150;
+/**
+ * How long the key waits for Firefox's list to show before it stops waiting to select the first
+ * login: the list waits for a primary password the user is typing.
+ */
+const LIST_WAIT_MS = 60_000;
+/** The first row of Firefox's list on a page that is not secure (LoginAutoComplete.sys.mjs). */
+const INSECURE_ROW = "insecureWarning";
+/** A saved login's row of Firefox's list; its other rows are actions (LoginAutoComplete.sys.mjs). */
+const LOGIN_ROW = "loginWithOrigin";
+
 /**
  * `login.fill`. Resolves to the notice's text, or null.
- * @param {WindowState} _s
- * @param {{ enterInsert: (browser: MozBrowser) => void }} _options  puts the tab in insert mode
+ * @param {WindowState} s
+ * @param {{ enterInsert: (browser: MozBrowser) => void }} options  puts the tab in insert mode
  *   once the login field has focus, as `gi` does
  * @returns {Promise<string | null>}
  */
-// eslint-disable-next-line no-unused-vars -- the login key's signature, which its builder fills in
-export async function fillLogin(_s, _options) {
+export async function fillLogin(s, { enterInsert }) {
   // A key bound to login_fill in config.toml, or a `:login` binding, reaches here while the
   // command is hidden.
   if (!keyboardLoginsOn()) return 'not a command: "login"';
-  return notImplementedText({ id: "login.fill" });
+  // "auto" is Firefox's saved logins until the add-on managers are built (Delivery part 4).
+  const { manager } = Passwords.loginManager();
+  if (manager !== "browser" && manager !== "auto") return notImplementedText({ id: "login.fill" });
+  return fillSavedLogin(s.win, enterInsert);
+}
+
+/**
+ * The saved-login path of the key (docs/specs/keyboard-logins.md behaviour 3). Each refusal
+ * leaves focus and mode as they were.
+ * @param {BrowserWindow} win
+ * @param {(browser: MozBrowser) => void} enterInsert
+ * @returns {Promise<string | null>}
+ */
+async function fillSavedLogin(win, enterInsert) {
+  if (!Services.prefs.getBoolPref(SAVE_PREF, true)) return SAVED_LOGINS_OFF;
+  const browser = win.gBrowser.selectedBrowser;
+  const found = await findLoginFrame(browser);
+  if (!found) return NO_LOGIN_FIELD;
+  const { bc, wg } = found;
+  const principal = wg.documentPrincipal;
+  const origin = principal.isContentPrincipal
+    ? lazy.LoginHelper.getLoginOrigin(principal.spec)
+    : null;
+  if (!origin) return NO_LOGIN_FIELD;
+  let count = 1;
+  try {
+    // A count reads no login and asks for no primary password (browser_vimma_login_fill.js).
+    const counts = await Promise.all(
+      siteOrigins(origin).map((o) => Services.logins.countLoginsAsync(o, "", null)),
+    );
+    count = counts.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0);
+  } catch {
+    // Storage that cannot count: Firefox's list says what it has.
+  }
+  if (count === 0) return noSavedLoginText(hostOf(principal) || origin);
+  // The user moved on while the count ran: another tab, or another page in this frame.
+  if (win.gBrowser.selectedBrowser !== browser || bc.currentWindowGlobal !== wg) return null;
+  const select = selectFirstLogin(win, browser);
+  let focused = false;
+  try {
+    focused = (await actorFor(bc)?.sendQuery("Vimma:LoginOpen")) === true;
+  } catch {
+    // The frame navigated or its process went away.
+  }
+  if (!focused) {
+    select.cancel();
+    return NO_LOGIN_FIELD;
+  }
+  enterInsert(browser);
+  select.listShownAlready();
+  return null;
+}
+
+/**
+ * The host and port the notice names, or "" for a principal without them.
+ * @param {nsIPrincipal} principal
+ */
+function hostOf(principal) {
+  try {
+    return principal.hostPort;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The login origins whose logins Firefox's list offers on a page of `origin` and that can be
+ * named without listing the store: the origin; its http: twin on an https: page while
+ * signon.schemeUpgrades is on; and while signon.includeOtherSubdomainsInLookup is on, each parent
+ * host down to the base domain and www. of it (LoginManagerParent.searchAndDedupeLogins matches
+ * more widely, but only searchLoginsAsync, which decrypts, lists the store: #1964).
+ * @param {string} origin  a login origin (LoginHelper.getLoginOrigin)
+ * @returns {string[]}
+ */
+function siteOrigins(origin) {
+  const url = new URL(origin);
+  const port = url.port ? `:${url.port}` : "";
+  const schemes = [url.protocol];
+  if (url.protocol === "https:" && lazy.LoginHelper.schemeUpgrades) schemes.push("http:");
+  const hosts = [url.hostname];
+  if (url.hostname && lazy.LoginHelper.includeOtherSubdomainsInLookup) {
+    let base = "";
+    try {
+      base = Services.eTLD.getBaseDomainFromHost(url.hostname);
+    } catch {
+      // An IP address or a single-label host has no base domain.
+    }
+    if (base) {
+      for (let host = url.hostname; host !== base && host.endsWith(`.${base}`);) {
+        host = host.slice(host.indexOf(".") + 1);
+        hosts.push(host);
+      }
+      hosts.push(`www.${base}`);
+    }
+  }
+  return [...new Set(schemes.flatMap((s) => hosts.map((h) => `${s}//${h}${port}`)))];
+}
+
+/**
+ * The frame of the selected tab whose login field the key uses: the focused frame first, then the
+ * tab's frames in document order (behaviour 3). Every frame is asked at once, each with the time
+ * hint collection gives it, and the first in that order whose reply passes the check wins.
+ * @param {MozBrowser} browser
+ * @returns {Promise<{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent } | null>}
+ */
+async function findLoginFrame(browser) {
+  const top = browser.browsingContext;
+  if (!top) return null;
+  const frames = top.getAllBrowsingContextsInSubtree();
+  const focused = Services.focus.focusedContentBrowsingContext;
+  if (focused && focused.top === top) {
+    const at = frames.indexOf(focused);
+    if (at > 0) frames.unshift(...frames.splice(at, 1));
+  }
+  const frameTimeout = Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT);
+  const replies = await Promise.all(
+    frames.map(async (bc) => {
+      const wg = bc.currentWindowGlobal;
+      const actor = actorFor(bc);
+      if (!wg || !actor) return null;
+      /** @type {number | undefined} */
+      let timer;
+      try {
+        /** @type {Promise<null>} */
+        const late = new Promise((resolve) => {
+          timer = setTimeout(resolve, bc === top ? HINT_TOP_TIMEOUT_MS : frameTimeout, null);
+        });
+        // From a content process, which may be compromised: checked, and nothing of it is kept
+        // but whether it found a field.
+        const reply = parseLoginFieldReply(
+          await Promise.race([actor.sendQuery("Vimma:LoginField"), late]),
+        );
+        return reply && bc.currentWindowGlobal === wg ? { bc, wg } : null;
+      } catch {
+        return null; // the frame navigated or its process went away
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
+  return replies.find((r) => r !== null) ?? null;
+}
+
+/**
+ * Selects the first login of Firefox's list once it shows for `browser` (decision 16), unless
+ * its first row is the "connection is not secure" warning, so that `Enter` alone fills nothing
+ * there; a list without a login gets no selection either. The wait ends at the first key the user presses in the window, a tab switch, or after
+ * LIST_WAIT_MS, so a list that shows later for another reason is left as Firefox opens it.
+ * @param {BrowserWindow} win
+ * @param {MozBrowser} browser
+ * @returns {{ cancel: () => void, listShownAlready: () => void }}
+ */
+function selectFirstLogin(win, browser) {
+  const popup = browser.autoCompletePopup;
+  let waiting = !!popup;
+  /** @type {number | undefined} */
+  let timer;
+  const cancel = () => {
+    if (!waiting) return;
+    waiting = false;
+    clearTimeout(timer);
+    popup?.removeEventListener("popupshown", onShown);
+    win.removeEventListener("keydown", cancel, true);
+    win.gBrowser.tabContainer.removeEventListener("TabSelect", cancel);
+  };
+  const onShown = () => {
+    const ours = waiting && win.gBrowser.selectedBrowser === browser;
+    cancel();
+    if (!ours || !popup) return;
+    try {
+      const view = popup.view;
+      if (!view?.matchCount || view.getStyleAt(0) === INSECURE_ROW) return;
+      // The first login, never an action row (the footer opens the password manager, another
+      // row fills a generated password).
+      for (let i = 0; i < view.matchCount; i++) {
+        if (view.getStyleAt(i) !== LOGIN_ROW) continue;
+        popup.selectedIndex = i;
+        return;
+      }
+    } catch {
+      // The list closed or changed under the key: it stays as Firefox shows it.
+    }
+  };
+  if (popup) {
+    popup.addEventListener("popupshown", onShown);
+    win.addEventListener("keydown", cancel, true);
+    win.gBrowser.tabContainer.addEventListener("TabSelect", cancel);
+    timer = setTimeout(cancel, LIST_WAIT_MS);
+  }
+  return {
+    cancel,
+    // The field showed its list before the key, so no popupshown comes.
+    listShownAlready: () => {
+      if (waiting && popup?.state === "open") onShown();
+    },
+  };
 }

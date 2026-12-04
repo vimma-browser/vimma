@@ -817,6 +817,9 @@ support-files = ["file_vimma_login.html"]
 
 ["browser_vimma_login_fill_off.js"]
 
+["browser_vimma_login_fill.js"]
+support-files = ["file_vimma_login_form.html"]
+
 ["browser_vimma_agent_cli.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 

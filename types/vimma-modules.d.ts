@@ -21,6 +21,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/hint-collect.mjs": typeof import("../src/browser/base/content/vimma/actors/hint-collect.mjs");
   "chrome://browser/content/vimma/actors/hover.mjs": typeof import("../src/browser/base/content/vimma/actors/hover.mjs");
   "chrome://browser/content/vimma/actors/link-at.mjs": typeof import("../src/browser/base/content/vimma/actors/link-at.mjs");
+  "chrome://browser/content/vimma/actors/login-field.mjs": typeof import("../src/browser/base/content/vimma/actors/login-field.mjs");
   "chrome://browser/content/vimma/actors/page-events.mjs": typeof import("../src/browser/base/content/vimma/actors/page-events.mjs");
   "chrome://browser/content/vimma/actors/page-scroll.mjs": typeof import("../src/browser/base/content/vimma/actors/page-scroll.mjs");
   "chrome://browser/content/vimma/actors/pdf-view.mjs": typeof import("../src/browser/base/content/vimma/actors/pdf-view.mjs");

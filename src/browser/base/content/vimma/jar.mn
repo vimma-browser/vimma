@@ -82,6 +82,7 @@ browser.jar:
         content/browser/vimma/actors/hover.mjs            (actors/hover.mjs)
         content/browser/vimma/actors/pdf-view.mjs         (actors/pdf-view.mjs)
         content/browser/vimma/actors/page-scroll.mjs      (actors/page-scroll.mjs)
+        content/browser/vimma/actors/login-field.mjs      (actors/login-field.mjs)
         content/browser/vimma/host/pdf-ops.mjs            (host/pdf-ops.mjs)
         content/browser/vimma/host/outline-ops.mjs        (host/outline-ops.mjs)
         content/browser/vimma/host/runners.mjs            (host/runners.mjs)

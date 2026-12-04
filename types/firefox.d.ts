@@ -216,6 +216,15 @@ interface nsILoginManager {
   addLoginAsync(login: nsILoginInfo): Promise<nsILoginInfo>;
   modifyLoginAsync(oldLogin: nsILoginInfo, newLogin: nsILoginInfo): Promise<nsILoginInfo>;
   removeLoginAsync(login: nsILoginInfo): Promise<void>;
+  /**
+   * How many logins match the three exactly; "" matches any value, null a form login's absent
+   * HTTP realm. Reads no login, so it asks for no primary password.
+   */
+  countLoginsAsync(
+    origin: string,
+    formActionOrigin: string,
+    httpRealm: string | null,
+  ): Promise<number>;
   /** False while a primary password is set and not entered this session. */
   readonly isLoggedIn: boolean;
   /** Settled once login storage has started; isLoggedIn reads false before. */
@@ -467,6 +476,26 @@ interface VimmaChildQueries {
 interface AutoCompleteChildActor {
   readonly popupOpen: boolean;
 }
+// engine/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs (the members Vimma calls).
+interface LoginManagerChildActor {
+  /** A field that has been a password field, or a username field the manager offers logins in. */
+  isLoginManagerField(input: HTMLInputElement): boolean;
+  stateForDocument(doc: Document): {
+    /** [username, new password, current password] of the field's form; nulls for no login field. */
+    getUserNameAndPasswordFields(field: HTMLInputElement): (HTMLInputElement | null)[];
+  };
+}
+// engine/toolkit/content/widgets/autocomplete-popup.js: a window's #PopupAutoComplete, and the
+// view of a content field's results that AutoCompleteParent.sys.mjs gives it.
+interface AutoCompletePopupElement extends XULPopupElement {
+  selectedIndex: number;
+  readonly view: { readonly matchCount: number; getStyleAt(index: number): string } | null;
+}
+// engine/toolkit/components/satchel/nsIFormFillController.idl
+interface nsIFormFillController extends nsISupports {
+  /** Opens the controlled field's list, or closes it when it is open. */
+  showPopup(): void;
+}
 // engine/docshell/base/nsIDocShell.idl and nsIDocShellTreeItem.idl (the members Vimma uses);
 // isLoadingDocument is nsIWebProgress's, which a docshell also is.
 interface nsIDocShell extends nsISupports {
@@ -601,6 +630,10 @@ interface nsIPrincipal {
   readonly asciiHost: string;
   readonly baseDomain: string;
   readonly exposablePrePath: string;
+  /** The host and a port that is not the scheme's default; may throw as `host` does. */
+  readonly hostPort: string;
+  /** The whole URI of a content principal. */
+  readonly spec: string;
   readonly privateBrowsingId: number;
   /** The extension's WebExtensionPolicy for its own principals (moz-extension:), else null. */
   readonly addonPolicy: object | null;
@@ -704,7 +737,16 @@ interface LazyModules {
   LoginHelper: {
     isPrimaryPasswordSet(): boolean;
     getOSAuthEnabled(): boolean;
+    /** `scheme://host[:port]` of a URL as logins are saved under it, or null (no host). */
+    getLoginOrigin(uriString: string): string | null;
+    /** signon.schemeUpgrades: an https: page's list offers its http: twin's logins. */
+    readonly schemeUpgrades: boolean;
+    /** signon.includeOtherSubdomainsInLookup: a page's list offers its site's other hosts'. */
+    readonly includeOtherSubdomainsInLookup: boolean;
   };
+  // engine/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs: a frame's login manager
+  // (null where it is not registered).
+  LoginManagerChild: { forWindow(win: Window): LoginManagerChildActor | null | undefined };
   // engine/toolkit/modules/FileUtils.sys.mjs (an nsIFile constructor)
   FileUtils: { File: new (path: string) => nsIFile };
   // engine/netwerk/base/NetUtil.sys.mjs
@@ -1763,6 +1805,8 @@ interface nsICommandLine {
 interface MozBrowser {
   goBack(requireUserInteraction?: boolean): void;
   goForward(requireUserInteraction?: boolean): void;
+  /** Its window's #PopupAutoComplete, which shows a content field's list; null without one. */
+  readonly autoCompletePopup: AutoCompletePopupElement | null;
 }
 // engine/dom/chrome-webidl/BrowsingContext.webidl
 interface CanonicalBrowsingContext {
@@ -2515,6 +2559,7 @@ interface XPCOMClasses {
   "@mozilla.org/gio-service;1"?: nsIJSCID;
   "@mozilla.org/io/string-input-stream;1": nsIJSCID;
   "@mozilla.org/login-manager/loginInfo;1": nsIJSCID;
+  "@mozilla.org/satchel/form-fill-controller;1": nsIJSCID;
   "@mozilla.org/network/file-input-stream;1": nsIJSCID;
   "@mozilla.org/network/protocol-proxy-service;1": nsIJSCID;
   "@mozilla.org/network/server-socket;1": nsIJSCID;
@@ -2634,6 +2679,7 @@ interface XPCOMInterfaces {
   };
   nsIRemoteTab: nsIJSIID<nsIRemoteTab>;
   nsISecretDecoderRing: nsIJSIID<nsISecretDecoderRing>;
+  nsIFormFillController: nsIJSIID<nsIFormFillController>;
   nsIRequest: nsIJSIID<nsIRequest> & {
     readonly LOAD_ANONYMOUS: number;
     readonly INHIBIT_CACHING: number;
