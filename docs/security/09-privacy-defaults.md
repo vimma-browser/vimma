@@ -3,7 +3,7 @@
 Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
 [m0-safebrowsing-key](../specs/m0-safebrowsing-key.md),
 [password-storage](../specs/password-storage.md), [agent-apis](../specs/agent-apis.md),
-[recorded-apis](../specs/recorded-apis.md).
+[recorded-apis](../specs/recorded-apis.md), [keyboard-logins](../specs/keyboard-logins.md).
 
 - P1. Vimma **must** be built without telemetry reporting and upload nothing.
   [`test_no_telemetry_upload`](../../tests/browser/browser_vimma_mozilla_services.js)
@@ -156,3 +156,18 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   What a keep and the daily caps write: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+- P14. Vimma **never** holds a saved login. For Firefox's saved logins the login key
+  (`login.fill`, spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 3 and decisions 3,
+  4 and 16) asks the page's frames which field Firefox's login manager treats as a login field,
+  focuses it as `gi` does and opens Firefox's own list (the form fill controller's
+  `showPopup()`): the list, the fill, the primary password prompt and the "connection is not
+  secure" row stay Firefox's, and nothing is written into the page before the user's `Enter`. A
+  frame's answer is only the field's kind and whether it has focus (`parseLoginFieldReply`;
+  anything else is dropped). The one fact about saved logins the parent reads is whether Firefox
+  holds any for the field's origin, read in the parent from the frame's principal, never from
+  the page's answer. For a manager add-on Vimma runs its command or opens its popup (A4 to A6)
+  and reads nothing of its vault. No user name, origin of a login, field value or command
+  argument is written to a log, the browser console or `about:vimma`. Accepted risk: a filled
+  password is a field value the page's scripts can read, after this key as after a click, and
+  with `fill_on_load = false` the key keeps that setting's promise (P10).
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))

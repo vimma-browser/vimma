@@ -2,9 +2,11 @@
 
 Whether a key is Vimma's or the page's depends on the tab's mode, which the content actor's focus
 reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md),
-[insert-focus](../specs/insert-focus.md).
+[insert-focus](../specs/insert-focus.md), [keyboard-logins](../specs/keyboard-logins.md) (an
+extension's frame in a page).
 
-**Reach:** pages, through focus changes in their own frames.
+**Reach:** pages, through focus changes in their own frames and in the extension frames they
+embed.
 
 - K1. Only the frame that has focus **may** report focus for a tab, and a report that is not a
   well-formed descriptor **must** be dropped; a report changes only its own tab's mode.
@@ -218,3 +220,30 @@ reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md
   [`normal_mode_gy_copies_only_the_one_link_around_the_selection`](../../tests/browser/browser_vimma_copy_link.js),
   [`javascript_link_is_not_copied`](../../tests/browser/browser_vimma_copy_link.js),
   [`each refused group is invalid-args naming the key (M16)`](../../packages/vimma-core/test/agent-keys.test.ts)
+- K17. While keyboard focus is in a frame of an extension embedded in a web page, the tab
+  **must** be in insert mode: every key but `Esc` and Vimma's global chords reaches the frame,
+  so a letter typed in a password manager's menu never runs a Vimma action on the page behind
+  it (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 9 and decision 8). The
+  parent decides this from the focused browsing context's principal (an extension's, under a
+  top document that is not), each time it reads the tab's mode (`host/extension-frames.mjs`),
+  and stores nothing, so a page **cannot** claim the mode for a frame of its own or keep it
+  after focus leaves the extension's frame. `Esc` **must** end it, returning the tab to normal
+  mode and focus to the page. The keys go to the extension's document, not to the page
+  embedding it, which cannot read them across the origin boundary. Accepted risk: a page can
+  embed an extension's web-accessible page and focus it from script; the user's next keys then
+  go to that extension's frame until `Esc`, and the status bar shows insert mode.
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+- K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
+  frame, **must** answer only in a frame embedded in a web page, and only two messages from
+  the parent: `VimmaFrameHints:Collect`, whose reply is the targets' rectangles and kinds
+  (`click` or `input`) with an index id each, and no text, link address or field value; and
+  `VimmaFrameHints:Press`, which presses one target of the last collection. It sends nothing
+  unasked and listens to no event (spec [keyboard-logins](../specs/keyboard-logins.md),
+  behaviour 10 and decisions 9 and 17). The parent **must** check every reply
+  (`parseFrameHintsReply`: exactly those keys, at most 500 targets, unique ids, finite
+  rectangles and a known kind; anything more refuses the whole reply), and asks the actor only
+  for the user's own `f`, never for an agent's collection (M92) or for a hint action that needs
+  an address or text. The main content actor still never attaches to `moz-extension:`
+  documents (K7).
+  The reply's check: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The actor: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
