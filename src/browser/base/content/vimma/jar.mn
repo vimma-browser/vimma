@@ -54,6 +54,7 @@ browser.jar:
         content/browser/vimma/host/find-bar.mjs           (host/find-bar.mjs)
         content/browser/vimma/host/copy-mode.mjs          (host/copy-mode.mjs)
         content/browser/vimma/host/element-focus.mjs      (host/element-focus.mjs)
+        content/browser/vimma/host/extension-frames.mjs   (host/extension-frames.mjs)
         content/browser/vimma/host/page-ops.mjs           (host/page-ops.mjs)
         content/browser/vimma/host/browser-ops.mjs        (host/browser-ops.mjs)
         content/browser/vimma/host/hover-ops.mjs          (host/hover-ops.mjs)

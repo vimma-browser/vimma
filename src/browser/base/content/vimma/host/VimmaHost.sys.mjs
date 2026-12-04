@@ -10,6 +10,14 @@
 // dispatcher and consumes the keys that are ours.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
+import {
+  afterFrameFocus,
+  focusedExtensionFrame,
+  isUserFrame,
+  leaveExtensionFrame,
+  leftExtensionFrame,
+  markUserFrame,
+} from "./extension-frames.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { SETUP_SCREENS } from "../core/control.mjs";
 import { resolveEscape } from "../core/escape.mjs";
@@ -68,7 +76,7 @@ import { UrlbarQueries } from "./urlbar-queries.mjs";
 import { newWindowState } from "./window-state.mjs";
 import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
 import { KeyLog } from "./key-log.mjs";
-import { addonNames } from "./addon-ops.mjs";
+import { addonNames, keyboardLoginsOn } from "./addon-ops.mjs";
 import { forgetSitePermissions } from "./permission-ops.mjs";
 import { popupStatus } from "./popup-ops.mjs";
 import { PdfOps, pdfFindStatus } from "./pdf-ops.mjs";
@@ -442,6 +450,7 @@ const TEXT_KEYS = new Set(["Process", "Dead", "Unidentified"]);
 function noteUserInput(browser) {
   lastUserInput.set(browser, ChromeUtils.now());
   pageInsert.delete(browser);
+  if (keyboardLoginsOn()) markUserFrame(browser);
   if (browserModes.get(browser) === "insert") userInsertDoc.set(browser, topWindowId(browser));
 }
 
@@ -454,6 +463,32 @@ function noteUserInput(browser) {
 function setBrowserModeByUser(browser, mode) {
   if (mode !== "insert") userInsertDoc.delete(browser);
   setBrowserMode(browser, mode);
+}
+
+/**
+ * Whether keys for `browser` go to an extension's frame in its page (keyboard-logins decision 8):
+ * focus is in one, and no Esc holds the tab in normal, so a page that focuses the frame again
+ * from script after Esc does not take the user's keys away from Vimma (K4).
+ * @param {MozBrowser} browser
+ */
+function inExtensionFrame(browser) {
+  if (!keyboardLoginsOn() || escapeHold.get(browser) === topWindowId(browser)) return false;
+  return !!focusedExtensionFrame(browser);
+}
+
+/**
+ * A press of the user's on a tab's page, which the chrome window sees before the page: a click
+ * into an extension's frame, whose document has no actor of Vimma's to say so, is the user's own
+ * as Vimma:Click is (K17).
+ * @param {MouseEvent} e
+ */
+function onPagePress(e) {
+  const target = /** @type {Element | null} */ (e.target);
+  if (e.isTrusted && keyboardLoginsOn() && target && isBrowser(target)) {
+    VimmaHost.onUserClick(target);
+    // Focus may already be in the frame, where the press moves none: the mode shown is read again.
+    VimmaHost.onFrameFocus(target);
+  }
 }
 
 /** @param {MozBrowser} browser */
@@ -519,7 +554,10 @@ function elementOf(browser) {
 function blurPage(browser) {
   userInsertDoc.delete(browser);
   escapeHold.set(browser, topWindowId(browser));
-  const blur = VimmaActors.blur(browser);
+  // Out of an extension's frame, which has no actor of Vimma's: from the page around it.
+  const frame = keyboardLoginsOn() ? focusedExtensionFrame(browser) : null;
+  if (frame) leaveExtensionFrame(frame);
+  const blur = frame ? null : VimmaActors.blur(browser);
   if (blur) lastBlur.set(browser, blur);
   else lastBlur.delete(browser);
 }
@@ -849,6 +887,7 @@ export const VimmaHost = {
     // block's outline follows a resize; a click ends the focus.
     win.addEventListener("resize", state.onCancelHints);
     win.addEventListener("mousedown", state.onMouseDown, true);
+    win.addEventListener("mousedown", onPagePress, true);
     // Passive: it only reads, so it never holds up the scroll (APZ need not wait for it).
     win.addEventListener("wheel", state.onWheel, { capture: true, passive: true });
     // After the keys: an upstream change in tab code must not cost us ctrl+b.
@@ -999,6 +1038,7 @@ export const VimmaHost = {
     state.menus.destroy();
     win.removeEventListener("resize", state.onCancelHints);
     win.removeEventListener("mousedown", state.onMouseDown, true);
+    win.removeEventListener("mousedown", onPagePress, true);
     win.removeEventListener("wheel", state.onWheel, { capture: true });
     this._cancelHints(state);
     state.element.leave();
@@ -1230,9 +1270,13 @@ export const VimmaHost = {
     const findbar = tab && state.win.gBrowser.getCachedFindBar(tab);
     // A page without our actor takes every key itself: in use while shown.
     const mode = this._browserMode(browser);
+    // An extension's frame the page focused with no input of the user's is the page's too.
+    const byPage =
+      pageInsert.has(browser) ||
+      (inExtensionFrame(browser) && !recentUserInput(browser) && !isUserFrame(browser));
     return (
       (!!findbar && !findbar.hidden) ||
-      (mode !== "normal" && !(mode === "insert" && pageInsert.has(browser))) ||
+      (mode !== "normal" && !(mode === "insert" && byPage)) ||
       state.hint?.browser === browser ||
       state.find.session?.browser === browser ||
       state.dispatcher.pending().length > 0
@@ -1426,6 +1470,10 @@ export const VimmaHost = {
    *   document had
    */
   onFocusReport(browser, { descriptor, trigger, frame, windowId, user = false, gen = 0 }) {
+    // Focus is in a frame with Vimma's actor, perhaps back from an extension's frame, whose
+    // insert is stored nowhere (keyboard-logins decision 8): the status bar reads the mode again.
+    const shown = leftExtensionFrame(browser) ? stateOfBrowser(browser) : null;
+    if (shown) this._emit(shown);
     const mode = browserModes.get(browser) ?? "normal";
     const site = siteInsert(browser);
     if (frame && trigger === "focusin" && isEditable(descriptor, { site }).editable) {
@@ -1491,6 +1539,21 @@ export const VimmaHost = {
   },
 
   /**
+   * `browser`'s page lost focus, perhaps to an extension's frame (VimmaParent's
+   * Vimma:FrameFocus): the status bar shows the mode keys get there (_browserMode).
+   * @param {MozBrowser} browser
+   */
+  onFrameFocus(browser) {
+    const state = stateOfBrowser(browser);
+    if (!state || !keyboardLoginsOn()) return;
+    afterFrameFocus(browser, () => {
+      // Focus went into the frame on the user's press or key: the frame is theirs (D13).
+      if (recentUserInput(browser)) markUserFrame(browser);
+      this._emit(state);
+    });
+  },
+
+  /**
    * Tests only: forgets when the user last gave `browser`'s page input, as a pause of more than
    * USER_INPUT_RECENT_MS would.
    * @param {MozBrowser} browser
@@ -1535,12 +1598,14 @@ export const VimmaHost = {
 
   /**
    * The page mode keys get while `browser` has focus. A page without our actor (extension
-   * pages, data:, blob:) stays in insert, as every page was before M1.
+   * pages, data:, blob:) stays in insert, as every page was before M1; so does a page while
+   * focus is in an extension's frame in it (keyboard-logins decision 8, extension-frames.mjs).
    * @param {MozBrowser} browser
    * @returns {PageMode}
    */
   _browserMode(browser) {
     if (!VimmaActors.has(browser)) return "insert";
+    if (inExtensionFrame(browser)) return "insert";
     return browserModes.get(browser) ?? "normal";
   },
 

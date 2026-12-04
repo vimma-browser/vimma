@@ -204,6 +204,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/download-ops.mjs": typeof import("../src/browser/base/content/vimma/host/download-ops.mjs");
   "chrome://browser/content/vimma/host/edit-keys.mjs": typeof import("../src/browser/base/content/vimma/host/edit-keys.mjs");
   "chrome://browser/content/vimma/host/element-focus.mjs": typeof import("../src/browser/base/content/vimma/host/element-focus.mjs");
+  "chrome://browser/content/vimma/host/extension-frames.mjs": typeof import("../src/browser/base/content/vimma/host/extension-frames.mjs");
   "chrome://browser/content/vimma/host/find-bar.mjs": typeof import("../src/browser/base/content/vimma/host/find-bar.mjs");
   "chrome://browser/content/vimma/host/find.mjs": typeof import("../src/browser/base/content/vimma/host/find.mjs");
   "chrome://browser/content/vimma/host/firefox-keys.mjs": typeof import("../src/browser/base/content/vimma/host/firefox-keys.mjs");

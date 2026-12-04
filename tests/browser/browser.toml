@@ -263,6 +263,9 @@ support-files = ["file_vimma_routes_redirect.sjs"]
 ["browser_vimma_workspace_routing.js"]
 support-files = ["file_vimma_cookie.html"]
 
+["browser_vimma_extension_frames.js"]
+support-files = ["file_vimma_extension_frame.html", "head_vimma_extension_frames.js"]
+
 ["browser_vimma_workspace_extension_tabs.js"]
 support-files = ["file_vimma_extension_signin.sjs"]
 
