@@ -279,9 +279,22 @@ describe("config.toml fuzzing", () => {
           fc.oneof(
             nastyString,
             fc
-              .array(fc.constantFrom("~", "/", ".", "..", "Downloads", "downloads", "x", ""), {
-                maxLength: 6,
-              })
+              .array(
+                fc.constantFrom(
+                  "~",
+                  "<downloads>",
+                  "/",
+                  ".",
+                  "..",
+                  "Downloads",
+                  "downloads",
+                  "x",
+                  "",
+                ),
+                {
+                  maxLength: 6,
+                },
+              )
               .map((p) => p.join("/")),
           ),
           fc.oneof(fc.integer({ min: -5, max: 5000 }), fc.constantFrom('"9"', "1.5")),
@@ -299,8 +312,9 @@ describe("config.toml fuzzing", () => {
             const m = r.config.mcp;
             expect(m.downloadMaxMb >= 1 && m.downloadMaxMb <= 4096).toBe(true);
             const home = "/home/u";
-            const path = resolveDownloadDir(m.downloadDir, home);
-            expect(["/", home, `${home}/Downloads`]).not.toContain(path);
+            const downloads = `${home}/Downloads`;
+            const path = resolveDownloadDir(m.downloadDir, home, downloads);
+            expect(["/", home, downloads]).not.toContain(path);
             expect(path.toLowerCase()).not.toBe(`${home}/downloads`);
           },
         ),

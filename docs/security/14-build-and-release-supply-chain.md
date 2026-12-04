@@ -995,7 +995,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`%s runs the browser jobs, and the reason names it`](../../tools/ci/test/docs-only.test.ts),
   [`no file that runs the browser jobs imports a file that skips them`](../../tools/ci/test/docs-only.test.ts),
   [`%s runs cargo, and the reason names it`](../../tools/ci/test/docs-only.test.ts),
-  [`e2e.yml: the mochitest job runs unless the change cannot reach the browser`](../../tools/ci/test/docs-only.test.ts),
+  [`e2e.yml: the mochitest jobs run unless the change cannot reach the browser`](../../tools/ci/test/docs-only.test.ts),
   [`ci.yml: Markdown checks run on every change, the rest unless docs-only`](../../tools/ci/test/docs-only.test.ts)
 - B23. claude.yml `spec` runs Claude Code with the Claude credential on a runner where Claude
   edits files and runs the tests it writes, so what reaches the model and what those commands

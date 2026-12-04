@@ -118,8 +118,8 @@ add_task(async function bar_is_visible_at_the_window_bottom() {
   Assert.ok(b, "#vimma-statusbar exists");
   Assert.ok(hasSize(b), "the bar has a size");
   // Only our zero-height prompt rows (the command line, the rename prompt, the agent question,
-  // and the request view and the API token field, which stay in the window, hidden, once an
-  // earlier file opened them) may sit between.
+  // and the request view and the `:api token` field, which stay in the window, hidden, once an
+  // earlier file of the shard opened them) may sit between.
   const rows = [
     "vimma-cmdline",
     "vimma-rename",

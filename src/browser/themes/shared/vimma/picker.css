@@ -119,6 +119,22 @@
     grid-template-columns: 9ch minmax(0, 1fr) minmax(0, calc(28rem * var(--vimma-font-scale, 1)));
   }
 
+  /* The command picker (docs/specs/keyboard-logins.md behaviour 11): the description, then the
+     add-on, the shortcut and the Vimma action that has its chord, wide enough for that mark to
+     show whole, since it is why a shortcut does nothing. */
+  &#vimma-command-picker {
+    width: min(calc(64rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
+  }
+
+  &#vimma-command-picker .vimma-picker-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, calc(32rem * var(--vimma-font-scale, 1)));
+  }
+
+  /* Its rows have no index, so the title starts where the heading does. */
+  &#vimma-command-picker .vimma-picker-index {
+    display: none;
+  }
+
   /* `:api list` (docs/specs/agent-apis.md decision 60): the state word, the service's name, then
      its base, token, write, operations and file on one line, cut at the end when narrow. The
      state column fits `recorded, not kept` (docs/specs/recorded-apis.md behaviour 14), the

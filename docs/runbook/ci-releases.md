@@ -140,7 +140,8 @@ CHANGELOG.md --version X.Y.Z` on the tag's checkout prints the notes to paste.
   bump PR. A draft release PR is first marked ready for review through the same token, since
   GitHub never merges a draft; that starts the full checks the draft skipped, and the job sets
   auto-merge only once the newest mochitest and Semgrep checks on the head are no longer the
-  draft's skips (it polls the head's check runs for up to 3 minutes, and fails without setting
+  draft's skips (the draft's mochitest check is a failure, never a skip, and holds the merge
+  until the ready run's Linux suites end; it polls the head's check runs for up to 3 minutes, and fails without setting
   auto-merge if they do not start; a person then merges the ready PR). GitHub merges it
   when the required checks pass; that merge's push starts this workflow again, which tags and
   creates the draft release and starts `release.yml`. Publishing the draft stays a click. Any other push logs a notice naming the check that did not hold (the run's
