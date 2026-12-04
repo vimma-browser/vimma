@@ -7,6 +7,7 @@ import {
   checkRecordedProposal,
   keptWrite,
   recordedFileText,
+  recordedKeepNotice,
   recordedProposeWhat,
 } from "../src/api/recorded-propose.mjs";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
@@ -354,5 +355,31 @@ describe("keptWrite: what a kept widening does to write (behaviour 19, decision 
     expect(
       recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" }),
     ).not.toHaveProperty("signIn");
+  });
+});
+
+// Behaviours 18 and 19, decision 27: the notice of a keep says what was kept and, when writes
+// are on after it, what a write does and how to turn writes or the allowance off; a widening's
+// keep that adds a write beside writes the user turned off names the command that turns them on.
+describe("recordedKeepNotice (behaviours 18 and 19)", () => {
+  test("a keep that turned writes on says what a write does and how to turn it off", () => {
+    expect(
+      recordedKeepNotice({ name: "shop", reads: 3, writes: 2, write: true, writeAllowance: true }),
+    ).toBe(
+      "kept shop: 3 reads, 2 writes · each write asks, and m on its question allows 50 more of " +
+        "its operation (:api set shop write off · :api set shop write_allowance off)",
+    );
+    expect(
+      recordedKeepNotice({ name: "shop", reads: 1, writes: 1, write: true, writeAllowance: false }),
+    ).toBe("kept shop: 1 read, 1 write · each write asks (:api set shop write off)");
+  });
+
+  test("reads only, and writes kept with write off", () => {
+    expect(
+      recordedKeepNotice({ name: "shop", reads: 3, writes: 0, write: false, writeAllowance: true }),
+    ).toBe("kept shop: 3 reads");
+    expect(
+      recordedKeepNotice({ name: "shop", reads: 0, writes: 2, write: false, writeAllowance: true }),
+    ).toBe("kept shop: 2 writes · write is off, so each is refused (:api set shop write on)");
   });
 });

@@ -149,6 +149,97 @@ export function findResult(service, index, { query, operation }) {
   };
 }
 
+/** The words that end the line of a seen operation outside `only` (recorded-apis I13). */
+const NOT_APPROVED_MARK = "  not approved";
+
+/**
+ * Whose sign-in a recorded service's calls use for this caller, as `vimma_api_find`'s row and a
+ * proposal's result say it (docs/specs/recorded-apis.md behaviour 44): `workspace`, the agent
+ * workspace's, which is an MCP agent's own; `conversation`, a conversation's own; `shared`, the
+ * agent workspace's for a conversation whose file says `shared_sign_in = true`, which that
+ * conversation's own pages do not have. The words, not the line's name: no result names
+ * `shared_sign_in` (behaviour 44).
+ * @param {Pick<ApiService, "sharedSignIn">} service
+ * @param {{ conversation: boolean }} caller
+ * @returns {"workspace" | "conversation" | "shared"}
+ */
+export function signInWord(service, { conversation }) {
+  if (!conversation) return "workspace";
+  return signInContainer(service, { conversation }) === "workspace" ? "shared" : "conversation";
+}
+
+/**
+ * A recorded service, or a seen list, as `vimma_api_find` with no arguments lists it (recorded-apis
+ * behaviours 15 and 44, gap G4, I13): its site as the host, no token (its calls carry a
+ * container's cookies), marked recorded, `approved: false` for a seen list nobody approved yet,
+ * and whose sign-in this caller's calls use.
+ * @param {{ name: string, site: string }} service
+ * @param {number | null} operations  after `only`; a seen list's every operation
+ * @param {{ signIn: "workspace" | "conversation" | "shared", approved?: boolean,
+ *   tried?: boolean, proposed?: boolean }} options
+ */
+export function recordedRow({ name, site }, operations, options) {
+  const { signIn, approved = true, tried = false, proposed = false } = options;
+  return {
+    name,
+    host: site,
+    auth: "none",
+    token: false,
+    operations,
+    proposed: tried ? false : proposed,
+    ...(tried ? { tried: true } : {}),
+    recorded: true,
+    ...(approved ? {} : { approved: false }),
+    sign_in: signIn,
+  };
+}
+
+/**
+ * A find of a recorded service or a seen list (recorded-apis behaviours 15 and 22, I13): every
+ * seen operation of the description, so that an agent can propose the ones its task needs, best
+ * first as agent-apis behaviour 10 ranks them, inside the untrusted-content delimiters (M7). A
+ * seen list nobody approved (`only` null) is marked `approved: false`; in a service in force,
+ * the line of an operation outside `only` ends in two spaces and `not approved` (ids and paths
+ * hold no space, so a site cannot forge the mark).
+ * @param {string} name @param {ApiIndex} index  the description's whole index (recordedIndex)
+ * @param {{ query?: string, operation?: string }} find
+ * @param {{ only: readonly string[] | null, readOps?: readonly string[] }} scope
+ */
+export function recordedFindResult(name, index, { query, operation }, { only, readOps = [] }) {
+  const approved = only === null ? null : new Set(only);
+  const marked = (/** @type {string} */ line) => {
+    const id = line.slice(0, line.indexOf("  "));
+    return approved && !approved.has(id) ? `${line}${NOT_APPROVED_MARK}` : line;
+  };
+  const seen = only === null ? { approved: /** @type {const} */ (false) } : {};
+  if (operation !== undefined) {
+    const signature = operationSignature(index, operation, { readOps });
+    if (signature === null) {
+      throw new ApiAgentError(
+        `${name} has no operation "${operation}": search with a query, or use the site's pages`,
+      );
+    }
+    const [head = "", ...rest] = signature.split("\n");
+    return {
+      service: name,
+      signature: wrapUntrusted([marked(head), ...rest].join("\n")),
+      ...seen,
+    };
+  }
+  const lines = findOperations(index, query ?? "", { readOps }).map(marked);
+  if (!lines.length) {
+    throw new ApiAgentError(
+      `no operation of ${name} matches those words: try other words, or use the site's pages`,
+    );
+  }
+  return {
+    service: name,
+    operations: wrapUntrusted(lines.join("\n")),
+    count: lines.length,
+    ...seen,
+  };
+}
+
 /**
  * What a find's question, notice and `:mcp log` row show (behaviour 15).
  * @param {{ service?: string, query?: string, operation?: string }} find

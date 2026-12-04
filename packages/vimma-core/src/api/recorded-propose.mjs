@@ -15,6 +15,7 @@
  * list and asks the gate, ConfigHost writes.
  */
 import { hasInvisible } from "../agent/agent-act.mjs";
+import { RECORDED_ALLOWANCE_WRITES } from "./api-allowance.mjs";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import {
@@ -274,4 +275,31 @@ export function recordedFileText(proposal, { readOps = [] } = {}) {
     `write = ${writes}`,
     "",
   ].join("\n");
+}
+
+/** `n` and its noun, `1 read`, `3 writes`. @param {number} n @param {string} noun */
+const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
+
+/**
+ * The notice of a keep of a recorded service (behaviours 18 and 19, decision 27): what was kept
+ * and, while `write` is on after it, that each write still asks, what `m` on its question does
+ * and the commands that turn writes and the allowance off. Writes kept while `write` stays off
+ * (a widening kept beside writes the user turned off) are said to be refused, with the command
+ * that turns them on.
+ * @param {{ name: string, reads: number, writes: number, write: boolean,
+ *   writeAllowance: boolean }} kept  the counts of the file's `only` after the keep, `read_ops`
+ *   applied, and the file's `write` and `write_allowance` after it
+ */
+export function recordedKeepNotice({ name, reads, writes, write, writeAllowance }) {
+  const what = [
+    ...(reads ? [counted(reads, "read")] : []),
+    ...(writes ? [counted(writes, "write")] : []),
+  ].join(", ");
+  const head = `kept ${name}: ${what || "no operation"}`;
+  if (!writes) return head;
+  if (!write) return `${head} · write is off, so each is refused (:api set ${name} write on)`;
+  return writeAllowance
+    ? `${head} · each write asks, and m on its question allows ${RECORDED_ALLOWANCE_WRITES} more of ` +
+        `its operation (:api set ${name} write off · :api set ${name} write_allowance off)`
+    : `${head} · each write asks (:api set ${name} write off)`;
 }
