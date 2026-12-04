@@ -2444,6 +2444,7 @@ interface XPCOMClasses {
   "@mozilla.org/alerts-service;1": nsIJSCID;
   "@mozilla.org/binaryinputstream;1": nsIJSCID;
   "@mozilla.org/browser/shell-service;1": nsIJSCID;
+  "@mozilla.org/cookieJarSettings;1": nsIJSCID;
   "@mozilla.org/consoleAPI-storage;1": nsIJSCID;
   "@mozilla.org/content/style-sheet-service;1": nsIJSCID;
   "@mozilla.org/file/local;1": nsIJSCID;
@@ -2527,6 +2528,7 @@ interface XPCOMInterfaces {
     /** The content types by name; a name this Firefox does not have is undefined. */
     readonly [type: `TYPE_${string}`]: number | undefined;
   };
+  nsICookieJarSettings: nsIJSIID<nsICookieJarSettings>;
   nsICryptoHash: nsIJSIID<nsICryptoHash> & {
     readonly SHA256: number;
     readonly SHA512: number;
@@ -2719,6 +2721,22 @@ interface nsINestedURI extends nsISupports {
 // engine/netwerk/base/nsIReferrerInfo.idl: `policy` is a referrer policy constant.
 interface nsIReferrerInfo extends nsISupports {
   init(policy: number, sendReferrer?: boolean, originalReferrer?: nsIURI | null): void;
+}
+// engine/netwerk/base/nsILoadInfo.idl, engine/netwerk/cookie/nsICookieJarSettings.idl and
+// engine/netwerk/protocol/http/nsIHttpChannel.idl: the cookie jar settings, the referrer and the
+// empty header a recorded call's channel is given (services/api-net.mjs).
+interface nsILoadInfo {
+  cookieJarSettings: nsICookieJarSettings;
+}
+interface nsICookieJarSettings extends nsISupports {
+  initWithURI(uri: nsIURI, isPrivate: boolean): void;
+  /** The partition key of a jar made with initWithURI: the site, as `(scheme,domain)`. */
+  readonly partitionKey: string;
+}
+interface nsIHttpChannel {
+  referrerInfo: nsIReferrerInfo | null;
+  /** Sets the header with an empty value, which setRequestHeader would remove instead. */
+  setEmptyRequestHeader(header: string): void;
 }
 // engine/xpcom/io/nsIFile.idl
 interface nsIFile {

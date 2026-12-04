@@ -12,6 +12,8 @@
 // - `csrf`: a write guarded as shops guard theirs: a POST of JSON whose Origin is the shop's,
 //   whose Referer is a page of the shop, and whose X-CSRF-Token header equals the `rs_csrf`
 //   cookie (a double-submit token); 200 with `ok`, or 403 with the checks that failed;
+// - `basic`: a resource behind HTTP Basic authentication of the realm `shop`: 401 with its
+//   challenge without an Authorization header, else 200; each answers the Authorization it got;
 // - `api`: a JSON reply (REPLY), gzip-encoded with `gz=1`, cacheable for ten minutes with
 //   `cache=1`; `api&count=1` answers how many `api` requests reached the server;
 // - `graphql`: a GraphQL endpoint with automatic persisted queries in the form Apollo Server
@@ -37,7 +39,7 @@ const PERSISTED = {
 };
 
 /** @type {Record<number, string>} */
-const REASONS = { 200: "OK", 403: "Forbidden", 404: "Not Found" };
+const REASONS = { 200: "OK", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found" };
 
 /** @param {nsIHttpRequest} request @param {string} name */
 const header = (request, name) => (request.hasHeader(name) ? request.getHeader(name) : "");
@@ -121,6 +123,13 @@ function handleRequest(request, response) {
       return;
     }
     json(response, 200, { ok: true, body: bodyOf(request) });
+    return;
+  }
+
+  if (kind === "basic") {
+    const authorization = header(request, "Authorization");
+    if (!authorization) response.setHeader("WWW-Authenticate", 'Basic realm="shop"', false);
+    json(response, authorization ? 200 : 401, { authorization });
     return;
   }
 

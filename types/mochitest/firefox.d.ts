@@ -1330,16 +1330,3 @@ interface nsIDragSession {
 interface DataTransfer {
   mozSetDataAt(format: string, data: unknown, index: number): void;
 }
-
-// engine/netwerk/base/nsILoadInfo.idl, engine/netwerk/cookie/nsICookieJarSettings.idl and
-// engine/netwerk/protocol/http/nsIHttpChannel.idl: the cookie jar settings and the referrer the
-// recorded-apis probes give a channel the parent makes.
-interface nsILoadInfo {
-  cookieJarSettings: nsICookieJarSettings;
-}
-interface nsICookieJarSettings extends nsISupports {
-  initWithURI(uri: nsIURI, isPrivate: boolean): void;
-}
-interface nsIHttpChannel {
-  referrerInfo: nsIReferrerInfo | null;
-}
