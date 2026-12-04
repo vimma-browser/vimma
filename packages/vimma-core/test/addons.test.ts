@@ -7,12 +7,26 @@ import {
   isListedAddon,
   removeAddonQuestion,
 } from "../src/ui/addons.mjs";
+import {
+  commandItems,
+  commandRecords,
+  commandRowText,
+  shortcutTakenBy,
+} from "../src/ui/addon-commands.mjs";
+import { compileKeymap } from "../src/keys/keymap.mjs";
+import {
+  ADDON_COMMAND_MAX,
+  UNSUPPORTED_COMMANDS,
+  addonTargetText,
+  parseAddonTarget,
+} from "../src/ui/addon-run.mjs";
 import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
 import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
 import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
 
 import type { AddonRecord } from "../src/ui/addons.mjs";
+import type { CommandRecord } from "../src/ui/addon-commands.mjs";
 
 /** `value`, failing the test where it is missing. */
 const defined = <T>(value: T | undefined): T => {
@@ -207,5 +221,295 @@ describe("row order and fields, whatever order AddonManager reports them in", ()
 
   test(":addon with only spaces picks nothing", () => {
     expect(bestAddon(addonItems([rec({ name: "A b" })]), "   ")).toBeNull();
+  });
+});
+
+describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
+  const cmd = (over: Partial<CommandRecord>): CommandRecord => ({
+    addonId: "a@x",
+    addon: "A",
+    name: "run",
+    description: "",
+    shortcut: "",
+    ...over,
+  });
+  const none = { taken: () => null };
+
+  test("the command rows show the add-on, the description and the shortcut", () => {
+    const items = commandItems(
+      [
+        cmd({
+          addonId: "bw@x",
+          addon: "Bitwarden",
+          name: "autofill_login",
+          shortcut: "Ctrl+Shift+L",
+          description: "Auto-fill login",
+        }),
+        cmd({ addonId: "ub@x", addon: "uBlock Origin", name: "launch-element-zapper" }),
+        cmd({
+          addonId: "bw@x",
+          addon: "Bitwarden",
+          name: "_execute_browser_action",
+          shortcut: "Ctrl+Shift+Y",
+        }),
+        cmd({
+          addonId: "kp@x",
+          addon: "keepassxc-browser",
+          name: "fill_password",
+          description: "Fill password",
+          shortcut: "Alt+Shift+P",
+        }),
+      ],
+      none,
+    );
+    // By add-on name, case-insensitively; each add-on's commands in its own order.
+    expect(items).toEqual([
+      {
+        kind: "command",
+        commandId: "bw@x/autofill_login",
+        addonId: "bw@x",
+        command: "autofill_login",
+        display: "Auto-fill login",
+        addon: "Bitwarden",
+        shortcut: "Ctrl+Shift+L",
+        takenBy: null,
+        active: false,
+      },
+      {
+        kind: "command",
+        commandId: "bw@x/_execute_browser_action",
+        addonId: "bw@x",
+        command: "_execute_browser_action",
+        display: "_execute_browser_action",
+        addon: "Bitwarden",
+        shortcut: "Ctrl+Shift+Y",
+        takenBy: null,
+        active: false,
+      },
+      {
+        kind: "command",
+        commandId: "kp@x/fill_password",
+        addonId: "kp@x",
+        command: "fill_password",
+        display: "Fill password",
+        addon: "keepassxc-browser",
+        shortcut: "Alt+Shift+P",
+        takenBy: null,
+        active: false,
+      },
+      {
+        kind: "command",
+        commandId: "ub@x/launch-element-zapper",
+        addonId: "ub@x",
+        command: "launch-element-zapper",
+        display: "launch-element-zapper",
+        addon: "uBlock Origin",
+        shortcut: "",
+        takenBy: null,
+        active: false,
+      },
+    ]);
+    expect(items.map(commandRowText)).toEqual(["Ctrl+Shift+L", "Ctrl+Shift+Y", "Alt+Shift+P", ""]);
+    expect(items.map(itemId)).toEqual(items.map((i) => i.commandId));
+  });
+
+  test("two add-ons with one name go by id, each keeping its commands' order", () => {
+    const items = commandItems(
+      [
+        cmd({ addonId: "b@x", addon: "Same", name: "two" }),
+        cmd({ addonId: "a@x", addon: "Same", name: "z" }),
+        cmd({ addonId: "b@x", addon: "Same", name: "one" }),
+        cmd({ addonId: "a@x", addon: "Same", name: "y" }),
+      ],
+      none,
+    );
+    expect(items.map((i) => i.commandId)).toEqual(["a@x/z", "a@x/y", "b@x/two", "b@x/one"]);
+  });
+
+  test("a shortcut Vimma binds is marked with the action that takes it", () => {
+    const keymap = compileKeymap();
+    expect(shortcutTakenBy("Ctrl+Shift+Y", keymap)).toBe("downloads");
+    expect(shortcutTakenBy("Ctrl+L", keymap)).toBe("focus_urlbar");
+    expect(shortcutTakenBy("Alt+9", keymap)).toBe("select_last_tab");
+    expect(shortcutTakenBy("Ctrl+Shift+PageDown", keymap)).toBe("move_tab_right");
+    expect(shortcutTakenBy("Ctrl+B", keymap)).toBe("prefix");
+    expect(shortcutTakenBy("Ctrl+Shift+L", keymap)).toBeNull();
+    expect(shortcutTakenBy("", keymap)).toBeNull();
+    expect(shortcutTakenBy("MediaPlayPause", keymap)).toBeNull();
+
+    const items = commandItems(
+      [
+        cmd({
+          addonId: "bw@x",
+          addon: "Bitwarden",
+          name: "_execute_action",
+          shortcut: "Ctrl+Shift+Y",
+        }),
+        cmd({
+          addonId: "bw@x",
+          addon: "Bitwarden",
+          name: "autofill_login",
+          shortcut: "Ctrl+Shift+L",
+        }),
+        cmd({ addonId: "bw@x", addon: "Bitwarden", name: "generate", shortcut: "" }),
+      ],
+      { taken: (shortcut) => shortcutTakenBy(shortcut, keymap) },
+    );
+    expect(items.map((i) => i.takenBy)).toEqual(["downloads", null, null]);
+    expect(items.map(commandRowText)).toEqual([
+      "Ctrl+Shift+Y · key taken by Vimma: downloads",
+      "Ctrl+Shift+L",
+      "",
+    ]);
+  });
+
+  test("a binding the user moved frees its chord, and one the user added takes it", () => {
+    const keymap = compileKeymap({
+      keys: { downloads: ["prefix+shift+y"], quit: ["ctrl+shift+l"] },
+    });
+    expect(shortcutTakenBy("Ctrl+Shift+Y", keymap)).toBeNull();
+    expect(shortcutTakenBy("Ctrl+Shift+L", keymap)).toBe("quit");
+  });
+
+  test("the shortcut's keys are read as Firefox reads a manifest's", () => {
+    const keymap = compileKeymap({
+      keys: {
+        quit: ["ctrl+!", "alt+,", "ctrl+.", "alt+shift+space", "ctrl+f2", "alt+up"],
+      },
+    });
+    // Shift on a digit types its symbol, as Vimma's notation folds it.
+    for (const s of [
+      "Ctrl+Shift+1",
+      "Alt+Comma",
+      "Ctrl+Period",
+      "Alt+Shift+Space",
+      "Ctrl+F2",
+      "Alt+Up",
+    ]) {
+      expect(shortcutTakenBy(s, keymap), s).toBe("quit");
+    }
+    // Ctrl and Command are both accel: ctrl here.
+    expect(shortcutTakenBy("Command+Shift+Y", compileKeymap())).toBe("downloads");
+  });
+
+  test("a moved prefix takes its new chord and frees ctrl+b; a modified leader is named as such", () => {
+    const keymap = compileKeymap({
+      keys: { prefix: "ctrl+a", quit: ["<leader>q"] },
+      modal: { leader: "alt+shift+l" },
+    });
+    expect(shortcutTakenBy("Ctrl+A", keymap)).toBe("prefix");
+    expect(shortcutTakenBy("Ctrl+B", keymap)).toBeNull();
+    expect(shortcutTakenBy("Alt+Shift+L", keymap)).toBe("leader");
+  });
+
+  test("a modifier Firefox does not know is no shortcut; shift on Comma types <", () => {
+    const keymap = compileKeymap({ keys: { quit: ["ctrl+<", "meta+y"] } });
+    expect(shortcutTakenBy("Super+Y", keymap)).toBeNull();
+    expect(shortcutTakenBy("Ctrl+Shift+Comma", keymap)).toBe("quit");
+  });
+
+  test("on macOS Ctrl and Command are cmd, MacCtrl is ctrl", () => {
+    const keymap = compileKeymap({}, { mac: true });
+    expect(shortcutTakenBy("Ctrl+Shift+Y", keymap, { mac: true })).toBeNull();
+    expect(shortcutTakenBy("MacCtrl+Shift+Y", keymap, { mac: true })).toBe("downloads");
+    expect(shortcutTakenBy("Command+L", keymap, { mac: true })).toBe("focus_urlbar");
+    expect(shortcutTakenBy("Ctrl+9", keymap, { mac: true })).toBe("select_last_tab");
+  });
+
+  test("commands of disabled, system and hidden add-ons are not listed", () => {
+    const declared = new Map(
+      records.map((r) => [r.id, [{ name: "go", description: `Go ${r.name}`, shortcut: "Alt+G" }]]),
+    );
+    const out = commandRecords(records, (id) => declared.get(id));
+    // Listed (isListedAddon) and enabled: uBlock Origin and Bitwarden only.
+    expect(out).toEqual([
+      {
+        addonId: "ublock@x",
+        addon: "uBlock Origin",
+        name: "go",
+        description: "Go uBlock Origin",
+        shortcut: "Alt+G",
+      },
+      {
+        addonId: "bw@x",
+        addon: "Bitwarden",
+        name: "go",
+        description: "Go Bitwarden",
+        shortcut: "Alt+G",
+      },
+    ]);
+  });
+
+  test("a command without a description or shortcut gets empty ones; page and sidebar actions are left out", () => {
+    const out = commandRecords([rec({ id: "x@x", name: "X" })], () => [
+      { name: "_execute_page_action", description: "Page", shortcut: "Alt+P" },
+      { name: "_execute_browser_action" },
+      { name: "_execute_sidebar_action", shortcut: "Alt+S" },
+      { name: "plain", description: null, shortcut: null },
+    ]);
+    expect(out).toEqual([
+      {
+        addonId: "x@x",
+        addon: "X",
+        name: "_execute_browser_action",
+        description: "",
+        shortcut: "",
+      },
+      { addonId: "x@x", addon: "X", name: "plain", description: "", shortcut: "" },
+    ]);
+    expect(commandRecords([rec({ id: "y@x" })], () => undefined)).toEqual([]);
+  });
+
+  test("a row's id is a target the layer parses back to its command, or to the button", () => {
+    const items = commandItems(
+      [
+        cmd({ addonId: "{a1b2}", addon: "A", name: "fill/login" }),
+        cmd({ addonId: "{a1b2}", addon: "A", name: "_execute_browser_action" }),
+        cmd({ addonId: "{a1b2}", addon: "A", name: "_execute_action" }),
+      ],
+      none,
+    );
+    expect(items.map((i) => i.commandId)).toEqual(
+      items.map((i) => addonTargetText({ id: i.addonId, command: i.command })),
+    );
+    expect(items.map((i) => parseAddonTarget(i.commandId))).toEqual([
+      { target: { id: "{a1b2}", command: "fill/login" } },
+      { target: { id: "{a1b2}", command: null } },
+      { target: { id: "{a1b2}", command: null } },
+    ]);
+  });
+
+  test("the commands it leaves out are those the layer refuses to run", () => {
+    const out = commandRecords([rec({ id: "x@x" })], () =>
+      UNSUPPORTED_COMMANDS.map((name) => ({ name })),
+    );
+    expect(out).toEqual([]);
+  });
+
+  test("a command whose row id the layer would refuse is left out", () => {
+    const long = "c".repeat(ADDON_COMMAND_MAX + 1);
+    const fits = "c".repeat(ADDON_COMMAND_MAX);
+    const out = commandRecords([rec({ id: "x@x", name: "X" })], () => [
+      { name: long },
+      { name: "fill\u200elogin" },
+      { name: "new\nline" },
+      { name: fits },
+    ]);
+    expect(out.map((r) => r.name)).toEqual([fits]);
+    for (const item of commandItems(out, none)) {
+      expect(parseAddonTarget(item.commandId)).toEqual({
+        target: { id: "x@x", command: fits },
+      });
+    }
+  });
+
+  test("the add-on filter of the command picker is the add-on picker's", () => {
+    const items = commandItems(
+      commandRecords([rec({ id: "bw@x", name: "Bitwarden" })], () => [{ name: "go" }]),
+      none,
+    );
+    expect(items.map((i) => i.addon)).toEqual(
+      addonItems([rec({ id: "bw@x", name: "Bitwarden" })]).map((i) => i.display),
+    );
   });
 });

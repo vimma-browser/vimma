@@ -19,6 +19,7 @@ import {
   workspaceItems,
 } from "../src/ui/picker.mjs";
 import { downloadSections } from "../src/ui/downloads.mjs";
+import { commandItems } from "../src/ui/addon-commands.mjs";
 import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.mjs";
 import { budget } from "./budget.ts";
 
@@ -1264,5 +1265,113 @@ describe("fields, ties and rows of every kind (mutation slice of #1693)", () => 
     });
     expect(matchItem(api, "operations")?.highlights).toEqual({ markers: [[7, 17]] });
     expect(matchItem(api, "zzz")).toBeNull();
+  });
+});
+
+describe("command rows and c in the add-on picker (keyboard-logins behaviour 11)", () => {
+  const rows = commandItems(
+    [
+      {
+        addonId: "bw@x",
+        addon: "Bitwarden",
+        name: "autofill_login",
+        description: "Auto-fill login",
+        shortcut: "Ctrl+Shift+L",
+      },
+      {
+        addonId: "bw@x",
+        addon: "Bitwarden",
+        name: "generate_password",
+        description: "",
+        shortcut: "",
+      },
+      {
+        addonId: "ub@x",
+        addon: "uBlock Origin",
+        name: "launch-logger",
+        description: "Open the logger",
+        shortcut: "Alt+Shift+L",
+      },
+    ],
+    { taken: () => null },
+  );
+
+  test("a command row is selected by its command id, and Enter selects it", () => {
+    expect(rows.map(itemId)).toEqual([
+      "bw@x/autofill_login",
+      "bw@x/generate_password",
+      "ub@x/launch-logger",
+    ]);
+    const s = openPicker(rows);
+    expect(pickerKey(s, "enter").effect).toEqual({ type: "select", id: "bw@x/autofill_login" });
+    expect(pickerKey(pickerKey(s, "j").state, "enter").effect).toEqual({
+      type: "select",
+      id: "bw@x/generate_password",
+    });
+  });
+
+  test("a command row matches by its description or name and by its add-on, not by its shortcut", () => {
+    const ids = (q: string) => filterItems(rows, q).map((m) => itemId(m.item));
+    expect(ids("logger")).toEqual(["ub@x/launch-logger"]);
+    expect(ids("generate")).toEqual(["bw@x/generate_password"]);
+    expect(ids("ublock")).toEqual(["ub@x/launch-logger"]);
+    expect(ids("bitwarden fill")).toEqual(["bw@x/autofill_login"]);
+    expect(ids("ctrl+shift")).toEqual([]);
+    // The description is the row's text: it outranks the add-on's name.
+    const both = commandItems(
+      [
+        { addonId: "a@x", addon: "Zapper", name: "x", description: "Other", shortcut: "" },
+        { addonId: "b@x", addon: "Other", name: "y", description: "Zapper", shortcut: "" },
+      ],
+      { taken: () => null },
+    );
+    expect(filterItems(both, "zapper").map((m) => itemId(m.item))).toEqual(["b@x/y", "a@x/x"]);
+    const logger = rows[2];
+    if (!logger) throw new Error("expected a third row");
+    const m = matchItem(logger, "ublock logger");
+    expect(m?.highlights.display).toEqual([[9, 15]]);
+    expect(m?.highlights.workspace).toEqual([[0, 6]]);
+  });
+
+  test("c on an add-on opens its commands", () => {
+    const s = openPicker([
+      {
+        kind: "addon",
+        addonId: "bw@x",
+        display: "Bitwarden",
+        version: "1",
+        enabled: true,
+        privateAllowed: false,
+        update: false,
+        active: false,
+      },
+    ]);
+    expect(pickerKey(s, "c").effect).toEqual({ type: "addon", op: "commands", id: "bw@x" });
+  });
+
+  test("c typed in the add-on picker's / search is text", () => {
+    const s = openPicker([
+      {
+        kind: "addon",
+        addonId: "bw@x",
+        display: "Bitwarden",
+        version: "1",
+        enabled: true,
+        privateAllowed: false,
+        update: false,
+        active: false,
+      },
+    ]);
+    const { state, effect } = pickerKey(pickerKey(s, "/").state, "c");
+    expect(effect).toBeNull();
+    expect(state.query).toBe("c");
+  });
+
+  test("c, x and the other add-on keys do nothing on a command row", () => {
+    const s = openPicker(rows);
+    for (const key of ["c", "o", "x", "d", "u", "shift+p", "m"]) {
+      expect(pickerKey(s, key).effect, key).toBeNull();
+    }
+    expect(pickerKey(s, "esc").effect).toEqual({ type: "close" });
   });
 });
