@@ -33,8 +33,9 @@ check as before. A change that cannot reach the browser skips the four and the c
 reports success. A skipped check counts as passed, and GitHub creates this one only once the four
 end, so elsewhere it never skips: on a draft pull request, whose suites skip, it runs and fails
 ("Draft pull requests" in [ci-draft-pull-requests.md](ci-draft-pull-requests.md)), and on a
-cancelled pull request run it runs (`always()`) and fails, so a head whose suites never finished
-cannot show it as passed. On a cancelled upstream autopilot or canary run it does not run, so
+cancelled run of the pinned version (a pull request's, or a manual run without a version) it runs
+(`always()`) and fails, so a head whose suites never finished cannot show it as passed. On a
+cancelled run of another version (the upstream autopilot, the Beta canary) it does not run, so
 their callers still read the run as cancelled.
 
 **Why shards.** As one job, the green runs of 18 November to 4 December 2026 took 38.1 minutes

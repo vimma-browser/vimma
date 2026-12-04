@@ -43,7 +43,7 @@ describe("manifestTests", () => {
   // Since issue #2005 the required Linux mochitests run only what the shards pick, so a section
   // this parser missed (another spelling of its header, a file in a subfolder) would run nowhere.
   it("misses no section of the real manifest and no test file on disk", () => {
-    const headers = [...MANIFEST.matchAll(/^\[(.*)$/gm)]
+    const headers = [...MANIFEST.matchAll(/^[ \t]*\[(.*)$/gm)]
       .map((m) => m[1] ?? "")
       .filter((h) => h !== "DEFAULT]");
     const files = manifestTests(MANIFEST);

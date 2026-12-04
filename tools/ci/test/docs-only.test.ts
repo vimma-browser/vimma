@@ -466,13 +466,13 @@ describe("workflow wiring", () => {
     expect(suites).toMatch(/^ {4}needs: changes$/m);
     // !cancelled(), not success(): a failed classifier runs the job instead of skipping it.
     // A draft pull request skips the suites too (issue #443, tools/test/draft-pull-requests.test.ts),
-    // while the required check runs there and fails; it also runs and fails on a cancelled pull
-    // request run (tools/test/linux-mochitest-workflow.test.ts).
+    // while the required check runs there and fails; it also runs and fails on a cancelled run of
+    // the pinned version (tools/test/linux-mochitest-workflow.test.ts).
     expect(jobIf(suites)).toBe(
       `\${{ !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
     );
     expect(jobIf(mochitest)).toBe(
-      `\${{ ((github.event_name == 'pull_request' && always()) || !cancelled()) && ${RUNS} }}`,
+      `\${{ ((inputs.firefox-version == '' && always()) || !cancelled()) && ${RUNS} }}`,
     );
   });
 

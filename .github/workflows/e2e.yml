@@ -406,14 +406,15 @@ jobs:
   # - on a draft (opened, synchronize) it runs and fails. Marked ready, the head then shows that
   #   failure, not a skipped pass, until the new run's suites end (docs/runbook/ci-draft-pull-
   #   requests.md);
-  # - on a cancelled pull request run (by hand, or by a newer push) it runs and fails, for the
-  #   same reason. On a cancelled upstream autopilot or canary run it does not run, so that their
-  #   callers still read the run as cancelled, not as failed suites.
+  # - on a cancelled run of the pinned version (a pull request's, or a manual run without a
+  #   version, cancelled by hand or by a newer push) it runs and fails, for the same reason. On a
+  #   cancelled run of another version (the upstream autopilot, the Beta canary) it does not run,
+  #   so that their callers still read the run as cancelled, not as failed suites.
   # In Beta mode it combines the jobs' parts into suite-results.json.
   mochitest:
     name: mochitest (artifact build)
     needs: [changes, suites]
-    if: ${{ ((github.event_name == 'pull_request' && always()) || !cancelled()) && needs.changes.outputs.browser-tests != 'false' }}
+    if: ${{ ((inputs.firefox-version == '' && always()) || !cancelled()) && needs.changes.outputs.browser-tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

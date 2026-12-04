@@ -110,8 +110,9 @@ describe("the required check, mochitest (artifact build)", () => {
   // the suites end, 13 to 16 minutes after a run starts. So the aggregate skips only where the
   // suites can never run (a change that cannot reach the browser). On a draft it runs and fails,
   // so that after "ready for review" the head shows a failure, not a skipped pass, until the
-  // suites end. On a cancelled pull request run (by hand, or by a newer push) it still runs and
-  // fails; on a cancelled upstream autopilot or canary run it does not run, so that their callers
+  // suites end. On a cancelled run of the pinned version (a pull request's, or a manual run that
+  // GitHub also records on the branch's head) it still runs and fails; on a cancelled run of
+  // another version (the upstream autopilot, the canary) it does not run, so that their callers
   // still read the run as cancelled.
   it("needs every Linux suite job, and skips only where they cannot run", () => {
     expect(aggregate().name).toBe(REQUIRED);
@@ -123,7 +124,7 @@ describe("the required check, mochitest (artifact build)", () => {
       "(github.event.action == 'opened' || github.event.action == 'synchronize'))";
     expect(suites().if).toBe(`\${{ !cancelled() && ${gate} && ${draft} }}`);
     expect(aggregate().if).toBe(
-      `\${{ ((github.event_name == 'pull_request' && always()) || !cancelled()) && ${gate} }}`,
+      `\${{ ((inputs.firefox-version == '' && always()) || !cancelled()) && ${gate} }}`,
     );
     expect(aggregate().strategy).toBeUndefined();
   });
