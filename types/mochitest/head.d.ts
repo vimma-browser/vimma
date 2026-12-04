@@ -884,6 +884,42 @@ declare class Client {
   close(): void;
 }
 
+// tests/browser/head_vimma_extension_frames.js
+
+declare const FRAME_ADDON_ID = "frames@vimma.test";
+declare const FRAME_PAGE: string;
+/**
+ * Installs and starts the fixture add-on; the caller unloads it.
+ * @returns {Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>}
+ */
+declare function installFrameAddon(): Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>;
+/**
+ * The add-on's frame in `browser`'s fixture page, once its document is in and laid out.
+ * @param {XULBrowserElement} browser
+ * @returns {Promise<BrowsingContext>}
+ */
+declare function frameAddonFrame(browser: XULBrowserElement): Promise<BrowsingContext>;
+type ScreenPlace = {
+  mozInnerScreenX: number;
+  mozInnerScreenY: number;
+};
+/** @typedef {{ mozInnerScreenX: number, mozInnerScreenY: number }} ScreenPlace  a window's */
+/**
+ * Clicks `selector` in `frame` as the user's mouse does, through the parent: the press reaches
+ * the chrome window before the page, as a real one does (a click sent in the content process
+ * never does). Waits until focus is in that frame.
+ * @param {string} selector
+ * @param {BrowsingContext} frame
+ */
+declare function clickInFrame(selector: string, frame: BrowsingContext): Promise<void>;
+/**
+ * Focuses `selector` in `frame` from the frame's own script, with no input of the user's, and
+ * waits until focus is in that frame.
+ * @param {string} selector
+ * @param {BrowsingContext} frame
+ */
+declare function focusInFrame(selector: string, frame: BrowsingContext): Promise<void>;
+
 // tests/browser/head_vimma_grep.js
 
 /** @type {VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"]} */

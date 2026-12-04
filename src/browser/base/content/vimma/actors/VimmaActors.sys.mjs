@@ -192,6 +192,9 @@ export const VimmaActors = {
           focusin: { capture: true },
           focusout: { capture: true },
           focus: { capture: true },
+          // The window losing focus, perhaps to a frame of its own with no actor of Vimma's to
+          // report that focus (an extension's menu; docs/specs/keyboard-logins.md decision 8).
+          blur: { capture: true, createActor: false },
           // Counts the keys that reach the page, for a late Vimma:Blur (insert-focus
           // behaviour 8), and tells when a key's events have all come, for an early one
           // (behaviour 10). Trusted only, from outside the page, which cannot stop them.

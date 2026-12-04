@@ -10,6 +10,11 @@
 // dispatcher and consumes the keys that are ours.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
+import {
+  afterFrameFocus,
+  focusedExtensionFrame,
+  leaveExtensionFrame,
+} from "./extension-frames.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { SETUP_SCREENS } from "../core/control.mjs";
 import { resolveEscape } from "../core/escape.mjs";
@@ -68,7 +73,7 @@ import { UrlbarQueries } from "./urlbar-queries.mjs";
 import { newWindowState } from "./window-state.mjs";
 import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
 import { KeyLog } from "./key-log.mjs";
-import { addonNames } from "./addon-ops.mjs";
+import { addonNames, keyboardLoginsOn } from "./addon-ops.mjs";
 import { forgetSitePermissions } from "./permission-ops.mjs";
 import { popupStatus } from "./popup-ops.mjs";
 import { PdfOps, pdfFindStatus } from "./pdf-ops.mjs";
@@ -519,7 +524,10 @@ function elementOf(browser) {
 function blurPage(browser) {
   userInsertDoc.delete(browser);
   escapeHold.set(browser, topWindowId(browser));
-  const blur = VimmaActors.blur(browser);
+  // Out of an extension's frame, which has no actor of Vimma's: from the page around it.
+  const frame = keyboardLoginsOn() ? focusedExtensionFrame(browser) : null;
+  if (frame) leaveExtensionFrame(frame);
+  const blur = frame ? null : VimmaActors.blur(browser);
   if (blur) lastBlur.set(browser, blur);
   else lastBlur.delete(browser);
 }
@@ -1414,6 +1422,10 @@ export const VimmaHost = {
    *   document had
    */
   onFocusReport(browser, { descriptor, trigger, frame, windowId, user = false, gen = 0 }) {
+    // Focus is in a frame with Vimma's actor, perhaps back from an extension's frame, whose
+    // insert is stored nowhere (keyboard-logins decision 8): the status bar reads the mode again.
+    const shown = keyboardLoginsOn() ? stateOfBrowser(browser) : null;
+    if (shown) this._emit(shown);
     const mode = browserModes.get(browser) ?? "normal";
     const site = siteInsert(browser);
     if (frame && trigger === "focusin" && isEditable(descriptor, { site }).editable) {
@@ -1479,6 +1491,16 @@ export const VimmaHost = {
   },
 
   /**
+   * `browser`'s page lost focus, perhaps to an extension's frame (VimmaParent's
+   * Vimma:FrameFocus): the status bar shows the mode keys get there (_browserMode).
+   * @param {MozBrowser} browser
+   */
+  onFrameFocus(browser) {
+    const state = stateOfBrowser(browser);
+    if (state && keyboardLoginsOn()) afterFrameFocus(browser, () => this._emit(state));
+  },
+
+  /**
    * Tests only: forgets when the user last gave `browser`'s page input, as a pause of more than
    * USER_INPUT_RECENT_MS would.
    * @param {MozBrowser} browser
@@ -1523,12 +1545,14 @@ export const VimmaHost = {
 
   /**
    * The page mode keys get while `browser` has focus. A page without our actor (extension
-   * pages, data:, blob:) stays in insert, as every page was before M1.
+   * pages, data:, blob:) stays in insert, as every page was before M1; so does a page while
+   * focus is in an extension's frame in it (keyboard-logins decision 8, extension-frames.mjs).
    * @param {MozBrowser} browser
    * @returns {PageMode}
    */
   _browserMode(browser) {
     if (!VimmaActors.has(browser)) return "insert";
+    if (keyboardLoginsOn() && focusedExtensionFrame(browser)) return "insert";
     return browserModes.get(browser) ?? "normal";
   },
 
