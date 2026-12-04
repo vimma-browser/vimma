@@ -995,8 +995,11 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     is made for at a loopback address is connected and its TLS hello written, while one to
     another of the site's hosts is refused at connect time. Nothing in Firefox refuses the
     first, so `ApiNet.send` looks the name up before every call that carries a session, reads
-    included, and refuses it before its channel opens when an address is local; DNS rebinding
-    stays outside, as for agent-apis' writes, docs/security/12-agents-mcp.md M87.)
+    included, with the connection's own DNS cache key (the container and the partition key of
+    its cookie jar settings), and refuses it before its channel opens when an address is local.
+    An answer that changes after the lookup with the entry gone, and a proxy, stay outside, as
+    for agent-apis' writes; so does a TLS client certificate, which Firefox withholds only from
+    an anonymous request: docs/security/12-agents-mcp.md M87.)
 12. **Derived values are described, not stored.** An anti-forgery token or a similar value is
     recorded as its source, a field of another recorded reply or a cookie echoed as a header,
     and fetched fresh for each call (behaviour 27), because such a value is a credential with

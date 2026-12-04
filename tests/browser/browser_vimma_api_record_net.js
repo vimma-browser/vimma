@@ -245,6 +245,16 @@ add_task(async function a_session_request_without_a_container_or_off_https_sends
     for (const [name, request] of /** @type {[string, Record<string, unknown>][]} */ ([
       // Container 0 is no caller's (M87): it holds the user's own sign-ins.
       ["no container", { userContextId: 0, session: SESSION }],
+      // An id that is not a container's whole number would be cut or wrapped by XPCOM into
+      // another container than the one given.
+      ["a fractional container", { userContextId: agent + 0.5, session: SESSION }],
+      ["a negative container", { userContextId: -1, session: SESSION }],
+      ["a container past 32 bits", { userContextId: 2 ** 32, session: SESSION }],
+      // The cookies are those of the request's own site: it must be the session's.
+      [
+        "an address on another site",
+        { url: probeUrl("echo").replace("example.com", "example.org"), session: SESSION },
+      ],
       ["a Cookie header of its own", { headers: { cookie: "rs_strict=forged" }, session: SESSION }],
       [
         "an Authorization header of its own",
@@ -399,6 +409,134 @@ function listen() {
   });
   return { port: server.port, seen, stop: () => server.close() };
 }
+
+/**
+ * Has the native resolver answer `name` with `address` from now on.
+ * @param {string} name @param {string} address
+ */
+function answer(name, address) {
+  const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
+    Ci.nsINativeDNSResolverOverride,
+  );
+  override.clearHostOverride(name);
+  override.addIPOverride(name, address);
+  registerCleanupFunction(() => override.clearHostOverride(name));
+}
+
+/**
+ * Looks `name` up with the origin attributes `attrs`, which fills the DNS cache entry of that key.
+ * @param {string} name @param {object} attrs
+ */
+function lookUp(name, attrs) {
+  return new Promise((resolve) => {
+    Services.dns.asyncResolve(
+      name,
+      Ci.nsIDNSService.RESOLVE_TYPE_DEFAULT,
+      Ci.nsIDNSService.RESOLVE_DEFAULT_FLAGS,
+      null,
+      {
+        QueryInterface: ChromeUtils.generateQI(["nsIDNSListener"]),
+        onLookupComplete(_request, record) {
+          const addresses = /** @type {nsIDNSAddrRecord} */ (
+            /** @type {nsISupports} */ (record).QueryInterface(Ci.nsIDNSAddrRecord)
+          );
+          resolve(addresses.getNextAddrAsString());
+        },
+      },
+      Services.tm.mainThread,
+      attrs,
+    );
+  });
+}
+
+add_task(async function the_lookup_reads_the_dns_entry_the_connection_reads() {
+  // A session request's connection is keyed in the DNS cache by its container and the partition
+  // key of its cookie jar settings. Here that entry says loopback while a lookup by the container
+  // alone would say a public address: the request must be judged by the connection's entry.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["network.proxy.type", 0],
+      ["network.http.speculative-parallel-limit", 20],
+    ],
+  });
+  Services.dns.clearCache(true);
+  const server = listen();
+  const origin = `https://${NAME}:${server.port}`;
+  const url = `${origin}/api/basket`;
+  const jar = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(Ci.nsICookieJarSettings);
+  jar.initWithURI(Services.io.newURI(url), false);
+  try {
+    answer(NAME, "127.0.0.1");
+    Assert.equal(
+      await lookUp(NAME, { userContextId: agent, partitionKey: jar.partitionKey }),
+      "127.0.0.1",
+      "the connection's entry holds the loopback address",
+    );
+    answer(NAME, "93.184.215.14");
+    const r = await ApiNet.send({
+      url,
+      method: "GET",
+      maxBytes: 1024,
+      timeoutMs: 10_000,
+      userContextId: agent,
+      session: { origin, referrer: `${origin}/` },
+    });
+    Assert.deepEqual(r, { kind: "local", unsent: true }, "refused before its channel opened");
+    await until(
+      () => server.seen.closed === server.seen.accepted,
+      "every connection the listener accepted has ended",
+    );
+    Assert.equal(server.seen.bytes, 0, "nothing was written to the loopback");
+  } finally {
+    server.stop();
+    Services.dns.clearCache(true);
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function the_deny_alone_refuses_a_call_to_another_host_of_the_site() {
+  // The name answers a public address to the lookup and loopback to the connection (DNS
+  // rebinding): for a call to another of the site's hosts, Firefox asks the permission manager,
+  // and the deny the session's origin holds refuses it at connect time.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["network.proxy.type", 0],
+      ["network.http.speculative-parallel-limit", 20],
+    ],
+  });
+  Services.dns.clearCache(true);
+  const server = listen();
+  const origin = `https://${NAME}:${server.port}`;
+  const observe = (/** @type {nsISupports} */ subject) => {
+    const uri = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI;
+    if (uri.host !== OTHER_HOST) return;
+    answer(OTHER_HOST, "127.0.0.1");
+    Services.dns.clearCache(true);
+  };
+  Services.obs.addObserver(observe, "http-on-opening-request");
+  try {
+    answer(OTHER_HOST, "93.184.215.14");
+    const r = await ApiNet.send({
+      url: `https://${OTHER_HOST}:${server.port}/api/basket`,
+      method: "GET",
+      maxBytes: 1024,
+      timeoutMs: 10_000,
+      userContextId: agent,
+      session: { origin, referrer: `${origin}/` },
+    });
+    Assert.deepEqual(r, { kind: "local", unsent: true }, "refused by Firefox's check");
+    await until(
+      () => server.seen.closed === server.seen.accepted,
+      "every connection the listener accepted has ended",
+    );
+    Assert.equal(server.seen.bytes, 0, "nothing was written to the loopback");
+  } finally {
+    Services.obs.removeObserver(observe, "http-on-opening-request");
+    server.stop();
+    Services.dns.clearCache(true);
+    await SpecialPowers.popPrefEnv();
+  }
+});
 
 add_task(async function a_loopback_peer_is_refused_before_a_byte_is_written() {
   await SpecialPowers.pushPrefEnv({

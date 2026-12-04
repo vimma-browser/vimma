@@ -195,14 +195,18 @@ const SESSION_HEADERS = ["authorization", "cookie", "proxy-authorization"];
 /**
  * The session a request is to carry: null for the anonymous request (no `session`, or
  * API_RECORD_PREF off), or "refused" for one ApiNet never sends: made in no container, whose
- * jar holds the user's own sign-ins (M87), with a credential header of its own, or not `https`
- * throughout, with the origin given as a bare origin and the referrer a page of it.
+ * jar holds the user's own sign-ins (M87), or in an id no container has, with a credential header
+ * of its own, to another site than the session's, or not `https` throughout, with the origin
+ * given as a bare origin and the referrer a page of it.
  * @param {NetRequest} request @param {number} userContextId
  * @returns {Session | null | "refused"}
  */
 function sessionOf({ url, headers = {}, session }, userContextId) {
   if (!session || !Services.prefs.getBoolPref(API_RECORD_PREF, false)) return null;
-  if (!userContextId) return "refused";
+  // XPCOM would cut a fraction or wrap a negative or larger id into another container.
+  if (!Number.isInteger(userContextId) || userContextId <= 0 || userContextId >= 2 ** 32 - 1) {
+    return "refused";
+  }
   if (Object.keys(headers).some((h) => SESSION_HEADERS.includes(h.toLowerCase()))) {
     return "refused";
   }
@@ -212,10 +216,46 @@ function sessionOf({ url, headers = {}, session }, userContextId) {
     const principal = Services.scriptSecurityManager.createContentPrincipal(origin, {});
     if (principal.originNoSuffix !== session.origin) return "refused";
     if (Services.io.newURI(session.referrer).prePath !== session.origin) return "refused";
+    // The cookies sent are those of the request's own site (its cookie jar settings), so it
+    // must be the session's site; getBaseDomain throws for an address or a bare name.
+    const site = Services.eTLD.getBaseDomain(origin);
+    if (Services.eTLD.getBaseDomain(Services.io.newURI(url)) !== site) return "refused";
   } catch {
     return "refused";
   }
   return session;
+}
+
+/**
+ * The cookie jar settings of a request that carries a session: a channel made without a document
+ * gets settings that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings);
+ * settings made for the request's own address send the container's cookies for it, as for a
+ * download an extension starts (toolkit/components/downloads/DownloadCore.sys.mjs).
+ * @param {string} url
+ */
+function sessionJar(url) {
+  const jar = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(Ci.nsICookieJarSettings);
+  jar.initWithURI(Services.io.newURI(url), false);
+  return jar;
+}
+
+/**
+ * How a lookup is made as for a request: the origin its triggering principal has, and the
+ * partition key its cookie jar settings give its connection, which Firefox adds to the
+ * connection's origin attributes and so to the key of its DNS cache entry
+ * (StoragePrincipalHelper.cpp, nsHostRecord.cpp).
+ * @typedef {{ origin?: string, partitionKey?: string }} LookupAs
+ */
+
+/**
+ * The origin attributes of a lookup in the container `userContextId`, as for `as`.
+ * @param {number} userContextId @param {LookupAs} as
+ */
+function lookupAttributes(userContextId, as) {
+  return {
+    ...(userContextId ? { userContextId } : {}),
+    ...(as.partitionKey ? { partitionKey: as.partitionKey } : {}),
+  };
 }
 
 /** @param {nsIHttpChannel} channel @param {string} name */
@@ -256,24 +296,26 @@ function localPeer(channel) {
 /**
  * Whether a proxy carries requests to `url` made in the container `userContextId`: the proxy
  * then resolves the name and is the peer, so a lookup here would say nothing of where the
- * request goes. The channel is made as `send` makes its own, with the request principal and the
- * container, so that a proxy chosen per container (an extension's) is judged as for the request.
+ * request goes. The channel is made as `send` makes its own, with its triggering principal, the
+ * container and the partition key, so that a proxy chosen per container or per origin (an
+ * extension's) is judged as for the request.
  * @param {string} url @param {number} userContextId
  * @param {(c: nsICancelable) => void} keep  given the proxy service's request, to cancel it
+ * @param {LookupAs} as
  * @returns {Promise<boolean>}
  */
-function proxied(url, userContextId, keep) {
+function proxied(url, userContextId, keep, as) {
   const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(
     Ci.nsIProtocolProxyService,
   );
   const channel = lazy.NetUtil.newChannel({
     uri: url,
     loadingPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-    triggeringPrincipal: requestPrincipal(userContextId),
+    triggeringPrincipal: deniedPrincipal(as.origin ?? REQUEST_ORIGIN, userContextId),
     securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
     contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
   });
-  channel.loadInfo.originAttributes = userContextId ? { userContextId } : {};
+  channel.loadInfo.originAttributes = lookupAttributes(userContextId, as);
   return new Promise((resolve) => {
     try {
       const asked = pps.asyncResolve(channel, 0, {
@@ -324,13 +366,7 @@ function open(
     Ci.nsIRequest.LOAD_BYPASS_CACHE |
     Ci.nsIChannel.LOAD_BYPASS_SERVICE_WORKER;
   if (carried) {
-    // A channel made without a document gets cookie jar settings that block every cookie
-    // (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings); settings made for the request's
-    // own address send the container's cookies for it, as for a download an extension starts
-    // (toolkit/components/downloads/DownloadCore.sys.mjs).
-    const jar = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(Ci.nsICookieJarSettings);
-    jar.initWithURI(Services.io.newURI(url), false);
-    channel.loadInfo.cookieJarSettings = jar;
+    channel.loadInfo.cookieJarSettings = sessionJar(url);
     const referrer = Cc["@mozilla.org/referrer-info;1"].createInstance(Ci.nsIReferrerInfo);
     // No policy of its own: the default, as a page's request without one has.
     referrer.init(Ci.nsIReferrerInfo.EMPTY, true, Services.io.newURI(carried.referrer));
@@ -512,13 +548,17 @@ export const ApiNet = {
    * then reads; it may not when the connection resolves with other flags (a TRR mode, a retry
    * without IPv6) or another cache key, or follows an HTTPS record to another name, and then only
    * Firefox's check covers the connection. Through a proxy nothing is looked up, since the proxy
-   * resolves the name itself.
+   * resolves the name itself. `as` makes the lookup as for a request that carries a session, with
+   * its triggering principal's origin and its partition key: the connection of such a request
+   * has the partition key in its origin attributes, which key its DNS cache entry, so a lookup
+   * without it would leave an entry of its own and the connection would look the name up anew.
    * @param {string} url
    * @param {number} [userContextId]
    * @param {number} [timeoutMs]
+   * @param {LookupAs} [as]
    * @returns {Promise<NetResult | null>}
    */
-  async resolve(url, userContextId = 0, timeoutMs = 30_000) {
+  async resolve(url, userContextId = 0, timeoutMs = 30_000, as = {}) {
     const pref = uncheckedBy();
     if (pref) return { kind: "unchecked", pref };
     const host = Services.io.newURI(url).asciiHost;
@@ -541,7 +581,7 @@ export const ApiNet = {
     });
     /** @returns {Promise<NetResult | null>} */
     const check = async () => {
-      if (await proxied(url, userContextId, (c) => (proxyLookup = c))) return null;
+      if (await proxied(url, userContextId, (c) => (proxyLookup = c), as)) return null;
       // Past the time limit no lookup starts: the write has already been refused.
       if (timedOut) return null;
       return new Promise((resolve) => {
@@ -574,7 +614,7 @@ export const ApiNet = {
               },
             },
             Services.tm.mainThread,
-            userContextId ? { userContextId } : {},
+            lookupAttributes(userContextId, as),
           );
         } catch {
           resolve({ kind: "error" });
@@ -607,7 +647,10 @@ export const ApiNet = {
     if (carried === "refused") return { kind: "error", unsent: true };
     if (!carried) return open(request, null, request.timeoutMs);
     const started = Date.now();
-    const found = await ApiNet.resolve(request.url, userContextId, request.timeoutMs);
+    const found = await ApiNet.resolve(request.url, userContextId, request.timeoutMs, {
+      origin: carried.origin,
+      partitionKey: sessionJar(request.url).partitionKey,
+    });
     if (found?.kind === "local" || found?.kind === "error")
       return { kind: found.kind, unsent: true };
     if (found) return found;

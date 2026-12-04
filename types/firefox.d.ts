@@ -2730,6 +2730,8 @@ interface nsILoadInfo {
 }
 interface nsICookieJarSettings extends nsISupports {
   initWithURI(uri: nsIURI, isPrivate: boolean): void;
+  /** The partition key of a jar made with initWithURI: the site, as `(scheme,domain)`. */
+  readonly partitionKey: string;
 }
 interface nsIHttpChannel {
   referrerInfo: nsIReferrerInfo | null;

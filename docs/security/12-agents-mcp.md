@@ -3029,9 +3029,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   On the channel (`services/api-net.mjs`, a request given `session`, only while
   `vimma.feature.api_record` is on): the request is made with the origin attributes of the
   container its caller passes, which `ApiNet` never chooses, and is refused before its channel
-  opens when that container is none (0, whose jar holds the user's own sign-ins), when it names
-  a `Cookie`, `Authorization` or `Proxy-Authorization` header of its own, or when its address,
-  the origin or the referrer is not `https` of that one origin. It gets cookie jar settings
+  opens when that container is none (0, whose jar holds the user's own sign-ins) or an id that
+  is not a whole number from 1 to 2^32 - 2 (XPCOM would cut or wrap it into another container),
+  when it names a `Cookie`, `Authorization` or `Proxy-Authorization` header of its own, when
+  the origin or the referrer is not `https` of that one origin, or when its address is not
+  `https` on the origin's site (eTLD+1), whose cookies its jar sends. It gets cookie jar settings
   made for its own address, since a channel without a document sends no cookie
   (`netwerk/base/LoadInfo.cpp`, `CreateCookieJarSettings`); its triggering principal is the
   site's origin in the call's container, so that Firefox writes the site's `Origin` and
@@ -3050,14 +3052,31 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   `UpdateLocalNetworkAccessPermissions`), which a call to the host its page was on is; with the
   deny alone such a call to a loopback peer is connected and its TLS hello written. Every
   request that carries a session is therefore looked up first, as M69's write is
-  (`ApiNet.resolve`, in the call's container), and refused before its channel opens when any
-  address of the name is local by Vimma's ranges. A call to another of the site's hosts is also
-  stopped by the deny at connect time. Not covered, as for M69's write: a name whose lookup
-  answers a public address and whose connection a moment later reaches a local one (DNS
-  rebinding, another cache key, an HTTPS record's target). Then a same-origin call is written to
+  (`ApiNet.resolve`), and refused before its channel opens when any address of the name is local
+  by Vimma's ranges. The lookup is made with the connection's own origin attributes, the call's
+  container and the partition key its cookie jar settings give the connection, which Firefox
+  adds to the key of the DNS cache entry (`StoragePrincipalHelper.cpp`, `nsHostRecord.cpp`), so
+  it fills and reads the entry the connection then reads; a lookup by the container alone would
+  leave a second entry, and the connection would make a lookup of its own. Whether a proxy
+  carries the request is judged with its triggering principal and the same attributes. A call
+  to another of the site's hosts is also stopped by the deny at connect time, also when the
+  name's answer changed after the lookup. Not covered, as for M69's write: a name whose
+  connection reaches a local address although the lookup answered a public one (the entry
+  expired or was evicted in between, a retry with other flags, an HTTPS record's target), and a
+  request through a proxy, which resolves the name itself, so that nothing is looked up and a
+  same-origin call reaches whatever the proxy reaches. Then a same-origin call is written to
   that peer, cookies included, if the peer holds a valid certificate for the site's host, and
   its reply is dropped unread when the peer is local; the site's own pages in that container,
   whose same-origin requests Firefox lets through the same way, have that reach already.
+
+  Not covered either: a TLS client certificate. Firefox withholds one only from a connection
+  made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a recorded call
+  cannot use, and has no other switch for a channel. When a site asks for one, a certificate picked
+  earlier for that host in the call's container (the remembered decision is kept per
+  container and partition) is sent, one is chosen with `security.default_personal_cert` set to
+  select automatically, and otherwise Firefox shows its certificate picker, also for a call the
+  user did not start. A profile without a personal certificate sends none; the pages of the
+  site in that container present the same certificate.
 
   One exception to "the caller's own" exists, and only the user makes it, for one service at
   a time: while a service's file says `shared_sign_in = true`, every conversation's call of
@@ -3124,6 +3143,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_session_request_without_a_container_or_off_https_sends_nothing`](../../tests/browser/browser_vimma_api_record_net.js),
   [`no_http_authentication_goes_with_a_session_request`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`the_lookup_reads_the_dns_entry_the_connection_reads`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`the_deny_alone_refuses_a_call_to_another_host_of_the_site`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_loopback_peer_is_refused_before_a_byte_is_written`](../../tests/browser/browser_vimma_api_record_net.js)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
