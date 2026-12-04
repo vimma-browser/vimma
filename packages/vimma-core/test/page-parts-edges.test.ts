@@ -113,7 +113,9 @@ describe("page-parts edges", () => {
   });
 
   test("links nested in links' text are unwrapped four levels deep, deeper ones kept", () => {
-    const esc = (s: string) => s.replace(/[[\]()]/g, "\\$&");
+    // As the extractor escapes a link's text: a backslash before each bracket and parenthesis,
+    // a backslash itself left as it is, so a link nested k deep has k backslashes before its marks.
+    const esc = (s: string) => [...s].map((c) => ("[]()".includes(c) ? `\\${c}` : c)).join("");
     let text = "deep";
     for (let level = 0; level < 6; level++) text = `[${esc(text)}](https://x.example/${level})`;
     expect(pageText(text)).toBe("[deep](https://x.example/0)");
