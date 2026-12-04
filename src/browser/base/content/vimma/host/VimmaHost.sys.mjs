@@ -42,6 +42,7 @@ import { Toolbar } from "../ui/toolbar.mjs";
 import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookmark-ops.mjs";
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
+import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectTab, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { PINNED_TEXT } from "../core/sidepanel.mjs";
@@ -1090,7 +1091,8 @@ export const VimmaHost = {
    *   hint?: import("../core/statusbar.mjs").HintStatus | null, popups?: string | null,
    *   hover?: import("../core/statusbar.mjs").HoverStatus | null, scrollArea?: boolean,
    *   pdf?: import("../core/pdf.mjs").PdfState | null,
-   *   downloads?: import("../core/downloads.mjs").DownloadSegment | null }}
+   *   downloads?: import("../core/downloads.mjs").DownloadSegment | null,
+   *   recording?: { name: string, count: number } | null }}
    */
   status(win) {
     const state = states.get(win);
@@ -1132,6 +1134,8 @@ export const VimmaHost = {
       popups: popupStatus(win, state.promptKeys?.popupHint() ?? null),
       // docs/specs/downloads.md decision 9: `↓ 42%`, `↓ 3 · 42%`, `↓ paused`.
       downloads: state.downloads.segment(),
+      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9` in every window.
+      recording: ApiRecorder.status(),
     };
   },
 
@@ -2758,6 +2762,15 @@ HoverOps.onChange((browser) => {
 
 // A finished update check redraws every status bar (docs/specs/m6a-updater.md §5).
 VimmaUpdates.addListener(() => {
+  for (const win of windows) {
+    const state = states.get(win);
+    if (state) VimmaHost._emit(state);
+  }
+});
+
+// A recording's start, stop and new operations redraw every status bar's mark
+// (docs/specs/recorded-apis.md behaviour 3).
+ApiRecorder.onChanged(() => {
   for (const win of windows) {
     const state = states.get(win);
     if (state) VimmaHost._emit(state);
