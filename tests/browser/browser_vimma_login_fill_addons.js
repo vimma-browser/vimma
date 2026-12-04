@@ -386,6 +386,60 @@ add_task(async function fill_command_naming_the_button_or_a_page_action() {
   await removeAddon(other);
 });
 
+add_task(async function a_tab_switch_while_auto_reads_the_add_ons_runs_nothing() {
+  // "auto" awaits the add-on list; the manager gets activeTab only on the tab of the key
+  // (security A5), and the saved-login path focuses nothing in a tab the user left.
+  setManager("auto");
+  const bitwarden = await install({ ...BITWARDEN, commands: ["autofill_login"] });
+  const tab = await openPage();
+  const other = await openPage();
+  gBrowser.selectedTab = tab;
+  await focusContent(tab.linkedBrowser);
+  hostState().notice.hide();
+  const popups = countPopups();
+  pressTheKey();
+  gBrowser.selectedTab = other;
+  await until(
+    () => noticeText() === "the tab changed: press the key again",
+    "the manager's run is refused",
+  );
+  Assert.equal(popups(), 0, "no popup opened");
+  gBrowser.selectedTab = tab;
+  await focusContent(tab.linkedBrowser);
+  hostState().notice.hide();
+  Assert.equal(
+    (await pressForRun(bitwarden, "autofill_login")).n,
+    1,
+    "the refused key ran no command",
+  );
+  await removeAddon(bitwarden);
+
+  // No manager: Firefox's saved logins, on a page with a login form.
+  const form = `${getRootDirectory(gTestPath).replace("chrome://mochitests/content", "https://example.com")}file_vimma_login_form.html`;
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, form);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, form);
+  await focusContent(tab.linkedBrowser);
+  await until(() => mode() === "normal", "normal mode");
+  hostState().notice.hide();
+  pressTheKey();
+  gBrowser.selectedTab = other;
+  await until(
+    () => noticeText() === "the tab changed: press the key again",
+    "the saved-login path says so too",
+  );
+  const focused = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    content.document.hasFocus() ? (content.document.activeElement?.localName ?? "") : "",
+  );
+  Assert.notEqual(focused, "input", "no field of the left tab took focus");
+  Assert.notEqual(
+    /** @type {{ state?: string } | null} */ (document.getElementById("PopupAutoComplete"))?.state,
+    "open",
+    "no list opened",
+  );
+  BrowserTestUtils.removeTab(other);
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function after_esc_the_key_runs_the_manager_and_its_field_takes_the_keys() {
   // Esc holds the tab in normal mode against the page's own focus (security K4); the key is the
   // user's own action, so a field the manager focuses in answer takes the keys.

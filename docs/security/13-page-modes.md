@@ -31,9 +31,8 @@ embed.
 - K4. After `Esc`, a page **must not** put the tab back in insert by focusing a field other than
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
   it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, the login
-  key, a run of an extension's command or button through `runAddonTarget`) or another top
-  document ends this. A
-  key the user pressed after `Esc`, that a page in a content process handled before the blur
+  key when it focuses a login field or runs a manager, a run of an extension's command or button
+  through `runAddonTarget`) or another top document ends this. A key the user pressed after `Esc`, that a page in a content process handled before the blur
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur

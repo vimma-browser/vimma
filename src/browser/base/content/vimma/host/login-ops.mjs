@@ -79,8 +79,9 @@ export async function fillLogin(s, { enterInsert }) {
   if (choice.kind === "addon") {
     return runAddonTarget(win, choice.target, { missing: "popup", label: choice.label, tab });
   }
-  // The user moved on while the add-ons were read: the key was for the tab they left.
-  if (win.gBrowser.selectedTab !== tab) return null;
+  // The user moved on while the add-ons were read: the key was for the tab they left. The same
+  // words as the layer's (runAddonTarget), whichever store the key was for.
+  if (win.gBrowser.selectedTab !== tab) return "the tab changed: press the key again";
   return fillSavedLogin(win, enterInsert);
 }
 

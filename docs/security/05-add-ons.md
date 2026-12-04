@@ -53,8 +53,6 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   The login key:
   [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`a_private_window_refuses_a_manager_not_allowed_there`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`a_disabled_manager_is_refused`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`with_the_pref_off_the_key_runs_no_manager`](../../tests/browser/browser_vimma_login_fill_addons.js).
 - A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
   filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not
@@ -79,7 +77,10 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`a_system_add_on_is_not_installed`](../../tests/browser/browser_vimma_addon_run.js),
   [`a_command_the_add_on_does_not_declare_is_refused`](../../tests/browser/browser_vimma_addon_run.js),
   [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_addon_run.js),
-  [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.js)
+  [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.js),
+  [`a_disabled_manager_is_refused`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_private_window_refuses_a_manager_not_allowed_there`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_tab_switch_while_auto_reads_the_add_ons_runs_nothing`](../../tests/browser/browser_vimma_login_fill_addons.js)
 - A6. The table of password managers (core `page/logins.mjs`) **must** hold only, for each
   manager, its add-on id, the name of its fill command or none, the short name `config.toml`
   uses, its display name and the add-on version it was read at: Vimma ships no code of a

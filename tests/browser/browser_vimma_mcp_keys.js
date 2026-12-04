@@ -315,9 +315,22 @@ add_task(async function test_keys_refuses_the_login_key() {
   const c = await agentClient();
   const before = windowState();
   const notice = noticeText();
-  for (const keys of ["gl", "ctrl+b s", ":login<CR>", "j gl"]) {
+  // vimma_keys reads Vimma's defaults, never the user's bindings (mcp-drive D10): the user's gl
+  // is refused as a key it does not run, and once gl is login_fill's default, as login.fill.
+  /** @type {[string, RegExp][]} */
+  const refusals = [
+    ["gl", /^key "gl"( \(login\.fill\))? is refused: /],
+    ["j gl", /^key "gl"( \(login\.fill\))? is refused: /],
+    [
+      "ctrl+b s",
+      /^key "<C-b>" is refused: the prefix, the leader and their bindings are the user's$/,
+    ],
+    [":login<CR>", /^key ":" \(command\.open\) is refused: the command line is the user's$/],
+  ];
+  for (const [keys, why] of refusals) {
     const r = await c.call("agent-keys", { tab: idOf(tab), keys });
     Assert.equal(r.error?.code, "invalid-args", `${keys}: refused`);
+    Assert.stringMatches(r.error?.message ?? "", why, `${keys}: refused for that key`);
   }
   Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
   Assert.deepEqual(windowState(), before, "the window is as it was");
