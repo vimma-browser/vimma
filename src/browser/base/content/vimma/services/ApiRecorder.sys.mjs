@@ -71,10 +71,10 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  *   service asks its diff (behaviour 30); a module's function, never one of a window's scope
  */
 /**
- * The window host's notice, y/N question and whether a window's keys are free for one.
+ * The window host's notice, question and whether a window's keys are free for one.
  * @typedef {{ say(win: BrowserWindow, text: string, options?: { ms?: number }): boolean,
- *   ask(win: BrowserWindow, question: string, yes: () => void, no: () => void,
- *     options?: { settleMs?: number }): (() => void) | null,
+ *   choose(win: BrowserWindow, question: string, choices: Record<string, () => void>,
+ *     options?: { settleMs?: number, exact?: boolean }): boolean,
  *   promptBusy(win: BrowserWindow): boolean,
  *   onStateChange(win: BrowserWindow, fn: () => void): () => void }} RecorderHost
  */

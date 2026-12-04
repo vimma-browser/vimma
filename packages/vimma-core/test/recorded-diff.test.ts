@@ -10,6 +10,7 @@ import {
   callShape,
   diffDescriptions,
   diffText,
+  changedRelabels,
   narrowedOnly,
   replaceQuestion,
 } from "../src/api/recorded-diff.mjs";
@@ -280,6 +281,30 @@ describe("replaceQuestion", () => {
     expect(replaceQuestion({ name: "shop", site: "shop.example", diff: none })).toBe(
       "shop was recorded again on shop.example: no operation added, gone or changed. " +
         "Replace the kept description? Nothing is added to only.   y replace · n keep the old one",
+    );
+  });
+});
+
+describe("changedRelabels", () => {
+  test("names the relabelled ids whose operation changed, in read_ops' order", () => {
+    const diff = { added: [], gone: ["post-b"], changed: [WRITE, "post-c"], onlyGone: [] };
+    expect(changedRelabels(["post-c", "post-b", WRITE], diff)).toEqual(["post-c", WRITE]);
+    expect(changedRelabels([], diff)).toEqual([]);
+    expect(changedRelabels(["post-c"], {} as unknown as typeof diff)).toEqual([]);
+  });
+
+  test("the question names them, escaped and counted as any group of ids", () => {
+    expect(
+      replaceQuestion({
+        name: "shop",
+        site: "shop.example",
+        diff: { ...none, changed: [WRITE] },
+        relabelled: [WRITE, "get-\u202e"],
+      }),
+    ).toBe(
+      `shop was recorded again on shop.example: 1 changed: ${WRITE} · changed and still ` +
+        `labelled reads: ${WRITE}, "get-\\u202e". Replace the kept description? ` +
+        "Nothing is added to only.   y replace · n keep the old one",
     );
   });
 });

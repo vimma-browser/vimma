@@ -501,24 +501,38 @@ function askRecord(win, name, say, choose) {
   return null;
 }
 
+/** @typedef {(text: string, options?: { error?: boolean, ms?: number }) => void} SayFn */
 /**
- * The question at the stop of a new recording of a kept recorded service (recorded-apis
- * behaviour 30, RA13): the diff against the kept description, `y` replaces it (ApiHost
- * replaceRecorded), `n`, Esc or the question closed unanswered keeps the old one. Nothing is asked
- * when `name` is no kept recorded service. `y` counts only as typed, and not within the arming
- * delay, so that a key meant for the page does not replace a description.
- * @param {string} name
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {(question: string, choices: Record<string, () => void>,
- *   options: { settleMs: number, exact: boolean }) => boolean} choose
- * @returns {Promise<void>}
+ * @typedef {(question: string, choices: Record<string, () => void>,
+ *   options: { settleMs: number, exact: boolean }) => boolean} ChooseFn
  */
-export async function askReplace(name, say, choose) {
+
+/**
+ * The diff of a new recording of a kept recorded service against its kept description
+ * (recorded-apis behaviour 30, RA13), or null when `name` is no kept recorded service or
+ * nothing can be asked; a refusal is said.
+ * @param {string} name @param {SayFn} say
+ */
+async function replacePlan(name, say) {
+  const plan = await ApiHost.replacePlan(name);
+  if (plan && "error" in plan) {
+    say(plan.error, { error: true, ms: OUTCOME_MS });
+    return null;
+  }
+  return plan;
+}
+
+/**
+ * The question of `plan`: `y` replaces the kept description (ApiHost replaceRecorded), `n`, Esc
+ * or the question closed unanswered keeps it. `y` counts only as typed, and not within the
+ * arming delay, so that a key meant for the page does not replace a description.
+ * @param {import("../services/ApiHost.sys.mjs").PreparedReplace} plan
+ * @param {SayFn} say @param {ChooseFn} choose
+ */
+function askPlan(plan, say, choose) {
+  const { name } = plan;
   /** @param {string} text @param {boolean} error */
   const tell = (text, error) => say(text, { error, ms: OUTCOME_MS });
-  const plan = await ApiHost.replacePlan(name);
-  if (!plan) return;
-  if ("error" in plan) return tell(plan.error, true);
   let answered = false;
   /** @param {() => void} fn */
   const once = (fn) => () => {
@@ -528,7 +542,12 @@ export async function askReplace(name, say, choose) {
   };
   const keep = once(() => tell(`${name}: the kept description stays`, false));
   const asked = choose(
-    replaceQuestion({ name, site: plan.service.site ?? "", diff: plan.diff }),
+    replaceQuestion({
+      name,
+      site: plan.service.site ?? "",
+      diff: plan.diff,
+      relabelled: plan.relabelled,
+    }),
     {
       y: once(() => {
         ApiHost.replaceRecorded(plan).then(
@@ -548,11 +567,21 @@ export async function askReplace(name, say, choose) {
 }
 
 /**
- * The window's free moment for a question nobody typed a command for: at once when the most
- * recent window's prompt line and command line are closed and no page field has the keys, else
- * at its first state change that leaves it so.
- * @param {{ promptBusy(win: BrowserWindow): boolean,
- *   onStateChange(win: BrowserWindow, fn: () => void): () => void }} host
+ * `:api record stop` of a kept recorded service (recorded-apis behaviour 30): the diff's
+ * question in the window the command was typed in.
+ * @param {string} name @param {SayFn} say @param {ChooseFn} choose
+ * @returns {Promise<void>}
+ */
+export async function askReplace(name, say, choose) {
+  const plan = await replacePlan(name, say);
+  if (plan) askPlan(plan, say, choose);
+}
+
+/**
+ * Runs `fn` with the most recent window once its prompt line and command line are closed and
+ * no page field has the keys: at once, or at its first state change that leaves it so; `fn`
+ * runs in the same turn as that check, so nothing can take the keys between the two.
+ * @param {RecorderHost} host
  * @param {(win: BrowserWindow) => void} fn
  */
 function whenFree(host, fn) {
@@ -575,22 +604,34 @@ function whenFree(host, fn) {
 
 /**
  * A recording stopped by anything but `:api record stop` (its tab, the agent workspace, MCP, a
- * cap; recorded-apis behaviours 4 and 30): for a kept recorded service, the diff's question in
- * the most recent window once it is free, so that it does not open under keys typed into a page.
- * It is the host's y/N question there: `y` replaces, any other key keeps the old description.
+ * cap; recorded-apis behaviours 4 and 30): for a kept recorded service, the diff is made at once
+ * and asked in the most recent window once no field of it has the keys, so that it does not
+ * open under keys typed into a page; not at all when a newer recording of the name took its
+ * place meanwhile.
  * @param {string} name @param {RecorderHost} host
  */
 export function askReplaceLater(name, host) {
-  whenFree(host, (win) => {
-    askReplace(
-      name,
-      (text, options) => host.say(win, text, { ms: options?.ms }),
-      (question, choices, { settleMs }) =>
-        !!host.ask(win, question, choices.y ?? (() => {}), choices.n ?? (() => {}), {
-          settleMs,
-        }),
-    ).catch((e) => console.error("vimma: the recording's diff was not asked", e?.name));
-  });
+  const recent = () =>
+    /** @type {BrowserWindow | null} */ (Services.wm.getMostRecentWindow("navigator:browser"));
+  /** @type {SayFn} */
+  const sayRecent = (text, options) => {
+    const win = recent();
+    if (win) host.say(win, text, { ms: options?.ms });
+  };
+  replacePlan(name, sayRecent).then(
+    (plan) => {
+      if (!plan) return;
+      whenFree(host, (win) => {
+        if (ApiRecorder.seen(name)?.description !== plan.fresh) return;
+        askPlan(
+          plan,
+          (text, options) => host.say(win, text, { ms: options?.ms }),
+          (question, choices, options) => host.choose(win, question, choices, options),
+        );
+      });
+    },
+    (e) => console.error("vimma: the recording's diff was not asked", e?.name),
+  );
 }
 
 /**

@@ -356,10 +356,20 @@ addShopTask(async function a_stop_by_closing_its_tab_asks_too() {
   });
 });
 
-// RA13: a `y` to a question about a file that changed meanwhile replaces nothing.
+// RA13: a `y` to a question about a service file or a description that changed meanwhile
+// replaces and narrows nothing.
 addShopTask(async function a_yes_after_the_file_changed_replaces_nothing() {
   await withStaleShop(async (_c, folder) => {
+    // `y` only as typed: a `Y` (a Vim key of its own) closes the question and replaces nothing.
+    const before = await IOUtils.readUTF8(SHOP_TOML(folder));
     await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked");
+    EventUtils.synthesizeKey("Y", { shiftKey: true });
+    await until(() => shopPromptText() === "", "Y closes the question");
+    Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), before, "Y replaces nothing");
+
+    await recordShopAgain(gBrowser.selectedTab);
     await typeShopCommand("api record stop");
     await until(() => shopPromptText().startsWith(REPLACE), "asked");
     const json = await IOUtils.readUTF8(SHOP_JSON(folder));
@@ -373,6 +383,20 @@ addShopTask(async function a_yes_after_the_file_changed_replaces_nothing() {
     );
     Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), json, "the description stays");
     Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "only stays");
+
+    // The description itself changed while the question waited: `only` is not narrowed either.
+    await recordShopAgain(gBrowser.selectedTab);
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    const other = descriptionText(shopDescription({ marker: "brand" }));
+    await IOUtils.writeUTF8(SHOP_JSON(folder), other);
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText() === "shop changed while you were asked; nothing was replaced",
+      "refused again",
+    );
+    Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), other, "the edited description stays");
+    Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "only is not narrowed");
   });
 });
 

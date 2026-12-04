@@ -1293,6 +1293,18 @@ export const VimmaHost = {
   },
 
   /**
+   * A question with answers of its own in the window's prompt line, for a module with no key
+   * context (docs/specs/recorded-apis.md behaviour 30), as RenamePrompt.choose takes it.
+   * @param {BrowserWindow} win @param {string} question
+   * @param {Record<string, () => void>} choices
+   * @param {{ settleMs?: number, exact?: boolean }} [options]
+   * @returns {boolean} whether it opened
+   */
+  choose(win, question, choices, options) {
+    return states.get(win)?.rename.choose(question, choices, options) ?? false;
+  },
+
+  /**
    * Whether the window's prompt line or command line is open, or a page field has the keys
    * (insert mode): a question asked from outside a key waits until none is
    * (docs/specs/bookmarks-file.md Behaviour 7).

@@ -86,7 +86,7 @@ import {
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { driftOf, driftStep, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex } from "../core/recorded-index.mjs";
-import { diffDescriptions, narrowedOnly } from "../core/recorded-diff.mjs";
+import { changedRelabels, diffDescriptions, narrowedOnly } from "../core/recorded-diff.mjs";
 import {
   checkRecordedProposal,
   keptWrite,
@@ -430,9 +430,11 @@ let revokes = 0;
  * A new recording of a kept recorded service, compared with its kept description and waiting
  * for the user's `y` (recorded-apis behaviour 30, RA13): the service as its file read when the
  * question was asked, both descriptions, their diff, and `only` as a `y` leaves it, which holds
- * no id the old one did not.
+ * no id the old one did not; `relabelled`, the ids of `read_ops` whose operation changed, which
+ * the question names because a `y` leaves them labelled as reads.
  * @typedef {{ name: string, service: ApiService, kept: RecordedDescription,
- *   fresh: RecordedDescription, diff: RecordedDiff, only: string[] }} PreparedReplace
+ *   fresh: RecordedDescription, diff: RecordedDiff, only: string[], relabelled: string[] }}
+ *   PreparedReplace
  */
 /**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
@@ -2658,7 +2660,16 @@ export const ApiHost = {
         error: `${name}: the new recording holds none of the operations only names; the kept description stays (:api remove ${name}, then propose from the new recording)`,
       };
     }
-    return { name, service, kept: kept.description, fresh: seen.description, diff, only };
+    const relabelled = changedRelabels(service.readOps, diff);
+    return {
+      name,
+      service,
+      kept: kept.description,
+      fresh: seen.description,
+      diff,
+      only,
+      relabelled,
+    };
   },
 
   /**
@@ -2689,26 +2700,56 @@ export const ApiHost = {
     ) {
       return changedNow;
     }
+    // Defence in depth for RA13: `only` as a `y` leaves it holds no id it did not hold.
+    if (
+      prepared.only.length > service.only.length ||
+      !prepared.only.every((id) => service.only.includes(id))
+    ) {
+      return changedNow;
+    }
     const json = recordedName(name);
-    const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-    file.initWithPath(PathUtils.join(filePath, json));
-    // F11: only the file Vimma wrote is replaced, never one a link points to.
-    if (!file.exists() || file.isSymlink()) return changedNow;
+    const path = PathUtils.join(filePath, json);
+    /** Whether the description is the file Vimma wrote, never a link (F11). */
+    const plainFile = () => {
+      const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      file.initWithPath(path);
+      return file.exists() && !file.isSymlink();
+    };
+    const keptText = descriptionText(prepared.kept);
+    const freshText = descriptionText(prepared.fresh);
+    // The new text must read back as the description it is, within the cap a kept one is read
+    // with, before anything is written.
+    const back = readRecordedText(freshText);
+    if (
+      freshText.length > MAX_RECORDED_CHARS ||
+      "error" in back ||
+      descriptionText(back.description) !== freshText
+    ) {
+      return {
+        text: `${name}: the new recording cannot be kept; nothing was replaced`,
+        error: true,
+      };
+    }
+    // The kept description as it reads now, so that a `y` to a question about another one
+    // narrows nothing.
+    const now = plainFile() ? await keptRecorded(service) : { error: "not Vimma's file" };
+    if ("error" in now || descriptionText(now.description) !== keptText) return changedNow;
     if (prepared.only.length !== service.only.length) {
       const r = await editKept(service, [{ key: "only", value: prepared.only }], {
         joinLists: true,
       });
       if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     }
-    const keptText = descriptionText(prepared.kept);
     const written = await writer.edit(
       json,
       (text) => {
-        const now = readRecordedText(text);
-        if ("error" in now || descriptionText(now.description) !== keptText) {
+        // Checked again in the writer's queue, where the file is read and replaced.
+        if (!plainFile()) return { error: `${APIS_DIR}/${json} is a link; nothing was written` };
+        const read = readRecordedText(text);
+        if ("error" in read || descriptionText(read.description) !== keptText) {
           return { error: `${APIS_DIR}/${json} changed since it was read; nothing was written` };
         }
-        return { text: descriptionText(prepared.fresh) };
+        return { text: freshText };
       },
       MAX_RECORDED_CHARS,
     );
@@ -2717,12 +2758,12 @@ export const ApiHost = {
       return { text: `${name}: ${written.error}${narrowed}`, error: true };
     }
     recordedKept.delete(name);
+    widenings.delete(name);
+    serviceChanged(name);
     await loadRecorded();
     staleMarks.delete(name);
     for (const key of staleRuns.keys()) if (key.startsWith(`${name}\n`)) staleRuns.delete(key);
     await saveRecorded();
-    widenings.delete(name);
-    serviceChanged(name);
     const removed = prepared.diff.onlyGone.filter((id) => service.only.includes(id));
     return {
       text:

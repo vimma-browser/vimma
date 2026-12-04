@@ -323,13 +323,19 @@ container's origin attributes carries that container's cookies and no other's (M
   connection, because each was given for the description it replaces (M89; behaviour 39,
   decision 23). Only a recording on the kept service's own site is compared, and the `y` is
   refused when the service file, the kept description or the new recording changed after the
-  question was asked. `only` loses the gone ids before the description is replaced, so that a
-  failure between the two leaves a narrower service, never a new description under ids it no
-  longer holds; `write`, the site and every other line stay as you wrote them; when the new
-  recording holds none of the ids `only` names, nothing is asked or replaced. A stop that is not
-  `:api record stop` asks once no field of the window has the keys, and `y` counts only as
-  typed after the arming delay, so that a key meant for a page does not answer. The day's
-  counts stay, so a new recording never resets a cap (RA10). Tests:
+  question was asked: the kept description is read again before `only` is touched, and the new
+  one must read back within the description's cap. `only` then loses the gone ids before the
+  description is replaced, so that a failure between the two leaves a narrower service, never a
+  new description under ids it no longer holds; `write`, `read_ops`, the site and every other
+  line stay as you wrote them, and the question names each id of `read_ops` whose operation
+  changed, since your label keeps it a read (decision 9); when the new recording holds none of
+  the ids `only` names, nothing is asked or replaced. The description is never written through a
+  link, checked again in the writer's queue. A stop that is not `:api record stop` makes the diff
+  at once and asks once no field of the window has the keys, and not at all when a newer
+  recording took its place; on both paths `y` counts only as typed (`Y` answers nothing) and not
+  within the arming delay, so that a key meant for a page does not answer. The day's counts
+  stay, so a new recording never resets a cap (RA10). Tests:
+  [`names the relabelled ids whose operation changed, in read_ops' order`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`never adds an id: not an added one, not a changed one, not one gone twice (RA13)`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_stop_by_closing_its_tab_asks_too`](../../tests/browser/browser_vimma_api_record_stale.js),
