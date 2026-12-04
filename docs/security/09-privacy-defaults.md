@@ -163,13 +163,28 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   `showPopup()`): the list, the fill, the primary password prompt and the "connection is not
   secure" row stay Firefox's, and nothing is written into the page before the user's `Enter`.
   Vimma selects the list's first login, and **none** when the list starts with Firefox's
-  "connection is not secure" row, so that `Enter` alone fills nothing there. A
+  "connection is not secure" row, so that `Enter` alone fills nothing there; never an action
+  row (the footer that opens the password manager, a generated password). A
   frame's answer is only the field's kind and whether it has focus (`parseLoginFieldReply`;
-  anything else is dropped). The one fact about saved logins the parent reads is whether Firefox
-  holds any for the field's origin, read in the parent from the frame's principal, never from
+  anything else is dropped). The one fact about saved logins the parent reads is how many Firefox
+  holds for the field's origin and the other origins of its site that Firefox's list offers
+  and that can be named without listing the store (its `http:` twin, its parent hosts, `www.` of
+  its base domain), counted with `countLoginsAsync`, which decrypts nothing and asks for no
+  primary password. The origin is read in the parent from the frame's principal, never from
   the page's answer. For a manager add-on Vimma runs its command or opens its popup (A4 to A6)
   and reads nothing of its vault. No user name, origin of a login, field value or command
   argument is written to a log, the browser console or `about:vimma`. Accepted risk: a filled
   password is a field value the page's scripts can read, after this key as after a click, and
-  with `fill_on_load = false` the key keeps that setting's promise (P10).
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  with `fill_on_load = false` the key keeps that setting's promise (P10). Accepted risk: when
+  the user presses the key, the page can tell from whether its field takes focus whether logins
+  are saved for its site, as it can from Firefox filling a form on load.
+  [`the_key_focuses_the_username_field_and_opens_the_list`](../../tests/browser/browser_vimma_login_fill.js),
+  [`nothing_is_filled_before_enter`](../../tests/browser/browser_vimma_login_fill.js),
+  [`enter_fills_the_selected_login`](../../tests/browser/browser_vimma_login_fill.js),
+  [`an_insecure_page_selects_no_row`](../../tests/browser/browser_vimma_login_fill.js),
+  [`a_list_without_a_login_selects_no_row`](../../tests/browser/browser_vimma_login_fill.js),
+  [`the_field_in_a_cross_origin_frame_is_found`](../../tests/browser/browser_vimma_login_fill.js),
+  [`no_saved_login_says_so`](../../tests/browser/browser_vimma_login_fill.js),
+  [`counting_the_logins_asks_for_no_primary_password`](../../tests/browser/browser_vimma_login_fill.js),
+  [`parseLoginFieldReply`](../../packages/vimma-core/test/logins.test.ts),
+  [`reads saved logins only for its own keys, never a site's`](../../tools/security/test/chrome-source.test.ts).

@@ -452,6 +452,20 @@ describe("chrome code", () => {
     expect(all.some((h) => h.includes("ensureLoggedIn("))).toBe(true);
   });
 
+  // security.md P14: Vimma reads saved logins only for its own keys (the agent's and the APIs'
+  // tokens, under their own origins); the login key counts a site's logins and never reads one.
+  test("reads saved logins only for its own keys, never a site's", () => {
+    const OWN = [
+      "src/browser/base/content/vimma/agent/AgentKeys.sys.mjs",
+      "src/browser/base/content/vimma/services/ApiKeys.sys.mjs",
+    ];
+    const code = hits(/searchLoginsAsync|getAllLogins|\.fillForm\(|decryptString/).filter(
+      (h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h),
+    );
+    expect(code.filter((h) => !OWN.some((own) => h.startsWith(`${own}:`)))).toEqual([]);
+    expect(hits(/countLoginsAsync/).some((h) => h.includes("host/login-ops.mjs"))).toBe(true);
+  });
+
   // security.md O11 and P9: Make default and the import wizard are asked for only by the setup
   // host, through Firefox's own shell service and dialog, and only the setup page and the
   // window script that registers it import the host.
