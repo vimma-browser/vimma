@@ -4,10 +4,9 @@ The job `mochitest-macos` runs the front-end tests on hosted Apple Silicon Macs 
 sub-PR 1 of [macos-build](../specs/macos-build.md) describes, in three shards that run in
 parallel on runners of their own: `mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3`.
 Each shard's steps: `npm ci`; in shard 1 only, the whole Vitest suite (`npm test`); GNU tar and
-`gpgv` from Homebrew when
-the image lacks them; `tools/upstream/firefox-source.sh`; `npm run import`;
-`node tools/artifact-build/artifact-build.ts`, which fetches Mozilla's `macosx64-aarch64-opt`
-build of the same release; and `npm run mochitest -- --artifact --shard=N/3`, headless, with one
+`gpgv` from Homebrew when the image lacks them; `tools/upstream/firefox-source.sh`;
+`npm run import`; `node tools/artifact-build/artifact-build.ts`, which fetches Mozilla's
+`macosx64-aarch64-opt` build of the same release; and `npm run mochitest -- --artifact --shard=N/3`, headless, with one
 pref set (below). `df -k .` records the free disk before the download, after the unpack and after
 the tests, because GitHub documents only 14 GB for hosted Macs. On a failure a shard uploads
 `mochitest-macos-logs-N` for its number N (its TBPL log and the objdir's `config.log`, kept 7
@@ -31,6 +30,7 @@ The hosted Macs are also the scarce runner here (a shard waited up to 97 minutes
 same days), which is why the count stays as low as the time limit allows. When the shards
 approach their limit again, the next step is a fourth entry in the matrix and `--shard=N/4`; the
 split needs no other change.
+
 **How the files are split.** `--shard=N/M` (`tools/mochitest-shards.ts`) takes the test files of
 `tests/browser/browser.toml` and assigns them, longest first, each to the shard with the least
 time so far, using `tools/mochitest-times.json`: each file's median seconds over 24 green macOS
