@@ -409,6 +409,27 @@ add_task(async function after_esc_the_key_puts_typing_in_the_field() {
   await done(tab);
 });
 
+add_task(async function after_the_key_the_page_moving_focus_off_the_field_keeps_insert() {
+  // The key's focus on the login field is the user's insert, as gi's is (security K2): the page
+  // moving focus away does not turn the user's next keys into Vimma commands.
+  const tab = await openPage(page("https://example.com"));
+  const browser = tab.linkedBrowser;
+  await pressTheKeyForTheList();
+  await closeList();
+  Assert.equal(mode(), "insert", "the key put the tab in insert mode");
+  await SpecialPowers.spawn(browser, [], () => {
+    /** @type {HTMLElement} */ (content.document.activeElement).blur();
+  });
+  await TestUtils.waitForCondition(
+    async () => (await pageState(browser)).focused === "",
+    "the page took focus off the field",
+  );
+  Assert.equal(mode(), "insert", "the tab is still in insert");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await TestUtils.waitForCondition(() => mode() === "normal", "Esc ends it");
+  await done(tab);
+});
+
 add_task(async function save_false_says_saved_logins_are_off() {
   const tab = await openPage(page("https://example.com"));
   await SpecialPowers.pushPrefEnv({ set: [[SAVE, false]] });

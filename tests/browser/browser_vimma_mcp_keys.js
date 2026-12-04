@@ -296,6 +296,42 @@ add_task(async function test_keys_refuses_a_non_agent_tab() {
   await mcp(false);
 });
 
+// docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91: the login key
+// is never an agent's, whatever keys the user bound it to and with the feature on.
+add_task(async function test_keys_refuses_the_login_key() {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.keyboard_logins", true]] });
+  const { compileKeymap } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/core/keymap.mjs",
+  );
+  const MAC = { mac: Services.appinfo.OS === "Darwin" };
+  VimmaHost.configure({
+    keymap: compileKeymap(
+      { keys: { login_fill: ["prefix+s"] }, modal: { normal: { gl: "login.fill" } } },
+      MAC,
+    ),
+  });
+  await mcp(true);
+  const tab = await openAgentTab(PAGE);
+  const c = await agentClient();
+  const before = windowState();
+  const notice = noticeText();
+  for (const keys of ["gl", "ctrl+b s", ":login<CR>", "j gl"]) {
+    const r = await c.call("agent-keys", { tab: idOf(tab), keys });
+    Assert.equal(r.error?.code, "invalid-args", `${keys}: refused`);
+  }
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.deepEqual(windowState(), before, "the window is as it was");
+  const page = await pageOf(tab);
+  Assert.equal(page.y, 0, "no step of a refused call ran");
+  Assert.notEqual(page.active, "input", "no field took focus");
+  Assert.equal(noticeText(), notice, "no notice of the key");
+  c.close();
+  BrowserTestUtils.removeTab(tab);
+  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
+  await mcp(false);
+  await SpecialPowers.popPrefEnv();
+});
+
 add_task(async function test_keys_in_use_while_the_user_types_in_the_tab() {
   await mcp(true);
   const tab = await openAgentTab();

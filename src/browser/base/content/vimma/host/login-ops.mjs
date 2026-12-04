@@ -8,23 +8,28 @@
 // from the user's key and command line, never from a page or an agent (behaviour 14). Hidden
 // while vimma.feature.keyboard_logins is off.
 //
+// A password manager add-on (behaviours 2 and 4 to 8, decisions 7, 15 and 20): core's table
+// (page/logins.mjs) turns `[passwords] manager` into a target, and runAddonTarget runs it with
+// the layer's checks, as every other user of the layer does; this module runs no extension
+// itself. A command the add-on does not declare opens its popup (`missing: "popup"`).
+//
 // Firefox's saved logins (behaviour 3, decisions 3, 4 and 16): the child in each frame finds the
 // login field as Firefox's login manager does (actors/login-field.mjs); this side counts the
 // logins of that frame's site (siteOrigins), from the origin of its principal, and asks the child
 // to focus the field and open Firefox's own list. The logins stay in Firefox's code: Vimma counts
 // them and never reads one, and logs nothing of a field, a user name or an origin.
 
-import { notImplementedText } from "../core/actions.mjs";
 import { HINT_TOP_TIMEOUT_MS } from "../core/hints.mjs";
 import {
   NO_LOGIN_FIELD,
   SAVED_LOGINS_OFF,
   noSavedLoginText,
   parseLoginFieldReply,
+  resolveLoginManager,
 } from "../core/logins.mjs";
 import { actorFor } from "../actors/actor-for.mjs";
 import { Passwords, SAVE_PREF } from "../services/Passwords.sys.mjs";
-import { keyboardLoginsOn } from "./addon-ops.mjs";
+import { enabledAddonIds, keyboardLoginsOn, runAddonTarget } from "./addon-ops.mjs";
 
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
 
@@ -61,10 +66,22 @@ export async function fillLogin(s, { enterInsert }) {
   // A key bound to login_fill in config.toml, or a `:login` binding, reaches here while the
   // command is hidden.
   if (!keyboardLoginsOn()) return 'not a command: "login"';
-  // "auto" is Firefox's saved logins until the add-on managers are built (Delivery part 4).
-  const { manager } = Passwords.loginManager();
-  if (manager !== "browser" && manager !== "auto") return notImplementedText({ id: "login.fill" });
-  return fillSavedLogin(s.win, enterInsert);
+  const { win } = s;
+  // The tab of the key, before the add-ons are read.
+  const tab = win.gBrowser.selectedTab;
+  const setting = Passwords.loginManager();
+  // Only "auto" chooses among the installed add-ons, so only it reads them.
+  const choice = resolveLoginManager(
+    setting,
+    setting.manager === "auto" ? await enabledAddonIds() : [],
+  );
+  if (choice.kind === "refuse") return choice.text;
+  if (choice.kind === "addon") {
+    return runAddonTarget(win, choice.target, { missing: "popup", label: choice.label, tab });
+  }
+  // The user moved on while the add-ons were read: the key was for the tab they left.
+  if (win.gBrowser.selectedTab !== tab) return null;
+  return fillSavedLogin(win, enterInsert);
 }
 
 /**

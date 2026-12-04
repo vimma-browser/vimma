@@ -50,7 +50,12 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   [`a_run_whose_tab_changed_during_the_lookup_runs_nothing`](../../tests/browser/browser_vimma_addon_run.js).
   The command picker: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
   `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  The login key: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The login key:
+  [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_private_window_refuses_a_manager_not_allowed_there`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_disabled_manager_is_refused`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`with_the_pref_off_the_key_runs_no_manager`](../../tests/browser/browser_vimma_login_fill_addons.js).
 - A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
   filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not
   allowed in private windows, on every path of A4, because calling `onCommand` directly skips
@@ -85,8 +90,15 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   exactly one is enabled; with two or more it fills nothing and says so (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviours 2, 6 and 7, decisions 7, 15
   and 20).
-  The table and `"auto"`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  The login key's use of them: **⚠ gap**
-  ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The table and `"auto"`:
+  [`holds ids and command names only (decision 7)`](../../packages/vimma-core/test/logins.test.ts),
+  [`cannot be changed at run time`](../../packages/vimma-core/test/logins.test.ts),
+  [`every entry of the table names the version it was read at`](../../packages/vimma-core/test/logins.test.ts),
+  [`auto with two known managers picks none and says so`](../../packages/vimma-core/test/logins.test.ts).
+  The login key's use of them:
+  [`a_missing_command_opens_the_popup_and_says_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`two_known_managers_fill_nothing_and_say_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_named_manager_that_is_not_installed_says_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`fill_command_naming_the_button_or_a_page_action`](../../tests/browser/browser_vimma_login_fill_addons.js).
 
 Allowed without a question, as in about:addons: enable, disable, and private-window access.

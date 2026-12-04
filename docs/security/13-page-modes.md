@@ -12,13 +12,15 @@ embed.
   well-formed descriptor **must** be dropped; a report changes only its own tab's mode.
   [`only_the_focused_frame_may_report`](../../tests/browser/browser_vimma_insert_scroll.js),
   [`malformed_descriptors_are_dropped`](../../tests/browser/browser_vimma_insert_scroll.js)
-- K2. After `i` or `gi`, a page **must not** turn the user's keys into Vimma commands by moving
-  focus: only `Esc` or another top document ends that insert (a page restored from the
-  back-forward cache is the same document).
+- K2. After `i`, `gi` or the login key's focus on a login field (spec
+  [keyboard-logins](../specs/keyboard-logins.md), decision 4), a page **must not** turn the
+  user's keys into Vimma commands by moving focus: only `Esc` or another top document ends that
+  insert (a page restored from the back-forward cache is the same document).
   [`after_i_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`after_i_the_page_blurring_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`after_gi_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`explicit_insert_ends_with_the_page`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`explicit_insert_ends_with_the_page`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`after_the_key_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_login_fill.js)
 - K3. `i` **must** focus only a field of its own tab: the field the user last used, asked of the
   frame and document that reported it (still in the tab, not discarded, same inner window), which
   focuses only a connected, visible, editable element of that document; otherwise the top frame's
@@ -28,8 +30,9 @@ embed.
   [`i_falls_back_to_the_first_field_when_the_last_is_gone`](../../tests/browser/browser_vimma_insert_focus.js)
 - K4. After `Esc`, a page **must not** put the tab back in insert by focusing a field other than
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
-  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, a run of an
-  extension's command or button through `runAddonTarget`) or another top document ends this. A
+  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, the login
+  key, a run of an extension's command or button through `runAddonTarget`) or another top
+  document ends this. A
   key the user pressed after `Esc`, that a page in a content process handled before the blur
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
@@ -39,6 +42,8 @@ embed.
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`a_run_ends_the_hold_of_esc`](../../tests/browser/browser_vimma_addon_run.js),
+  [`after_esc_the_key_puts_typing_in_the_field`](../../tests/browser/browser_vimma_login_fill.js),
+  [`after_esc_the_key_runs_the_manager_and_its_field_takes_the_keys`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`after_esc_on_a_trapping_page_i_click_and_tab_enter_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_right_after_tab_into_a_cross_origin_frame_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_after_esc_on_a_busy_page_keeps_its_focus`](../../tests/browser/browser_vimma_insert_focus.js),

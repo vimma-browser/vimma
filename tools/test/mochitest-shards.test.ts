@@ -59,8 +59,11 @@ describe("shardTests", () => {
 
   it.each([2, 3])("balances the measured times of %i shards within 2 per cent", (m) => {
     const files = manifestTests(MANIFEST);
+    // A file the table does not name counts as the median file, as in the split itself.
+    const known = Object.values(TIMES).sort((a, b) => a - b);
+    const median = known[Math.floor(known.length / 2)] ?? 1;
     const load = (n: number) =>
-      shardTests(files, TIMES, n, m).reduce((s, f) => s + (TIMES[f] ?? 0), 0);
+      shardTests(files, TIMES, n, m).reduce((s, f) => s + (TIMES[f] ?? median), 0);
     const loads = Array.from({ length: m }, (_, i) => load(i + 1));
     expect((Math.max(...loads) - Math.min(...loads)) / Math.max(...loads)).toBeLessThan(0.02);
   });
