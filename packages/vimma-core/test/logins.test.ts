@@ -1,0 +1,326 @@
+import { runInNewContext } from "node:vm";
+import { describe, test, expect } from "vitest";
+import {
+  LOGIN_MANAGERS,
+  NO_LOGIN_FIELD,
+  SAVED_LOGINS_OFF,
+  SEVERAL_MANAGERS,
+  noSavedLoginText,
+  parseLoginFieldReply,
+  resolveLoginManager,
+} from "../src/page/logins.mjs";
+
+// docs/specs/keyboard-logins.md: behaviours 2, 3, 6 and 7; decisions 2, 7, 15 and 20.
+
+const BITWARDEN = "{446900e4-71c2-419f-a6a7-df9c091e268b}";
+const KEEPASSXC = "keepassxc-browser@keepassxc.org";
+const ONEPASSWORD = "{d634138d-c276-4fc8-924b-40a0ea21d284}";
+const UBLOCK = "uBlock0@raymondhill.net";
+
+const auto = { manager: "auto", fillCommand: "" };
+
+describe("the table of password managers", () => {
+  test("lists the eight managers of behaviour 6, in its order, by add-on id", () => {
+    expect(LOGIN_MANAGERS.map((m) => [m.name, m.id, m.label, m.fill])).toEqual([
+      ["bitwarden", BITWARDEN, "Bitwarden", "autofill_login"],
+      ["keepassxc", KEEPASSXC, "KeePassXC-Browser", "fill_username_password"],
+      ["1password", ONEPASSWORD, "1Password", null],
+      ["proton-pass", "78272b6fa58f4a1abaac99321d503a20@proton.me", "Proton Pass", null],
+      ["lastpass", "support@lastpass.com", "LastPass", null],
+      ["nordpass", "nordpassStandalone@nordsecurity.com", "NordPass", null],
+      ["dashlane", "jetpack-extension@dashlane.com", "Dashlane", null],
+      ["keeper", "KeeperFFStoreExtension@KeeperSecurityInc", "Keeper", null],
+    ]);
+  });
+
+  test("every entry of the table names the version it was read at", () => {
+    for (const m of LOGIN_MANAGERS) {
+      expect(m.readAt, m.name).toMatch(/^\d+(\.\d+)+$/);
+    }
+    expect(Object.fromEntries(LOGIN_MANAGERS.map((m) => [m.name, m.readAt]))).toEqual({
+      bitwarden: "2026.11.0",
+      keepassxc: "1.10.4.1",
+      "1password": "8.12.46.29",
+      "proton-pass": "1.45.0",
+      lastpass: "4.157.0",
+      nordpass: "7.13.7",
+      dashlane: "6.2649.0",
+      keeper: "18.3.1",
+    });
+  });
+
+  test("holds ids and command names only (decision 7)", () => {
+    for (const m of LOGIN_MANAGERS) {
+      expect(Object.keys(m).sort(), m.name).toEqual(["fill", "id", "label", "name", "readAt"]);
+    }
+  });
+
+  test("names and ids are unique, and no name is a keyword of [passwords] manager", () => {
+    const names = LOGIN_MANAGERS.map((m) => m.name);
+    const ids = LOGIN_MANAGERS.map((m) => m.id);
+    expect(new Set(names).size).toBe(names.length);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(names).not.toContain("auto");
+    expect(names).not.toContain("browser");
+  });
+
+  test("cannot be changed at run time", () => {
+    expect(Object.isFrozen(LOGIN_MANAGERS)).toBe(true);
+    for (const m of LOGIN_MANAGERS) expect(Object.isFrozen(m), m.name).toBe(true);
+  });
+});
+
+describe("resolveLoginManager", () => {
+  test("browser is Firefox's saved logins, whatever is installed", () => {
+    expect(resolveLoginManager({ manager: "browser", fillCommand: "" }, [BITWARDEN])).toEqual({
+      kind: "browser",
+    });
+  });
+
+  test("auto picks the one known manager that is installed and enabled", () => {
+    expect(resolveLoginManager(auto, [UBLOCK, BITWARDEN])).toEqual({
+      kind: "addon",
+      target: { id: BITWARDEN, command: "autofill_login" },
+      label: "Bitwarden",
+    });
+    expect(resolveLoginManager(auto, [ONEPASSWORD])).toEqual({
+      kind: "addon",
+      target: { id: ONEPASSWORD, command: null },
+      label: "1Password",
+    });
+  });
+
+  test("auto picks the browser when no known manager is installed", () => {
+    expect(resolveLoginManager(auto, [])).toEqual({ kind: "browser" });
+    expect(resolveLoginManager(auto, [UBLOCK])).toEqual({ kind: "browser" });
+  });
+
+  test("auto with two known managers picks none and says so", () => {
+    expect(resolveLoginManager(auto, [BITWARDEN, UBLOCK, KEEPASSXC])).toEqual({
+      kind: "refuse",
+      text: SEVERAL_MANAGERS,
+    });
+    expect(SEVERAL_MANAGERS).toBe(
+      "several password managers: set [passwords] manager in config.toml",
+    );
+  });
+
+  test("auto counts an id listed twice once", () => {
+    expect(resolveLoginManager(auto, [KEEPASSXC, KEEPASSXC])).toEqual({
+      kind: "addon",
+      target: { id: KEEPASSXC, command: "fill_username_password" },
+      label: "KeePassXC-Browser",
+    });
+  });
+
+  test("auto matches ids exactly", () => {
+    expect(resolveLoginManager(auto, [BITWARDEN.toUpperCase(), ` ${KEEPASSXC}`])).toEqual({
+      kind: "browser",
+    });
+  });
+
+  test("a known name resolves to its add-on id and fill command", () => {
+    expect(resolveLoginManager({ manager: "keepassxc", fillCommand: "" }, [KEEPASSXC])).toEqual({
+      kind: "addon",
+      target: { id: KEEPASSXC, command: "fill_username_password" },
+      label: "KeePassXC-Browser",
+    });
+    expect(resolveLoginManager({ manager: "keeper", fillCommand: "" }, [])).toEqual({
+      kind: "addon",
+      target: { id: "KeeperFFStoreExtension@KeeperSecurityInc", command: null },
+      label: "Keeper",
+    });
+  });
+
+  test("a known name resolves to its add-on when another known manager is enabled too", () => {
+    expect(
+      resolveLoginManager({ manager: "bitwarden", fillCommand: "" }, [BITWARDEN, KEEPASSXC]),
+    ).toEqual({
+      kind: "addon",
+      target: { id: BITWARDEN, command: "autofill_login" },
+      label: "Bitwarden",
+    });
+  });
+
+  test("a known name whose add-on is not installed still names it, never the browser", () => {
+    // The user named a manager: the layer then says "<label> is not installed".
+    expect(resolveLoginManager({ manager: "bitwarden", fillCommand: "" }, [])).toEqual({
+      kind: "addon",
+      target: { id: BITWARDEN, command: "autofill_login" },
+      label: "Bitwarden",
+    });
+  });
+
+  test("an unknown value is an add-on id", () => {
+    expect(resolveLoginManager({ manager: UBLOCK, fillCommand: "" }, [])).toEqual({
+      kind: "addon",
+      target: { id: UBLOCK, command: null },
+    });
+    // A table name in another case is not the table's name.
+    expect(resolveLoginManager({ manager: "Bitwarden", fillCommand: "" }, [BITWARDEN])).toEqual({
+      kind: "addon",
+      target: { id: "Bitwarden", command: null },
+    });
+  });
+
+  test("a table add-on given by its id is an add-on given by id: its popup", () => {
+    // Behaviour 7: an empty fill_command means the popup for an add-on given by id.
+    expect(resolveLoginManager({ manager: BITWARDEN, fillCommand: "" }, [])).toEqual({
+      kind: "addon",
+      target: { id: BITWARDEN, command: null },
+    });
+  });
+
+  test("fill_command overrides the table", () => {
+    const fillCommand = "fill_password";
+    expect(resolveLoginManager({ manager: "keepassxc", fillCommand }, [])).toEqual({
+      kind: "addon",
+      target: { id: KEEPASSXC, command: "fill_password" },
+      label: "KeePassXC-Browser",
+    });
+    expect(resolveLoginManager({ manager: "auto", fillCommand }, [KEEPASSXC])).toEqual({
+      kind: "addon",
+      target: { id: KEEPASSXC, command: "fill_password" },
+      label: "KeePassXC-Browser",
+    });
+    expect(resolveLoginManager({ manager: "1password", fillCommand: "lock" }, [])).toEqual({
+      kind: "addon",
+      target: { id: ONEPASSWORD, command: "lock" },
+      label: "1Password",
+    });
+    expect(resolveLoginManager({ manager: UBLOCK, fillCommand: "x" }, [])).toEqual({
+      kind: "addon",
+      target: { id: UBLOCK, command: "x" },
+    });
+  });
+
+  test("fill_command does not change browser or a refusal", () => {
+    expect(resolveLoginManager({ manager: "browser", fillCommand: "x" }, [])).toEqual({
+      kind: "browser",
+    });
+    expect(resolveLoginManager({ manager: "auto", fillCommand: "x" }, [])).toEqual({
+      kind: "browser",
+    });
+    expect(
+      resolveLoginManager({ manager: "auto", fillCommand: "x" }, [BITWARDEN, ONEPASSWORD]),
+    ).toEqual({ kind: "refuse", text: SEVERAL_MANAGERS });
+  });
+
+  test("hands out a fresh target, so a caller cannot change the table", () => {
+    const r = resolveLoginManager({ manager: "bitwarden", fillCommand: "" }, []);
+    if (r.kind !== "addon") throw new Error(`expected an add-on, got ${r.kind}`);
+    r.target.command = "lock_vault";
+    expect(LOGIN_MANAGERS[0]?.fill).toBe("autofill_login");
+    const again = resolveLoginManager({ manager: "bitwarden", fillCommand: "" }, []);
+    if (again.kind !== "addon") throw new Error(`expected an add-on, got ${again.kind}`);
+    expect(again.target.command).toBe("autofill_login");
+    expect(again.target).not.toBe(r.target);
+  });
+});
+
+describe("texts", () => {
+  test("say what the saved-login path found (behaviour 3)", () => {
+    expect(NO_LOGIN_FIELD).toBe("no login field on this page");
+    expect(SAVED_LOGINS_OFF).toBe("saved logins are off ([passwords] save)");
+    expect(noSavedLoginText("example.com")).toBe("no saved login for example.com");
+  });
+});
+
+describe("parseLoginFieldReply", () => {
+  test("keeps a reply of exactly a kind and a focused flag", () => {
+    expect(parseLoginFieldReply({ kind: "username", focused: true })).toEqual({
+      kind: "username",
+      focused: true,
+    });
+    expect(parseLoginFieldReply({ kind: "password", focused: false })).toEqual({
+      kind: "password",
+      focused: false,
+    });
+  });
+
+  test("returns a new object, not the reply", () => {
+    const raw = { kind: "username", focused: true };
+    expect(parseLoginFieldReply(raw)).not.toBe(raw);
+  });
+
+  test("null for no login field, and for anything that is not an object", () => {
+    for (const raw of [null, undefined, "username", 1, true, [], ["username", true], () => 0]) {
+      expect(parseLoginFieldReply(raw), String(raw)).toBeNull();
+    }
+  });
+
+  test("null for a key more or a key less", () => {
+    expect(parseLoginFieldReply({ kind: "username", focused: true, value: "me" })).toBeNull();
+    expect(parseLoginFieldReply({ kind: "username" })).toBeNull();
+    expect(parseLoginFieldReply({ focused: true })).toBeNull();
+    expect(parseLoginFieldReply({})).toBeNull();
+  });
+
+  test("null for a wrong kind or a focused flag that is not a boolean", () => {
+    for (const kind of ["email", "Username", "", 1, null, undefined, {}]) {
+      expect(parseLoginFieldReply({ kind, focused: true }), String(kind)).toBeNull();
+    }
+    for (const focused of [1, 0, "true", null, undefined, {}]) {
+      expect(parseLoginFieldReply({ kind: "password", focused }), String(focused)).toBeNull();
+    }
+  });
+
+  test("null for an object that is not a plain record", () => {
+    class Reply {
+      kind = "username";
+      focused = true;
+    }
+    expect(parseLoginFieldReply(new Reply())).toBeNull();
+    const inherited = Object.create({ kind: "username", focused: true });
+    expect(parseLoginFieldReply(inherited)).toBeNull();
+    let getterRan = false;
+    const accessor = {};
+    Object.defineProperty(accessor, "kind", {
+      get: () => {
+        getterRan = true;
+        return "username";
+      },
+      enumerable: true,
+    });
+    Object.defineProperty(accessor, "focused", { value: true, enumerable: true });
+    expect(parseLoginFieldReply(accessor)).toBeNull();
+    expect(getterRan).toBe(false);
+    expect(parseLoginFieldReply(new Map([["kind", "username"]]))).toBeNull();
+  });
+
+  test("keeps a plain reply from another global, or with no prototype", () => {
+    // A JSWindowActor reply is made in the actor's global, which need not be the caller's.
+    expect(parseLoginFieldReply(runInNewContext("({ kind: 'username', focused: true })"))).toEqual({
+      kind: "username",
+      focused: true,
+    });
+    expect(parseLoginFieldReply(runInNewContext("['username', true]"))).toBeNull();
+    expect(
+      parseLoginFieldReply(runInNewContext("({ kind: 'username', focused: true, more: 1 })")),
+    ).toBeNull();
+    const nullProto = Object.assign(Object.create(null), { kind: "password", focused: false });
+    expect(parseLoginFieldReply(nullProto)).toEqual({ kind: "password", focused: false });
+  });
+
+  test("never throws", () => {
+    const throwing = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error("trap");
+        },
+        ownKeys() {
+          throw new Error("trap");
+        },
+        getPrototypeOf() {
+          throw new Error("trap");
+        },
+        getOwnPropertyDescriptor() {
+          throw new Error("trap");
+        },
+      },
+    );
+    expect(() => parseLoginFieldReply(throwing)).not.toThrow();
+    expect(parseLoginFieldReply(throwing)).toBeNull();
+  });
+});
