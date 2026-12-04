@@ -740,9 +740,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   key Vimma leaves to the page, a key with no name Vimma binds (an IME's `Process`, a dead key),
   a key that moves in or picks from the page's suggestions, a trusted mousedown in the frame that
   has focus (their hints' presses included), and, from the frame that has focus, a trusted
-  composition, drop, or `beforeinput` of typed, composed, pasted or dropped text. Vimma's own
-  keys do not count (a scroll, the keys that open and answer the agent's question), so the user
-  can watch the agent and answer it. A field the page's script focuses on its own with none of
+  composition, drop, or `beforeinput` of typed, composed, pasted or dropped text, and a run of an
+  extension's command or button through `runAddonTarget` (the user's key, `:addon` or picker
+  row, on the tab the extension is given; 05-add-ons.md A4). Vimma's other keys do not count (a
+  scroll, the keys that open and answer the agent's question), so the user can watch the agent
+  and answer it. A field the page's script focuses on its own with none of
   these, such as a dialog with autofocus that the agent's own click opened, is not the user's,
   and the agent may fill it (issue #1325). The page's listeners for the agent's `click()`, and
   for a checkbox's `click()` in a fill, run as handling user input, as every trusted click's do,
@@ -1657,7 +1659,8 @@ trees, a number field showing text it cannot parse and an autofill preview count
 value, a select counting when its choice differs from the page's default; a field counts even
 if the page covers or hides it otherwise, and a frame that fails counts as showing one. A
 frame that has no Vimma actor (a data: or blob: document) or does not answer in 5 s refuses
-the screenshot too, saying that Vimma could not check every frame. A scroll of the top frame
+the screenshot too, saying that Vimma could not check every frame. A frame of an extension
+embedded in the page is such a frame, and M92 names it. A scroll of the top frame
 between the two checks discards the image. The agent's own steps on that tab and its
 screenshot exclude each other: from the first check to the second, `agent-keys`,
 `agent-activate` and `agent-fill` there are denied as `in-use` (a running `agent-keys` stops
@@ -3368,9 +3371,26 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   extension embedded in a page: no label, text, rectangle or element, so an agent cannot list
   or press an entry of a password manager's menu (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
-  the user's own `f` asks that actor. A screenshot's image is outside this rule: it shows what
-  the tab shows.
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  the user's own `f` asks that actor.
+  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  `agent-screenshot` **must** be refused, and no image returned, while a frame of an
+  extension is embedded in the tab's page or in any frame of it, drawn or hidden, because
+  Firefox paints such a frame into the same image as the page that embeds it, and a password
+  manager's menu lists the user's account names (behaviour 15 and decision 21). The parent
+  decides it from the tab's own browsing contexts, by each document's principal as K17 reads
+  whose frame it is, and asks no content actor for it; it looks before any frame is asked
+  about its fields and again as soon as the drawing is done, so that a frame added during the
+  drawing discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`.
+  Today such a screenshot is refused by F21 alone, as one of a page with a frame Vimma cannot
+  check, since the main content actor never attaches to an extension's document (K7), and
+  with F21's text about payment fields; that refusal stays, and is the one a sandboxed
+  document of an extension gets, whose principal has no add-on policy. Not covered: what an
+  extension draws in the page's own document, in a frame of the page's own origin that its
+  script fills, or in a frame of a website that it adds, none of which Firefox can tell from
+  the page's content; and a frame that is in the page only during the drawing, between the
+  two looks.
+  The screenshot's own check, its notice and its tests: **⚠ gap**
+  ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
