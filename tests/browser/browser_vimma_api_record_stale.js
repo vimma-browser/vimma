@@ -84,6 +84,8 @@ async function withStaleShop(task) {
   await withShopRecording("", async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
+    // The rates of every agent's reads (30 in 10 s) would carry from one task into the next.
+    await ApiHost.clearCacheForTests();
     const folder = apisFolder(dir);
     await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
     await IOUtils.writeUTF8(
@@ -327,7 +329,8 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     }, "and gone from the profile");
     Assert.greater(ApiHost.revision("shop"), revision, "every standing allowance ends");
 
-    Assert.equal((await productRead(c)).result?.status, 200, "the product reads again");
+    const again = await productRead(c);
+    Assert.equal(again.result?.status, 200, `the product reads again: ${again.error?.message}`);
     const refused = await read(c, "get-api-session");
     Assert.ok(refused.error, "an operation outside only is refused");
   });
