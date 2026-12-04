@@ -105,6 +105,20 @@ describe("parseAddonTarget", () => {
     }
   });
 
+  test("a lone surrogate is refused", () => {
+    expect(refusal("a\uD800@x")).toBe(
+      "an add-on target must not hold a control or invisible character",
+    );
+  });
+
+  test("whitespace in the id is refused, since no add-on id has any", () => {
+    for (const text of [" a@x", "a@x ", "a @x/fill", "a\u00a0@x"]) {
+      expect(refusal(text)).toBe("the add-on id must not hold a space");
+    }
+    // A command's name is the add-on's own key in its manifest, which may hold one.
+    expect(target("a@x/fill login").command).toBe("fill login");
+  });
+
   test("a page action or a sidebar is refused", () => {
     expect(UNSUPPORTED_COMMANDS).toStrictEqual(["_execute_page_action", "_execute_sidebar_action"]);
     for (const name of UNSUPPORTED_COMMANDS) {
@@ -295,6 +309,65 @@ describe("planAddonRun", () => {
         normal,
       ),
     ).toStrictEqual({ refuse: "EvilNAME is disabled (x in ctrl+b e enables it)" });
+  });
+
+  test("the label names only an add-on that is not installed", () => {
+    const options = { privateWindow: true, label: "Other" };
+    expect(
+      planAddonRun({ id: ID, command: null }, state({ enabled: false }), options),
+    ).toStrictEqual({ refuse: "KeePassXC-Browser is disabled (x in ctrl+b e enables it)" });
+    expect(planAddonRun({ id: ID, command: null }, state(), options)).toStrictEqual({
+      refuse: "KeePassXC-Browser is not allowed in private windows (P in ctrl+b e)",
+    });
+    expect(
+      planAddonRun({ id: ID, command: "nope" }, state(), { ...options, privateWindow: false }),
+    ).toStrictEqual({ refuse: "KeePassXC-Browser has no command nope" });
+    expect(
+      planAddonRun({ id: ID, command: "nope" }, state(), {
+        ...options,
+        privateWindow: false,
+        missing: "popup",
+      }),
+    ).toStrictEqual({
+      run: "button",
+      notice: "KeePassXC-Browser has no command nope: opened its popup",
+    });
+  });
+
+  test("every bidi control and mark is taken out of a name, and a joiner stays", () => {
+    const name = "A\u2067B\u200fC\u061cD\u2069E\u200eF\u202aG\u2066H\u2068I";
+    expect(
+      planAddonRun({ id: ID, command: null }, state({ name, enabled: false }), normal),
+    ).toStrictEqual({ refuse: "ABCDEFGHI is disabled (x in ctrl+b e enables it)" });
+    const family = "\u{1F468}\u200d\u{1F469}\u200d\u{1F467}";
+    expect(
+      planAddonRun({ id: ID, command: null }, state({ name: family, enabled: false }), normal),
+    ).toStrictEqual({ refuse: `${family} is disabled (x in ctrl+b e enables it)` });
+  });
+
+  test("a target built by hand cannot put bidi controls into a notice", () => {
+    expect(planAddonRun({ id: "a\u202e@x", command: null }, null, normal)).toStrictEqual({
+      refuse: "a@x is not installed",
+    });
+    expect(planAddonRun({ id: ID, command: "fi\u2066ll" }, state(), normal)).toStrictEqual({
+      refuse: "KeePassXC-Browser has no command fill",
+    });
+  });
+
+  test("an add-on whose name is empty is named by its id", () => {
+    for (const name of ["", "\u202e\u2066"]) {
+      expect(
+        planAddonRun({ id: ID, command: null }, state({ name, enabled: false }), normal),
+      ).toStrictEqual({ refuse: `${ID} is disabled (x in ctrl+b e enables it)` });
+    }
+  });
+
+  test("an empty command built by hand is refused as parse refuses it", () => {
+    for (const missing of ["refuse", "popup"] as const) {
+      expect(planAddonRun({ id: ID, command: "" }, state(), { ...normal, missing })).toStrictEqual({
+        refuse: 'the command after "/" is empty (write the id alone for the add-on\'s button)',
+      });
+    }
   });
 
   test("a declared command is matched exactly", () => {

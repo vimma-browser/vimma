@@ -25,7 +25,12 @@ import { truncate } from "./statusbar.mjs";
 
 export const ADDON_ID_MAX = 128;
 export const ADDON_COMMAND_MAX = 128;
-/** Firefox's command names that mean the button (ExtensionShortcuts.sys.mjs, buildKey). */
+/**
+ * Firefox's command names that mean the button (ExtensionShortcuts.sys.mjs, buildKey). Firefox
+ * itself sends the one that does not match the manifest's version (an MV2 add-on's
+ * `_execute_action`) to onCommand instead; both are the button here by gap G1's default, because
+ * either name in `config.toml` can only mean the button.
+ */
 export const BUTTON_COMMANDS = Object.freeze(["_execute_action", "_execute_browser_action"]);
 /** Page actions and sidebars: not run from Vimma (addon-manager, Out of scope; gap G1). */
 export const UNSUPPORTED_COMMANDS = Object.freeze([
@@ -36,13 +41,14 @@ export const UNSUPPORTED_COMMANDS = Object.freeze([
 /** How wide a name, label, id or command in a notice may be, in the status bar's columns. */
 const SHOWN_MAX = 64;
 
-// C0, DEL, C1, the line and paragraph separators and Unicode's format characters (the bidi
-// controls and the zero-width ones): none is in an add-on id or a command name a manifest
-// declares, and each could make a key or a help row read as something else.
+// C0, DEL, C1, the line and paragraph separators, Unicode's format characters (the bidi controls
+// and the zero-width ones) and lone surrogates: none is in an add-on id or a command name a
+// manifest declares, and each could make a key or a help row read as something else.
 // eslint-disable-next-line no-control-regex -- the control characters are what it matches
-const UNSAFE_TARGET = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u;
+const UNSAFE_TARGET = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}\p{Cs}]/u;
 // What an add-on's own name may not carry into a notice: the controls, and the bidi controls that
-// could reorder the rest of the line. Zero-width joiners stay, since emoji names need them.
+// could reorder the rest of the line. Other zero-width characters stay: they reorder nothing, and
+// emoji names need the joiner.
 // eslint-disable-next-line no-control-regex -- the control characters are what it removes
 const UNSAFE_SHOWN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
 
@@ -65,6 +71,8 @@ const shown = (text) => truncate(text.replace(UNSAFE_SHOWN, ""), SHOWN_MAX, "end
 const unsupportedText = (command) =>
   `${shown(command)}: page actions and sidebars are not run from Vimma`;
 
+const EMPTY_COMMAND = `the command after "/" is empty (write the id alone for the add-on's button)`;
+
 /**
  * `"<id>"` or `"<id>/<command>"`, as an `[addons.keys]` key and a command row's id write it. Split
  * at the first "/": an add-on id has none. Refuses, with a one-line reason: an empty id or
@@ -81,15 +89,14 @@ export function parseAddonTarget(text) {
     return { error: "an add-on target must not hold a control or invisible character" };
   }
   if (!id) return { error: "the add-on id is empty" };
+  // Firefox's ids (a GUID or an email-like name) never hold whitespace, so a space is a typo, and
+  // an entry kept with it could only ever say that the add-on is not installed.
+  if (/\s/u.test(id)) return { error: "the add-on id must not hold a space" };
   if (length(id) > ADDON_ID_MAX) {
     return { error: `the add-on id is longer than ${ADDON_ID_MAX} characters` };
   }
   if (command === null) return { target: Object.freeze({ id, command: null }) };
-  if (!command) {
-    return {
-      error: `the command after "/" is empty (write the id alone for the add-on's button)`,
-    };
-  }
+  if (!command) return { error: EMPTY_COMMAND };
   if (length(command) > ADDON_COMMAND_MAX) {
     return { error: `the command is longer than ${ADDON_COMMAND_MAX} characters` };
   }
@@ -112,8 +119,9 @@ export function addonTargetText(target) {
  * Decision 6 and behaviours 7, 8 and 13, as one pure choice. The checks run in this order: not
  * installed, disabled, a private window the add-on is not allowed in, then the command. The
  * private window comes before the popup fallback, so `missing: "popup"` never opens a popup there.
- * A target built by hand with one of Firefox's button names is the button, and one with a page
- * action or sidebar is refused as parseAddonTarget refuses it.
+ * A target built by hand with one of Firefox's button names is the button, and one with an empty
+ * command, a page action or a sidebar is refused as parseAddonTarget refuses it. An add-on whose
+ * name is empty is named by its id.
  * @param {AddonTarget} target
  * @param {AddonRunState | null} addon
  * @param {{ privateWindow: boolean, missing?: "refuse" | "popup", label?: string }} options
@@ -123,7 +131,7 @@ export function addonTargetText(target) {
  */
 export function planAddonRun(target, addon, { privateWindow, missing = "refuse", label }) {
   if (!addon) return Object.freeze({ refuse: `${shown(label ?? target.id)} is not installed` });
-  const name = shown(addon.name);
+  const name = shown(addon.name) || shown(target.id);
   if (!addon.enabled) {
     return Object.freeze({ refuse: `${name} is disabled (x in ctrl+b e enables it)` });
   }
@@ -134,6 +142,7 @@ export function planAddonRun(target, addon, { privateWindow, missing = "refuse",
   if (command === null || BUTTON_COMMANDS.includes(command)) {
     return Object.freeze({ run: /** @type {const} */ ("button") });
   }
+  if (!command) return Object.freeze({ refuse: EMPTY_COMMAND });
   if (UNSUPPORTED_COMMANDS.includes(command)) {
     return Object.freeze({ refuse: unsupportedText(command) });
   }
