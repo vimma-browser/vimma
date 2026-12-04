@@ -166,7 +166,14 @@ agent-apis to be in force.
     to 20 seen operation ids. The proposal is refused before anything is asked when a
     recording of that name still runs, when an id is not in the seen list, when an operation's
     host is not one of the site's own hosts, and when `spec` or `base` is given. An operation
-    that behaviour 8 excludes has no id, so it cannot be named.
+    that behaviour 8 excludes has no id, so it cannot be named. For an agent without a grant,
+    such a refusal is said only after the question every command asks it (M1), and so is the
+    refusal of a `vimma_api_find` that names nothing while Vimma records sites; a proposal that
+    passes the checks asks only its own question. An agent the user has not allowed then learns
+    nothing of the recordings (which names exist, whether one runs, which ids it holds) before
+    the user's yes, and the normal flow, under a grant or with a proposal that passes, asks no
+    more than before: the one question it adds goes to an agent the user has not allowed, before
+    a tool error.
 17. Vimma asks one question, every time, under any grant, with `t`, `k` and `n` only
     (agent-apis behaviour 30):
 
@@ -693,7 +700,11 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     use the agent workspace's, that its own pages of the site do not have that sign-in
     (`calls use the agent workspace's sign-in on shop.example, which this conversation's
 pages do not have`), so that the agent does not send the user to a signed-out page to see
-    what a call changed. No tool result or tool error names `shared_sign_in`; the guide
+    what a call changed. The row, and the result of a proposal of a recording, carry it as
+    `sign_in`: `workspace` (the agent workspace's, an MCP agent's own), `conversation` (a
+    conversation's own) or `shared` (the agent workspace's, for a conversation), because an
+    agent program that a conversation runs reaches Vimma through `vimma-ctl mcp` as an MCP agent
+    does, and only the third value tells `vimma-ctl` which words are true for it. No tool result or tool error names `shared_sign_in`; the guide
     names it, so this keeps Vimma from prompting an agent and is no control. An agent can
     tell from a refusal's text, from a call that waits and from this row whether the line
     is set and whether the agent workspace's container holds a cookie for the site, which

@@ -28,8 +28,9 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {string} fileName      "" for a tried service, which has no file
  * @property {string} name          the file's name without `.toml`
  * @property {string} file          its path, `~/…` under the home folder
- * @property {string | null} description  its own `<name>.json` beside it, when its spec names it
- * @property {"kept" | "proposed" | "error" | "tried" | "tried, ended"} state
+ * @property {string | null} description  its own `<name>.json` beside it, when its spec names it;
+ *   a recorded service's `<name>.recorded.json`
+ * @property {ApiRowState} state
  * @property {string} [by]          a tried service's agent, or `:api add`
  * @property {string | null} error  a file's error with its line, or a download's failure
  * @property {string | null} base
@@ -50,6 +51,15 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  *   last good index staying in force, until one succeeds (behaviour 65)
  * @property {number} [unseen]  the operations a refresh added under `only` since the user last
  *   approved (behaviour 56)
+ * @property {{ site: string, day: string, excluded: number } | null} [recorded]  a recorded
+ *   service's or a seen list's site, the day its recording stopped and the requests it left out
+ *   (docs/specs/recorded-apis.md behaviours 8 and 14)
+ */
+/**
+ * A row's state: `recorded, not kept` is a stopped recording's seen list, in memory only
+ * (docs/specs/recorded-apis.md behaviour 14).
+ * @typedef {"kept" | "proposed" | "error" | "tried" | "tried, ended" | "recorded, not kept"}
+ *   ApiRowState
  */
 
 /**
@@ -82,6 +92,23 @@ export const API_LIST_KEYS = Object.freeze(["d", ...API_VIEW_KEYS]);
 
 /** The start of a tried service's row id, which no file name has (a file's ends in `.toml`). */
 export const TRIED_ID = "tried:";
+
+/** The start of a seen list's row id (recorded-apis behaviour 14), as TRIED_ID is a try's. */
+export const SEEN_ID = "seen:";
+
+/** A seen list's row state (recorded-apis behaviour 14). */
+const SEEN_STATE = "recorded, not kept";
+
+/** The requests a recording left out (recorded-apis behaviour 8), or "". @param {number} n */
+const excludedText = (n) =>
+  n ? `${n} request${n === 1 ? "" : "s"} not recorded (order or payment)` : "";
+
+/**
+ * What a seen list is for and how it goes (recorded-apis behaviours 14 and 16).
+ * @param {string} name  shown already
+ */
+const seenUse = (name) =>
+  `an agent proposes the operations it needs; :api remove ${name} forgets the list`;
 
 /**
  * The start of the row id of a token without a service (behaviour 64): with a `/`, which no file
@@ -145,7 +172,17 @@ export function apiItems(rows, today = "") {
       }
       /** @type {string[]} */
       let parts;
-      if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
+      const rec = r.recorded;
+      if (r.state === SEEN_STATE && rec) {
+        // recorded-apis behaviour 14: shapes in memory, not a file; the user's step is none.
+        parts = [
+          shownName(rec.site),
+          `recorded ${rec.day}`,
+          r.operations ?? "",
+          ...(excludedText(rec.excluded) ? [excludedText(rec.excluded)] : []),
+          seenUse(shownName(r.name)),
+        ];
+      } else if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
       else if (r.state === "tried" || r.state === "tried, ended") {
         // Behaviour 34: who tried it, that it reads only, and the command that keeps it, which
         // after the try ended still works until Vimma quits (behaviour 32).
@@ -192,14 +229,16 @@ export function apiItems(rows, today = "") {
                   `(:api keep ${r.name} writes it)`,
               ];
         parts = [
-          r.base ?? "",
+          // recorded-apis behaviour 21: a recorded service's site and the day it was recorded
+          // take base's place, and it has no token: its calls carry a container's cookies.
+          rec ? `${shownName(rec.site)} (recorded ${rec.day})` : (r.base ?? ""),
           // Behaviour 58: next to base, where an eye looking for why an agent cannot reach the
           // service starts, with the command that undoes it.
           ...(r.off ? [`off (:api set ${r.name} on)`] : []),
           // Behaviour 55: near base too, so that a long row cut at the window's edge still shows it.
           ...widened,
           ...after,
-          token,
+          ...(rec ? [] : [token]),
           r.write ? "write on" : "write off",
           r.operations ?? "not indexed yet",
           // Behaviour 56: beside the count it changed, until `:api confirm` records them as seen.
@@ -213,7 +252,11 @@ export function apiItems(rows, today = "") {
       return {
         kind: /** @type {const} */ ("api"),
         apiId:
-          r.state === "tried" || r.state === "tried, ended" ? `${TRIED_ID}${r.name}` : r.fileName,
+          r.state === "tried" || r.state === "tried, ended"
+            ? `${TRIED_ID}${r.name}`
+            : r.state === SEEN_STATE
+              ? `${SEEN_ID}${r.name}`
+              : r.fileName,
         display: shownName(r.name),
         state: r.state,
         detail: parts.join(" · "),
@@ -254,9 +297,9 @@ export const apiCountsText = (c) =>
  * @typedef {object} ApiKeyRow
  * @property {string} fileName  "" for a try
  * @property {string} name      the file's name without `.toml`, or the try's name
- * @property {"kept" | "proposed" | "error" | "tried" | "tried, ended"} state
+ * @property {ApiRowState} state
  * @property {boolean} write
- * @property {string | null} path  the file's absolute path, null for a try
+ * @property {string | null} path  the file's absolute path, null for a try and a seen list
  * @property {string} file      the path as the list shows it, `~/…` under the home folder
  */
 
@@ -284,6 +327,12 @@ export function apiRowKey(key, row) {
     };
   }
   if (key === "y") return { copy: name, said: `copied the name ${shown}` };
+  // recorded-apis behaviour 14: a seen list is shapes in memory, with no file, token or write.
+  if (row.state === SEEN_STATE) {
+    return {
+      refuse: `${shown}: a seen list has no file; ${seenUse(shown).replace("; ", ", and ")}`,
+    };
+  }
   if (key === "o" || key === "shift+y") {
     if (row.path === null) {
       return { refuse: `${shown}: a tried service has no file (:api keep ${shown} writes one)` };
@@ -418,11 +467,26 @@ export function addQuestion(p, operations, signIn = "no token", outside = 0) {
  * `:api confirm`'s y/N question (behaviour 43, decision 38): `base` and `spec` whole, because the
  * confirmation is the look at the origin an agent chose, the purpose as an escaped string, the
  * operation count when the index is cached, and the one line `y` removes.
+ * A recorded service's (recorded-apis behaviour 21, gap G11) names its site in place of `base`
+ * and `spec`, and its operations by id, reads first, as its proposal's question did.
  * @param {{ name: string, base: string, spec: string, purpose: string | null,
- *   operations: string | null }} s
+ *   operations: string | null, recorded?: { site: string, reads: readonly string[],
+ *   writes: readonly string[] } }} s
  */
 export function confirmQuestion(s) {
   const purpose = s.purpose === null ? "" : `for ${JSON.stringify(s.purpose)} · `;
+  if (s.recorded) {
+    const { site, reads, writes } = s.recorded;
+    const ids = [
+      ...(reads.length ? [`${reads.map(shownName).join(", ")} (reads)`] : []),
+      ...(writes.length ? [`${writes.map(shownName).join(", ")} (writes, asked)`] : []),
+    ].join("; ");
+    return (
+      `confirm API ${s.name} (recorded) on ${shownName(site)}? ${purpose}` +
+      `${s.operations ?? "not indexed yet"}${ids ? `: ${ids}` : ""} · y removes proposed = true ` +
+      `from ${APIS_DIR}/${serviceFileName(s.name)} y/N`
+    );
+  }
   return (
     `confirm API ${s.name}? requests go to ${s.base} · description ${s.spec} · ${purpose}` +
     `${s.operations ?? "not indexed yet"} · y removes proposed = true from ` +
@@ -505,7 +569,7 @@ export function baseQuestion(b) {
  * error, a value left `undefined` could not be read (ServicePartial).
  * @typedef {object} ApiViewData
  * @property {string} name
- * @property {"kept" | "error" | "tried" | "tried, ended"} state
+ * @property {"kept" | "error" | "tried" | "tried, ended" | "recorded, not kept"} state
  * @property {boolean} proposed
  * @property {boolean} [off]  the user turned it off (behaviour 58)
  * @property {string} [by]  a try's: `agent <name>` or `you (:api add)`, from Vimma's own record
@@ -535,9 +599,20 @@ export function baseQuestion(b) {
  * @property {string | null} error  the file's first error with its line, or a download's failure
  * @property {{ since: number, reason: string } | null} [unreachable]  a refresh that failed
  *   while an index stays in force: since when, and why (behaviour 65)
+ * @property {RecordedView} [recorded]  a recorded service's or a seen list's
  * @property {{ added: readonly string[], gone: readonly string[] } | null} [seen]  the
  *   operations under `only` added and gone since the user last approved, by id, for a service
  *   with a record of them (behaviour 56)
+ */
+
+/**
+ * A recorded service's or a seen list's part of its view (docs/specs/recorded-apis.md behaviours
+ * 14, 18 and 42): its site, the day it was recorded, the requests left out, whose sign-in
+ * conversations' calls use (`signIn`, the file's `shared_sign_in`: null without the line, and for
+ * a seen list), and every seen operation, `approved` false for one outside a kept `only`.
+ * @typedef {{ site: string, day: string, excluded: number, signIn: boolean | null,
+ *   operations: readonly { id: string, method: string, host: string, path: string,
+ *   read: boolean, seen: number, approved: boolean }[] }} RecordedView
  */
 
 /** One line of the view: a word that says what it is, and its value. */
@@ -588,8 +663,26 @@ export function serviceView(v, today) {
       ? "error, not in force"
       : [v.state, ...(v.proposed ? ["proposed"] : []), ...(v.off ? ["off"] : [])].join(", ");
   line("state", v.by ? `${state} · by ${shownName(v.by)}` : state);
-  line("base", read(v.base));
-  line("spec", read(v.spec));
+  const rec = v.recorded;
+  if (rec) {
+    recordedHead(rec, line);
+    if (v.state === SEEN_STATE) {
+      recordedOperations(rec, line);
+      line("file", `none: ${seenUse(name).replace("; ", " (")})`);
+      return { title: `API ${name}`, lines };
+    }
+    // recorded-apis behaviours 24 and 42: a conversation's calls use its own sign-in unless
+    // the file lets every conversation use the agent workspace's.
+    line(
+      "sign-in",
+      rec.signIn === true
+        ? "the agent workspace's, for every conversation"
+        : "each conversation's own; an MCP agent's calls use the agent workspace's",
+    );
+  } else {
+    line("base", read(v.base));
+    line("spec", read(v.spec));
+  }
   if (v.unreachable) {
     lines.push({
       label: "description",
@@ -612,7 +705,7 @@ export function serviceView(v, today) {
             ? "token, sent as Authorization: Bearer"
             : `token, sent in the header ${shownName(v.tokenHeader)}`;
   }
-  line("auth", auth);
+  if (!rec) line("auth", auth);
 
   let token = notRead;
   // Behaviour 63: a refusal comes first, with the dates still shown, since the date entered is
@@ -633,7 +726,9 @@ export function serviceView(v, today) {
     if (expires) token += expired ? `, expired ${expires}` : `, expires ${expires}`;
     if (expired && !refused) token += command;
   }
-  if (refused) {
+  if (rec) {
+    // A recorded service has no token: its calls carry a container's cookies (behaviour 24).
+  } else if (refused) {
     const at = /** @type {number} */ (v.refused);
     lines.push({
       label: "token",
@@ -665,6 +760,8 @@ export function serviceView(v, today) {
   // Behaviour 54: the operations its servers place elsewhere than base.
   if (ops?.outside) only += `, ${outsideText(ops.outside)}`;
   line("only", only);
+  // recorded-apis behaviour 18: the full seen list stays in the service's view.
+  if (rec) recordedOperations(rec, line);
   // Behaviour 56: by id, which an agent's find shows too, the first SEEN_IDS only, so that a
   // description that adds hundreds does not make one line of thousands of characters.
   const ids = (/** @type {readonly string[]} */ list) =>
@@ -683,7 +780,7 @@ export function serviceView(v, today) {
       : v.writeAllowance === undefined
         ? notRead
         : v.writeAllowance
-          ? "on: m on a write's question allows 10 more of its operation under a grant"
+          ? `on: m on a write's question allows ${rec ? 50 : 10} more of its operation under a grant`
           : "off",
   );
 
@@ -713,6 +810,40 @@ export function serviceView(v, today) {
   );
   if (v.error) lines.push({ label: "error", text: shownName(v.error), problem: true });
   return { title: `API ${name}`, lines };
+}
+
+/**
+ * The site and the recording's day and counts at the head of a recorded view (recorded-apis
+ * behaviours 8 and 14).
+ * @param {RecordedView} rec @param {(label: string, text: string) => void} line
+ */
+function recordedHead(rec, line) {
+  const n = rec.operations.length;
+  line("site", shownName(rec.site));
+  line(
+    "recorded",
+    [rec.day, `${grouped(n)} operation${n === 1 ? "" : "s"} seen`, excludedText(rec.excluded)]
+      .filter(Boolean)
+      .join(" · "),
+  );
+}
+
+/**
+ * One line for each seen operation (recorded-apis behaviour 14): its id, method, host and path
+ * template, read or write, and how often it was seen; one outside a kept `only` says it is not
+ * approved. Each escaped: a page's requests made them.
+ * @param {RecordedView} rec @param {(label: string, text: string) => void} line
+ */
+function recordedOperations(rec, line) {
+  for (const op of rec.operations) {
+    line(
+      "operation",
+      shownName(
+        `${op.id} · ${op.method} ${op.host}${op.path} · ${op.read ? "read" : "write"} · ` +
+          `seen ${op.seen}${op.approved ? "" : " · not approved"}`,
+      ),
+    );
+  }
 }
 
 /**

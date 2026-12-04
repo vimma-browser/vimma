@@ -121,13 +121,14 @@
 
   /* `:api list` (docs/specs/agent-apis.md decision 60): the state word, the service's name, then
      its base, token, write, operations and file on one line, cut at the end when narrow. The
-     state column fits `tried, ended` (behaviour 34) on one line. */
+     state column fits `recorded, not kept` (docs/specs/recorded-apis.md behaviour 14), the
+     longest state word, on one line. */
   &#vimma-api-list {
     width: min(calc(80rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
   }
 
   &#vimma-api-list .vimma-picker-row {
-    grid-template-columns: 13ch minmax(0, calc(16rem * var(--vimma-font-scale, 1))) minmax(0, 1fr);
+    grid-template-columns: 19ch minmax(0, calc(16rem * var(--vimma-font-scale, 1))) minmax(0, 1fr);
   }
 
   /* A file with an error: its first error and line in the error colour, as its state word

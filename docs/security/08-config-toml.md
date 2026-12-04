@@ -626,6 +626,20 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   table, and `site` takes the place of `base`. Its `write_allowance` is F10's key, with the same default and the
   same command (M89). A keep writes `write = true` when a kept operation is a write, which the proposal's question listed by id or the user marked in the picker, and no `proposed` line; a kept widening sets it only when it adds a write to an `only` that held none (RA8, M89). A file that carries `proposed = true` by a hand edit is held as F10 says, so `write on` is refused. `shared_sign_in` (M87) is a key of such a file **only**, `true` or `false`, set by that question's answer, by `:api set <name> shared_sign_in on|off` or by an edit of the file; no agent command reaches the first two. The parser reads it as `true`, `false` or absent, each told apart, and refuses it in a published service's file ([`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts), [`it is an error in a published file and when it is not a boolean`](../../packages/vimma-core/test/apis-file.test.ts)). The description's name does not end in `.toml`,
   so the folder's reader (F10) never takes it for a service, and it is read only for the file `<name>.toml` with `source = "recorded"`, in place of a `spec` (an exception to F10's rule on other files).
+  A keep writes the description first and the service file after it, each never over a file, and
+  takes the description back when the service file cannot be written; `:api remove` moves both
+  aside and `:api restore` brings both back. A file whose `site` is not a registrable domain by
+  the public suffix list (a suffix such as `github.io`) is out of force, since every site under it
+  would be one of its own hosts. A description that is a link is not read. With the feature's
+  pref off, a recorded try ends and nothing is kept:
+  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
+  The picker's `k`, the diff's `y` and the sign-in question's answer:
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
