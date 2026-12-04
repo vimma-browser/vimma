@@ -10,6 +10,7 @@
  * nothing here knows about logins or password managers (decision 13).
  */
 import { isListedAddon } from "./addons.mjs";
+import { addonTargetText, parseAddonTarget } from "./addon-run.mjs";
 import { formatKey } from "../keys/keys.mjs";
 import { xulKeyChord } from "../keys/firefox-keys.mjs";
 
@@ -31,7 +32,8 @@ import { xulKeyChord } from "../keys/firefox-keys.mjs";
 /**
  * @typedef {object} CommandItem
  * @property {"command"} kind
- * @property {string} commandId   `<addon id>/<command>`: the row's id, a target the layer parses
+ * @property {string} commandId   addonTargetText of the add-on and command: the row's id, which
+ *   parseAddonTarget reads back (a button command as the button)
  * @property {string} addonId
  * @property {string} command
  * @property {string} display     the description, or the name when it has none
@@ -43,15 +45,12 @@ import { xulKeyChord } from "../keys/firefox-keys.mjs";
  */
 
 /**
- * Page actions and sidebars, which Vimma does not run (docs/specs/addon-manager.md, Out of
- * scope). The toolbar button's `_execute_action` and `_execute_browser_action` are listed: the
- * extension layer runs them as the button.
- */
-const UNLISTED_COMMANDS = Object.freeze(["_execute_page_action", "_execute_sidebar_action"]);
-
-/**
  * The commands the picker may list: those of the add-ons the add-on picker lists (isListedAddon:
- * no system, built-in or hidden add-on, no theme) that are enabled, in each add-on's own order.
+ * no system, built-in or hidden add-on, no theme) that are enabled, in each add-on's own order,
+ * and only those the extension layer would run. Firefox takes any manifest command name, so a
+ * page or sidebar action (addon-manager.md, Out of scope), a name over ADDON_COMMAND_MAX or one
+ * with a control or format character gives a target parseAddonTarget refuses, and a row that
+ * could only say so is left out.
  * @param {readonly AddonRecord[]} addons
  * @param {(addonId: string) => readonly DeclaredCommand[] | undefined} declared
  * @returns {CommandRecord[]}
@@ -61,7 +60,7 @@ export function commandRecords(addons, declared) {
     .filter((a) => isListedAddon(a) && a.enabled)
     .flatMap((a) =>
       (declared(a.id) ?? [])
-        .filter((c) => !UNLISTED_COMMANDS.includes(c.name))
+        .filter((c) => "target" in parseAddonTarget(addonTargetText({ id: a.id, command: c.name })))
         .map((c) => ({
           addonId: a.id,
           addon: a.name,
@@ -91,9 +90,7 @@ export function commandItems(records, { taken }) {
     .map((r) =>
       Object.freeze({
         kind: /** @type {const} */ ("command"),
-        // addonTargetText's form (ui/addon-run.mjs): an add-on id has no "/", so the first one
-        // splits it from the command.
-        commandId: `${r.addonId}/${r.name}`,
+        commandId: addonTargetText({ id: r.addonId, command: r.name }),
         addonId: r.addonId,
         command: r.name,
         display: r.description || r.name,

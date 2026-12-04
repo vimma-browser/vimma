@@ -14,6 +14,12 @@ import {
   shortcutTakenBy,
 } from "../src/ui/addon-commands.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
+import {
+  ADDON_COMMAND_MAX,
+  UNSUPPORTED_COMMANDS,
+  addonTargetText,
+  parseAddonTarget,
+} from "../src/ui/addon-run.mjs";
 import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
 import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
@@ -452,6 +458,49 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
       { addonId: "x@x", addon: "X", name: "plain", description: "", shortcut: "" },
     ]);
     expect(commandRecords([rec({ id: "y@x" })], () => undefined)).toEqual([]);
+  });
+
+  test("a row's id is a target the layer parses back to its command, or to the button", () => {
+    const items = commandItems(
+      [
+        cmd({ addonId: "{a1b2}", addon: "A", name: "fill/login" }),
+        cmd({ addonId: "{a1b2}", addon: "A", name: "_execute_browser_action" }),
+        cmd({ addonId: "{a1b2}", addon: "A", name: "_execute_action" }),
+      ],
+      none,
+    );
+    expect(items.map((i) => i.commandId)).toEqual(
+      items.map((i) => addonTargetText({ id: i.addonId, command: i.command })),
+    );
+    expect(items.map((i) => parseAddonTarget(i.commandId))).toEqual([
+      { target: { id: "{a1b2}", command: "fill/login" } },
+      { target: { id: "{a1b2}", command: null } },
+      { target: { id: "{a1b2}", command: null } },
+    ]);
+  });
+
+  test("the commands it leaves out are those the layer refuses to run", () => {
+    const out = commandRecords([rec({ id: "x@x" })], () =>
+      UNSUPPORTED_COMMANDS.map((name) => ({ name })),
+    );
+    expect(out).toEqual([]);
+  });
+
+  test("a command whose row id the layer would refuse is left out", () => {
+    const long = "c".repeat(ADDON_COMMAND_MAX + 1);
+    const fits = "c".repeat(ADDON_COMMAND_MAX);
+    const out = commandRecords([rec({ id: "x@x", name: "X" })], () => [
+      { name: long },
+      { name: "fill\u200elogin" },
+      { name: "new\nline" },
+      { name: fits },
+    ]);
+    expect(out.map((r) => r.name)).toEqual([fits]);
+    for (const item of commandItems(out, none)) {
+      expect(parseAddonTarget(item.commandId)).toEqual({
+        target: { id: "x@x", command: fits },
+      });
+    }
   });
 
   test("the add-on filter of the command picker is the add-on picker's", () => {
