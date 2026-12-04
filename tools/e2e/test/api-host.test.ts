@@ -15,6 +15,7 @@ import {
 } from "../api-host.ts";
 import { hostCertificate } from "../update-host.ts";
 import { tempDir } from "../../test/temp-dir.ts";
+import { SHOP_PAGE } from "../api-shop.ts";
 import type { ApiFixture } from "../api-host.ts";
 
 const closers: Array<() => Promise<void>> = [];
@@ -44,7 +45,8 @@ async function viaProxy(
   method: string,
   url: string,
   body?: unknown,
-): Promise<{ status: number; body: string }> {
+  headers: Record<string, string> = {},
+): Promise<{ status: number; body: string; headers: import("node:http").IncomingHttpHeaders }> {
   const u = new URL(url);
   const { status, socket } = await tunnel(proxyPort, `${u.hostname}:443`);
   if (status !== 200) throw new Error(`CONNECT ${status}`);
@@ -55,14 +57,19 @@ async function viaProxy(
         host: u.hostname,
         port: 443,
         path: `${u.pathname}${u.search}`,
-        headers: body === undefined ? {} : { "content-type": "application/json" },
+        headers: {
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...headers,
+        },
         createConnection: () => connect({ socket, servername: u.hostname, ca }),
       },
       (res) => {
         let text = "";
         res.setEncoding("utf8");
         res.on("data", (d) => (text += d));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: text }));
+        res.on("end", () =>
+          resolve({ status: res.statusCode ?? 0, body: text, headers: res.headers }),
+        );
       },
     );
     req.on("error", reject);
@@ -174,7 +181,94 @@ describe("startApiHost", () => {
   });
 });
 
+describe("startApiHost with the fixture shop", () => {
+  const start = async () => {
+    const services: Record<string, ApiFixture> = { "shop.example": { shop: true } };
+    const cert = hostCertificate(tempDir("vimma-e2e-api-shop-"), { names: Object.keys(services) });
+    const host = await startApiHost({ cert: cert.cert, key: cert.key, services });
+    closers.push(() => host.close());
+    return { host, ca: cert.ca };
+  };
+
+  it("serves the shop's page, its sign-in and its API at its public name", async () => {
+    const { host, ca } = await start();
+    const page = await viaProxy(host.proxyPort, ca, "GET", "https://shop.example/");
+    expect(page.status).toBe(200);
+    expect(page.headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(page.body).toBe(readFileSync(SHOP_PAGE, "utf8"));
+    const signin = await viaProxy(host.proxyPort, ca, "GET", "https://shop.example/signin?user=a");
+    expect(signin.headers["set-cookie"]).toEqual([
+      "shop_session=a; Path=/; Secure; HttpOnly; SameSite=Lax",
+      "shop_csrf=a-csrf; Path=/; Secure; SameSite=Strict",
+    ]);
+    const signedIn = { cookie: "shop_session=a; shop_csrf=a-csrf" };
+    const added = await viaProxy(
+      host.proxyPort,
+      ca,
+      "POST",
+      "https://shop.example/api/basket/items",
+      { product: 3, quantity: 1 },
+      {
+        ...signedIn,
+        "x-csrf-token": "a-csrf",
+        origin: "https://shop.example",
+        referer: "https://shop.example/",
+      },
+    );
+    expect(added.status).toBe(200);
+    expect(added.headers["cache-control"]).toBe("no-store");
+    const basket = await viaProxy(
+      host.proxyPort,
+      ca,
+      "GET",
+      "https://shop.example/api/basket",
+      undefined,
+      signedIn,
+    );
+    expect(JSON.parse(basket.body)).toEqual({
+      count: 1,
+      lines: [{ name: "Blueberries", product: 3, quantity: 1 }],
+    });
+  });
+
+  it("logs the API's calls with the session's user and the status, not the page or sign-in", async () => {
+    const { host, ca } = await start();
+    await viaProxy(host.proxyPort, ca, "GET", "https://shop.example/");
+    await viaProxy(host.proxyPort, ca, "GET", "https://shop.example/signin?user=a");
+    await viaProxy(host.proxyPort, ca, "GET", "https://shop.example/api/search?q=oat");
+    await viaProxy(host.proxyPort, ca, "GET", "https://shop.example/api/basket", undefined, {
+      cookie: "shop_session=a",
+    });
+    expect(host.requests()).toEqual([
+      {
+        host: "shop.example",
+        method: "GET",
+        path: "/api/search",
+        query: { q: "oat" },
+        body: null,
+        user: null,
+        status: 200,
+      },
+      {
+        host: "shop.example",
+        method: "GET",
+        path: "/api/basket",
+        query: {},
+        body: null,
+        user: "a",
+        status: 200,
+      },
+    ]);
+  });
+});
+
 describe("loadApiFixture", () => {
+  it("reads the fixture shop as it is", () => {
+    const dir = tempDir("vimma-e2e-api-fixture-");
+    writeFileSync(join(dir, "shop.json"), JSON.stringify({ shop: true }));
+    expect(loadApiFixture(join(dir, "shop.json"))).toEqual({ shop: true });
+  });
+
   it("reads a description file beside the fixture, and keeps its routes", () => {
     const dir = tempDir("vimma-e2e-api-fixture-");
     writeFileSync(join(dir, "shop-openapi.json"), JSON.stringify({ openapi: "3.1.0" }));
@@ -208,6 +302,10 @@ describe("validateApiFixture", () => {
     expect(validateApiFixture(SHOP)).toEqual([]);
   });
 
+  it("accepts the fixture shop", () => {
+    expect(validateApiFixture({ shop: true })).toEqual([]);
+  });
+
   it.each([
     [{ routes: {} }, /description/],
     [{ description: { path: "openapi.json", json: {} }, routes: {} }, /description: path/],
@@ -219,6 +317,9 @@ describe("validateApiFixture", () => {
     [{ ...SHOP, routes: { "GET /v1": { status: 99, json: 1 } } }, /status/],
     [{ ...SHOP, routes: { "GET /v1": { json: 1, delay: 3 } } }, /unknown field "delay"/],
     [{ ...SHOP, extra: 1 }, /unknown field "extra"/],
+    [{ shop: 1 }, /shop is true/],
+    [{ shop: true, routes: {} }, /the shop has no description or routes/],
+    [{ ...SHOP, shop: true }, /the shop has no description or routes/],
   ])("refuses %j", (fixture, error) => {
     expect(validateApiFixture(fixture).join("; ")).toMatch(error);
   });

@@ -1,0 +1,239 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md, Delivery 1 (record and propose), behaviours 2 to 4, 8, 14
+// to 18 and decision 27. The whole of phase 1 on the fixture shop, with nothing seeded: the user
+// records the shop with `:api record shop` and `y` while its page in the agent workspace calls
+// its JSON API, stops it, and an agent over the control socket proposes three of the seen
+// operations; `k` pressed in the window keeps them, and the two files it writes hold the shapes
+// of what the page sent and received, none of its values, and the order requests left out. The
+// kept service is in force with no command after the `k`.
+
+"use strict";
+
+/* global Client -- from head_vimma_control.js */
+/* global apisFolder -- from head_vimma_apis.js */
+/* global installShop, signInShop, openShop, shopCall, shopLog, addShopTask, shopAgentContainer,
+   withShopRecording, showShopTab, shopStatusText, shopNoticeText, shopPromptText,
+   typeShopCommand, untilShopStopped -- from head_vimma_api_record.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ApiRecorder } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+);
+const { ApiHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
+const { descriptionText } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/recorded-description.mjs",
+);
+
+// A task that fails before its end leaves no grant to the next file.
+registerCleanupFunction(() => AgentGate.revoke());
+
+const PURPOSE = "weekly groceries";
+/** What the page's calls leave as operations, by id (recorded-shape.mjs's names). */
+const SEEN = [
+  "get-api-basket",
+  "get-api-products-p1",
+  "get-api-search",
+  "patch-api-basket-items-p1",
+  "post-api-basket-items",
+];
+/** The three the agent proposes: two reads and the basket's write. */
+const ONLY = ["get-api-basket", "get-api-search", "post-api-basket-items"];
+/**
+ * Values the page sent or received, which no file may hold (behaviour 8): the session's user and
+ * its anti-forgery token, product names, a price, a search term and a tag.
+ */
+const VALUES = ["agent-csrf", "Oat drink", "Rye bread", "1.89", "oatq", "dairy-free"];
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/** The agent question line's text while it is shown, else "". */
+const agentLineText = () => {
+  const el = document.getElementById("vimma-agent-prompt");
+  return el && !el.hidden ? (el.textContent ?? "") : "";
+};
+
+/** A file's mode, as octal text. @param {string} path */
+const modeOf = async (path) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
+
+addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    // The user shows the shop's page of the agent workspace and records it.
+    const shop = await openShop();
+    await showShopTab(shop);
+    await typeShopCommand("api record shop");
+    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    EventUtils.synthesizeKey("y", {});
+    await until(() => ApiRecorder.running?.name === "shop", "y starts the recording");
+    await until(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
+
+    // The page's own scripts call the API, as a person's browsing makes them.
+    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+      ["product", [1]],
+      ["product", [2, "en"]],
+      ["search", ["oatq"]],
+      ["basket", []],
+      ["addToBasket", [1, 2]],
+      ["addToBasket", [2, 1]],
+      ["changeLine", [1, 3]],
+      ["orders", []],
+      ["checkout", ["invoice"]],
+    ])) {
+      const r = await shopCall(shop, fn, args);
+      Assert.equal(r.status, 200, `the page's ${fn} is answered`);
+    }
+    const writes = (await shopLog()).filter((e) => e.method !== "GET");
+    Assert.equal(writes.length, 4, "two adds, a change and the checkout");
+    Assert.ok(
+      writes.every((e) => e.user === "agent" && e.status === 200),
+      "every write carried the agent workspace's session and passed the shop's checks",
+    );
+    await until(() => shopStatusText().includes("● rec shop 5"), "the mark counts five");
+
+    await typeShopCommand("api record stop");
+    const seen = await untilShopStopped();
+    Assert.equal(seen.site, "example.com");
+    Assert.deepEqual(
+      seen.description.operations.map((/** @type {{ id: string }} */ o) => o.id).sort(),
+      SEEN,
+      "the seen list: the shop's operations by their path templates",
+    );
+    Assert.equal(seen.description.excluded, 2, "the orders and the checkout were left out");
+    await until(
+      () =>
+        shopNoticeText() ===
+        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment) " +
+          "(:api lists them)",
+      "the stop says what it saw",
+    );
+
+    // An agent finds the seen list and proposes three of its operations.
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    await c.handshake({ protocol: 2, role: "agent" });
+    await c.call("agent-hello", { client: { name: "shop-agent" } });
+    const listId = c.request("agent-api-find", {});
+    await until(() => AgentGate.waiting.length > 0, "the first call asks");
+    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      kind: "grant",
+      minutes: null,
+    });
+    const list = await c.response(listId);
+    const row = /** @type {{ services: Record<string, unknown>[] }} */ (list.result).services.find(
+      (s) => s.name === "shop",
+    );
+    Assert.deepEqual(
+      row,
+      {
+        name: "shop",
+        host: "example.com",
+        auth: "none",
+        token: false,
+        operations: 5,
+        proposed: false,
+        recorded: true,
+        approved: false,
+        sign_in: "workspace",
+      },
+      "the seen list is found, not approved",
+    );
+
+    const proposed = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only: ONLY });
+    await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+    AgentUi.answer(window);
+    await until(() => agentLineText() !== "", "the question line opens");
+    Assert.stringContains(
+      agentLineText(),
+      "shop-agent proposes shop (recorded) on example.com · 3 of 5 operations: " +
+        'get-api-basket, get-api-search (reads); post-api-basket-items (writes, asked) · for "' +
+        `${PURPOSE}"`,
+      "the question names the site, each operation and the purpose",
+    );
+    Assert.stringContains(
+      agentLineText(),
+      "t try until this agent quits, reads only · k keep, writes on · n no",
+    );
+    await until(() => {
+      const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+      return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+    }, "the line is armed");
+    EventUtils.synthesizeKey("k", {});
+    const kept = await c.response(proposed);
+    Assert.deepEqual(
+      kept.result,
+      { added: "shop", operations: 3, recorded: true, sign_in: "workspace" },
+      "k keeps the service",
+    );
+
+    // The two files, mode 0600: the service's lines and every seen operation's shape.
+    const toml = PathUtils.join(apisFolder(dir), "shop.toml");
+    const json = PathUtils.join(apisFolder(dir), "shop.recorded.json");
+    Assert.equal(
+      await IOUtils.readUTF8(toml),
+      `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
+        `only = ["get-api-basket", "get-api-search", "post-api-basket-items"]\nwrite = true\n`,
+      "no proposed line, and writes on: the keep listed one",
+    );
+    Assert.equal(await modeOf(toml), "600");
+    const text = await IOUtils.readUTF8(json);
+    Assert.equal(text, descriptionText(seen.description), "the description of the recording");
+    Assert.equal(await modeOf(json), "600");
+    const description = JSON.parse(text);
+    const add = description.operations.find(
+      (/** @type {{ id: string }} */ o) => o.id === "post-api-basket-items",
+    );
+    Assert.equal(add.path, "/api/basket/items");
+    Assert.deepEqual(add.body, {
+      type: "json",
+      fields: { product: "number", quantity: "number" },
+    });
+    Assert.deepEqual(add.headers, ["X-CSRF-Token"], "the anti-forgery header by name alone");
+    const product = description.operations.find(
+      (/** @type {{ id: string }} */ o) => o.id === "get-api-products-p1",
+    );
+    Assert.equal(product.path, "/api/products/{p1}", "two ids make one path template");
+    Assert.deepEqual(product.query, ["lang"]);
+    for (const value of VALUES) {
+      Assert.ok(!text.includes(value), `the description holds no value: ${value}`);
+    }
+    Assert.ok(!text.includes("order") && !text.includes("checkout"), "nor the order requests");
+
+    // In force, confirmed, with nothing typed after the k.
+    const service = ApiHost.service("shop");
+    Assert.equal(service?.source, "recorded");
+    Assert.equal(service?.write, true);
+    Assert.equal(service?.proposed, false);
+    const ops = await c.call("agent-api-find", { service: "shop", query: "basket search" });
+    const lines = String(
+      /** @type {{ operations?: string }} */ (ops.result ?? {}).operations,
+    ).split("\n");
+    for (const id of ONLY) {
+      Assert.ok(
+        lines.some((l) => l.startsWith(`${id}  `) && !l.endsWith("not approved")),
+        `${id} is approved`,
+      );
+    }
+    Assert.ok(
+      lines.some((l) => l.startsWith("patch-api-basket-items-p1  ") && l.endsWith("not approved")),
+      "an operation outside only is listed, not approved",
+    );
+    c.close();
+    AgentGate.revoke();
+  });
+});
