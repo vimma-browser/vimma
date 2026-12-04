@@ -112,3 +112,29 @@ export function afterFrameFocus(browser, show) {
 export function leftExtensionFrame(browser) {
   return shown.delete(browser);
 }
+
+/**
+ * The document (inner window ID) of the extension frame each tab's user made theirs with a key
+ * or a press: while focus is in it, it stays theirs for an agent (mcp-drive D13), also while the
+ * user only reads it, as a page field the user typed in does (VimmaHost's userInsertDoc).
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const userFrames = new WeakMap();
+
+/**
+ * The user's input went to `browser`'s tab: the extension frame focus is in, if any, is theirs.
+ * @param {MozBrowser} browser
+ */
+export function markUserFrame(browser) {
+  const id = focusedExtensionFrame(browser)?.currentWindowGlobal?.innerWindowId;
+  if (id) userFrames.set(browser, id);
+}
+
+/**
+ * Whether focus is in an extension frame of `browser`'s tab that the user made theirs.
+ * @param {MozBrowser} browser
+ */
+export function isUserFrame(browser) {
+  const id = focusedExtensionFrame(browser)?.currentWindowGlobal?.innerWindowId;
+  return !!id && userFrames.get(browser) === id;
+}

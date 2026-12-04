@@ -241,6 +241,18 @@ add_task(async function a_frame_the_page_focused_does_not_hold_an_agent_back() {
   });
 });
 
+add_task(async function the_users_frame_stays_theirs_while_they_read_it() {
+  await withFramedPage(async (browser, frame, activated) => {
+    await clickInFrame("#pick", frame);
+    await activated();
+    await waitForShownMode("insert");
+    Assert.ok(VimmaHost.inUse(browser), "the user's click made the menu theirs");
+    // The user reads the menu for longer than a recent input lasts: still theirs (D13).
+    VimmaHost._forgetUserInputTimeForTests(browser);
+    Assert.ok(VimmaHost.inUse(browser), "an agent still waits");
+  });
+});
+
 add_task(async function a_page_cannot_claim_an_extension_frame() {
   await withFramedPage(async (browser) => {
     // The page draws frames of its own the way the add-on draws its menu: in a closed shadow

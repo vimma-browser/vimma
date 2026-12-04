@@ -236,8 +236,9 @@ embed.
   cannot read them across the origin boundary. Accepted risk: a page can embed an extension's
   web-accessible page and focus it from script; the user's next keys then go to that
   extension's frame until `Esc`, and the status bar shows insert mode. Such a frame counts as
-  the user's for an agent (`inUse`, mcp-drive D13) only within 5 s of the user's key or click:
-  a frame the page focused on its own does not hold an agent back. `Vimma:FrameFocus`, which a
+  the user's for an agent (`inUse`, mcp-drive D13) once the user's key or press went to it, or
+  came within 5 s before focus moved into it, and stays theirs while they read it; a frame the
+  page focused on its own does not hold an agent back. `Vimma:FrameFocus`, which a
   page's actor sends when its window loses focus (the frame has no actor to report its own
   focus), carries nothing; it only makes the status bar read the mode again, at most one look
   per tab at a time.
@@ -249,6 +250,7 @@ embed.
   [`focus_leaving_the_frame_by_script_shows_normal`](../../tests/browser/browser_vimma_extension_frames.js),
   [`after_esc_a_script_focusing_the_frame_stays_in_normal`](../../tests/browser/browser_vimma_extension_frames.js),
   [`a_frame_the_page_focused_does_not_hold_an_agent_back`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js),
   [`with_the_feature_off_an_extension_frame_stays_normal`](../../tests/browser/browser_vimma_extension_frames.js)
 - K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
   frame, **must** answer only in a frame embedded in a web page, and only two messages from

@@ -13,8 +13,10 @@ import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import {
   afterFrameFocus,
   focusedExtensionFrame,
+  isUserFrame,
   leaveExtensionFrame,
   leftExtensionFrame,
+  markUserFrame,
 } from "./extension-frames.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { SETUP_SCREENS } from "../core/control.mjs";
@@ -448,6 +450,7 @@ const TEXT_KEYS = new Set(["Process", "Dead", "Unidentified"]);
 function noteUserInput(browser) {
   lastUserInput.set(browser, ChromeUtils.now());
   pageInsert.delete(browser);
+  if (keyboardLoginsOn()) markUserFrame(browser);
   if (browserModes.get(browser) === "insert") userInsertDoc.set(browser, topWindowId(browser));
 }
 
@@ -1269,7 +1272,8 @@ export const VimmaHost = {
     const mode = this._browserMode(browser);
     // An extension's frame the page focused with no input of the user's is the page's too.
     const byPage =
-      pageInsert.has(browser) || (inExtensionFrame(browser) && !recentUserInput(browser));
+      pageInsert.has(browser) ||
+      (inExtensionFrame(browser) && !recentUserInput(browser) && !isUserFrame(browser));
     return (
       (!!findbar && !findbar.hidden) ||
       (mode !== "normal" && !(mode === "insert" && byPage)) ||
@@ -1541,7 +1545,12 @@ export const VimmaHost = {
    */
   onFrameFocus(browser) {
     const state = stateOfBrowser(browser);
-    if (state && keyboardLoginsOn()) afterFrameFocus(browser, () => this._emit(state));
+    if (!state || !keyboardLoginsOn()) return;
+    afterFrameFocus(browser, () => {
+      // Focus went into the frame on the user's press or key: the frame is theirs (D13).
+      if (recentUserInput(browser)) markUserFrame(browser);
+      this._emit(state);
+    });
   },
 
   /**
