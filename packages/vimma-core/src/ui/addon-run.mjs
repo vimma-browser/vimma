@@ -59,10 +59,17 @@ const UNSAFE_SHOWN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e
 const length = (text) => [...text].length;
 
 /**
+ * An add-on's own text (its name, a command's description or shortcut) without the controls and
+ * bidi controls that could make a row or a notice read as something else.
+ * @param {string} text
+ */
+export const withoutControls = (text) => text.replace(UNSAFE_SHOWN, "");
+
+/**
  * A name, label, id or command as a notice shows it: without controls, at most 64 columns.
  * @param {string} text
  */
-const shown = (text) => truncate(text.replace(UNSAFE_SHOWN, ""), SHOWN_MAX, "end");
+export const shown = (text) => truncate(withoutControls(text), SHOWN_MAX, "end");
 
 /**
  * @param {string} command

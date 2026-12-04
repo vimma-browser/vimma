@@ -10,6 +10,8 @@
 
 import { focusOpener } from "./toolbar.mjs";
 import { addonRowText } from "../core/addons.mjs";
+import { commandRowText } from "../core/addon-commands.mjs";
+import { truncate } from "../core/statusbar.mjs";
 import { AGENT_GLYPH } from "../core/agent.mjs";
 import { API_VIEW_KEYS, PICK_KEY, pickKey, shownName } from "../core/api-list.mjs";
 import { ApiRecordPick, PICK_HINT, SEEN_VIEW_HINT } from "./api-record-picker.mjs";
@@ -20,6 +22,7 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 
 /** @import { AnyItem, AddonOp, PickerItem, PickerState, WorkspaceItem } from "../core/picker.mjs" */
 /** @import { AddonItem } from "../core/addons.mjs" */
+/** @import { CommandItem } from "../core/addon-commands.mjs" */
 /** @import { LogItem } from "../core/picker.mjs" */
 /** @import { PermissionItem, PermissionOp } from "../core/sitepermissions.mjs" */
 /** @import { PopupItem } from "../core/popups.mjs" */
@@ -35,6 +38,7 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 export const PICKER_ID = "vimma-picker";
 export const WORKSPACE_PICKER_ID = "vimma-workspace-picker";
 export const ADDON_PICKER_ID = "vimma-addon-picker";
+export const COMMAND_PICKER_ID = "vimma-command-picker";
 export const MCP_LOG_ID = "vimma-mcp-log";
 export const MESSAGES_ID = "vimma-messages";
 export const PERMISSION_PICKER_ID = "vimma-permission-picker";
@@ -168,6 +172,36 @@ const ADDONS = {
   hint: "Enter popup · o options · x on/off · d remove · u update · P private · / search",
   cells: (/** @type {AddonItem} */ item) => [item.enabled ? "●" : "○", addonRowText(item)],
   empty: "No add-ons installed. Get them at addons.mozilla.org.",
+};
+
+/** The add-on picker's hint with `c` (docs/specs/keyboard-logins.md behaviour 11). */
+export const ADDON_COMMANDS_HINT = ADDONS.hint.replace(
+  "Enter popup · ",
+  "Enter popup · c commands · ",
+);
+
+/** How wide an add-on's name may be in the command picker's right-hand cell, in columns. */
+const COMMAND_ADDON_WIDTH = 24;
+
+/**
+ * docs/specs/keyboard-logins.md behaviour 11: every command of the enabled add-ons, its
+ * description (or name) as the title, then its add-on and shortcut, with the Vimma action that
+ * has the shortcut's chord.
+ * @type {PickerLook}
+ */
+const COMMANDS = {
+  id: COMMAND_PICKER_ID,
+  title: "Add-on commands",
+  listLabel: "Commands of the enabled add-ons",
+  hint: "j/k move · / search · Enter run · Esc close",
+  // The name is cut first, so that a long one never hides the mark of a taken shortcut.
+  cells: (/** @type {CommandItem} */ item) => [
+    "",
+    [truncate(item.addon, COMMAND_ADDON_WIDTH, "end"), commandRowText(item)]
+      .filter(Boolean)
+      .join(" · "),
+  ],
+  empty: "No enabled add-on declares a command.",
 };
 
 /** @type {PickerLook} docs/specs/site-permissions.md */
@@ -750,8 +784,10 @@ export class AddonPicker extends GotoPicker {
   /**
    * @param {BrowserWindow} win  a browser window
    * @param {Omit<PickerHost, "items" | "activeId"> & { load: () => Promise<AnyItem[]>,
-   *   refuse?: (rows: AnyItem[]) => string | null, notice?: (text: string) => void }} host
-   *   refuse: why the loaded rows do not open the picker, said through `notice` instead
+   *   refuse?: (rows: AnyItem[]) => string | null, notice?: (text: string) => void,
+   *   hint?: () => string | null }} host
+   *   refuse: why the loaded rows do not open the picker, said through `notice` instead; hint:
+   *   the hint line, read at each open (null: the look's)
    * @param {PickerLook} [look]
    */
   constructor(win, host, look = ADDONS) {
@@ -761,6 +797,7 @@ export class AddonPicker extends GotoPicker {
     this.load = host.load;
     this.refuse = host.refuse ?? (() => null);
     this.notice = host.notice ?? (() => {});
+    this.hint = host.hint ?? null;
     /** @param {AnyItem[]} next */
     this.setRows = (next) => {
       rows = next;
@@ -784,6 +821,8 @@ export class AddonPicker extends GotoPicker {
         }
         this.setRows(rows);
         super.open();
+        const hint = this.dialog?.querySelector(".vimma-picker-hint");
+        if (this.hint && hint) hint.textContent = this.hint() ?? this.look.hint;
       })
       .finally(() => {
         this.opening = null;
@@ -803,6 +842,37 @@ export class AddonPicker extends GotoPicker {
     const rows = await this.load();
     this.setRows(rows);
     if (this.isOpen) this.setItems(rows);
+  }
+}
+
+/**
+ * `:addoncommands` and `c` in the add-on picker (docs/specs/keyboard-logins.md behaviour 11):
+ * every enabled add-on's commands, or one add-on's. The host reads the rows first (`openWith`),
+ * so that `c` can keep the add-on picker open while they load; Enter runs the row's command.
+ */
+export class CommandPicker extends GotoPicker {
+  /**
+   * @param {BrowserWindow} win  a browser window
+   * @param {Omit<PickerHost, "items" | "activeId">} host
+   */
+  constructor(win, host) {
+    /** @type {AnyItem[]} */
+    let rows = [];
+    super(win, { ...host, items: () => rows, activeId: () => null }, COMMANDS);
+    /** @param {AnyItem[]} next */
+    this.setRows = (next) => {
+      rows = next;
+    };
+  }
+
+  /**
+   * Opens with these rows; open already, it keeps its own.
+   * @param {AnyItem[]} rows
+   */
+  openWith(rows) {
+    if (this.isOpen) return;
+    this.setRows(rows);
+    this.open();
   }
 }
 

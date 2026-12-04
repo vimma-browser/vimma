@@ -770,6 +770,9 @@ support-files = ["file_vimma_addon_updates.json"]
 ["browser_vimma_addon_run.js"]
 support-files = ["head_vimma_extensions.js"]
 
+["browser_vimma_addon_commands.js"]
+support-files = ["head_vimma_extensions.js"]
+
 ["browser_vimma_dialog_keys.js"]
 support-files = ["file_vimma_leave_page.html"]
 
