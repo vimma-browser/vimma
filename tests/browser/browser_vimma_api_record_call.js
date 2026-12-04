@@ -343,6 +343,25 @@ addShopTask(async function over_the_days_cap_a_read_is_busy_before_anything_is_s
   });
 });
 
+// Behaviour 33, RA10: reads sent at the same time cannot pass the cap together: each is counted
+// as it passes the cap, before it is sent.
+addShopTask(async function reads_sent_at_once_do_not_pass_the_cap_together() {
+  await withKeptShop({ config: "[mcp]\nrecorded_reads_per_day = 2\n" }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const ids = ["oat", "rye", "tea"].map((q) =>
+      c.request("agent-api-call", { service: "shop", operation: "get-api-search", args: { q } }),
+    );
+    const replies = await Promise.all(ids.map((id) => c.response(id)));
+    const sent = replies.filter((r) => r.result?.status === 200).length;
+    const busy = replies.filter((r) => r.error?.reason === "busy").length;
+    Assert.deepEqual([sent, busy], [2, 1], "two sent, the third busy");
+    Assert.equal((await shopLog()).length, 2, "the site saw two");
+    c.close();
+  });
+});
+
 // Behaviour 27, RA12: a read a derived value comes from reaches the agent without that field.
 addShopTask(async function a_derived_values_source_field_reaches_no_agent() {
   await withKeptShop({}, async () => {

@@ -773,7 +773,7 @@ async function recordedRead(conn, state, args, rid, { service, busy }) {
   };
   const tried = ApiHost.isTried(name, conn);
   const rc = await ApiHost.recordedCall(name, conn);
-  if (ApiHost.isOff(name)) throw new AgentError("failed", offApi(name));
+  if (ApiHost.isOff(name)) return refuse("failed", offApi(name));
   if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`);
   let maxChars;
   try {
@@ -830,7 +830,15 @@ async function recordedRead(conn, state, args, rid, { service, busy }) {
   const over = ApiHost.recordedOver(name, "read", cap);
   if (over) throw busy(over);
   // Behaviours 24 and 43: the call's container, and its cookie for the site (decision 21).
-  const { signIn, userContextId } = recordedContainer(conn, service);
+  /** @type {ReturnType<typeof recordedContainer>} */
+  let container;
+  try {
+    container = recordedContainer(conn, service);
+  } catch (e) {
+    if (e instanceof AgentError) return refuse(e.code, e.message);
+    throw e;
+  }
+  const { signIn, userContextId } = container;
   const site = /** @type {string} */ (service.site);
   if (!ApiHost.hasSiteCookie(site, userContextId)) return refuse("failed", noSiteCookie(signIn));
   // Behaviours 25 and 31: the question, when one is asked, names the call's sign-in and an old
@@ -862,6 +870,14 @@ async function recordedRead(conn, state, args, rid, { service, busy }) {
     );
     const late = apiRates.paused(conn, service, Date.now());
     if (late) throw busy(late);
+    // Behaviour 24, step 5: the call's container read again after the wait, since the agent
+    // workspace can change while the question waits (`[mcp] workspace`); ApiHost.call reads the
+    // service's file, the stale mark, the cap and the cookie again.
+    const now = recordedContainer(conn, service);
+    if (now.userContextId !== userContextId || now.signIn !== signIn) {
+      AgentGate.note(conn, tool, what, "changed");
+      throw new AgentError("denied", `${name} changed while the user was asked`, "changed");
+    }
     sent = await ApiHost.call(request, {
       asked: service,
       owner: conn,

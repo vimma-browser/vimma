@@ -117,6 +117,20 @@ export class RecordedCounts {
   }
 
   /**
+   * Takes back one call of `kind` counted at `at` (`add`'s time): the host counts a call as it
+   * passes the cap, before it is sent, so that calls made at the same time cannot all fit, and
+   * takes it back when nothing was sent after all.
+   * @param {string} service @param {RecordedKind} kind @param {number} at
+   */
+  remove(service, kind, at) {
+    const times = this.#times.get(service);
+    if (!times) return;
+    const list = times[LIST[kind]];
+    const i = list.lastIndexOf(at);
+    if (i >= 0) list.splice(i, 1);
+  }
+
+  /**
    * A service's calls of `kind` in the 24 hours before `now`, kept pruned. A call stamped after
    * `now` by a clock set back is stamped `now` here and stays so, so that it frees within a day
    * of the first time it is seen, as the refusal said.

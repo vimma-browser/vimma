@@ -1896,6 +1896,17 @@ function staleOf(name, description) {
 const staleCount = (name, description) => staleOf(name, description).size;
 
 /**
+ * The description in force for the recorded service `name`: a kept service's as last read, a
+ * try's seen list; null for none.
+ * @param {string} name
+ * @returns {RecordedDescription | null}
+ */
+function describedNow(name) {
+  if (serviceNamed(name)) return recordedKept.get(name)?.description ?? null;
+  return tries.get(name)?.description ?? null;
+}
+
+/**
  * Whether the container `userContextId` holds a cookie for `site` (recorded-apis behaviour 24,
  * decision 21): an unexpired one set for one of the site's own hosts, not partitioned under
  * another site. getCookiesFromHost goes by the base domain, which a recorded service's site is,
@@ -2028,7 +2039,10 @@ function recordedReply(outcome, net, asked, recorded) {
   if (step.run) staleRuns.set(key, step.run);
   else staleRuns.delete(key);
   const kept = { ...(outcome.pause ? { pause: outcome.pause } : {}), status: net.status };
-  if (step.stale) {
+  // A reply to a call built from a description that a new recording replaced meanwhile marks
+  // nothing: its marks would be the old description's.
+  const now = describedNow(asked.name);
+  if (step.stale && now && descriptionKey(now) === descriptionKey(description)) {
     staleRuns.delete(key);
     const described = descriptionKey(description);
     const m = staleMarks.get(asked.name);
@@ -3465,12 +3479,6 @@ export const ApiHost = {
       }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
     }
-    if (recorded) {
-      // recorded-apis behaviour 24, step 5: after the question's wait, the stale mark, the day's
-      // cap and the container's cookie again; from here to the channel's open there is no await.
-      const late = recordedLate(asked, recorded, userContextId);
-      if (late) return late;
-    }
     if (pace) {
       // Last of the waits: from here to the channel's open there is no await (ApiNet.send).
       const stop = await pace();
@@ -3509,37 +3517,54 @@ export const ApiHost = {
           error: `${service.name} asked Vimma to wait; nothing was sent`,
         };
       }
-      const net = await ApiNet.send({
-        url: to,
-        method: req.method,
-        headers,
-        body: req.body,
-        contentType: req.contentType,
-        maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
-        timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
-        userContextId,
-        // recorded-apis behaviour 24, I9: the site's page as origin and referrer, which hold no
-        // value of the user's.
-        ...(recorded
-          ? {
-              session: {
-                origin: `https://${request.recorded?.from}`,
-                referrer: `https://${request.recorded?.from}/`,
-              },
-            }
-          : {}),
-      });
+      let counted = 0;
+      if (recorded) {
+        // recorded-apis behaviour 24, step 5: after every wait, the stale mark, the day's cap and
+        // the container's cookie again. The read is counted as it passes the cap, before the
+        // send's own wait (ApiNet.send looks the name up first), so that reads made at the same
+        // time cannot all fit (RA10); it is taken back below when nothing was sent.
+        const late = recordedLate(asked, recorded, userContextId);
+        if (late) return late;
+        counted = Date.now();
+        recordedCounts.add(service.name, "read", counted);
+      }
+      /** @type {NetResult} */
+      let net;
+      try {
+        net = await ApiNet.send({
+          url: to,
+          method: req.method,
+          headers,
+          body: req.body,
+          contentType: req.contentType,
+          maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
+          timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
+          userContextId,
+          // recorded-apis behaviour 24, I9: the site's page as origin and referrer, which hold no
+          // value of the user's.
+          ...(recorded
+            ? {
+                session: {
+                  origin: `https://${request.recorded?.from}`,
+                  referrer: `https://${request.recorded?.from}/`,
+                },
+              }
+            : {}),
+        });
+      } catch (e) {
+        if (counted) recordedCounts.remove(service.name, "read", counted);
+        throw e;
+      }
       lastNet = net;
       // Behaviour 60: the service's view shows its last call, recorded here where the request
       // went out, so that a call refused before it was sent (a write to a local name above,
       // Firefox's check changed, its refusal before connecting, a port it never opens) is none.
       // The same test says `sent` for a conversation's record (agent-chat-v2 Behaviour 21).
       const sent = net.kind !== "unchecked" && !("unsent" in net && net.unsent);
-      // recorded-apis behaviour 33: a read sent counts towards the day's cap, kept in the profile.
-      if (sent && recorded) {
-        recordedCounts.add(service.name, "read", Date.now());
-        saveRecorded();
-      }
+      // recorded-apis behaviour 33: a read sent counts towards the day's cap, kept in the
+      // profile; one refused before it went counts nothing.
+      if (counted && !sent) recordedCounts.remove(service.name, "read", counted);
+      else if (counted) saveRecorded();
       if (sent) {
         rates.called(owner ?? "", service, {
           at: Date.now(),
