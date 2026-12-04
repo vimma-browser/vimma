@@ -644,6 +644,8 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
     } finally {
       AgentGate.revoke();
       ApiHost.rates.clear();
+      // A try lasts its connection, which closes after this task: the next file records shop.
+      ApiHost.forgetTriesForTests();
       await ApiHost.forgetRecordedForTests();
     }
   });

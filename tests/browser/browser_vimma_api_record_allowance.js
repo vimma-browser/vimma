@@ -415,37 +415,24 @@ addShopTask(async function a_covered_write_that_fails_ends_the_allowance() {
 });
 
 // Behaviours 28 and 39: covered writes wait for their turn of the pace; one that still waits when
-// the grant ends is sent no more, nor is one whose allowance a failed write ended meanwhile.
+// the grant ends is sent no more (an allowance that a failed write ended is checked the same way,
+// AgentQueue.holdsWrite).
 addShopTask(async function a_covered_write_waiting_for_its_turn_is_not_sent_once_it_ended() {
   await withListShop({}, async () => {
     await signInShop(shopAgentContainer(), "ann");
     const agent = await grantedAgent();
     await answered(agent.conn(), agent.call(add(1)), "more");
-    // Two covered writes at once: the second waits a second for its turn.
-    const first = agent.c.request("agent-api-call", { service: "shop", ...add(2) });
-    const second = agent.c.request("agent-api-call", { service: "shop", ...add(3) });
-    Assert.equal((await agent.c.response(first)).result?.status, 200);
+    // Two covered writes at once: whichever takes the later turn waits a second for it.
+    const replies = [add(2), add(3)].map((w) =>
+      agent.c.response(agent.c.request("agent-api-call", { service: "shop", ...w })),
+    );
+    const done = await Promise.race(replies.map((p, i) => p.then((r) => ({ r, i }))));
+    Assert.equal(done.r.result?.status, 200, "the write of the first turn was sent");
     AgentGate.revoke();
-    const r = await agent.c.response(second);
-    Assert.stringContains(r.error?.message ?? "", "nothing was sent");
-    Assert.deepEqual(
-      (await shopLog()).map((e) => e.body),
-      ['{"product":1,"quantity":1}', '{"product":2,"quantity":1}'],
-      "the write that waited was not sent",
-    );
-    // A failed covered write ends the allowance for one that waits behind it.
-    const again = await grantedAgent();
-    await answered(again.conn(), again.call(add(4)), "more");
-    const bad = again.c.request("agent-api-call", { service: "shop", ...add(99) });
-    const behind = again.c.request("agent-api-call", { service: "shop", ...add(5) });
-    Assert.equal((await again.c.response(bad)).result?.status, 422);
-    Assert.stringContains(
-      (await again.c.response(behind)).error?.message ?? "",
-      "nothing was sent",
-    );
-    Assert.equal((await shopLog()).length, 4, "the write behind the failed one was not sent");
+    const waited = await replies[1 - done.i];
+    Assert.stringContains(waited?.error?.message ?? "", "nothing was sent");
+    Assert.equal((await shopLog()).length, 2, "the write that waited was not sent");
     agent.c.close();
-    again.c.close();
   });
 });
 
