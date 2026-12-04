@@ -36,6 +36,16 @@ describe("an unknown key with no close match", () => {
     expect(r.config).not.toHaveProperty("hologram");
   });
 
+  test("as a table inside a known table is a warning, not a misplaced top-level line", () => {
+    // Only a top-level table's name (`[ui.keys]`) is read as a `keys.…` line under the wrong
+    // header (#1270); any other table there is a newer Vimma's key.
+    const r = parseConfig(toml("[ui.hologram]", "depth = 3"));
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([
+      { line: 1, path: "ui.hologram", message: 'unknown key "hologram"; skipped' },
+    ]);
+  });
+
   test("in a provider, in [mcp], in a site and in [modal] is a warning", () => {
     const r = parseConfig(
       toml(
