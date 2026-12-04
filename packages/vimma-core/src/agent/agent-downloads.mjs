@@ -798,13 +798,26 @@ export function clamdSocketTrusted({ isSocket, uid }, clamavUid) {
 // The quarantine folder (decision 31 b).
 
 /**
- * `[mcp] download_dir` as a path: `~` expanded, `.` and `..` resolved, no trailing slash.
- * @param {string} raw  valid (config.mjs): `~/…` or absolute
- * @param {string} home
+ * How `[mcp] download_dir` names the system's downloads folder (Firefox's, which follows
+ * XDG_DOWNLOAD_DIR on Linux), as the whole first segment: the default is `<downloads>/vimma-agent`,
+ * so that a system whose downloads folder is not `~/Downloads` gets no `~/Downloads` (#1984). No
+ * real path can start with it: an absolute path starts with `/`.
  */
-export function resolveDownloadDir(raw, home) {
+export const DOWNLOADS_TOKEN = "<downloads>";
+
+/**
+ * `[mcp] download_dir` as a path: `~` and `<downloads>` expanded, `.` and `..` resolved, no
+ * trailing slash.
+ * @param {string} raw  valid (config.mjs): `~/…`, `<downloads>/…` or absolute
+ * @param {string} home
+ * @param {string} downloads  the system's downloads folder, absolute
+ */
+export function resolveDownloadDir(raw, home, downloads) {
   let p = raw.trim();
   if (p === "~" || p.startsWith("~/")) p = home + p.slice(1);
+  else if (p === DOWNLOADS_TOKEN || p.startsWith(`${DOWNLOADS_TOKEN}/`)) {
+    p = downloads + p.slice(DOWNLOADS_TOKEN.length);
+  }
   /** @type {string[]} */
   const out = [];
   for (const seg of p.split("/")) {

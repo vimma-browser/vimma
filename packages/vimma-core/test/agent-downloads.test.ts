@@ -26,6 +26,7 @@ import {
   formatBytes,
   quarantineProblem,
   resolveDownloadDir,
+  DOWNLOADS_TOKEN,
   zipEntryList,
   zipEntryNames,
   zipLocate,
@@ -498,6 +499,7 @@ describe("ClamAV's answer (decision 31 g)", () => {
 
 describe("the quarantine folder (decision 31 b)", () => {
   const home = "/home/u";
+  const DL = "/home/u/Downloads";
   // Never a hidden folder of home, or one anyone can write (security.md M12).
   test.each([
     ["/home/u", "your home folder"],
@@ -520,11 +522,26 @@ describe("the quarantine folder (decision 31 b)", () => {
   );
 
   test("~ expands; an absolute path stays; trailing slashes go", () => {
-    expect(resolveDownloadDir("~/Downloads/vimma-agent/", home)).toBe(
+    expect(resolveDownloadDir("~/Downloads/vimma-agent/", home, DL)).toBe(
       "/home/u/Downloads/vimma-agent",
     );
-    expect(resolveDownloadDir("/srv/q", home)).toBe("/srv/q");
-    expect(resolveDownloadDir("/srv/a/../q/./", home)).toBe("/srv/q");
+    expect(resolveDownloadDir("/srv/q", home, DL)).toBe("/srv/q");
+    expect(resolveDownloadDir("/srv/a/../q/./", home, DL)).toBe("/srv/q");
+  });
+
+  // #1984: the default follows the system's downloads folder (XDG_DOWNLOAD_DIR on Linux), which
+  // the browser hands over; `<downloads>` is how config.toml names it.
+  test("<downloads> stands for the system's downloads folder, given by the browser", () => {
+    const xdg = "/home/u/downloads";
+    expect(DOWNLOADS_TOKEN).toBe("<downloads>");
+    expect(resolveDownloadDir("<downloads>/vimma-agent", home, xdg)).toBe(
+      "/home/u/downloads/vimma-agent",
+    );
+    expect(resolveDownloadDir(" <downloads>/a/../b/ ", home, "/data/dl")).toBe("/data/dl/b");
+    expect(resolveDownloadDir("<downloads>", home, xdg)).toBe(xdg);
+    // Only as the whole first segment: anything else is not the token.
+    expect(resolveDownloadDir("/srv/<downloads>/q", home, xdg)).toBe("/srv/<downloads>/q");
+    expect(resolveDownloadDir("~/q", home, xdg)).toBe("/home/u/q");
   });
 
   test("shown with ~ for the home folder", () => {
@@ -1238,9 +1255,9 @@ describe("the download checks' edges (mutation-tested)", () => {
   });
 
   test("download_dir: spaces around it go, and ~ alone is home", () => {
-    expect(resolveDownloadDir("  ~/q  ", "/home/u")).toBe("/home/u/q");
-    expect(resolveDownloadDir(" /srv/q ", "/home/u")).toBe("/srv/q");
-    expect(resolveDownloadDir("~", "/home/u")).toBe("/home/u");
+    expect(resolveDownloadDir("  ~/q  ", "/home/u", "/home/u/Downloads")).toBe("/home/u/q");
+    expect(resolveDownloadDir(" /srv/q ", "/home/u", "/home/u/Downloads")).toBe("/srv/q");
+    expect(resolveDownloadDir("~", "/home/u", "/home/u/Downloads")).toBe("/home/u");
   });
 
   test("a hidden folder is refused only below home, and home's own path is not read", () => {

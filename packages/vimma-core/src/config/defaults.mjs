@@ -616,7 +616,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     grant_max_minutes: 480,
     max_read_chars: 200000,
     notify: true,
-    download_dir: "~/Downloads/vimma-agent",
+    // `<downloads>`: the system's downloads folder (XDG_DOWNLOAD_DIR on Linux), not a fixed
+    // `~/Downloads` (#1984).
+    download_dir: "<downloads>/vimma-agent",
     download_max_mb: 200,
     clamav_max_age_days: 7,
     // vimma-mcp decision 46: agent-open's two rates, from the agent gate's own defaults.
