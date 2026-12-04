@@ -29,12 +29,19 @@
 //   DELETE /api/basket/items/{id}    guarded
 //   POST   /api/favourites           { product }, needs `X-Session-Token` equal to the
 //                                    session's latest `csrfToken`, which it spends
+//   POST   /api/list/items           { product, quantity } on the session's shopping list, not
+//                                    guarded (as a site that guards only its checkout); 422 on
+//                                    a bad body, 401 signed out
+//   PATCH  /api/list/items/{id}      { quantity }; 404 without that line
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/notice               text/plain
 //   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
-//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutation
-//                                    PlaceOrder; an unknown hash sent without its document
-//                                    answers 200 with PERSISTED_QUERY_NOT_FOUND, as Apollo does
+//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutations
+//                                    PlaceOrder and AddToList (the list's, with `errors` and a
+//                                    200 for an unknown product); an unknown hash sent without
+//                                    its document answers 200 with PERSISTED_QUERY_NOT_FOUND, as
+//                                    Apollo does
+// Each logged request has `at`, the server's clock when it came in.
 
 /** The shop's products by id. */
 const PRODUCTS = [
@@ -63,6 +70,9 @@ const PERSISTED = {
     "query Basket { basket { count lines { product name quantity } } }",
   d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85:
     "mutation PlaceOrder($payment: String!) { placeOrder(payment: $payment) { id } }",
+  "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0":
+    "mutation AddToList($product: Int!, $quantity: Int!) { addToList(product: $product, " +
+    "quantity: $quantity) { count } }",
 };
 
 /** The log's length cap: a test reads a few requests. */
@@ -87,6 +97,7 @@ const REASONS = {
  * @property {object[]} log
  * @property {Record<string, { product: number, quantity: number }[]>} baskets  by user
  * @property {Record<string, number[]>} favourites  by user
+ * @property {Record<string, { product: number, quantity: number }[]>} lists  by user
  * @property {Record<string, string>} tokens  each user's latest session token
  * @property {number} minted  session tokens made so far
  * @property {Record<string, { id: string, lines: number }[]>} orders  by user
@@ -100,6 +111,7 @@ function emptyState() {
     log: [],
     baskets: {},
     favourites: {},
+    lists: {},
     tokens: {},
     minted: 0,
     orders: {},
@@ -185,6 +197,30 @@ function basketOf(state, user) {
   };
 }
 
+/** The user's shopping list, as a basket. @param {ShopState} state @param {string} user */
+function listOf(state, user) {
+  const lines = ((state.lists ??= {})[user] ??= []);
+  return {
+    lines,
+    view: () => ({
+      count: lines.reduce((n, l) => n + l.quantity, 0),
+      lines: lines.map((l) => line(l)),
+    }),
+  };
+}
+
+/**
+ * Adds `quantity` of `product` to a basket's or a list's `lines`.
+ * @param {{ product: number, quantity: number }[]} lines @param {number} product
+ * @param {number} quantity
+ */
+function addLine(lines, product, quantity) {
+  let l = lines.find((x) => x.product === product);
+  if (l) l.quantity += quantity;
+  else lines.push((l = { product, quantity }));
+  return l;
+}
+
 /** @param {{ product: number, quantity: number }} l */
 function line(l) {
   const p = PRODUCTS.find((x) => x.id === l.product);
@@ -245,6 +281,15 @@ function runGraphql(state, user, document, variables) {
     });
   if (name === "Basket") return reply(200, { data: { basket: basketOf(state, user).view() } });
   if (name === "PlaceOrder") return reply(200, { data: { placeOrder: place(state, user) } });
+  if (name === "AddToList") {
+    // A GraphQL server refuses a mutation with `errors` and a 200.
+    if (!PRODUCTS.some((p) => p.id === variables.product) || !positive(variables.quantity)) {
+      return reply(200, { data: null, errors: [{ message: "no such product" }] });
+    }
+    const list = listOf(state, user);
+    addLine(list.lines, Number(variables.product), Number(variables.quantity));
+    return reply(200, { data: { addToList: { count: list.view().count } } });
+  }
   return reply(200, { errors: [{ message: `Unknown operation "${name}"` }] });
 }
 
@@ -357,6 +402,25 @@ function api(request, state, body) {
     }
     return reply(200, { order: place(state, user) });
   }
+  const listed = /^\/api\/list\/items(?:\/(\d+))?$/.exec(path);
+  if (listed) {
+    const list = listOf(state, user);
+    const sent = parsed(body);
+    if (!listed[1] && method === "POST") {
+      if (!sent || !PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.quantity)) {
+        return reply(422, { error: "invalid", fields: ["product", "quantity"] });
+      }
+      const l = addLine(list.lines, sent.product, sent.quantity);
+      return reply(200, { count: list.view().count, line: line(l) });
+    }
+    const at = list.lines.findIndex((x) => x.product === Number(listed[1]));
+    if (listed[1] && method === "PATCH") {
+      if (at < 0) return reply(404, { error: "no such line" });
+      if (!positive(sent?.quantity)) return reply(422, { error: "invalid", fields: ["quantity"] });
+      list.lines[at].quantity = sent.quantity;
+      return reply(200, { count: list.view().count, line: line(list.lines[at]) });
+    }
+  }
   if (item) {
     const basket = basketOf(state, user);
     const sent = parsed(body);
@@ -438,6 +502,7 @@ function handleApi(request, response) {
   let r = api(request, state, body);
   if (request.host !== "example.org") r = drifted(r, state, request.path);
   state.log.push({
+    at: Date.now(),
     method: request.method,
     host: request.host,
     path: request.path,
@@ -473,13 +538,16 @@ function apiPaths() {
     "/api/basket",
     "/api/basket/items",
     "/api/favourites",
+    "/api/list/items",
     "/api/orders",
     "/api/checkout",
     "/api/notice",
     "/api/ads",
     "/graphql",
   ];
-  for (let id = 1; id <= IDS; id++) paths.push(`/api/products/${id}`, `/api/basket/items/${id}`);
+  for (let id = 1; id <= IDS; id++) {
+    paths.push(`/api/products/${id}`, `/api/basket/items/${id}`, `/api/list/items/${id}`);
+  }
   return paths;
 }
 

@@ -256,6 +256,7 @@ declare const SHOP_HASHES: Readonly<{
   SearchProducts: "f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9";
   Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467";
   PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85";
+  AddToList: "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0";
 }>;
 /**
  * The shop's .sjs for one case, with `params` in its query.
@@ -284,6 +285,10 @@ declare function installShop(): Promise<void>;
  */
 declare function shopLog(): Promise<ShopLogEntry[]>;
 type ShopLogEntry = {
+  /**
+   * the server's clock when the request came in
+   */
+  at: number;
   method: string;
   host: string;
   path: string;
@@ -318,6 +323,7 @@ type ShopLogEntry = {
 };
 /**
  * @typedef {object} ShopLogEntry
+ * @property {number} at  the server's clock when the request came in
  * @property {string} method
  * @property {string} host
  * @property {string} path
@@ -417,11 +423,27 @@ declare function shopCall(
 /**
  * The seen list a recording of the shop leaves (spec behaviour 14), as RecordedDescription,
  * made fresh on each call. `marker`, when given, names one of the product reply's fields, so
- * that a test can look for it.
- * @param {{ marker?: string }} [options]
+ * that a test can look for it. `list` adds the shopping list's writes, which need no value the
+ * site derives: `post-api-list-items`, `patch-api-list-items-p1` and the GraphQL mutation
+ * `mutation-AddToList` (of unknown type, sent as its hash alone, with `unknown`).
+ * @param {{ marker?: string, list?: boolean, unknown?: boolean }} [options]
  * @returns {ShopRecordedDescription}
  */
-declare function shopDescription({ marker }?: { marker?: string }): ShopRecordedDescription;
+declare function shopDescription({
+  marker,
+  list,
+  unknown,
+}?: {
+  marker?: string;
+  list?: boolean;
+  unknown?: boolean;
+}): ShopRecordedDescription;
+/**
+ * The shopping list's writes of shopDescription's `list`, each made as its `rest` makes one.
+ * @param {{ unknown: boolean }} options
+ * @returns {ShopRecordedOperation[]}
+ */
+declare function shopListOperations({ unknown }: { unknown: boolean }): ShopRecordedOperation[];
 /**
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.

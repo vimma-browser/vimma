@@ -35,16 +35,16 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §2      | [Workspace routing](02-workspace-routing.md)                                    | R1 to R10                              |
 | §3      | [Workspace deletion and containers](03-workspace-deletion-and-containers.md)    | W1 to W13                              |
 | §4      | [Opening URLs from untrusted text](04-opening-urls-from-untrusted-text.md)      | U1 to U8                               |
-| §5      | [Add-ons](05-add-ons.md)                                                        | A1 to A3                               |
+| §5      | [Add-ons and the extension layer](05-add-ons.md)                                | A1 to A6                               |
 | §6      | [Chrome UI rendering](06-chrome-ui-rendering.md)                                | C1 to C5                               |
 | §7      | [Omarchy hook and the `vimma-open` launcher](07-omarchy-hook-and-vimma-open.md) | O1 to O12                              |
-| §8      | [config.toml](08-config-toml.md)                                                | F1 to F12                              |
-| §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P13                              |
+| §8      | [config.toml](08-config-toml.md)                                                | F1 to F13                              |
+| §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P14                              |
 | §10     | [Firefox updates](10-firefox-updates.md)                                        | G1 to G15                              |
 | §11     | [Out of scope and trust boundaries](11-out-of-scope-and-trust-boundaries.md)    | none                                   |
-| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M90 |
+| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M92 |
 | §12     | [Agents (MCP): the built-in agent](12-agents-mcp-built-in-agent.md)             | M35 to M61, M74, M76 to M80            |
-| §13     | [Page modes](13-page-modes.md)                                                  | K1 to K16                              |
+| §13     | [Page modes](13-page-modes.md)                                                  | K1 to K18                              |
 | §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B23                              |
 | §15     | [Live grep](15-live-grep.md)                                                    | L1 to L8                               |
 | §16     | [Update check](16-update-check.md)                                              | UP1 to UP15                            |

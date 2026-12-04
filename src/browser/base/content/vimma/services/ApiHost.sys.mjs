@@ -83,14 +83,17 @@ import {
   isOwnHost,
   readDescription as readRecordedText,
 } from "../core/recorded-description.mjs";
+import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
-import { driftOf, driftStep, staleError } from "../core/recorded-drift.mjs";
+import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex } from "../core/recorded-index.mjs";
+import { changedRelabels, diffDescriptions, narrowedOnly } from "../core/recorded-diff.mjs";
 import {
   checkRecordedProposal,
   keptWrite,
   recordedFileText,
   recordedKeepNotice,
+  recordedWriteOnNotice,
 } from "../core/recorded-propose.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { API_RECORD_PREF, ApiRecorder } from "./ApiRecorder.sys.mjs";
@@ -133,6 +136,7 @@ import {
 /** @import { ConfigError } from "../core/config.mjs" */
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
 /** @import { RecordedProposal } from "../core/recorded-propose.mjs" */
+/** @import { RecordedDiff } from "../core/recorded-diff.mjs" */
 /** @import { RecordedView } from "../core/api-list.mjs" */
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
 /** @import { CacheEntry, OperationsSeen, SpecLocation } from "../core/api-services.mjs" */
@@ -153,8 +157,11 @@ import {
  * What ApiHost.call returns.
  * @typedef {({ net: string, result: CallResult } | { net: string, error: string })
  *   & { pause?: ServicePause, status?: number, sent?: true, tokenRefused?: boolean,
- *   retryIn?: number, refusal?: import("../core/api-rate.mjs").ApiRefusal }} CallOutcome
- *   `refusal`: a save's next page the rates refused (SaveFollow.before), said as `busy`
+ *   retryIn?: number, refusal?: import("../core/api-rate.mjs").ApiRefusal, fits?: boolean }}
+ *   CallOutcome
+ *   `refusal`: a save's next page the rates refused (SaveFollow.before), or a recorded call's
+ *   day's cap filled while it waited, said as `busy`; `fits`: a recorded call's reply fits its
+ *   description (recordedReply)
  */
 /**
  * @typedef {object} SaveFollow  what agent-commands does for each page after the first
@@ -425,6 +432,16 @@ let revokes = 0;
  *   keepWrites: boolean, revokes: number }} PreparedRecorded
  */
 /**
+ * A new recording of a kept recorded service, compared with its kept description and waiting
+ * for the user's `y` (recorded-apis behaviour 30, RA13): the service as its file read when the
+ * question was asked, both descriptions, their diff, and `only` as a `y` leaves it, which holds
+ * no id the old one did not; `relabelled`, the ids of `read_ops` whose operation changed, which
+ * the question names because a `y` leaves them labelled as reads.
+ * @typedef {{ name: string, service: ApiService, kept: RecordedDescription,
+ *   fresh: RecordedDescription, diff: RecordedDiff, only: string[], relabelled: string[] }}
+ *   PreparedReplace
+ */
+/**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
  * says to sign in (behaviour 46) and how many operations its servers place elsewhere than base
  * (behaviour 54).
@@ -440,7 +457,8 @@ let revokes = 0;
  * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
  * back; `rename` moves one file to a free name when `check` accepts its text as read now; `edit`
  * rewrites one file in place with what `compute` makes of its text as read now (behaviours 43 to
- * 45), never a file that is gone; `reload` reads the folder again.
+ * 45), never a file that is gone nor one over `maxBytes` (a service file's cap by default);
+ * `reload` reads the folder again.
  * @typedef {{
  *   dir: () => string,
  *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string },
@@ -450,8 +468,8 @@ let revokes = 0;
  *     => Promise<{ restored: string[], kept: string[] } | { error: string }>,
  *   rename: (fromFile: string, toFile: string, check: ((text: string) => boolean) | null)
  *     => Promise<{ ok: true } | { error: string }>,
- *   edit: (fileName: string, compute: (text: string) => { text: string } | { error: string })
- *     => Promise<{ ok: true } | { error: string }>,
+ *   edit: (fileName: string, compute: (text: string) => { text: string } | { error: string },
+ *     maxBytes?: number) => Promise<{ ok: true } | { error: string }>,
  *   reload: () => Promise<void>,
  * }} ApisWriter
  * @type {ApisWriter | null}
@@ -1940,21 +1958,22 @@ function siteCookie(site, userContextId) {
 }
 
 /**
- * What ApiHost.call needs of a recorded read (docs/specs/recorded-apis.md behaviours 23 to 29):
+ * What ApiHost.call needs of a recorded call (docs/specs/recorded-apis.md behaviours 23 to 29):
  * the operation's index entry, which holds its recorded shape (status and reply fields) for
  * drift; the description the request was built from, for its stale marks and its derived
  * values' source fields; the container the call is made in, by its words (signInContainer); and
- * the day's cap in force (`[mcp] recorded_reads_per_day`).
+ * the day's cap of the call's kind (`[mcp] recorded_reads_per_day` for a read,
+ * `recorded_writes_per_day` for a write), read in force at each check (behaviour 35).
  * @typedef {{ operation: import("../core/openapi-index.mjs").Operation,
- *   description: RecordedDescription, signIn: "conversation" | "workspace", cap: number }}
+ *   description: RecordedDescription, signIn: "conversation" | "workspace", cap: () => number }}
  *   RecordedCallOptions
  */
 
 /**
  * Why ApiHost.call sends nothing of a recorded service, before anything else (decision 11, RA9):
- * a session only with a recorded service's read that buildRecordedRequest made, on the service's
- * site, to `https` on one of its own hosts, from a page of one, and no save; a recorded service's
- * writes wait for their questions (Delivery 3). Null when it may go on.
+ * a session only with a recorded service's call that buildRecordedRequest made, on the service's
+ * site, to `https` on one of its own hosts, from a page of one, and no save; a call that needs a
+ * value the site derives waits for Delivery 4. Null when it may go on.
  * @param {Readonly<ApiRequest>} request @param {ApiService} asked
  * @param {RecordedCallOptions | undefined} recorded @param {string | undefined} saveAs
  * @returns {CallOutcome | null}
@@ -1969,7 +1988,6 @@ function recordedRefusal(request, asked, recorded, saveAs) {
   if (!recorded || !isRecorded(asked) || !r || !site || !recordedOn()) {
     return off("the request is not a recorded service's call as asked");
   }
-  if (!request.read) return off("Vimma does not send a recorded service's writes yet");
   if (saveAs !== undefined) return off("a recorded service's reply is not saved");
   if (r.derived.length) return off("the call needs a value the site derives");
   const url = URL.canParse(request.url) ? new URL(request.url) : null;
@@ -1990,16 +2008,17 @@ function recordedRefusal(request, asked, recorded, saveAs) {
 
 /**
  * Step 5 of recorded-apis behaviour 24, after every wait: the operation's stale mark, the day's
- * cap and the container's cookie, read again, since each can change while a question waits.
- * Null when the read may be sent.
+ * cap of the call's kind and the container's cookie, read again, since each can change while a
+ * question or the pace waits. Null when the call may be sent.
  * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {number} userContextId
+ * @param {"read" | "write"} kind
  * @returns {CallOutcome | null}
  */
-function recordedLate(asked, recorded, userContextId) {
+function recordedLate(asked, recorded, userContextId, kind) {
   if (staleOf(asked.name, recorded.description).has(recorded.operation.id)) {
     return { net: "off", error: staleError(asked.name, recorded.operation.id) };
   }
-  const over = recordedCounts.over(asked.name, "read", Date.now(), recorded.cap);
+  const over = recordedCounts.over(asked.name, kind, Date.now(), recorded.cap());
   if (over) return { net: "off", error: over.message, refusal: over };
   if (!siteCookie(/** @type {string} */ (asked.site), userContextId)) {
     return { net: "off", error: noSiteCookie(recorded.signIn) };
@@ -2008,11 +2027,13 @@ function recordedLate(asked, recorded, userContextId) {
 }
 
 /**
- * A recorded read's outcome as the agent gets it (recorded-apis behaviour 29, decision 14): its
+ * A recorded call's outcome as the agent gets it (recorded-apis behaviour 29, decision 14): its
  * reply read for drift, which marks the operation stale at once or at the third reply of another
  * status class in a row (driftStep) and is then the stale tool error; a 401 or 403 is the tool
  * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
- * class, since none is followed (RA9).
+ * class, since none is followed (RA9). `fits` says whether the reply fits the description
+ * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
+ * does.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
  * @param {ApiService} asked @param {RecordedCallOptions} recorded
  * @returns {CallOutcome}
@@ -2038,6 +2059,13 @@ function recordedReply(outcome, net, asked, recorded) {
   const step = driftStep(staleRuns.get(key) ?? 0, drift, net.status, shape.status);
   if (step.run) staleRuns.set(key, step.run);
   else staleRuns.delete(key);
+  const fits =
+    net.kind === "reply" &&
+    replyFits(shape, {
+      status: net.status,
+      contentType: net.contentType,
+      text: new TextDecoder("utf-8").decode(net.bytes),
+    });
   const kept = { ...(outcome.pause ? { pause: outcome.pause } : {}), status: net.status };
   // A reply to a call built from a description that a new recording replaced meanwhile marks
   // nothing: its marks would be the old description's.
@@ -2059,7 +2087,7 @@ function recordedReply(outcome, net, asked, recorded) {
       ...kept,
     };
   }
-  return outcome;
+  return { ...outcome, fits };
 }
 
 /**
@@ -2611,6 +2639,153 @@ export const ApiHost = {
    */
   forgetSeen(name) {
     return ApiHost.hasSeen(name) && ApiRecorder.forget(name);
+  },
+
+  /**
+   * A stopped recording of a kept recorded service's name compared with its kept description
+   * (recorded-apis behaviour 30, RA13), before the question: null when `name` is no kept
+   * recorded service or has no seen list, so the stop asks nothing; an error when the kept
+   * description cannot be read or the new recording holds none of the ids `only` names, since
+   * `only` cannot be empty and nothing may take the place of the approved ids.
+   * @param {string} name
+   * @returns {Promise<PreparedReplace | { error: string } | null>}
+   */
+  async replacePlan(name) {
+    const service = serviceNamed(name);
+    const seen = ApiRecorder.seen(name);
+    if (!service || !isRecorded(service) || !recordedOn() || !seen) return null;
+    // ApiRecorder.check refuses a recording of the name on another site; checked again here,
+    // because the service was approved for that site alone.
+    if (seen.site !== service.site) {
+      return { error: `${name}: the new recording is of ${seen.site}, not ${service.site}` };
+    }
+    const kept = await keptRecorded(service);
+    if ("error" in kept) {
+      return {
+        error: `${name}: ${kept.error}; the new recording was not compared (:api remove ${name}, then propose from it)`,
+      };
+    }
+    if (!sameService(serviceNamed(name), service) || ApiRecorder.seen(name) !== seen) {
+      return { error: `${name} changed meanwhile; record it again` };
+    }
+    const diff = diffDescriptions(kept.description, seen.description, service.only);
+    const only = narrowedOnly(service.only, diff);
+    if (!only.length) {
+      return {
+        error: `${name}: the new recording holds none of the operations only names; the kept description stays (:api remove ${name}, then propose from the new recording)`,
+      };
+    }
+    const relabelled = changedRelabels(service.readOps, diff);
+    return {
+      name,
+      service,
+      kept: kept.description,
+      fresh: seen.description,
+      diff,
+      only,
+      relabelled,
+    };
+  },
+
+  /**
+   * `y` to the diff of a new recording (recorded-apis behaviour 30, RA13): `only` loses the ids
+   * that are gone, first, so that a failure after it leaves a narrower service and never a new
+   * description under ids it no longer holds; then the description is replaced, only while it
+   * still reads as the one compared. Nothing is added to `only`, and `write`, the site and every
+   * other line stay. The stale marks and runs go with the old description (behaviour 29), and
+   * the service's revision moves on, which ends every standing allowance and widening made for
+   * it (behaviour 39, decision 23). The day's counts stay, so a recording never resets a cap
+   * (RA10). Refused when the file, the description or the seen list changed since the question.
+   * @param {PreparedReplace} prepared
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async replaceRecorded(prepared) {
+    const { name, service } = prepared;
+    const changedNow = {
+      text: `${name} changed while you were asked; nothing was replaced`,
+      error: true,
+    };
+    if (!recordedOn()) return { text: "recorded APIs are off; nothing was replaced", error: true };
+    if (!writer) {
+      return { text: `${APIS_DIR}/ cannot be written yet; nothing was replaced`, error: true };
+    }
+    if (
+      !sameService(serviceNamed(name), service) ||
+      ApiRecorder.seen(name)?.description !== prepared.fresh
+    ) {
+      return changedNow;
+    }
+    // Defence in depth for RA13: `only` as a `y` leaves it holds no id it did not hold.
+    if (
+      prepared.only.length > service.only.length ||
+      !prepared.only.every((id) => service.only.includes(id))
+    ) {
+      return changedNow;
+    }
+    const json = recordedName(name);
+    const path = PathUtils.join(filePath, json);
+    /** Whether the description is the file Vimma wrote, never a link (F11). */
+    const plainFile = () => {
+      const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      file.initWithPath(path);
+      return file.exists() && !file.isSymlink();
+    };
+    const keptText = descriptionText(prepared.kept);
+    const freshText = descriptionText(prepared.fresh);
+    // The new text must read back as the description it is, within the cap a kept one is read
+    // with, before anything is written.
+    const back = readRecordedText(freshText);
+    if (
+      freshText.length > MAX_RECORDED_CHARS ||
+      "error" in back ||
+      descriptionText(back.description) !== freshText
+    ) {
+      return {
+        text: `${name}: the new recording cannot be kept; nothing was replaced`,
+        error: true,
+      };
+    }
+    // The kept description as it reads now, so that a `y` to a question about another one
+    // narrows nothing.
+    const now = plainFile() ? await keptRecorded(service) : { error: "not Vimma's file" };
+    if ("error" in now || descriptionText(now.description) !== keptText) return changedNow;
+    if (prepared.only.length !== service.only.length) {
+      const r = await editKept(service, [{ key: "only", value: prepared.only }], {
+        joinLists: true,
+      });
+      if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    }
+    const written = await writer.edit(
+      json,
+      (text) => {
+        // Checked again in the writer's queue, where the file is read and replaced.
+        if (!plainFile()) return { error: `${APIS_DIR}/${json} is a link; nothing was written` };
+        const read = readRecordedText(text);
+        if ("error" in read || descriptionText(read.description) !== keptText) {
+          return { error: `${APIS_DIR}/${json} changed since it was read; nothing was written` };
+        }
+        return { text: freshText };
+      },
+      MAX_RECORDED_CHARS,
+    );
+    if ("error" in written) {
+      const narrowed = prepared.only.length !== service.only.length ? "; only was narrowed" : "";
+      return { text: `${name}: ${written.error}${narrowed}`, error: true };
+    }
+    recordedKept.delete(name);
+    widenings.delete(name);
+    serviceChanged(name);
+    await loadRecorded();
+    staleMarks.delete(name);
+    for (const key of staleRuns.keys()) if (key.startsWith(`${name}\n`)) staleRuns.delete(key);
+    await saveRecorded();
+    const removed = prepared.diff.onlyGone.filter((id) => service.only.includes(id));
+    return {
+      text:
+        `${name}: the new recording is in force` +
+        (removed.length ? `; removed from only: ${removed.join(", ")}` : ""),
+      error: false,
+    };
   },
 
   /**
@@ -3299,12 +3474,13 @@ export const ApiHost = {
   },
 
   /**
-   * Whether one more recorded call of `kind` would pass the day's `cap` of the service `name`
-   * (recorded-apis behaviour 33), across connections and restarts; null when it fits.
-   * @param {string} name @param {"read" | "write"} kind @param {number} cap
+   * Whether `n` more recorded calls of `kind` (one, or a batch's) would pass the day's `cap` of
+   * the service `name` (recorded-apis behaviour 33), across connections and restarts; null when
+   * they fit.
+   * @param {string} name @param {"read" | "write"} kind @param {number} cap @param {number} [n]
    */
-  recordedOver(name, kind, cap) {
-    return recordedCounts.over(name, kind, Date.now(), cap);
+  recordedOver(name, kind, cap, n = 1) {
+    return recordedCounts.over(name, kind, Date.now(), cap, n);
   },
 
   /**
@@ -3458,7 +3634,9 @@ export const ApiHost = {
         secrets = token;
       }
     }
-    if (!request.read) {
+    // A recorded call carries a session, which ApiNet.send itself looks up as for that session
+    // and refuses before the channel opens.
+    if (!request.read && !recorded) {
       // A write is refused before its channel opens when the name resolves to a local address
       // (ApiNet.resolve), since the check once connected would stop it only after the request
       // was written. The lookup may wait: the entry is checked again after it.
@@ -3479,7 +3657,7 @@ export const ApiHost = {
       }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
     }
-    if (pace) {
+    if (pace && !recorded) {
       // Last of the waits: from here to the channel's open there is no await (ApiNet.send).
       const stop = await pace();
       if (stop !== null) return { net: "off", error: stop };
@@ -3518,16 +3696,45 @@ export const ApiHost = {
         };
       }
       let counted = 0;
-      if (recorded) {
-        // recorded-apis behaviour 24, step 5: after every wait, the stale mark, the day's cap and
-        // the container's cookie again. The read is counted as it passes the cap, before the
-        // send's own wait (ApiNet.send looks the name up first), so that reads made at the same
-        // time cannot all fit (RA10); it is taken back below when nothing was sent.
-        const late = recordedLate(asked, recorded, userContextId);
-        if (late) return late;
+      const kind = req.read ? "read" : "write";
+      /** Why the recorded call was held at its last step, or null. */
+      const hold = { why: /** @type {CallOutcome | null} */ (null) };
+      /**
+       * A recorded call's last step, which ApiNet.send runs after its name lookup and right
+       * before the channel opens (recorded-apis behaviours 24, 28 and 33): a write's or a
+       * batch item's turn of the pace of one request a second, then the stale mark, the day's
+       * cap and the container's cookie again (step 5), the call counted as it passes the cap
+       * with no wait between, so that calls made at the same time cannot all fit (RA10), and
+       * the pace's second counts from the channel's open; it is taken back below when nothing
+       * was sent.
+       */
+      const ready = async () => {
+        if (!recorded) return true;
+        if (pace) {
+          const stop = await pace();
+          if (stop !== null) {
+            hold.why = { net: "off", error: stop };
+            return false;
+          }
+        }
+        // The feature turned off, or the service's file changed, during the lookup or the pace.
+        if (!recordedOn()) {
+          hold.why = {
+            net: "off",
+            error: `${service.name}: recorded APIs are off; nothing was sent`,
+          };
+          return false;
+        }
+        if (!still()) {
+          hold.why = { net: "changed", error: changed(service) };
+          return false;
+        }
+        hold.why = recordedLate(asked, recorded, userContextId, kind);
+        if (hold.why) return false;
         counted = Date.now();
-        recordedCounts.add(service.name, "read", counted);
-      }
+        recordedCounts.add(service.name, kind, counted);
+        return true;
+      };
       /** @type {NetResult} */
       let net;
       try {
@@ -3548,23 +3755,33 @@ export const ApiHost = {
                   origin: `https://${request.recorded?.from}`,
                   referrer: `https://${request.recorded?.from}/`,
                 },
+                ready,
               }
             : {}),
         });
       } catch (e) {
-        if (counted) recordedCounts.remove(service.name, "read", counted);
+        if (counted) recordedCounts.remove(service.name, kind, counted);
         throw e;
       }
+      if (hold.why) return hold.why;
       lastNet = net;
       // Behaviour 60: the service's view shows its last call, recorded here where the request
       // went out, so that a call refused before it was sent (a write to a local name above,
       // Firefox's check changed, its refusal before connecting, a port it never opens) is none.
       // The same test says `sent` for a conversation's record (agent-chat-v2 Behaviour 21).
       const sent = net.kind !== "unchecked" && !("unsent" in net && net.unsent);
-      // recorded-apis behaviour 33: a read sent counts towards the day's cap, kept in the
+      // recorded-apis behaviour 33: a call sent counts towards the day's cap, kept in the
       // profile; one refused before it went counts nothing.
-      if (counted && !sent) recordedCounts.remove(service.name, "read", counted);
+      if (counted && !sent) recordedCounts.remove(service.name, kind, counted);
       else if (counted) saveRecorded();
+      // A session request's own lookup that ran out of time sent nothing (ApiNet.send), as a
+      // write's lookup above says it: no outcome unknown (decision 44).
+      if (net.kind === "timeout" && !sent) {
+        return {
+          net: "unresolved",
+          error: `${new URL(to).host} did not resolve in time; nothing was sent`,
+        };
+      }
       if (sent) {
         rates.called(owner ?? "", service, {
           at: Date.now(),
@@ -4029,12 +4246,11 @@ export const ApiHost = {
       return { text: `${name}: write is ${on ? "on" : "off"} already`, error: false };
     const r = await editKept(service, [{ key: "write", value: on }]);
     if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
-    return {
-      text: on
-        ? `${name}: write on; each write still asks`
-        : `${name}: write off; every write is refused`,
-      error: false,
-    };
+    // recorded-apis behaviour 26: a recorded service's notice says what `m` allows, as a keep's.
+    const onText = isRecorded(service)
+      ? recordedWriteOnNotice(name, service.writeAllowance)
+      : `${name}: write on; each write still asks`;
+    return { text: on ? onText : `${name}: write off; every write is refused`, error: false };
   },
 
   /**
@@ -4086,8 +4302,9 @@ export const ApiHost = {
     if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     return {
       text: on
-        ? `${name}: write_allowance on; under a grant, m on a write's question sends it and 10 ` +
-          `more of its operation without asking${service.write ? "" : " (write is off)"}`
+        ? `${name}: write_allowance on; under a grant, m on a write's question sends it and ` +
+          `${isRecorded(service) ? RECORDED_ALLOWANCE_WRITES : ALLOWANCE_WRITES} more of its ` +
+          `operation without asking${service.write ? "" : " (write is off)"}`
         : `${name}: write_allowance off; every write asks`,
       error: false,
     };

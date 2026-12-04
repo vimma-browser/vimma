@@ -1415,8 +1415,9 @@ ApiHost.connectFile({
   restore: (fileName, withIt) => edits.run(() => restoreFilesNow(fileName, withIt)),
   rename: (fromFile, toFile, check) => edits.run(() => renameFileNow(fromFile, toFile, check)),
   // docs/specs/agent-apis.md behaviours 43 to 45: one line of a service's file, through the same
-  // writer as config.toml's edits, never a file that is gone or changed meanwhile.
-  edit: (fileName, compute) =>
+  // writer as config.toml's edits, never a file that is gone or changed meanwhile. `maxBytes`:
+  // a recorded description, replaced on the user's `y` (recorded-apis behaviour 30), is larger.
+  edit: (fileName, compute, maxBytes = MAX_SERVICE_FILE_BYTES) =>
     edits.run(async () => {
       const path = PathUtils.join(apisDir(), fileName);
       const shown = `${APIS_DIR}/${fileName}`;
@@ -1424,7 +1425,7 @@ ApiHost.connectFile({
         path,
         (text) =>
           text === null ? { error: `${shown} is gone; nothing was written` } : compute(text),
-        MAX_SERVICE_FILE_BYTES,
+        maxBytes,
       );
       if (!("error" in r)) return { ok: /** @type {const} */ (true) };
       // writeFileNow names the file by its path; the notice names it as the folder's.

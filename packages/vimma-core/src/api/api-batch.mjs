@@ -21,6 +21,7 @@ import {
   valueFits,
 } from "./api-agent.mjs";
 import { ApiRequestError, buildRequest } from "./api-request.mjs";
+import { buildRecordedRequest } from "./recorded-request.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
@@ -43,11 +44,41 @@ export const BATCH_PACE_MS = 1000;
  * @throws {ApiAgentError}
  */
 export function buildBatch(service, index, calls) {
+  return batchOf(calls, (call) =>
+    buildRequest(service, index, call.operation, { args: call.args, body: call.body }),
+  );
+}
+
+/**
+ * A recorded service's batch (docs/specs/recorded-apis.md behaviour 26): each item built and
+ * checked as a single recorded call is (buildRecordedRequest, behaviour 23), with the same
+ * refusals as buildBatch's.
+ * @param {Pick<ApiService, "name" | "only" | "write"> & { site: string }} service
+ * @param {ApiIndex} index  the recorded description's (recorded-index.mjs)
+ * @param {readonly { operation: unknown, args?: unknown, body?: unknown }[]} calls
+ * @returns {readonly Readonly<ApiRequest>[]}
+ * @throws {ApiAgentError}
+ */
+export function buildRecordedBatch(service, index, calls) {
+  return batchOf(calls, (call) =>
+    buildRecordedRequest(service, index, call.operation, { args: call.args, body: call.body }),
+  );
+}
+
+/**
+ * The items of a batch made by `build`, in order and frozen; a read, a request that does not
+ * build and a body the question could not show refuse the batch, naming the item.
+ * @param {readonly { operation: unknown, args?: unknown, body?: unknown }[]} calls
+ * @param {(call: { operation: unknown, args?: unknown, body?: unknown }) => Readonly<ApiRequest>}
+ *   build
+ * @returns {readonly Readonly<ApiRequest>[]}
+ */
+function batchOf(calls, build) {
   const requests = calls.map((call, i) => {
     /** @type {Readonly<ApiRequest>} */
     let request;
     try {
-      request = buildRequest(service, index, call.operation, { args: call.args, body: call.body });
+      request = build(call);
       if (request.read) {
         throw new ApiAgentError(
           `${String(call.operation)} reads, and a batch holds writes only: call it on its own`,
@@ -276,11 +307,17 @@ const fieldsText = (write) =>
  * lines. `long`: how many bodies are longer than LONG_BODY_CHARS, said once on the question
  * (behaviour 56).
  * @param {readonly Readonly<ApiRequest>[]} requests  as buildBatch made them
- * @param {{ token?: boolean, proposed?: string, batch?: number, summary?: BatchSummary }}
- *   [options]  `token` and `proposed` as callWhat takes them; `batch`: the batch's number this
- *   session, which its log row names as its items' rows do
+ * @param {{ token?: boolean, proposed?: string, batch?: number, summary?: BatchSummary,
+ *   session?: string, signIn?: "conversation" | "workspace", age?: string | null }}
+ *   [options]  `token`, `proposed`, `session`, `signIn` and `age` as callWhat takes them (a
+ *   recorded service's batch names the sign-in its requests use and an old description's age,
+ *   docs/specs/recorded-apis.md behaviours 26 and 31); `batch`: the batch's number this session,
+ *   which its log row names as its items' rows do
  */
-export function batchWhat(requests, { token = false, proposed, batch, summary } = {}) {
+export function batchWhat(
+  requests,
+  { token = false, proposed, batch, summary, session, signIn, age } = {},
+) {
   const items = requests.map((r) => {
     const w = callWhat(r);
     // buildBatch admits writes only, whose what holds their fields.
@@ -299,6 +336,9 @@ export function batchWhat(requests, { token = false, proposed, batch, summary } 
     host: first.host,
     ...(token ? { token: true } : {}),
     ...(proposed === undefined ? {} : { proposed: true, base: proposed }),
+    ...(session === undefined
+      ? {}
+      : { session, signIn: signIn ?? "workspace", ...(age ? { age } : {}) }),
     write: true,
     count: items.length,
     batch: items.map((w) => ({ method: w.method, url: w.url, host: w.host, write: w.write })),

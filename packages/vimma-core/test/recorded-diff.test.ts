@@ -5,7 +5,15 @@
 // escaped and cut as a question shows untrusted ids.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { MAX_SHOWN_IDS, callShape, diffDescriptions, diffText } from "../src/api/recorded-diff.mjs";
+import {
+  MAX_SHOWN_IDS,
+  callShape,
+  diffDescriptions,
+  diffText,
+  changedRelabels,
+  narrowedOnly,
+  replaceQuestion,
+} from "../src/api/recorded-diff.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 
 const shop = (): RecordedDescription =>
@@ -232,5 +240,71 @@ describe("diffText", () => {
     expect(long.endsWith("a-end")).toBe(true);
     expect(long).toContain("…");
     expect(long.length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("narrowedOnly", () => {
+  test("removes the ids gone from only and keeps the rest in their order", () => {
+    const only = [WRITE, READ, GQL];
+    expect(narrowedOnly(only, { ...none, onlyGone: [WRITE] })).toEqual([READ, GQL]);
+    expect(narrowedOnly(only, none)).toEqual(only);
+  });
+
+  test("never adds an id: not an added one, not a changed one, not one gone twice (RA13)", () => {
+    const diff = { added: ["get-new"], gone: [], changed: [READ], onlyGone: ["get-x", "get-x"] };
+    expect(narrowedOnly([READ, "get-x"], diff)).toEqual([READ]);
+    expect(narrowedOnly([], diff)).toEqual([]);
+  });
+
+  test("a diff of the wrong shape removes nothing and adds nothing", () => {
+    const bad = {} as unknown as Parameters<typeof narrowedOnly>[1];
+    expect(narrowedOnly([READ], bad)).toEqual([READ]);
+  });
+});
+
+describe("replaceQuestion", () => {
+  test("names the service, its site, the diff and the answers, and says only gains nothing", () => {
+    expect(
+      replaceQuestion({
+        name: "shop",
+        site: "shop.example",
+        diff: { added: ["get-a"], gone: [WRITE], changed: [], onlyGone: [WRITE] },
+      }),
+    ).toBe(
+      "shop was recorded again on shop.example: 1 added: get-a · 1 gone: " +
+        `${WRITE} · removed from only: ${WRITE}. Replace the kept description? ` +
+        "Nothing is added to only.   y replace · n keep the old one",
+    );
+  });
+
+  test("asks also when nothing changed, since a yes renews the description's day", () => {
+    expect(replaceQuestion({ name: "shop", site: "shop.example", diff: none })).toBe(
+      "shop was recorded again on shop.example: no operation added, gone or changed. " +
+        "Replace the kept description? Nothing is added to only.   y replace · n keep the old one",
+    );
+  });
+});
+
+describe("changedRelabels", () => {
+  test("names the relabelled ids whose operation changed, in read_ops' order", () => {
+    const diff = { added: [], gone: ["post-b"], changed: [WRITE, "post-c"], onlyGone: [] };
+    expect(changedRelabels(["post-c", "post-b", WRITE], diff)).toEqual(["post-c", WRITE]);
+    expect(changedRelabels([], diff)).toEqual([]);
+    expect(changedRelabels(["post-c"], {} as unknown as typeof diff)).toEqual([]);
+  });
+
+  test("the question names them, escaped and counted as any group of ids", () => {
+    expect(
+      replaceQuestion({
+        name: "shop",
+        site: "shop.example",
+        diff: { ...none, changed: [WRITE] },
+        relabelled: [WRITE, "get-\u202e"],
+      }),
+    ).toBe(
+      `shop was recorded again on shop.example: 1 changed: ${WRITE} · changed and still ` +
+        `labelled reads: ${WRITE}, "get-\\u202e". Replace the kept description? ` +
+        "Nothing is added to only.   y replace · n keep the old one",
+    );
   });
 });

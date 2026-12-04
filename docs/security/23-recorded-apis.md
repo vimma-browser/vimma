@@ -251,9 +251,16 @@ container's origin attributes carries that container's cookies and no other's (M
   before anything is asked and again after a question's wait, right before the read is sent:
   [`one count for a service, whichever connection made the calls`](../../packages/vimma-core/test/recorded-caps.test.ts),
   [`over_the_days_cap_a_read_is_busy_before_anything_is_sent`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js).
-  Writes and their pace come with their questions: **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`the_days_cap_of_writes_refuses_before_anything_is_asked`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_batch_asks_once_and_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`m_sends_the_write_and_the_next_writes_run_unasked`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.js).
+  A write's turn of the pace is taken after the name lookup that a call with a session makes,
+  so that a slow lookup of one request cannot bring the next closer than a second; the cap is
+  checked and the call counted in the same step, and the name is looked up again after it, from
+  the cache while the address is still there, so that an answer that changed during the wait (a
+  rebinding to a local address) is refused before the channel opens as the first is.
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge), lacks a top-level field the shape holds, or reports an unknown persisted query;
@@ -272,9 +279,9 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a 401, a 403 and a back-off mark nothing and leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`each_drift_signal_marks_the_operation_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`three_replies_of_another_class_in_a_row_mark_it`](../../tests/browser/browser_vimma_api_record_stale.js),
-  [`a_401_says_where_to_sign_in_and_marks_nothing`](../../tests/browser/browser_vimma_api_record_stale.js).
-  The allowance's end comes with the allowance: **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  [`a_401_says_where_to_sign_in_and_marks_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_stale_mark_made_by_another_caller_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_that_fails_ends_the_allowance`](../../tests/browser/browser_vimma_api_record_allowance.js).
 - RA12. A value the site derives (an anti-forgery token, a cookie echoed as a header) **must**
   be fetched fresh for one call and **never** stored: the recorded description holds only where
   it comes from, a field of another recorded reply or a cookie's name. A call whose derived value
@@ -321,7 +328,26 @@ container's origin attributes carries that container's cookies and no other's (M
   removed from `only`, and a new recording **never** adds an operation to `only` (behaviour
   30, decision 14). Your `y` ends every standing allowance for the service, on every
   connection, because each was given for the description it replaces (M89; behaviour 39,
-  decision 23). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  decision 23). Only a recording on the kept service's own site is compared, and the `y` is
+  refused when the service file, the kept description or the new recording changed after the
+  question was asked: the kept description is read again before `only` is touched, and the new
+  one must read back within the description's cap. `only` then loses the gone ids before the
+  description is replaced, so that a failure between the two leaves a narrower service, never a
+  new description under ids it no longer holds; `write`, `read_ops`, the site and every other
+  line stay as you wrote them, and the question names each id of `read_ops` whose operation
+  changed, since your label keeps it a read (decision 9); when the new recording holds none of
+  the ids `only` names, nothing is asked or replaced. The description is never written through a
+  link, checked again in the writer's queue. A stop that is not `:api record stop` makes the diff
+  at once and asks once no field of the window has the keys, and not at all when a newer
+  recording took its place; on both paths `y` counts only as typed (`Y` answers nothing) and not
+  within the arming delay, so that a key meant for a page does not answer. The day's counts
+  stay, so a new recording never resets a cap (RA10). Tests:
+  [`names the relabelled ids whose operation changed, in read_ops' order`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`never adds an id: not an added one, not a changed one, not one gone twice (RA13)`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_stop_by_closing_its_tab_asks_too`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_kept_service_records_again_only_on_its_site`](../../tests/browser/browser_vimma_api_record_stale.js).
 
 **Limits.** These rules do not cover:
 
