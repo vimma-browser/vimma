@@ -1,10 +1,11 @@
 # Spec: recorded-api-export
 
-Status: draft · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded
+Status: accepted · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded
 description in, an OpenAPI document and the operations left out of it, out; `api-services.mjs`
 for `:api export <name>`); `src/browser/base/content/vimma/` (`host/api-ops.mjs` for the verb
 and its notice; the file writer of `agent/AgentExport.sys.mjs`, shared with it);
-`docs/guide.md`; `docs/security/23-recorded-apis.md` · Upstream patches: none · ADR: none new
+`docs/guide.md`; `docs/security/23-recorded-apis.md` and
+`11-out-of-scope-and-trust-boundaries.md` · Upstream patches: none · ADR: none new
 ([026](../adr/026-module-layering.md) applies)
 
 Issue: [#1940](https://github.com/vimma-browser/vimma/issues/1940)
@@ -54,7 +55,7 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
 
 1. `:api export <name>` writes one OpenAPI document of the recorded service `<name>`: of a kept
    service, read from `apis/<name>.recorded.json`, and of a seen list that `:api` shows as
-   `recorded, not kept` (open question 2). `:api ` completes `export` and, after it, the names
+   `recorded, not kept` (decision 11). `:api ` completes `export` and, after it, the names
    of the recorded services.
 2. The command is refused, with the reason and with nothing written, when `<name>` is no
    service; when it is a published service; when a recording of that name still runs; when
@@ -68,7 +69,7 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
    ```
 
 3. The file is written to Firefox's download folder, without a file dialog, as
-   `<name>.openapi.json`, with mode 0600 (open question 1). Vimma **must not** replace a file:
+   `<name>.openapi.json`, with mode 0600 (decisions 1 and 10). Vimma **must not** replace a file:
    a name in use gets ` (1)`, ` (2)` and so on, as agent-export behaviour 3 gives them. The
    file is listed in the downloads picker as a finished download of the user's, without the
    agent mark.
@@ -78,11 +79,11 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
    exported shop: 14 operations to "shop.openapi.json" in ~/Downloads · 2 left out (GraphQL)
    ```
 
-5. Only the user starts an export (open question 6). It asks nothing, because the user typed
+5. Only the user starts an export (decision 15). It asks nothing, because the user typed
    it. No agent tool, agent command or page starts one or learns that one was made: it is no
    row of `:mcp log`, and no model is told.
 6. Vimma sends the document nowhere. No command of Vimma reads an OpenAPI document as a
-   recorded service (open question 7). The document comes back into Vimma only as a published
+   recorded service (decision 16). The document comes back into Vimma only as a published
    service of agent-apis, in a service file the user writes:
 
    ```toml
@@ -137,7 +138,7 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
 
 11. A header the description names as a derived value (recorded-apis behaviour 27) is a
     required header parameter whose description names the source in fixed words, and which
-    carries the source as `x-vimma-derived` (open question 4):
+    carries the source as `x-vimma-derived` (decision 13):
 
     ```json
     {
@@ -159,11 +160,11 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
     which the document declares once. The document declares no other security scheme and
     none for the session cookie.
 13. An operation on another host than `servers` names carries its own `servers` with its host
-    (open question 5).
+    (decision 14).
 14. These operations are left out, counted in the notice by reason, and listed with their ids
     in the document's top-level `x-vimma-left-out`, so that a reader of the file sees that it
     is not the whole recording:
-    - a GraphQL operation (`graphql`; open question 3);
+    - a GraphQL operation (`graphql`; decision 12);
     - an operation whose method is not one of OpenAPI's eight (`method`);
     - an operation whose method and path template another exported operation has on another
       host: the first by id is exported (`same path on another host`).
@@ -300,6 +301,67 @@ conversation export uses.
 9. **No new pref and no new store.** The export is behind `vimma.feature.api_record` while
    that pref exists, because it reads only what that feature writes, and it keeps nothing of
    its own: the file is the user's once written.
+10. **The file is `<name>.openapi.json` in Firefox's download folder.** It is written there
+    with mode 0600 and never replaces a file (behaviour 3, decision 1), because the main uses
+    of the document are outside Vimma, and the download folder is where the user's own exports
+    already go and are listed. Rejected: `apis/`, beside the description, where a service file
+    could name it as `spec = "shop.openapi.json"`, because that puts a file the user means to
+    use elsewhere into the config folder, which holds the user's settings and may be kept in a
+    dotfiles repository. Not built: a path typed after the name, because it can be added
+    later without changing where a plain export goes.
+11. **A seen list that was not kept exports too.** A seen list that `:api` shows as
+    `recorded, not kept` exports once its recording has stopped (behaviours 1 and 2), because
+    the list holds the same shapes as a kept file, so withholding it stops no threat.
+    Rejected: only a kept service exports, because a developer who only wants the document
+    would then have to mark operations in the picker and type a purpose first.
+12. **GraphQL operations are left out and listed.** A GraphQL operation is not in the
+    document; the notice counts it and `x-vimma-left-out` names it (behaviour 14), because
+    OpenAPI names an operation by its method and path, and every GraphQL operation of a site
+    shares one. Rejected: one operation for the endpoint, whose body is `operationName`,
+    `variables`, `query` and `extensions`, with the recorded names, variables, hashes and kept
+    documents in an `x-vimma-graphql` list, because that is the bent document recorded-apis
+    decision 10 rejects: another tool would show one operation and could not call it without
+    reading Vimma's extension. Not built: a second file in a format of Vimma's own, because
+    it can be added later without changing the document: a persisted-query hash and a kept
+    document are the site's program text and not the user's data.
+13. **An operation that needs a derived value is exported, and its header is a required
+    parameter that names its source.** The header of an anti-forgery token from another
+    reply, or of a cookie echoed as a header, is written as behaviour 11 gives it, with the
+    source in its description and in `x-vimma-derived`, so that the document says truthfully
+    what the request needs. Rejected: leaving these operations out, because on a site with an
+    anti-forgery token they are most of the writes, and the export would hold little more
+    than reads. Rejected: an OpenAPI link on the source operation's reply as well, because it
+    states the same fact a second time in a part of OpenAPI whose support in tools was not
+    checked (Research). As a published service in Vimma such an operation is a tool error
+    that names the header (agent-apis behaviour 52), which is right: only the recorded
+    service fetches the value.
+14. **One document for every host, with an operation's own `servers` for the others.**
+    `servers` names the host with most exported operations, and an operation on another host
+    carries its own `servers` (behaviours 8 and 13), because one command then gives one file
+    that holds nearly everything, and an operation's own `servers` is plain OpenAPI
+    (§4.8.10.1). An operation whose method and path template are taken on another host is
+    left out and listed (behaviour 14), since `paths` holds one operation for a method and a
+    path template (§4.8.8.1). Rejected: one document for each host, and one document of one
+    host named as a second argument, because either turns one recording into several
+    commands or files. Vimma's own converter leaves out the operations that are not on `base`
+    and says how many, so the round trip of behaviour 6 takes one service file for each host.
+15. **Only the user starts an export, and nothing is asked.** The command is the only way to
+    make one (behaviour 5); it asks nothing, because a question on the user's own command
+    would stop nothing: the user typed it. Rejected: an agent tool that asks every time, as
+    `vimma_save` does, because an agent already gets the shapes it may use from
+    `vimma_api_find`, the file is for use outside the agent workspace, and a tool would be
+    one more request for the user to answer for no task that needs it.
+16. **An exported document never comes back as a recorded service.** A document becomes a
+    published service only, whose requests carry no cookie (behaviour 6), so that a recorded
+    service's description stays what Vimma itself recorded or the user wrote into its file by
+    hand (recorded-apis decision 4). Rejected: a command that makes a recorded service from
+    an OpenAPI document, so that recordings can be passed between users, because it gives the
+    user's session on a site to a description that Vimma did not write, which a question
+    cannot show to be honest (agent-apis decision 32, recorded-apis decision 4), and it would
+    make Vimma a way to pass around descriptions of sites' internal APIs for use with a
+    sign-in (recorded-apis decision 15). The export itself stays within that decision, which
+    says that Vimma ships no recorded description and distributes none, and that an export
+    is a local file of the user's.
 
 ## Security and privacy
 
@@ -326,7 +388,7 @@ a format other tools read, and the file may then be passed on.
   already read `apis/`.
 - **A document is not a way to hand a session to someone else's description.** The round
   trip makes a published service, whose requests carry no cookie; Vimma has no command that
-  turns an OpenAPI document into a recorded service (open question 7), so a recorded
+  turns an OpenAPI document into a recorded service (decision 16), so a recorded
   service's description is still only what Vimma itself recorded, or what the user wrote
   into its file by hand (recorded-apis decision 4).
 - **Vimma distributes nothing.** It uploads no export and ships no description. Passing the
@@ -384,10 +446,13 @@ Written first and seen to fail.
   file is for, where it goes, what is left out, that it holds shapes and no values, to read
   it before passing it on (the limit above), and the service file that adds it back as a
   published service; a row in the table of `:api` commands.
-- [recorded-apis](recorded-apis.md): decision 15 says Vimma "has no way to share" a
-  description. With this spec accepted, that sentence reads that Vimma ships none and sends
-  none anywhere, and that an export is a local file of the user's.
-- `docs/security/23-recorded-apis.md`: as above.
+- [recorded-apis](recorded-apis.md): decision 15 says that Vimma ships no recorded description
+  and distributes none, and that an export is a local file of the user's. Its decision 10
+  names the export as one of a recorded description, kept or not.
+- `docs/security/23-recorded-apis.md`: the rule and the limit that Security and privacy names.
+- `docs/security/11-out-of-scope-and-trust-boundaries.md`: its sentence that Vimma "has no way
+  to share" a recorded description is true until the command exists, and the pull request of
+  Delivery 2 rewords it as recorded-apis decision 15 reads.
 - `CHANGELOG.md`: written by release-please from the commits; nothing user-visible before
   `vimma.feature.api_record` is removed.
 
@@ -399,62 +464,10 @@ The second touches what `docs/security/` covers and gets a separate review.
 1. **The converter.** `api/recorded-export.mjs` with its tests and fuzz test. Pure; nothing
    calls it yet.
 2. **The command.** `:api export <name>` in `api-services.mjs` and `host/api-ops.mjs`, the
-   shared file writer, the notice, the mochitest, the control and tool-list tests, the guide
-   and `docs/security/23-recorded-apis.md`.
+   shared file writer, the notice, the mochitest, the control and tool-list tests, the guide,
+   `docs/security/23-recorded-apis.md` and the sentence of
+   `docs/security/11-out-of-scope-and-trust-boundaries.md`.
 
 ## Open questions
 
-1. **Where the file goes.** (a) Firefox's download folder, as `<name>.openapi.json`, never
-   replacing a file, as `:agent export` does. (b) `apis/`, beside the description, so that a
-   service file names it as `spec = "shop.openapi.json"`. (c) A path the user types after
-   the name. **Recommendation: (a)**, because the main uses are outside Vimma, the download
-   folder is where the user's own exports already go and are listed, and (b) puts a file the
-   user means to use elsewhere into the config folder, which holds the user's settings and
-   may be kept in a dotfiles repository. (c) can be added later without changing (a).
-2. **A recording that was not kept.** (a) Only a kept service exports. (b) A seen list that
-   `:api` shows as `recorded, not kept` exports too, once its recording has stopped.
-   **Recommendation: (b)**, because the list holds the same shapes as a kept file and stops
-   no threat by being withheld, while (a) makes a developer who only wants the document
-   mark operations in the picker and type a purpose first.
-3. **GraphQL operations.** OpenAPI names an operation by its method and path, and every
-   GraphQL operation of a site shares one. (a) Leave them out, listed with their ids. (b)
-   Write one operation for the endpoint, whose body is `operationName`, `variables`, `query`
-   and `extensions`, with the recorded names, variables, hashes and kept documents in an
-   `x-vimma-graphql` list. (c) Write them to a second file in a format of Vimma's own.
-   **Recommendation: (a)**, because (b) is the bent document recorded-apis decision 10
-   rejects: another tool would show one operation and could not call it without reading
-   Vimma's extension. A persisted-query hash and a kept document are the site's program
-   text, not the user's data, so (c) is open to a later change if it is asked for.
-4. **Operations that need a derived value.** (a) Leave them out. (b) Export them with the
-   header as a required parameter that names its source in its description and in
-   `x-vimma-derived` (behaviour 11). (c) As (b), and an OpenAPI link on the source
-   operation's reply. **Recommendation: (b)**, because on a site with an anti-forgery token
-   these are most of the writes, so (a) exports little more than reads, and the document
-   then says truthfully what the request needs. As a published service in Vimma such an
-   operation is a tool error that names the header (agent-apis behaviour 52), which is
-   right: only the recorded service fetches the value. (c) adds a second statement of the
-   same fact in a part of OpenAPI whose support in tools was not checked.
-5. **Several hosts.** A recording may hold operations on `shop.example` and
-   `api.shop.example`. (a) One document: `servers` names the host with most operations,
-   every other operation carries its own `servers`, and an operation whose method and path
-   are taken on another host is left out and listed. (b) One document for each host. (c)
-   One document of one host, named as a second argument. **Recommendation: (a)**, because
-   one command then gives one file that holds nearly everything, and an operation's own
-   `servers` is plain OpenAPI. Vimma's own converter leaves out the operations that are not
-   on `base` and says how many, so the round trip of behaviour 6 takes one service file for
-   each host.
-6. **Who may start an export.** (a) Only the user, with the command, and nothing is asked.
-   (b) Also an agent, through a tool that asks every time, as `vimma_save` does.
-   **Recommendation: (a)**, because an agent already gets the shapes it may use from
-   `vimma_api_find`, the file is for use outside the agent workspace, and a tool would be
-   one more request for the user to answer for no task that needs it. A question on the
-   user's own command would stop nothing, since the user typed it.
-7. **Reading an exported document back as a recorded service.** (a) Never: a document
-   becomes a published service only, whose requests carry no cookie. (b) A command that
-   makes a recorded service from an OpenAPI document, so that recordings can be passed
-   between users. **Recommendation: (a)**, because (b) gives a description that Vimma did
-   not write the user's session on a site, which a question cannot show to be honest
-   (agent-apis decision 32, recorded-apis decision 4), and it would make Vimma a way to
-   pass around descriptions of sites' internal APIs for use with a sign-in (recorded-apis
-   decision 15). The export itself stays within decision 15 as reworded in Docs and
-   changelog: a local file that Vimma sends nowhere.
+None.

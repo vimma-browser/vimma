@@ -708,7 +708,9 @@ enable` exists for exactly this case, a Firefox key wanted back as Firefox runs 
     (Since changed: the job runs as two parallel shards, `mochitest (artifact build, macOS,
 shard 1/2)` and `shard 2/2`, both informational, because one 35 to 44 minute job on the
     shared 3-vCPU runner left every test close to its limits;
-    [#1569](https://github.com/vimma-browser/vimma/issues/1569).)
+    [#1569](https://github.com/vimma-browser/vimma/issues/1569). Since changed again: three
+    shards, `shard 1/3` to `shard 3/3`, because the grown suite took two balanced shards to their
+    37-minute limit; [#2005](https://github.com/vimma-browser/vimma/issues/2005).)
 
 ### Not in this spec
 
