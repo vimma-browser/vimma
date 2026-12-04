@@ -125,11 +125,15 @@ async function withKeptShop({ config = "", keep = {} }, task) {
   await withShopRecording(config, async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
+    // The rates hold for every agent across tasks (agent-apis behaviour 47): each task starts
+    // with none counted, so that the writes of the tasks before cannot fill a minute's rate.
+    ApiHost.rates.clear();
     try {
       await keepShop(dir, keep);
       await task({ dir });
     } finally {
       AgentGate.revoke();
+      ApiHost.rates.clear();
       ApiHost.setTodayForTests(null);
       await ApiHost.forgetRecordedForTests();
       clearDenies();
@@ -611,6 +615,7 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
   await withShopRecording("", async () => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
     try {
       seedShopSeen("shop", shopDescription({ list: true }));
       await signInShop(shopAgentContainer(), "ann");
@@ -638,6 +643,7 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
       c.close();
     } finally {
       AgentGate.revoke();
+      ApiHost.rates.clear();
       await ApiHost.forgetRecordedForTests();
     }
   });

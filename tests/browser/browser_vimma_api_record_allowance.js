@@ -85,6 +85,9 @@ async function withListShop({ config = "", lines = "", unknown = false }, task) 
   await withShopRecording(config, async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
+    // The rates hold for every agent across tasks (agent-apis behaviour 47): each task starts
+    // with none counted, so that the writes of the tasks before cannot fill a minute's rate.
+    ApiHost.rates.clear();
     const folder = apisFolder(dir);
     await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
     await IOUtils.writeUTF8(
@@ -103,6 +106,7 @@ async function withListShop({ config = "", lines = "", unknown = false }, task) 
       await task({ toml });
     } finally {
       AgentGate.revoke();
+      ApiHost.rates.clear();
       await setShopDrift("off");
       await ApiHost.forgetRecordedForTests();
       clearDenies();
