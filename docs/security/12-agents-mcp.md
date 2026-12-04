@@ -2138,6 +2138,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`names each service whose sites hold the page's host, once per connection`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a page result names the API set up for its site, under its header`](../../packages/vimma-core/test/agent-results.test.ts),
   [`the API tools are listed only while a service is in force`](../../packages/vimma-core/test/agent-tools.test.ts),
+  [`no_api_tool_without_a_seen_list_or_a_service`](../../tests/browser/browser_vimma_api_record_chat.js),
   [`bad_api_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`bad_api_call_and_proposal_arguments_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a_page_result_names_the_api_set_up_for_its_site`](../../tools/vimma-ctl/src/mcp/render.rs),

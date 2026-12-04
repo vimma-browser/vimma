@@ -738,6 +738,17 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     instructions tell an agent never to ask for the agent workspace's sign-in or to suggest
     the command, as for the allowance (behaviour 40).
 
+### Vimma's own agent and a seen list
+
+45. A conversation of the built-in agent with a model is offered the three API tools while a
+    seen list waits that it could propose, as it is while a service is in force (agent-apis
+    decision 11): MCP is on, `[mcp] api_propose` is not `"off"`, and the task was sent with
+    `Enter`, under the conversation's grant. A task sent with `ctrl+Enter` is offered them for
+    no seen list, and with nothing recorded and no service in force no task is offered them.
+    The list is read as a task starts. The find and the proposal of such a task run as an MCP
+    agent's do (behaviours 15 to 19), and the question's hint names the try's length as
+    `t try in this conversation` (decision 28).
+
 ## Research
 
 ### Vimma today
@@ -1454,6 +1465,26 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     write, because `write` would then say more than the question showed, and a widening
     kept later would find writes on that nobody chose.
 
+28. **Vimma's own agent proposes from a first recording.** A conversation with a model is
+    offered the API tools while a seen list waits that it could propose (behaviour 45),
+    because the question a proposal asks is the user's choice whichever agent proposes, and a
+    user who records a site to hand the task to Vimma's own agent would otherwise need the
+    picker or a second, MCP-connected agent for the first keep. The tools are offered only to
+    a task sent with `Enter`, under the conversation's grant, because the tool list reaches
+    the model before any question: three API tools offered to a task without a grant would
+    tell it that a seen list exists, which RA8 keeps from an agent the user has not allowed
+    until a yes. They are offered only while MCP is on and `[mcp] api_propose` is not
+    `"off"`, because a proposal of a recording is refused otherwise, and a tool that can only
+    be refused costs tokens on every request (builtin-agent B7). All three are offered, not
+    only the find and the proposal, because after `t` or `k` the same task calls the
+    operations it proposed, and agent-apis decision 11 keeps the set fixed. Every call stays
+    governed as an MCP agent's is: the checks, the questions and the rates are the
+    commands', not the tool list's. Rejected: offering them whenever MCP is on, because a
+    conversation with nothing recorded would pay for three tools it cannot use. Rejected:
+    offering them under `ctrl+Enter` too, because such a task runs without the grant and
+    would learn of a seen list before any yes; the cost is one key, since the same task sent
+    with `Enter` proposes, and the picker keeps operations with no agent at all.
+
 ## Security and privacy
 
 **What is new.** Vimma reads request and reply bodies of the agent workspace for the first
@@ -1716,6 +1747,11 @@ Written first and seen to fail, in the phase that builds each part.
   widening adds is refused until it is kept; the picker's keep with a write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.
+- `browser_vimma_api_record_chat.js`: a conversation with a scripted model is offered the
+  three API tools while a seen list waits and none is kept, its find lists the seen list, and
+  its proposal asks with `t try in this conversation`; `k` keeps it; with nothing recorded,
+  with MCP off, with `[mcp] api_propose = "off"` and for a task sent with `ctrl+Enter`, no API
+  tool is offered (behaviour 45).
 - `browser_vimma_api_record_call.js`: a read with the container's cookies; under a grant no
   read asks, the first of a connection included, and without a grant a read's question
   names the sign-in; a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the
@@ -1872,8 +1908,9 @@ tested on its own; step 5 removes the pref.
    [recorded-api-export](recorded-api-export.md) hold it (decision 10).
 5. **On in every build.** The pref `vimma.feature.api_record` and every read of it are
    removed, the four caps of behaviour 34 join `defaults.toml` and the `:config` template, the
-   guide's section "Recording a site's API" is written, and the rules of `docs/security/` no
-   longer name the pref.
+   guide's section "Recording a site's API" is written, the rules of `docs/security/` no
+   longer name the pref, and Vimma's own agent with a model proposes from a first recording
+   (behaviour 45, decision 28).
 
 ## Open questions
 

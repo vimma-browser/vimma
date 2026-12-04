@@ -2235,15 +2235,13 @@ const COMMANDS = {
       // recorded-apis gap G4: the stopped recordings' seen lists, so that an agent learns the
       // name it proposes their operations by; none while MCP is off, when no proposal of one is
       // taken.
-      if (ApiRecorder.enabled) {
-        for (const seen of ApiHost.seenFor(conn)) {
-          services.push(
-            recordedRow({ name: seen.name, site: seen.site }, seen.operations, {
-              signIn: signInWord({ sharedSignIn: null }, { conversation }),
-              approved: false,
-            }),
-          );
-        }
+      for (const seen of ApiHost.proposableSeen(conn)) {
+        services.push(
+          recordedRow({ name: seen.name, site: seen.site }, seen.operations, {
+            signIn: signInWord({ sharedSignIn: null }, { conversation }),
+            approved: false,
+          }),
+        );
       }
       // agent-apis behaviour 22: while proposals are off, the agent is not pointed to them.
       return McpHost.config?.apiPropose === "off" ? { services, proposals: false } : { services };

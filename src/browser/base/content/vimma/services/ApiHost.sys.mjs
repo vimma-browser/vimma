@@ -2890,6 +2890,16 @@ export const ApiHost = {
   },
 
   /**
+   * The seen lists an agent's `vimma_api_find` lists, by which it may propose (recorded-apis
+   * behaviours 15 and 45): seenFor's, and none while MCP is off, when no proposal of one is
+   * taken (RA1).
+   * @param {ConnId | null} owner
+   */
+  proposableSeen(owner) {
+    return ApiRecorder.enabled ? ApiHost.seenFor(owner) : [];
+  },
+
+  /**
    * Whether a stopped recording's seen list of that name is held and listed (recorded-apis
    * behaviour 14): no service file has the name.
    * @param {string} name
