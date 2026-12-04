@@ -126,9 +126,10 @@ const queued = (/** @type {Entry} */ e) => e.text.endsWith(" (sent after the run
  * open: a task opens at the message that starts it and closes at its end line, or, in a stored
  * conversation, which keeps no end lines, at the next message that starts a task. A message sent
  * after a running task (an agent CLI's) waits without closing it, so that task's last reply and
- * end line, which come after the message, stay its own. `ended`: the task closed, so the reply
- * is its last; a running task's is the latest so far. Null: the entry belongs to no task, or its
- * task has no reply.
+ * end line, which come after the message, stay its own. An entry after every task closed belongs
+ * to the last one, so a reply that comes after its end line is its final reply. `ended`: the task
+ * closed, so the reply is its last; a running task's is the latest so far. Null: the entry belongs
+ * to no task, or its task has no reply.
  * @param {readonly Entry[]} entries @param {number} at
  * @returns {{ text: string, ended: boolean } | null}
  */
