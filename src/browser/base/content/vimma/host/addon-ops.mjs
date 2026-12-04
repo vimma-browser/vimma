@@ -11,12 +11,8 @@
 // for the notice, or null.
 
 import { notImplementedText } from "../core/actions.mjs";
-import {
-  addonTargetText,
-  parseAddonTarget,
-  planAddonRun,
-  UNSUPPORTED_COMMANDS,
-} from "../core/addon-run.mjs";
+import { commandRecords } from "../core/addon-commands.mjs";
+import { planAddonRun } from "../core/addon-run.mjs";
 import { addonChanged, addonItems, bestAddon, removeAddonQuestion } from "../core/addons.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 
@@ -24,12 +20,7 @@ import { Toolbar } from "../ui/toolbar.mjs";
 /** @import { AddonItem, AddonRecord } from "../core/addons.mjs" */
 /** @import { AddonOp } from "../core/picker.mjs" */
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
-/**
- * One command an add-on declares, as the command picker lists it (docs/specs/keyboard-logins.md,
- * the plan's I6; core `ui/addon-commands.mjs` holds the same shape).
- * @typedef {{ addonId: string, addon: string, name: string, description: string, shortcut: string }} CommandRecord
- *   description and shortcut are "" when the add-on gives none
- */
+/** @import { CommandRecord, DeclaredCommand } from "../core/addon-commands.mjs" */
 
 const lazy =
   /** @type {Lazy<"AddonManager" | "ExtensionPermissions" | "PrivateBrowsingUtils">} */ ({});
@@ -325,35 +316,25 @@ export async function enabledAddonIds() {
 
 /**
  * Every command the enabled, listed, running add-ons declare, in each add-on's own order; one
- * add-on's with `addonId`. Page actions and sidebars are left out (UNSUPPORTED_COMMANDS), and so
- * is a name no target can hold (parseAddonTarget), so every record is one runAddonTarget can run.
- * The description and shortcut are the add-on's own text, for the picker to render as text.
+ * add-on's with `addonId`. Core's commandRecords leaves out what the layer would not run (page
+ * actions, sidebars, a name parseAddonTarget refuses). The description and shortcut are the
+ * add-on's own text, for the picker to render as text.
  * @param {string | null} [addonId]
  * @returns {Promise<CommandRecord[]>}
  */
 export async function addonCommandRecords(addonId = null) {
-  const items = (await addonPickerItems()).filter(
-    (i) => i.enabled && (addonId === null || i.addonId === addonId),
+  const running = (await readAddons()).records.filter(
+    (r) => (addonId === null || r.id === addonId) && runningPolicy(r.id),
   );
-  const perAddon = await Promise.all(
-    items.map(async (item) => {
-      const commands = await declaredCommands(runningPolicy(item.addonId));
-      return commands
-        .filter(
-          ({ name }) =>
-            !UNSUPPORTED_COMMANDS.includes(name) &&
-            "target" in parseAddonTarget(addonTargetText({ id: item.addonId, command: name })),
-        )
-        .map(({ name, description, shortcut }) => ({
-          addonId: item.addonId,
-          addon: item.display,
-          name,
-          description: description ?? "",
-          shortcut: shortcut ?? "",
-        }));
-    }),
+  /** @type {Map<string, readonly DeclaredCommand[]>} */
+  const declared = new Map(
+    await Promise.all(
+      running.map(
+        async (r) => /** @type {const} */ ([r.id, await declaredCommands(runningPolicy(r.id))]),
+      ),
+    ),
   );
-  return perAddon.flat();
+  return commandRecords(running, (id) => declared.get(id));
 }
 
 /**
