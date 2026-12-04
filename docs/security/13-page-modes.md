@@ -226,13 +226,30 @@ embed.
   it (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 9 and decision 8). The
   parent decides this from the focused browsing context's principal (an extension's, under a
   top document that is not), each time it reads the tab's mode (`host/extension-frames.mjs`),
-  and stores nothing, so a page **cannot** claim the mode for a frame of its own or keep it
-  after focus leaves the extension's frame. `Esc` **must** end it, returning the tab to normal
-  mode and focus to the page. The keys go to the extension's document, not to the page
-  embedding it, which cannot read them across the origin boundary. Accepted risk: a page can
-  embed an extension's web-accessible page and focus it from script; the user's next keys then
-  go to that extension's frame until `Esc`, and the status bar shows insert mode.
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  and stores no mode, so a page (in an uncompromised content process, as K4) **cannot** claim
+  the mode for a frame of its own or keep it after focus leaves the extension's frame. `Esc`
+  **must** end it, returning the tab to normal mode and focus to the page, and K4's hold covers
+  these frames too: after `Esc`, a script that focuses an extension's frame again does not put
+  the tab back in insert until the user's next action (a mouse press in the tab, which the
+  chrome window sees before the page; a key the page gets; `i`, `gi`, a hint) or another top
+  document. The keys go to the extension's document, not to the page embedding it, which
+  cannot read them across the origin boundary. Accepted risk: a page can embed an extension's
+  web-accessible page and focus it from script; the user's next keys then go to that
+  extension's frame until `Esc`, and the status bar shows insert mode. Such a frame counts as
+  the user's for an agent (`inUse`, mcp-drive D13) only within 5 s of the user's key or click:
+  a frame the page focused on its own does not hold an agent back. `Vimma:FrameFocus`, which a
+  page's actor sends when its window loses focus (the frame has no actor to report its own
+  focus), carries nothing; it only makes the status bar read the mode again, at most one look
+  per tab at a time.
+  [`focus_in_an_extension_frame_is_insert_mode`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_letter_reaches_the_frame_and_runs_no_vimma_action`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_page_cannot_claim_an_extension_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_script_focusing_the_frame_shows_insert`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`focus_leaving_the_frame_by_script_shows_normal`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`after_esc_a_script_focusing_the_frame_stays_in_normal`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_frame_the_page_focused_does_not_hold_an_agent_back`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`with_the_feature_off_an_extension_frame_stays_normal`](../../tests/browser/browser_vimma_extension_frames.js)
 - K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
   frame, **must** answer only in a frame embedded in a web page, and only two messages from
   the parent: `VimmaFrameHints:Collect`, whose reply is the targets' rectangles and kinds

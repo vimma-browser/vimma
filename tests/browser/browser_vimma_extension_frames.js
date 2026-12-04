@@ -205,6 +205,42 @@ add_task(async function esc_returns_to_normal_and_to_the_page() {
   });
 });
 
+add_task(async function after_esc_a_script_focusing_the_frame_stays_in_normal() {
+  await withFramedPage(async (browser, frame) => {
+    await clickInFrame("#search", frame);
+    await waitForMode(browser, "insert");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await TestUtils.waitForCondition(
+      () => Services.focus.focusedContentBrowsingContext === browser.browsingContext,
+      "focus is back on the page",
+    );
+    // Script, not the user, puts focus back in the menu (a page that frames an extension's
+    // page and refocuses it on blur): Esc is not undone (K4 for these frames).
+    await focusInFrame("#search", frame);
+    await settle(browser);
+    Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab stays in normal");
+    Assert.equal(shownMode(), "NORMAL", "and the status bar says so");
+
+    // The user's own click into the menu is insert again.
+    await clickInFrame("#search", frame);
+    await waitForMode(browser, "insert");
+    await waitForShownMode("insert");
+  });
+});
+
+add_task(async function a_frame_the_page_focused_does_not_hold_an_agent_back() {
+  await withFramedPage(async (browser, frame) => {
+    // No key or click of the user's for a while: the focus is the page's own (mcp-drive D13).
+    VimmaHost._forgetUserInputTimeForTests(browser);
+    await focusInFrame("#search", frame);
+    await waitForMode(browser, "insert");
+    Assert.ok(!VimmaHost.inUse(browser), "an agent may still act on the page");
+    // The user's click into the menu makes it theirs.
+    await clickInFrame("#search", frame);
+    await TestUtils.waitForCondition(() => VimmaHost.inUse(browser), "the tab is in use");
+  });
+});
+
 add_task(async function a_page_cannot_claim_an_extension_frame() {
   await withFramedPage(async (browser) => {
     // The page draws frames of its own the way the add-on draws its menu: in a closed shadow

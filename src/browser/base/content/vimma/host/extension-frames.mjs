@@ -59,6 +59,20 @@ export function leaveExtensionFrame(frame) {
 const SETTLE_FRAMES = 30;
 
 /**
+ * Tabs still looking for focus in an extension's frame (afterFrameFocus): the refreshes left.
+ * One look per tab at a time, so a page that blurs its window over and over starts no more.
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const looking = new WeakMap();
+
+/**
+ * Tabs whose status bar was last drawn for focus in an extension's frame: a focus report from a
+ * frame with Vimma's actor draws it again (leftExtensionFrame), and no other report does.
+ * @type {WeakSet<MozBrowser>}
+ */
+const shown = new WeakSet();
+
+/**
  * A page's window lost focus (VimmaParent's Vimma:FrameFocus), perhaps to an extension's frame:
  * calls `show` once `browser`'s focused frame is one, so the status bar's mode follows focus
  * into it. The parent's focus manager hears of the new frame through messages of its own, which
@@ -68,11 +82,33 @@ const SETTLE_FRAMES = 30;
  * @param {() => void} show
  */
 export function afterFrameFocus(browser, show) {
+  const running = looking.has(browser);
+  looking.set(browser, SETTLE_FRAMES);
+  if (running) return;
   const win = browser.ownerDocument?.defaultView;
-  /** @param {number} left */
-  const look = (left) => {
-    if (focusedExtensionFrame(browser)) show();
-    else if (left > 0 && win && !win.closed) win.requestAnimationFrame(() => look(left - 1));
+  const look = () => {
+    if (focusedExtensionFrame(browser)) {
+      looking.delete(browser);
+      shown.add(browser);
+      show();
+      return;
+    }
+    const left = (looking.get(browser) ?? 0) - 1;
+    if (left < 0 || !win || win.closed) {
+      looking.delete(browser);
+      return;
+    }
+    looking.set(browser, left);
+    win.requestAnimationFrame(look);
   };
-  look(SETTLE_FRAMES);
+  look();
+}
+
+/**
+ * Focus is reported in a frame of `browser`'s tab with Vimma's actor: whether the status bar was
+ * last drawn for an extension's frame, and so must read the mode again.
+ * @param {MozBrowser} browser
+ */
+export function leftExtensionFrame(browser) {
+  return shown.delete(browser);
 }
