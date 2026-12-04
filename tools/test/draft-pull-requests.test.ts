@@ -43,7 +43,6 @@ const RUNS = `!(${SKIP})`;
  * unexpanded `${{ matrix.language }}`, and the required names would never report.
  */
 const HEAVY: { file: string; job: string; skip: "job" | "steps"; checks: string[] }[] = [
-  { file: "e2e.yml", job: "mochitest", skip: "job", checks: ["mochitest (artifact build)"] },
   {
     file: "semgrep.yml",
     job: "scan",
@@ -59,15 +58,28 @@ const HEAVY: { file: string; job: string; skip: "job" | "steps"; checks: string[
 ];
 
 /**
+ * Issue #2005: the Linux suites run as the jobs of `suites`, which skip a draft, under the
+ * aggregate required check "mochitest (artifact build)", which does not. GitHub creates a job's
+ * check only once the jobs it needs end, so a skipped success of the draft run would stay the
+ * head's newest result for the 13 to 16 minutes the suites take after "ready for review". The
+ * aggregate runs on a draft instead and fails, which a draft cannot be merged with anyway.
+ */
+const SUITES = { file: "e2e.yml", job: "suites", check: "mochitest" };
+
+/**
  * @returns the check names the job reports
  */
 function checkNames(job: Job): string[] {
   const name = String(job.name ?? "");
   const m = /\$\{\{\s*matrix\.([\w-]+)\s*\}\}/.exec(name);
   if (!m?.[1]) return [name];
+  const key = m[1];
   const matrix = job.strategy?.matrix;
-  const values = matrix?.[m[1]];
-  if (!Array.isArray(values)) throw new Error(`job ${name}: matrix.${m[1]} is not a list`);
+  const include = matrix?.include;
+  const values = Array.isArray(include)
+    ? include.map((e: Record<string, unknown>) => e[key])
+    : matrix?.[key];
+  if (!Array.isArray(values)) throw new Error(`job ${name}: matrix.${key} is not a list`);
   return values.map((v) => name.replace(m[0], String(v)));
 }
 
@@ -115,10 +127,24 @@ describe("draft pull requests", () => {
     }
   }
 
+  it("the Linux suites skip a draft; their required check runs on one and fails", () => {
+    const all = jobs(read(SUITES.file)) as Map<string, Job>;
+    const suites = all.get(SUITES.job) as Job;
+    const check = all.get(SUITES.check) as Job;
+    expect(checkNames(check)).toEqual(["mochitest (artifact build)"]);
+    expect(check.needs).toContain(SUITES.job);
+    expect(condition(suites.if).endsWith(` && ${RUNS}`), condition(suites.if)).toBe(true);
+    for (const name of checkNames(suites)) expect(REQUIRED, name).not.toContain(name);
+    expect(JSON.stringify(check)).not.toContain("draft ==");
+    const result = (check.steps as Step[])[0] as Step;
+    expect(result.env).toEqual({ RESULT: "${{ needs.suites.result }}" });
+    expect(String(result.run)).toContain("exit 1");
+  });
+
   it("each runs on every pull request push and when a draft is marked ready", () => {
-    for (const heavy of HEAVY) {
-      const on = parseWorkflow(read(heavy.file)).on as { pull_request: { types: string[] } };
-      expect(on.pull_request.types, heavy.file).toEqual(
+    for (const file of [...HEAVY.map((h) => h.file), SUITES.file]) {
+      const on = parseWorkflow(read(file)).on as { pull_request: { types: string[] } };
+      expect(on.pull_request.types, file).toEqual(
         expect.arrayContaining(["opened", "synchronize", "reopened", "ready_for_review"]),
       );
     }
@@ -143,6 +169,7 @@ describe("draft pull requests", () => {
     for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
       for (const [id, job] of jobs(read(file))) {
         if (HEAVY.some((h) => h.file === file && h.job === id)) continue;
+        if (file === SUITES.file && id === SUITES.job) continue;
         expect(JSON.stringify(job), `${file} ${id}`).not.toContain("pull_request.draft");
       }
     }

@@ -10,7 +10,14 @@
  * nothing here knows about logins or password managers (decision 13).
  */
 import { isListedAddon } from "./addons.mjs";
-import { addonTargetText, parseAddonTarget } from "./addon-run.mjs";
+import {
+  BUTTON_COMMANDS,
+  addonTargetText,
+  parseAddonTarget,
+  planAddonRun,
+  shown,
+  withoutControls,
+} from "./addon-run.mjs";
 import { formatKey } from "../keys/keys.mjs";
 import { xulKeyChord } from "../keys/firefox-keys.mjs";
 
@@ -36,7 +43,8 @@ import { xulKeyChord } from "../keys/firefox-keys.mjs";
  *   parseAddonTarget reads back (a button command as the button)
  * @property {string} addonId
  * @property {string} command
- * @property {string} display     the description, or the name when it has none
+ * @property {string} display     the description, or the name when it has none (a button
+ *   command's is about:addons' "Activate toolbar button")
  * @property {string} addon       the add-on's name
  * @property {string} shortcut    as the add-on declares it ("Ctrl+Shift+Y"), or ""
  * @property {string | null} takenBy  the Vimma action that has the shortcut's chord, or `prefix`
@@ -72,8 +80,33 @@ export function commandRecords(addons, declared) {
 }
 
 /**
+ * Why `c` on a row of the add-on picker opens no command picker: the add-on is disabled or not
+ * running, in the extension layer's own words, or declares no command the layer would run. The
+ * add-on picker stays open, because an empty picker in its place would say less and lose the
+ * user's place in the list.
+ * @param {{ name: string, enabled: boolean, running: boolean }} addon
+ * @returns {string}
+ */
+export function noCommandsText({ name, enabled, running }) {
+  if (!enabled) {
+    const state = { name, enabled, privateAllowed: true, commands: [] };
+    const off = planAddonRun({ id: name, command: null }, state, { privateWindow: false });
+    if ("refuse" in off) return off.refuse;
+  }
+  return running ? `${shown(name)} has no commands` : `${shown(name)} is not running`;
+}
+
+/**
+ * What about:addons' shortcuts view calls a button command without a description
+ * (toolkit/locales/en-US/toolkit/about/aboutAddons.ftl, shortcuts-browserAction2).
+ */
+const BUTTON_LABEL = "Activate toolbar button";
+
+/**
  * The picker's rows: sorted by add-on name (case-insensitive, as the add-on picker), then id, and
- * within an add-on in its own order of commands (the sort is stable).
+ * within an add-on in its own order of commands (the sort is stable). The add-on's name, a
+ * description and a shortcut are the add-on's own text, so a row carries them without controls
+ * (withoutControls); a command's name has none (commandRecords).
  * @param {readonly CommandRecord[]} records
  * @param {{ taken: (shortcut: string) => string | null }} options
  * @returns {CommandItem[]}
@@ -87,19 +120,22 @@ export function commandItems(records, { taken }) {
         key(a).localeCompare(key(b)) ||
         (a.addonId < b.addonId ? -1 : a.addonId > b.addonId ? 1 : 0),
     )
-    .map((r) =>
-      Object.freeze({
+    .map((r) => {
+      const shortcut = withoutControls(r.shortcut);
+      return Object.freeze({
         kind: /** @type {const} */ ("command"),
         commandId: addonTargetText({ id: r.addonId, command: r.name }),
         addonId: r.addonId,
         command: r.name,
-        display: r.description || r.name,
-        addon: r.addon,
-        shortcut: r.shortcut,
-        takenBy: r.shortcut ? taken(r.shortcut) : null,
+        display:
+          withoutControls(r.description) ||
+          (BUTTON_COMMANDS.includes(r.name) ? BUTTON_LABEL : r.name),
+        addon: withoutControls(r.addon),
+        shortcut,
+        takenBy: shortcut ? taken(shortcut) : null,
         active: false,
-      }),
-    );
+      });
+    });
 }
 
 /**
