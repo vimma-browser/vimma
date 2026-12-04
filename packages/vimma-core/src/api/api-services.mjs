@@ -69,7 +69,8 @@ export const MAX_TOKEN_CHARS = 4096;
  * each value held to the file's own rules here, before anything is asked or written; `spec`,
  * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
  * every kept service that is on (behaviour 65, decision 56). `log <name>` is behaviour 62: the
- * rows of `:mcp log` for that service.
+ * rows of `:mcp log` for that service. `record <name>` and `record stop` start and stop a
+ * recording of a site's own requests (recorded-apis behaviours 1 and 4).
  * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
  *   | { kind: "log", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
@@ -86,6 +87,7 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "set", name: string, key: "sites", value: string[] }
  *   | { kind: "set", name: string, key: "max_chars", value: number }
  *   | { kind: "only", name: string, add: boolean, entry: string }
+ *   | { kind: "record", name: string } | { kind: "record-stop" }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -140,6 +142,17 @@ export function parseApiCommand(text) {
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
   }
   if (verb === "set") return parseSet(text ?? "", name, rest);
+  // recorded-apis behaviours 1 and 4. `stop` is the command, so no recording takes that name.
+  if (verb === "record") {
+    if (name === "stop" && !rest.length) return { kind: "record-stop" };
+    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: "record", name };
+    return {
+      kind: "refuse",
+      text:
+        ":api record takes a name of a-z, 0-9 and -, starting with a letter, for the site of " +
+        "the current tab, or stop",
+    };
+  }
   if (verb === "rename") {
     const [to, ...more] = rest;
     if (
@@ -906,3 +919,55 @@ export function operationsSeenText(all) {
  * @param {string} name @param {number} count  every operation not seen, not only the newest
  */
 export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(count)}`;
+
+/**
+ * The notice before a recording starts (recorded-apis behaviour 2), answered with `y` or `n`:
+ * what is kept, and that the site may not allow automated use (decision 15).
+ * @param {string} site  the registrable domain of the current tab
+ * @param {string} name  a service name (NAME)
+ */
+export function recordQuestion(site, name) {
+  return (
+    `Record ${site} as ${JSON.stringify(name)}? Vimma keeps the shapes of the site's JSON ` +
+    "requests, not their values. The site may not allow automated use and may restrict your " +
+    "account.   y record · n no"
+  );
+}
+
+/**
+ * Why a recording stopped, in words (recorded-apis behaviour 4), for every reason but the
+ * command, which the user gave and needs no reason.
+ * @type {Record<string, (caps: { minutes: number, requests: number }) => string>}
+ */
+const STOP_REASONS = {
+  "tab-closed": () => "the tab it started on closed",
+  "workspace-closed": () => "the agent workspace was closed",
+  quit: () => "Vimma quit",
+  "mcp-off": () => "MCP was turned off",
+  "feature-off": () => "recorded APIs were turned off",
+  time: ({ minutes }) =>
+    `it ran ${minutes} minute${minutes === 1 ? "" : "s"} ([mcp] record_max_minutes)`,
+  requests: ({ requests }) => `it observed ${requests} requests ([mcp] record_max_requests)`,
+};
+
+/**
+ * What a recording's stop says (recorded-apis behaviours 4, 8 and 14): its reason unless the
+ * user stopped it, the operations seen, and the requests left out as ordering or paying, by
+ * number only.
+ * @param {{ name: string, reason: string, operations: number, excluded: number,
+ *   minutes: number, requests: number }} stop  `minutes` and `requests`: the caps it ran with
+ */
+export function recordStopText({ name, reason, operations, excluded, minutes, requests }) {
+  const why = STOP_REASONS[reason];
+  const head = `recording ${name} stopped${why ? `, ${why({ minutes, requests })}` : ""}`;
+  const parts = [
+    operations === 0
+      ? "no operation seen"
+      : `${operations} operation${operations === 1 ? "" : "s"} seen`,
+    ...(excluded > 0
+      ? [`${excluded} request${excluded === 1 ? "" : "s"} not recorded (order or payment)`]
+      : []),
+  ];
+  const listed = operations > 0 || excluded > 0 ? " (:api lists them)" : "";
+  return `${head}: ${parts.join(", ")}${listed}`;
+}

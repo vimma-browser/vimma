@@ -802,7 +802,20 @@ interface LazyModules {
   // PiP windows; a window without one has no entry.
   PictureInPicture: { readonly originatingWinWeakMap: WeakMap<Window, number> };
 
+  // engine/devtools/shared/network-observer/NetworkObserver.sys.mjs: DevTools' observer of
+  // requests. It asks `ignoreChannelFunction` of each channel, and for one kept, an owner from
+  // `onNetworkEvent`, whose add* methods it hands the request and reply bodies (text cut at
+  // `bodyLimit`). Observes from its construction until destroy().
+  NetworkObserver: new (options: {
+    ignoreChannelFunction: (channel: nsIChannel) => boolean;
+    onNetworkEvent: (event: unknown, channel: nsIChannel) => object;
+    decodeResponseBodies?: boolean;
+    collectSecurityInfo?: boolean;
+    bodyLimit?: number;
+  }) => { destroy(): void };
+
   // Vimma's own modules, imported lazily to break a load cycle.
+  ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs").ApiHost;
   AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mjs").AgentChat;
   AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mjs").AgentCli;
   AgentDownloads: typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs").AgentDownloads;
@@ -969,6 +982,10 @@ interface nsIHttpChannelInternal extends nsISupports {
 // engine/xpcom/io/nsIStringStream.idl
 interface nsIStringInputStream extends nsIInputStream {
   setUTF8Data(data: string): void;
+}
+// engine/netwerk/base/nsIUploadChannel.idl: a request's body, null without one.
+interface nsIUploadChannel extends nsISupports {
+  readonly uploadStream: nsIInputStream | null;
 }
 // engine/netwerk/base/nsIUploadChannel2.idl: the body, its type and length (-1: the stream's),
 // and the method it goes with.
@@ -2614,6 +2631,7 @@ interface XPCOMInterfaces {
   nsITransferable: nsIJSIID<nsITransferable>;
   nsITransport: nsIJSIID<nsITransport> & { readonly OPEN_UNBUFFERED: number };
   nsIURIFixup: nsIJSIID<nsISupports> & { readonly FIXUP_FLAG_NONE: number };
+  nsIUploadChannel: nsIJSIID<nsIUploadChannel>;
   nsIUploadChannel2: nsIJSIID<nsIUploadChannel2>;
   nsIUpdateChecker: nsIJSIID<nsIUpdateChecker> & {
     readonly BACKGROUND_CHECK: number;
@@ -2695,10 +2713,16 @@ interface nsIChannel extends nsIRequest {
   readonly loadInfo: nsILoadInfo;
   /** Opens the request; the listener hears its start, its data and its end. */
   asyncOpen(listener: nsIStreamListener): void;
+  /** The reply's media type, lower case and without parameters; "" before it is known. */
+  readonly contentType: string;
 }
 interface nsIHttpChannel extends nsIChannel {
   /** How many redirects it follows; 0 makes a redirect fail. */
   redirectionLimit: number;
+  /** Each request header as it is sent, Cookie included once the request has started. */
+  visitRequestHeaders(visitor: { visitHeader(name: string, value: string): void }): void;
+  /** Throws for a header the request does not have. */
+  getRequestHeader(header: string): string;
 }
 interface nsIEncodedChannel extends nsISupports {
   /** False keeps a compressed body as it came. */

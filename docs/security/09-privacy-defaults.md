@@ -152,4 +152,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   list, shapes only (RA5), is held in memory until Vimma quits, `:api remove` or a new
   recording of that name. Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
   hold shapes, the approved ids, the purpose and the date of the recording. Besides those, the daily caps (RA10) keep the times of a recorded service's calls across restarts, never a value.
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  What a recording reads and holds:
+  [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
+  [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
+  What a keep and the daily caps write: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))

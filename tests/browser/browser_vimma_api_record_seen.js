@@ -70,12 +70,15 @@ add_task(
 );
 
 add_task(
-  shopTask(async function nothing_records_yet() {
+  shopTask(async function nothing_records_outside_the_agent_workspace() {
     await setSwitches({ record: true, mcp: true });
     Assert.strictEqual(ApiRecorder.running, null, "no recording runs");
     Assert.strictEqual(ApiRecorder.status(), null, "the status bar has no mark");
-    Assert.deepEqual(ApiRecorder.check(window, "shop"), { error: "not built yet" }, "check");
-    Assert.deepEqual(ApiRecorder.start(window, "shop"), { error: "not built yet" }, "start");
+    const refused = {
+      error: "the current tab is not in the agent workspace: record in a tab of it",
+    };
+    Assert.deepEqual(ApiRecorder.check(window, "shop"), refused, "check");
+    Assert.deepEqual(ApiRecorder.start(window, "shop"), refused, "start");
     ApiRecorder.stop();
     Assert.strictEqual(ApiRecorder.running, null, "a stop without a recording does nothing");
     await SpecialPowers.popPrefEnv();

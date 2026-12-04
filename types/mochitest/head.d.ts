@@ -214,11 +214,22 @@ declare const openStep: (url: string) => {
 
 declare const ShopRecorder: never;
 declare const ShopWorkspaces: never;
+declare const ShopWindowWorkspaces: never;
+declare const ShopConfigHost: never;
+declare const ShopControl: never;
+type ShopSeenRecording =
+  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs").SeenRecording;
+type ShopStopReason =
+  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs").StopReason;
 type ShopRecordedDescription =
   import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedDescription;
 type ShopRecordedOperation =
   import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedOperation;
 /**
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ *   .SeenRecording} ShopSeenRecording
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ *   .StopReason} ShopStopReason
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
  *   .RecordedDescription} ShopRecordedDescription
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
@@ -431,6 +442,51 @@ declare function shopTask(task: () => Promise<void>): {
   (): Promise<void>;
   readonly name: string;
 };
+/**
+ * Turns recorded APIs and MCP on with a throwaway config.toml (`config`: more of it, such as
+ * `[mcp]` caps), the question's arming delay off and the config poll held off, for `task`.
+ * Afterwards a recording left running is stopped, every seen list is forgotten, and each window
+ * shows the workspace it showed before.
+ * `back` shows that workspace again, behind which openShop's agent tabs are hidden.
+ * @param {string} config
+ * @param {(paths: { dir: string, file: string, back: () => void }) => Promise<void>} task
+ */
+declare function withShopRecording(
+  config: string,
+  task: (paths: { dir: string; file: string; back: () => void }) => Promise<void>,
+): Promise<void>;
+/**
+ * Shows `tab`'s workspace in its window with `tab` selected, as the user does to record it.
+ * @param {MozTabbrowserTab} tab
+ */
+declare function showShopTab(tab: MozTabbrowserTab): Promise<void>;
+/**
+ * Shows `tab` and starts a recording `name` of its site, as the user's `y` does.
+ * @param {MozTabbrowserTab} tab @param {string} [name]
+ */
+declare function startShopRecording(tab: MozTabbrowserTab, name?: string): Promise<void>;
+/** The status bar's text in `win`. @param {Window} [win] */
+declare function shopStatusText(win?: Window): string;
+/** The notice's text in `win`. @param {Window} [win] */
+declare function shopNoticeText(win?: Window): string;
+/** The question line's text while it is shown, else "". */
+declare function shopPromptText(): string;
+/**
+ * `:line` Enter in the selected page, in normal mode; the notice is emptied first.
+ * @param {string} line
+ */
+declare function typeShopCommand(line: string): Promise<void>;
+/**
+ * Waits for the recording to stop, then returns its seen list.
+ * @param {string} [name]
+ * @returns {Promise<ShopSeenRecording>}
+ */
+declare function untilShopStopped(name?: string): Promise<ShopSeenRecording>;
+/**
+ * add_task(shopTask(task)), under a name docs/security/'s link check reads as a task's.
+ * @param {() => Promise<void>} task
+ */
+declare function addShopTask(task: () => Promise<void>): void;
 
 // tests/browser/head_vimma_api_record_probe.js
 
