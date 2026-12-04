@@ -1378,6 +1378,20 @@ describe("source = recorded", () => {
     const refused = {
       error: "apis/shop.toml: read_ops is not set by a command; change it in the file",
     };
+    // A list over several lines, and a file with CRLF line ends, as the `y` writes them (with
+    // joinLists, the empty list for the last label dropped).
+    const lines = shop(['read_ops = [\n  "post-api-search", # a search\n  "post-api-list",\n]']);
+    const joined = editServiceFile("shop.toml", lines, [{ key: "read_ops", value: [] }], {
+      recorded: true,
+      joinLists: true,
+    });
+    expect(joined).toEqual({ text: shop(["read_ops = []"]) });
+    expect(parseServiceFile("shop.toml", shop(["read_ops = []"]), on).service?.readOps).toEqual([]);
+    const crlf = file.replaceAll("\n", "\r\n");
+    expect(edit(crlf, ["post-api-list"])).toEqual({
+      text: crlf.replace('["post-api-search", "post-api-list"]', '["post-api-list"]'),
+    });
+    expect(edit(file, ["post-api-list", "post-api-list", "post-api-list"])).toEqual(refused);
     expect(edit(file, ["post-api-list", "post-api-other"])).toEqual(refused);
     expect(edit(file, ["post-api-other"])).toEqual(refused);
     expect(edit(shop([]), ["post-api-search"])).toEqual(refused);

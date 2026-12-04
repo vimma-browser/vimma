@@ -411,9 +411,11 @@ agent-apis to be in force.
     service as `stale` with the number of stale operations.
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
-    included): it goes back to the agent as a tool error with its status and its body as
-    untrusted content, as agent-apis behaviour 14 returns a 4xx reply, and counts towards the
-    three. A reply that asks for back-off is handled as behaviour 28 says, and
+    included), and counts towards the three. A JSON one goes back to the agent as a tool error
+    with its status and its body as untrusted content, as agent-apis behaviour 14 returns a 4xx
+    reply; one that is not JSON goes back with its status and without its body, because a
+    site's error page is no reply of its API and may hold what the site's pages show a
+    signed-in user. A reply that asks for back-off is handled as behaviour 28 says, and
     any other reply with status 401 or 403 is a tool error that says to sign in on the site's
     pages: `in this conversation` when the call's container is a conversation's own,
     `in the agent workspace` when it is the agent workspace's own. These two mark nothing,

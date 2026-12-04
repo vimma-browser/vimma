@@ -1224,6 +1224,27 @@ describe("a derived value's source field is left out of the reply the agent gets
     expect(r.header).toBe("GET https://shop.example/api/session → 401, its body not shown");
   });
 
+  // recorded-apis behaviour 29: a site's error page is no reply of its API, and may carry what
+  // a page shows a signed-in user (a name, a token in a form), so a recorded call's failed
+  // reply that is not JSON comes back with its status alone; a JSON one keeps its body.
+  test("a recorded call's failed reply that is not JSON keeps its status, without its body", () => {
+    const page = {
+      ...net(`<p>Hello Ada</p><input name=csrf value=${TOKEN}>`, "text/html"),
+      status: 404,
+    };
+    const r = callResult(request, page, { recorded: true });
+    expect(r.status).toBe(404);
+    expect(r.problem).toBeTruthy();
+    expect(r.body).not.toContain(TOKEN);
+    expect(r.body).not.toContain("Ada");
+    expect(r.header).toBe("GET https://shop.example/api/session → 404, its body not shown");
+    expect(r.body).toContain("the reply is not JSON");
+    const json = { ...net(JSON.stringify({ error: "no product 15" })), status: 404 };
+    expect(callResult(request, json, { recorded: true }).body).toContain("no product 15");
+    // A published service's error page is shown as before (agent-apis behaviour 14).
+    expect(callResult(request, page, {}).body).toContain("Hello Ada");
+  });
+
   test("a next page's address and a redirect's target do not carry the value", () => {
     const reply = {
       ...net(JSON.stringify({ csrfToken: TOKEN })),

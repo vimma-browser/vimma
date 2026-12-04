@@ -291,7 +291,9 @@ container's origin attributes carries that container's cookies and no other's (M
   A reply of the recorded status class that is not JSON, a missing field and an unknown
   persisted query mark the operation at once; replies of another status class mark it at the
   third in a row, JSON or not, so that one wrong id or argument, or a single error page, costs no
-  new recording; a 401 or 403 marks nothing and says where to sign in, by
+  new recording; such an error page reaches the agent as its status alone, never its body, which
+  may hold what the site's pages show a signed-in user
+  ([`a recorded call's failed reply that is not JSON keeps its status, without its body`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
   the call's container; a back-off marks nothing. The marks are kept in
   `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were
   made under, so that they hold across restarts and a new recording clears them. The mark is
@@ -379,8 +381,8 @@ container's origin attributes carries that container's cookies and no other's (M
   every id whose operation changed, is gone or is new, which the question names
   (`no longer labelled reads`), because your label was given for the operation you saw and a
   changed one may no longer be a read (decision 20); this is the one edit of `read_ops` that
-  Vimma makes, it never adds an id, and the line editor of service files refuses any other
-  (agent-apis decision 50). `write`, the site and every other line stay as you wrote them; when the new
+  Vimma makes, it never adds an id, and the line editor of service files refuses any edit of
+  `read_ops` that adds an id or touches a published service's file (agent-apis decision 50). `write`, the site and every other line stay as you wrote them; when the new
   recording holds none of
   the ids `only` names, nothing is asked or replaced. The description is never written through a
   link, checked again in the writer's queue. A stop that is not `:api record stop` makes the diff

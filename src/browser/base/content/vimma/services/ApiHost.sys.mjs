@@ -3048,7 +3048,9 @@ export const ApiHost = {
       narrowing.push({ key: "only", value: prepared.only });
     }
     if (prepared.readOps.length !== service.readOps.length) {
-      narrowing.push({ key: "read_ops", value: prepared.readOps.length ? prepared.readOps : null });
+      // The empty list rather than no line, so that a list written over several lines is
+      // rewritten too (joinLists); a line can be removed only when it is one line.
+      narrowing.push({ key: "read_ops", value: prepared.readOps });
     }
     if (narrowing.length) {
       const r = await editKept(service, narrowing, { joinLists: true });
@@ -3996,6 +3998,8 @@ export const ApiHost = {
       ...(recorded
         ? {
             omit: derivedSourceFields(recorded.description.operations, recorded.operation.id),
+            // recorded-apis behaviour 29: a site's error page is not shown to the agent.
+            recorded: true,
           }
         : {}),
     };

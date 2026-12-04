@@ -1345,7 +1345,11 @@ export function editServiceFile(
     // The `y` to a new recording's diff drops labels (recorded-apis decision 20); a label is
     // otherwise the user's edit of the file alone (decision 50), so nothing here adds one.
     const ids = /** @type {readonly string[] | null} */ (value) ?? [];
-    if (service.source !== "recorded" || !ids.every((id) => service.readOps.includes(id))) {
+    if (
+      service.source !== "recorded" ||
+      ids.length > service.readOps.length ||
+      !ids.every((id) => service.readOps.includes(id))
+    ) {
       return notSet(key);
     }
   }

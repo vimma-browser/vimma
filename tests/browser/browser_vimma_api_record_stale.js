@@ -210,6 +210,9 @@ addShopTask(async function an_html_error_page_counts_towards_the_three() {
     for (const n of [1, 2]) {
       const r = await nth(n);
       Assert.ok(!(r.error?.message ?? "").includes("no longer matches"), `${n}: not stale`);
+      // The site's error page is not shown to the agent, only its status.
+      Assert.equal(r.result?.status, 404, `${n}: the status comes back`);
+      Assert.ok(!JSON.stringify(r).includes("Just a moment"), `${n}: the page is not shown`);
     }
     Assert.ok(!(await shopRow()).includes("stale"), "two in a row mark nothing");
     await setShopDrift("off");
@@ -384,7 +387,7 @@ addShopTask(async function a_yes_drops_the_read_label_of_an_operation_gone() {
     );
     Assert.stringContains(shopNoticeText(), "no longer labelled reads: post-api-favourites");
     const now = await IOUtils.readUTF8(SHOP_TOML(folder));
-    Assert.ok(!now.includes("read_ops"), `the label is dropped: ${now}`);
+    Assert.stringContains(now, "read_ops = []\n", "the label is dropped");
     Assert.deepEqual(ApiHost.service("shop")?.readOps, [], "and out of force");
     Assert.stringContains(now, "write = false", "writes stay off");
   }, 'read_ops = ["post-api-favourites"]\n');
