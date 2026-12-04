@@ -963,8 +963,10 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
     return refuse("failed", staleError(name, entry.id));
   }
   // Behaviour 33, RA10: over the day's cap of the call's kind, `busy` with the time it frees.
-  const cap = request.read ? recordedReadsPerDay() : recordedWritesPerDay();
-  const over = ApiHost.recordedOver(name, request.read ? "read" : "write", cap);
+  // The cap in force is read again at each check, so that a lowered one denies a call that
+  // waited (behaviour 35).
+  const cap = request.read ? recordedReadsPerDay : recordedWritesPerDay;
+  const over = ApiHost.recordedOver(name, request.read ? "read" : "write", cap());
   if (over) throw busy(over);
   // agent-apis behaviour 49, step 1 of behaviour 24: the fourth read of the same bytes in a
   // minute is refused before anything is asked; a read that is then not sent is taken back.
@@ -1077,7 +1079,7 @@ async function recordedSignIn(conn, state, rid, { service, rev, tried, request, 
  *   entry: import("../core/openapi-index.mjs").Operation,
  *   rc: { description: import("../core/recorded-description.mjs").RecordedDescription,
  *     age: string | null },
- *   cap: number, maxChars: number, tried: boolean,
+ *   cap: () => number, maxChars: number, tried: boolean,
  *   refuse: (code: string, message: string) => Promise<never>,
  *   same: { release: () => void } | null, rated: Rated }} call
  * @returns {Promise<import("../services/ApiHost.sys.mjs").CallResult>}
@@ -1173,6 +1175,9 @@ async function recordedSend(conn, state, args, rid, call) {
   const paceHeld = {
     by: /** @type {import("../core/api-rate.mjs").ApiRefusal | null} */ (null),
   };
+  // A withdrawal while the write waits for its turn (MCP's notifications/cancelled, the stop of
+  // Vimma's own agent) stops it before it is sent, as a batch's next request is stopped.
+  let withdrawn = false;
   /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
   let sent;
   try {
@@ -1201,6 +1206,11 @@ async function recordedSend(conn, state, args, rid, call) {
       );
     }
     allowed = true;
+    if (rid !== undefined && !request.read) {
+      (state.cancels ??= new Map()).set(rid, () => {
+        withdrawn = true;
+      });
+    }
     const late = apiRates.paused(conn, service, Date.now());
     if (late) throw busy(late);
     // Behaviour 24, step 5: the call's container read again after the wait, since the agent
@@ -1220,18 +1230,32 @@ async function recordedSend(conn, state, args, rid, call) {
       serviceMax: service.maxChars,
       recorded: { operation: entry, description: rc.description, signIn, cap },
       // Behaviour 28: a write, a covered one too, at the pace of one request a second to the
-      // service, its turn taken right before its channel opens.
+      // service, its turn taken right before its channel opens. A write that waited there is
+      // sent only while its agent is still there and has not withdrawn it, and a covered one
+      // only while its allowance holds (behaviour 39: the grant, a failed write, a change of the
+      // service end it for the writes it counted and has not sent).
       ...(request.read
         ? {}
         : {
             pace: async () => {
               await batchTurn(service);
+              if (
+                withdrawn ||
+                !AgentGate.isConnected(conn) ||
+                (rid !== undefined && !!state.withdrawn?.has(rid))
+              ) {
+                return WITHDRAWN_ONE;
+              }
+              if (covered && key && !AgentGate.holdsWrite(conn, key, covered.gen)) {
+                return ENDED_ALLOWANCE;
+              }
               paceHeld.by = apiRates.paused(conn, service, Date.now());
               return paceHeld.by?.message ?? null;
             },
           }),
     });
   } catch (e) {
+    if (rid !== undefined && !request.read) state.cancels?.delete(rid);
     told(undefined);
     // Behaviour 39: a `busy` refusal sends nothing and leaves the allowance as it was.
     if (covered && key && e instanceof AgentError && e.reason === "busy") {
@@ -1241,6 +1265,7 @@ async function recordedSend(conn, state, args, rid, call) {
     }
     throw e;
   }
+  if (rid !== undefined && !request.read) state.cancels?.delete(rid);
   told(sent);
   const refusal = paceHeld.by ?? ("refusal" in sent ? sent.refusal : undefined);
   if (covered && key) {
@@ -1486,6 +1511,12 @@ async function batchTurn(service) {
 
 /** A batch's item after the agent withdrew the call or went away. */
 const WITHDRAWN = "the agent withdrew the call; nothing more was sent";
+/** A single write withdrawn, or whose agent went away, while it waited for its turn. */
+const WITHDRAWN_ONE = "the agent withdrew the call; nothing was sent";
+/** A covered write whose allowance ended while it waited for its turn (recorded-apis behaviour 39). */
+const ENDED_ALLOWANCE =
+  "the standing allowance for this operation ended before it was sent; nothing was sent, and " +
+  "the next write asks";
 
 /** A wait in whole seconds, as a log row says it. @param {number} ms */
 const seconds = (ms) => `${Math.ceil(ms / 1000)} s`;
@@ -1848,8 +1879,8 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
   const stale = entries.find((e) => ApiHost.isStale(name, rc.description, e.id));
   if (stale) return refuse("failed", staleError(name, stale.id));
   // Behaviour 33, RA10: the batch's writes together, before anything is asked.
-  const cap = recordedWritesPerDay();
-  const over = ApiHost.recordedOver(name, "write", cap, requests.length);
+  const cap = recordedWritesPerDay;
+  const over = ApiHost.recordedOver(name, "write", cap(), requests.length);
   if (over) throw busy(over);
   const first = /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */ (requests[0]);
   const container = await recordedSignIn(conn, state, rid, {
@@ -1904,7 +1935,7 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
  * day's cap of writes).
  * @typedef {{ userContextId: number, signIn: "conversation" | "workspace",
  *   description: import("../core/recorded-description.mjs").RecordedDescription,
- *   entries: readonly import("../core/openapi-index.mjs").Operation[], cap: number }}
+ *   entries: readonly import("../core/openapi-index.mjs").Operation[], cap: () => number }}
  *   RecordedBatch
  */
 

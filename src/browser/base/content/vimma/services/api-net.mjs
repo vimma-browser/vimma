@@ -85,11 +85,11 @@ const LNA_PREFS = [
  * @property {Session} [session]  a recorded call's: the request carries the container's
  *   session on the site (docs/specs/recorded-apis.md behaviour 24), while API_RECORD_PREF is on
  * @property {() => Promise<boolean>} [ready]  the caller's last step before the channel opens,
- *   awaited after the name lookup, with no wait between its end and the open: a recorded call
- *   takes its turn of the pace of one request a second there (recorded-apis behaviour 28) and
- *   checks and counts its cap (behaviour 33), so that neither is spent before a lookup that
- *   waits; false sends nothing (`{ kind: "error", unsent: true }`, which the caller reads as its
- *   own refusal)
+ *   awaited after the name lookup: a recorded call takes its turn of the pace of one request a
+ *   second there (recorded-apis behaviour 28) and checks and counts its cap (behaviour 33), so
+ *   that neither is spent before a lookup that waits; false sends nothing
+ *   (`{ kind: "error", unsent: true }`, which the caller reads as its own refusal). The name is
+ *   looked up again after it, since the pace may wait longer than the address is cached
  */
 
 /**
@@ -126,7 +126,7 @@ const RATE_HEADERS = Object.freeze([
  *   | { kind: "local", unsent?: true }
  *   | { kind: "unchecked", pref: string }
  *   | { kind: "too-large", maxBytes: number }
- *   | { kind: "timeout", ms: number }
+ *   | { kind: "timeout", ms: number, unsent?: true }
  *   | { kind: "error", unsent?: true }} NetResult
  *   `local`: the peer was a local address, refused before the request was written (`unsent`) or,
  *   for a range only Vimma counts as local, its reply dropped; `unchecked`: Firefox's check is off
@@ -652,20 +652,40 @@ export const ApiNet = {
     const carried = sessionOf(request, userContextId);
     if (carried === "refused") return { kind: "error", unsent: true };
     if (!carried) {
+      // With the feature off a session is not carried (I9); a recorded call's `ready` refuses it.
       if (request.ready && !(await request.ready())) return { kind: "error", unsent: true };
       return open(request, null, request.timeoutMs);
     }
     const started = Date.now();
-    const found = await ApiNet.resolve(request.url, userContextId, request.timeoutMs, {
-      origin: carried.origin,
-      partitionKey: sessionJar(request.url).partitionKey,
-    });
-    if (found?.kind === "local" || found?.kind === "error")
-      return { kind: found.kind, unsent: true };
-    if (found) return found;
-    // The time limit is the lookup's and the request's; the caller's own wait is not in it.
-    const left = Math.max(1, request.timeoutMs - (Date.now() - started));
-    if (request.ready && !(await request.ready())) return { kind: "error", unsent: true };
-    return open(request, carried, left);
+    /** The lookup as for the session, its result as one of a request never sent. */
+    const lookUp = async (/** @type {number} */ ms) => {
+      const found = await ApiNet.resolve(request.url, userContextId, ms, {
+        origin: carried.origin,
+        partitionKey: sessionJar(request.url).partitionKey,
+      });
+      if (!found) return null;
+      // A lookup that found a local address, found nothing or ran out of time sent nothing.
+      if (found.kind === "local" || found.kind === "error" || found.kind === "timeout") {
+        return { ...found, unsent: /** @type {const} */ (true) };
+      }
+      return found;
+    };
+    const first = await lookUp(request.timeoutMs);
+    if (first) return first;
+    // The time limit is the lookups' and the request's; the caller's own wait is not in it.
+    const left = () => Math.max(1, request.timeoutMs - (Date.now() - started));
+    if (request.ready) {
+      const lookedUp = Date.now();
+      if (!(await request.ready())) return { kind: "error", unsent: true };
+      // After a wait the address may have left the cache, and the connection would look the
+      // name up anew and could meet another answer (a rebinding to a local address): it is looked
+      // up again, from the cache when it is still there, and refused as before. The wait itself
+      // does not count towards the time limit.
+      const waited = Date.now() - lookedUp;
+      const again = await lookUp(Math.max(1, request.timeoutMs - (lookedUp - started)));
+      if (again) return again;
+      return open(request, carried, Math.max(1, left() + waited));
+    }
+    return open(request, carried, left());
   },
 };

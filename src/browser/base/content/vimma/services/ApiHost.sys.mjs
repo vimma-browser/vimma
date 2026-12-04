@@ -1949,10 +1949,10 @@ function siteCookie(site, userContextId) {
  * the operation's index entry, which holds its recorded shape (status and reply fields) for
  * drift; the description the request was built from, for its stale marks and its derived
  * values' source fields; the container the call is made in, by its words (signInContainer); and
- * the day's cap in force of the call's kind (`[mcp] recorded_reads_per_day` for a read,
- * `recorded_writes_per_day` for a write).
+ * the day's cap of the call's kind (`[mcp] recorded_reads_per_day` for a read,
+ * `recorded_writes_per_day` for a write), read in force at each check (behaviour 35).
  * @typedef {{ operation: import("../core/openapi-index.mjs").Operation,
- *   description: RecordedDescription, signIn: "conversation" | "workspace", cap: number }}
+ *   description: RecordedDescription, signIn: "conversation" | "workspace", cap: () => number }}
  *   RecordedCallOptions
  */
 
@@ -2005,7 +2005,7 @@ function recordedLate(asked, recorded, userContextId, kind) {
   if (staleOf(asked.name, recorded.description).has(recorded.operation.id)) {
     return { net: "off", error: staleError(asked.name, recorded.operation.id) };
   }
-  const over = recordedCounts.over(asked.name, kind, Date.now(), recorded.cap);
+  const over = recordedCounts.over(asked.name, kind, Date.now(), recorded.cap());
   if (over) return { net: "off", error: over.message, refusal: over };
   if (!siteCookie(/** @type {string} */ (asked.site), userContextId)) {
     return { net: "off", error: noSiteCookie(recorded.signIn) };
@@ -3556,10 +3556,18 @@ export const ApiHost = {
             hold.why = { net: "off", error: stop };
             return false;
           }
-          if (!still()) {
-            hold.why = { net: "changed", error: changed(service) };
-            return false;
-          }
+        }
+        // The feature turned off, or the service's file changed, during the lookup or the pace.
+        if (!recordedOn()) {
+          hold.why = {
+            net: "off",
+            error: `${service.name}: recorded APIs are off; nothing was sent`,
+          };
+          return false;
+        }
+        if (!still()) {
+          hold.why = { net: "changed", error: changed(service) };
+          return false;
         }
         hold.why = recordedLate(asked, recorded, userContextId, kind);
         if (hold.why) return false;
@@ -3606,6 +3614,14 @@ export const ApiHost = {
       // profile; one refused before it went counts nothing.
       if (counted && !sent) recordedCounts.remove(service.name, kind, counted);
       else if (counted) saveRecorded();
+      // A session request's own lookup that ran out of time sent nothing (ApiNet.send), as a
+      // write's lookup above says it: no outcome unknown (decision 44).
+      if (net.kind === "timeout" && !sent) {
+        return {
+          net: "unresolved",
+          error: `${new URL(to).host} did not resolve in time; nothing was sent`,
+        };
+      }
       if (sent) {
         rates.called(owner ?? "", service, {
           at: Date.now(),

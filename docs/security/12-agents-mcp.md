@@ -3278,7 +3278,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     site. A `busy` denial (the write rate, the site's back-off, RA10's cap) sends nothing
     and leaves it as it was.
   - **Caps.** Every covered write counts towards RA10's writes a day and runs at RA10's pace;
-    the read Vimma makes for its derived value counts as a read.
+    the read Vimma makes for its derived value counts as a read. A covered write that waits
+    for its turn of the pace is sent only while its allowance, the grant and the connection
+    still hold, and a write withdrawn while it waits is not sent.
   - **Shown.** The notice after `m` names whose sign-in the writes use, and the notice of
     `:api set <name> write on` says that `m` allows 50 more writes of an operation and that
     `write_allowance off` turns that off. The operation's id is shown as M90 shows one.
@@ -3304,6 +3306,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`another_operation_shape_or_caller_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a_covered_write_that_fails_ends_the_allowance`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a_stale_mark_made_by_another_caller_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_waiting_for_its_turn_is_not_sent_once_it_ended`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a taken write is still held only while its allowance, grant and connection are`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`where_m_is_offered_and_a_change_of_the_file_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`write_on_names_m_and_is_refused_for_a_proposed_file`](../../tests/browser/browser_vimma_api_record_allowance.js),

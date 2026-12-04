@@ -414,6 +414,41 @@ addShopTask(async function a_covered_write_that_fails_ends_the_allowance() {
   });
 });
 
+// Behaviours 28 and 39: covered writes wait for their turn of the pace; one that still waits when
+// the grant ends is sent no more, nor is one whose allowance a failed write ended meanwhile.
+addShopTask(async function a_covered_write_waiting_for_its_turn_is_not_sent_once_it_ended() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    await answered(agent.conn(), agent.call(add(1)), "more");
+    // Two covered writes at once: the second waits a second for its turn.
+    const first = agent.c.request("agent-api-call", { service: "shop", ...add(2) });
+    const second = agent.c.request("agent-api-call", { service: "shop", ...add(3) });
+    Assert.equal((await agent.c.response(first)).result?.status, 200);
+    AgentGate.revoke();
+    const r = await agent.c.response(second);
+    Assert.stringContains(r.error?.message ?? "", "nothing was sent");
+    Assert.deepEqual(
+      (await shopLog()).map((e) => e.body),
+      ['{"product":1,"quantity":1}', '{"product":2,"quantity":1}'],
+      "the write that waited was not sent",
+    );
+    // A failed covered write ends the allowance for one that waits behind it.
+    const again = await grantedAgent();
+    await answered(again.conn(), again.call(add(4)), "more");
+    const bad = again.c.request("agent-api-call", { service: "shop", ...add(99) });
+    const behind = again.c.request("agent-api-call", { service: "shop", ...add(5) });
+    Assert.equal((await again.c.response(bad)).result?.status, 422);
+    Assert.stringContains(
+      (await again.c.response(behind)).error?.message ?? "",
+      "nothing was sent",
+    );
+    Assert.equal((await shopLog()).length, 4, "the write behind the failed one was not sent");
+    agent.c.close();
+    again.c.close();
+  });
+});
+
 // Behaviour 39: a stale mark made by another caller ends the allowance; the stale operation is
 // refused before anything is asked or sent.
 addShopTask(async function a_stale_mark_made_by_another_caller_ends_it() {
