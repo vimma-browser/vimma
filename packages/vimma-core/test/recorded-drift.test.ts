@@ -5,7 +5,13 @@
 // signal marks the operation stale at once is the caller's policy, not this module's.
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { driftOf, driftStep, staleError, staleText } from "../src/api/recorded-drift.mjs";
+import {
+  driftOf,
+  driftStep,
+  replyFits,
+  staleError,
+  staleText,
+} from "../src/api/recorded-drift.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 
 const read = readDescription(
@@ -277,5 +283,33 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
     expect(step(2, 403, "<html>", "text/html")).toEqual({ stale: false, run: 2 });
     expect(step(2, 429)).toEqual({ stale: false, run: 2 });
     expect(step(2, 503, JSON.stringify({}), JSON_TYPE, "30")).toEqual({ stale: false, run: 2 });
+  });
+});
+
+// Behaviour 39: a covered write ends its allowance when its reply does not fit the description:
+// a status of 400 or above, any drift signal (one reply of another status class included), and
+// for a GraphQL operation a reply whose top level holds `errors`, whatever its status.
+describe("replyFits (behaviour 39)", () => {
+  test("a reply of the recorded class with every field fits", () => {
+    expect(replyFits(PRODUCT, reply(200, GOOD))).toBe(true);
+    expect(replyFits(SEARCH, reply(200, JSON.stringify({ data: { search: null } })))).toBe(true);
+  });
+
+  test("a status of 400 or above, another class, a reply that is not JSON or lacks a field", () => {
+    expect(replyFits(PRODUCT, reply(422, JSON.stringify({ error: "invalid" })))).toBe(false);
+    expect(replyFits(PRODUCT, reply(401, JSON.stringify({ error: "sign in" })))).toBe(false);
+    expect(replyFits(PRODUCT, reply(429, "{}", JSON_TYPE, "5"))).toBe(false);
+    expect(replyFits(PRODUCT, reply(204, ""))).toBe(false);
+    expect(replyFits(PRODUCT, reply(200, "<html></html>", "text/html"))).toBe(false);
+    expect(replyFits(PRODUCT, reply(200, JSON.stringify({ id: 1 })))).toBe(false);
+  });
+
+  test("a GraphQL reply whose top level holds errors, at status 200 too", () => {
+    const errors = JSON.stringify({ data: null, errors: [{ message: "out of stock" }] });
+    expect(replyFits(SEARCH, reply(200, errors))).toBe(false);
+    // A REST reply may hold a field named errors as any other field.
+    expect(
+      replyFits(PRODUCT, reply(200, JSON.stringify({ ...JSON.parse(GOOD), errors: [] }))),
+    ).toBe(true);
   });
 });

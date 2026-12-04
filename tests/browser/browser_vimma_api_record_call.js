@@ -2,25 +2,32 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 22 to 25, 27, 31 and 33, decisions 11, 21 and 26.
+// Spec: docs/specs/recorded-apis.md, behaviours 22 to 28, 31 and 33, decisions 9, 11, 21 and 26.
 // A read of a kept recorded service of the fixture shop (head_vimma_api_record.js) is sent from
 // the parent with the cookies of the call's container: the agent workspace's own for an MCP
 // agent, a conversation's own for a conversation, and no other. Under a grant no read asks, the
 // first of a connection included; without one the read's question names the sign-in and an old
 // description's age. A container with no cookie for the site sends nothing, before anything is
 // asked and again after a question's yes; the day's cap is `busy` before anything is asked or
-// sent; a derived value's source field never reaches the agent.
+// sent; a derived value's source field never reaches the agent. A write asks every time, with `y`
+// and `n` only without a grant, naming the sign-in and the age; a batch asks once and is sent one
+// request a second; the day's cap of writes, `write = false` and a try refuse a write before
+// anything is asked.
 
 "use strict";
 
+/* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
-/* global apisFolder -- from head_vimma_apis.js */
+/* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, signOutShop, shopDescription,
-   withShopRecording, addShopTask -- from head_vimma_api_record.js */
+   withShopRecording, addShopTask, seedShopSeen -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+// A batch's writes are sent a second apart (behaviour 28).
+requestLongerTimeout(2);
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -48,6 +55,11 @@ const { descriptionText } = ChromeUtils.importESModule(
 
 const READS = ["get-api-basket", "get-api-search", "get-api-session", "get-api-products-p1"];
 const WRITE = "post-api-basket-items";
+/** The shopping list's writes (shopDescription's `list`), which need no derived value. */
+const LIST_WRITE = "post-api-list-items";
+const LIST_PATCH = "patch-api-list-items-p1";
+/** The shop kept with its reads and the list's two REST writes, writes on. */
+const LIST = { only: [...READS, LIST_WRITE, LIST_PATCH], write: true, list: true };
 
 /** @param {() => unknown} cond @param {string} msg */
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
@@ -82,15 +94,17 @@ function deniedIn(userContextId) {
 }
 
 /**
- * The kept shop's two files in `dir`'s apis/, as `k` on a proposal writes them.
- * @param {string} dir @param {{ only?: string[], write?: boolean }} [options]
+ * The kept shop's two files in `dir`'s apis/, as `k` on a proposal writes them; `list` keeps
+ * the description with the shopping list's writes.
+ * @param {string} dir @param {KeepOptions} [options]
+ * @typedef {{ only?: string[], write?: boolean, list?: boolean }} KeepOptions
  */
-async function keepShop(dir, { only = READS, write = false } = {}) {
+async function keepShop(dir, { only = READS, write = false, list = false } = {}) {
   const folder = apisFolder(dir);
   await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
   await IOUtils.writeUTF8(
     PathUtils.join(folder, "shop.recorded.json"),
-    descriptionText(shopDescription()),
+    descriptionText(shopDescription({ list })),
   );
   await IOUtils.writeUTF8(
     PathUtils.join(folder, "shop.toml"),
@@ -104,18 +118,22 @@ async function keepShop(dir, { only = READS, write = false } = {}) {
 /**
  * The shop installed, recorded APIs and MCP on with `config` more of config.toml, the shop kept
  * with `keep`, for `task`; afterwards every grant and count is gone.
- * @param {{ config?: string, keep?: { only?: string[], write?: boolean } }} options
+ * @param {{ config?: string, keep?: KeepOptions }} options
  * @param {(paths: { dir: string }) => Promise<void>} task
  */
 async function withKeptShop({ config = "", keep = {} }, task) {
   await withShopRecording(config, async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
+    // The rates hold for every agent across tasks (agent-apis behaviour 47): each task starts
+    // with none counted, so that the writes of the tasks before cannot fill a minute's rate.
+    ApiHost.rates.clear();
     try {
       await keepShop(dir, keep);
       await task({ dir });
     } finally {
       AgentGate.revoke();
+      ApiHost.rates.clear();
       ApiHost.setTodayForTests(null);
       await ApiHost.forgetRecordedForTests();
       clearDenies();
@@ -377,21 +395,258 @@ addShopTask(async function a_derived_values_source_field_reaches_no_agent() {
   });
 });
 
-// Behaviours 23 and 26, Delivery 3: a write of a recorded service is sent to the pages until its
-// questions are built, with nothing asked or sent under a grant.
-addShopTask(async function a_write_is_not_sent_yet() {
-  await withKeptShop({ keep: { only: [...READS, WRITE], write: true } }, async () => {
+/** A write of the list's `product`. @param {number} product @param {number} [quantity] */
+const listWrite = (product, quantity = 1) => ({
+  operation: LIST_WRITE,
+  body: { product, quantity },
+});
+
+/** The times the parent opened channels to the list's writes, on the monotonic clock. */
+function listOpens() {
+  /** @type {number[]} */
+  const times = [];
+  const observer = (/** @type {nsISupports} */ subject) => {
+    const channel = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel));
+    if (channel.URI.spec.startsWith("https://example.com/api/list/items")) {
+      times.push(ChromeUtils.now());
+    }
+  };
+  Services.obs.addObserver(observer, "http-on-opening-request");
+  return {
+    times,
+    stop: () => Services.obs.removeObserver(observer, "http-on-opening-request"),
+  };
+}
+
+// Behaviour 26: without a grant a write asks with `y` and `n` only, its question naming the
+// call's sign-in and the request it sends; a no sends nothing, a yes sends it with the session.
+addShopTask(async function a_write_asks_without_a_grant_with_y_and_n_only() {
+  await withKeptShop({ keep: LIST }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    const call = { service: "shop", ...listWrite(1, 2) };
+    const first = c.request("agent-api-call", call);
+    await until(() => AgentGate.waiting.length > 0, "the write asks");
+    const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+    Assert.equal(
+      textOf(q),
+      "▲ shop-agent wants to send a request with the agent workspace's sign-in on example.com: " +
+        "shop → POST https://example.com/api/list/items  product 1, quantity 2",
+    );
+    Assert.equal(
+      questionLine(q, { grantMinutes: 0 }).hint,
+      "y send it · n stop · :mcp request shows it whole",
+    );
+    Assert.equal(AgentGate.answer(q.id, { kind: "more" }), null);
+    Assert.equal(AgentGate.waiting.length, 1, "m answers nothing there");
+    AgentGate.answer(q.id, { kind: "deny" });
+    Assert.equal((await c.response(first)).error?.code, "denied");
+    Assert.deepEqual(await usersSeen(), [], "a no sends nothing");
+    const second = c.request("agent-api-call", call);
+    await until(() => AgentGate.waiting.length > 0, "it asks again");
+    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+    const r = await c.response(second);
+    Assert.equal(r.result?.status, 200);
+    const [seen] = await shopLog();
+    Assert.equal(seen?.user, "ann", "with the agent workspace's session");
+    Assert.equal(seen?.method, "POST");
+    Assert.equal(seen?.body, '{"product":1,"quantity":2}', "the body that was asked");
+    Assert.equal(seen?.origin, "https://example.com", "made for the site's origin");
+    Assert.equal(seen?.referer, "https://example.com/");
+    c.close();
+  });
+});
+
+// Behaviours 25, 26 and 31: under a grant a write still asks, every time, naming the call's
+// sign-in and an old description's age, and offers `m`; its yes makes no allowance.
+addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_the_age() {
+  await withKeptShop({ keep: LIST }, async () => {
+    ApiHost.setTodayForTests("2027-01-10");
+    const one = conversation("writer");
+    try {
+      await signInShop(one.userContextId, "bob");
+      for (const product of [1, 2]) {
+        const pending = one.call(listWrite(product));
+        await until(() => AgentGate.waiting.some((q) => q.conn === one.conn), "the write asks");
+        const q = /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => x.conn === one.conn));
+        const text = textOf(q);
+        Assert.stringContains(
+          text,
+          " wants to send a request with this conversation's sign-in on example.com: shop → " +
+            `POST https://example.com/api/list/items  product ${product}, quantity 1`,
+        );
+        Assert.stringContains(
+          text,
+          " · recorded 37 days ago; record it again with :api record shop",
+        );
+        Assert.equal(
+          questionLine(q, { grantMinutes: 0 }).hint,
+          "y send it · m this and 50 more post-api-list-items · n stop · :mcp request shows it whole",
+        );
+        AgentGate.answer(q.id, { kind: "once" });
+        Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);
+      }
+      Assert.deepEqual(await usersSeen(), ["bob", "bob"], "the conversation's own sign-in");
+      Assert.deepEqual(AgentGate.writeAllowances(), [], "a yes makes no allowance");
+    } finally {
+      await one.close();
+    }
+  });
+});
+
+// Behaviours 26 and 28: a batch of writes asks once, with `y` and `n` only, naming the sign-in,
+// and is sent one request a second, counted when each channel opens.
+addShopTask(async function a_batch_asks_once_and_is_sent_one_request_a_second() {
+  await withKeptShop({ keep: LIST }, async () => {
     await signInShop(shopAgentContainer(), "ann");
     const c = await agentClient();
     await grant(c);
+    const opens = listOpens();
+    try {
+      const id = c.request("agent-api-call", {
+        service: "shop",
+        calls: [listWrite(1), listWrite(2), listWrite(3)],
+      });
+      await until(() => AgentGate.waiting.length > 0, "the batch asks");
+      const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+      Assert.equal(
+        textOf(q),
+        "▲ shop-agent wants to send 3 requests with the agent workspace's sign-in on " +
+          "example.com: shop → 1. POST https://example.com/api/list/items  product 1, " +
+          "quantity 1 · 2. POST https://example.com/api/list/items  product 2, quantity 1 · " +
+          "3. POST https://example.com/api/list/items  product 3, quantity 1",
+      );
+      Assert.equal(
+        questionLine(q, { grantMinutes: 0 }).hint,
+        "y send all 3 · n stop · :mcp request shows them whole",
+      );
+      Assert.equal(AgentGate.answer(q.id, { kind: "more" }), null, "a batch offers no m");
+      Assert.deepEqual(await usersSeen(), [], "nothing before the yes");
+      AgentGate.answer(q.id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error, undefined, "the batch went through");
+      Assert.deepEqual(await usersSeen(), ["ann", "ann", "ann"]);
+      Assert.equal(opens.times.length, 3, "three channels");
+      for (let i = 1; i < opens.times.length; i++) {
+        const gap =
+          /** @type {number} */ (opens.times[i]) - /** @type {number} */ (opens.times[i - 1]);
+        // A timer may fire a millisecond early on some platforms; the pace is a second.
+        Assert.greaterOrEqual(gap, 990, `request ${i + 1} opened a second after the one before`);
+      }
+    } finally {
+      opens.stop();
+    }
+    c.close();
+  });
+});
+
+// Behaviours 33 and 34: the day's cap of writes refuses a write, and a batch over it, as `busy`
+// before anything is asked or sent; `0` lets no recorded service write.
+addShopTask(async function the_days_cap_of_writes_refuses_before_anything_is_asked() {
+  await withKeptShop({ config: "[mcp]\nrecorded_writes_per_day = 2\n", keep: LIST }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const asked = AgentGate.waiting.length;
+    const batch = await c.call("agent-api-call", {
+      service: "shop",
+      calls: [listWrite(1), listWrite(2), listWrite(3)],
+    });
+    Assert.equal(batch.error?.reason, "busy");
+    Assert.stringContains(batch.error?.message ?? "", "recorded_writes_per_day");
+    Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
+    Assert.deepEqual(await usersSeen(), [], "nothing sent");
+    c.close();
+  });
+  await withKeptShop({ config: "[mcp]\nrecorded_writes_per_day = 0\n", keep: LIST }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const asked = AgentGate.waiting.length;
+    const r = await c.call("agent-api-call", { service: "shop", ...listWrite(1) });
+    Assert.equal(r.error?.reason, "busy");
+    Assert.stringContains(r.error?.message ?? "", "recorded_writes_per_day = 0");
+    Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
+    Assert.deepEqual(await usersSeen(), [], "nothing sent");
+    c.close();
+  });
+});
+
+// Behaviours 26 and 27: `write = false` refuses a write before anything is asked; a write that
+// needs a value the site derives is sent to the pages until Vimma fetches one (phase 4).
+addShopTask(async function write_off_and_a_derived_value_refuse_before_anything_is_asked() {
+  await withKeptShop({ keep: { ...LIST, only: [...LIST.only, WRITE], write: false } }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const asked = AgentGate.waiting.length;
+    const off = await c.call("agent-api-call", { service: "shop", ...listWrite(1) });
+    Assert.equal(off.error?.code, "invalid-args");
+    Assert.stringContains(off.error?.message ?? "", "write = false");
+    const batch = await c.call("agent-api-call", {
+      service: "shop",
+      calls: [listWrite(1), listWrite(2)],
+    });
+    Assert.stringContains(batch.error?.message ?? "", "write = false");
+    Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
+    c.close();
+  });
+  await withKeptShop({ keep: { ...LIST, only: [...LIST.only, WRITE] } }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const asked = AgentGate.waiting.length;
     const r = await c.call("agent-api-call", {
       service: "shop",
       operation: WRITE,
       body: { product: 1, quantity: 1 },
     });
     Assert.equal(r.error?.code, "failed");
-    Assert.stringContains(r.error?.message ?? "", "does not send its writes yet");
+    Assert.stringContains(r.error?.message ?? "", "needs a value the site derives");
+    Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
     Assert.deepEqual(await usersSeen(), [], "nothing was sent");
     c.close();
+  });
+});
+
+// Behaviour 26, agent-apis behaviour 31: a tried service reads only; its write and its batch are
+// refused before anything is asked.
+addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      seedShopSeen("shop", shopDescription({ list: true }));
+      await signInShop(shopAgentContainer(), "ann");
+      const c = await agentClient();
+      await grant(c);
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: "weekly groceries",
+        only: [LIST_WRITE, "get-api-basket"],
+      });
+      const q = await proposalQuestion(c, id);
+      Assert.ok(q, "the proposal is asked");
+      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      Assert.equal((await c.response(id)).result?.tried, "shop");
+      const one = await c.call("agent-api-call", { service: "shop", ...listWrite(1) });
+      Assert.equal(one.error?.code, "invalid-args");
+      Assert.stringContains(one.error?.message ?? "", "reads only");
+      const batch = await c.call("agent-api-call", {
+        service: "shop",
+        calls: [listWrite(1), listWrite(2)],
+      });
+      Assert.equal(batch.error?.code, "invalid-args");
+      Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      // A try lasts its connection, which closes after this task: the next file records shop.
+      ApiHost.forgetTriesForTests();
+      await ApiHost.forgetRecordedForTests();
+    }
   });
 });

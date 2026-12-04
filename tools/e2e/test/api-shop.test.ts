@@ -213,4 +213,31 @@ describe("createShop", () => {
     a.handle(guarded("POST", "/api/basket/items", "agent", { product: 1, quantity: 1 }));
     expect(json(b.handle(req("GET", "/api/basket", { user: "agent" }))).count).toBe(0);
   });
+
+  it("keeps a shopping list that needs a session and no anti-forgery token", () => {
+    const shop = createShop(HOST);
+    expect(
+      shop.handle(req("POST", "/api/list/items", { body: { product: 1, quantity: 2 } })).status,
+    ).toBe(401);
+    const added = shop.handle(
+      req("POST", "/api/list/items", { user: "ann", body: { product: 1, quantity: 2 } }),
+    );
+    expect(added.status).toBe(200);
+    expect(json(added)).toEqual({ count: 2, line: { name: "Oat drink", product: 1, quantity: 2 } });
+    const changed = shop.handle(
+      req("PATCH", "/api/list/items/1", { user: "ann", body: { quantity: 5 } }),
+    );
+    expect(json(changed)).toEqual({
+      count: 5,
+      line: { name: "Oat drink", product: 1, quantity: 5 },
+    });
+    expect(
+      shop.handle(
+        req("POST", "/api/list/items", { user: "ann", body: { product: 99, quantity: 1 } }),
+      ).status,
+    ).toBe(422);
+    expect(
+      shop.handle(req("PATCH", "/api/list/items/2", { user: "ann", body: { quantity: 1 } })).status,
+    ).toBe(404);
+  });
 });

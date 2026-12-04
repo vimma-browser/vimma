@@ -624,6 +624,16 @@ export const AgentGate = {
   },
 
   /**
+   * Whether a write takeWrite covered is still covered when its turn comes, after the pace's wait
+   * (docs/specs/recorded-apis.md behaviours 28 and 39): the same allowance, the grant in force,
+   * the connection not muted.
+   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
+   */
+  holdsWrite(conn, key, gen) {
+    return queue.holdsWrite(conn, key, gen, Date.now());
+  },
+
+  /**
    * A covered write runs (behaviour 42): its `:mcp log` row says which of the allowance's writes
    * it is, and the notice, the chat's transcript line and the status bar's count are told.
    * @param {ConnId} conn @param {string} tool @param {GateWhat} asked  as its question would show

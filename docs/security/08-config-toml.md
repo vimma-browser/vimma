@@ -659,3 +659,19 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`each key is an integer: a float, a string or a boolean is an error`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
   [`no value turns a cap off: -1 and inf are errors, and 0 is a cap only for writes`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
   [`an error in a cap keeps the config last loaded in force, as for every [mcp] key`](../../packages/vimma-core/test/config-recorded-caps.test.ts)
+- F13. The keys `manager` (1 to 128 characters, default `"auto"`) and `fill_command` (0 to 128
+  characters, default empty) of `[passwords]`, and each key of `[addons.keys]` (an add-on id,
+  or an id and one of its commands after the first `/`, each at most 128 characters, with no
+  control character), **must** be checked strings, fixed when the file loads; a value of
+  another type, length or form is an error at its key (F2), and an `[addons.keys]` value is
+  checked as a `[keys]` binding is. They only name an add-on and, optionally, one of the
+  commands its own manifest declares, both looked up among the installed add-ons when the key
+  is pressed, so an entry for an add-on that is not installed loads and says so when pressed:
+  Vimma **never** runs the name as a command of the system or evaluates it (F3), and no key
+  typed later, page or agent supplies or changes it (A4). An `[addons.keys]` binding on a key
+  that `[keys]`, `[modal]` or a default already binds is an error that names both; that binding
+  is dropped and the rest of the file loads (spec [keyboard-logins](../specs/keyboard-logins.md),
+  behaviours 2, 7 and 12, decision 10).
+  `[passwords] manager` and `fill_command`: **⚠ gap**
+  ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
