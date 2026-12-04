@@ -418,7 +418,7 @@ describe("mergeWithDefaults", () => {
         grantMaxMinutes: 480,
         maxReadChars: 200000,
         notify: true,
-        downloadDir: "~/Downloads/vimma-agent",
+        downloadDir: "<downloads>/vimma-agent",
         downloadMaxMb: 200,
         clamavMaxAgeDays: 7,
         openPerMinute: 15,

@@ -20,9 +20,11 @@ import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
 import { Notice } from "../ui/notice.mjs";
 import {
+  ADDON_COMMANDS_HINT,
   AddonPicker,
   ApiListPicker,
   BookmarkPicker,
+  CommandPicker,
   DownloadPicker,
   GotoPicker,
   MESSAGES,
@@ -110,6 +112,7 @@ import {
   addonPickerItems,
   keyboardLoginsOn,
   openAddonById,
+  runCommandRow,
   sayAddon,
 } from "./addon-ops.mjs";
 import { sitePermissionItems, sitePermissionKey } from "./permission-ops.mjs";
@@ -185,6 +188,7 @@ export function newWindowState(host, win, keymap, env) {
       state.picker.close({ tabChanged: true });
       state.wsPicker.close({ tabChanged: true });
       state.addonPicker.close({ tabChanged: true });
+      state.commandPicker.close({ tabChanged: true });
       state.permissionPicker.close({ tabChanged: true });
       state.popups.close({ tabChanged: true });
       state.splitPicker.close({ tabChanged: true });
@@ -401,6 +405,11 @@ export function newWindowState(host, win, keymap, env) {
       load: addonPickerItems,
       select: (id) => void sayAddon(state, openAddonById(win, id)),
       addon: (op, id) => addonOp(state, op, id),
+      // `c` opens the command picker only while keyboard logins are on (keyboard-logins 11).
+      hint: () => (keyboardLoginsOn() ? ADDON_COMMANDS_HINT : null),
+    }),
+    commandPicker: new CommandPicker(win, {
+      select: (id) => void sayAddon(state, runCommandRow(win, id)),
     }),
     permissionPicker: new PermissionPicker(win, {
       items: () => sitePermissionItems(win),

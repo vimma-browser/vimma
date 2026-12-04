@@ -36,6 +36,7 @@ import {
   dangerousName,
   dangerousType,
   displayDir,
+  DOWNLOADS_TOKEN,
   passwdUid,
   downloadRefusedNotice,
   downloadSavedNotice,
@@ -121,6 +122,8 @@ let initialised = false;
  * @type {{ dir: string, problem: string | null } | null}
  */
 let folder = null;
+/** @type {Promise<boolean> | null} checkForTab's check while it runs: one for many tabs. */
+let tabCheck = null;
 
 const services = Services;
 
@@ -134,9 +137,47 @@ function isAgentContainer(userContextId) {
 
 const home = () => services.dirsvc.get("Home", Ci.nsIFile).path;
 
-/** The quarantine folder (decision 31 b): `[mcp] download_dir`, expanded. */
+/** The system's downloads folder as last looked up (systemDownloads), or null. */
+let downloadsFolder = /** @type {string | null} */ (null);
+
+/**
+ * The system's downloads folder, as Firefox's own downloads find it
+ * (DownloadIntegration.getSystemDownloadsDirectory): `DfltDwnld`, which follows XDG_DOWNLOAD_DIR
+ * on Linux, else the localized `Downloads` in home. Looked up again only at a check of the
+ * folder (`fresh`): every lookup of `DfltDwnld` reads user-dirs.dirs and makes a missing XDG
+ * folder (xpcom/io/SpecialSystemDirectory.cpp), and every download's classification needs it.
+ * @param {boolean} [fresh]
+ */
+function systemDownloads(fresh = false) {
+  if (downloadsFolder && !fresh) return downloadsFolder;
+  let path;
+  try {
+    path = services.dirsvc.get("DfltDwnld", Ci.nsIFile).path;
+  } catch {
+    let name = "Downloads";
+    try {
+      name = Services.strings
+        .createBundle("chrome://mozapps/locale/downloads/downloads.properties")
+        .GetStringFromName("downloadsFolder");
+    } catch {
+      // Firefox's own name for it is missing: the English one.
+    }
+    path = PathUtils.join(home(), name);
+  }
+  downloadsFolder = resolveDownloadDir(path, home(), "");
+  return downloadsFolder;
+}
+
+/**
+ * The quarantine folder (decision 31 b): `[mcp] download_dir`, expanded; `<downloads>` (the
+ * default's) is the system's downloads folder, so that a system whose downloads folder is not
+ * `~/Downloads` gets no `~/Downloads` (#1984).
+ */
 function quarantineDir() {
-  return resolveDownloadDir(McpHost.config?.downloadDir ?? DEFAULT_DIR, home());
+  const raw = McpHost.config?.downloadDir ?? DEFAULT_DIR;
+  // Only a `<downloads>` path asks for it: Firefox makes an XDG folder that is missing.
+  const downloads = raw.trim().startsWith(DOWNLOADS_TOKEN) ? systemDownloads() : "";
+  return resolveDownloadDir(raw, home(), downloads);
 }
 
 /** Where an agent tab's bytes go while the quarantine folder is not usable: the profile's. */
@@ -146,38 +187,42 @@ const refusedDir = () => PathUtils.join(PathUtils.profileDir, "vimma-agent-refus
 function placeProblem(dir) {
   const fixed = quarantineProblem(dir, home());
   if (fixed) return fixed;
-  /** @type {string[]} */
-  const downloads = [];
-  try {
-    downloads.push(services.dirsvc.get("DfltDwnld", Ci.nsIFile).path);
-  } catch {
-    // No default downloads folder on this system.
-  }
+  const downloads = [systemDownloads()];
   const pref = Services.prefs.getStringPref("browser.download.dir", "");
-  if (pref) downloads.push(pref);
+  // Spelt as the folder is, so that `~/./dl` or `~//dl` is the same folder as `~/dl`.
+  if (pref.startsWith("/")) downloads.push(resolveDownloadDir(pref, home(), ""));
   return downloads.includes(dir) ? "must not be the Downloads folder itself" : null;
 }
 
 /**
- * The folder an agent tab downloads into (its `downloadFolderOverride`): the quarantine, or the
- * profile's refusal folder while the quarantine is not usable (its downloads are then refused).
+ * The folder an agent tab downloads into (its `downloadFolderOverride`): the quarantine once it
+ * has been checked and is usable, else the profile's refusal folder. Fail closed: before
+ * config.toml is read, before the first check (#1984), or once it is not usable, the bytes go to
+ * the profile; the helper-app dialog checks the folder for the download's final name
+ * (saveToQuarantine), and the question refuses what is not in it. A download Firefox opens
+ * without the dialog (SetDownloadToLaunch) is written to this folder directly, so an agent tab
+ * has the folder checked as soon as it is attached (checkForTab).
  */
 function overrideDir() {
-  const dir = quarantineDir();
-  if (placeProblem(dir)) return refusedDir();
-  if (folder?.dir === dir && folder.problem) return refusedDir();
-  return dir;
+  // `[mcp]` unknown: the folder it names is not known either, whatever an earlier check found.
+  if (!McpHost.config || !folder || folder.problem) return refusedDir();
+  return folder.dir === quarantineDir() ? folder.dir : refusedDir();
 }
+
+/** Why the quarantine folder cannot be checked yet: `[mcp]` is not known. */
+const NOT_READ = "config.toml has not been read yet, or has errors";
 
 /**
  * Check the quarantine folder now: why it is not usable, or null. It is made if missing, then
  * chmod 0700: a folder of another user fails the chmod, and the mode is read back. It fails
- * closed: any error is a problem.
+ * closed: any error is a problem. Before config.toml has been read nothing is made: the default
+ * would be made for a user whose file names another folder (#1984).
  * @returns {Promise<string | null>}
  */
 async function checkFolder() {
+  systemDownloads(true);
   const dir = quarantineDir();
-  let problem = placeProblem(dir);
+  let problem = McpHost.config ? placeProblem(dir) : NOT_READ;
   if (!problem) {
     try {
       await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
@@ -1196,6 +1241,15 @@ export const AgentDownloads = {
    */
   _clamForTests: null,
 
+  /**
+   * Test-only: forgets the folder's last check and the system downloads folder, so that a test
+   * that moved the directory service's folders leaves none of them to the tests after it.
+   */
+  _forgetFolderForTests() {
+    folder = null;
+    downloadsFolder = null;
+  },
+
   /** Test-only: `socketOwner`. @param {string} path */
   _socketOwnerForTests(path) {
     const s = socketOwner(path);
@@ -1228,6 +1282,13 @@ export const AgentDownloads = {
   init() {
     if (initialised) return;
     initialised = true;
+    // In the profile, private: where an agent tab's bytes go until the quarantine is checked
+    // (overrideDir), made before any tab can download.
+    IOUtils.makeDirectory(refusedDir(), {
+      createAncestors: true,
+      ignoreExisting: true,
+      permissions: 0o700,
+    }).catch(console.error);
     lazy.Integration.downloads.register(downloadOverride);
     try {
       wrapDialog();
@@ -1271,9 +1332,39 @@ export const AgentDownloads = {
 
   SaveRefused,
 
-  /** Check (and make) the quarantine folder now: at startup and when `[mcp]` changes. */
-  ensureQuarantine() {
-    return checkFolder().catch((e) => console.error("vimma: quarantine", e));
+  /**
+   * Check (and make) the quarantine folder now, when `[mcp]` changes (startup's call comes
+   * before config.toml is read): only once config.toml has been read, and only while agents are
+   * on (#1984). A user who never turns agents on gets no folder; a tab of the agent workspace
+   * (checkForTab) and an agent download or save check it first all the same (admit,
+   * saveToQuarantine, saveFolder).
+   * @returns {Promise<void>}
+   */
+  async ensureQuarantine() {
+    if (!McpHost.config || !McpHost.state.enabled) return;
+    await checkFolder().catch((e) => console.error("vimma: quarantine", e));
+  },
+
+  /**
+   * A tab of the agent workspace is attached (AgentPages): once config.toml has been read, the
+   * folder is checked now unless it was for the folder in force, so that the tab's first
+   * download goes into it, even one opened without the dialog. True when a check ran and the
+   * tabs' folders should be set again. With agents off, this is what makes the folder: an agent
+   * tab is the first agent use.
+   * @returns {Promise<boolean>}
+   */
+  checkForTab() {
+    if (!McpHost.config || folder?.dir === quarantineDir()) return Promise.resolve(false);
+    tabCheck ??= checkFolder()
+      .then(() => folder?.dir === quarantineDir())
+      .catch((e) => {
+        console.error("vimma: quarantine", e);
+        return false;
+      })
+      .finally(() => {
+        tabCheck = null;
+      });
+    return tabCheck;
   },
 
   /**
