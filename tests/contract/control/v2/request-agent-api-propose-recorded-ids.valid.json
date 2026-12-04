@@ -1,0 +1,35 @@
+{
+  "description": "A proposal of a recording names at most 20 seen operations (recorded-apis behaviour 16)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 32,
+    "command": "agent-api-propose",
+    "args": {
+      "name": "shop",
+      "purpose": "weekly groceries",
+      "only": [
+        "get-api-items-0",
+        "get-api-items-1",
+        "get-api-items-2",
+        "get-api-items-3",
+        "get-api-items-4",
+        "get-api-items-5",
+        "get-api-items-6",
+        "get-api-items-7",
+        "get-api-items-8",
+        "get-api-items-9",
+        "get-api-items-10",
+        "get-api-items-11",
+        "get-api-items-12",
+        "get-api-items-13",
+        "get-api-items-14",
+        "get-api-items-15",
+        "get-api-items-16",
+        "get-api-items-17",
+        "get-api-items-18",
+        "get-api-items-19"
+      ]
+    }
+  }
+}

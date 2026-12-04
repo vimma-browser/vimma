@@ -1,0 +1,14 @@
+{
+  "description": "A proposal of a recording: a name, a purpose and the seen operations it needs, without spec and base (recorded-apis behaviour 16)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 31,
+    "command": "agent-api-propose",
+    "args": {
+      "name": "shop",
+      "purpose": "weekly groceries",
+      "only": ["get-api-products-p1", "query-SearchProducts", "post-api-basket-items"]
+    }
+  }
+}

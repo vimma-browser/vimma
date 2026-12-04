@@ -760,7 +760,17 @@ describe("agent commands: results and errors", () => {
     const purpose =
       "purpose must be 1 to 120 printable characters on one line: what you mean to do with " +
       "the service";
-    expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base"), purpose]);
+    expect(propose({ name: "petstore", spec: "", base: "" })).toEqual([
+      address("spec"),
+      address("base"),
+      purpose,
+    ]);
+    // recorded-apis behaviour 16: without spec and base, a proposal names seen operations.
+    expect(propose({ name: "petstore" })).toEqual([
+      purpose,
+      "only must be a list of 1 to 20 operation ids of the recording, from vimma_api_find: " +
+        "1 to 100 of letters, digits, _ . / : and -",
+    ]);
     // A filler (U+3164) draws nothing, as vimma-ctl refuses it too (review of Delivery 11).
     for (const v of ["", " ", 1, "a\nb", "a\u202eb", "a\u2028b", "\u3164", "x".repeat(121)]) {
       expect(propose({ ...base, purpose: v }), JSON.stringify(v)).toEqual([purpose]);

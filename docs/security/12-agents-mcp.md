@@ -2438,6 +2438,21 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   line or paragraph separator, or a filler that draws nothing (`FILL_INVISIBLE`); `only` is at
   most 16 tags or paths of the same characters, each as a service file takes it (decision 26).
   Both are refused before anything is asked when they are of another shape.
+  A proposal of operations of a recording ([recorded-apis](../specs/recorded-apis.md)
+  behaviour 16) gives neither `spec` nor `base`: the two come together or not at all, one of
+  them alone is refused, and without them `only` is required and holds 1 to 20 seen operation
+  ids, each 1 to 100 of ASCII letters, digits, `_`, `.`, `/`, `:` and `-`, the characters of a
+  recorded id, so that an id a refusal repeats or a question shows holds no space, markup or
+  control. Whether each id is in the seen list is checked in the browser (RA8 of
+  [23-recorded-apis.md](23-recorded-apis.md)). Until Vimma records sites, such a proposal is
+  refused before anything is asked, counted towards the limits above, with words that name
+  `spec` and `base` for a published API. `vimma-ctl mcp`'s `vimma_api_propose` requires only
+  `name` and `purpose` and checks the same rules, and its instructions tell an agent never to
+  ask a tool to start a recording.
+  [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),
+  [`without spec and base, only is required: 1 to 20 ids of the recording's characters`](../../packages/vimma-core/test/control-api.test.ts),
+  [`api_propose_of_a_recording_names_seen_operations`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js)
   It is refused before anything is asked while
   `[mcp] api_propose` is `"off"` (default `"ask"`) or not known (before a good read of
   config.toml, at startup or while the file has errors: `ConfigHost` then hands `McpHost` no

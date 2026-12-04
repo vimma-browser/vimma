@@ -164,8 +164,10 @@ pub enum ToolCall {
     /// agent-apis behaviour 22: a service for apis/, as exactly a name, a spec and a base.
     ApiPropose {
         name: String,
-        spec: String,
-        base: String,
+        /// With `base`, a published API's description; both `None` for a recording
+        /// (docs/specs/recorded-apis.md behaviour 16).
+        spec: Option<String>,
+        base: Option<String>,
         purpose: String,
         only: Option<Vec<String>>,
     },

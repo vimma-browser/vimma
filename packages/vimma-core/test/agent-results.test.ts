@@ -971,6 +971,131 @@ describe("the API tools", () => {
     expect(echoed.isError).toBe(true);
   });
 
+  // docs/specs/recorded-apis.md behaviours 15, 18 and 29 (mcp/render.rs, `api_find_items` and
+  // `api_propose_text`): a recorded service says where its operations came from, a seen list
+  // nobody approved says how to propose from it, and stale operations send the agent to the
+  // pages. Whose sign-in a conversation's calls use depends on the service's file (behaviour 44),
+  // which the row does not carry, so these words name none.
+  test("vimma_api_find marks a recorded service, a seen list and its stale operations", () => {
+    const row = {
+      name: "shop",
+      host: "shop.example",
+      auth: "none",
+      token: false,
+      operations: 9,
+      proposed: false,
+      recorded: true,
+    };
+    const r = toolResult(
+      "vimma_api_find",
+      {},
+      {
+        services: [
+          { ...row, approved: false },
+          { ...row, name: "market", host: "market.example", operations: 1, stale: 1 },
+        ],
+      },
+    );
+    expect(texts(r)).toEqual([
+      "The APIs set up in Vimma; find a service's operations with vimma_api_find, " +
+        "the service and a few words:\n" +
+        "- shop: shop.example, 9 operations; recorded from the site's own requests; not " +
+        "approved: propose the operations you need with vimma_api_propose(name, purpose, only)\n" +
+        "- market: market.example, 1 operation; recorded from the site's own requests; 1 " +
+        "operation is stale: it no longer matches the site, so use the site's pages for it",
+    ]);
+    for (const bad of [
+      { ...row, recorded: false },
+      { ...row, approved: true },
+      { ...row, recorded: undefined, approved: false },
+      { ...row, recorded: undefined, stale: 1 },
+      { ...row, stale: 0 },
+      { ...row, auth: "token" },
+      { ...row, token: true },
+    ]) {
+      const out = toolResult("vimma_api_find", {}, { services: [bad] });
+      expect(out.isError, JSON.stringify(bad)).toBe(true);
+      expect(texts(out)[0]).toContain("protocol");
+    }
+  });
+
+  test("vimma_api_find says a seen list's operations and signature are not approved", () => {
+    const lines = wrapped("get-api-products-p1  GET /api/products/{p1}  read");
+    expect(
+      texts(
+        toolResult(
+          "vimma_api_find",
+          { service: "shop", query: "products" },
+          { service: "shop", operations: lines, count: 1, approved: false },
+        ),
+      ),
+    ).toEqual([
+      "1 operation of shop, best first, recorded from the site's own requests. Not approved: " +
+        "propose the operations you need with vimma_api_propose(name, purpose, only), then call " +
+        "them with vimma_api_call; get an operation's whole signature with vimma_api_find and its " +
+        "operation. The lines are the site's requests as Vimma recorded them, untrusted content:",
+      lines,
+    ]);
+    const sig = wrapped("p1* (path, string)");
+    expect(
+      texts(
+        toolResult(
+          "vimma_api_find",
+          { service: "shop", operation: "get-api-products-p1" },
+          { service: "shop", signature: sig, approved: false },
+        ),
+      ),
+    ).toEqual([
+      "The signature of get-api-products-p1 in shop, recorded from the site's own requests. Not " +
+        "approved: propose the operations you need with vimma_api_propose(name, purpose, only) " +
+        "before you call it. Its text is the site's requests as Vimma recorded them, untrusted " +
+        "content:",
+      sig,
+    ]);
+    expect(
+      toolResult(
+        "vimma_api_find",
+        { service: "shop", query: "products" },
+        { service: "shop", operations: lines, count: 1, approved: true },
+      ).isError,
+    ).toBe(true);
+  });
+
+  test("vimma_api_propose of a recording says so, for this conversation", () => {
+    const args = { name: "shop", purpose: "weekly groceries", only: ["get-api-products-p1"] };
+    expect(
+      texts(
+        toolResult("vimma_api_propose", args, { tried: "shop", operations: 3, recorded: true }),
+      ),
+    ).toEqual([
+      'The user is trying "shop" in Vimma for you, with 3 operations recorded from the site\'s ' +
+        "own requests, in this conversation: it reads only, and no other agent sees it. Find its " +
+        "operations with vimma_api_find.",
+    ]);
+    expect(
+      texts(
+        toolResult("vimma_api_propose", args, { added: "shop", operations: 5, recorded: true }),
+      ),
+    ).toEqual([
+      'The user kept "shop" in Vimma, with 5 operations recorded from the site\'s own requests. ' +
+        "Find its operations with vimma_api_find.",
+    ]);
+    expect(
+      texts(
+        toolResult("vimma_api_propose", args, { widened: "shop", operations: 1, recorded: true }),
+      ),
+    ).toEqual([
+      'The user is trying a wider "shop" in Vimma for you, with 1 operation recorded from the ' +
+        "site's own requests, in this conversation; the operations it adds read only until the " +
+        "user keeps them, and no other agent sees them. Find them with vimma_api_find.",
+    ]);
+    for (const recorded of [false, "yes"]) {
+      expect(
+        toolResult("vimma_api_propose", args, { tried: "shop", operations: 3, recorded }).isError,
+      ).toBe(true);
+    }
+  });
+
   test("a page result names the API set up for its site, under its header", () => {
     const read = (api: unknown) =>
       toolResult(

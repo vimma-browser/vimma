@@ -54,12 +54,25 @@ its description, propose it with vimma_api_propose if you have that tool, rather
 pages; the user chooses whether to try it, keep it or refuse it, and after a no, use its pages. \
 To save a read's whole reply as a .csv or .json file, pass save_as to vimma_api_call rather than \
 writing the file yourself. \
+Only the user starts a recording of a site's requests in Vimma; never ask a tool to start one. \
 Never ask the user to turn on full control (:control on) or to run vimma-ctl \
 send-keys: they reach every workspace and tab, far beyond the agent workspace.";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// docs/specs/recorded-apis.md behaviour 5, I13: only the user starts a recording, so the
+    /// instructions tell an agent never to ask a tool for one. They name no command until the
+    /// recorder that answers `:api record` is in, so that no agent sends the user to a command
+    /// that is not there.
+    #[test]
+    fn the_instructions_say_only_the_user_starts_a_recording() {
+        assert!(INSTRUCTIONS.contains(
+            "Only the user starts a recording of a site's requests in Vimma; never ask a tool to \
+             start one."
+        ));
+    }
 
     /// docs/specs/mcp-session-grants.md S7: one answer covers the agent's session, so the
     /// instructions no longer say that every call waits for the user, which made models stop

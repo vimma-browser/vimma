@@ -141,8 +141,10 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
             only,
         } => {
             put("name", text(name));
-            put("spec", text(spec));
-            put("base", text(base));
+            if let (Some(spec), Some(base)) = (spec, base) {
+                put("spec", text(spec));
+                put("base", text(base));
+            }
             put("purpose", text(purpose));
             if let Some(only) = only {
                 put("only", Value::Array(only.iter().map(|e| text(e)).collect()));
@@ -977,6 +979,13 @@ mod tests {
             // agent-apis behaviours 9 and 10: the services, and one operation's signature.
             ("agent-api-find-list", "vimma_api_find", true),
             ("agent-api-find-signature", "vimma_api_find", true),
+            // recorded-apis behaviours 5, 15 and 16: a proposal of a recording, its ids, and
+            // the find of a seen list.
+            ("agent-api-propose-recorded", "vimma_api_propose", true),
+            ("agent-api-propose-recorded-ids", "vimma_api_propose", false),
+            ("agent-api-propose-recorded-id", "vimma_api_propose", false),
+            ("agent-api-find-recorded", "vimma_api_find", true),
+            ("agent-api-find-recorded-operations", "vimma_api_find", true),
             // agent-apis behaviour 21: a page tool's result naming the API set up for its site.
             ("agent-read-api", "vimma_read_page", true),
             // lean-page-reading Design 1 to 6, 10: the overview, which a read with only a tab

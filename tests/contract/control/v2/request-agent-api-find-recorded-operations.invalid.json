@@ -1,0 +1,12 @@
+{
+  "description": "A query needs a service",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 35,
+    "command": "agent-api-find",
+    "args": {
+      "query": "products"
+    }
+  }
+}

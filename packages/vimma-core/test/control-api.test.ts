@@ -1,10 +1,18 @@
 // Edges of the agent API commands' socket checks (docs/specs/agent-apis.md behaviours 9 to 14, 21,
-// 22, 38 and 55; docs/specs/agent-export.md behaviours 11, 13 and 17; docs/security/12-agents-mcp.md):
+// 22, 38 and 55; docs/specs/agent-export.md behaviours 11, 13 and 17; docs/specs/recorded-apis.md
+// behaviours 5, 15 and 16; docs/security/12-agents-mcp.md):
 // each limit and each refusal the mutation run (issue #1693) found unpinned. Accepted values sit
 // exactly on a limit; refused ones are one step past it, or of a type a loose check would let in.
 import { describe, expect, test } from "vitest";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
-import { MAX_API_CALLS, parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import {
+  AGENT_COMMANDS,
+  CONTROL_COMMANDS,
+  MAX_API_CALLS,
+  RESERVED_COMMANDS,
+  parseAgentRequest,
+  validateMessage,
+} from "../src/control/control.mjs";
 
 const req = (command: string, args: Record<string, unknown>) => ({
   type: "request",
@@ -318,6 +326,176 @@ describe("a page result's API hint (behaviour 21)", () => {
   test("the rest of the result is still checked", () => {
     expect(result("agent-activate", { ...page, api: ["pets"], html: "x" })).toEqual([
       'unknown field "result.html"',
+    ]);
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 5, 15 and 16 on the wire: a proposal of a recording names
+// seen operations and no address; the find of one carries Vimma's markers; and no command starts
+// a recording, which only the user does (docs/security/23-recorded-apis.md RA1).
+describe("a proposal of a recording (recorded-apis behaviour 16)", () => {
+  const recorded = { name: "shop", purpose: "weekly groceries", only: ["get-api-products-p1"] };
+  const propose = (args: Record<string, unknown>) => errorsOf(req("agent-api-propose", args));
+  const TOGETHER =
+    "spec and base are given together, for a published API; leave both out to propose " +
+    "operations of a recording";
+  const IDS =
+    "only must be a list of 1 to 20 operation ids of the recording, from vimma_api_find: " +
+    "1 to 100 of letters, digits, _ . / : and -";
+  const SPEC = "https://petstore3.swagger.io/api/v3/openapi.json";
+
+  test("a name, a purpose and 1 to 20 seen ids, without spec and base, is a whole request", () => {
+    expect(propose(recorded)).toEqual([]);
+    const twenty = Array.from({ length: 20 }, (_, i) => `query-Op${i}`);
+    expect(propose({ ...recorded, only: twenty })).toEqual([]);
+    expect(
+      propose({ ...recorded, only: ["api:query-SearchProducts", "a/b.c_d", "x".repeat(100)] }),
+    ).toEqual([]);
+  });
+
+  test("spec without base, or base without spec, is refused for that", () => {
+    expect(propose({ ...recorded, spec: SPEC })).toEqual([TOGETHER]);
+    expect(propose({ ...recorded, base: "https://petstore3.swagger.io/api/v3" })).toEqual([
+      TOGETHER,
+    ]);
+  });
+
+  test("without spec and base, only is required: 1 to 20 ids of the recording's characters", () => {
+    const bare: Record<string, unknown> = { ...recorded };
+    delete bare.only;
+    expect(propose(bare)).toEqual([IDS]);
+    expect(propose({ ...recorded, only: [] })).toEqual([IDS]);
+    expect(propose({ ...recorded, only: Array.from({ length: 21 }, (_, i) => `op${i}`) })).toEqual([
+      IDS,
+    ]);
+    for (const id of ["get products", "", "x".repeat(101), "a\u202eb", "é", 1, ["a"]]) {
+      expect(propose({ ...recorded, only: ["ok", id] }), JSON.stringify(id)).toEqual([IDS]);
+    }
+    expect(propose({ ...recorded, only: "get-api-products-p1" })).toEqual([IDS]);
+  });
+
+  test("the name and the purpose are checked as for a published API", () => {
+    expect(propose({ ...recorded, name: "Shop" })).toEqual([
+      "name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter",
+    ]);
+    expect(propose({ ...recorded, purpose: "a\nb" })).toEqual([
+      "purpose must be 1 to 120 printable characters on one line: what you mean to do with " +
+        "the service",
+    ]);
+  });
+
+  test("a recorded proposal is handed on without spec and base; a lone spec is not", () => {
+    expect(parseAgentRequest("agent-api-propose", recorded)).toStrictEqual({
+      command: "agent-api-propose",
+      args: recorded,
+    });
+    expect(parseAgentRequest("agent-api-propose", { ...recorded, spec: SPEC })).toBeNull();
+    expect(parseAgentRequest("agent-api-propose", { ...recorded, only: [] })).toBeNull();
+  });
+});
+
+describe("no command starts a recording (recorded-apis behaviour 5)", () => {
+  test("no command of any role or version names a recording", () => {
+    const all = [...CONTROL_COMMANDS, ...RESERVED_COMMANDS, ...AGENT_COMMANDS];
+    expect(all.filter((c) => /record/i.test(c))).toEqual([]);
+    expect(errorsOf(req("agent-api-record", { name: "shop" }))[0]).toMatch(
+      /^command must be one of/,
+    );
+  });
+
+  test("no API command takes an argument that asks for a recording", () => {
+    expect(errorsOf(req("agent-api-find", { record: true }))).toEqual([
+      'unknown field "args.record"',
+    ]);
+    expect(
+      errorsOf(req("agent-api-propose", { name: "shop", purpose: "p", only: ["a"], record: true })),
+    ).toEqual(['unknown field "args.record"']);
+  });
+});
+
+describe("agent-api-find's result: a recorded service (recorded-apis behaviour 15)", () => {
+  const row = {
+    name: "shop",
+    host: "shop.example",
+    auth: "none",
+    token: false,
+    operations: 9,
+    proposed: false,
+    recorded: true,
+  };
+  const services = (value: unknown) => result("agent-api-find", { services: value });
+
+  test("recorded, approved: false and a count of stale operations pass", () => {
+    expect(services([row])).toEqual([]);
+    expect(services([{ ...row, approved: false }])).toEqual([]);
+    expect(services([{ ...row, stale: 2 }])).toEqual([]);
+    expect(services([{ ...row, tried: true }])).toEqual([]);
+  });
+
+  test("recorded is there only as true; approved only as false, on a recorded row", () => {
+    expect(services([{ ...row, recorded: false }])).toEqual([
+      "result.services[0].recorded must be true when present",
+    ]);
+    expect(services([{ ...row, approved: true }])).toEqual([
+      "result.services[0].approved must be false when present",
+    ]);
+    const published: Record<string, unknown> = { ...row };
+    delete published.recorded;
+    expect(services([{ ...published, approved: false }])).toEqual([
+      "result.services[0].approved and stale are for a recorded service",
+    ]);
+    expect(services([{ ...published, stale: 1 }])).toEqual([
+      "result.services[0].approved and stale are for a recorded service",
+    ]);
+  });
+
+  test("stale is a positive count", () => {
+    for (const stale of [0, -1, 1.5, "2", true]) {
+      expect(services([{ ...row, stale }]), JSON.stringify(stale)).toEqual([
+        "result.services[0].stale must be a positive integer when present",
+      ]);
+    }
+  });
+
+  test("a recorded row has no token and no token auth", () => {
+    expect(services([{ ...row, auth: "token" }])).toEqual([
+      'result.services[0] is recorded: its auth is "none" and its token false',
+    ]);
+    expect(services([{ ...row, token: true }])).toEqual([
+      'result.services[0] is recorded: its auth is "none" and its token false',
+    ]);
+  });
+});
+
+describe("agent-api-find's result: operations of a seen list not yet approved", () => {
+  const lines = fenced("get-api-products-p1  GET /api/products/{p1}  read");
+
+  test("approved is there only as false", () => {
+    const ops = { service: "shop", operations: lines, count: 1 };
+    expect(result("agent-api-find", { ...ops, approved: false })).toEqual([]);
+    expect(result("agent-api-find", { ...ops, approved: true })).toEqual([
+      "result.approved must be false when present",
+    ]);
+    const sig = { service: "shop", signature: fenced("get-api-products-p1") };
+    expect(result("agent-api-find", { ...sig, approved: false })).toEqual([]);
+    expect(result("agent-api-find", { ...sig, approved: "no" })).toEqual([
+      "result.approved must be false when present",
+    ]);
+  });
+});
+
+describe("agent-api-propose's result: recorded (recorded-apis behaviour 18)", () => {
+  test("recorded is there only as true, beside the name and the count", () => {
+    for (const key of ["tried", "added", "widened"]) {
+      expect(result("agent-api-propose", { [key]: "shop", operations: 5, recorded: true })).toEqual(
+        [],
+      );
+      expect(
+        result("agent-api-propose", { [key]: "shop", operations: 5, recorded: false }),
+      ).toEqual(["result.recorded must be true when present"]);
+    }
+    expect(result("agent-api-propose", { added: "shop", operations: 5, source: "x" })).toEqual([
+      'unknown field "result.source"',
     ]);
   });
 });

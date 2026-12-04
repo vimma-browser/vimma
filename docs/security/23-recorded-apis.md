@@ -33,10 +33,20 @@ container's origin attributes carries that container's cookies and no other's (M
   `:api record stop` are commands of the command line, which agent keys do not have, and a
   recording starts only after your `y` to a notice in Vimma's own interface that says what is
   kept and that the site may not allow automated use. No agent tool, page or control-socket
-  command **never** starts, stops or approves one: `vimma_api_propose` for a name that is not
-  recorded, and any tool argument that asks for a recording, is a tool error that says you
-  start one with `:api record <name>` (spec behaviours 1, 2 and 5, decision 1).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  command **ever** starts, stops or approves one: a tool argument that asks for a recording is
+  refused as an unknown argument, and until Vimma records sites a proposal of a recording is
+  refused before anything is asked, with words that name `spec` and `base` for a published API
+  (spec behaviours 1, 2 and 5, decision 1). The control protocol has no command that names a
+  recording, no API command or MCP tool takes an argument that asks for one, and the MCP
+  instructions tell an agent never to ask a tool to start one:
+  [`no command of any role or version names a recording`](../../packages/vimma-core/test/control-api.test.ts),
+  [`no API command takes an argument that asks for a recording`](../../packages/vimma-core/test/control-api.test.ts),
+  [`a_proposal_needs_no_address_and_no_tool_starts_a_recording`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`the_instructions_say_only_the_user_starts_a_recording`](../../tools/vimma-ctl/src/mcp/instructions.rs),
+  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js).
+  The commands, the notice, the stop, and the tool error of behaviour 5 for a name that is not
+  recorded, which says that you start one with `:api record <name>`: **⚠ gap**
+  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA2. While a recording runs, the status bar of every window **must** show its mark with the
   name and the number of seen operations (`● rec shop 9`), for as long as any request is
   observed (behaviour 3). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
@@ -105,7 +115,10 @@ container's origin attributes carries that container's cookies and no other's (M
   seen list, when an operation's host is not one of the site's own hosts, and when `spec` or
   `base` is given. It asks one question every time, under any grant, with `t`, `k` and `n`
   only, naming every proposed operation; a tried recorded service only reads, a wider proposal asks again, and an agent's proposal **never** relabels a write as a read: only you do, in the picker (behaviours 16 to 20,
-  decisions 4, 7 and 20).
+  decisions 4, 7 and 20). A proposal that gives one of `spec` and `base`, or ids of other
+  characters than a recorded id's, is refused by the socket's validator:
+  [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),
+  [`without spec and base, only is required: 1 to 20 ids of the recording's characters`](../../packages/vimma-core/test/control-api.test.ts).
   `k` keeps the service without a `proposed` line and turns on the writes the question
   lists: the file says `write = true` when a kept operation is a write, the question names
   each such operation by id under `(writes, asked)` and its hint then says

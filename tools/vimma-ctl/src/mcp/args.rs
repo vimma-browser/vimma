@@ -405,6 +405,11 @@ const MAX_API_ADDRESS: usize = 2048;
 const MAX_API_PURPOSE: usize = 120;
 const MAX_API_ONLY: usize = 16;
 const MAX_API_ONLY_CHARS: usize = 200;
+/// The fewest and most seen operations a proposal of a recording names, and an id's longest
+/// (vimma-core's `MIN_PROPOSED_IDS`, `MAX_PROPOSED_IDS` and `RECORDED_ID`).
+const MIN_RECORDED_IDS: usize = 1;
+const MAX_RECORDED_IDS: usize = 20;
+const MAX_RECORDED_ID_CHARS: usize = 100;
 
 /// vimma-core's `PRINTABLE_LINE`: no tab or other control, format character, line or paragraph
 /// separator, so the text stays one line wherever Vimma shows it.
@@ -696,10 +701,22 @@ fn fields_error() -> String {
     )
 }
 
+/// A seen operation's id (docs/specs/recorded-apis.md behaviour 11; vimma-core's `RECORDED_ID`,
+/// `^[\w./:-]{1,100}$`): ASCII letters, digits, `_`, `.`, `/`, `:` and `-`, so that no id holds
+/// a space and Vimma's own marks after one cannot be forged.
+fn is_recorded_id(s: &str) -> bool {
+    (1..=MAX_RECORDED_ID_CHARS).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_./:-".contains(&b))
+}
+
 /// `vimma_api_propose`'s arguments (agent-apis behaviours 22 and 35, decisions 21 and 30): a
 /// name, a `spec`, a `base`, a `purpose` and an optional `only`, nothing that could set a
 /// token, `write`, `read_ops` or any other key. The browser checks both addresses against
-/// behaviour 4 and `only` against decision 26 before it asks.
+/// behaviour 4 and `only` against decision 26 before it asks. A proposal of a recording
+/// (recorded-apis behaviour 16) gives neither address, and `only` is then 1 to 20 seen
+/// operation ids, which the browser checks against the seen list; `spec` and `base` come
+/// together or not at all.
 pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(arguments, &["name", "spec", "base", "purpose", "only"])?;
     let name = match arguments.get("name") {
@@ -711,6 +728,20 @@ pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<To
             );
         }
     };
+    match (
+        arguments.contains_key("spec"),
+        arguments.contains_key("base"),
+    ) {
+        (false, false) => return recorded_propose_args(arguments, name),
+        (true, true) => {}
+        _ => {
+            return Err(
+                "spec and base are given together, for a published API; leave both out \
+                        to propose operations of a recording"
+                    .into(),
+            );
+        }
+    }
     let address = |key: &str| match arguments.get(key) {
         Some(Value::String(s))
             if (1..=MAX_API_ADDRESS).contains(&s.len())
@@ -725,21 +756,7 @@ pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<To
     };
     let spec = address("spec")?;
     let base = address("base")?;
-    let purpose = match arguments.get("purpose") {
-        Some(Value::String(s))
-            if !s.trim().is_empty()
-                && s.chars().count() <= MAX_API_PURPOSE
-                && is_printable_line(s) =>
-        {
-            s.clone()
-        }
-        _ => {
-            return Err(format!(
-                "purpose must be 1 to {MAX_API_PURPOSE} printable characters on one line: what \
-                 you mean to do with the service"
-            ));
-        }
-    };
+    let purpose = propose_purpose(arguments)?;
     let only_error = || {
         format!(
             "only must be a list of at most {MAX_API_ONLY} tags or paths of 1 to \
@@ -766,10 +783,65 @@ pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<To
     };
     Ok(ToolCall::ApiPropose {
         name,
-        spec,
-        base,
+        spec: Some(spec),
+        base: Some(base),
         purpose,
         only: only_list,
+    })
+}
+
+/// A proposal's `purpose` (agent-apis behaviour 35): one printable line of at most 120
+/// characters.
+fn propose_purpose(arguments: &BTreeMap<String, Value>) -> Result<String, String> {
+    match arguments.get("purpose") {
+        Some(Value::String(s))
+            if !s.trim().is_empty()
+                && s.chars().count() <= MAX_API_PURPOSE
+                && is_printable_line(s) =>
+        {
+            Ok(s.clone())
+        }
+        _ => Err(format!(
+            "purpose must be 1 to {MAX_API_PURPOSE} printable characters on one line: what you \
+             mean to do with the service"
+        )),
+    }
+}
+
+/// A proposal of a recording (recorded-apis behaviour 16): the name, the purpose and 1 to 20
+/// seen operation ids, nothing else.
+fn recorded_propose_args(
+    arguments: &BTreeMap<String, Value>,
+    name: String,
+) -> Result<ToolCall, String> {
+    let purpose = propose_purpose(arguments)?;
+    let ids = match arguments.get("only") {
+        Some(Value::Array(entries))
+            if (MIN_RECORDED_IDS..=MAX_RECORDED_IDS).contains(&entries.len()) =>
+        {
+            entries
+                .iter()
+                .map(|e| match e {
+                    Value::String(s) if is_recorded_id(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()
+        }
+        _ => None,
+    };
+    let Some(ids) = ids else {
+        return Err(format!(
+            "only must be a list of {MIN_RECORDED_IDS} to {MAX_RECORDED_IDS} operation ids of \
+             the recording, from vimma_api_find: 1 to {MAX_RECORDED_ID_CHARS} of letters, \
+             digits, _ . / : and -"
+        ));
+    };
+    Ok(ToolCall::ApiPropose {
+        name,
+        spec: None,
+        base: None,
+        purpose,
+        only: Some(ids),
     })
 }
 
@@ -2057,7 +2129,7 @@ mod tests {
             (
                 "vimma_api_propose",
                 r#"{"name":"pets","base":"https://a.example","purpose":"p"}"#,
-                "spec must be an address of 1 to 2048",
+                "spec and base are given together, for a published API",
             ),
             (
                 "vimma_api_propose",
@@ -2275,6 +2347,88 @@ mod tests {
             };
             let (sent, args) = call.tool.command();
             assert_eq!(sent, "agent-api-propose");
+            assert_eq!(args, crate::json::parse(&arguments).unwrap(), "{arguments}");
+        }
+    }
+
+    /// docs/specs/recorded-apis.md behaviour 16, I13: a proposal of a recording names 1 to 20
+    /// seen operations by id and no address; spec and base come together or not at all, and the
+    /// browser checks the ids against the seen list before it asks.
+    #[test]
+    fn api_propose_of_a_recording_names_seen_operations() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let together = "spec and base are given together, for a published API; leave both out to \
+                        propose operations of a recording";
+        let ids = "only must be a list of 1 to 20 operation ids of the recording, from \
+                   vimma_api_find: 1 to 100 of letters, digits, _ . / : and -";
+        let head = r#""name":"shop","purpose":"weekly groceries""#;
+        let list = |n: usize| {
+            (0..n)
+                .map(|i| format!("\"get-api-items-{i}\""))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let long_id = format!("{{{head},\"only\":[\"{}\"]}}", "x".repeat(101));
+        for (arguments, says) in [
+            (
+                format!(r#"{{{head},"spec":"https://a.example/o.json","only":["a"]}}"#),
+                together,
+            ),
+            (
+                format!(r#"{{{head},"base":"https://a.example","only":["a"]}}"#),
+                together,
+            ),
+            // Both given: a published API's, each checked as an address.
+            (
+                r#"{"name":"pets","spec":1,"base":"https://a.example","purpose":"p"}"#.to_string(),
+                "spec must be an address of 1 to 2048",
+            ),
+            (format!("{{{head}}}"), ids),
+            (format!(r#"{{{head},"only":[]}}"#), ids),
+            (format!(r#"{{{head},"only":[{}]}}"#, list(21)), ids),
+            (format!(r#"{{{head},"only":["get api products"]}}"#), ids),
+            (format!(r#"{{{head},"only":["ok",""]}}"#), ids),
+            (format!(r#"{{{head},"only":["a\u202eb"]}}"#), ids),
+            (format!(r#"{{{head},"only":["é"]}}"#), ids),
+            (format!(r#"{{{head},"only":[1]}}"#), ids),
+            (format!(r#"{{{head},"only":"get-api-products-p1"}}"#), ids),
+            (long_id, ids),
+            (
+                r#"{"name":"Shop","purpose":"p","only":["a"]}"#.to_string(),
+                "name must be a service name",
+            ),
+            (
+                r#"{"name":"shop","purpose":"a\nb","only":["a"]}"#.to_string(),
+                "purpose must be 1 to 120 printable characters on one line",
+            ),
+            (
+                format!(r#"{{{head},"only":["a"],"record":true}}"#),
+                "unknown argument \"record\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, "vimma_api_propose", &arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+        for arguments in [
+            format!(r#"{{{head},"only":["get-api-products-p1"]}}"#),
+            format!(r#"{{{head},"only":[{}]}}"#, list(20)),
+            format!(
+                r#"{{{head},"only":["api:query-SearchProducts","get-api/v2.products_p1","{}"]}}"#,
+                "x".repeat(100)
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_api_propose", &arguments))
+            else {
+                panic!("{arguments}: not a call");
+            };
+            let (sent, args) = call.tool.command();
+            assert_eq!(sent, "agent-api-propose");
+            // Nothing is added: no spec, no base, the ids as given.
             assert_eq!(args, crate::json::parse(&arguments).unwrap(), "{arguments}");
         }
     }

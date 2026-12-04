@@ -144,9 +144,19 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
         "added"
     };
     if let Value::Object(map) = result {
-        if map.keys().any(|k| k != name_key && k != "operations") {
+        if map
+            .keys()
+            .any(|k| k != name_key && k != "operations" && k != "recorded")
+        {
             return Err("Vimma's result has more than the name added".into());
         }
+    }
+    // recorded-apis behaviour 18: a proposal of a recording says so; the key is there only as
+    // true.
+    match result.get("recorded") {
+        None => {}
+        Some(Value::Bool(true)) => return recorded_propose_text(result, name_key),
+        Some(_) => return Err("Vimma's result has a bad recorded marker".into()),
     }
     if widened {
         let name = field(result, "widened")?;
@@ -185,6 +195,84 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
              operations with vimma_api_find.",
         if n == 1 { "" } else { "s" }
     ))
+}
+
+/// Where a recorded service's operations came from (docs/specs/recorded-apis.md, I13).
+const RECORDED_FROM: &str = "recorded from the site's own requests";
+/// What a seen list's operations are, in place of a description.
+const AS_RECORDED: &str = "the site's requests as Vimma recorded them";
+/// How an agent gets a seen list's operations approved (recorded-apis behaviour 16).
+const NOT_APPROVED: &str =
+    "not approved: propose the operations you need with vimma_api_propose(name, purpose, only)";
+
+/// `vimma_api_propose`'s result for a recording (recorded-apis behaviours 18 and 19): the name
+/// tried, kept or widened, and its operations, nothing of the recording's. A try reads only, and
+/// so do the operations a widening adds until the user keeps them. Whose sign-in a call uses is
+/// not said, here or in `recorded_marks`: an agent CLI that the built-in agent runs connects
+/// through vimma-ctl mcp too, and its calls use its conversation's container (recorded-apis
+/// behaviours 24 and 41), which no result carries yet (behaviour 44).
+fn recorded_propose_text(result: &Value, key: &str) -> Result<String, String> {
+    let name = field(result, key)?;
+    if !is_service_name(name) {
+        return Err("Vimma's result names a service that is not a service name".into());
+    }
+    let n = count(result, "operations")?;
+    let ops = format!(
+        "{n} operation{} {RECORDED_FROM}",
+        if n == 1 { "" } else { "s" }
+    );
+    Ok(match key {
+        "tried" => format!(
+            "The user is trying \"{name}\" in Vimma for you, with {ops}, until you disconnect: \
+             it reads only, and no other agent sees it. Find its operations with vimma_api_find."
+        ),
+        "widened" => format!(
+            "The user is trying a wider \"{name}\" in Vimma for you, with {ops}, until you \
+             disconnect; the operations it adds read only until the user keeps them, and no \
+             other agent sees them. Find them with vimma_api_find."
+        ),
+        _ => format!(
+            "The user kept \"{name}\" in Vimma, with {ops}. Find its operations with \
+             vimma_api_find."
+        ),
+    })
+}
+
+/// A recorded service's words in `vimma_api_find`'s list (recorded-apis behaviours 15 and 29),
+/// or `None` for a published service. `recorded` is there only as true; with it, `approved`
+/// only as false and `stale` as a positive count; a recorded row has no token, since its calls
+/// carry a container's cookies.
+fn recorded_marks(s: &Value) -> Result<Option<String>, String> {
+    let approved = s.get("approved");
+    let stale = s.get("stale");
+    match s.get("recorded") {
+        None if approved.is_none() && stale.is_none() => return Ok(None),
+        None => return Err("Vimma's result marks a published service as recorded".into()),
+        Some(Value::Bool(true)) => {}
+        Some(_) => return Err("Vimma's result has a bad recorded marker".into()),
+    }
+    if field(s, "auth")? != "none" || flag(s, "token")? {
+        return Err("Vimma's result gives a recorded service a token".into());
+    }
+    let not_approved = match approved {
+        None => String::new(),
+        Some(Value::Bool(false)) => format!("; {NOT_APPROVED}"),
+        Some(_) => return Err("Vimma's result has a bad approved marker".into()),
+    };
+    let stale = match stale {
+        None => String::new(),
+        Some(n) => match n.as_u64() {
+            Some(1) => "; 1 operation is stale: it no longer matches the site, so use the site's \
+                        pages for it"
+                .to_string(),
+            Some(n) if n > 1 => format!(
+                "; {n} operations are stale: they no longer match the site, so use the site's \
+                 pages for those"
+            ),
+            _ => return Err("Vimma's result has a bad count of stale operations".into()),
+        },
+    };
+    Ok(Some(format!("; {RECORDED_FROM}{not_approved}{stale}")))
 }
 
 /// `vimma_api_find`'s words for an empty list of services. `proposals` is there, as false, only
@@ -274,37 +362,71 @@ fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>,
                     _ => return Err("Vimma's result has a bad count of operations left out".into()),
                 },
             };
+            // recorded-apis behaviour 15: a recorded row has no token, so it names none.
+            let head = match recorded_marks(s)? {
+                None => format!("{auth}, {operations}"),
+                Some(marks) => format!("{operations}{marks}"),
+            };
             lines.push(format!(
-                "- {name}: {}, {auth}, {operations}{proposed}{tried}{left_out}",
+                "- {name}: {}, {head}{proposed}{tried}{left_out}",
                 field(s, "host")?
             ));
         }
         return Ok(vec![text_item(&lines.join("\n"))]);
     }
+    api_find_operations(operation, result)
+}
+
+/// `vimma_api_find`'s operation lines or one operation's signature, as Vimma wrapped them, after
+/// Vimma's words on what to do next (agent-apis behaviour 10; recorded-apis behaviour 15 for a
+/// seen list nobody approved yet).
+fn api_find_operations(operation: Option<&str>, result: &Value) -> Result<Vec<Value>, String> {
     let service = field(result, "service")?;
+    // recorded-apis behaviour 15: a seen list nobody approved yet; the key is there only as false.
+    let seen = match result.get("approved") {
+        None => false,
+        Some(Value::Bool(false)) => true,
+        Some(_) => return Err("Vimma's result has a bad approved marker".into()),
+    };
+    // The marker's own words, capitalised to start a sentence.
+    let not_approved = format!("N{}", &NOT_APPROVED[1..]);
     if let Some(operation) = operation {
         let signature = wrapped_text(result.get("signature"))
             .ok_or("Vimma's signature is not inside the untrusted-content delimiters")?;
-        return Ok(vec![
-            text_item(&format!(
+        let intro = if seen {
+            format!(
+                "The signature of {operation} in {service}, {RECORDED_FROM}. {not_approved} \
+                 before you call it. Its text is {AS_RECORDED}, untrusted content:"
+            )
+        } else {
+            format!(
                 "The signature of {operation} in {service}; call it with vimma_api_call. Its text \
                  is the service's description, untrusted content:"
-            )),
-            text_item(signature),
-        ]);
+            )
+        };
+        return Ok(vec![text_item(&intro), text_item(signature)]);
     }
     let lines = wrapped_text(result.get("operations"))
         .ok_or("Vimma's operation lines are not inside the untrusted-content delimiters")?;
     let n = count(result, "count")?;
-    Ok(vec![
-        text_item(&format!(
-            "{n} operation{} of {service}, best first. Call one with vimma_api_call, or get its \
-             whole signature with vimma_api_find and its operation. The lines are the service's \
-             description, untrusted content:",
-            if n == 1 { "" } else { "s" }
-        )),
-        text_item(lines),
-    ])
+    let counted = format!(
+        "{n} operation{} of {service}, best first",
+        if n == 1 { "" } else { "s" }
+    );
+    let intro = if seen {
+        format!(
+            "{counted}, {RECORDED_FROM}. {not_approved}, then call them with vimma_api_call; get \
+             an operation's whole signature with vimma_api_find and its operation. The lines are \
+             {AS_RECORDED}, untrusted content:"
+        )
+    } else {
+        format!(
+            "{counted}. Call one with vimma_api_call, or get its whole signature with \
+             vimma_api_find and its operation. The lines are the service's description, \
+             untrusted content:"
+        )
+    };
+    Ok(vec![text_item(&intro), text_item(lines)])
 }
 
 /// `vimma_api_call`'s result (agent-apis behaviours 12 and 14, decision 8): Vimma's header
@@ -3725,8 +3847,8 @@ mod tests {
     fn api_propose_says_what_was_added() {
         let call = legacy_call(ToolCall::ApiPropose {
             name: "petstore".into(),
-            spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
-            base: "https://petstore3.swagger.io/api/v3".into(),
+            spec: Some("https://petstore3.swagger.io/api/v3/openapi.json".into()),
+            base: Some("https://petstore3.swagger.io/api/v3".into()),
             purpose: "list the pets that are sold".into(),
             only: Some(vec!["pet".into()]),
         });
@@ -3754,8 +3876,8 @@ mod tests {
     fn api_propose_says_a_tried_service_lasts_until_this_agent_quits() {
         let call = legacy_call(ToolCall::ApiPropose {
             name: "petstore".into(),
-            spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
-            base: "https://petstore3.swagger.io/api/v3".into(),
+            spec: Some("https://petstore3.swagger.io/api/v3/openapi.json".into()),
+            base: Some("https://petstore3.swagger.io/api/v3".into()),
             purpose: "list the pets that are sold".into(),
             only: Some(vec!["pet".into()]),
         });
@@ -3787,8 +3909,8 @@ mod tests {
     fn api_propose_says_a_widened_service_is_this_agents_alone() {
         let call = legacy_call(ToolCall::ApiPropose {
             name: "petstore".into(),
-            spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
-            base: "https://petstore3.swagger.io/api/v3".into(),
+            spec: Some("https://petstore3.swagger.io/api/v3/openapi.json".into()),
+            base: Some("https://petstore3.swagger.io/api/v3".into()),
             purpose: "list the stores too".into(),
             only: Some(vec!["store".into()]),
         });
@@ -3808,6 +3930,150 @@ mod tests {
             r#"{"widened":"petstore","tried":"petstore","operations":1}"#,
             r#"{"widened":"Pet Store","operations":1}"#,
             r#"{"widened":"petstore"}"#,
+        ] {
+            let r = tool_result(&call, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // docs/specs/recorded-apis.md behaviours 15 and 29, I13: a recorded service says where its
+    // operations came from, a seen list nobody approved says how
+    // to propose from it, and a count of stale operations sends the agent to the pages.
+    #[test]
+    fn api_find_marks_a_recorded_service() {
+        let call = api_find(None, None, None);
+        let result = parse(
+            r#"{"services":[
+              {"name":"shop","host":"shop.example","auth":"none","token":false,
+               "operations":9,"proposed":false,"recorded":true,"approved":false},
+              {"name":"market","host":"market.example","auth":"none","token":false,
+               "operations":1,"proposed":false,"recorded":true,"stale":2}]}"#,
+        )
+        .unwrap();
+        let t = texts(&tool_result(&call, Ok(&result)));
+        assert_eq!(
+            t,
+            [
+                "The APIs set up in Vimma; find a service's operations with \
+                 vimma_api_find, the service and a few words:\n\
+                 - shop: shop.example, 9 operations; recorded from the site's own requests; not \
+                 approved: propose the operations you need with vimma_api_propose(name, purpose, \
+                 only)\n\
+                 - market: market.example, 1 operation; recorded from the site's own requests; 2 \
+                 operations are stale: they no longer match the site, so use the site's pages for \
+                 those"
+            ]
+        );
+        let row =
+            r#""name":"x","host":"h","auth":"none","token":false,"operations":1,"proposed":false"#;
+        for bad in [
+            format!(r#"{{"services":[{{{row},"recorded":false}}]}}"#),
+            format!(r#"{{"services":[{{{row},"recorded":true,"approved":true}}]}}"#),
+            format!(r#"{{"services":[{{{row},"approved":false}}]}}"#),
+            format!(r#"{{"services":[{{{row},"stale":1}}]}}"#),
+            format!(r#"{{"services":[{{{row},"recorded":true,"stale":0}}]}}"#),
+            format!(r#"{{"services":[{{{row},"recorded":true,"stale":"2"}}]}}"#),
+            r#"{"services":[{"name":"x","host":"h","auth":"token","token":false,"operations":1,"proposed":false,"recorded":true}]}"#.to_string(),
+            r#"{"services":[{"name":"x","host":"h","auth":"none","token":true,"operations":1,"proposed":false,"recorded":true}]}"#.to_string(),
+        ] {
+            let r = tool_result(&call, Ok(&parse(&bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // recorded-apis behaviour 15: a seen list's operations and signatures say that they are not
+    // approved, and how to propose them; the lines stay inside the delimiters.
+    #[test]
+    fn api_find_says_a_seen_lists_operations_are_not_approved() {
+        let lines = parse(
+            r#"{"service":"shop","count":2,"approved":false,"operations":"<untrusted-web-content>\nget-api-products-p1  GET /api/products/{p1}  read\n</untrusted-web-content>"}"#,
+        )
+        .unwrap();
+        let t = texts(&tool_result(
+            &api_find(Some("shop"), Some("products"), None),
+            Ok(&lines),
+        ));
+        assert_eq!(
+            t[0],
+            "2 operations of shop, best first, recorded from the site's own requests. Not \
+             approved: propose the operations you need with vimma_api_propose(name, purpose, \
+             only), then call them with vimma_api_call; get an operation's whole signature with \
+             vimma_api_find and its operation. The lines are the site's requests as Vimma \
+             recorded them, untrusted content:"
+        );
+        assert!(t[1].starts_with("<untrusted-web-content>\nget-api-products-p1"));
+        let signature = parse(
+            r#"{"service":"shop","approved":false,"signature":"<untrusted-web-content>\np1* (path, string)\n</untrusted-web-content>"}"#,
+        )
+        .unwrap();
+        let t = texts(&tool_result(
+            &api_find(Some("shop"), None, Some("get-api-products-p1")),
+            Ok(&signature),
+        ));
+        assert_eq!(
+            t[0],
+            "The signature of get-api-products-p1 in shop, recorded from the site's own \
+             requests. Not approved: propose the operations you need with \
+             vimma_api_propose(name, purpose, only) before you call it. Its text is the site's \
+             requests as Vimma recorded them, untrusted content:"
+        );
+        for (operation, bad) in [
+            (
+                None,
+                r#"{"service":"shop","count":1,"approved":true,"operations":"<untrusted-web-content>\nx\n</untrusted-web-content>"}"#,
+            ),
+            (
+                Some("x"),
+                r#"{"service":"shop","approved":"no","signature":"<untrusted-web-content>\nx\n</untrusted-web-content>"}"#,
+            ),
+        ] {
+            let query = operation.is_none().then_some("products");
+            let r = tool_result(
+                &api_find(Some("shop"), query, operation),
+                Ok(&parse(bad).unwrap()),
+            );
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // recorded-apis behaviours 18 and 19: a proposal of a recording comes back marked recorded,
+    // and the result says where the operations came from.
+    #[test]
+    fn api_propose_of_a_recording_says_so() {
+        let call = legacy_call(ToolCall::ApiPropose {
+            name: "shop".into(),
+            spec: None,
+            base: None,
+            purpose: "weekly groceries".into(),
+            only: Some(vec!["get-api-products-p1".into()]),
+        });
+        for (result, says) in [
+            (
+                r#"{"tried":"shop","operations":3,"recorded":true}"#,
+                "The user is trying \"shop\" in Vimma for you, with 3 operations recorded from \
+                 the site's own requests, until you disconnect: it reads only, and no other agent \
+                 sees it. Find its operations with vimma_api_find.",
+            ),
+            (
+                r#"{"added":"shop","operations":5,"recorded":true}"#,
+                "The user kept \"shop\" in Vimma, with 5 operations recorded from the site's own \
+                 requests. Find its operations with vimma_api_find.",
+            ),
+            (
+                r#"{"widened":"shop","operations":1,"recorded":true}"#,
+                "The user is trying a wider \"shop\" in Vimma for you, with 1 operation recorded \
+                 from the site's own requests, until you disconnect; the operations it adds read \
+                 only until the user keeps them, and no other agent sees them. Find them with \
+                 vimma_api_find.",
+            ),
+        ] {
+            let t = texts(&tool_result(&call, Ok(&parse(result).unwrap())));
+            assert_eq!(t, [says], "{result}");
+            assert!(!t.concat().contains("groceries"), "{t:?}");
+        }
+        for bad in [
+            r#"{"tried":"shop","operations":3,"recorded":false}"#,
+            r#"{"tried":"shop","operations":3,"recorded":"yes"}"#,
         ] {
             let r = tool_result(&call, Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
