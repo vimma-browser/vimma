@@ -36,10 +36,14 @@ split needs no other change.
 time so far, using `tools/mochitest-times.json`: each file's median seconds over 24 green macOS
 shard jobs of 3 and 4 December 2026 (a file the job skips counts 0). A file the table does not
 name, such as a new test, counts as the median file, so it lands in a shard without an edit to
-the table. The split depends only on the manifest and the table, and each shard keeps the
-manifest's order. With that table the three shards hold 856 to 857 s of tests each; mochitest's
-own `--total-chunks`, which cuts the manifest into runs of equal file counts, left two halves
-13 % apart in November. When the shards drift apart by more than a few minutes, or the table
+the table. The split depends only on the manifest and the table. mach runs a shard's files in
+the alphabetical order of their paths, not the manifest's order that the Linux job's whole
+directory follows, so a file can run after files that never precede it on Linux: a file that
+assumes nothing earlier left a row in the window fails only in some shard (`vimma-request-view`
+in `browser_vimma_statusbar.js`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
+With that table the three shards hold 856 to 857 s of tests each; mochitest's own
+`--total-chunks`, which cuts the manifest into runs of equal file counts, left two halves 13 %
+apart in November. When the shards drift apart by more than a few minutes, or the table
 misses many files (a unit test fails at a tenth of the manifest), refresh the table from the
 `TEST_START` and `TEST_END` lines of recent green job logs
 (`gh api repos/vimma-browser/vimma/actions/jobs/<id>/logs`).
