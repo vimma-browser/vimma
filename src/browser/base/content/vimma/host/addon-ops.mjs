@@ -10,9 +10,13 @@
 // runs these from keys and the command line, nothing from page content. Each op returns the text
 // for the notice, or null.
 
-import { notImplementedText } from "../core/actions.mjs";
-import { commandRecords } from "../core/addon-commands.mjs";
-import { planAddonRun } from "../core/addon-run.mjs";
+import {
+  commandItems,
+  commandRecords,
+  noCommandsText,
+  shortcutTakenBy,
+} from "../core/addon-commands.mjs";
+import { parseAddonTarget, planAddonRun } from "../core/addon-run.mjs";
 import {
   addonChanged,
   addonItems,
@@ -26,7 +30,8 @@ import { Toolbar } from "../ui/toolbar.mjs";
 /** @import { AddonItem, AddonRecord } from "../core/addons.mjs" */
 /** @import { AddonOp } from "../core/picker.mjs" */
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
-/** @import { CommandRecord, DeclaredCommand } from "../core/addon-commands.mjs" */
+/** @import { CommandItem, CommandRecord, DeclaredCommand } from "../core/addon-commands.mjs" */
+/** @import { Keymap } from "../core/keymap.mjs" */
 
 const lazy =
   /** @type {Lazy<"AddonManager" | "ExtensionPermissions" | "PrivateBrowsingUtils">} */ ({});
@@ -82,16 +87,64 @@ export async function runAddonKey(s, target) {
 
 /**
  * `addons.commands`, and `c` in the add-on picker with that add-on's id: the picker of every
- * add-on's commands (docs/specs/keyboard-logins.md behaviour 11).
- * @param {WindowState} _s
- * @param {string | null} [_addonId]  one add-on's commands only
+ * add-on's commands (docs/specs/keyboard-logins.md behaviour 11). The rows are read once, while
+ * the add-on picker stays open; it gives way only to a list with something in it, and only if
+ * it is still open by then (Esc, Enter or a tab change while the rows were read means the user
+ * has gone on).
+ * @param {WindowState} s
+ * @param {string | null} [addonId]  one add-on's commands only
  * @returns {Promise<string | null>}
  */
-// eslint-disable-next-line no-unused-vars -- the picker's signature, which its builder fills in
-export async function openAddonCommands(_s, _addonId = null) {
+export async function openAddonCommands(s, addonId = null) {
   // A key bound to addon_commands, or a `:addoncommands` binding, reaches here while it is hidden.
   if (!keyboardLoginsOn()) return 'not a command: "addoncommands"';
-  return notImplementedText({ id: "addons.commands" });
+  const items = await addonCommandItems(addonId, s.keymap);
+  if (addonId === null) {
+    s.commandPicker.openWith(items);
+    return null;
+  }
+  if (!s.addonPicker.isOpen) return null;
+  if (!items.length) {
+    const item = (await addonPickerItems()).find((i) => i.addonId === addonId);
+    if (!item) return ADDON_GONE;
+    return noCommandsText({
+      name: item.display,
+      enabled: item.enabled,
+      running: !!runningPolicy(addonId),
+    });
+  }
+  s.addonPicker.close();
+  s.commandPicker.openWith(items);
+  return null;
+}
+
+/**
+ * The command picker's rows: one add-on's commands, or every add-on's for null, each marked
+ * with what in `keymap` takes its shortcut's chord (keyboard-logins decision 11).
+ * @param {string | null} addonId
+ * @param {Keymap} keymap
+ * @returns {Promise<CommandItem[]>}
+ */
+export async function addonCommandItems(addonId, keymap) {
+  const mac = Services.appinfo.OS === "Darwin";
+  return commandItems(await addonCommandRecords(addonId), {
+    taken: (shortcut) => shortcutTakenBy(shortcut, keymap, { mac }),
+  });
+}
+
+/**
+ * Enter on a row of the command picker: the row's command through the extension layer. The id
+ * is the row's own (commandItems' commandId), which the user picked (docs/security/05-add-ons.md,
+ * A4); a button command is the button there.
+ * @param {BrowserWindow} win
+ * @param {string} id
+ * @returns {Promise<string | null>}
+ */
+export async function runCommandRow(win, id) {
+  const parsed = parseAddonTarget(id);
+  // commandRecords lists only commands whose row parses back; one that does not runs nothing.
+  if (!("target" in parsed)) return parsed.error;
+  return runAddonTarget(win, parsed.target);
 }
 
 /**
@@ -546,7 +599,8 @@ export function sayAddon(s, op) {
 
 /**
  * A key in the add-on picker (docs/specs/addon-manager.md): `o` and `d` close it first (a tab,
- * the y/N prompt); `x`, `shift+p` and `u` keep it open and refresh its rows.
+ * the y/N prompt); `x`, `shift+p` and `u` keep it open and refresh its rows; `c` gives way to
+ * the command picker (openAddonCommands).
  * @param {WindowState} s
  * @param {AddonOp} op
  * @param {string} id
@@ -578,5 +632,9 @@ export function addonOp(s, op, id) {
     case "update":
       s.notice.show("checking for updates…");
       sayAddon(s, checkAddonUpdate(id)).then(refresh);
+      return;
+    case "commands":
+      // docs/specs/keyboard-logins.md behaviour 11; nothing while the feature is off.
+      if (keyboardLoginsOn()) sayAddon(s, openAddonCommands(s, id));
   }
 }

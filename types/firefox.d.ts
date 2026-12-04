@@ -3,8 +3,19 @@
 
 // Services and its members are interfaces, so that the browser tests' declarations
 // (types/mochitest/) can add the members only the tests use.
+
+// engine/intl/strres/nsIStringBundle.idl: a .properties bundle (the tests' declarations add the
+// members only they use). GetStringFromName throws for a name the bundle lacks.
+interface nsIStringBundle {
+  GetStringFromName(name: string): string;
+}
+interface nsIStringBundleService {
+  createBundle(urlSpec: string): nsIStringBundle;
+}
+
 interface FirefoxServices {
   prefs: nsIPrefBranch;
+  strings: nsIStringBundleService;
   console: nsIConsoleService;
   dns: nsIDNSService;
   // engine/netwerk/base/nsIIOService.idl
@@ -192,12 +203,15 @@ interface nsIObserverService {
   addObserver(
     observer: (subject: unknown, topic: string, data: string | null) => void,
     topic: string,
+    ownsWeak?: boolean,
   ): void;
   removeObserver(
     observer: (subject: unknown, topic: string, data: string | null) => void,
     topic: string,
   ): void;
   notifyObservers(subject: unknown, topic: string, data?: string): void;
+  /** nsISimpleEnumerator, which JS iterates. */
+  enumerateObservers(topic: string): Iterable<nsISupports>;
 }
 
 // engine/toolkit/components/windowwatcher/nsIWindowWatcher.idl

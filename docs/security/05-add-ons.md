@@ -48,7 +48,10 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`runs an extension's button or command only through runAddonTarget, from host/`](../../tools/security/test/chrome-source.test.ts),
   [`colon_addon_and_enter_refuse_a_private_window_for_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addons.js),
   [`a_run_whose_tab_changed_during_the_lookup_runs_nothing`](../../tests/browser/browser_vimma_addon_run.js).
-  The command picker: **âš  gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The command picker, whose `Enter` runs the selected row's own id:
+  [`a row's id is a target the layer parses back to its command, or to the button`](../../packages/vimma-core/test/addons.test.ts),
+  [`enter_runs_a_command_without_a_shortcut`](../../tests/browser/browser_vimma_addon_commands.js),
+  [`a_private_window_lists_every_command_and_refuses_one_not_allowed`](../../tests/browser/browser_vimma_addon_commands.js).
   `[addons.keys]`, whose target is fixed when `config.toml` loads:
   [`[addons.keys] binds addons.run with the id and command`](../../packages/vimma-core/test/keymap.test.ts),
   [`an_addons_keys_binding_runs_the_command`](../../tests/browser/browser_vimma_addon_keys.js),

@@ -4,7 +4,9 @@ The repo is public (since 2026-10-10), so standard GitHub-hosted runners cost no
 no monthly cap: minutes are no longer a reason to skip a job. What still matters is wall time
 (a PR waits for its slowest required check) and the concurrency limit on hosted runners (20
 jobs at once on the free plan), so keep jobs lean all the same. Rough wall time per PR push: CI ≈ 3–4
-min, e2e ≈ 13 min, Semgrep ≈ 1 min, CodeQL ≈ 1 min (JavaScript) plus 2 min (Rust).
+min, the Linux jobs of e2e ≈ 13–16 min (four at once: three mochitest shards and the e2e
+scenarios), the macOS shards ≈ 20–27 min after their queue, Semgrep ≈ 1 min, CodeQL ≈ 1 min
+(JavaScript) plus 2 min (Rust).
 A push to `main` repeats only CodeQL and, when the merged tree differs from the pull request
 head's, the rest ("Once per tree" above).
 
