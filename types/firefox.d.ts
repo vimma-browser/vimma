@@ -3,8 +3,19 @@
 
 // Services and its members are interfaces, so that the browser tests' declarations
 // (types/mochitest/) can add the members only the tests use.
+
+// engine/intl/strres/nsIStringBundle.idl: a .properties bundle (the tests' declarations add the
+// members only they use). GetStringFromName throws for a name the bundle lacks.
+interface nsIStringBundle {
+  GetStringFromName(name: string): string;
+}
+interface nsIStringBundleService {
+  createBundle(urlSpec: string): nsIStringBundle;
+}
+
 interface FirefoxServices {
   prefs: nsIPrefBranch;
+  strings: nsIStringBundleService;
   console: nsIConsoleService;
   dns: nsIDNSService;
   // engine/netwerk/base/nsIIOService.idl
@@ -216,6 +227,15 @@ interface nsILoginManager {
   addLoginAsync(login: nsILoginInfo): Promise<nsILoginInfo>;
   modifyLoginAsync(oldLogin: nsILoginInfo, newLogin: nsILoginInfo): Promise<nsILoginInfo>;
   removeLoginAsync(login: nsILoginInfo): Promise<void>;
+  /**
+   * How many logins match the three exactly; "" matches any value, null a form login's absent
+   * HTTP realm. Reads no login, so it asks for no primary password.
+   */
+  countLoginsAsync(
+    origin: string,
+    formActionOrigin: string,
+    httpRealm: string | null,
+  ): Promise<number>;
   /** False while a primary password is set and not entered this session. */
   readonly isLoggedIn: boolean;
   /** Settled once login storage has started; isLoggedIn reads false before. */
@@ -467,6 +487,26 @@ interface VimmaChildQueries {
 interface AutoCompleteChildActor {
   readonly popupOpen: boolean;
 }
+// engine/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs (the members Vimma calls).
+interface LoginManagerChildActor {
+  /** A field that has been a password field, or a username field the manager offers logins in. */
+  isLoginManagerField(input: HTMLInputElement): boolean;
+  stateForDocument(doc: Document): {
+    /** [username, new password, current password] of the field's form; nulls for no login field. */
+    getUserNameAndPasswordFields(field: HTMLInputElement): (HTMLInputElement | null)[];
+  };
+}
+// engine/toolkit/content/widgets/autocomplete-popup.js: a window's #PopupAutoComplete, and the
+// view of a content field's results that AutoCompleteParent.sys.mjs gives it.
+interface AutoCompletePopupElement extends XULPopupElement {
+  selectedIndex: number;
+  readonly view: { readonly matchCount: number; getStyleAt(index: number): string } | null;
+}
+// engine/toolkit/components/satchel/nsIFormFillController.idl
+interface nsIFormFillController extends nsISupports {
+  /** Opens the controlled field's list, or closes it when it is open. */
+  showPopup(): void;
+}
 // engine/docshell/base/nsIDocShell.idl and nsIDocShellTreeItem.idl (the members Vimma uses);
 // isLoadingDocument is nsIWebProgress's, which a docshell also is.
 interface nsIDocShell extends nsISupports {
@@ -601,6 +641,10 @@ interface nsIPrincipal {
   readonly asciiHost: string;
   readonly baseDomain: string;
   readonly exposablePrePath: string;
+  /** The host and a port that is not the scheme's default; may throw as `host` does. */
+  readonly hostPort: string;
+  /** The whole URI of a content principal. */
+  readonly spec: string;
   readonly privateBrowsingId: number;
   /** The extension's WebExtensionPolicy for its own principals (moz-extension:), else null. */
   readonly addonPolicy: object | null;
@@ -704,7 +748,16 @@ interface LazyModules {
   LoginHelper: {
     isPrimaryPasswordSet(): boolean;
     getOSAuthEnabled(): boolean;
+    /** `scheme://host[:port]` of a URL as logins are saved under it, or null (no host). */
+    getLoginOrigin(uriString: string): string | null;
+    /** signon.schemeUpgrades: an https: page's list offers its http: twin's logins. */
+    readonly schemeUpgrades: boolean;
+    /** signon.includeOtherSubdomainsInLookup: a page's list offers its site's other hosts'. */
+    readonly includeOtherSubdomainsInLookup: boolean;
   };
+  // engine/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs: a frame's login manager
+  // (null where it is not registered).
+  LoginManagerChild: { forWindow(win: Window): LoginManagerChildActor | null | undefined };
   // engine/toolkit/modules/FileUtils.sys.mjs (an nsIFile constructor)
   FileUtils: { File: new (path: string) => nsIFile };
   // engine/netwerk/base/NetUtil.sys.mjs
@@ -1112,6 +1165,8 @@ interface WindowGlobalParent {
   getActor(
     name: "Vimma",
   ): import("../src/browser/base/content/vimma/host/VimmaParent.sys.mjs").VimmaParent;
+  /** engine/toolkit/actors/AutoCompleteParent.sys.mjs: the popup it shows the frame's list in. */
+  getActor(name: "AutoComplete"): { readonly openedPopup: Element | null };
   getActor(name: string): JSWindowActorParent;
   /** The actor if this document has one already; never creates one (WindowGlobalActors.webidl). */
   getExistingActor(name: string): JSWindowActorParent | null;
@@ -1763,6 +1818,8 @@ interface nsICommandLine {
 interface MozBrowser {
   goBack(requireUserInteraction?: boolean): void;
   goForward(requireUserInteraction?: boolean): void;
+  /** Its window's #PopupAutoComplete, which shows a content field's list; null without one. */
+  readonly autoCompletePopup: AutoCompletePopupElement | null;
 }
 // engine/dom/chrome-webidl/BrowsingContext.webidl
 interface CanonicalBrowsingContext {
@@ -2034,13 +2091,27 @@ interface DownloadList<D extends DownloadListEntry = DownloadListEntry> {
 // object): promiseBackgroundStarted is set on an extension with a background
 // (parent/ext-backgroundPage.js); backgroundContext is undefined while it has no background page
 // (Extension.sys.mjs), and the page's xulBrowser undefined without a message manager proxy
-// (ExtensionParent.sys.mjs).
+// (ExtensionParent.sys.mjs). `shortcuts` is set only on an extension whose manifest declares
+// commands (browser/components/extensions/parent/ext-commands.js, onManifestEntry): allCommands
+// lists them with the description and shortcut, either undefined when the manifest gives none,
+// and onCommand(name) is what the command's own key runs (ExtensionShortcuts.sys.mjs, buildKey).
+// privateBrowsingAllowed is whether the running extension may act in private windows.
 interface WebExtensionPolicy {
   readonly id: string;
+  /** Whether the extension is running (WebExtensionPolicy.webidl). */
+  readonly active: boolean;
+  readonly privateBrowsingAllowed: boolean;
   readonly extension: {
     promiseBackgroundStarted(): Promise<void>;
     readonly backgroundContext: { readonly xulBrowser: MozBrowser | undefined } | undefined;
+    readonly shortcuts?: ExtensionShortcuts;
   };
+}
+interface ExtensionShortcuts {
+  allCommands(): Promise<
+    { name: string; description: string | undefined; shortcut: string | undefined }[]
+  >;
+  onCommand(name: string): void;
 }
 declare var WebExtensionPolicy: {
   prototype: WebExtensionPolicy;
@@ -2515,6 +2586,7 @@ interface XPCOMClasses {
   "@mozilla.org/gio-service;1"?: nsIJSCID;
   "@mozilla.org/io/string-input-stream;1": nsIJSCID;
   "@mozilla.org/login-manager/loginInfo;1": nsIJSCID;
+  "@mozilla.org/satchel/form-fill-controller;1": nsIJSCID;
   "@mozilla.org/network/file-input-stream;1": nsIJSCID;
   "@mozilla.org/network/protocol-proxy-service;1": nsIJSCID;
   "@mozilla.org/network/server-socket;1": nsIJSCID;
@@ -2634,6 +2706,7 @@ interface XPCOMInterfaces {
   };
   nsIRemoteTab: nsIJSIID<nsIRemoteTab>;
   nsISecretDecoderRing: nsIJSIID<nsISecretDecoderRing>;
+  nsIFormFillController: nsIJSIID<nsIFormFillController>;
   nsIRequest: nsIJSIID<nsIRequest> & {
     readonly LOAD_ANONYMOUS: number;
     readonly INHIBIT_CACHING: number;

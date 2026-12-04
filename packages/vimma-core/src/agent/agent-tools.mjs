@@ -20,7 +20,8 @@ export const SAVE_TOOL_DEF = Object.freeze({
   name: "vimma_save",
   description:
     "Save one file for the user, when they ask for one: it is written to Vimma's agent " +
-    "download folder (~/Downloads/vimma-agent unless they set another), never opened. The user " +
+    "download folder (vimma-agent in their downloads folder unless they set another), never " +
+    "opened. The user " +
     "is asked every time, with y or n, and may say no. A name in use gets (1), (2) and so on; " +
     "the result names the file written. Vimma writes .csv and .tsv from rows and .json from a " +
     "value itself; a .csv or .tsv cell that starts with =, +, - or @ gets a ' before it, so a " +

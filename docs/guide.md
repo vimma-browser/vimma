@@ -5562,13 +5562,18 @@ then. Anything else, such as a page the agent opened downloading something later
 in the agent workspace wants vimma_download` and takes only `y` or `n`, whatever grants you
 gave.
 
-- **Kept apart.** Files are saved only to `~/Downloads/vimma-agent/` (`[mcp] download_dir`),
-  never to your Downloads folder, with mode 0600: no one else can read them and nothing can run
+- **Kept apart.** Files are saved only to a `vimma-agent` folder in your downloads folder
+  (`[mcp] download_dir`, by default `<downloads>/vimma-agent`, where `<downloads>` is the
+  downloads folder your system names, `XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), never to
+  your downloads folder itself, with mode 0600: no one else can read them and nothing can run
   them. Until a file has passed every check it keeps a `.part` name there. The folder itself is
-  kept private (mode 0700). It may not be your home folder, your Downloads folder, a hidden folder
-  of your home (such as `~/.local/bin`), or `/tmp`, `/var/tmp` or `/dev/shm`. If the folder is not
-  yours or cannot be made private, every agent download is refused, with a notice that says
-  why.
+  kept private (mode 0700). It is made once your `config.toml` has been read, and only while
+  agents are on, a tab of the agent workspace is open, or the built-in agent saves a file: if you
+  never use agents, none is made. While `config.toml` has errors from the start, agent downloads
+  and saves are refused, since the folder it names is not known. It may not be your home folder,
+  your Downloads folder, a hidden folder of your home (such as `~/.local/bin`), or `/tmp`,
+  `/var/tmp` or `/dev/shm`. If the folder is not yours or cannot be made private, every agent
+  download is refused, with a notice that says why.
 - **Never opened.** Vimma never opens an agent's download, offers no "open with", and refuses
   to open one from the downloads list later (`agent downloads are never opened by Vimma`). Open
   it yourself from the folder once you trust it.
@@ -5601,7 +5606,7 @@ failed; keep it?`: `y` keeps it unscanned (`!` for a file you allowed with `!` a
 
 ```toml
 [mcp]
-download_dir = "~/Downloads/vimma-agent"  # ~/… or /…; never ~ or your Downloads folder itself
+download_dir = "<downloads>/vimma-agent"  # <downloads>/…, ~/… or /…; never ~ or Downloads itself
 download_max_mb = 200
 clamav_max_age_days = 7   # 1 to 90
 ```
@@ -7210,7 +7215,7 @@ grant_minutes = 0               # a bare a: 0 grants until the agent quits, else
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
 notify = true                   # notify of agents' questions and task ends while Vimma is hidden
-download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
+download_dir = "<downloads>/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)

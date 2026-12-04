@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_login_fill.js: a search field above a login form, as many sites
+   - have. The query picks the layout:
+   -   (none)      the search form, then a login form with a username and a password field
+   -   ?password   the search form, then a form with a password field only
+   -   ?frame      the search form, then the login form in a frame of https://example.org
+   -   ?inner      the login form alone (the frame's document)
+   -   ?none       the search form alone: no login field
+   -   ?insecure   the search form, then the login form posting to http:, which Firefox's list
+   -               warns about (InsecurePasswordUtils.isFormSecure)
+   - The forms come from templates, so each layout has only its own fields in the document. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma login form</title>
+  </head>
+  <body>
+    <template id="search">
+      <form id="search-form" role="search" action="file_vimma_login_form.html" method="get">
+        <input id="search" type="search" name="q" aria-label="Search" />
+      </form>
+    </template>
+    <template id="login">
+      <form id="form" action="file_vimma_login_form.html" method="post">
+        <input id="user" name="user" autocomplete="username" />
+        <input id="pass" name="pass" type="password" autocomplete="current-password" />
+        <button id="submit" type="submit">log in</button>
+      </form>
+    </template>
+    <template id="password">
+      <form id="form" action="file_vimma_login_form.html" method="post">
+        <input id="pass" name="pass" type="password" autocomplete="current-password" />
+        <button id="submit" type="submit">log in</button>
+      </form>
+    </template>
+    <script>
+      const mode = location.search.slice(1);
+      /** @param {string} id */
+      const add = (id) => {
+        const t = /** @type {HTMLTemplateElement} */ (document.getElementById(id));
+        document.body.append(t.content.cloneNode(true));
+      };
+      if (mode !== "inner") add("search");
+      if (mode === "" || mode === "inner" || mode === "insecure") add("login");
+      if (mode === "insecure") {
+        /** @type {HTMLFormElement} */ (document.getElementById("form")).action =
+          `http://example.com${location.pathname}`;
+      } else if (mode === "password") add("password");
+      else if (mode === "frame") {
+        const frame = document.createElement("iframe");
+        frame.id = "frame";
+        frame.title = "login";
+        frame.src = `https://example.org${location.pathname}?inner`;
+        document.body.append(frame);
+      }
+    </script>
+  </body>
+</html>

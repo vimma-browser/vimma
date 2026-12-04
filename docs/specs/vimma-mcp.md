@@ -602,7 +602,7 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
     grant_max_minutes = 480  # the most a grant can last; 1..1440
     max_read_chars = 200000  # most text one read returns; 1000..500000
     notify = true            # desktop notification when Vimma is not in front
-    download_dir = "~/Downloads/vimma-agent"  # decision 31 b
+    download_dir = "~/Downloads/vimma-agent"  # decision 31 b (since changed: <downloads>/vimma-agent)
     download_max_mb = 200    # decision 31 f; 1..4096
     clamav_max_age_days = 7  # decision 44; 1..90
     ```
@@ -703,7 +703,16 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
     `/dev/shm` (config and at runtime, core `quarantineProblem`). At runtime it is made and
     chmod 0700; a chmod that fails or a mode read back as anything else makes it unusable, and
     agent downloads are then refused with a notice and land in the profile's
-    `vimma-agent-refused` instead (fail closed).
+    `vimma-agent-refused` instead (fail closed). (Since changed, #1984: the default is
+    `<downloads>/vimma-agent`, where `<downloads>` is the system's downloads folder (Firefox's
+    `DfltDwnld`, which follows `XDG_DOWNLOAD_DIR` on Linux), because a fixed `~/Downloads` made
+    a folder the user's system does not use. The folder is checked and made only once
+    config.toml has been read, and only while agents are on, a tab of the agent workspace is
+    open, or an agent saves or downloads, because a check before the read made the default for
+    users whose file names another folder, and a user who never uses agents needs none; an
+    agent tab counts because Firefox writes a download it opens without its dialog straight
+    to the tab's folder, which must be checked first. Until it is checked an agent tab's
+    bytes go to `vimma-agent-refused`; docs/security/12-agents-mcp.md M12.)
     c. Never opened by Vimma, no "open with" handler, saved without the executable bit (mode
     0600 at most). `launchDownload` refuses any agent download (or a file in the quarantine
     folder) with a notice, so the downloads list's "Open" does nothing for them.

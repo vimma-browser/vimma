@@ -58,7 +58,11 @@ import {
 } from "./bookmarks-file.mjs";
 import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
-import { quarantineProblem, resolveDownloadDir } from "../agent/agent-downloads.mjs";
+import {
+  DOWNLOADS_TOKEN,
+  quarantineProblem,
+  resolveDownloadDir,
+} from "../agent/agent-downloads.mjs";
 import { resolveSearch, validateSearch } from "./search.mjs";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
@@ -1384,9 +1388,9 @@ function resolveCliProvider(p) {
 }
 
 /**
- * Why `[mcp] download_dir` is not a quarantine folder (decision 31 b), or null: `~/…` or an
- * absolute path, never home, `/` or the Downloads folder itself. The browser checks the folder
- * Firefox downloads to as well, when it uses it.
+ * Why `[mcp] download_dir` is not a quarantine folder (decision 31 b), or null: `~/…`,
+ * `<downloads>/…` (the system's downloads folder, #1984) or an absolute path, never home, `/` or
+ * the Downloads folder itself. The browser checks the real folders as well, when it uses them.
  * @param {unknown} v
  * @returns {string | null} `"type"` for a value that is not a string
  */
@@ -1394,11 +1398,15 @@ function downloadDirProblem(v) {
   if (typeof v !== "string") return "type";
   if (hasControl(v)) return "must not contain control characters";
   if (v.startsWith("$")) return "must not start with $: write ~/ for your home folder";
-  if (!(v === "~" || v.startsWith("~/") || v.startsWith("/"))) return "must start with ~/ or /";
+  const token = v === DOWNLOADS_TOKEN || v.startsWith(`${DOWNLOADS_TOKEN}/`);
+  if (!(token || v === "~" || v.startsWith("~/") || v.startsWith("/"))) {
+    return `must start with ~/, / or ${DOWNLOADS_TOKEN}/`;
+  }
   if (v.split("/").includes("..")) return "must not contain ..";
-  // `~` stands for a home folder no real path can be: the checks see `~/…` as under home.
+  // `~` stands for a home folder no real path can be: the checks see `~/…` as under home, and
+  // `<downloads>` as the Downloads folder in it, so that `<downloads>` alone is that folder itself.
   const HOME = "/~";
-  return quarantineProblem(resolveDownloadDir(v, HOME), HOME);
+  return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
 /**
