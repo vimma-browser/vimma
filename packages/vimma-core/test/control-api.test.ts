@@ -467,6 +467,50 @@ describe("agent-api-find's result: a recorded service (recorded-apis behaviour 1
   });
 });
 
+// docs/specs/recorded-apis.md behaviour 44: a recorded row and a recorded proposal's result say
+// whose sign-in this caller's calls use: the agent workspace's (an MCP agent's own), this
+// conversation's own, or the agent workspace's that a conversation's pages do not have.
+describe("sign_in on a recorded row and a recorded proposal (recorded-apis behaviour 44)", () => {
+  const row = {
+    name: "shop",
+    host: "shop.example",
+    auth: "none",
+    token: false,
+    operations: 9,
+    proposed: false,
+    recorded: true,
+  };
+  const services = (value: unknown) => result("agent-api-find", { services: value });
+
+  test("one of workspace, conversation and shared", () => {
+    for (const sign_in of ["workspace", "conversation", "shared"]) {
+      expect(services([{ ...row, sign_in }]), sign_in).toEqual([]);
+      expect(
+        result("agent-api-propose", { tried: "shop", operations: 1, recorded: true, sign_in }),
+      ).toEqual([]);
+    }
+    for (const sign_in of ["", "own", true, null]) {
+      expect(services([{ ...row, sign_in }]), JSON.stringify(sign_in)).toEqual([
+        'result.services[0].sign_in must be "workspace", "conversation" or "shared"',
+      ]);
+      expect(
+        result("agent-api-propose", { added: "shop", operations: 1, recorded: true, sign_in }),
+      ).toEqual(['result.sign_in must be "workspace", "conversation" or "shared"']);
+    }
+  });
+
+  test("only on a recorded row or result", () => {
+    const published: Record<string, unknown> = { ...row };
+    delete published.recorded;
+    expect(services([{ ...published, sign_in: "workspace" }])).toEqual([
+      "result.services[0].sign_in is for a recorded service",
+    ]);
+    expect(
+      result("agent-api-propose", { added: "pets", operations: 1, sign_in: "workspace" }),
+    ).toEqual(["result.sign_in is for a recorded service"]);
+  });
+});
+
 describe("agent-api-find's result: operations of a seen list not yet approved", () => {
   const lines = fenced("get-api-products-p1  GET /api/products/{p1}  read");
 

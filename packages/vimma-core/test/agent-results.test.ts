@@ -1019,6 +1019,75 @@ describe("the API tools", () => {
     }
   });
 
+  // docs/specs/recorded-apis.md behaviour 44: the row says whose sign-in this conversation's
+  // calls use, and, when that is the agent workspace's, that its own pages do not have it.
+  test("vimma_api_find says whose sign-in a recorded service's calls use", () => {
+    const row = {
+      name: "shop",
+      host: "shop.example",
+      auth: "none",
+      token: false,
+      operations: 3,
+      proposed: false,
+      recorded: true,
+    };
+    const line = (sign_in: string) =>
+      texts(toolResult("vimma_api_find", {}, { services: [{ ...row, sign_in }] }))[0]?.split(
+        "\n",
+      )[1];
+    expect(line("conversation")).toBe(
+      "- shop: shop.example, 3 operations; recorded from the site's own requests; calls use " +
+        "this conversation's sign-in on shop.example",
+    );
+    expect(line("shared")).toBe(
+      "- shop: shop.example, 3 operations; recorded from the site's own requests; calls use " +
+        "the agent workspace's sign-in on shop.example, which this conversation's pages do not " +
+        "have",
+    );
+    expect(line("workspace")).toBe(
+      "- shop: shop.example, 3 operations; recorded from the site's own requests; calls use " +
+        "the agent workspace's sign-in on shop.example",
+    );
+    for (const sign_in of ["own", 1]) {
+      expect(toolResult("vimma_api_find", {}, { services: [{ ...row, sign_in }] }).isError).toBe(
+        true,
+      );
+    }
+    const published = { ...row, recorded: undefined, sign_in: "workspace" };
+    expect(toolResult("vimma_api_find", {}, { services: [published] }).isError).toBe(true);
+  });
+
+  test("vimma_api_propose of a recording says whose sign-in its calls use", () => {
+    const args = { name: "shop", purpose: "weekly groceries", only: ["get-api-products-p1"] };
+    const said = (sign_in: string) =>
+      texts(
+        toolResult("vimma_api_propose", args, {
+          added: "shop",
+          operations: 5,
+          recorded: true,
+          sign_in,
+        }),
+      )[0];
+    expect(said("conversation")).toBe(
+      'The user kept "shop" in Vimma, with 5 operations recorded from the site\'s own requests. ' +
+        "Its calls use this conversation's sign-in on the site. Find its operations with " +
+        "vimma_api_find.",
+    );
+    expect(said("shared")).toBe(
+      'The user kept "shop" in Vimma, with 5 operations recorded from the site\'s own requests. ' +
+        "Its calls use the agent workspace's sign-in on the site, which this conversation's " +
+        "pages do not have. Find its operations with vimma_api_find.",
+    );
+    expect(
+      toolResult("vimma_api_propose", args, {
+        added: "shop",
+        operations: 5,
+        recorded: true,
+        sign_in: "mine",
+      }).isError,
+    ).toBe(true);
+  });
+
   test("vimma_api_find says a seen list's operations and signature are not approved", () => {
     const lines = wrapped("get-api-products-p1  GET /api/products/{p1}  read");
     expect(

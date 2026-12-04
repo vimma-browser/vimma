@@ -12,6 +12,9 @@ import {
   callWhat,
   findResult,
   graphqlVariables,
+  recordedFindResult,
+  recordedRow,
+  signInWord,
   findWhat,
   requestText,
   serviceRow,
@@ -1159,5 +1162,99 @@ describe("a derived value's source field is left out of the reply the agent gets
     ] as never;
     expect(derivedSourceFields(ops, "get-session")).toEqual(["csrfToken", "user.req"]);
     expect(derivedSourceFields(ops, "post-basket")).toEqual([]);
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 15, 22 and 44, I13: a recorded service's row in the list,
+// whose sign-in this caller's calls use, and its operations, every seen one, those outside
+// `only` marked `not approved`; a seen list nobody approved says so as `approved: false`.
+describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 44)", () => {
+  const SHOP: RecordedDescription = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const index = recordedIndex(SHOP);
+  const find = (...a: Parameters<typeof recordedFindResult>) =>
+    recordedFindResult(...a) as unknown as {
+      approved?: boolean;
+      operations: string;
+      signature: string;
+    };
+
+  test("whose sign-in: the MCP agent's own, a conversation's own, or the shared one", () => {
+    const service = (sharedSignIn: boolean | null) => ({ sharedSignIn });
+    expect(signInWord(service(null), { conversation: false })).toBe("workspace");
+    expect(signInWord(service(true), { conversation: false })).toBe("workspace");
+    expect(signInWord(service(null), { conversation: true })).toBe("conversation");
+    expect(signInWord(service(false), { conversation: true })).toBe("conversation");
+    expect(signInWord(service(true), { conversation: true })).toBe("shared");
+  });
+
+  test("the row: the site, no token, recorded, approved only as false, and the sign-in", () => {
+    const row = recordedRow({ name: "shop", site: "shop.example" }, 2, {
+      signIn: "conversation",
+    });
+    expect(row).toEqual({
+      name: "shop",
+      host: "shop.example",
+      auth: "none",
+      token: false,
+      operations: 2,
+      proposed: false,
+      recorded: true,
+      sign_in: "conversation",
+    });
+    const seen = recordedRow({ name: "shop", site: "shop.example" }, 3, {
+      signIn: "workspace",
+      approved: false,
+    });
+    expect(seen).toMatchObject({ approved: false, operations: 3 });
+    const tried = recordedRow({ name: "shop", site: "shop.example" }, 1, {
+      signIn: "workspace",
+      tried: true,
+    });
+    expect(tried).toMatchObject({ tried: true, proposed: false });
+    for (const r of [row, seen, tried]) {
+      expect(valid("agent-api-find", { services: [r] })).toEqual([]);
+    }
+  });
+
+  test("a seen list lists every operation, approved: false, with no mark on a line", () => {
+    const r = find("shop", index, { query: "products" }, { only: null });
+    expect(r.approved).toBe(false);
+    expect(r.operations).not.toContain("not approved");
+    expect(r.operations).toContain("get-api-products-p1  GET /api/products/{p1}");
+    const sig = find(
+      "shop",
+      index,
+      { operation: "get-api-products-p1" },
+      {
+        only: null,
+      },
+    );
+    expect(sig).toMatchObject({ service: "shop", approved: false });
+  });
+
+  test("a kept service lists every seen operation; those outside only end in not approved", () => {
+    const only = ["get-api-products-p1"];
+    const r = find("shop", index, { query: "products basket search" }, { only });
+    expect(r).not.toHaveProperty("approved");
+    const lines = r.operations.split("\n");
+    const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
+    expect(line("get-api-products-p1")).not.toMatch(/not approved$/);
+    expect(line("post-api-basket-items")).toMatch(/\S {2}not approved$/);
+    expect(line("api:query-SearchProducts")).toMatch(/\S {2}not approved$/);
+    const sig = find("shop", index, { operation: "post-api-basket-items" }, { only });
+    expect(sig.signature.split("\n")[1]).toMatch(/ {2}write {2}not approved$/);
+    const own = find("shop", index, { operation: "get-api-products-p1" }, { only });
+    expect(own.signature).not.toContain("not approved");
+  });
+
+  test("an id or words the recording does not hold are the agent's error", () => {
+    expect(() =>
+      recordedFindResult("shop", index, { operation: "get-nothing" }, { only: null }),
+    ).toThrow(/shop has no operation "get-nothing"/);
+    expect(() => recordedFindResult("shop", index, { query: "zebra" }, { only: null })).toThrow(
+      /no operation of shop matches those words/,
+    );
   });
 });

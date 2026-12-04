@@ -1177,3 +1177,281 @@ describe("the counts of about:vimma's APIs section", () => {
     }
   });
 });
+
+// docs/specs/recorded-apis.md behaviour 14: a stopped recording's seen list is listed as
+// `recorded, not kept`, and its view shows every seen operation with its id, method, host, path
+// template, read or write and the number of times it was seen; a kept recorded service shows
+// its site, its description file, whose sign-in its calls use, and its seen operations, those
+// outside `only` marked (behaviour 18).
+describe("a recorded service and a seen list in :api (recorded-apis behaviour 14)", () => {
+  const OPS = [
+    {
+      id: "get-api-basket",
+      method: "GET",
+      host: "example.com",
+      path: "/api/basket",
+      read: true,
+      seen: 3,
+      approved: true,
+    },
+    {
+      id: "post-api-basket-items",
+      method: "POST",
+      host: "example.com",
+      path: "/api/basket/items",
+      read: false,
+      seen: 2,
+      approved: false,
+    },
+  ];
+  const SEEN_ROW = {
+    fileName: "",
+    name: "shop",
+    file: "",
+    description: null,
+    state: "recorded, not kept" as const,
+    error: null,
+    base: "https://example.com",
+    auth: "none",
+    token: false,
+    write: false,
+    operations: "9 operations seen",
+    recorded: { site: "example.com", day: "2026-12-04", excluded: 2 },
+  };
+
+  test("a seen list's row: its site, the count, what was left out and what to do", () => {
+    const [item] = apiItems([SEEN_ROW]);
+    expect(item).toMatchObject({
+      apiId: "seen:shop",
+      display: "shop",
+      state: "recorded, not kept",
+      detail:
+        "example.com · recorded 2026-12-04 · 9 operations seen · 2 requests not recorded " +
+        "(order or payment) · an agent proposes the operations it needs; :api remove shop " +
+        "forgets the list",
+    });
+    const [none] = apiItems([{ ...SEEN_ROW, recorded: { ...SEEN_ROW.recorded, excluded: 0 } }]);
+    expect(none?.detail).not.toContain("not recorded");
+    expect(apiCounts([SEEN_ROW])).toEqual({ kept: 0, tried: 0, off: 0, errors: 0, paused: 0 });
+  });
+
+  test("a kept recorded row names its site and both files, never base or a token", () => {
+    const [item] = apiItems([
+      {
+        ...KEPT,
+        fileName: "shop.toml",
+        name: "shop",
+        file: "~/.config/vimma/apis/shop.toml",
+        description: "~/.config/vimma/apis/shop.recorded.json",
+        base: "https://example.com",
+        auth: "none",
+        token: false,
+        write: true,
+        operations: "3 of 9 operations",
+        recorded: { site: "example.com", day: "2026-12-04", excluded: 0 },
+      },
+    ]);
+    expect(item?.detail).toBe(
+      "example.com (recorded 2026-12-04) · write on · 3 of 9 operations · " +
+        "~/.config/vimma/apis/shop.toml, shop.recorded.json",
+    );
+  });
+
+  test("a seen list's view: every seen operation, and no file", () => {
+    const view = serviceView(
+      {
+        name: "shop",
+        state: "recorded, not kept",
+        proposed: false,
+        base: "https://example.com",
+        spec: undefined,
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: undefined,
+        only: undefined,
+        operations: null,
+        write: false,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "",
+        description: null,
+        error: null,
+        recorded: {
+          site: "example.com",
+          day: "2026-12-04",
+          excluded: 2,
+          signIn: null,
+          operations: OPS.map((o) => ({ ...o, approved: true })),
+        },
+      },
+      "2026-12-04",
+    );
+    expect(view.lines.map((l) => `${l.label} | ${l.text}`)).toEqual([
+      "state | recorded, not kept",
+      "site | example.com",
+      "recorded | 2026-12-04 · 2 operations seen · 2 requests not recorded (order or payment)",
+      "operation | get-api-basket · GET example.com/api/basket · read · seen 3",
+      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2",
+      "file | none: an agent proposes the operations it needs (:api remove shop forgets the list)",
+    ]);
+  });
+
+  test("a kept recorded service's view: site, description, sign-in and its seen operations", () => {
+    const view = serviceView(
+      {
+        name: "shop",
+        state: "kept",
+        proposed: false,
+        base: "https://example.com",
+        spec: "shop.recorded.json",
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: "weekly groceries",
+        only: ["get-api-basket"],
+        operations: { kept: 1, total: 2, truncated: false },
+        write: false,
+        writeAllowance: true,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "~/.config/vimma/apis/shop.toml",
+        description: "~/.config/vimma/apis/shop.recorded.json",
+        error: null,
+        recorded: {
+          site: "example.com",
+          day: "2026-12-04",
+          excluded: 0,
+          signIn: null,
+          operations: OPS,
+        },
+      },
+      "2026-12-04",
+    );
+    const text = view.lines.map((l) => `${l.label} | ${l.text}`);
+    expect(text.slice(0, 4)).toEqual([
+      "state | kept",
+      "site | example.com",
+      "recorded | 2026-12-04 · 2 operations seen",
+      "sign-in | each conversation's own; an MCP agent's calls use the agent workspace's",
+    ]);
+    expect(text).not.toContainEqual(expect.stringMatching(/^(base|spec|auth|token) \|/));
+    expect(text).toContain(
+      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
+        "not approved",
+    );
+    expect(text).toContain(
+      "write_allowance | on: m on a write's question allows 50 more of its operation under a grant",
+    );
+    const shared = serviceView(
+      {
+        name: "shop",
+        state: "kept",
+        proposed: false,
+        base: "https://example.com",
+        spec: "shop.recorded.json",
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: null,
+        only: [],
+        operations: null,
+        write: false,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "",
+        description: null,
+        error: null,
+        recorded: {
+          site: "example.com",
+          day: "2026-12-04",
+          excluded: 0,
+          signIn: true,
+          operations: [],
+        },
+      },
+      "2026-12-04",
+    );
+    expect(shared.lines.find((l) => l.label === "sign-in")?.text).toBe(
+      "the agent workspace's, for every conversation",
+    );
+  });
+
+  test("an id a page made is escaped in the view", () => {
+    const view = serviceView(
+      {
+        name: "shop",
+        state: "recorded, not kept",
+        proposed: false,
+        base: "https://example.com",
+        spec: undefined,
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: undefined,
+        only: undefined,
+        operations: null,
+        write: false,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "",
+        description: null,
+        error: null,
+        recorded: {
+          site: "example.com",
+          day: "2026-12-04",
+          excluded: 0,
+          signIn: null,
+          operations: [{ ...OPS[0], path: "/api/‮basket" } as (typeof OPS)[number]],
+        },
+      },
+      "2026-12-04",
+    );
+    expect(view.lines.map((l) => l.text).join("\n")).toContain("/api/\\u202ebasket");
+  });
+
+  test("a seen list's row keys: only y and l apply", () => {
+    const row = {
+      fileName: "",
+      name: "shop",
+      state: "recorded, not kept" as const,
+      write: false,
+      path: null,
+      file: "",
+    };
+    for (const key of ["t", "w", "c", "r", "o", "shift+y"]) {
+      expect(apiRowKey(key, row), key).toEqual({
+        refuse:
+          "shop: a seen list has no file; an agent proposes the operations it needs, and " +
+          ":api remove shop forgets the list",
+      });
+    }
+    expect(apiRowKey("y", row)).toEqual({ copy: "shop", said: "copied the name shop" });
+    expect(apiRowKey("l", row)).toEqual({ log: "shop" });
+  });
+
+  test(":api confirm's question on a recorded file names its site and its operations", () => {
+    expect(
+      confirmQuestion({
+        name: "shop",
+        base: "https://example.com",
+        spec: "shop.recorded.json",
+        purpose: "weekly groceries",
+        operations: "2 of 9 operations",
+        recorded: {
+          site: "example.com",
+          reads: ["get-api-basket"],
+          writes: ["post-api-basket-items"],
+        },
+      }),
+    ).toBe(
+      "confirm API shop (recorded) on example.com? " +
+        'for "weekly groceries" · 2 of 9 operations: get-api-basket (reads); ' +
+        "post-api-basket-items (writes, asked) · y removes proposed = true from apis/shop.toml y/N",
+    );
+  });
+});

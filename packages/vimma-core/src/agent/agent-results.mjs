@@ -371,11 +371,14 @@ function recordedProposeItems(result, key) {
   }
   const n = count(result, "operations");
   const ops = `${n} operation${n === 1 ? "" : "s"} ${RECORDED_FROM}`;
+  const signIn = signInWords(result, "the site");
+  const calls = signIn ? ` Its ${signIn}.` : "";
   if (key === "tried") {
     return [
       item(
         `The user is trying "${name}" in Vimma for you, with ${ops}, in this conversation: it ` +
-          "reads only, and no other agent sees it. Find its operations with vimma_api_find.",
+          `reads only, and no other agent sees it.${calls} Find its operations with ` +
+          "vimma_api_find.",
       ),
     ];
   }
@@ -384,13 +387,37 @@ function recordedProposeItems(result, key) {
       item(
         `The user is trying a wider "${name}" in Vimma for you, with ${ops}, in this ` +
           "conversation; the operations it adds read only until the user keeps them, and no " +
-          "other agent sees them. Find them with vimma_api_find.",
+          `other agent sees them.${calls} Find them with vimma_api_find.`,
       ),
     ];
   }
   return [
-    item(`The user kept "${name}" in Vimma, with ${ops}. Find its operations with vimma_api_find.`),
+    item(
+      `The user kept "${name}" in Vimma, with ${ops}.${calls} Find its operations with ` +
+        "vimma_api_find.",
+    ),
   ];
+}
+
+/**
+ * Whose sign-in a recorded service's calls use, in Vimma's words (mcp/render.rs, `sign_in_words`;
+ * recorded-apis behaviour 44), or "" when the result does not say: `calls use … sign-in on
+ * <where>`, and for a conversation that uses the agent workspace's, that its own pages do not
+ * have it, so that the agent does not send the user to a signed-out page.
+ * @param {unknown} o  a row or a proposal's result @param {string} where  the site, as said
+ */
+function signInWords(o, where) {
+  const signIn = /** @type {Part} */ (o)?.sign_in;
+  if (signIn === undefined) return "";
+  if (signIn === "conversation") return `calls use this conversation's sign-in on ${where}`;
+  if (signIn === "workspace") return `calls use the agent workspace's sign-in on ${where}`;
+  if (signIn === "shared") {
+    return (
+      `calls use the agent workspace's sign-in on ${where}, which this conversation's pages ` +
+      "do not have"
+    );
+  }
+  throw new Broken("Vimma's result has a bad sign_in");
 }
 
 /**
@@ -535,8 +562,7 @@ const NOT_APPROVED =
  * A recorded service's words in `vimma_api_find`'s list (mcp/render.rs, `recorded_marks`;
  * recorded-apis behaviours 15 and 29), or null for a published service. `recorded` is there only
  * as true; with it, `approved` only as false and `stale` as a positive count; a recorded row has
- * no token. Whose sign-in a conversation's calls use depends on the service's file
- * (behaviour 44), which the row does not carry, so these words name none.
+ * no token. `sign_in` says whose sign-in this caller's calls use (behaviour 44).
  * @param {unknown} s
  * @returns {string | null}
  */
@@ -547,7 +573,7 @@ function recordedMarks(s) {
     throw new Broken("Vimma's result has a bad recorded marker");
   }
   if (recorded !== true) {
-    if (approved !== undefined || stale !== undefined) {
+    if (approved !== undefined || stale !== undefined || row?.sign_in !== undefined) {
       throw new Broken("Vimma's result marks a published service as recorded");
     }
     return null;
@@ -569,7 +595,8 @@ function recordedMarks(s) {
         ? "; 1 operation is stale: it no longer matches the site, so use the site's pages for it"
         : `; ${stale} operations are stale: they no longer match the site, so use the site's ` +
           "pages for those";
-  return `; ${RECORDED_FROM}${notApproved}${staleText}`;
+  const signIn = signInWords(row, field(row, "host"));
+  return `; ${RECORDED_FROM}${notApproved}${staleText}${signIn ? `; ${signIn}` : ""}`;
 }
 
 /**
@@ -734,9 +761,8 @@ function success(name, args, result) {
       const tried = result?.tried !== undefined;
       const widened = result?.widened !== undefined;
       const key = tried ? "tried" : widened ? "widened" : "added";
-      if (
-        Object.keys(result ?? {}).some((k) => k !== key && k !== "operations" && k !== "recorded")
-      ) {
+      const keys = [key, "operations", "recorded", "sign_in"];
+      if (Object.keys(result ?? {}).some((k) => !keys.includes(k))) {
         throw new Broken("Vimma's result has more than the name added");
       }
       // recorded-apis behaviour 18: a proposal of a recording says so; the key is there only
@@ -745,6 +771,9 @@ function success(name, args, result) {
         throw new Broken("Vimma's result has a bad recorded marker");
       }
       if (result?.recorded === true) return recordedProposeItems(result, key);
+      if (result?.sign_in !== undefined) {
+        throw new Broken("Vimma's result gives a published service a sign-in");
+      }
       if (widened) {
         // agent-apis behaviour 55: the wider service is this conversation's alone, as a try is.
         const name = field(result, "widened");
