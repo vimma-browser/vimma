@@ -62,6 +62,10 @@ export class RenamePrompt {
     this.exact = false;
     /** @type {((text: string) => void) | null} a `prompt`'s Enter, while one is open */
     this.submit = null;
+    /** @type {(() => void) | null} a `prompt`'s Esc, while one is open */
+    this.escape = null;
+    /** A `prompt` drops repeats of a held key until a key is pressed afresh. */
+    this.dropHeld = false;
     /** @type {((before: string) => string[]) | null} a `prompt`'s Tab candidates */
     this.completer = null;
     /** @type {{ candidates: string[], index: number, after: string } | null} while Tab cycles */
@@ -127,14 +131,30 @@ export class RenamePrompt {
    * Tab (shift+Tab back) cycles `complete`'s candidates for the text before the caret, keeping
    * the text after it.
    * @param {{ label: string, value?: string, caret?: number, placeholder?: string,
-   *   complete?: (before: string) => string[], submit: (text: string) => void }} options
+   *   complete?: (before: string) => string[], submit: (text: string) => void,
+   *   escape?: () => void, dropHeld?: boolean }} options  `escape`: Esc alone, not a close for
+   *   any other reason (focus moving away, a tab switch, another question taking the line), so
+   *   that what it reopens never stands over a question or a tab the user went to; `dropHeld`:
+   *   a key still held from before the prompt (the key that opened it, repeating) types nothing
+   *   until a key is pressed afresh
    * @returns {boolean} whether it opened
    */
-  prompt({ label, value = "", caret = value.length, placeholder = "", complete, submit }) {
+  prompt({
+    label,
+    value = "",
+    caret = value.length,
+    placeholder = "",
+    complete,
+    submit,
+    escape,
+    dropHeld = false,
+  }) {
     if (!this.show(label, placeholder, label.trim())) return false;
     const input = /** @type {HTMLInputElement} */ (this.input);
     input.value = value;
     input.setSelectionRange(caret, caret);
+    this.escape = escape ?? null;
+    this.dropHeld = dropHeld;
     this.submit = submit;
     this.completer = complete ?? null;
     return true;
@@ -157,7 +177,8 @@ export class RenamePrompt {
     this.tab = null;
     this.yes = null;
     this.choices = null;
-    this.submit = this.completer = this.cycle = null;
+    this.submit = this.completer = this.cycle = this.escape = null;
+    this.dropHeld = false;
     /** @type {HTMLElement} */ (this.label).textContent = label;
     input.placeholder = placeholder;
     input.setAttribute("aria-label", ariaLabel);
@@ -189,7 +210,8 @@ export class RenamePrompt {
     this.tab = null;
     this.yes = null;
     this.choices = null;
-    this.submit = this.completer = this.cycle = null;
+    this.submit = this.completer = this.cycle = this.escape = null;
+    this.dropHeld = false;
     if (tabChanged || (restoreFocus && !opener?.isConnected)) {
       /** @type {{ gBrowser?: { selectedBrowser: HTMLElement } }} */ (
         /** @type {unknown} */ (this.win)
@@ -219,6 +241,14 @@ export class RenamePrompt {
    */
   onKeyDown(e) {
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (this.submit && this.dropHeld) {
+      if (e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      this.dropHeld = false;
+    }
     const yes = this.yes;
     const choices = this.choices;
     if (choices) {
@@ -261,7 +291,9 @@ export class RenamePrompt {
       this.close();
       if (tab?.isConnected) this.apply(tab, text);
     } else if (e.key === "Escape") {
+      const escape = this.escape;
       this.close();
+      escape?.();
     } else {
       return;
     }

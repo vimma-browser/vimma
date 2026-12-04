@@ -37,6 +37,8 @@ import {
   baseQuestion,
   confirmQuestion,
   forgetTokenQuestion,
+  pickKeepLabel,
+  pickState,
   removeQuestion,
   serviceView,
   shownName,
@@ -64,6 +66,7 @@ async function setSharedSignIn(name, on) {
 }
 
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
+/** @import { PickState } from "../core/api-list.mjs" */
 /** @import { RecorderHost } from "../services/ApiRecorder.sys.mjs" */
 /**
  * What `:api` uses of its window: the masked token field, the list, the y/N question line, and
@@ -157,6 +160,69 @@ export async function askForgetUnused(name, say, ask, after = () => {}) {
 export async function apiView(id) {
   const data = await ApiHost.view(id);
   return data && serviceView(data, ApiHost.today());
+}
+
+/**
+ * The picker of the seen list whose row is `id` (docs/specs/recorded-apis.md behaviour 20),
+ * nothing marked, or why it does not open: only a stopped recording's seen list that no file has
+ * is picked from.
+ * @param {string} id  the list's row id
+ * @returns {Promise<{ state: PickState } | { error: string }>}
+ */
+export async function apiPick(id) {
+  if (!id.startsWith(SEEN_ID) || id.endsWith(".toml")) {
+    return { error: "only a seen list's operations are picked" };
+  }
+  const name = id.slice(SEEN_ID.length);
+  const seen = ApiRecorder.seen(name);
+  if (!seen || !ApiHost.hasSeen(name)) {
+    return { error: `${shownName(name)}: the seen list is gone; the list is read again` };
+  }
+  if (ApiRecorder.running?.name === name) {
+    return { error: `the recording of ${name} still runs: :api record stop ends it` };
+  }
+  return { state: pickState(name, seen.description) };
+}
+
+/**
+ * `k` in the picker (recorded-apis behaviour 20, decision 8): the purpose prompt, then the keep
+ * with no question, since marking the operations was the choice. A purpose the keep refuses is
+ * asked for again with the text typed; Esc goes back to the picker with its marks.
+ * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
+ * @param {PickState} pick  the picker as it was
+ * @param {{ say: Say, prompt: (options: { label: string, value?: string,
+ *   placeholder?: string, submit: (text: string) => void, escape?: () => void,
+ *   dropHeld?: boolean }) => boolean,
+ *   back: () => void }} ui  `back`: the picker again, as it was
+ * @param {string} [value]  the purpose typed before, when it is asked for again
+ */
+export function askKeepPicked(keep, pick, ui, value = "") {
+  ui.prompt({
+    label: pickKeepLabel(pick),
+    value,
+    placeholder: "what agents may use it for",
+    submit: (purpose) => {
+      ApiHost.keepPicked({ ...keep, purpose }, pick.description).then(
+        (r) => {
+          if ("error" in r) {
+            ui.say(r.error, { error: true, ms: OUTCOME_MS });
+            if (r.purpose) askKeepPicked(keep, pick, ui, purpose);
+            return;
+          }
+          ui.say(r.notice || `kept ${keep.name}`, { ms: OUTCOME_MS });
+        },
+        (e) => {
+          console.error("vimma: api keep picked", e);
+          ui.say(`${keep.name} could not be kept; nothing was written`, { error: true });
+        },
+      );
+    },
+    // Esc alone goes back to the picker: a close for any other reason (a tab switch, another
+    // question on the line) must not bring the modal list back over it (security review).
+    escape: ui.back,
+    // `k` held in the picker would otherwise type the purpose.
+    dropHeld: true,
+  });
 }
 
 /**

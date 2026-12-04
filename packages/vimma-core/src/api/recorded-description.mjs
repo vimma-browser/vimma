@@ -30,6 +30,11 @@ export const RECORDED_ID = /^[\w./:-]{1,100}$/;
 export const MIN_PROPOSED_IDS = 1;
 /** Behaviour 16. */
 export const MAX_PROPOSED_IDS = 20;
+/**
+ * The most ids a recorded service file's `only` holds (I5): a widened service and the picker's
+ * keep (behaviour 20) are capped by it.
+ */
+export const MAX_ONLY_IDS = 100;
 /** Behaviour 31. */
 export const AGE_WARNING_DAYS = 30;
 

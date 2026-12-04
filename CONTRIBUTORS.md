@@ -3,8 +3,14 @@
 Vimma is shaped by the people who use it. This page thanks those outside the core team whose bug
 reports, feature proposals and diagnoses changed how Vimma works.
 
-People are added here by hand for reporting issues, proposing features or contributing fixes; see
-[CONTRIBUTING.md](CONTRIBUTING.md) for how to take part.
+A person is added here once five of the issues they opened have been implemented: closed as
+completed by a merged change. Bug reports and feature proposals both count; duplicates and issues
+closed as won't fix or invalid do not. The pull request that implements the fifth issue adds their
+entry, listing their issues, and carries a `Co-authored-by:` trailer with their GitHub noreply
+address, so GitHub also shows them as a contributor. Below five, each implemented issue is thanked
+on the issue itself. The threshold rewards sustained help rather than a single report, and keeps
+this list from inviting reports made only to be listed. Entries added before this rule stay as
+they are. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to take part.
 
 ## Thanks
 

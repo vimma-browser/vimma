@@ -24,7 +24,8 @@ import { findWorkspace } from "../core/workspaces.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { TabLine } from "../ui/tabline.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
-import { sayAddon, openAddonByName } from "./addon-ops.mjs";
+import { openAddonByName, openAddonCommands, runAddonKey, sayAddon } from "./addon-ops.mjs";
+import { fillLogin } from "./login-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { bookmarkContext, openBookmarkByTitle, quickAdd } from "./bookmark-actions.mjs";
@@ -733,6 +734,18 @@ export function hostRunners(host, page) {
       if (!text) s.cmdline.open("addon ");
       else sayAddon(s, openAddonByName(s.win, text));
     },
+    // docs/specs/keyboard-logins.md: the login key, the command picker and the keys of
+    // [addons.keys]. While vimma.feature.keyboard_logins is off each says it is not available.
+    "login.fill": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      sayAddon(s, fillLogin(s, { enterInsert: page.enterExplicitInsert }));
+    },
+    "addons.commands": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      sayAddon(s, openAddonCommands(s));
+    },
+    "addons.run": (/** @type {WindowState} */ s, /** @type {Action} */ a) =>
+      sayAddon(s, runAddonKey(s, a.addon)),
     // `:source` (m5-config-load): ConfigHost reads config.toml now instead of at the next poll;
     // `:source <path>` passes the path as typed, which ConfigHost expands.
     // The window goes along, for ConfigHost's word that the file was read.
