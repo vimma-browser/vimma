@@ -96,6 +96,7 @@ add_task(async function setup() {
   registerCleanupFunction(async () => {
     unsetDir("DfltDwnld");
     unsetDir("Home");
+    AgentDownloads._forgetFolderForTests();
     Services.prefs.clearUserPref(MCP_ENABLED_PREF);
     McpHost.configure(saved);
     await VimmaControl.settled();
@@ -183,5 +184,19 @@ add_task(async function test_the_default_is_vimma_agent_in_the_system_downloads_
   const problem = (await AgentDownloads.saveFolder()).problem;
   Assert.equal(problem, "must not be the Downloads folder itself", "the folder itself is refused");
   Assert.equal(AgentDownloads.overrideDir(), refused, "and agent tabs' bytes go to the refusal");
+  await agents(false);
+});
+
+// An earlier check of the folder is no check of a folder `[mcp]` does not name yet: while
+// config.toml is unread, agent tabs' bytes go to the refusal folder even when the default's
+// folder was checked before (as a test before this one may leave it).
+add_task(async function test_an_unread_config_reuses_no_earlier_check() {
+  await agents(true);
+  readConfig();
+  await AgentDownloads.ensureQuarantine();
+  const dir = PathUtils.join(xdg, "vimma-agent");
+  Assert.equal(AgentDownloads.overrideDir(), dir, "the default's folder, checked");
+  McpHost.configure(null);
+  Assert.equal(AgentDownloads.overrideDir(), refused, "unread: the refusal folder");
   await agents(false);
 });

@@ -204,7 +204,8 @@ function placeProblem(dir) {
  * has the folder checked as soon as it is attached (checkForTab).
  */
 function overrideDir() {
-  if (!folder || folder.problem) return refusedDir();
+  // `[mcp]` unknown: the folder it names is not known either, whatever an earlier check found.
+  if (!McpHost.config || !folder || folder.problem) return refusedDir();
   return folder.dir === quarantineDir() ? folder.dir : refusedDir();
 }
 
@@ -1239,6 +1240,15 @@ export const AgentDownloads = {
    *   clamd?: { paths: string[], conf: string } } | null}
    */
   _clamForTests: null,
+
+  /**
+   * Test-only: forgets the folder's last check and the system downloads folder, so that a test
+   * that moved the directory service's folders leaves none of them to the tests after it.
+   */
+  _forgetFolderForTests() {
+    folder = null;
+    downloadsFolder = null;
+  },
 
   /** Test-only: `socketOwner`. @param {string} path */
   _socketOwnerForTests(path) {
