@@ -1010,3 +1010,208 @@ describe("references and versions behave as for 3.x", () => {
     expect(refusal(swagger({ paths: { "/a": {} } }))).toMatch(/no operations/);
   });
 });
+
+describe("the lift at its edges", () => {
+  const sw = (over: Record<string, unknown>) =>
+    liftSwagger({
+      swagger: "2.0",
+      info: { title: "T" },
+      host: "api.example.com",
+      paths: {},
+      ...over,
+    });
+  /** The lifted request body of one POST /x whose parameters are `params`. */
+  const bodyOf = (
+    params: unknown[],
+    over: Record<string, unknown> = {},
+    op: Record<string, unknown> = {},
+  ) => {
+    const lifted = sw({
+      paths: { "/x": { post: { operationId: "x", parameters: params, ...op } } },
+      ...over,
+    });
+    const paths = lifted.paths as Record<string, Record<string, Record<string, unknown>>>;
+    return paths["/x"]?.post?.requestBody as Record<string, unknown> | undefined;
+  };
+  const bodyParam = { name: "b", in: "body", schema: { type: "object" } };
+  const contentType = (consumes: unknown, op?: unknown) =>
+    Object.keys(
+      (bodyOf([bodyParam], { consumes }, op === undefined ? {} : { consumes: op })?.content ??
+        {}) as object,
+    );
+
+  test("a body's media type comes from consumes as kept: strings of a type's length, at most twenty", () => {
+    // Spaces around a type, before its parameters, still make it JSON.
+    expect(contentType(["text/plain", "application/json ; charset=utf-8"])).toEqual([
+      "application/json ; charset=utf-8",
+    ]);
+    // A form type is the choice without JSON.
+    expect(contentType(["text/plain", "application/x-www-form-urlencoded"])).toEqual([
+      "application/x-www-form-urlencoded",
+    ]);
+    // Entries that are no type are dropped: not text, empty, or longer than 100 characters.
+    const hundred = `application/${"x".repeat(88)}`;
+    expect(hundred).toHaveLength(100);
+    expect(contentType([["application/json"], "", `${hundred}y`, hundred])).toEqual([hundred]);
+    // Only twenty are kept, so a JSON type after them is not seen.
+    const twenty = Array.from({ length: 20 }, (_, i) => `text/p${i}`);
+    expect(contentType([...twenty, "application/json"])).toEqual(["text/p0"]);
+    // Only the first eighty are read, empty ones included.
+    expect(contentType([...Array(5).fill(""), "application/x-www-form-urlencoded"])).toEqual([
+      "application/x-www-form-urlencoded",
+    ]);
+    expect(contentType([...Array(80).fill(""), "application/x-www-form-urlencoded"])).toEqual([
+      "application/json",
+    ]);
+    // The description's consumes applies to an operation without its own.
+    expect(contentType(["application/x-www-form-urlencoded"])).toEqual([
+      "application/x-www-form-urlencoded",
+    ]);
+  });
+
+  test("schemes, basePath and host that are not of their types name no server", () => {
+    expect(sw({ schemes: "https" }).servers).toBeNull();
+    expect(sw({ schemes: "" }).servers).toBeNull();
+    expect(sw({ schemes: [5, "https"] }).servers).toEqual([{ url: "https://api.example.com" }]);
+    expect(sw({ basePath: ["/v1"] }).servers).toBeNull();
+    expect(sw({ basePath: "" }).servers).toEqual([{ url: "https://api.example.com" }]);
+    const long = `/${"a".repeat(255)}`;
+    expect(sw({ basePath: long }).servers).toEqual([{ url: `https://api.example.com${long}` }]);
+    expect(sw({ basePath: `${long}a` }).servers).toBeNull();
+  });
+
+  test("a parameter and an operation carry only the keys the description gives", () => {
+    const lifted = sw({
+      paths: { "/x": { get: { parameters: [{ name: "q", in: "query", type: "string" }] } } },
+    });
+    expect(lifted.paths).toStrictEqual({
+      "/x": { get: { parameters: [{ name: "q", in: "query", schema: { type: "string" } }] } },
+    });
+    expect(liftSwagger({ swagger: "2.0", paths: {} }).info).toStrictEqual({});
+    expect(liftSwagger({ swagger: "2.0", info: null, paths: {} }).info).toStrictEqual({});
+  });
+
+  test("a null inside a schema is copied as null", () => {
+    const lifted = sw({ definitions: { A: { type: "string", default: null, enum: ["a", null] } } });
+    expect((lifted.components as Record<string, unknown>).schemas).toStrictEqual({
+      A: { type: "string", default: null, enum: ["a", null] },
+    });
+  });
+
+  test("an array shared by two places is lifted once", () => {
+    const shared = ["a", "b"];
+    const lifted = sw({
+      paths: {
+        "/x": {
+          get: {
+            parameters: [
+              { name: "p", in: "query", type: "string", enum: shared },
+              { name: "q", in: "query", type: "string", enum: shared },
+            ],
+          },
+        },
+      },
+    });
+    const params = (lifted.paths as Record<string, Record<string, Record<string, unknown>>>)["/x"]
+      ?.get?.parameters as { schema: { enum: unknown } }[];
+    expect(params[0]?.schema.enum).toEqual(shared);
+    expect(params[0]?.schema.enum).toBe(params[1]?.schema.enum);
+  });
+
+  test("a body parameter's description is kept only as text", () => {
+    expect(bodyOf([{ ...bodyParam, description: "The site" }])?.description).toBe("The site");
+    expect(bodyOf([{ ...bodyParam, description: 5 }])).not.toHaveProperty("description");
+  });
+
+  test("form fields need a name, and a field's description is kept only as text", () => {
+    const body = bodyOf([
+      { in: "formData", type: "string" },
+      { name: "a", in: "formData", type: "string", description: 5 },
+      { name: "b", in: "formData", type: "string", description: "B" },
+    ]);
+    expect(body).toStrictEqual({
+      content: {
+        "application/x-www-form-urlencoded": {
+          schema: {
+            type: "object",
+            properties: { a: { type: "string" }, b: { type: "string", description: "B" } },
+          },
+        },
+      },
+    });
+  });
+
+  test("form fields go in a form body when the operation takes a form as well as multipart", () => {
+    const fields = [{ name: "a", in: "formData", type: "string" }];
+    const both = bodyOf(
+      fields,
+      {},
+      { consumes: ["multipart/form-data", "application/x-www-form-urlencoded"] },
+    );
+    expect(Object.keys(both?.content as object)).toEqual(["application/x-www-form-urlencoded"]);
+  });
+
+  test("a parameter reference is looked up only under #/parameters/, by its unescaped name", () => {
+    const top = {
+      pet: { name: "pet", in: "body", schema: { type: "object" } },
+      "a/b": { name: "ab", in: "body", schema: { type: "object" } },
+      "a~b": { name: "atb", in: "body", schema: { type: "object" } },
+    };
+    const lifted = (ref: unknown) => {
+      const paths = sw({
+        parameters: top,
+        paths: { "/x": { post: { parameters: [{ $ref: ref }] } } },
+      }).paths as Record<string, Record<string, Record<string, unknown>>>;
+      return paths["/x"]?.post;
+    };
+    expect(lifted("#/parameters/a~1b")).toHaveProperty("requestBody");
+    expect(lifted("#/parameters/a~0b")).toHaveProperty("requestBody");
+    expect(lifted("#/parameters/a/b")).toStrictEqual({
+      parameters: [{ $ref: "#/components/parameters/a/b" }],
+    });
+    expect(lifted("#/responses/Xpet")).toStrictEqual({
+      parameters: [{ $ref: "#/components/responses/Xpet" }],
+    });
+    expect(lifted(5)).toStrictEqual({ parameters: [{ $ref: 5 }] });
+  });
+
+  test("a reference as a top-level parameter stays a reference", () => {
+    const lifted = sw({
+      parameters: { a: { $ref: "#/parameters/b" }, b: { name: "b", in: "query", type: "string" } },
+    });
+    expect((lifted.components as Record<string, unknown>).parameters).toStrictEqual({
+      a: { $ref: "#/components/parameters/b" },
+      b: { name: "b", in: "query", schema: { type: "string" } },
+    });
+  });
+
+  test("a security scheme that is a reference is an empty scheme", () => {
+    const lifted = sw({
+      securityDefinitions: {
+        a: { $ref: "#/definitions/X", type: "apiKey", in: "header", name: "k" },
+      },
+    });
+    expect((lifted.components as Record<string, unknown>).securitySchemes).toStrictEqual({ a: {} });
+  });
+
+  test("a path item that is no object, or refers outside paths, is left out", () => {
+    const lifted = sw({
+      paths: {
+        "/text": "junk",
+        "/null": null,
+        "/number": { $ref: 5 },
+        "/schema": { $ref: "#/definitions/X" },
+        "/alias": { $ref: "#/paths/~1text" },
+      },
+    });
+    expect(lifted.paths).toStrictEqual({ "/alias": { $ref: "#/paths/~1text" } });
+  });
+
+  test("lifting stops at maxOperations without adding the next path", () => {
+    const lifted = liftSwagger(
+      { swagger: "2.0", paths: { "/a": { get: {} }, "/b": { get: {} }, "/c": { get: {} } } },
+      { maxOperations: 1 },
+    );
+    expect(Object.keys(lifted.paths as object)).toEqual(["/a"]);
+  });
+});

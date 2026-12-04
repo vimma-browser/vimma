@@ -226,6 +226,9 @@ function checkOperation(op, service) {
     if (!isObj(p) || typeof p.name !== "string" || !PARAM_NAME.test(p.name)) unusable();
     if (p.in !== "path" && p.in !== "query") unusable();
     if (typeof p.required !== "boolean") unusable();
+    // The converter makes every path parameter required: one left out would leave an empty
+    // segment, which buildRequest never builds.
+    if (p.in === "path" && !p.required) unusable();
     if (names.has(p.name)) unusable();
     names.add(p.name);
   }
@@ -270,19 +273,19 @@ function checkOperation(op, service) {
  * @param {string[]} out
  */
 function formFields(value, key, at, depth, out) {
-  if (out.length > MAX_FORM_FIELDS) {
-    fail(
-      `body has more than ${MAX_FORM_FIELDS} form fields; a form holds at most ${MAX_FORM_FIELDS}`,
-    );
-  }
   if (isScalar(value)) {
+    if (out.length >= MAX_FORM_FIELDS) {
+      fail(
+        `body has more than ${MAX_FORM_FIELDS} form fields; a form holds at most ${MAX_FORM_FIELDS}`,
+      );
+    }
     out.push(`${key}=${encode(String(value), at)}`);
     return;
   }
   if (typeof value !== "object" || value === null) {
     return fail(`${at}: a form value is a string, a number, true or false, a list or an object`);
   }
-  if (depth >= MAX_FORM_DEPTH) fail(`${at}: a form body is nested deeper than ${MAX_FORM_DEPTH}`);
+  if (depth > MAX_FORM_DEPTH) fail(`${at}: a form body is nested deeper than ${MAX_FORM_DEPTH}`);
   const entries = Array.isArray(value)
     ? value.map((v, i) => /** @type {[string, unknown]} */ ([String(i), v]))
     : Object.keys(value).map(
