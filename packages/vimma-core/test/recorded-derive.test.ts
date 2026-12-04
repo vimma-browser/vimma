@@ -318,6 +318,12 @@ describe("RecordingShapes finds where a derived value comes from", () => {
     fc.assert(
       fc.property(value, value, name, name, (a, b, cookieName, field) => {
         const marker = `MARK${a}`;
+        // The names the description shows by design. fast-check gives names and values the same
+        // strings from its list of dangerous ones ("__proto__"), and a value that is part of a
+        // name is no leak; a value has no space, so it cannot span two names.
+        const names = ["get-api-session", "post-api-basket-items", "X-Other", "X-CSRF-Token"]
+          .concat(cookieName, field)
+          .join(" ");
         const shapes = record(
           { ...session(), replyBody: JSON.stringify({ [field]: marker, other: b }) },
           add([["X-CSRF-Token", marker]], `${cookieName}=${marker}; d=${b}`),
@@ -325,10 +331,8 @@ describe("RecordingShapes finds where a derived value comes from", () => {
         );
         const description = shapes.description(DAY);
         const text = descriptionText(description);
-        expect(text).not.toContain(marker);
-        if (!"get-api-session post-api-basket-items X-Other X-CSRF-Token".includes(b)) {
-          expect(text).not.toContain(b);
-        }
+        if (!names.includes(marker)) expect(text).not.toContain(marker);
+        if (!names.includes(b)) expect(text).not.toContain(b);
         for (const op of description.operations) {
           for (const d of op.derived) {
             if ("cookie" in d.from) expect(looksLikeData(d.from.cookie)).toBe(false);
