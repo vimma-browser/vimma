@@ -796,7 +796,7 @@ describe("[mcp]", () => {
       grantMaxMinutes: 480,
       maxReadChars: 200000,
       notify: true,
-      downloadDir: "~/Downloads/vimma-agent",
+      downloadDir: "<downloads>/vimma-agent",
       downloadMaxMb: 200,
       clamavMaxAgeDays: 7,
       openPerMinute: 15,
@@ -817,7 +817,7 @@ describe("[mcp]", () => {
       grant_max_minutes: 480,
       max_read_chars: 200000,
       notify: true,
-      download_dir: "~/Downloads/vimma-agent",
+      download_dir: "<downloads>/vimma-agent",
       download_max_mb: 200,
       clamav_max_age_days: 7,
       open_per_minute: 15,
@@ -835,7 +835,7 @@ describe("[mcp]", () => {
       /^grant_minutes = 0(?: +#.*)?\ngrant_max_minutes = 480(?: +#.*)?\nmax_read_chars = 200000(?: +#.*)?\nnotify = true(?: +#.*)?$/m,
     );
     expect(text).toMatch(
-      /^download_dir = "~\/Downloads\/vimma-agent"(?: +#.*)?\ndownload_max_mb = 200(?: +#.*)?$/m,
+      /^download_dir = "<downloads>\/vimma-agent"(?: +#.*)?\ndownload_max_mb = 200(?: +#.*)?$/m,
     );
     expect(text).toMatch(
       /^clamav_max_age_days = 7(?: +#.*)?\nopen_per_minute = 15(?: +#.*)?\nload_per_minute = 60(?: +#.*)?$/m,
@@ -940,8 +940,23 @@ describe("[mcp]", () => {
     expect(at('download_dir = "agent-files"')).toEqual({
       line: 3,
       path: "mcp.download_dir",
-      message: "must start with ~/ or /",
+      message: "must start with ~/, / or <downloads>/",
     });
+    // #1984: `<downloads>` names the system's downloads folder; never that folder itself.
+    expect(ok(cfg("[mcp]", 'download_dir = "<downloads>/agent"')).mcp.downloadDir).toBe(
+      "<downloads>/agent",
+    );
+    for (const dir of ["<downloads>", "<downloads>/", "<downloads>/./"]) {
+      expect(at(`download_dir = "${dir}"`)?.message, dir).toBe(
+        "must not be the Downloads folder itself",
+      );
+    }
+    expect(at('download_dir = "<downloads>/.hidden"')?.message).toBe(
+      "must not be in a hidden folder (.hidden)",
+    );
+    expect(at('download_dir = "<downloads>x/q"')?.message).toBe(
+      "must start with ~/, / or <downloads>/",
+    );
     for (const dir of ["~", "~/", "/", "/./", "~/Downloads", "~/./Downloads/", "$HOME/Downloads"]) {
       expect(at(`download_dir = "${dir}"`)?.message, dir).toMatch(
         /^must not (be your home folder|be \/|be the Downloads folder itself|start with \$)/,

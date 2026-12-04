@@ -611,10 +611,14 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_another_workspace_downloads_as_before`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`name, size, type and extension, and the host in bold; no URL`](../../packages/vimma-core/test/agent-prompt.test.ts)
 - M12. An agent download **must** be written only to the quarantine folder (`[mcp] download_dir`,
-  never home, `/`, the Downloads folder itself, a hidden folder of home, `/tmp`, `/var/tmp` or
-  `/dev/shm`; made if missing and chmod 0700, which fails on a folder that is not the user's:
-  then, or with any other problem, every agent download is refused with a notice, and the tab's
-  bytes go to the profile's own refusal folder), as its `.part` and under its name
+  by default `<downloads>/vimma-agent` in the system's downloads folder; never home, `/`, the
+  Downloads folder itself, a hidden folder of home, `/tmp`, `/var/tmp` or `/dev/shm`; made if
+  missing and chmod 0700, which fails on a folder that is not the user's: then, or with any
+  other problem, every agent download is refused with a notice, and the tab's bytes go to the
+  profile's own refusal folder). The folder **must not** be checked or made before config.toml
+  has been read, nor while agents are off until the first agent download or save; until it has
+  been checked, an agent tab's bytes go to the refusal folder and the download is refused unless
+  the check at its final name passes (#1984). It is written as its `.part` and under its name
   (the agent tab's `downloadFolderOverride`, and Firefox's download dialog wrapped so it never
   offers "open with"), saved with mode 0600 (no exec bit), and **never** opened by Vimma, then or
   later from the downloads list.
@@ -623,7 +627,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`download_dir is ~ or absolute, never home, / or the Downloads folder itself`](../../packages/vimma-core/test/config-v2.test.ts),
   [`download_dir is never in a hidden folder of home or in /tmp, /var/tmp, /dev/shm`](../../packages/vimma-core/test/config-v2.test.ts),
   [`test_a_folder_that_is_not_private_is_refused`](../../tests/browser/browser_vimma_mcp_downloads.js),
-  [`[mcp] download_dir and download_max_mb are refused or a quarantine folder in bounds`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts)
+  [`[mcp] download_dir and download_max_mb are refused or a quarantine folder in bounds`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+  [`test_no_folder_before_config_toml_is_read`](../../tests/browser/browser_vimma_agent_download_folder.js),
+  [`test_agents_off_make_no_folder_until_the_first_agent_use`](../../tests/browser/browser_vimma_agent_download_folder.js),
+  [`test_the_default_is_vimma_agent_in_the_system_downloads_folder`](../../tests/browser/browser_vimma_agent_download_folder.js),
+  [`<downloads> stands for the system's downloads folder, given by the browser`](../../packages/vimma-core/test/agent-downloads.test.ts)
 - M13. A dangerous file (an executable or library by name, type or first bytes; a script, a `#!`
   line, an installer or package; Firefox's executable list; an archive Vimma cannot list; a zip
   whose central directory names one of these, or holds an entry with an exec bit, a symbolic
