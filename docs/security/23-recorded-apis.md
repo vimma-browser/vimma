@@ -292,7 +292,8 @@ container's origin attributes carries that container's cookies and no other's (M
   persisted query mark the operation at once; replies of another status class mark it at the
   third in a row, JSON or not, so that one wrong id or argument, or a single error page, costs no
   new recording. A reply that is not JSON never reaches the agent, whatever its status: a failed
-  one comes back as its status alone, a 2xx one as a tool error, because a page of the site may
+  one comes back as its status alone, a 2xx one as a tool error (for a write, one that says the
+  change was made, so that the agent does not send it again), because a page of the site may
   hold what its pages show a signed-in user
   ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
   the call's container; a back-off marks nothing. The marks are kept in

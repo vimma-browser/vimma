@@ -914,7 +914,16 @@ export function callResult(
   if (!("text" in trimmed)) {
     // A 2xx reply is what the agent asked for, and it cannot be shown. A failed one (a sign-in
     // page at 401 or 403) keeps its status and what to do about it, without its body.
-    if (net.status >= 200 && net.status < 300) throw new ApiAgentError(trimmed.withheld);
+    if (net.status >= 200 && net.status < 300) {
+      // A write the service answered with a 2xx was carried out, whatever its reply holds: said,
+      // so that the agent does not send it again.
+      throw new ApiAgentError(
+        request.read
+          ? trimmed.withheld
+          : `the service answered ${net.status}, so the change was made, but Vimma cannot show ` +
+              `its reply: ${trimmed.withheld}`,
+      );
+    }
     return {
       header: `${request.method} ${request.url} → ${net.status}, its body not shown`,
       body: wrapUntrusted(`(withheld: ${trimmed.withheld})`),

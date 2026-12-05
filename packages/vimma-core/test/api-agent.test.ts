@@ -1252,6 +1252,22 @@ describe("a derived value's source field is left out of the reply the agent gets
           "shown: use the service's pages if the status does not say what was wrong",
       ),
     );
+    // A write the service answered with a 2xx page was carried out: the error says so, so that
+    // the agent does not send it again.
+    const write = {
+      service: "shop",
+      method: "POST",
+      url: "https://shop.example/api/session",
+      read: false,
+      body: null,
+    } as never;
+    expect(() => callResult(write, ok, { recorded: true })).toThrow(
+      new ApiAgentError(
+        "the service answered 200, so the change was made, but Vimma cannot show its reply: " +
+          "the reply is not JSON (a page of the site, such as an error page), so it is not " +
+          "shown: use the service's pages if the status does not say what was wrong",
+      ),
+    );
     // A published service's error page is shown as before (agent-apis behaviour 14).
     expect(callResult(request, page, {}).body).toContain("Hello Ada");
   });
