@@ -346,6 +346,41 @@ instructions now say to work in one tab ([vimma-mcp](specs/vimma-mcp.md) decisio
 parallel floor follows them: an item's clicks and the next page's load go in one turn, in the
 tab the first search opened. See "One tab" below.)
 
+### One tab
+
+The scripted floors after the agent instructions began to say to work in one tab and to close
+the tabs an agent opened, except one it leaves for the user, such as a checkout to pay
+([vimma-mcp](specs/vimma-mcp.md) decision 47). The search floor opens a tab with its first
+search and loads every later search and the checkout into it (`vimma_open` with `tab`); the
+parallel floor does the same with an item's clicks and the next page's load in one turn; the
+two-shop floor works in one tab a shop, the two shops' steps in one turn. Each leaves only the
+checkout open, and its reply names the tab. Before: main at `60016828`, a tab for each page.
+After: the same with this change. One run each, on this page's hardware with an artifact build
+of Firefox 161.0.1, the lists paced at 3 seconds a turn and the two shops unpaced:
+
+| Floor     | List      | Steps | Model turns, before and after | Tokens, before and after | Time, before and after | Tabs opened, before and after | Tabs left open, before and after |
+| --------- | --------- | ----- | ----------------------------- | ------------------------ | ---------------------- | ----------------------------- | -------------------------------- |
+| Search    | L04       | 11    | 12, 12                        | 103k, 103k               | 41 s, 40 s             | 5, 1                          | 5, 1                             |
+| Search    | L10       | 23    | 24, 24                        | 244k, 244k               | 79 s, 79 s             | 11, 1                         | 11, 1                            |
+| Parallel  | L04       | 11    | 5, 7                          | 45k, 61k                 | 19 s, 25 s             | 5, 1                          | 5, 1                             |
+| Parallel  | L10       | 23    | 5, 13                         | 57k, 132k                | 22 s, 45 s             | 11, 1                         | 11, 1                            |
+| Two shops | two-shops | 24    | 6, 13                         | 69k, 135k                | 37 s, 8 s              | 12, 2                         | 12, 2                            |
+
+- **The search floor costs nothing more.** Loading into the tab takes the same steps and turns
+  as opening a new one, and the same tokens; the user is left one tab, the checkout, instead of
+  one for each item.
+- **Independent steps lose most of their gain.** A ten-item list's searches no longer go in one
+  turn, since each replaces the last in the one tab, so the parallel floor takes 13 turns
+  instead of 5 and more than twice the tokens; it still takes about half the turns of the
+  search floor, by clicking an item's button and loading the next search in one turn. The two
+  shops keep a tab each, to compare them, and their steps share a turn.
+- **The before two-shop run's time** was a question the harness answered late: the second
+  checkout's question of a turn was not answered within 30 seconds, was treated as denied, and
+  was asked again (25 steps instead of 24). Of the ten two-shop runs made with this change, one missed it the same way.
+- The bench now reports each run's tabs (the last column of the results table, and
+  `tabsOpened` and `tabsLeftOpen` in `--out`), so a model's run shows whether it follows the
+  one-tab advice.
+
 ## What the results show
 
 - **None of these models does the task on this machine.** qwen2.5 at 1.5B and 7B completed no
