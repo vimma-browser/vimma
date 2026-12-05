@@ -90,7 +90,7 @@ import {
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { BATCH_WAIT_MAX_MS, pauseNotice } from "../core/api-rate.mjs";
 import { tokenRefusedNotice } from "../core/api-services.mjs";
 import {
@@ -843,8 +843,9 @@ function tellNotSignedIn(conn, service) {
 }
 
 /**
- * Behaviour 41's question for `service`, raised by `request` (one read, a write or a batch's
- * first): asked under any grant with `y` and `n` only, a checkpoint that waits while the
+ * Behaviour 41's question for `service`, raised by `request` (one read or write, or every
+ * request of a batch, so that the question says how many a `y` lets through): asked under any
+ * grant with `y` and `n` only, a checkpoint that waits while the
  * conversation's task runs. `y` writes `shared_sign_in = true` and `n` writes `false`, each
  * only while the file is as it was when asked; the gate shows the notice of each. At most one
  * waits for a service: another call that would raise it waits for that answer, and is
@@ -852,7 +853,7 @@ function tellNotSignedIn(conn, service) {
  * The answer's notice is shown here, once the line is written, so that it says what the file
  * holds.
  * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
- * @param {ApiService} service @param {Readonly<import("../core/api-request.mjs").ApiRequest>} request
+ * @param {ApiService} service @param {Parameters<typeof signInWhat>[1]} request
  * @param {number} rev  the service's revision when `service` was read
  * @returns {Promise<"yes" | "no" | "unanswered" | "changed" | "failed" | "withdrawn">}
  */
@@ -1035,9 +1036,9 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
  * refusal (behaviour 39), under `key`.
  * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
  * @param {{ service: ApiService, rev: number, tried: boolean,
- *   request: Readonly<import("../core/api-request.mjs").ApiRequest>, key: string | null,
- *   refuse: (code: string, message: string) => Promise<never> }} call  `request`: the one the
- *   question would show (a batch's first)
+ *   request: Parameters<typeof signInWhat>[1], key: string | null,
+ *   refuse: (code: string, message: string) => Promise<never> }} call  `request`: what the
+ *   question would show (a call's request, or every request of a batch)
  * @returns {Promise<ReturnType<typeof recordedContainer> | "again">}  "again": the user's yes
  *   wrote the line, and the call starts again at step 1
  */
@@ -1423,10 +1424,10 @@ async function proposeRecorded(conn, state, args, rid, named) {
   return trying ? { tried: args.name, ...marks } : { added: args.name, ...marks };
 }
 
-/** The refusal of a proposal without spec and base while Vimma records nothing (I13). */
+/** The refusal of a proposal without spec and base while MCP is off, when nothing records. */
 const RECORDED_UNAVAILABLE =
-  "a proposal without spec and base names operations of a recording, and this Vimma has no " +
-  "recorded services yet: for a published API, give spec and base";
+  "a proposal without spec and base names operations of a recording, which Vimma takes only " +
+  "while MCP is on: for a published API, give spec and base";
 
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
@@ -1917,12 +1918,12 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
   const over =
     ApiHost.recordedOver(name, "write", cap(), requests.length) ?? derivedReadsOver(name, requests);
   if (over) throw busy(over);
-  const first = /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */ (requests[0]);
+  // Behaviour 41: the question says how many requests the batch holds, and shows the first.
   const container = await recordedSignIn(conn, state, rid, {
     service,
     rev,
     tried,
-    request: first,
+    request: requests,
     key: null,
     refuse,
   });
@@ -2232,36 +2233,32 @@ const COMMANDS = {
         }),
       );
       // recorded-apis gap G4: the stopped recordings' seen lists, so that an agent learns the
-      // name it proposes their operations by; none while Vimma records nothing.
-      if (ApiRecorder.enabled) {
-        for (const seen of ApiHost.seenFor(conn)) {
-          services.push(
-            recordedRow({ name: seen.name, site: seen.site }, seen.operations, {
-              signIn: signInWord({ sharedSignIn: null }, { conversation }),
-              approved: false,
-            }),
-          );
-        }
+      // name it proposes their operations by; none while MCP is off, when no proposal of one is
+      // taken.
+      for (const seen of ApiHost.proposableSeen(conn)) {
+        services.push(
+          recordedRow({ name: seen.name, site: seen.site }, seen.operations, {
+            signIn: signInWord({ sharedSignIn: null }, { conversation }),
+            approved: false,
+          }),
+        );
       }
       // agent-apis behaviour 22: while proposals are off, the agent is not pointed to them.
       return McpHost.config?.apiPropose === "off" ? { services, proposals: false } : { services };
     }
     const service = ApiHost.serviceFor(args.service, conn);
-    // While recorded services may be in force (the feature's pref), MCP on or not: the built-in
-    // agent's conversations reach them with MCP off.
-    const recording = Services.prefs.getBoolPref(API_RECORD_PREF, false);
-    const seen = !service && recording && ApiHost.seenNamed(args.service, conn);
+    // MCP on or not: the built-in agent's conversations reach a seen list with MCP off.
+    const seen = !service && ApiHost.seenNamed(args.service, conn);
+    // recorded-apis RA8: a name with nothing is said only after the question any command asks
+    // an agent without a grant, as a seen list's operations are, so that such an agent cannot
+    // tell which names the user recorded.
+    await ask(conn, "agent-api-find", what, state, rid);
     if (!service && !seen) {
-      // recorded-apis RA8: while Vimma records sites, a name with nothing is said only after
-      // the question any command asks an agent without a grant, as a seen list's operations
-      // are, so that such an agent cannot tell which names the user recorded.
-      if (recording) await ask(conn, "agent-api-find", what, state, rid);
       throw new AgentError(
         "failed",
         ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
       );
     }
-    await ask(conn, "agent-api-find", what, state, rid);
     if (seen || service?.source === "recorded") {
       // recorded-apis behaviours 15 and 22, I13: every seen operation, those not approved
       // marked, from the description Vimma recorded.
@@ -2620,8 +2617,8 @@ const COMMANDS = {
    * only (a checkpoint), showing the name, the purpose, `base` whole, the operations counted and
    * `spec` whole. After `t` the service is tried in memory, after `k` its file is written; this
    * connection is then not asked again at the entry's first call. A proposal without spec and
-   * base names operations of a recording (recorded-apis behaviour 16) and is refused before
-   * anything is asked until Vimma records them.
+   * base names operations of a recording (recorded-apis behaviour 16): proposeRecorded, or a
+   * refusal before anything is asked while MCP is off.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
    * @param {number | undefined} rid
    * @returns {Promise<ProposeOutcome>}
@@ -2646,11 +2643,12 @@ const COMMANDS = {
     }
     proposalCounts.set(conn, made + 1);
     // docs/specs/recorded-apis.md behaviour 16, I13: without spec and base (the validator lets
-    // through both or neither) the proposal names operations of a recording. While Vimma records
-    // nothing (vimma.feature.api_record or MCP off), it is refused before anything is asked, with
-    // words that send an agent that forgot the two addresses back to them rather than the user
-    // to a command that is not there; with the feature on, a name nobody recorded is told who
-    // starts one (behaviour 5). Counted above, as any refused proposal is (M73).
+    // through both or neither) the proposal names operations of a recording. While MCP is off,
+    // when `:api record` is refused and only a conversation of the built-in agent gets here, it
+    // is refused before anything is asked, with words that send an agent that forgot the two
+    // addresses back to them rather than the user to a command that would be refused; with MCP
+    // on, a name nobody recorded is told who starts one (behaviour 5). Counted above, as any
+    // refused proposal is (M73).
     if (args.spec === undefined || args.base === undefined) {
       if (!ApiRecorder.enabled) throw new AgentError("invalid-args", RECORDED_UNAVAILABLE);
       return proposeRecorded(conn, state, args, rid, named);

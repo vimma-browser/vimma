@@ -2142,6 +2142,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`names each service whose sites hold the page's host, once per connection`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a page result names the API set up for its site, under its header`](../../packages/vimma-core/test/agent-results.test.ts),
   [`the API tools are listed only while a service is in force`](../../packages/vimma-core/test/agent-tools.test.ts),
+  [`no_api_tool_without_a_seen_list_or_a_service`](../../tests/browser/browser_vimma_api_record_chat.js),
   [`bad_api_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`bad_api_call_and_proposal_arguments_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a_page_result_names_the_api_set_up_for_its_site`](../../tools/vimma-ctl/src/mcp/render.rs),
@@ -2187,7 +2188,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   same field, named as tried and without a file; the token is held in `ApiHost`'s memory only,
   never stored, sent under the same rules as a stored one (its own service, under `base`,
   scrubbed from replies; its first read on a connection asks even under a grant), and dropped
-  when the try ends (`:api drop`, a restart, the feature's pref turned off) or with `--forget`;
+  when the try ends (`:api drop`, a restart) or with `--forget`;
   `:mcp revoke`, which ends agents' tries, does not end the user's try of `:api add` and keeps
   its token. `:api keep` stores it as any token is stored only while the try still holds it,
   so a `--forget` or `:api drop` during the write is not undone. A try from an agent's proposal
@@ -2463,9 +2464,12 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   ids, each 1 to 100 of ASCII letters, digits, `_`, `.`, `/`, `:` and `-`, the characters of a
   recorded id, so that an id a refusal repeats or a question shows holds no space, markup or
   control. Whether each id is in the seen list is checked in the browser (RA8 of
-  [23-recorded-apis.md](23-recorded-apis.md)). Until Vimma records sites, such a proposal is
-  refused before anything is asked, counted towards the limits above, with words that name
-  `spec` and `base` for a published API. `vimma-ctl mcp`'s `vimma_api_propose` requires only
+  [23-recorded-apis.md](23-recorded-apis.md)). Such a proposal is counted towards the limits
+  above whatever becomes of it. While MCP is off it is refused before anything is asked, with
+  words that name `spec` and `base` for a published API; with MCP on, a name nobody recorded
+  is the tool error that says the user starts a recording with `:api record <name>`, said
+  after M1's question to an agent without a grant (RA1, RA8). `vimma-ctl mcp`'s `vimma_api_propose`
+  requires only
   `name` and `purpose` and checks the same rules, and its instructions tell an agent never to
   ask a tool to start a recording.
   [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),
@@ -3044,8 +3048,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the call's principal holds is set for the site's origin in the call's container and in no
   other, so it also stops that origin's pages there, and no other container's.
 
-  On the channel (`services/api-net.mjs`, a request given `session`, only while
-  `vimma.feature.api_record` is on): the request is made with the origin attributes of the
+  On the channel (`services/api-net.mjs`, a request given `session`): the request is made with the
+  origin attributes of the
   container its caller passes, which `ApiNet` never chooses, and is refused before its channel
   opens when that container is none (0, whose jar holds the user's own sign-ins) or an id that
   is not a whole number from 1 to 2^32 - 2 (XPCOM would cut or wrap it into another container),
@@ -3168,7 +3172,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`each_container_sends_only_its_own_cookies`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_guarded_write_passes_from_either_container`](../../tests/browser/browser_vimma_api_record_net.js),
   [`the_deny_is_held_in_the_calls_container_and_in_no_other`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`without_session_or_with_the_pref_off_the_request_is_anonymous`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`without_session_the_request_is_anonymous`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_session_request_without_a_container_or_off_https_sends_nothing`](../../tests/browser/browser_vimma_api_record_net.js),
   [`no_http_authentication_goes_with_a_session_request`](../../tests/browser/browser_vimma_api_record_net.js),
   [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js),
@@ -3185,8 +3189,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`each task a conversation starts has a number of its own`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`set <name> shared_sign_in on and off`](../../packages/vimma-core/test/api-services.test.ts),
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
-  A batch and a write raise the question with their questions (M89): **⚠ gap**
-  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A write and a batch raise the question before their own (M89):
+  [`a_write_raises_the_question_before_its_own`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a_batch_raises_the_question_once_and_a_no_sends_none_of_it`](../../tests/browser/browser_vimma_api_record_signin.js).
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of

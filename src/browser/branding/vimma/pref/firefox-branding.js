@@ -252,11 +252,6 @@ pref("permissions.isolateBy.userContext", true);
 // window whose other workspaces' tabs are hidden; Firefox opens a new tab in the workspace instead.
 pref("browser.tabs.closeWindowWithLastTab", false);
 
-// Recorded site APIs (docs/specs/recorded-apis.md, Delivery): `:api record` and every recorded
-// service stay off, and nothing is observed, until the pull request that finishes the feature
-// removes this pref.
-pref("vimma.feature.api_record", false);
-
 // Keyboard logins and the extension layer (docs/specs/keyboard-logins.md, Delivery): `:login`,
 // `:addoncommands`, their actions and `[addons.keys]` stay hidden until the pull request that
 // finishes the feature removes this pref.

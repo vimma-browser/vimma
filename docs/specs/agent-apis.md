@@ -1588,7 +1588,10 @@ What the runs show:
     are the user's data, which have no place in it. `vimma_api_find` with no arguments lists
     the services instead. The built-in agent lists the tools only when a service is in force,
     since it reads the configuration; `vimma-ctl mcp` always lists them, since it answers
-    `tools/list` without a running Vimma (vimma-mcp decision 40).
+    `tools/list` without a running Vimma (vimma-mcp decision 40). (Since changed: the
+    built-in agent also lists them while a stopped recording's seen list waits that its task,
+    sent with `Enter`, could propose: [recorded-apis](recorded-apis.md) behaviour 45 and
+    decision 28.)
 12. **Finding is a search over the index, in two levels.** A query returns short lines with
     parameter names, and an exact operation id returns the whole signature, because the lines
     are enough to call most operations in two steps and the signature of every match would

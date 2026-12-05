@@ -2,8 +2,12 @@
 // behaviours 34 and 35): four integer keys, each an error outside its bounds, none of which turns
 // its cap off. docs/security/08-config-toml.md F12.
 import { describe, expect, test } from "vitest";
-import { MCP_BOUNDS, RECORDED_CAPS, parseConfig, reloadConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { MCP_BOUNDS, parseConfig, reloadConfig } from "../src/config/config.mjs";
+import {
+  DEFAULT_CONFIG,
+  formatConfigTemplate,
+  formatDefaultsToml,
+} from "../src/config/defaults.mjs";
 
 // A config.toml whose first line is a comment, so the key's error is on line 3.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
@@ -34,11 +38,11 @@ describe("[mcp]'s caps of recordings and recorded services (recorded-apis behavi
       recordedReadsPerDay: 1000,
       recordedWritesPerDay: 200,
     });
-    expect(RECORDED_CAPS).toEqual({
-      recordMaxMinutes: 30,
-      recordMaxRequests: 1000,
-      recordedReadsPerDay: 1000,
-      recordedWritesPerDay: 200,
+    expect(DEFAULT_CONFIG.mcp).toMatchObject({
+      record_max_minutes: 30,
+      record_max_requests: 1000,
+      recorded_reads_per_day: 1000,
+      recorded_writes_per_day: 200,
     });
   });
 
@@ -107,11 +111,39 @@ describe("[mcp]'s caps of recordings and recorded services (recorded-apis behavi
     expect(next.active.config.mcp.recordedReadsPerDay).toBe(70);
   });
 
-  test("while unfinished, defaults.toml and the :config template leave the keys out", () => {
-    // CONTRIBUTING.md, "Unfinished features": nothing of vimma.feature.api_record shows while
-    // it is off, so the reference does not invite setting keys that change nothing yet.
-    for (const text of [formatDefaultsToml(), formatConfigTemplate()]) {
-      for (const [key] of KEYS) expect(text).not.toContain(key);
+  test("defaults.toml and the :config template list the four keys with their defaults and bounds", () => {
+    // The feature is on in every build, so the reference names the keys a user may set
+    // (CONTRIBUTING.md, "Unfinished features": they were left out while it was behind a pref).
+    const notes = {
+      record_max_minutes: ":api record stops after this many minutes (1–120)",
+      record_max_requests: "or after this many observed requests (10–5000)",
+      recorded_reads_per_day: "reads a recorded service may make a day (1–5000)",
+      recorded_writes_per_day: "its writes a day; 0 allows none (0–1000)",
+    };
+    const defaults = formatDefaultsToml().split("\n");
+    // The template is the same reference with every line commented out.
+    const template = formatConfigTemplate().split("\n");
+    for (const [key, , value] of KEYS) {
+      // `key = value`, spaces, `# note`: the note's column differs between the two.
+      const is = (l: string) => {
+        const [code, note, ...more] = l.split(/ +# /);
+        return code === `${key} = ${value}` && note === notes[key] && more.length === 0;
+      };
+      expect(defaults.filter(is), key).toHaveLength(1);
+      expect(
+        template.filter((l) => l.startsWith("# ") && is(l.slice(2))),
+        key,
+      ).toHaveLength(1);
+    }
+    // In [mcp], after the other limits on API calls.
+    const at = (key: string) => defaults.findIndex((l) => l.startsWith(`${key} =`));
+    expect(at("record_max_minutes")).toBeGreaterThan(at("save_max_chars"));
+    expect(
+      defaults.slice(at("save_max_chars"), at("recorded_writes_per_day")).join("\n"),
+    ).not.toMatch(/^\[|^# \[/m);
+    // What the reference shows is what an empty file resolves to.
+    for (const [key, field, value] of KEYS) {
+      expect(parseConfig(formatDefaultsToml()).config?.mcp[field], key).toBe(value);
     }
   });
 });

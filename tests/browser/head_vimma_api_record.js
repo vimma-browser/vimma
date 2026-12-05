@@ -499,7 +499,7 @@ function shopTask(task) {
 }
 
 /**
- * Turns recorded APIs and MCP on with a throwaway config.toml (`config`: more of it, such as
+ * Turns MCP on with a throwaway config.toml (`config`: more of it, such as
  * `[mcp]` caps), the question's arming delay off and the config poll held off, for `task`.
  * Afterwards a recording left running is stopped, every seen list is forgotten, and each window
  * shows the workspace it showed before.
@@ -516,7 +516,6 @@ async function withShopRecording(config, task) {
   const tabsBefore = new Set(gBrowser.tabs);
   await SpecialPowers.pushPrefEnv({
     set: [
-      ["vimma.feature.api_record", true],
       ["vimma.mcp.enabled", true],
       ["vimma.config.path", file],
       ["vimma.config.pollMs", 600000],

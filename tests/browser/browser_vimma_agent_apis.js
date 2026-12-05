@@ -671,11 +671,17 @@ add_task(async function find_lists_services_and_operations() {
     Assert.stringContains(sig.result.signature, "case");
     const again = await findAsked(c, {});
     Assert.equal(again.result.services[0].operations, 3, "the count once indexed");
-    const none = c.request("agent-api-find", { service: "nope", query: "x" });
-    const refused = await c.response(none);
+    // docs/security/23-recorded-apis.md RA8: a name with nothing is said only after the
+    // question any command asks an agent without a grant, so that such an agent cannot tell an
+    // unknown name from one the user recorded; a no tells it nothing of the name.
+    const denied = await findAsked(c, { service: "nope", query: "x" }, { kind: "deny" });
+    Assert.equal(denied.q.tool, "vimma_api_find", "asked as any find, before the refusal");
+    Assert.equal(denied.r.error?.code, "denied");
+    Assert.ok(!String(denied.r.error?.message).includes("no service"), "a no names no service");
+    const refused = (await findAsked(c, { service: "nope", query: "x" })).r;
     Assert.equal(refused.error?.code, "failed");
     Assert.stringContains(refused.error?.message ?? "", "no service nope in Vimma");
-    Assert.equal(AgentGate.waiting.length, 0, "an unknown service is refused before asking");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing more is asked");
     Assert.equal(await calls(), 0, "a find sends no operation request");
     c.close();
   });

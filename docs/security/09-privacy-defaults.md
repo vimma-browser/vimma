@@ -147,7 +147,9 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)
 - P13. A recording ([recorded-apis](../specs/recorded-apis.md) behaviours 7 to 14 and 33;
   23-recorded-apis.md) reads the requests and replies, bodies included, that pages of the agent
-  workspace make with `fetch` or `XMLHttpRequest` from a top-level page on the recorded site to its own hosts with a JSON reply (RA4), and nothing else, and **never** anything while `vimma.feature.api_record` is off. The
+  workspace make with `fetch` or `XMLHttpRequest` from a top-level page on the recorded site to its
+  own hosts with a JSON reply (RA4), and nothing else, and **never** anything outside a recording
+  you started, whose mark the status bar shows for as long as it observes (RA1, RA2). The
   raw traffic is held in the parent process's memory and dropped at the stop (RA6). The seen
   list, shapes only (RA5), is held in memory until Vimma quits, `:api remove` or a new
   recording of that name. Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
@@ -155,7 +157,12 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   What a recording reads and holds:
   [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
-  What a keep and the daily caps write: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  What a seen list, a keep and the daily caps write:
+  [`nothing_of_a_seen_list_reaches_a_file`](../../tests/browser/browser_vimma_api_record_seen.js),
+  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`the description reads back and holds no value`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`text keeps times only, pruned to 24 hours, services in name order, and reads back`](../../packages/vimma-core/test/recorded-caps.test.ts),
+  [`over_the_days_cap_a_read_is_busy_before_anything_is_sent`](../../tests/browser/browser_vimma_api_record_call.js).
 - P14. Vimma **never** holds a saved login. For Firefox's saved logins the login key
   (`login.fill`, spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 3 and decisions 3,
   4 and 16) asks the page's frames which field Firefox's login manager treats as a login field,

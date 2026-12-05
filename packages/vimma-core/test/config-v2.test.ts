@@ -826,6 +826,11 @@ describe("[mcp]", () => {
       api_per_minute: 120,
       api_propose: "ask",
       save_max_chars: 500000,
+      // docs/specs/recorded-apis.md behaviour 34.
+      record_max_minutes: 30,
+      record_max_requests: 1000,
+      recorded_reads_per_day: 1000,
+      recorded_writes_per_day: 200,
     });
     const text = formatDefaultsToml();
     expect(text).toMatch(

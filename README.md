@@ -55,6 +55,11 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   description (JSON), or try one an agent proposes before you keep it. Vimma holds the token,
   and a change through the API asks you, unless you allowed more writes like it on an earlier
   question.
+- **Recorded site APIs:** for a site that publishes no API, such as a grocery shop,
+  `:api record` records the shapes of the requests its own pages make while you use it in the
+  agent workspace, not their values. An agent proposes the few operations a weekly task
+  needs, one key keeps them, and later tasks call them with the sign-in you made on the site,
+  each change asked. Requests that read as ordering or paying are left out.
 
 ## Install
 

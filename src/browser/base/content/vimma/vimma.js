@@ -166,9 +166,9 @@
   });
   TabSleep.watch(win);
 
-  // Recorded site APIs (docs/specs/recorded-apis.md), behind vimma.feature.api_record: the
-  // recorder learns whether MCP is on, the agent workspace, the caps, a page's card fields and
-  // the notice from the higher folders, handed over here (ADR-026).
+  // Recorded site APIs (docs/specs/recorded-apis.md): the recorder learns whether MCP is on, the
+  // agent workspace, the caps, a page's card fields and the notice from the higher folders,
+  // handed over here (ADR-026).
   const { ApiRecorder } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
   );

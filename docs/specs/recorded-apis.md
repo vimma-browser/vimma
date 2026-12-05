@@ -1,16 +1,14 @@
 # Spec: recorded-apis
 
-Status: accepted (phase 0, the technical check on `fixture:` pages, passed; phase 1, record and
-propose, implemented behind `vimma.feature.api_record`: `:api record` with its mark and caps,
-the seen list, the proposal with `t` and `k`, and the first half of `recorded-api.e2e` as
-`tests/e2e/scenarios/m0-recorded-api.json`; phase 2, reads, implemented behind the same pref: a
-recorded service's reads in the call's container with drift, the daily caps and the age, and
-the sign-in question of behaviour 41 with `shared_sign_in`; phase 3, writes, implemented behind
-the same pref: a write asked unless the standing allowance of `m` covers it, batches asked once
-and sent at one request a second, `recorded_writes_per_day`, and the notice of `:api set <name>
-write on`; phase 4 in part, behind the same pref: derived values fetched fresh for each call
-(behaviour 27) and a kept service recorded again with its diff (behaviour 30); the picker of
-seen operations (behaviour 20) and the guide's section of "Docs and changelog" not built yet) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
+Status: implemented (phases 0 to 4: `:api record` with its mark and caps, the seen list, the
+proposal with `t` and `k`, and the picker; a recorded service's reads in the call's container
+with drift, the daily caps and the age, and the sign-in question of behaviour 41 with
+`shared_sign_in`; writes, asked unless the standing allowance of `m` covers them, and batches;
+derived values fetched fresh for each call, and a kept service recorded again with its diff.
+The last pull request removed `vimma.feature.api_record`, so the feature is on in every build.
+The OpenAPI export is no part of this spec: it is
+[#1940](https://github.com/vimma-browser/vimma/issues/1940) and
+[recorded-api-export](recorded-api-export.md), decision 10) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source` and `shared_sign_in`;
 `api/api-allowance.mjs` and
@@ -86,9 +84,10 @@ conversation, and the conversation's own container for a conversation of the bui
 an agent CLI it runs included (M52; [agent-chat-v2](agent-chat-v2.md) Behaviours 36 to 41;
 M80). The **call's container** is the container a recorded call is made in: the caller's
 container, or, for a conversation's call of a service that the user let use the agent
-workspace's sign-in (behaviours 41 to 44), the agent workspace's own. Everything here is
-behind `vimma.feature.api_record` (default `false`) and needs
-agent-apis to be in force.
+workspace's sign-in (behaviours 41 to 44), the agent workspace's own. Everything here was
+behind `vimma.feature.api_record` (default `false`) while it was built, and is on in every
+build since the last pull request of Delivery removed the pref; it needs agent-apis to be in
+force.
 
 ### Recording
 
@@ -109,8 +108,9 @@ agent-apis to be in force.
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
    request is observed.
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
-   workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
-   at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
+   workspace is closed or removed; when Vimma quits; when MCP is turned off (and, while the
+   feature had a pref, when that was turned off); and at a cap of time or of observed requests
+   (behaviour 33). A stop for any reason but the
    command shows a notice that names the reason.
 5. Only the user starts, stops and approves a recording. No agent tool, page or control-socket
    command does: `vimma_api_propose` for a name that is not recorded, and any tool argument
@@ -347,7 +347,7 @@ agent-apis to be in force.
     workspace's own.
 
     ```text
-    ◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: GET https://shop.example/api/products?q=oat+drink   y once · a until it quits · n deny · x mute
+    ◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: GET shop.example/api/products?q=oat+drink   y once · a until it quits · n deny · x mute
     ```
 
     `a` on a read's question makes the connection's grant as it does on any command's, and
@@ -436,8 +436,9 @@ agent-apis to be in force.
     its age and the remedy (`recorded 34 days ago; record it
 again with :api record shop`). Calls keep working; the warning goes when the service is
     recorded again.
-32. With the feature off, in a private window, and outside the agent workspace, nothing is
-    observed, no recorded service is in force and `:api record` says why.
+32. In a private window and outside the agent workspace nothing is observed, and `:api record`
+    says why. While the feature had a pref and it was off, nothing was observed anywhere and
+    no recorded service was in force.
 
 ### Caps and their settings
 
@@ -474,7 +475,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     grant ended being a yes to that write alone.
 
     ```text
-    ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771" quantity 2   y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole
+    ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771", quantity 2   y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole
     ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → PUT https://shop.example/api/basket/lines/771  quantity 3   y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · :mcp request shows it whole
     ```
 
@@ -620,7 +621,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     batch it shows the number of requests and the first one's method and address.
 
     ```text
-    ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET https://shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
+    ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
     ```
 
     `y` writes `shared_sign_in = true` to the service's file, and the call that raised the
@@ -744,6 +745,19 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     `:control on` grants (full control presses keys as the user does, S13), and the agent
     instructions tell an agent never to ask for the agent workspace's sign-in or to suggest
     the command, as for the allowance (behaviour 40).
+
+### Vimma's own agent and a seen list
+
+45. A conversation of the built-in agent with a model is offered the three API tools while a
+    seen list waits that it could propose, as it is while a service is in force (agent-apis
+    decision 11): MCP is on, `[mcp] api_propose` is not `"off"`, no service file, other
+    agent's try or running recording holds the seen list's name (each of which a proposal is
+    refused for), and the task was sent with `Enter`, under the conversation's grant. A task
+    sent with `ctrl+Enter` is offered them for
+    no seen list, and with nothing recorded and no service in force no task is offered them.
+    The list is read as a task starts. The find and the proposal of such a task run as an MCP
+    agent's do (behaviours 15 to 19), and the question's hint names the try's length as
+    `t try in this conversation` (agent-apis behaviour 55). Decision 28 says why.
 
 ## Research
 
@@ -1091,7 +1105,9 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     (`CONTRIBUTING.md`, "Unfinished features"). Phase 0 is tests against `fixture:` pages and a
     local test server only, because decision 11 rests on three facts that were read and not
     run (Research), and building the recorder before knowing them risks a feature that can
-    describe operations it can never call.
+    describe operations it can never call. The last pull request of Delivery removed the pref,
+    with every read of it: a recorded service's file is then read in every build, and the four
+    caps of behaviour 34 are listed in `defaults.toml`.
 17. **Caps that stay out of the way, which the user can change within bounds.** A recording
     stops at 30 minutes or 1,000 requests and a service makes at most 1,000 reads and 200
     writes a day (behaviour 33), because a grocery order with an agent driving the pages
@@ -1482,6 +1498,26 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     write, because `write` would then say more than the question showed, and a widening
     kept later would find writes on that nobody chose.
 
+28. **Vimma's own agent proposes from a first recording.** A conversation with a model is
+    offered the API tools while a seen list waits that it could propose (behaviour 45),
+    because the question a proposal asks is the user's choice whichever agent proposes, and a
+    user who records a site to hand the task to Vimma's own agent would otherwise need the
+    picker or a second, MCP-connected agent for the first keep. The tools are offered only to
+    a task sent with `Enter`, under the conversation's grant, because the tool list reaches
+    the model before any question: three API tools offered to a task without a grant would
+    tell it that a seen list exists, which RA8 keeps from an agent the user has not allowed
+    until a yes. They are offered only while MCP is on and `[mcp] api_propose` is not
+    `"off"`, because a proposal of a recording is refused otherwise, and a tool that can only
+    be refused costs tokens on every request (builtin-agent B7). All three are offered, not
+    only the find and the proposal, because after `t` or `k` the same task calls the
+    operations it proposed, and agent-apis decision 11 keeps the set fixed. Every call stays
+    governed as an MCP agent's is: the checks, the questions and the rates are the
+    commands', not the tool list's. Rejected: offering them whenever MCP is on, because a
+    conversation with nothing recorded would pay for three tools it cannot use. Rejected:
+    offering them under `ctrl+Enter` too, because such a task runs without the grant and
+    would learn of a seen list before any yes; the cost is one key, since the same task sent
+    with `Enter` proposes, and the picker keeps operations with no agent at all.
+
 ## Security and privacy
 
 **What is new.** Vimma reads request and reply bodies of the agent workspace for the first
@@ -1748,6 +1784,11 @@ Written first and seen to fail, in the phase that builds each part.
   widening adds is refused until it is kept; the picker's keep with a write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.
+- `browser_vimma_api_record_chat.js`: a conversation with a scripted model is offered the
+  three API tools while a seen list waits and none is kept, its find lists the seen list, and
+  its proposal asks with `t try in this conversation`; `k` keeps it; with nothing recorded,
+  with MCP off, with `[mcp] api_propose = "off"`, for a seen list whose name a service file
+  holds and for a task sent with `ctrl+Enter`, no API tool is offered (behaviour 45).
 - `browser_vimma_api_record_call.js`: a read with the container's cookies; under a grant no
   read asks, the first of a connection included, and without a grant a read's question
   names the sign-in; a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the
@@ -1837,7 +1878,10 @@ workspace`;
   it, read through the API without a question, add to the basket with a question answered
   with `m`, add two more lines without a question, and see the basket on the page; then,
   in a new conversation, answer the sign-in question with `y` and add a line with one
-  question, the write's.
+  question, the write's. Built as `tests/e2e/scenarios/m0-recorded-api.json`, which drives an
+  MCP agent through `vimma-ctl mcp`; the new conversation's half is the mochitest
+  `browser_vimma_api_record_signin.js`, since a conversation needs a model the scenario's
+  agent does not have.
 
 ## Docs and changelog
 
@@ -1865,12 +1909,12 @@ workspace`;
 - `docs/guide.md`'s `[mcp]` example: the four keys of behaviour 34.
 - `docs/security/`: as listed above.
 - `CHANGELOG.md`: written by release-please from the commits; nothing user-visible before the
-  pref is removed.
+  pref is removed, and the pull request that removes it gives the feature's line.
 
 ## Delivery
 
 Each phase is one or more pull requests behind `vimma.feature.api_record`, each mergeable and
-tested on its own.
+tested on its own; step 5 removes the pref.
 
 0. **Technical check.** The four probe mochitests above with their fixtures, and a
    `(Since verified: …)` note in this spec's Research for each **unverified** fact. No product
@@ -1900,6 +1944,11 @@ tested on its own.
    recording, the picker of behaviour 20. The OpenAPI export is not delivered here:
    [#1940](https://github.com/vimma-browser/vimma/issues/1940) and
    [recorded-api-export](recorded-api-export.md) hold it (decision 10).
+5. **On in every build.** The pref `vimma.feature.api_record` and every read of it are
+   removed, the four caps of behaviour 34 join `defaults.toml` and the `:config` template, the
+   guide's section "Recording a site's API" is written, the rules of `docs/security/` no
+   longer name the pref, and Vimma's own agent with a model proposes from a first recording
+   (behaviour 45, decision 28).
 
 ## Open questions
 
