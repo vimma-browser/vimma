@@ -291,18 +291,21 @@ container's origin attributes carries that container's cookies and no other's (M
   rebinding to a local address) is refused before the channel opens as the first is.
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
-  challenge) with the recorded status class, lacks a top-level field the shape holds (held only
-  when the recording saw the operation three times or more), or reports an unknown persisted
-  query;
+  challenge) with the recorded status class, lacks a top-level field the shape holds (counted
+  only when the recording saw three requests of the operation or more), or reports an unknown
+  persisted query;
   it stays refused until the service is recorded again, and the error sends the agent back to
   the pages (behaviour 29, decision 14). A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
   A reply of the recorded status class that is not JSON and an unknown persisted query mark the
   operation at once; replies of another status class or without a field the shape holds mark it
-  at the third in a row, JSON or not, so that one wrong id or argument, an argument that selects
-  fewer fields, or a single error page, costs no new recording. The stale error of a write whose
-  reply has a 2xx status says first that the change was made, so that the agent does not make it
-  again through the pages. A reply that is not JSON never reaches the agent, whatever its status: a failed
+  at the third in a row, JSON or not, so that one wrong id or argument, one or two calls with an
+  argument that selects fewer fields, or a single error page, costs no new recording; a covered
+  write's allowance ends on a missing field whatever the count. The stale error of a write says
+  first what became of the change, so that the agent does not make it again through the pages:
+  made after a 2xx JSON reply, may have been made (check the pages) after a redirect or a 2xx
+  page, nothing after an unknown persisted query, which the site did not run. A reply that is
+  not JSON never reaches the agent, whatever its status: a failed
   one comes back as its status alone, a 2xx one as a tool error (for a write, one that says the
   change was made, so that the agent does not send it again), because a page of the site may
   hold what its pages show a signed-in user
@@ -313,6 +316,7 @@ container's origin attributes carries that container's cookies and no other's (M
   read before anything is asked and again right before the read is sent:
   [`not JSON of the recorded class and an unknown persisted query: at once`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a missing field or a reply of another kind counts towards the three in a row`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a covered write's reply without a field does not fit, whatever the count`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a_field_missing_from_an_operation_seen_twice_marks_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_stale_write_that_reached_the_site_says_the_change_was_made`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`one JSON 404 or 422 marks nothing; the third reply of another class in a row does`](../../packages/vimma-core/test/recorded-drift.test.ts),

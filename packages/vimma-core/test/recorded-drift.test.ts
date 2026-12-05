@@ -184,6 +184,22 @@ describe("field (behaviour 29: a top-level field of the shape is missing)", () =
   });
 });
 
+describe("seen (behaviour 29: fields count only for an operation seen three times or more)", () => {
+  const fewer = reply(200, JSON.stringify({ id: 1, name: "x" }));
+  test("a missing field of an operation seen once or twice is no drift; three times, it is", () => {
+    expect(driftOf({ ...PRODUCT, seen: 1 }, fewer)).toBeNull();
+    expect(driftOf({ ...PRODUCT, seen: 2 }, fewer)).toBeNull();
+    expect(driftOf({ ...PRODUCT, seen: 3 }, fewer)?.signal).toBe("field");
+    // A reply of another kind is drift whatever the count.
+    expect(driftOf({ ...PRODUCT, seen: 1 }, reply(200, "[]"))?.signal).toBe("field");
+  });
+
+  test("a covered write's reply without a field does not fit, whatever the count", () => {
+    expect(replyFits({ ...PRODUCT, seen: 1 }, fewer)).toBe(false);
+    expect(replyFits({ ...PRODUCT, seen: 1 }, reply(200, GOOD))).toBe(true);
+  });
+});
+
 describe("persisted-query (behaviour 29, phase 0 finding 4)", () => {
   const notFound = JSON.stringify({
     errors: [

@@ -2283,8 +2283,9 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
  * class, since none is followed (RA9). `fits` says whether the reply fits the description
  * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
- * does. The stale error of a write answered below 400 says first that the change was made (2xx)
- * or may have been (a redirect), so that the agent does not make it again through the pages.
+ * does. The stale error of a write answered below 400 says first that the change was made (a
+ * JSON 2xx) or may have been (a redirect, or a page where JSON was expected), so that the agent
+ * does not make it again through the pages; a persisted-query error says nothing of it.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
  * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {boolean} read
  * @returns {CallOutcome}
@@ -2294,7 +2295,7 @@ function recordedReply(outcome, net, asked, recorded, read) {
   const { operation, description } = recorded;
   const shape =
     /** @type {{ status: number, replyTop: "object" | "array" | "other",
-     *   replyAlways: string[], graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
+     *   replyAlways: string[], seen: number, graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
       operation.recorded
     );
   const drift =
@@ -2329,12 +2330,21 @@ function recordedReply(outcome, net, asked, recorded, read) {
     else staleMarks.set(asked.name, { description: described, ids: new Set([operation.id]) });
     saveRecorded();
     const stale = staleError(asked.name, operation.id);
-    // A redirect is not followed (RA9), but the write it answers may have been carried out.
-    const made = read || net.status >= 400 ? "" : net.status < 300 ? "was" : "may have been";
+    // A JSON reply of 2xx answers a write that was carried out. A redirect, which is not
+    // followed (RA9), and a page where JSON was expected (a challenge may stand in front of the
+    // site) say less; a persisted-query error says the site ran nothing.
+    const made =
+      read || net.status >= 400 || drift?.signal === "persisted-query"
+        ? ""
+        : net.status < 300 && drift?.signal !== "not-json"
+          ? "was"
+          : "may have been";
     return {
       net: "stale",
       error: made
-        ? `the service answered ${net.status}, so the change ${made} made, but ${stale}`
+        ? `the service answered ${net.status}, so the change ${made} made` +
+          (made === "was" ? "" : " (check on the site's pages before you make it again)") +
+          `, but ${stale}`
         : stale,
       sent: true,
       ...kept,

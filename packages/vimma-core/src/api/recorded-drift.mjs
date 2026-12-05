@@ -21,13 +21,22 @@ import { retryAfterMs } from "./api-rate.mjs";
 
 /**
  * What driftOf needs of a recorded operation: `Pick<RecordedCall, "status" | "replyTop" |
- * "replyAlways" | "graphql">` of recorded-index.mjs, declared here until that module is in.
+ * "replyAlways" | "seen" | "graphql">` of recorded-index.mjs, declared here until that module is
+ * in.
  * @typedef {object} DriftShape
  * @property {number} status  the status last seen in the recording
  * @property {"object" | "array" | "other"} replyTop
  * @property {readonly string[]} replyAlways  the top-level names every seen reply held
+ * @property {number} [seen]  the requests the recording saw; absent: FIELDS_SEEN or more
  * @property {GraphqlShape} [graphql]  present for a GraphQL operation
  */
+
+/**
+ * Requests of an operation the recording must have seen before the top-level names its replies
+ * all held count, for drift, as fields the site always sends (behaviour 29): one or two say little
+ * of that, and an operation recorded once would hold every field of its one reply.
+ */
+export const FIELDS_SEEN = 3;
 
 /** The error code and message an unknown persisted query answers with (Apollo's). */
 const PQ_CODE = "PERSISTED_QUERY_NOT_FOUND";
@@ -59,7 +68,8 @@ function persistedQueryMissing(reply) {
  * "persisted-query": a GraphQL reply, of any status, whose `errors` hold the code
  * PERSISTED_QUERY_NOT_FOUND or the message PersistedQueryNotFound (phase 0, finding 4);
  * "not-json"; "field": a name of `replyAlways` is missing from a reply of the recorded status
- * class, or the reply is of another kind (object, array, single value) than recorded; "status":
+ * class (of an operation seen FIELDS_SEEN times or more), or the reply is of another kind
+ * (object, array, single value) than recorded; "status":
  * another status class. A 429, a 529 and a reply with a Retry-After that reads as one are
  * back-off (agent-apis behaviour 48), never drift; a Retry-After that does not read is absent, as
  * behaviour 48 reads it, so that a malformed one on every reply hides no drift. The caller pauses
@@ -100,7 +110,7 @@ export function driftOf(recorded, reply) {
       detail: `the reply is ${TOP_WORDS[top]}, recorded ${TOP_WORDS[recorded.replyTop]}`,
     };
   }
-  if (isObject(value)) {
+  if (isObject(value) && (recorded.seen ?? FIELDS_SEEN) >= FIELDS_SEEN) {
     const missing = recorded.replyAlways.find((name) => !Object.hasOwn(value, name));
     if (missing !== undefined) return { signal: "field", detail: `the reply has no ${missing}` };
   }
@@ -110,14 +120,16 @@ export function driftOf(recorded, reply) {
 /**
  * Whether a covered write's reply fits the description (behaviour 39), so that its allowance
  * stays: a status below 400, no drift signal of driftOf (one reply of another status class
- * included, which marks nothing stale but ends the allowance), and for a GraphQL operation no
- * `errors` at the top level, whatever the status, since a GraphQL server reports a refused
- * mutation with a 200.
+ * included, which marks nothing stale but ends the allowance), every name of `replyAlways`
+ * whatever the operation's seen count, since ending an allowance costs a question and no new
+ * recording, and for a GraphQL operation no `errors` at the top level, whatever the status,
+ * since a GraphQL server reports a refused mutation with a 200.
  * @param {DriftShape} recorded
  * @param {{ status: number, contentType: string, text: string, retryAfter?: string }} reply
  */
 export function replyFits(recorded, reply) {
-  if (reply.status >= 400 || driftOf(recorded, reply) !== null) return false;
+  const every = { ...recorded, seen: FIELDS_SEEN };
+  if (reply.status >= 400 || driftOf(every, reply) !== null) return false;
   if (!recorded.graphql) return true;
   // driftOf read it as JSON already.
   const value = JSON.parse(reply.text);
@@ -126,13 +138,6 @@ export function replyFits(recorded, reply) {
 
 /** Replies of another status class in a row that mark an operation stale (gap G2, decided). */
 export const STALE_RUN = 3;
-
-/**
- * Requests of an operation the recording must have seen before the top-level names its replies
- * all held count as fields the site always sends (behaviour 29): one or two replies say little of
- * that, and an operation recorded once would hold every field of its one reply.
- */
-export const FIELDS_SEEN = 3;
 
 /**
  * What one reply does to its operation's mark (behaviour 29, decision 14): a reply of the recorded

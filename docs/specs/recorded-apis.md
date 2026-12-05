@@ -414,13 +414,16 @@ agent-apis to be in force.
     (the code `PERSISTED_QUERY_NOT_FOUND`, whatever the status), or when three calls of the
     operation in a row get a reply of a status class other than the recorded one, JSON or not,
     or a reply of the recorded status class that lacks a top-level field the shape holds or is
-    of another kind (an array where an object was recorded) (decision 14). The shape holds a
-    top-level field for this rule only when the recording saw the operation three times or more,
-    because the fields of one or two replies say little of what the site always sends. The tool
-    error says that the operation no longer matches the site and to use the pages; for a write
-    whose reply has a 2xx status it first says that the change was made, because the request
-    reached the site and an agent that read only "use the site's pages" would make the change a
-    second time there. A stale operation is
+    of another kind (an array where an object was recorded) (decision 14). A missing field
+    counts only when the recording saw three requests of the operation or more, because the
+    fields of one or two replies say little of what the site always sends; a covered write's
+    allowance still ends on it (behaviour 39). The tool error says that the operation no longer
+    matches the site and to use the pages. For a write it first says what became of the change,
+    because an agent that read only "use the site's pages" would make the change a second time
+    there: that it was made after a JSON reply with a 2xx status, that it may have been made, to
+    be checked on the site's pages, after a redirect or a 2xx page where JSON was expected (a
+    challenge may stand in front of the site), and nothing after an unknown persisted query, for
+    which the site ran nothing. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
     service as `stale` with the number of stale operations.
 
@@ -1270,10 +1273,12 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
     single error page must not disable an operation until the user records again; HTML in a
     reply of the recorded status class (a challenge, a sign-in page served with a 200) still
     marks it at once, because that is what a changed or a guarded site sends. A reply without a
-    field the shape holds counts among the three as well, and the shape holds a field for this
-    only after three replies were seen, because an argument that selects fewer fields (`include`,
-    `sections`) leaves fields out without any change of the site, and an operation recorded once
-    holds every field of that one reply, many of which the site sends only sometimes. Rejected:
+    field the shape holds counts among the three as well, and a field counts only after three
+    requests were seen, because an argument that selects fewer fields (`include`, `sections`)
+    leaves fields out without any change of the site, and an operation recorded once holds every
+    field of that one reply, many of which the site sends only sometimes. One or two such calls
+    in a row cost no new recording; a third does, because the agent can call again without the
+    argument, and a site that keeps leaving a field out has changed. Rejected:
     marking an operation stale on the first reply of another status class, because one wrong
     argument would then put the operation out of use; marking it at once on any reply that is
     not JSON, whatever its status, or on a missing field, for the same reason.

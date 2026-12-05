@@ -342,9 +342,10 @@ type ShopLogEntry = {
  * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
  * `status`: a JSON error with `code` (default 404) and, with `retry`, a Retry-After header;
  * `field`: every JSON reply wrapped in `{ "result": … }`, so that each recorded top-level field
- * is missing; `fewer`: every JSON object reply without its last top-level field; `html`: a 200 HTML challenge page; `html-error`: that page with `code` (default
- * 404), as a site's or a proxy's error page; `pq`: an unknown persisted query for every hash sent
- * without its document; `off`: as recorded. `path` limits it to paths that start with it.
+ * is missing; `fewer`: every JSON object reply without its last top-level field; `html`: a 200
+ * HTML challenge page; `html-error`: that page with `code` (default 404), as a site's or a
+ * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
+ * `off`: as recorded. `path` limits it to paths that start with it.
  * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
  * @param {{ code?: number, retry?: number, path?: string }} [options]
  */

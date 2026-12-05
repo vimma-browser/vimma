@@ -24,7 +24,6 @@
 
 import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
 import { callShape } from "./recorded-diff.mjs";
-import { FIELDS_SEEN } from "./recorded-drift.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
 /** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
@@ -39,6 +38,7 @@ import { FIELDS_SEEN } from "./recorded-drift.mjs";
  * @property {number} status
  * @property {"object" | "array" | "other"} replyTop
  * @property {string[]} replyAlways
+ * @property {number} seen  how many requests the recording saw (recorded-drift.mjs FIELDS_SEEN)
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
  * @property {readonly DerivedValue[]} derived
@@ -342,8 +342,8 @@ function entryOf(op, readOps, byId) {
     callable: op.callable === true && (op.kind !== "graphql" || graphqlSendable(op.graphql)),
     status: op.status,
     replyTop: op.replyTop,
-    // Fields for drift only after FIELDS_SEEN requests (behaviour 29).
-    replyAlways: op.seen >= FIELDS_SEEN ? [...op.replyAlways] : [],
+    replyAlways: [...op.replyAlways],
+    seen: op.seen,
     bodyFields,
     ...(op.kind === "graphql" && op.graphql
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }

@@ -111,9 +111,9 @@ describe("recordedIndex", () => {
       recorded: {
         read: false,
         bodyFields: ["productId", "quantity"],
-        // Seen twice: two replies say too little of which fields the site always sends for
-        // drift to count one missing (recorded-apis behaviour 29).
-        replyAlways: [],
+        // Seen twice: drift counts no field missing (recorded-drift.mjs FIELDS_SEEN).
+        replyAlways: ["items", "total"],
+        seen: 2,
         derived: [{ header: "X-CSRF-Token", from: { cookie: "csrf" } }],
       },
     });
