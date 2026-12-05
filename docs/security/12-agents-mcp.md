@@ -3505,10 +3505,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_conversations_recording_ends_with_its_task`](../../tests/browser/browser_vimma_api_record_agent.js).
   That a conversation of the built-in agent with a model is offered the tool while a start
   could pass, with Enter and `ctrl+Enter` alike, and the API tools from the request after its
-  own recording started and while that recording's seen list waits, never for the user's or
-  another conversation's list; that the list is read for each request, a call checked against
-  the list its request offered; and that its recording ends with the task, the user's stop and
-  the conversation's deletion:
+  own recording started and while that recording's seen list waits, never because of the
+  user's or another conversation's list, so that the tool list tells a model nothing of them;
+  once offered, `vimma_api_find` and `vimma_api_propose` reach every seen list as they do for
+  any agent under a grant (RA8 in [23-recorded-apis.md](23-recorded-apis.md)). The list is read
+  for each request, and a call runs only if its request offered the tool and it is still
+  offered; its recording ends with the task, the user's stop and the conversation's deletion,
+  and a start whose result the login wait withholds (M93) records nothing:
   [`vimma_api_record is offered with record, the API tools with apis, each alone`](../../packages/vimma-core/test/agent-tools.test.ts),
   [`a tool added during a task is offered from the next request and checked from then`](../../packages/vimma-core/test/agent-loop.test.ts),
   [`a tool added by an earlier call of the same turn is refused in that turn`](../../packages/vimma-core/test/agent-loop.test.ts),
@@ -3516,6 +3519,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_conversation_records_finds_and_its_task_end_stops_it`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
   [`the_users_stop_of_the_task_ends_its_recording_at_once`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
   [`a_no_holds_for_the_task_and_deletion_ends_the_recording`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
+  [`a_start_the_login_wait_withholds_records_nothing`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
   [`the_tool_is_offered_while_a_start_could_pass`](../../tests/browser/browser_vimma_api_record_agent_chat.js).
 - M91. `login.fill`, `addons.commands`, `addons.run`, `:login` and `:addoncommands` are
   **never** an agent's (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 14): none

@@ -965,25 +965,27 @@ export const AgentChat = {
     changed();
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
     // works with the user's permission; the next Enter grants again.
-    /** Whether this task was still the conversation's: a newer one replaces a stopped task. */
     const ended = () => {
-      if (c.task !== handle) return false;
+      if (c.task !== handle) return;
       c.task = null;
       AgentGate.endGrant(c.conn);
       AgentGate.task(c.conn, false);
-      return true;
     };
-    // docs/specs/recorded-apis.md behaviour 51: a recording the task asked for ends with it. It
-    // ends after the chat's own end notice, so that the recording's notice with its counts is the
-    // one left showing, and in the same turn, so that nothing more is observed in between.
+    // docs/specs/recorded-apis.md behaviour 51: a recording the task asked for ends with it, here
+    // when the task ended by its reply, its budget or an error, unless a newer task replaced it
+    // (the user's stop ended its recording then). It ends after the chat's own end notice, so
+    // that the recording's notice with its counts is not hidden by it, in a `finally`, so that
+    // nothing before it keeps the recording running, and in the same turn, so that nothing more
+    // is observed in between.
     const endRecording = (/** @type {boolean} */ mine) => {
       if (mine) endRecordingOf(c.conn, "task-ended");
     };
     c.done = handle.done.then(
       (result) => {
         c.messages = result.messages;
-        const mine = ended();
+        const mine = c.task === handle;
         try {
+          ended();
           c.last = { outcome: result.outcome, ...(result.error ? { error: result.error } : {}) };
           // Only the task's final reply is kept, not the text that came with its tool calls,
           // which most often restates the page it was reading.
@@ -999,8 +1001,9 @@ export const AgentChat = {
         return result;
       },
       (e) => {
-        const mine = ended();
+        const mine = c.task === handle;
         try {
+          ended();
           c.last = { outcome: "error", error: String(e?.message ?? e) };
           summarize(c, "error", generation);
           c.transcript.end(c.last);

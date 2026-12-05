@@ -1599,7 +1599,9 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
   `agentTools({ vision, apis })` to `startTask` once, with `apis` true only while a service is
   in force, and the loop (`packages/vimma-core/src/agent/agent-loop.mjs`) sends that list with
   every request. The three API tools are 3,822 characters of JSON in the fixture, and a tool
-  that takes a tab id alone, `vimma_close_tab`, is 623.
+  that takes a tab id alone, `vimma_close_tab`, is 623. (Since changed: the loop reads the list
+  for each request, and a call runs only if its request offered the tool and it is still
+  offered, so that the tools of behaviour 54 can join a task.)
 
 ### What real sites send
 

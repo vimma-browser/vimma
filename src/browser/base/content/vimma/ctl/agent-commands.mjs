@@ -1762,9 +1762,11 @@ export function recordToolsOf(conn) {
   const record = ApiRecorder.enabled && proposeRefusal() === null;
   if (ApiRecorder.running?.by === conn) return { record, apis: true };
   const last = ApiRecorder.lastOf(conn);
+  const list = last?.list?.deref();
   const waits =
-    !!last?.list &&
-    ApiRecorder.seen(last.name) === last.list &&
+    !!last &&
+    !!list &&
+    ApiRecorder.seen(last.name) === list &&
     !ApiHost.rows.some((r) => r.fileName === serviceFileName(last.name));
   return { record, apis: waits };
 }
@@ -4899,7 +4901,16 @@ export async function runAgentCommand(conn, state, command, args, rid) {
       if (/** @type {{ reason?: unknown }} */ (e)?.reason !== "in-use") hold?.(null);
       throw e;
     }
-    hold?.(result);
+    try {
+      hold?.(result);
+    } catch (e) {
+      // A start whose result the login wait withholds records nothing (M93, RA14): its agent is
+      // told it failed, so the recording must not run on unknown to it.
+      if (request.command === "agent-api-record" && ApiRecorder.running?.by === conn) {
+        ApiRecorder.stop("agent");
+      }
+      throw e;
+    }
     return withApiHint(conn, request, result);
   } finally {
     release?.();

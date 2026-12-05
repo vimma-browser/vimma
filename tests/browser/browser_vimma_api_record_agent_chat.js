@@ -37,6 +37,9 @@ const { AGENT_DEFAULTS } = ChromeUtils.importESModule(
 const { isRecordAsk } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
+const { LoginGuard } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/login-guard.mjs",
+);
 
 const API_TOOLS = ["vimma_api_find", "vimma_api_call", "vimma_api_propose"];
 
@@ -246,6 +249,40 @@ addShopTask(async function a_no_holds_for_the_task_and_deletion_ends_the_recordi
       await AgentChat.delete(id);
       Assert.ok(!ApiRecorder.running, "deleting the conversation ends its recording");
     } finally {
+      await tidyChat();
+    }
+  });
+});
+
+// M93, RA14: a start whose result the login wait withholds (the user's login key came on its tab
+// while the question waited) records nothing, since its agent is told that it failed.
+addShopTask(async function a_start_the_login_wait_withholds_records_nothing() {
+  await installShop();
+  await withShopRecording("", async () => {
+    scriptedAgent();
+    LoginGuard._setWaitForTests(50);
+    try {
+      const { id } = AgentChat.create({ provider: PROVIDER });
+      // Held after the start, so that the task's end, which stops a recording, comes later.
+      const task = script([...START, { hold: true }, { reply: "Not recorded." }]);
+      await AgentChat.send(id, task);
+      const q = await startQuestion();
+      const tab = /** @type {MozTabbrowserTab} */ (
+        gBrowser.tabs.find((t) => t.linkedBrowser.currentURI?.spec === SHOP_PAGE)
+      );
+      Assert.ok(tab, "the conversation's shop tab");
+      // The user's key on the tab, whose wait has ended by the time of the yes.
+      LoginGuard.arm(tab.linkedBrowser, false);
+      await until(() => !LoginGuard.isOn(tab.linkedBrowser), "the login wait ended");
+      AgentGate.answer(q.id, { kind: "once" });
+      await until(() => held.size === 1, "the task's next request is held");
+      Assert.ok(
+        resultsOf(task).at(-1)?.includes("filling a login"),
+        `the start is withheld: ${resultsOf(task).at(-1)}`,
+      );
+      Assert.ok(!ApiRecorder.running, "and nothing records while the task runs on");
+    } finally {
+      LoginGuard._setWaitForTests(null);
       await tidyChat();
     }
   });
