@@ -62,6 +62,8 @@ interface VimmaModules {
       isBrowserPrivate(browser: MozBrowser): boolean;
     };
   };
+  // engine/browser/components/extensions/ExtensionPopups.sys.mjs
+  "resource:///modules/ExtensionPopups.sys.mjs": { ViewPopup: LazyModules["ViewPopup"] };
   // engine/browser/modules/webrtcUI.sys.mjs
   "resource:///modules/webrtcUI.sys.mjs": { webrtcUI: LazyModules["webrtcUI"] };
   // engine/toolkit/modules/Timer.sys.mjs

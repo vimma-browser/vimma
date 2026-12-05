@@ -25,6 +25,8 @@
 //                                    (401 signed out)
 //   GET    /api/products/{1..20}     a product (public; 404 past 9); `lang` is accepted
 //   GET    /api/search?q=&first=     products whose name holds q
+//   GET    /api/v2/search?filter[q]=&page[size]=   the same search as JSON:API names it, with an
+//                                    ETag and `no-cache`, so that the browser revalidates it
 //   GET    /api/basket               the session's basket (401 signed out)
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
@@ -364,6 +366,15 @@ function api(request, state, body) {
       items: hits.slice(0, first),
     });
   }
+  if (path === "/api/v2/search" && method === "GET") {
+    const q = (params.get("filter[q]") ?? "").toLowerCase();
+    const size = Number(params.get("page[size]")) || 10;
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      data: hits.slice(0, size).map((p) => ({ type: "product", id: String(p.id), name: p.name })),
+      meta: { total: hits.length },
+    });
+  }
   if (path === "/api/notice" && method === "GET") {
     return { status: 200, type: "text/plain", text: "Deliveries resume on Monday." };
   }
@@ -498,6 +509,12 @@ function cors(request, response) {
 /** The handler of every API path. @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
 function handleApi(request, response) {
   response.setHeader("Cache-Control", "no-store", false);
+  if (request.path === "/api/v2/search") {
+    // Cached and revalidated: the browser sends If-None-Match itself, which is never the
+    // script's header. Always answered in full, as the log should see each request.
+    response.setHeader("Cache-Control", "no-cache", false);
+    response.setHeader("ETag", '"search-v2"', false);
+  }
   cors(request, response);
   if (request.method === "OPTIONS") {
     statusLine(response, 204);
@@ -525,6 +542,7 @@ function handleApi(request, response) {
     origin: header(request, "Origin"),
     referer: header(request, "Referer"),
     fetchSite: header(request, "Sec-Fetch-Site"),
+    ifNoneMatch: header(request, "If-None-Match"),
     contentType: header(request, "Content-Type"),
     body: body.slice(0, 2000),
     status: r.status,
@@ -547,6 +565,7 @@ function apiPaths() {
   const paths = [
     "/api/session",
     "/api/search",
+    "/api/v2/search",
     "/api/basket",
     "/api/basket/items",
     "/api/favourites",
