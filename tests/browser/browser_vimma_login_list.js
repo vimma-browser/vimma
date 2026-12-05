@@ -72,13 +72,14 @@ function setManager(manager) {
  * The fixture manager's content script, in every frame of the fixture pages: every option is
  * JSON, so nothing a test writes runs as code. `list`: the list under the field, with entries
  * (`list.html`), with one entry that fills the frame (`one`, as Proton Pass's list with one
- * entry), or with a line of text only (`empty.html`); `icon`: a small frame of its own
+ * entry), with rows that listen themselves and hold a small button each (`rows.html`), or with a
+ * line of text only (`empty.html`); `icon`: a small frame of its own
  * inside the field, as Bitwarden's menu-button; `where`: the list in the field's own document,
  * or, for a field in a frame, in the top document over that frame, as Proton Pass draws it for a
  * field in a frame; `stay`: the list stays drawn when the field loses focus or has an Escape.
  * The field's document says whether the list is drawn (`data-list`) and why it
  * last closed (`data-closed`).
- * @param {{ list: "entries" | "one" | "text" | "none", icon: boolean, where: "field" | "top",
+ * @param {{ list: "entries" | "one" | "rows" | "text" | "none", icon: boolean, where: "field" | "top",
  *   stay: boolean }} o
  */
 function contentScript(o) {
@@ -102,7 +103,7 @@ const draw = (x, y, w, h) => {
   const shadow = host.attachShadow({ mode: "closed" });
   if (o.icon) frame(shadow, "icon.html", x + w - 26, y + (h - 20) / 2, 20, 20);
   if (o.list !== "none") {
-    frame(shadow, o.list === "text" ? "empty.html" : "list.html", x, y + h + 4, 250,
+    frame(shadow, o.list === "text" ? "empty.html" : o.list === "rows" ? "rows.html" : "list.html", x, y + h + 4, 250,
       o.list === "one" ? 50 : 100);
   }
   document.body.append(host);
@@ -177,9 +178,25 @@ const LIST_JS = `document.getElementById("root").addEventListener("click", (e) =
 });`;
 
 /**
+ * A list whose entries are rows that listen for clicks themselves, each holding a small button
+ * of its own (copy the user name), as some managers draw them.
+ */
+const ROWS_HTML = `<!doctype html><meta charset=utf-8><title>list</title>
+<style>body { margin: 0 } .row { height: 50px; position: relative }
+.copy { position: absolute; right: 4px; top: 13px; width: 24px; height: 24px }</style>
+${USERS.map((u) => `<div class="row" data-user="${u}">${u}<button class="copy">c</button></div>`).join("")}
+<script src="rows.js"></script>`;
+const ROWS_JS = `for (const row of document.querySelectorAll(".row")) {
+  row.addEventListener("click", (e) => {
+    if (e.target.closest(".copy")) return;
+    parent.postMessage("pick:" + row.dataset.user, "*");
+  });
+}`;
+
+/**
  * Installs the fixture manager under `who`'s id.
  * @param {{ id: string, name: string }} who
- * @param {{ list?: "entries" | "one" | "text" | "none", icon?: boolean, where?: "field" | "top",
+ * @param {{ list?: "entries" | "one" | "rows" | "text" | "none", icon?: boolean, where?: "field" | "top",
  *   stay?: boolean, commands?: string[], popup?: boolean }} [o]
  */
 async function installManager(
@@ -202,12 +219,14 @@ async function installManager(
           all_frames: true,
         },
       ],
-      web_accessible_resources: ["list.html", "empty.html", "icon.html"],
+      web_accessible_resources: ["list.html", "rows.html", "empty.html", "icon.html"],
     },
     files: {
       "content.js": contentScript({ list, icon, where, stay }),
       "list.html": listHtml(list === "one" ? USERS.slice(0, 1) : USERS),
       "list.js": LIST_JS,
+      "rows.html": ROWS_HTML,
+      "rows.js": ROWS_JS,
       "empty.html": `<!doctype html><meta charset=utf-8><p>Sign in to see your logins</p>`,
       "icon.html": `<!doctype html><meta charset=utf-8><button>P</button>`,
     },
@@ -397,6 +416,26 @@ add_task(async function a_list_of_one_entry_in_its_root_gets_one_label_on_the_en
   for (const c of session.hints[0].label) EventUtils.synthesizeKey(c);
   await until(async () => (await pageState(browser)).value === USERS[0], "the entry was pressed");
   Assert.equal((await pageState(browser)).closed, "picked", "the manager filled the field");
+  BrowserTestUtils.removeTab(tab);
+  await removeAddon(proton);
+});
+
+add_task(async function rows_that_listen_keep_their_labels_beside_their_buttons() {
+  // A row found by its listeners that holds a small button of its own is an entry, not a
+  // framework's root: the row and the button each have a label, and the row's picks the login.
+  setManager("proton-pass");
+  const proton = await installManager(PROTON, { list: "rows" });
+  const tab = await openFormInField();
+  const browser = tab.linkedBrowser;
+  await managerFrame(browser, "rows.html");
+  const session = await pressForLabels();
+  Assert.equal(session.hints.length, 2 * USERS.length, "a label on each row and each button");
+  // The widest target lowest down is the second row.
+  const rows = session.hints.filter((h) => h.target.rect.width > 100);
+  Assert.equal(rows.length, USERS.length, "each row has its own label");
+  const second = rows.reduce((a, b) => (b.target.rect.y > a.target.rect.y ? b : a));
+  for (const c of second.label) EventUtils.synthesizeKey(c);
+  await until(async () => (await pageState(browser)).value === USERS[1], "the row was pressed");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(proton);
 });

@@ -778,14 +778,15 @@ decisions 3 and 4 are about passwords.
       extension's and the user named one manager. The frame is in the field's document or in
       one around it, since Proton Pass draws a framed field's list in the top document. It must
       be drawn (no `visibility: hidden` or `opacity: 0` on its element) and lie under or over
-      the field: from 96 to 640 CSS pixels wide, starting at most 48 pixels left of the field
-      and sharing some of its width, overlapping the field's edge by at most 4 pixels and at
+      the field: from 96 to 640 CSS pixels wide (or as wide as the field and 48 pixels on each side, for a list
+      sized to a wide field), starting at most 48 pixels left of the field and sharing some of its width, overlapping the field's edge by at most 4 pixels and at
       most 48 pixels from it. Reason: a manager keeps other frames in the page, such as
       Bitwarden's button inside the field and a save prompt or notification bar across the top
       of the page, and labelling one of those would take the key from the fill command or the
       popup; the narrowest list read is 250 pixels wide and every list read is drawn against
-      the field. The frame is labelled only while it shows the document that was checked, so
-      a page that points the same frame at another add-on's page meanwhile gets no label on it.
+      the field. The frame is labelled only while it shows the document whose add-on was checked, read
+      before any reply of the page is awaited, so a page that points the same frame at another
+      add-on's page meanwhile gets no label on it.
       The rectangles come from the page's process and are checked in core
       (`parseLoginListReply`, `isLoginList`): a page that misreports them can only make the key
       label that manager's own frame or not label it. Where the labels are drawn is the page's
@@ -794,14 +795,16 @@ decisions 3 and 4 are about passwords.
       presses another of the manager's entries. Accepted, because those entries are the logins
       the manager offers for this site, a page that wants a login filled needs no trick for
       it, and the user sees the field filled before sending anything.
-    - **A box that only listens holds no label of its own.** In an extension's frame, an
-      element found only by its listeners that holds another target (the root element a
-      framework listens on, as React's in Proton Pass's list) gets no label: it has the box of
-      a list of one entry, its label would press the root, which none of the entries' handlers
-      answers, and a press on the entry inside reaches the root's listener as the click
-      bubbles. This holds for `f` in such a frame too (decision 17). Measured: with Proton Pass
-      1.45.0 signed out, the list's one entry and its root were both labelled at the same place,
-      and the label drawn on top pressed the root, which did nothing.
+    - **A box that only listens holds no label of its own when its entries fill it.** In an
+      extension's frame, an element found only by its listeners, half or more of whose box the
+      targets inside it cover (the root element a framework listens on, as React's in Proton
+      Pass's list), gets no label: its label would press the root, which none of the entries'
+      handlers answers, while a press on an entry reaches the root's listener as the click
+      bubbles. A row that listens itself and holds a small button keeps its own label, because
+      the button covers little of it and may do something else than the row. This holds for
+      `f` in such a frame too (decision 17). Measured: with Proton Pass 1.45.0 signed out, the
+      list's one entry and its root were both labelled at the same place, and the label drawn
+      on top pressed the root, which did nothing.
     - **Focus must be on a text field of the page.** A list still drawn after its field lost
       focus, or with focus on nothing, is not the list the key was pressed for; the key then
       runs the manager as before.
@@ -889,7 +892,8 @@ an address or a value is refused whole`.
 - `logins.test.ts`, for behaviour 18: `a frame drawn under the field is its list`; `a frame inside
 the field, the manager's icon, is not a list`; `a frame narrower than a list, such as the icon
 of the next field, is not one`; `a frame farther from the field than the gap is not its list`;
-  `a bar across the page just above the field is not its list`;
+  `a bar across the page just above the field is not its list`; `a list as wide as a wide field is
+its list`;
   `parseLoginListReply`: `a key more anywhere, a text in it, refuses the whole reply`.
 - `config-passwords.test.ts`: `manager defaults to auto and fill_command to empty`; `a manager
 that is not a string is a config error`.
@@ -930,7 +934,8 @@ popup`.
   `a_list_in_the_frame_of_the_field_is_labelled`;
   `a_list_the_manager_draws_in_the_top_document_for_a_framed_field`;
   `a_list_of_one_entry_in_its_root_gets_one_label_on_the_entry`;
-  `a_list_frame_showing_another_document_is_not_labelled`.
+  `a_list_frame_showing_another_document_is_not_labelled`;
+  `rows_that_listen_keep_their_labels_beside_their_buttons`.
 - `browser_vimma_addon_run.js` (new), with a fixture extension that has a button and commands:
   `a_command_without_a_shortcut_fires_on_command`; `the_button_opens_the_popup_with_focus`;
   `a_disabled_add_on_is_refused`; `a_private_window_refuses_an_add_on_not_allowed_there`;

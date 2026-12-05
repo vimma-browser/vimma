@@ -232,34 +232,34 @@ export async function findLoginList(browser, addonId) {
   for (let c = /** @type {CanonicalBrowsingContext | null} */ (focused); c; c = c.parent) {
     chain.push(c);
   }
-  /** @param {CanonicalBrowsingContext} c */
-  const addonOf = (c) =>
-    /** @type {WebExtensionPolicy | null | undefined} */ (
-      c.currentWindowGlobal?.documentPrincipal?.addonPolicy
-    )?.id;
+  // Each frame with the document whose add-on was checked, read together before any await: a
+  // frame the page points elsewhere while the replies come is no longer that document.
   const ours = top
     .getAllBrowsingContextsInSubtree()
+    .map((bc) => ({ bc, wg: bc.currentWindowGlobal }))
     .filter(
-      (c) =>
-        isEmbeddedExtensionFrame(c) &&
-        addonOf(c) === addonId &&
-        chain.includes(/** @type {CanonicalBrowsingContext} */ (c.parent)),
+      ({ bc, wg }) =>
+        isEmbeddedExtensionFrame(bc) &&
+        /** @type {WebExtensionPolicy | null | undefined} */ (wg?.documentPrincipal?.addonPolicy)
+          ?.id === addonId &&
+        chain.includes(/** @type {CanonicalBrowsingContext} */ (bc.parent)),
     );
   if (!ours.length) return found;
   /** @param {CanonicalBrowsingContext} doc */
-  const framesOf = (doc) => ours.filter((c) => c.parent === doc).map((c) => c.id);
+  const framesOf = (doc) => ours.filter(({ bc }) => bc.parent === doc).map(({ bc }) => bc.id);
   const first = await askLoginList(focused, { field: true, frames: framesOf(focused) });
   let field = first?.field;
   if (!first || !field) return found;
   /** @param {{ id: number, rect: LoginListRect }} f @param {LoginListRect} at */
   const take = (f, at) => {
-    const wg = ours.find((c) => c.id === f.id)?.currentWindowGlobal;
-    if (wg && isLoginList(at, f.rect)) found.set(f.id, wg);
+    const frame = ours.find(({ bc }) => bc.id === f.id);
+    if (!frame?.wg || frame.bc.currentWindowGlobal !== frame.wg) return;
+    if (isLoginList(at, f.rect)) found.set(f.id, frame.wg);
   };
   for (const f of first.frames) take(f, field);
   // Up from the field's document while a frame of the add-on is in a document further up.
   const highest = Math.max(
-    ...ours.map((c) => chain.indexOf(/** @type {CanonicalBrowsingContext} */ (c.parent))),
+    ...ours.map(({ bc }) => chain.indexOf(/** @type {CanonicalBrowsingContext} */ (bc.parent))),
   );
   let below = focused;
   for (const doc of chain.slice(1, highest + 1)) {

@@ -388,6 +388,15 @@ describe("isLoginList (decision 24)", () => {
     ).toBe(false);
   });
 
+  test("a list as wide as a wide field is its list", () => {
+    // Bitwarden sizes its menu to the field.
+    const wide = { x: 100, y: 200, width: 700, height: 40 };
+    expect(isLoginList(wide, { x: 100, y: 244, width: 700, height: 100 })).toBe(true);
+    expect(
+      isLoginList(wide, { x: 100, y: 244, width: 700 + 2 * LOGIN_LIST_GAP + 1, height: 100 }),
+    ).toBe(false);
+  });
+
   test("a list starts at most the gap left of the field", () => {
     expect(isLoginList(field, { x: 100 - LOGIN_LIST_GAP, y: 244, width: 250, height: 100 })).toBe(
       true,
