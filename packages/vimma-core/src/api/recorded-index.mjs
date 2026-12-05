@@ -54,6 +54,26 @@ import { callShape } from "./recorded-diff.mjs";
  */
 const NEVER_READ = ["DELETE", "PUT", "PATCH"];
 const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
+/**
+ * A recorded template that holds a basket under `checkout` (behaviour 65): a segment holding
+ * `checkout` right before one holding cart, basket, sidebar or minicart, matched inside the
+ * segment. recorded-shape.mjs reads the same rule by words and records a basket only when both
+ * segments stay literal and unmerged in its template, so this one finds every basket it records
+ * and only ever finds more; it cannot be shared, since recorded-shape.mjs imports
+ * agent-checkpoint.mjs, whose own imports reach this module.
+ */
+const CHECKOUT_BASKET = /(?:^|\/)[^/{}]*checkout[^/{}]*\/[^/{}]*(?:cart|basket|sidebar)/i;
+
+/**
+ * Whether a recorded operation's path holds a basket under `checkout`: such an operation is a
+ * write whatever its method, is never labelled a read, and its path arguments are checked as a
+ * write's (recorded-request.mjs).
+ * @param {string} path
+ */
+export function isCheckoutBasket(path) {
+  return CHECKOUT_BASKET.test(path);
+}
+
 /** The longest content type shown for a body Vimma does not send. */
 const MAX_CONTENT_TYPE = 100;
 
@@ -129,6 +149,8 @@ export function graphqlSendable(g) {
  */
 function readOf(op, readOps) {
   if (op.kind === "graphql" && !graphqlSendable(op.graphql)) return false;
+  // Behaviour 65: the nearest path to an order that a recording keeps is never a read.
+  if (op.kind === "rest" && isCheckoutBasket(op.path)) return false;
   const type = op.kind === "graphql" ? op.graphql?.type : undefined;
   const read =
     op.kind === "graphql" ? type === "query" : op.method === "GET" || op.method === "HEAD";
@@ -147,6 +169,9 @@ function readOf(op, readOps) {
 export function relabelRefusal(op) {
   if (readOf(op, [])) return "it is a read already";
   if (readOf(op, [op.id])) return null;
+  if (op.kind === "rest" && isCheckoutBasket(op.path)) {
+    return "a basket under checkout stays a write: it is the nearest path to an order";
+  }
   /** As recorded, a read by its method or type, but not a read in the description. */
   const asWrite = "it was recorded as a write, and a label does not change that";
   if (op.kind === "graphql") {
