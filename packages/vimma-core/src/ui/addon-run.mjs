@@ -46,6 +46,13 @@ const SHOWN_MAX = 64;
 // manifest declares, and each could make a key or a help row read as something else.
 // eslint-disable-next-line no-control-regex -- the control characters are what it matches
 const UNSAFE_TARGET = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}\p{Cs}]/u;
+
+/**
+ * Whether `text` holds a character no add-on id or command name may: also the rule for
+ * `[passwords] manager` and `fill_command` (docs/security/08-config-toml.md F13).
+ * @param {string} text
+ */
+export const hasUnsafeTargetChar = (text) => UNSAFE_TARGET.test(text);
 // What an add-on's own name may not carry into a notice: the controls, and the bidi controls that
 // could reorder the rest of the line. Other zero-width characters stay: they reorder nothing, and
 // emoji names need the joiner.

@@ -7,8 +7,8 @@
 // the checks Firefox's own key set makes: the add-on is looked up again through the add-on
 // picker's filter, must be enabled, and must be allowed in a private window to run there. The
 // command gets what its own shortcut gives it: commands.onCommand with activeTab on the selected
-// tab. No key reaches the function until [addons.keys], the command picker and the login key are
-// built, so these tests call it as those will, and run addons.run through the host for the pref.
+// tab. These tests call it as [addons.keys], the command picker and the login key do, and run
+// addons.run through the host.
 
 "use strict";
 
@@ -24,9 +24,7 @@ const { VimmaHost } = ChromeUtils.importESModule(
 const { runAddonTarget, enabledAddonIds, addonCommandRecords, openAddonByName } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/host/addon-ops.mjs");
 
-const PREF = "vimma.feature.keyboard_logins";
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 
 const CMD = { id: "commands@vimma.test", name: "Commands one" };
 const POPUP = { id: "popup@vimma.test", name: "Popup two" };
@@ -56,8 +54,6 @@ function until(cond, msg, tries = 100) {
   return TestUtils.waitForCondition(cond, msg, 50, tries);
 }
 
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
 
 add_task(async function setup() {
@@ -387,25 +383,12 @@ add_task(async function command_records_list_every_declared_command() {
   await page.ext.unload();
 });
 
-add_task(async function with_the_pref_off_an_addons_keys_binding_runs_nothing() {
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, false]] });
+add_task(async function an_addons_keys_binding_runs_through_the_host() {
   await focusPage();
-  VimmaHost._run(hostState(), {
-    kind: "action",
-    action: { id: "addons.run", addon: { id: CLICK.id, command: "go" } },
-  });
-  await until(
-    () => noticeText() === "[addons.keys] is not available in this build",
-    "addons.run says the table is not available",
-  );
-  await SpecialPowers.popPrefEnv();
-
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
   const ran = click.command("go");
   VimmaHost._run(hostState(), {
     kind: "action",
     action: { id: "addons.run", addon: { id: CLICK.id, command: "go" } },
   });
-  Assert.equal((await ran).n, 1, "with the pref on it runs the command, and the first time");
-  await SpecialPowers.popPrefEnv();
+  Assert.equal((await ran).n, 1, "addons.run runs the command once");
 });

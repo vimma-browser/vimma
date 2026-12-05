@@ -73,6 +73,7 @@ import {
   modelProblem,
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
+import { hasUnsafeTargetChar } from "../ui/addon-run.mjs";
 import { API_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
@@ -311,13 +312,6 @@ const PASSWORDS_KEYS = ["save", "fill_on_load", "manager", "fill_command"];
  */
 const MAX_LOGIN_SETTING = 128;
 
-/**
- * The defaults of `[passwords] manager` and `fill_command` (docs/specs/keyboard-logins.md
- * behaviours 2 and 7). Kept here rather than in DEFAULT_CONFIG while
- * `vimma.feature.keyboard_logins` is unfinished, so defaults.toml and the `:config` template do
- * not list keys that change nothing yet (CONTRIBUTING.md, "Unfinished features").
- */
-export const LOGIN_DEFAULTS = Object.freeze({ manager: "auto", fillCommand: "" });
 const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "insert_editing"];
 const FIREFOX_KEYS = ["disable", "enable"];
 const FIREFOX_DISABLE = 'must be "all" or a list of keys like "ctrl+w"';
@@ -958,6 +952,9 @@ function validate(raw, warnings = []) {
         else if ([...v].length < min || [...v].length > MAX_LOGIN_SETTING) {
           fail(path, `must be ${min} to ${MAX_LOGIN_SETTING} characters`);
         } else if (hasControl(v)) fail(path, "must not contain control characters");
+        else if (hasUnsafeTargetChar(v)) {
+          fail(path, "must not contain a control or invisible character");
+        }
       } else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1502,6 +1499,9 @@ function resolveFirefox(firefox) {
 export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
   const theme = user.theme ?? {};
   const defTheme = /** @type {Required<NonNullable<UserConfig["theme"]>>} */ (DEFAULT_CONFIG.theme);
+  const defPasswords = /** @type {Required<NonNullable<UserConfig["passwords"]>>} */ (
+    DEFAULT_CONFIG.passwords
+  );
   /** @type {Record<string, string>} */
   const colors = {};
   for (const [k, v] of Object.entries(theme.colors ?? {}))
@@ -1579,8 +1579,8 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
     passwords: {
       save: user.passwords?.save ?? true,
       fillOnLoad: user.passwords?.fill_on_load ?? true,
-      manager: user.passwords?.manager ?? LOGIN_DEFAULTS.manager,
-      fillCommand: user.passwords?.fill_command ?? LOGIN_DEFAULTS.fillCommand,
+      manager: user.passwords?.manager ?? defPasswords.manager,
+      fillCommand: user.passwords?.fill_command ?? defPasswords.fill_command,
     },
     search: resolveSearch(user.search),
     updates: { check: user.updates?.check ?? true },

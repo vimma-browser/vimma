@@ -3531,6 +3531,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   other tab, because the key is the user's own and grants a site nothing (decision 19); an
   agent still cannot press it, read a password field or fill one (M25, M27).
   [`login.fill, addons.commands and addons.run are not agent actions`](../../packages/vimma-core/test/agent-keys.test.ts),
+  [`the login key's default keys gl and ctrl+b s are refused`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`test_keys_refuses_the_login_key`](../../tests/browser/browser_vimma_mcp_keys.js)
 - M92. An agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels)
   **must never** ask the `VimmaFrameHints` actor (K18) and holds nothing from a frame of an
@@ -3549,8 +3550,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
   about its fields and again as soon as the drawing is done, so that a frame added after the
-  first look discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
-  and says
+  first look discards the image. The refusal says
   `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
   It does not rest on F21, whose refusal of a frame without the main content actor (K7)
   would also cover such a frame, so that a change to that actor's matches or to F21 cannot

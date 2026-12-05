@@ -61,7 +61,6 @@ const UNCHECKED = "Vimma could not check every frame of this page for payment fi
 const EXTENSION_FRAME =
   "an extension has a frame of its own on this page, such as a password manager's menu; " +
   "Vimma takes no screenshot of the page while it is there";
-const LOGINS_PREF = "vimma.feature.keyboard_logins";
 
 registerCleanupFunction(async () => {
   AgentDrive._drawMs = null;
@@ -572,8 +571,6 @@ async function menuFrame(tab) {
 }
 
 add_task(async function test_screenshot_refused_while_an_extension_frame_is_in_the_page() {
-  // The refusal does not depend on the keyboard-logins feature.
-  await SpecialPowers.pushPrefEnv({ set: [[LOGINS_PREF, false]] });
   await mcp(true);
   const c = await agentClient();
   // The fixture page without the add-on is captured.
@@ -604,19 +601,8 @@ add_task(async function test_screenshot_refused_while_an_extension_frame_is_in_t
     BrowserTestUtils.removeTab(tab);
     await ext.unload();
   }
-  // With the feature on, the same.
-  await SpecialPowers.pushPrefEnv({ set: [[LOGINS_PREF, true]] });
-  const ext = await installFrameAddon();
-  tab = await openAgentTab(FRAME_PAGE);
-  await menuFrame(tab);
-  r = await screenshot(c, tab);
-  Assert.equal(r.error?.message, EXTENSION_FRAME, "with the feature on too");
-  BrowserTestUtils.removeTab(tab);
-  await ext.unload();
-  await SpecialPowers.popPrefEnv();
   c.close();
   await mcp(false);
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(

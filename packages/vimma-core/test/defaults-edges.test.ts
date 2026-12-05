@@ -34,6 +34,7 @@ describe("configTables", () => {
       "statusbar",
       "tabs",
       "passwords",
+      "addons.keys",
       "updates",
       "mcp",
       "agent",
