@@ -10,11 +10,13 @@
  * request that reads as ordering or paying.
  *
  * What is kept is a value of nothing the user typed or the site answered:
- * - a path segment stays literal only when it is 1 to 32 letters, `-` and `_`, and becomes a
- *   parameter when three or more literals were seen at its place (gap G1);
+ * - a path segment stays literal only when it is 1 to 32 letters, `-` and `_`, or an API version
+ *   (`v2`, `v1.3`), and becomes a parameter when three or more literals were seen at its place
+ *   (gap G1);
  * - query, body, variable and reply names are kept only when they match FIELD_NAME, and an object
  *   with another name, or more than MAX_SHAPE_FIELDS, is the plain "object" (gap G6): a map keyed
- *   by ids or addresses would otherwise put those into the description as names;
+ *   by ids or addresses would otherwise put those into the description as names; a query name
+ *   may add bracketed parts (`filter[q]`), each held to the same rule;
  * - header names are kept for the headers a page's script set, never a value;
  * - a GraphQL document is kept only without a string or number literal and without a comment,
  *   because those may hold the user's data, while the rest is the site's program text.
@@ -25,7 +27,7 @@
  * (services/ApiRecorder.sys.mjs) does the observing.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
-import { isHeaderName } from "../config/apis-file.mjs";
+import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
@@ -80,25 +82,47 @@ const EXCLUDE_IRREGULAR = Object.freeze(["paid", "bought"]);
 
 /** The methods a recorded operation may have; a request of any other is ignored. */
 const METHODS = Object.freeze(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
-/** I2's headers the browser sets, so that a script setting them says nothing about the site. */
+/**
+ * I2's headers the browser sets, so that a script setting them says nothing about the site: the
+ * Fetch standard's forbidden request headers, which no script can set (its `proxy-` and `sec-`
+ * prefixes are browserSetsHeader's), and those Firefox adds on its own: `alt-used` for an
+ * alternative service, and the HTTP cache's revalidation, `if-none-match` and
+ * `if-modified-since`.
+ */
 const BROWSER_HEADERS = Object.freeze(
   new Set([
     "accept",
+    "accept-charset",
     "accept-encoding",
     "accept-language",
+    "access-control-request-headers",
+    "access-control-request-method",
+    "alt-used",
     "cache-control",
     "connection",
     "content-length",
     "content-type",
     "cookie",
+    "cookie2",
+    "date",
     "dnt",
+    "expect",
     "host",
+    "if-modified-since",
+    "if-none-match",
+    "keep-alive",
     "origin",
     "pragma",
     "priority",
     "referer",
+    "set-cookie",
     "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+    "upgrade-insecure-requests",
     "user-agent",
+    "via",
   ]),
 );
 /** JsonType in its order, which is the order of a TypeText's parts. */
@@ -107,6 +131,18 @@ const JSON_TYPES = /** @type {readonly JsonType[]} */ (
 );
 /** A segment that stays literal: short, and letters only, since identifiers rarely are. */
 const LITERAL_SEGMENT = /^[A-Za-z_-]{1,32}$/;
+/**
+ * An API version (`v2`, `v1.3`), which stays literal too: as a parameter the agent would have
+ * to guess a value the site's program chose, and an id rarely reads as one.
+ */
+const VERSION_SEGMENT = /^[vV]\d{1,3}(?:\.\d{1,3}){0,2}$/;
+/**
+ * recorded-description.mjs QUERY_NAME, which a kept query name must also pass, at 64 characters:
+ * api-request.mjs PARAM_NAME's length, past which the operation could not be called.
+ */
+const QUERY_NAME = /^[A-Za-z0-9._~[\]-]{1,64}$/;
+/** The bracketed parts a query name may have (`filter[price][gte]` has two). */
+const MAX_BRACKETS = 3;
 /** GraphqlShape's name. */
 const GRAPHQL_NAME = /^[A-Za-z_]\w{0,63}$/;
 const SHA256 = /^[0-9a-fA-F]{64}$/;
@@ -178,6 +214,25 @@ const isFieldName = (name) =>
   FIELD_NAME.test(name) &&
   !looksLikeData(name) &&
   !["__proto__", "constructor", "prototype"].includes(name);
+
+/**
+ * A query name to keep: a field name, or one with bracketed field names after it
+ * (`filter[q]`, `page[size]`, `filter[price][gte]`), as JSON:API and Rails name theirs, at most
+ * MAX_BRACKETS of them; each part is held to isFieldName, and the name's letters and digits as
+ * a whole to looksLikeData, so that neither `sort[<id>]` nor an id split over parts is kept.
+ * @param {string} name
+ */
+function isQueryName(name) {
+  if (!QUERY_NAME.test(name)) return false;
+  const parts = /^([^[\]]+)((?:\[[^[\]]+\])*)$/.exec(name);
+  if (!parts) return false;
+  const inner = [...(parts[2] ?? "").matchAll(/\[([^[\]]+)\]/g)].map((m) => m[1]);
+  return (
+    inner.length <= MAX_BRACKETS &&
+    [parts[1], ...inner].every(isFieldName) &&
+    !looksLikeData(name.replace(/[[\]]/g, "_"))
+  );
+}
 
 /**
  * Whether a name that FIELD_NAME allows still reads as data rather than as a name the site's
@@ -724,7 +779,7 @@ function heldOf(r) {
   const segments = url.pathname
     .split("/")
     .slice(1)
-    .map((s) => (s === "" || LITERAL_SEGMENT.test(s) ? s : null));
+    .map((s) => (s === "" || LITERAL_SEGMENT.test(s) || VERSION_SEGMENT.test(s) ? s : null));
   let uncallable = false;
   /** @type {Held["body"]} */
   let body = null;
@@ -767,7 +822,7 @@ function heldOf(r) {
   const query = new Set();
   if (!gql) {
     for (const name of url.searchParams.keys()) {
-      if (query.size < MAX_NAMES && isFieldName(name)) query.add(name);
+      if (query.size < MAX_NAMES && isQueryName(name)) query.add(name);
     }
   }
   /** @type {Map<string, string>} */
@@ -777,7 +832,10 @@ function heldOf(r) {
       const name = Array.isArray(pair) ? pair[0] : undefined;
       if (!isHeaderName(name)) continue;
       const lower = name.toLowerCase();
-      if (BROWSER_HEADERS.has(lower) || lower.startsWith("sec-") || headers.has(lower)) continue;
+      // browserSetsHeader: the names readDescription refuses, which a call never sends.
+      if (BROWSER_HEADERS.has(lower) || browserSetsHeader(lower) || headers.has(lower)) {
+        continue;
+      }
       if (headers.size >= MAX_NAMES) break;
       headers.set(lower, name);
     }

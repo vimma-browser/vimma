@@ -16,7 +16,7 @@
 /* global apisFolder -- from head_vimma_apis.js */
 /* global installShop, signInShop, openShop, shopCall, shopLog, addShopTask, shopAgentContainer,
    withShopRecording, showShopTab, shopStatusText, shopNoticeText, shopPromptText,
-   typeShopCommand, untilShopStopped -- from head_vimma_api_record.js */
+   typeShopCommand, untilShopStopped, startShopRecording -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -33,6 +33,9 @@ const { VimmaControl } = ChromeUtils.importESModule(
 );
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
 const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
 const { descriptionText } = ChromeUtils.importESModule(
@@ -235,5 +238,87 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     );
     c.close();
     AgentGate.revoke();
+  });
+});
+
+// Behaviour 9 as a JSON:API shop needs it: an API version in the path stays literal and
+// bracketed query names are kept, so that a kept search can be called with the words the site's
+// program chose; the If-None-Match the browser's cache adds is not listed as the script's.
+addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_called() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye"]) {
+      Assert.equal((await shopCall(shop, "searchV2", [q, 5])).status, 200, `the page's ${q}`);
+    }
+    // The same address again: the browser revalidates its cached reply.
+    Assert.equal((await shopCall(shop, "searchV2", ["oat", 5])).status, 200);
+    const log = (await shopLog()).filter((e) => e.path === "/api/v2/search");
+    Assert.equal(log.at(-1)?.ifNoneMatch, '"search-v2"', "the browser sent If-None-Match");
+    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    const [op] = seen.description.operations;
+    Assert.deepEqual(
+      { id: op?.id, path: op?.path, query: op?.query, headers: op?.headers, seen: op?.seen },
+      {
+        id: "get-api-v2-search",
+        path: "/api/v2/search",
+        query: ["filter[q]", "page[size]"],
+        headers: [],
+        seen: 3,
+      },
+      "the version is literal, the bracketed names are kept, the cache's header is not",
+    );
+
+    const folder = apisFolder(dir);
+    await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "shop.recorded.json"),
+      descriptionText(seen.description),
+    );
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "shop.toml"),
+      `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
+        `only = ["get-api-v2-search"]\nwrite = false\n`,
+    );
+    await ConfigHost.reload();
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    await c.handshake({ protocol: 2, role: "agent" });
+    await c.call("agent-hello", { client: { name: "shop-agent" } });
+    try {
+      const id = c.request("agent-api-call", {
+        service: "shop",
+        operation: "get-api-v2-search",
+        args: { "filter[q]": "bread", "page[size]": "5" },
+      });
+      await until(() => AgentGate.waiting.length > 0, "the read asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error, undefined, "the call went through");
+      Assert.equal(r.result?.status, 200);
+      const sent = (await shopLog()).at(-1);
+      Assert.equal(sent?.path, "/api/v2/search", "to the version the page used");
+      Assert.equal(
+        new URLSearchParams(sent?.query).get("filter[q]"),
+        "bread",
+        "with the agent's term under the site's own name",
+      );
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      // The call's session-only deny of the local network (behaviour 23).
+      for (const p of Services.perms.all) {
+        if (
+          ["loopback-network", "local-network"].includes(p.type) &&
+          p.principal.originNoSuffix === "https://example.com"
+        ) {
+          Services.perms.removePermission(p);
+        }
+      }
+    }
   });
 });
