@@ -367,7 +367,12 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   array under a text or script type included, within the reply limit of 5 MiB
   ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a recorded call's JSON under a text or script type is shown as JSON`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
-  the call's container; a back-off marks nothing. The marks are kept in
+  the call's container; when its JSON reply holds a message, that message alone, folded and cut
+  to one line of at most 200 characters, is told inside the untrusted-content delimiters, with
+  sign-in left as the advice for when it asks for it; a message that spells a derived value the
+  call sent, comes from a derived value's source field or reads as a token is not told (RA12)
+  ([`a 401 or 403 with a message says what the site said, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts));
+  a back-off marks nothing. The marks are kept in
   `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were
   made under, so that they hold across restarts and a new recording clears them. The mark is
   read before anything is asked and again right before the read is sent:

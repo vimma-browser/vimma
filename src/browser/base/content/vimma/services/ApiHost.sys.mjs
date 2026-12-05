@@ -70,6 +70,7 @@ import {
   callSave,
   noSiteCookie,
   signInAgain,
+  siteMessage,
 } from "../core/api-agent.mjs";
 import {
   derivedHeaders,
@@ -2287,7 +2288,8 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * A recorded call's outcome as the agent gets it (recorded-apis behaviour 29, decision 14): its
  * reply read for drift, which marks the operation stale at once or at the third reply of another
  * status class in a row (driftStep) and is then the stale tool error; a 401 or 403 is the tool
- * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
+ * error that says where to sign in, with what the site said when its JSON says why and holds
+ * nothing `keep` withholds (siteMessage), and marks nothing. A redirect counts as a reply of another
  * class, since none is followed (RA9). `fits` says whether the reply fits the description
  * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
  * does. The stale error of a write answered below 400 says first that the change was made (a
@@ -2295,9 +2297,12 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * does not make it again through the pages; a persisted-query error says nothing of it.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
  * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {boolean} read
+ * @param {{ secrets: import("../core/api-reply.mjs").Secrets | undefined,
+ *   omit: readonly string[] }} keep  the values the call sent and the derived values' source
+ *   fields, which reach no agent (RA12)
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded, read) {
+function recordedReply(outcome, net, asked, recorded, read, keep) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
@@ -2360,7 +2365,14 @@ function recordedReply(outcome, net, asked, recorded, read) {
   if (net.status === 401 || net.status === 403) {
     return {
       net: "sign-in",
-      error: signInAgain(asked.name, net.status, recorded.signIn),
+      error: signInAgain(
+        asked.name,
+        net.status,
+        recorded.signIn,
+        net.kind === "reply"
+          ? siteMessage(net.contentType, new TextDecoder("utf-8").decode(net.bytes), keep)
+          : null,
+      ),
       sent: true,
       ...kept,
     };
@@ -4182,7 +4194,12 @@ export const ApiHost = {
     };
     const startedAt = Date.now();
     const first = await once(request, url);
-    if (recorded) return recordedReply(first, lastNet, asked, recorded, request.read);
+    if (recorded) {
+      return recordedReply(first, lastNet, asked, recorded, request.read, {
+        secrets: shape.token,
+        omit: shape.omit ?? [],
+      });
+    }
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {
       request,
