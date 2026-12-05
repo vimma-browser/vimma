@@ -235,6 +235,20 @@ describe("the header and the cap", () => {
     expect(() => reply({ text: "x".repeat(MAX_REPLY_BYTES + 1) })).toThrow(/5 MiB/);
   });
 
+  test("a JSON object or array under a script type is shaped as JSON", () => {
+    const text = '{"items":[{"name":"Oat drink","price":1.89}], "total": 1}';
+    for (const contentType of ["application/javascript", "application/x-javascript"]) {
+      const r = reply({ contentType, text, fields: ["items.name"] });
+      expect(inner(r.body)).toBe('{"items":[{"name":"Oat drink"}]}');
+      expect(r.header).toMatch(/after fields$/);
+    }
+    expect(inner(reply({ contentType: "text/plain", text }).body)).toBe(text);
+    expect(() => reply({ contentType: "application/javascript", text: "callback(1)" })).toThrow(
+      /JSON and text/,
+    );
+    expect(inner(reply({ contentType: "text/html", text, fields: ["total"] }).body)).toBe(text);
+  });
+
   // The header and the refusal are outside the delimiters: a type the service made up shows only
   // as its top-level type and, for JSON or XML, its suffix (Delivery 4's security review).
   test("a type of the service's own words is shown only as its kind", () => {

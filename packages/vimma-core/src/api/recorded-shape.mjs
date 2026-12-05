@@ -29,6 +29,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
+import { readsAsJson } from "./api-reply.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
   DESCRIPTION_FORMAT,
@@ -1106,7 +1107,7 @@ export class RecordingShapes {
       isOwnHost(this.#site, url.hostname) &&
       /^[a-z0-9.-]+$/.test(r.pageHost) &&
       isOwnHost(this.#site, r.pageHost) &&
-      isJsonType(o.replyContentType)
+      (isJsonType(o.replyContentType) || readsAsJson(o.replyContentType, o.replyBody))
     );
   }
 

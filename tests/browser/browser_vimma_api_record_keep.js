@@ -322,3 +322,89 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
     }
   });
 });
+
+// Behaviour 7: JSON a shop sends under a text or script type (`text/plain`,
+// `application/javascript`) is recorded as JSON, and a call of it reaches the agent as JSON and
+// marks nothing stale; a text reply that is not JSON is still ignored.
+addShopTask(async function json_under_a_text_or_script_type_is_recorded_and_called() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+      ["suggest", ["oat"]],
+      ["stores", []],
+      ["notice", []],
+    ])) {
+      Assert.equal((await shopCall(shop, fn, args)).status, 200, `the page's ${fn}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.description.operations.map(
+        (/** @type {{ id: string, replyTop: string, query: string[] }} */ o) => [
+          o.id,
+          o.replyTop,
+          o.query,
+        ],
+      ),
+      [
+        ["get-api-stores", "object", []],
+        ["get-api-suggest", "array", ["q"]],
+      ],
+      "both JSON replies are kept by their shapes; the text notice is not",
+    );
+
+    const folder = apisFolder(dir);
+    await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "shop.recorded.json"),
+      descriptionText(seen.description),
+    );
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "shop.toml"),
+      `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
+        `only = ["get-api-stores", "get-api-suggest"]\nwrite = false\n`,
+    );
+    await ConfigHost.reload();
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    await c.handshake({ protocol: 2, role: "agent" });
+    await c.call("agent-hello", { client: { name: "shop-agent" } });
+    try {
+      const id = c.request("agent-api-find", {});
+      await until(() => AgentGate.waiting.length > 0, "the first call asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+        kind: "grant",
+        minutes: null,
+      });
+      await c.response(id);
+      for (const [operation, args, text] of /** @type {[string, object, string][]} */ ([
+        ["get-api-suggest", { q: "bread" }, '["Rye bread"]'],
+        ["get-api-stores", {}, '"city":"Helsinki"'],
+      ])) {
+        // A second call is sent only when the first marked nothing stale (behaviour 29).
+        for (let n = 0; n < 2; n++) {
+          const r = await c.call("agent-api-call", { service: "shop", operation, args });
+          Assert.equal(r.error, undefined, `${operation} went through, call ${n + 1}`);
+          Assert.equal(r.result?.status, 200);
+          Assert.stringContains(String(r.result?.body), text, "with the reply as JSON");
+        }
+      }
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      // The call's session-only deny of the local network (behaviour 23).
+      for (const p of Services.perms.all) {
+        if (
+          ["loopback-network", "local-network"].includes(p.type) &&
+          p.principal.originNoSuffix === "https://example.com"
+        ) {
+          Services.perms.removePermission(p);
+        }
+      }
+    }
+  });
+});

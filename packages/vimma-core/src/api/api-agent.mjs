@@ -17,8 +17,7 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
-  isJson,
-  mediaType,
+  readsAsJson,
   replyCap,
   scrubToken,
   savePage,
@@ -901,14 +900,16 @@ export function callResult(
   // redirect or an error used to answer) is no reply of its API, and holds what its pages show a
   // signed-in user (a name, a token in a form), so it is not shown, whatever its status
   // (recorded-apis behaviour 29). A 2xx one becomes the tool error below.
-  const errorPage = recorded && !isJson(mediaType(net.contentType ?? ""));
+  // JSON under a text or script type counts, as the recording read it (behaviour 7).
+  const replyText = new TextDecoder("utf-8").decode(net.bytes);
+  const errorPage = recorded && !readsAsJson(net.contentType ?? "", replyText, MAX_REPLY_BYTES);
   const trimmed = errorPage
     ? {
         withheld:
           "the reply is not JSON (a page of the site, such as an error page), so it is not " +
           "shown: use the service's pages if the status does not say what was wrong",
       }
-    : leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
+    : leftOut(replyText, omit, token);
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
   const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
   if (!("text" in trimmed)) {
@@ -945,6 +946,7 @@ export function callResult(
       fields,
       maxChars: cap ?? replyCap(serviceMax, maxChars),
       token: secrets,
+      sniff: recorded,
     });
   } catch (e) {
     if (!(e instanceof ApiReplyError)) throw e;
