@@ -102,21 +102,31 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   parameters, the names and JSON types of body and reply fields to three levels, the reply's
   status, and for GraphQL the operation's name, type, variable names and types, the
   persisted-query hash, and the query document only when it holds no string literal. A path
-  segment stays literal only when it is 1 to 32 characters of letters, `-` and `_` and was seen
-  with one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
+  segment stays literal only when it is 1 to 32 characters of letters, `-` and `_`, or an API
+  version (`v2`, `v1.3`: `v` or `V`, one to three digits, up to two dotted parts), and was seen with
+  one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
   or reply value, a cookie, or the value of any header; of the headers a page's script set it
   keeps the names (behaviours 9 and 10, decision 5). A literal seen with three or more values
   at one place becomes a parameter. A field, query or variable name that reads as data (a dot,
   digits at two places or more than two, a run of hex with a digit, a mixed case no program
   name has, or more than 64 names in one object) is not kept: the object is the plain `object`
-  and the query name is dropped. A GraphQL document is kept only without a string or number
+  and the query name is dropped. A query name may carry up to three bracketed parts
+  (`filter[q]`) within 64 characters, each part and the whole name held to the same rule, so
+  that a part that reads as an id (`sort[<id>]`), or digits spread over parts, are dropped too.
+  Of the headers a page's script set, those a call never sends (`browserSetsHeader`: `Range`,
+  the method-override and `X-Forwarded-` ones) are not kept either, so that one such request
+  cannot make the description unreadable and the recording lost. A GraphQL document is kept only without a string or number
   literal, a comment, or a name outside its definitions.
   [`markers in every value position never appear`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`markers at random depths of bodies and replies never appear`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`names that look like ids, addresses or tokens are not kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a map whose names are data is the plain object (gap G6)`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a document with a string or number literal is not kept; without a hash, not callable`](../../packages/vimma-core/test/recorded-shape.test.ts),
-  [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts).
+  [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`an API version stays literal: v and a number, with up to two dotted parts`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`bracketed query names are kept as names; data inside the brackets is not`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a bracketed name is held to a plain name's rules as a whole: length, data, parts`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a header a call may never send is not kept, so the recording still reads back`](../../packages/vimma-core/test/recorded-shape.test.ts).
   The recorder's part, that nothing but these shapes leaves it:
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   RA15 and RA16, not built yet, let a recording keep two media types and the constant
@@ -301,9 +311,16 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.js).
   A write's turn of the pace is taken after the name lookup that a call with a session makes,
   so that a slow lookup of one request cannot bring the next closer than a second; the cap is
-  checked and the call counted in the same step, and the name is looked up again after it, from
-  the cache while the address is still there, so that an answer that changed during the wait (a
-  rebinding to a local address) is refused before the channel opens as the first is.
+  checked and the call counted in the same step. The name is looked up again after the pace's
+  wait and before the turn, from the cache while the address is still there, so that an answer
+  that changed during the wait (a rebinding to a local address) is refused before the channel
+  opens as the first is
+  ([`a_name_that_turns_local_during_ready_is_refused_before_the_open`](../../tests/browser/browser_vimma_api_record_net.js)),
+  and nothing waits between the turn and the open, so that the second counts from the channel's
+  open
+  ([`the_channel_opens_with_no_wait_after_readys_last_step`](../../tests/browser/browser_vimma_api_record_net.js)).
+  When another request took the turn during that lookup, the wait and the lookup run again
+  before the turn is taken.
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge) with the recorded status class, lacks a top-level field the shape holds (counted
