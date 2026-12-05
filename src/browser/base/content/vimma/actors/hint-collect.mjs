@@ -40,6 +40,13 @@ const MAX_TARGETS = HINT_REPLY_MAX_TARGETS;
 const MAX_FRAMES = HINT_REPLY_MAX_FRAMES;
 
 /**
+ * The walk for elements an area hit test leaves out under a `clip-path` (onScreenElements)
+ * reads at most this many boxes, so that a page cannot make a collection slow: a page with more
+ * loses the rest of its clipped controls' labels, not its time.
+ */
+const CLIP_WALK_MAX_READS = 10000;
+
+/**
  * Hintable by what they are: the HTML and ARIA vocabulary Vimium (`LocalHints.isClickable`) and
  * Tridactyl (`DOM.HINTTAGS_selectors`) both use. `[contenteditable]` is filtered to roots below.
  */
@@ -201,11 +208,65 @@ export function parentOf(node) {
  * @returns {Set<Element>}
  */
 function onScreenElements(win, vw, vh) {
-  const hit = win.windowUtils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false);
   /** @type {Set<Element>} */
   const out = new Set();
+  const hit = win.windowUtils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false);
   for (const node of hit) if (node.nodeType === 1) out.add(/** @type {Element} */ (node));
+  // An area hit test checks a `clip-path` at the area's centre alone
+  // (nsDisplayEffectsBase::HitTest, layout/painting/nsDisplayList.cpp): an element clipped so,
+  // and all it holds, is left out unless its clip holds the viewport's centre (#2020: rounded
+  // buttons, pills and cards). So the children it left out that are on screen are walked: one
+  // with a `clip-path`, and all on screen inside it, are added, and the occlusion check
+  // (`unoccluded`), whose point hit tests do check the clip, decides which of them show. Others
+  // are walked too, since a clipped element may sit inside one that takes no pointer events or
+  // has no box (`display: contents`). The walk reads at most CLIP_WALK_MAX_READS boxes
+  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path").
+  /** @type {[Element, boolean][]} element, and whether a left-out clip holds it */
+  const queue = [...out].map((el) => /** @type {[Element, boolean]} */ ([el, false]));
+  let reads = 0;
+  walk: for (let next = queue.pop(); next; next = queue.pop()) {
+    const [el, clipped] = next;
+    const shadow = /** @type {{ openOrClosedShadowRoot?: ShadowRoot | null }} */ (el)
+      .openOrClosedShadowRoot;
+    for (const list of shadow ? [el.children, shadow.children] : [el.children]) {
+      for (const child of list) {
+        if (out.has(child)) continue;
+        if (++reads > CLIP_WALK_MAX_READS) break walk;
+        const box = boxOnScreen(win, child, vw, vh);
+        if (box === undefined) continue;
+        const inClip = clipped || (!!box && win.getComputedStyle(child)?.clipPath !== "none");
+        // A subframe gets no occlusion check later (visibleFrames): one the walk finds must
+        // take a click now, or it would be labelled in the part a clip hides.
+        if (inClip && box && (!FRAMES_SET.has(child.localName) || unoccluded(child, box))) {
+          out.add(child);
+        }
+        queue.push([child, inClip]);
+      }
+    }
+  }
   return out;
+}
+
+/**
+ * The part of `el`'s box in the viewport (from its top left corner); null for an element with
+ * no box that may still hold boxes (`display: contents`), undefined for one wholly off screen
+ * or not rendered.
+ * @param {Window} win  `el`'s window
+ * @param {Element} el
+ * @param {number} vw
+ * @param {number} vh
+ * @returns {Rect | null | undefined}
+ */
+function boxOnScreen(win, el, vw, vh) {
+  const b = el.getBoundingClientRect();
+  if (b.width === 0 && b.height === 0 && b.x === 0 && b.y === 0) {
+    return win.getComputedStyle(el)?.display === "contents" ? null : undefined;
+  }
+  const x = Math.max(b.left, 0);
+  const y = Math.max(b.top, 0);
+  const width = Math.min(b.right, vw) - x;
+  const height = Math.min(b.bottom, vh) - y;
+  return width >= 1 && height >= 1 ? { x, y, width, height } : undefined;
 }
 
 /**
