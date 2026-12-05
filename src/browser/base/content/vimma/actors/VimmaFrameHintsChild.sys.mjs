@@ -10,7 +10,9 @@
 // with each target's rectangle and kind and an index, and nothing else: no text, link address or
 // field value ever leaves the frame, and the parent checks the reply's shape
 // (core frame-hints.mjs, parseFrameHintsReply). `Press` presses one target of the last
-// collection, as the user's own hint does in a page (VimmaChild's Vimma:ActivateHint). A
+// collection, as the user's own hint does in a page (VimmaChild's Vimma:ActivateHint). A box
+// found only by its listeners, half or more of it covered by the targets inside, gets no label
+// of its own (containers). A
 // top-level extension page (an options page in a tab, a popup) is no frame in a page, and gets
 // null.
 
@@ -30,6 +32,41 @@ const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0
  * @type {Collected}
  */
 const NONE = Object.freeze({ gen: -1, els: [], kinds: [] });
+
+/** What a page names as a control or a place to click, rather than finding it by its listeners. */
+const NAMED = "a, button, input, select, textarea, summary, label, [role], [tabindex]";
+
+/**
+ * The targets that are a framework's root rather than an entry: a box found only by its
+ * listeners whose box the targets inside it cover at least half of. A menu built with a
+ * framework that listens once at its root (React's root element, in Proton Pass's dropdown.html)
+ * has that root as a target with the box of its entries, and the root's label would press the
+ * root, which none of the entries' handlers answers (docs/specs/keyboard-logins.md, Research, "A
+ * manager's list in a frame"); a press on an entry reaches the root's listener as the click
+ * bubbles. A row that listens itself and holds a small button keeps its label, since the button
+ * covers little of it and may do something else. One walk up from each target, so the cost is
+ * the targets times the depth.
+ * @param {{ el: Element, rect: { width: number, height: number } }[]} found
+ * @returns {Set<Element>}
+ */
+function containers(found) {
+  /** @type {Map<Element, number>} the area of the targets inside each element */
+  const inside = new Map();
+  for (const t of found) {
+    const area = t.rect.width * t.rect.height;
+    for (let p = t.el.parentElement; p; p = p.parentElement) {
+      inside.set(p, (inside.get(p) ?? 0) + area);
+    }
+  }
+  /** @type {Set<Element>} */
+  const out = new Set();
+  for (const t of found) {
+    const covered = inside.get(t.el);
+    if (covered === undefined || t.el.matches(NAMED)) continue;
+    if (covered >= (t.rect.width * t.rect.height) / 2) out.add(t.el);
+  }
+  return out;
+}
 
 export class VimmaFrameHintsChild extends JSWindowActorChild {
   /**
@@ -75,8 +112,11 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
     const els = [];
     /** @type {FrameHintTarget["kind"][]} */
     const kinds = [];
-    for (const t of collectTargets(win, { linksOnly: false }).targets) {
+    const found = collectTargets(win, { linksOnly: false }).targets;
+    const roots = containers(found);
+    for (const t of found) {
       if (targets.length >= FRAME_HINTS_MAX_TARGETS) break;
+      if (roots.has(t.el)) continue;
       const x = Math.max(0, t.rect.x);
       const y = Math.max(0, t.rect.y);
       const width = Math.min(vw, t.rect.x + t.rect.width) - x;

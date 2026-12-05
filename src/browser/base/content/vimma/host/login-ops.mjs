@@ -8,25 +8,43 @@
 // from the user's key and command line, never from a page or an agent (behaviour 14). Hidden
 // while vimma.feature.keyboard_logins is off.
 //
+// A password manager add-on (behaviours 2 and 4 to 8, decisions 7, 15 and 20): core's table
+// (page/logins.mjs) turns `[passwords] manager` into a target, and runAddonTarget runs it with
+// the layer's checks, as every other user of the layer does; this module runs no extension
+// itself. A command the add-on does not declare opens its popup (`missing: "popup"`).
+//
 // Firefox's saved logins (behaviour 3, decisions 3, 4 and 16): the child in each frame finds the
 // login field as Firefox's login manager does (actors/login-field.mjs); this side counts the
 // logins of that frame's site (siteOrigins), from the origin of its principal, and asks the child
 // to focus the field and open Firefox's own list. The logins stay in Firefox's code: Vimma counts
 // them and never reads one, and logs nothing of a field, a user name or an origin.
+//
+// The manager's list in the page (behaviour 18, decision 24): when the manager the key resolves to
+// has drawn its list as a frame of its own under the focused field, the key labels that list's
+// entries instead of running the manager, so the user picks a login with a label while focus
+// stays in the field, which a manager such as Proton Pass needs to keep its list open. The frame
+// is the manager's by its document's principal, read here (isEmbeddedExtensionFrame); that it
+// is under the field is read from rectangles the page's process reports, checked in core
+// (parseLoginListReply, isLoginList). A press goes through the frame's own hints actor, as `f`
+// does there; the manager is not run.
 
-import { notImplementedText } from "../core/actions.mjs";
 import { HINT_TOP_TIMEOUT_MS } from "../core/hints.mjs";
 import {
   NO_LOGIN_FIELD,
   SAVED_LOGINS_OFF,
+  isLoginList,
   noSavedLoginText,
   parseLoginFieldReply,
+  parseLoginListReply,
+  resolveLoginManager,
 } from "../core/logins.mjs";
 import { actorFor } from "../actors/actor-for.mjs";
+import { isEmbeddedExtensionFrame } from "../actors/extension-frame.mjs";
 import { Passwords, SAVE_PREF } from "../services/Passwords.sys.mjs";
-import { keyboardLoginsOn } from "./addon-ops.mjs";
+import { enabledAddonIds, keyboardLoginsOn, runAddonTarget } from "./addon-ops.mjs";
 
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
+/** @import { LoginListRect } from "../core/logins.mjs" */
 
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
@@ -58,18 +76,43 @@ const LOGIN_ROW = "loginWithOrigin";
 /**
  * `login.fill`. Resolves to the notice's text, or null.
  * @param {WindowState} s
- * @param {{ enterInsert: (browser: MozBrowser) => void }} options  puts the tab in insert mode
- *   once the login field has focus, as `gi` does
+ * @param {{ enterInsert: (browser: MozBrowser) => void,
+ *   labelList: (browser: MozBrowser, frames: LoginListFrames) => Promise<boolean> }} options
+ *   `enterInsert` puts the tab in insert mode once the login field has focus, as `gi` does;
+ *   `labelList` labels the targets of these extension frames only, each while it still shows
+ *   the document that was checked, and resolves false when it labelled nothing
  * @returns {Promise<string | null>}
  */
-export async function fillLogin(s, { enterInsert }) {
+export async function fillLogin(s, { enterInsert, labelList }) {
   // A key bound to login_fill in config.toml, or a `:login` binding, reaches here while the
   // command is hidden.
   if (!keyboardLoginsOn()) return 'not a command: "login"';
-  // "auto" is Firefox's saved logins until the add-on managers are built (Delivery part 4).
-  const { manager } = Passwords.loginManager();
-  if (manager !== "browser" && manager !== "auto") return notImplementedText({ id: "login.fill" });
-  return fillSavedLogin(s.win, enterInsert);
+  const { win } = s;
+  // The tab of the key, before the add-ons are read.
+  const tab = win.gBrowser.selectedTab;
+  const setting = Passwords.loginManager();
+  // Only "auto" chooses among the installed add-ons, so only it reads them.
+  const choice = resolveLoginManager(
+    setting,
+    setting.manager === "auto" ? await enabledAddonIds() : [],
+  );
+  if (choice.kind === "refuse") return choice.text;
+  if (choice.kind === "addon") {
+    // The manager's list under the focused field gets labels instead (behaviour 18), also for a
+    // manager with a fill command: the user is looking at the list, and may want another login
+    // than the command would fill.
+    const browser = win.gBrowser.selectedBrowser;
+    const frames =
+      win.gBrowser.selectedTab === tab ? await findLoginList(browser, choice.target.id) : null;
+    if (frames?.size && win.gBrowser.selectedTab === tab && (await labelList(browser, frames))) {
+      return null;
+    }
+    return runAddonTarget(win, choice.target, { missing: "popup", label: choice.label, tab });
+  }
+  // The user moved on while the add-ons were read: the key was for the tab they left. The same
+  // words as the layer's (runAddonTarget), whichever store the key was for.
+  if (win.gBrowser.selectedTab !== tab) return "the tab changed: press the key again";
+  return fillSavedLogin(win, enterInsert);
 }
 
 /**
@@ -120,6 +163,114 @@ async function fillSavedLogin(win, enterInsert) {
   enterInsert(browser);
   select.listShownAlready();
   return null;
+}
+
+/**
+ * The frames of a manager's list, by browsing context id, each with the document that was
+ * checked: a frame that shows another document by the time it is asked for its targets (the
+ * page pointed the same frame elsewhere) is not labelled.
+ * @typedef {ReadonlyMap<number, WindowGlobalParent>} LoginListFrames
+ */
+
+/**
+ * `Vimma:LoginList` to `bc`'s document, checked: null when it does not answer in
+ * LOGIN_FRAME_WAIT_MS, navigates, or sends anything but rectangles.
+ * @param {CanonicalBrowsingContext} bc
+ * @param {{ field: boolean, frames: number[] }} data
+ */
+async function askLoginList(bc, data) {
+  const wg = bc.currentWindowGlobal;
+  const actor = actorFor(bc);
+  if (!wg || !actor) return null;
+  /** @type {number | undefined} */
+  let timer;
+  try {
+    /** @type {Promise<null>} */
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, LOGIN_FRAME_WAIT_MS, null);
+    });
+    const reply = parseLoginListReply(
+      await Promise.race([actor.sendQuery("Vimma:LoginList", data), late]),
+    );
+    if (!reply || bc.currentWindowGlobal !== wg) return null;
+    // Only the frames asked about count; a field only when asked for.
+    const asked = new Set(data.frames);
+    return {
+      field: data.field ? reply.field : null,
+      frames: reply.frames.filter((f) => asked.has(f.id)),
+    };
+  } catch {
+    return null; // the frame navigated or its process went away
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The frames of add-on `addonId` that are the list it draws for the focused field of
+ * `browser`'s page (behaviour 18, decision 24), as browsing context ids: frames of that add-on
+ * embedded in the page (isEmbeddedExtensionFrame, read from each frame's principal), in the
+ * field's document or in a document around it (Proton Pass draws a framed field's list in the
+ * top document), drawn, and under or over the field (core isLoginList). Empty when focus is on
+ * no text field of the page, or no such frame is drawn. The field's rectangle is carried up
+ * from its document to each document around it by the rectangle of the frame it is in, as
+ * those documents report it. CSS transforms and zoom on the frames between are not applied:
+ * a list misjudged that way is either not labelled, and the key runs the manager, or labelled
+ * though it is the manager's own frame elsewhere in the page.
+ * @param {MozBrowser} browser
+ * @param {string} addonId
+ * @returns {Promise<Map<number, WindowGlobalParent>>}
+ */
+export async function findLoginList(browser, addonId) {
+  const top = browser.browsingContext;
+  const focused = Services.focus.focusedContentBrowsingContext;
+  /** @type {Map<number, WindowGlobalParent>} */
+  const found = new Map();
+  if (!top || !focused || focused.top !== top || isEmbeddedExtensionFrame(focused)) return found;
+  /** @type {CanonicalBrowsingContext[]} the field's document, then each one around it */
+  const chain = [];
+  for (let c = /** @type {CanonicalBrowsingContext | null} */ (focused); c; c = c.parent) {
+    chain.push(c);
+  }
+  // Each frame with the document whose add-on was checked, read together before any await: a
+  // frame the page points elsewhere while the replies come is no longer that document.
+  const ours = top
+    .getAllBrowsingContextsInSubtree()
+    .map((bc) => ({ bc, wg: bc.currentWindowGlobal }))
+    .filter(
+      ({ bc, wg }) =>
+        isEmbeddedExtensionFrame(bc) &&
+        /** @type {WebExtensionPolicy | null | undefined} */ (wg?.documentPrincipal?.addonPolicy)
+          ?.id === addonId &&
+        chain.includes(/** @type {CanonicalBrowsingContext} */ (bc.parent)),
+    );
+  if (!ours.length) return found;
+  /** @param {CanonicalBrowsingContext} doc */
+  const framesOf = (doc) => ours.filter(({ bc }) => bc.parent === doc).map(({ bc }) => bc.id);
+  const first = await askLoginList(focused, { field: true, frames: framesOf(focused) });
+  let field = first?.field;
+  if (!first || !field) return found;
+  /** @param {{ id: number, rect: LoginListRect }} f @param {LoginListRect} at */
+  const take = (f, at) => {
+    const frame = ours.find(({ bc }) => bc.id === f.id);
+    if (!frame?.wg || frame.bc.currentWindowGlobal !== frame.wg) return;
+    if (isLoginList(at, f.rect)) found.set(f.id, frame.wg);
+  };
+  for (const f of first.frames) take(f, field);
+  // Up from the field's document while a frame of the add-on is in a document further up.
+  const highest = Math.max(
+    ...ours.map(({ bc }) => chain.indexOf(/** @type {CanonicalBrowsingContext} */ (bc.parent))),
+  );
+  let below = focused;
+  for (const doc of chain.slice(1, highest + 1)) {
+    const reply = await askLoginList(doc, { field: false, frames: [below.id, ...framesOf(doc)] });
+    const at = reply?.frames.find((f) => f.id === below.id);
+    if (!reply || !at) break;
+    field = { ...field, x: field.x + at.rect.x, y: field.y + at.rect.y };
+    for (const f of reply.frames) if (f.id !== below.id) take(f, field);
+    below = doc;
+  }
+  return found;
 }
 
 /**

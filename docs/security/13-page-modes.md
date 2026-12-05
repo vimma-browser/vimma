@@ -12,13 +12,15 @@ embed.
   well-formed descriptor **must** be dropped; a report changes only its own tab's mode.
   [`only_the_focused_frame_may_report`](../../tests/browser/browser_vimma_insert_scroll.js),
   [`malformed_descriptors_are_dropped`](../../tests/browser/browser_vimma_insert_scroll.js)
-- K2. After `i` or `gi`, a page **must not** turn the user's keys into Vimma commands by moving
-  focus: only `Esc` or another top document ends that insert (a page restored from the
-  back-forward cache is the same document).
+- K2. After `i`, `gi` or the login key's focus on a login field (spec
+  [keyboard-logins](../specs/keyboard-logins.md), decision 4), a page **must not** turn the
+  user's keys into Vimma commands by moving focus: only `Esc` or another top document ends that
+  insert (a page restored from the back-forward cache is the same document).
   [`after_i_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`after_i_the_page_blurring_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`after_gi_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`explicit_insert_ends_with_the_page`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`explicit_insert_ends_with_the_page`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`after_the_key_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_login_fill.js)
 - K3. `i` **must** focus only a field of its own tab: the field the user last used, asked of the
   frame and document that reported it (still in the tab, not discarded, same inner window), which
   focuses only a connected, visible, editable element of that document; otherwise the top frame's
@@ -28,9 +30,9 @@ embed.
   [`i_falls_back_to_the_first_field_when_the_last_is_gone`](../../tests/browser/browser_vimma_insert_focus.js)
 - K4. After `Esc`, a page **must not** put the tab back in insert by focusing a field other than
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
-  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, a run of an
-  extension's command or button through `runAddonTarget`) or another top document ends this. A
-  key the user pressed after `Esc`, that a page in a content process handled before the blur
+  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, the login
+  key when it focuses a login field or runs a manager, a run of an extension's command or button
+  through `runAddonTarget`) or another top document ends this. A key the user pressed after `Esc`, that a page in a content process handled before the blur
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
@@ -39,6 +41,8 @@ embed.
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`a_run_ends_the_hold_of_esc`](../../tests/browser/browser_vimma_addon_run.js),
+  [`after_esc_the_key_puts_typing_in_the_field`](../../tests/browser/browser_vimma_login_fill.js),
+  [`after_esc_the_key_runs_the_manager_and_its_field_takes_the_keys`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`after_esc_on_a_trapping_page_i_click_and_tab_enter_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_right_after_tab_into_a_cross_origin_frame_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_after_esc_on_a_busy_page_keeps_its_focus`](../../tests/browser/browser_vimma_insert_focus.js),
@@ -265,10 +269,15 @@ embed.
   behaviour 10 and decisions 9 and 17). The parent **must** check every reply
   (`parseFrameHintsReply`: exactly those keys, at most 500 targets, unique ids, finite
   rectangles and a known kind; anything more refuses the whole reply), and asks the actor only
-  for the user's own `f`, never for an agent's collection (M92) or for a hint action that needs
-  an address or text; no other module names the actor. The main content actor still never
+  for the user's own `f`, and for the user's login key on a password manager's open list, where
+  it asks only that manager's frames under the focused field ([05-add-ons](05-add-ons.md), A7), never for an agent's
+  collection (M92) or for a hint action that needs an address or text; no other module names
+  the actor. The main content actor still never
   attaches to `moz-extension:` documents (K7). Frame targets carry no text, so a filter of hints
-  by their text never reaches them. Accepted, as for a pointer: a page that hides the
+  by their text never reaches them. An element of the frame found only by its listeners, half or more of whose box the
+  targets inside it cover, gets no label of its own (`containers`), so a label presses the
+  entry and not the root a framework listens on; a row that listens and holds a small button
+  keeps its label. Accepted, as for a pointer: a page that hides the
   extension's frame (`opacity: 0` on its own element, or a cover over it) does not hide it from
   the labels, because the frame's place is the page's report of its box and the frame cannot
   see the page's styles; a label over nothing the user can see is the sign of it.
@@ -285,6 +294,7 @@ embed.
   [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
   [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
   [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).

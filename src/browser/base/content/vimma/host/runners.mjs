@@ -751,7 +751,22 @@ export function hostRunners(host, page) {
       if (keyboardLoginsOn() && browser) {
         LoginGuard.arm(browser, page.browserMode(browser) === "insert");
       }
-      sayAddon(s, fillLogin(s, { enterInsert: page.enterExplicitInsert }));
+      sayAddon(
+        s,
+        fillLogin(s, {
+          enterInsert: page.enterExplicitInsert,
+          // The manager's list under the field (keyboard-logins decision 24): its entries alone.
+          labelList: (b, frames) =>
+            new Promise((settled) => {
+              try {
+                host._startHints(b, { id: "hint.follow" }, { frames, settled });
+              } catch (e) {
+                console.error("vimma: the login key's labels failed", e);
+                settled(false);
+              }
+            }),
+        }),
+      );
     },
     "addons.commands": (/** @type {WindowState} */ s) => {
       s.notice.hide();

@@ -867,6 +867,12 @@ support-files = ["file_vimma_login.html"]
 ["browser_vimma_login_fill.js"]
 support-files = ["file_vimma_login_form.html"]
 
+["browser_vimma_login_fill_addons.js"]
+support-files = ["head_vimma_extensions.js", "file_vimma_login_form.html"]
+
+["browser_vimma_login_list.js"]
+support-files = ["file_vimma_login_form.html", "head_vimma_extensions.js"]
+
 ["browser_vimma_addon_keys.js"]
 support-files = ["head_vimma_extensions.js", "file_vimma_extension_frame.html"]
 

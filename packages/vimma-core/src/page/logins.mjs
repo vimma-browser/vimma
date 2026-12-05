@@ -6,8 +6,12 @@
  * The password managers the login key knows, and what `[passwords] manager` resolves to
  * (docs/specs/keyboard-logins.md, behaviours 2, 6 and 7, decisions 7, 15 and 20). The only part
  * of the extension layer that knows about logins besides host/login-ops.mjs: it turns the
- * setting into a target, and the layer runs it like any other.
+ * setting into a target, and the layer runs it like any other. It also decides which frame of a
+ * manager is the list it draws under the focused field (behaviour 18, decision 24), from
+ * rectangles the page's process reports and that this module checks.
  */
+
+import { denseArray, exactly, isIndex, parseRect } from "./frame-hints.mjs";
 
 /**
  * What the extension layer runs: one of the add-on's commands, or (`command: null`) its toolbar
@@ -181,6 +185,95 @@ export function parseLoginFieldReply(raw) {
     if (kind !== "username" && kind !== "password") return null;
     if (typeof focused !== "boolean") return null;
     return { kind, focused };
+  } catch {
+    return null;
+  }
+}
+
+/** @typedef {{ x: number, y: number, width: number, height: number }} LoginListRect */
+
+/**
+ * A manager's list is at least this wide, in CSS pixels: its icon in or beside a field (Bitwarden's
+ * menu-button, about 24 pixels) is narrower, and the narrowest list read is 250 (Proton Pass's
+ * dropdown.html; keyboard-logins, Research, "A manager's list in a frame").
+ */
+export const LOGIN_LIST_MIN_WIDTH = 96;
+/**
+ * A list is drawn at most this far from the field, in CSS pixels, above or below it: the managers
+ * place theirs a few pixels off the field or the box around it (Proton Pass anchors to the
+ * field's wrapper, which a page may pad).
+ */
+export const LOGIN_LIST_GAP = 48;
+/**
+ * A list is at most this wide, in CSS pixels, or as wide as the field and the gap on each side:
+ * a bar across the page (a manager's save prompt or notification bar) is wider, and the widest
+ * list read is far narrower.
+ */
+export const LOGIN_LIST_MAX_WIDTH = 640;
+/** A list may overlap the field's edge by this much, in CSS pixels, and still be under it. */
+const LOGIN_LIST_OVERLAP = 4;
+/** Most frames one document reports for the login key: far past the managers' one or two. */
+export const LOGIN_LIST_MAX_FRAMES = 16;
+
+/**
+ * Whether a manager's frame at `frame` is the list it draws for the focused field at `field`,
+ * both in the same document's CSS pixels (decision 24): from LOGIN_LIST_MIN_WIDTH to
+ * LOGIN_LIST_MAX_WIDTH wide, or to the field's width and LOGIN_LIST_GAP on each side when that
+ * is more, starting at most LOGIN_LIST_GAP left of the field and sharing some
+ * of its width, and under or over the field, overlapping its edge by at most LOGIN_LIST_OVERLAP
+ * and at most LOGIN_LIST_GAP away. A frame over the field, such as the
+ * manager's icon in it, is not a list: labelling it would leave the user a button to open the
+ * list rather than its logins.
+ * @param {LoginListRect} field
+ * @param {LoginListRect} frame
+ * @returns {boolean}
+ */
+export function isLoginList(field, frame) {
+  // A manager may size its list to a wide field (Bitwarden's menu follows the field's width).
+  const widest = Math.max(LOGIN_LIST_MAX_WIDTH, field.width + 2 * LOGIN_LIST_GAP);
+  if (frame.width < LOGIN_LIST_MIN_WIDTH || frame.width > widest) return false;
+  if (frame.x < field.x - LOGIN_LIST_GAP) return false;
+  if (frame.x >= field.x + field.width || frame.x + frame.width <= field.x) return false;
+  const bottom = field.y + field.height;
+  const below = frame.y >= bottom - LOGIN_LIST_OVERLAP && frame.y - bottom <= LOGIN_LIST_GAP;
+  const above =
+    frame.y + frame.height <= field.y + LOGIN_LIST_OVERLAP &&
+    field.y - (frame.y + frame.height) <= LOGIN_LIST_GAP;
+  return below || above;
+}
+
+/** @typedef {{ field: LoginListRect | null, frames: { id: number, rect: LoginListRect }[] }} LoginListReply */
+
+/**
+ * A `Vimma:LoginList` reply, from a content process, which may be compromised: exactly
+ * `{ field, frames }`, the field a rect or null, the frames a list of at most
+ * LOGIN_LIST_MAX_FRAMES `{ id, rect }` with unique index ids, every rect exactly
+ * `{ x, y, width, height }`, finite and of positive size. Anything more or else makes the whole
+ * reply null, as for an extension frame's hints (frame-hints.mjs), because a reply that carries
+ * a key more could carry a text of the page. A fresh copy of numbers; never throws.
+ * @param {unknown} raw
+ * @returns {LoginListReply | null}
+ */
+export function parseLoginListReply(raw) {
+  try {
+    const reply = exactly(raw, ["field", "frames"]);
+    if (!reply) return null;
+    const field = reply.field === null ? null : parseRect(reply.field);
+    if (reply.field !== null && !field) return null;
+    const list = denseArray(reply.frames, LOGIN_LIST_MAX_FRAMES);
+    if (!list) return null;
+    /** @type {LoginListReply["frames"]} */
+    const frames = [];
+    const ids = new Set();
+    for (const item of list) {
+      const f = exactly(item, ["id", "rect"]);
+      if (!f || !isIndex(f.id) || ids.has(f.id)) return null;
+      ids.add(f.id);
+      const rect = parseRect(f.rect);
+      if (!rect) return null;
+      frames.push({ id: /** @type {number} */ (f.id), rect });
+    }
+    return { field, frames };
   } catch {
     return null;
   }
