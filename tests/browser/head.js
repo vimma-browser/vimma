@@ -218,3 +218,229 @@ async function unloadTab(tab) {
   await tabbrowser.prepareDiscardBrowser(tab);
   return tabbrowser.discardBrowser(tab, true);
 }
+
+// Diagnostic for #1762: the harness fails a file when vsync is still on 5 s after its cleanups,
+// without saying what asked for frames. Registered from a cleanup so that it runs after every
+// cleanup the test file registered; it prints only when vsync is still on 1 s later.
+registerCleanupFunction(() =>
+  registerCleanupFunction(async () => {
+    // types/firefox.d.ts types only the ChromeUtils members the product uses.
+    const chromeUtils = /** @type {{ vsyncEnabled(): boolean }} */ (
+      /** @type {unknown} */ (ChromeUtils)
+    );
+    const until = Date.now() + 1000;
+    while (chromeUtils.vsyncEnabled() && Date.now() < until) await TestUtils.waitForTick();
+    if (!chromeUtils.vsyncEnabled()) return;
+    const log = (/** @type {string} */ s) => info(`vsync still on after 1 s: ${s}`);
+    /** @param {Animation} a */
+    const describe = (a) => {
+      const el = /** @type {KeyframeEffect | null} */ (a.effect)?.target;
+      const name =
+        "animationName" in a
+          ? a.animationName
+          : "transitionProperty" in a
+            ? a.transitionProperty
+            : "script";
+      return `${name} on ${el?.localName}#${el?.id}.${el?.className} ${a.playState}`;
+    };
+    for (const win of Services.wm.getEnumerator(null)) {
+      const anims = win.document.getAnimations().map(describe);
+      log(`${win.location.href} pendingTick=${win.windowUtils.refreshDriverHasPendingTick}`);
+      log(`  animations: [${anims.join("; ")}]`);
+      // Who asks for frames now: wrap this window's rAF for 250 ms, then restore it.
+      const raf = win.requestAnimationFrame;
+      const callers = new Set();
+      win.requestAnimationFrame = (cb) => {
+        callers.add(new Error().stack?.split("\n")[1]);
+        return raf.call(win, cb);
+      };
+      await new Promise((r) => win.setTimeout(r, 250));
+      win.requestAnimationFrame = raf;
+      log(`  rAF callers: [${[...callers].join("; ")}]`);
+      for (const tab of /** @type {Partial<BrowserWindow>} */ (win).gBrowser?.tabs ?? []) {
+        const b = tab.linkedBrowser;
+        const flags = ["busy", "progress", "pending", "hidden", "selected"];
+        const page = tab.hasAttribute("pending")
+          ? null
+          : await SpecialPowers.spawn(b, [], () => ({
+              animations: content.document.getAnimations().length,
+              pendingTick: content.windowUtils.refreshDriverHasPendingTick,
+            })).catch((e) => String(e));
+        log(
+          `  tab ${b.currentURI?.spec} [${flags.filter((f) => tab.hasAttribute(f))}]` +
+            ` loading=${b.webProgress?.isLoadingDocument} page=${JSON.stringify(page)}`,
+        );
+      }
+    }
+  }),
+);
+
+// Leak guard: Vimma's state outlives a test file in the browser that runs the next one, so a
+// file that ends with a workspace shown, a split open, a question waiting or a pref changed
+// fails a later file that never touched it, and only when the shards put the two side by side
+// (#1833, #1859, #1905). The harness already fails a file that leaves a tab, a window or a XUL
+// popup behind; this adds Vimma's own state. It fails the file that leaks, naming the leak, then
+// puts the state back where it can, so the next file starts clean. Registered from a cleanup,
+// like the vsync diagnostic above, so that it runs after every cleanup the file registered.
+{
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  const { AgentGate } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  );
+  const { VimmaControl } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+  );
+  const { WindowWorkspaces } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+  );
+  const { WorkspaceStore } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+  );
+  const { PaneViews } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/split/PaneView.mjs",
+  );
+
+  /** Vimma's prefs with a user value, by name. */
+  const vimmaPrefs = () => {
+    /** @type {Map<string, string | number | boolean>} */
+    const prefs = new Map();
+    for (const name of Services.prefs.getChildList("vimma.")) {
+      if (!Services.prefs.prefHasUserValue(name)) continue;
+      const type = Services.prefs.getPrefType(name);
+      prefs.set(
+        name,
+        type === Services.prefs.PREF_BOOL
+          ? Services.prefs.getBoolPref(name)
+          : type === Services.prefs.PREF_INT
+            ? Services.prefs.getIntPref(name)
+            : Services.prefs.getStringPref(name),
+      );
+    }
+    return prefs;
+  };
+  /** The workspaces defined, by name. */
+  const definedWorkspaces = () =>
+    WorkspaceStore.definitions.workspaces
+      .map((/** @type {{ name: string }} */ w) => w.name)
+      .sort()
+      .join(", ");
+
+  /**
+   * Where `win`'s workspaces model and its open tabs disagree (#1914): ids the model holds that
+   * name no open tab, and open tabs it does not hold. Nothing while a restore is pending.
+   * @param {BrowserWindow} win
+   */
+  const outOfStep = (win) => {
+    const ww = WindowWorkspaces.get(win);
+    const model = ww?.model;
+    if (!ww || !model || ww.health().pending) return { gone: [], loose: [] };
+    const gone = model.workspaces.flatMap((w) =>
+      w.tabs.filter((id) => !ww.tabOf(id)).map((id) => `${w.name}:${id}`),
+    );
+    const listed = new Set(model.workspaces.flatMap((w) => w.tabs));
+    const loose = win.gBrowser.tabs.filter(
+      (t) => !t.pinned && !t.closing && !listed.has(ww.idOf(t)),
+    );
+    return { gone, loose };
+  };
+
+  // What the file found when it started: a leak an earlier file left is that file's failure,
+  // where the guard cannot put it back, so it is not failed again here.
+  const startPrefs = vimmaPrefs();
+  const startWorkspaces = definedWorkspaces();
+  const startShown = WindowWorkspaces.get(window)?.model?.active ?? null;
+  const startOutOfStep = outOfStep(window);
+  const startQuestions = new Set(AgentGate.waiting.map((q) => q.id));
+  const startSockets = VimmaControl.connections + VimmaControl.waiting;
+
+  registerCleanupFunction(() =>
+    registerCleanupFunction(async function checkVimmaLeaks() {
+      // Prefs a file pushed with SpecialPowers.pushPrefEnv are its own; the harness pops them
+      // after the cleanups, so pop them first.
+      await SpecialPowers.flushPrefEnv();
+      const leak = (/** @type {string} */ what) =>
+        Assert.ok(false, `leak guard: the test file left ${what}`);
+
+      for (const win of Services.wm.getEnumerator("navigator:browser")) {
+        const bw = /** @type {BrowserWindow} */ (win);
+        const where = bw === window ? "" : ` in another window`;
+        const state = VimmaHost._state(bw);
+        if (state) {
+          // Every prompt, picker, panel and overlay of the window says whether it is open.
+          for (const [name, part] of Object.entries(state)) {
+            if (!part || typeof part !== "object" || !("isOpen" in part) || part.isOpen !== true) {
+              continue;
+            }
+            leak(`Vimma's ${name} open${where}`);
+            const open = /** @type {{ close?: () => void, hide?: () => void }} */ (part);
+            if (open.close) open.close();
+            else open.hide?.();
+          }
+          const pending = state.dispatcher.pending();
+          if (pending.length) {
+            leak(`a key sequence pending${where}: ${pending.join(" ")}`);
+            VimmaHost._cancelPending(bw, state);
+          }
+          if (state.hint) {
+            leak(`hint mode on${where}`);
+            VimmaHost._cancelHints(state);
+          }
+          // A notice ends on its own timer, so one is often still showing when a file ends, and
+          // the next file can start within it: one left by browser_vimma_site_permissions.js
+          // failed a later "nothing is refused" check. Hidden and logged, not failed.
+          if (state.notice.el?.matches(":popover-open")) {
+            info(`leak guard: hid a notice still showing${where}: ${state.notice.el.textContent}`);
+            state.notice.hide();
+          }
+        }
+        const ww = WindowWorkspaces.get(bw);
+        const model = ww?.model;
+        if (ww && model) {
+          const before = bw === window ? startOutOfStep : { gone: [], loose: [] };
+          const { gone, loose } = outOfStep(bw);
+          const newGone = gone.filter((g) => !before.gone.includes(g));
+          if (newGone.length)
+            leak(`the workspaces model holding closed tab(s)${where}: ${newGone}`);
+          const newLoose = loose.filter((t) => !before.loose.includes(t));
+          if (newLoose.length) leak(`${newLoose.length} tab(s) in no workspace${where}`);
+          if (bw === window && startShown && model.active !== startShown) {
+            const shown = model.workspaces.find((w) => w.id === model.active)?.name;
+            leak(`workspace ${shown} shown, not the one shown when it started`);
+            ww.switchTo({ id: startShown });
+          }
+        }
+        // After the switch back, which can show a split of that workspace.
+        const view = PaneViews.get(bw);
+        if (view?.panes) {
+          leak(`a split open${where}`);
+          while (view.panes) view.close();
+        }
+      }
+
+      for (const q of AgentGate.waiting) {
+        if (!startQuestions.has(q.id)) leak(`an agent question waiting: ${JSON.stringify(q)}`);
+      }
+      const sockets = VimmaControl.connections + VimmaControl.waiting;
+      if (sockets > startSockets)
+        leak(`${sockets - startSockets} control socket connection(s) open`);
+
+      const workspaces = definedWorkspaces();
+      if (workspaces !== startWorkspaces) {
+        leak(`the workspaces defined changed: [${startWorkspaces}] became [${workspaces}]`);
+      }
+      const prefs = vimmaPrefs();
+      for (const name of new Set([...startPrefs.keys(), ...prefs.keys()])) {
+        const was = startPrefs.get(name);
+        const now = prefs.get(name);
+        if (was === now) continue;
+        leak(`pref ${name} ${JSON.stringify(was)} set to ${JSON.stringify(now)}`);
+        if (was === undefined) Services.prefs.clearUserPref(name);
+        else if (typeof was === "boolean") Services.prefs.setBoolPref(name, was);
+        else if (typeof was === "number") Services.prefs.setIntPref(name, was);
+        else Services.prefs.setStringPref(name, was);
+      }
+    }),
+  );
+}

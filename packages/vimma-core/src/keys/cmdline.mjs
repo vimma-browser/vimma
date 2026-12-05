@@ -171,6 +171,10 @@ export const COMMANDS = Object.freeze([
   ),
   cmd("map", "none", "help.show", "Show all bindings"),
   cmd("help", "none", "help.show", "Show all bindings", { aliases: ["h"] }),
+  // Issue #1686: as Vim's `:messages`, the notices that went by.
+  cmd("messages", "none", "notice.messages", "The window's last notices, with their time", {
+    aliases: ["mes"],
+  }),
   // m5-config-load: with a path, that file replaces the config in force (all or nothing).
   cmd("source", "optional", "config.reload", "Reload config (or load the given file)"),
   cmd("setup", "none", "setup.open", "Set up add-ons and the search engine again"),
@@ -191,6 +195,9 @@ export const COMMANDS = Object.freeze([
   // docs/specs/addon-manager.md. Without a name, :addon asks on the command line.
   cmd("addons", "none", "addons.picker", "Add-on picker"),
   cmd("addon", "optional", "addons.popup", "Open an add-on's popup (Tab completes names)"),
+  // docs/specs/keyboard-logins.md behaviours 1 and 11, hidden while their feature is off.
+  cmd("login", "none", "login.fill", "Fill the login form from your password manager"),
+  cmd("addoncommands", "none", "addons.commands", "Picker of every add-on's commands"),
   // m1-cmdline (Since changed): Firefox's Settings, or one pane (SETTINGS_PANES).
   cmd("settings", "optional", "browser.settings", "Firefox Settings, or a pane (Tab completes)", {
     aliases: ["preferences", "prefs"],
@@ -229,7 +236,7 @@ export const COMMANDS = Object.freeze([
     "api",
     "optional",
     "api.command",
-    "APIs for agents: the services; refresh <name>; token <name>",
+    "APIs for agents: the list; refresh, token, remove or restore <name>",
   ),
   // docs/specs/builtin-agent.md Behaviour 14: without a word, the window.
   cmd(
@@ -619,6 +626,8 @@ const ARGUMENT_KINDS = Object.freeze({
   siteunbind: { names: "siteunbind", kind: "option", fixed: ["--save"] },
   sitebind: { names: "sitebind", kind: "key or option" },
   workspace: { names: "workspace", kind: "workspace" },
+  // docs/specs/agent-apis.md decision 62: its subcommands, with the service names where one goes.
+  api: { names: "api", kind: "API command" },
   wsdelete: { names: "workspace", kind: "workspace" },
   wsmove: { names: "workspace", kind: "workspace" },
 });

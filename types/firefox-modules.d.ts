@@ -50,6 +50,11 @@ interface VimmaModules {
       removeContentClickListener(listener: object): void;
     };
   };
+  // engine/devtools/shared/network-observer/NetworkObserver.sys.mjs: the recorder of recorded
+  // site APIs (services/ApiRecorder.sys.mjs) and the browser tests' probes.
+  "resource://devtools/shared/network-observer/NetworkObserver.sys.mjs": {
+    NetworkObserver: LazyModules["NetworkObserver"];
+  };
   // engine/toolkit/modules/PrivateBrowsingUtils.sys.mjs
   "resource://gre/modules/PrivateBrowsingUtils.sys.mjs": {
     PrivateBrowsingUtils: LazyModules["PrivateBrowsingUtils"] & {
@@ -57,6 +62,8 @@ interface VimmaModules {
       isBrowserPrivate(browser: MozBrowser): boolean;
     };
   };
+  // engine/browser/components/extensions/ExtensionPopups.sys.mjs
+  "resource:///modules/ExtensionPopups.sys.mjs": { ViewPopup: LazyModules["ViewPopup"] };
   // engine/browser/modules/webrtcUI.sys.mjs
   "resource:///modules/webrtcUI.sys.mjs": { webrtcUI: LazyModules["webrtcUI"] };
   // engine/toolkit/modules/Timer.sys.mjs

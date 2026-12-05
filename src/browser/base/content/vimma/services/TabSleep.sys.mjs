@@ -39,18 +39,17 @@ export const UNLOAD_PREF = "browser.tabs.unloadOnLowMemory";
  * @property {{ readonly agentConnected: boolean,
  *   watchAgentConnected(fn: () => void): () => void }} mcp  whether an agent connection is open,
  *   and a call when that changes
- * @property {{ readonly agent: { userContextId?: number | null } | null }} workspaces  the
- *   agent workspace, by its container
+ * @property {{ isAgentContainer(userContextId: number | null | undefined): boolean }} workspaces
+ *   whether a container is the agent workspace's, its conversations' included
+ *   (docs/specs/agent-chat-v2.md V22)
  * @property {{ get(win: BrowserWindow): { readonly shownTabs: Tab[] } | undefined,
  *   watch(win: BrowserWindow, fn: () => void): () => void }} panes  the panes of the split each
  *   window shows, and a call after each change of them
  */
 
-/** @param {TabSleepDeps} d @param {Tab} tab  in the agent workspace's container */
+/** @param {TabSleepDeps} d @param {Tab} tab  in one of the agent workspace's containers */
 function isAgentTab(d, tab) {
-  const id = d.workspaces.agent?.userContextId;
-  // 0 is the default container, never the agent workspace's (AgentConsole checks the same).
-  return typeof id === "number" && id > 0 && tab.userContextId === id;
+  return d.workspaces.isAgentContainer(tab.userContextId);
 }
 
 /** @param {TabSleepDeps} d @param {BrowserWindow} win */

@@ -8,6 +8,7 @@ import {
   amoSearchUrl,
   curatedOffline,
   flowAdvance,
+  flowStep,
   flowChapters,
   flowKey,
   flowOffer,
@@ -694,5 +695,137 @@ describe("the password steps", () => {
     // Only the saved passwords step has one.
     const other = goTo("search_engine");
     expect(flowOffer(other)).toBe(other);
+  });
+});
+
+describe("setup at its edges", () => {
+  const chapters = flowChapters(["content_blocker", "saved_passwords", "colours", "prefix_key"]);
+  const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({
+    count: 3,
+    selected: () => 0,
+    addons: [],
+    ready: true,
+    ...over,
+  });
+  const run = (state: FlowState, ks: string[], c = ctx()) => {
+    let r: ReturnType<typeof flowKey> = { state, effect: null };
+    for (const k of ks) r = flowKey(r.state, k, c);
+    return r;
+  };
+  const fresh = () => initialFlow({ chapters });
+  const id = (s: FlowState) => flowStep(s)?.id ?? s.screen;
+
+  test("only the built steps are drawn, and a chapter without one is left out", () => {
+    expect(flowChapters(["colours"]).map((c) => [c.digit, c.steps.map((s) => s.id)])).toEqual([
+      [1, ["colours"]],
+    ]);
+  });
+
+  test("the flow starts on the welcome screen, with nothing open, saved or offered", () => {
+    expect(fresh()).toEqual({
+      screen: "welcome",
+      chapters,
+      chapter: 0,
+      step: 0,
+      cursor: 0,
+      searching: false,
+      marked: new Map(),
+      saved: [],
+      blocked: false,
+      done: false,
+      recording: null,
+      offer: false,
+    });
+    // The welcome screen is no step: nothing advances or offers there.
+    expect(flowStep(fresh())).toBeUndefined();
+    const s = fresh();
+    expect(flowAdvance(s, ctx())).toEqual({ state: s, effect: null });
+    expect(flowOffer(s)).toBe(s);
+  });
+
+  test("a chapter opened from the last stop screen is no longer done", () => {
+    let r = run(fresh(), ["4"]);
+    r = flowAdvance(r.state, ctx());
+    expect(r.state).toMatchObject({ screen: "stop", done: true });
+    r = run(r.state, ["1"]);
+    expect(id(r.state)).toBe("content_blocker");
+    expect(r.state.done).toBe(false);
+  });
+
+  test("a closed setup takes no more keys", () => {
+    const closed = run(fresh(), ["q"]).state;
+    expect(closed.screen).toBe("closed");
+    expect(run(closed, ["1"])).toEqual({ state: closed, effect: null });
+  });
+
+  test("on a stop screen only enter, h and digits do anything", () => {
+    const stop = flowAdvance(run(fresh(), ["4"]).state, ctx()).state;
+    expect(stop.screen).toBe("stop");
+    expect(run(stop, ["j"])).toEqual({ state: stop, effect: null });
+  });
+
+  test("down, k and up move the cursor as j does", () => {
+    const s = run(fresh(), ["1", "s"]).state;
+    expect(id(s)).toBe("saved_passwords");
+    expect(run(s, ["down"]).state.cursor).toBe(1);
+    expect(run(s, ["down", "down", "k"]).state.cursor).toBe(1);
+    expect(run(s, ["down", "down", "up"]).state.cursor).toBe(1);
+  });
+
+  test("the primary password offer takes only enter, h and the cursor keys", () => {
+    const s = flowOffer(run(fresh(), ["1", "s"]).state);
+    expect(s.offer).toBe(true);
+    expect(run(s, ["x"])).toEqual({ state: s, effect: null });
+  });
+
+  test("an add-on step ignores a key it does not use", () => {
+    const s = run(fresh(), ["1"]).state;
+    expect(id(s)).toBe("content_blocker");
+    expect(run(s, ["x"])).toEqual({ state: s, effect: null });
+  });
+
+  test("a setting step ignores a key it does not use", () => {
+    const s = run(fresh(), ["1", "s", "s"]).state;
+    expect(id(s)).toBe("colours");
+    expect(run(s, ["x"])).toEqual({ state: s, effect: null });
+  });
+
+  test("while a key is awaited, a key other than enter or esc saves nothing", () => {
+    const c = ctx({ count: 2, recordRow: (i: number) => (i === 1 ? "new" : null) });
+    const waiting = run(run(fresh(), ["4"]).state, ["j", "enter"], c).state;
+    const pressed = flowRecord(waiting, "ctrl+a", null);
+    expect(run(pressed, ["j"], c)).toEqual({ state: pressed, effect: null });
+  });
+
+  test("on the row of a key of one's own, only space and enter wait for a key", () => {
+    const c = ctx({ count: 2, recordRow: (i: number) => (i === 1 ? "new" : null) });
+    const own = run(run(fresh(), ["4"]).state, ["j"], c).state;
+    expect(run(own, ["x"], c)).toEqual({ state: own, effect: null });
+  });
+
+  test("enter on the user's own prefix in force saves it rather than waiting for a key", () => {
+    const c = ctx({ count: 2, recordRow: (i: number) => (i === 1 ? "in-force" : null) });
+    const r = run(run(fresh(), ["4"]).state, ["j", "enter"], c);
+    expect(r.state.recording).toBeNull();
+    expect(r.effect).toEqual({ type: "save", step: "prefix_key", index: 1 });
+  });
+
+  test("a second pass of an add-on step adds to its own list only", () => {
+    const blocker = run(fresh(), ["1"]).state;
+    const s = {
+      ...blocker,
+      saved: [
+        { chapter: "essentials", step: "colours", lines: ['[theme] appearance = "dark"'] },
+        { chapter: "essentials", step: "content_blocker", lines: ["uBlock Origin"] },
+      ],
+    };
+    expect(flowAdvance(s, ctx(), ["Privacy Badger"]).state.saved).toEqual([
+      { chapter: "essentials", step: "colours", lines: ['[theme] appearance = "dark"'] },
+      {
+        chapter: "essentials",
+        step: "content_blocker",
+        lines: ["uBlock Origin", "Privacy Badger"],
+      },
+    ]);
   });
 });

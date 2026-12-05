@@ -50,33 +50,33 @@ describe("PROMO_CATALOG", () => {
 });
 
 describe("promoShopper", () => {
-  it("finds the unbranded basket buttons", () => {
+  it("finds the unbranded basket buttons, in the one tab its first search opened", () => {
     const script = promoShopper({ base: BASE });
-    script({ messages: [{ role: "user", content: PROMO_TASK }], tools: [] });
-    const list = (id: string, label: string) =>
-      `Opened ${BASE} in tab ${id}\n{"label":"${label}","kind":"button","text":"Add ${
-        { 1: "Oat drink, 1 l", 2: "Rye bread, 500 g", 3: "Ground coffee, 500 g" }[id]
+    const messages: any[] = [{ role: "user", content: PROMO_TASK }];
+    script({ messages, tools: [] });
+    const list = (n: number, label: string) =>
+      `Opened ${BASE} in tab 1\n{"label":"${label}","kind":"button","text":"Add ${
+        ["Oat drink, 1 l", "Rye bread, 500 g", "Ground coffee, 500 g"][n]
       } to basket"}`;
-    const out = script({
-      messages: [
-        { role: "assistant", content: "" },
-        { role: "tool", tool_call_id: "a", content: list("1", "a") },
-        { role: "tool", tool_call_id: "b", content: list("2", "b") },
-        { role: "tool", tool_call_id: "c", content: list("3", "c") },
-      ],
-      tools: [],
-    });
-    expect(out.calls?.map((c) => c.args)).toEqual([
+    const clicks: any[] = [];
+    for (const [n, label] of ["a", "b", "c"].entries()) {
+      messages.push({ role: "assistant", content: "" }, tool(list(n, label)));
+      const out = script({ messages, tools: [] });
+      clicks.push(out.calls?.[0]?.args);
+      // vimma-mcp decision 47: the next page loads into the same tab, in the same turn.
+      expect(out.calls?.[1]).toMatchObject({ name: "vimma_open", args: { tab: "1" } });
+    }
+    expect(clicks).toEqual([
       { tab: "1", label: "a" },
-      { tab: "2", label: "b" },
-      { tab: "3", label: "c" },
+      { tab: "1", label: "b" },
+      { tab: "1", label: "c" },
     ]);
   });
-  it("opens every search in one turn, then clicks every basket button", () => {
+  it("opens the first search alone, in a new tab", () => {
     const script = promoShopper({ base: BASE });
     const first = script({ messages: [{ role: "user", content: PROMO_TASK }], tools: [] });
-    expect(first.calls?.map((c) => c.name)).toEqual(["vimma_open", "vimma_open", "vimma_open"]);
-    expect(first.calls?.[0]?.args.url).toBe(`${BASE}search?q=oat+drink`);
+    expect(first.calls?.map((c) => c.name)).toEqual(["vimma_open"]);
+    expect(first.calls?.[0]?.args).toEqual({ url: `${BASE}search?q=oat+drink`, elements: true });
   });
   it("says the order was not placed once the payment was denied", () => {
     const script = promoShopper({ base: BASE, inner: () => ({ text: "the inner script's end" }) });

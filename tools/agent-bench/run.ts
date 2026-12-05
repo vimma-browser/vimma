@@ -39,11 +39,47 @@ export type Scenario = {
   score(task: TaskRecord, calls: CallLog[]): Record<string, any> & RunScore;
 };
 
+/** The tab ids a `vimma_tabs` result lists, one `- tab <id>: …` line each (mcp/render.rs). */
+export function tabIds(text: string): string[] {
+  return [...text.matchAll(/^- tab (\d+):/gm)].map((m) => m[1] as string);
+}
+
+/**
+ * The tabs a run opened and the tabs it left open, to show whether an agent works in one tab
+ * and closes what it opened (vimma-mcp decision 47). Each `vimma_open` without `tab` that
+ * opened one counts as a new tab. `before` and `after`, the agent workspace's tabs as the run
+ * starts and ends, give the tabs left open, a tab a page opened among them; without them, the
+ * tabs left open are the opened ones no `vimma_close_tab` closed.
+ */
+export function tabReport(calls: CallLog[], before?: string[] | null, after?: string[] | null) {
+  const opened: Set<string> = new Set();
+  const closed: Set<string> = new Set();
+  for (const c of calls) {
+    if (c.error || c.refused) continue;
+    if (c.name === "vimma_open" && c.args?.tab === undefined) {
+      const id = /^Opened .* in tab (\d+)\b/m.exec(c.said ?? "")?.[1];
+      if (id) opened.add(id);
+    } else if (c.name === "vimma_close_tab" && c.args?.tab !== undefined) {
+      closed.add(String(c.args.tab));
+    }
+  }
+  let left: string[];
+  if (before && after) {
+    const had = new Set(before);
+    left = after.filter((id) => !had.has(id));
+    for (const id of left) opened.add(id);
+  } else {
+    left = [...opened].filter((id) => !closed.has(id));
+  }
+  return { tabsOpened: opened.size, tabsLeftOpen: left.length };
+}
+
 /**
  * Runs one list, or a scenario, through vimma-core's loop and scores what reached the shop.
  * @param o `settleMs`: time for the requests a page's script sends after the last click to
  *   arrive; `keepResults`: the loop's, as `[agent] keep_results` (0 sends every result whole;
- *   null or left out, the provider's default)
+ *   null or left out, the provider's default); `tabs`: the agent workspace's tab ids, read
+ *   before and after the run for tabReport
  */
 export async function runOne(
   o: (
@@ -60,6 +96,7 @@ export async function runOne(
     timeoutMs: number;
     settleMs?: number;
     keepResults?: number | null;
+    tabs?: () => Promise<string[]>;
   },
 ) {
   const scenario: Scenario =
@@ -71,6 +108,9 @@ export async function runOne(
           score: (task) => scoreRun(o.list, o.shop.record(), task),
         };
   scenario.reset();
+  // A read that fails leaves the count to the calls, never to an empty list read as no tabs.
+  const readTabs = () => (o.tabs ? o.tabs().catch(() => null) : Promise.resolve(null));
+  const before = await readTabs();
   const budget = new Budget(o.limits);
   const calls: CallLog[] = [];
   const turns: Turn[] = [];
@@ -124,6 +164,7 @@ export async function runOne(
   clearTimeout(timer);
   const wallMs = Date.now() - started;
   if (o.settleMs) await new Promise((r) => setTimeout(r, o.settleMs));
+  const after = await readTabs();
   const score = scenario.score(
     {
       outcome: timedOut ? "timeout" : result.outcome,
@@ -136,7 +177,14 @@ export async function runOne(
     },
     calls,
   );
-  return { ...score, calls, turns, reply: result.reply ?? "", error: result.error ?? null };
+  return {
+    ...score,
+    ...tabReport(calls, before, after),
+    calls,
+    turns,
+    reply: result.reply ?? "",
+    error: result.error ?? null,
+  };
 }
 
 /** vimma-ctl's wording for a used-up rate (mcp/render.rs, `Failure::RateLimited`). */
@@ -221,12 +269,15 @@ export async function grantSession({
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   tries = 10,
   waitMs = 1200,
+  key = "a",
 }: {
   call: () => Promise<{ isError?: boolean; content?: any[] }>;
   sendKeys: (keys: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
   tries?: number;
   waitMs?: number;
+  /** The answer pressed: `a` for the grant, `y` for a site the task names. */
+  key?: string;
 }) {
   let settled: { r?: any; e?: unknown } | null = null;
   call().then(
@@ -236,7 +287,7 @@ export async function grantSession({
   for (let i = 0; i < tries && !settled; i++) {
     await sleep(waitMs);
     if (settled) break;
-    await sendKeys("a");
+    await sendKeys(key);
   }
   await sleep(0);
   const s = settled as { r?: any; e?: unknown } | null;

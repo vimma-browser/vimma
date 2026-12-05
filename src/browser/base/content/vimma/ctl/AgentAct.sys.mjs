@@ -41,6 +41,7 @@ import {
 } from "../core/agent-act.mjs";
 import { isPayStep, pageText, statedTotal } from "../core/agent-checkpoint.mjs";
 import { AGENT_WAITS } from "../core/agent-wait.mjs";
+import { ACTIVATE_CHANGES } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
 import { cutTo, shown } from "../core/agent-keys.mjs";
 import { wrapUntrusted } from "../core/agent.mjs";
@@ -201,6 +202,31 @@ function linkWhere(browser, href) {
 }
 
 /**
+ * What an element list says of where a link goes without its href (lean-page-reading Design 12):
+ * the host of a link to another site, the scheme of one that is no web page, `invalid:` for an
+ * href that is no URL, or nothing for a link of the page's own site, as F10 decides it
+ * (`linkWhere`), so that the list tells the agent which links `vimma_activate` refuses. The host
+ * is the ASCII one, so that a name spelled in look-alike letters reads as what it is; the scheme
+ * is the parsed URL's, never words of the page's href.
+ * @param {MozTabBrowser} browser @param {string | undefined} href
+ * @returns {string | undefined}
+ */
+function linkSite(browser, href) {
+  if (href === undefined) return undefined;
+  const { crossSite, otherScheme } = linkWhere(browser, href);
+  if (!crossSite && !otherScheme) return undefined;
+  /** @type {nsIURI} */
+  let uri;
+  try {
+    uri = Services.io.newURI(href);
+  } catch {
+    // linkWhere refuses it as no web page; a scheme read off it would pass for one.
+    return "invalid:";
+  }
+  return crossSite ? uri.asciiHost : `${uri.scheme}:`;
+}
+
+/**
  * Each tab's running click, so that two calls on one tab never share its mark: the next waits
  * for the last to settle (F16).
  * @type {WeakMap<MozBrowser, Promise<unknown>>}
@@ -252,6 +278,9 @@ function hostOf(principal) {
 
 /** @param {MozBrowser} browser  its top document and URL now */
 const pageOf = (browser) => ({ doc: docOf(browser), url: String(browser.currentURI?.spec ?? "") });
+
+/** @param {MozBrowser} browser  its top document's title now, as the tab and the result show it */
+const titleOf = (browser) => String(browser.contentTitle ?? "");
 
 /**
  * Watches for a tab-modal dialog the page of `browser` opens (F11): the first one's type and
@@ -409,6 +438,34 @@ export const AgentAct = {
   },
 
   /**
+   * What the agent's fills left in the document of `target`, for the question of a click a
+   * script may send them from (docs/specs/agent-typed-sends.md Y1, Y2), or null when the page
+   * did not say in time.
+   * @param {HintTarget} target
+   */
+  async typed(target) {
+    const typed = await bounded(AgentActors.agentTyped(target), null, COLLECT_TIMEOUT_MS);
+    if (!typed) return null;
+    return {
+      ...typed,
+      fields: typed.fields.map((f) => ({
+        ...f,
+        name: wf(f.name),
+        ...(f.value !== undefined ? { value: wf(f.value) } : {}),
+      })),
+    };
+  },
+
+  /**
+   * The password and payment card fields `browser`'s page shows, for a show's or a payment's
+   * question (docs/specs/agent-task-sites.md T7).
+   * @param {MozBrowser} browser
+   */
+  secretFields(browser) {
+    return AgentActors.agentSecretFields(browser, COLLECT_TIMEOUT_MS);
+  },
+
+  /**
    * What a submission by the control `target` presses sends, for its question (docs/specs/
    * mcp-checkpoints.md Behaviour 4), or null when the page did not say in time; `skip`: the
    * fields the same call fills, which its question shows with their new values.
@@ -513,15 +570,21 @@ export const AgentAct = {
    * `activate`, once no other click runs on the tab.
    * @param {MozTabBrowser} browser @param {HintTarget} target
    * @param {{ submit: { method: string, action: string } | null, href: string | null,
-   *   inUse: () => boolean, hover?: boolean, still?: () => boolean }} asked  `hover`: an
+   *   inUse: () => boolean, hover?: boolean, still?: () => boolean, typed?: number }} asked
+   *   `typed`: the generation of the document's typed fields the question showed
+   *   (docs/specs/agent-typed-sends.md Y4); `hover`: an
    *   agent's hover of the element (docs/specs/hover.md decision 9) in place of the click, waited
    *   for and reported the same way; `still`: whether it may still run, checked just before
    * @returns {Promise<{ refused: string, blocked?: string } | { navigated: boolean,
    *   loading: boolean, dialog?: { type: string, text: string }, blocked?: string,
    *   stopped?: "in-use", changed?: string[] }>}
    */
-  async activateNow(browser, target, { submit, href, inUse, hover = false, still = () => true }) {
-    const before = pageOf(browser);
+  async activateNow(
+    browser,
+    target,
+    { submit, href, inUse, hover = false, still = () => true, typed },
+  ) {
+    const before = { ...pageOf(browser), title: titleOf(browser) };
     // A hover is marked too, with no submission allowed: one its handlers try is stopped (M67).
     const marked = await bounded(AgentActors.agentMark(browser, submit), false, COLLECT_TIMEOUT_MS);
     if (!marked) return { refused: "the page did not answer in time" };
@@ -535,7 +598,7 @@ export const AgentAct = {
       const reply = await bounded(
         hover
           ? AgentActors.agentHover(target, { until })
-          : AgentActors.agentActivate(target, { submit, href, until }),
+          : AgentActors.agentActivate(target, { submit, href, until, typed }),
         "gone",
         COLLECT_TIMEOUT_MS,
       );
@@ -583,7 +646,8 @@ export const AgentAct = {
    * quiet period ends, and that load goes over the same IPC channel ahead of the child's
    * answer, so the wait sees it and goes on for the page. A step the child skipped ends the
    * wait at once (`skipped`): the page changed the element as it was pressed, and the
-   * allowance must close before the page can put it back and submit by itself.
+   * allowance must close before the page can put it back and submit by itself. An address
+   * changed in place (history.pushState, a fragment) waits a tick for a load, then settles too.
    * @param {MozTabBrowser} browser @param {{ doc: number, url: string }} before
    * @param {{ dialog: { type: string, text: string } | null }} dialogs
    * @param {() => boolean} inUse
@@ -626,7 +690,10 @@ export const AgentAct = {
       const now = pageOf(browser);
       if (loading || now.doc !== before.doc || now.url !== before.url) started = true;
       if (started) {
-        if (!loading && (now.doc !== before.doc || now.url === before.url)) return undefined;
+        // A load that ended on the address it started from was stopped (a cancelled submission);
+        // once the address has changed in place, the page's own address no longer says so.
+        const back = now.url === before.url && !inPlaceAt;
+        if (!loading && (now.doc !== before.doc || back)) return undefined;
         if (!loading) {
           // The address changed in place (history.pushState) and nothing loads yet: the tab's
           // location change reaches the parent before the start of a load the same handler
@@ -636,8 +703,30 @@ export const AgentAct = {
           // its address cannot stretch it.
           if (!inPlaceAt) inPlaceAt = Date.now();
           const left = inPlaceAt + TICK_MS - Date.now();
-          if (left <= 0) return undefined;
-          await nextEvent(browser, left, wake);
+          if (left > 0) {
+            await nextEvent(browser, left, wake);
+            continue;
+          }
+          // No load came: the allowance closes now, and the step's frame settles as after any
+          // click that changed its page in place (#1805), since a single-page app renders the
+          // view of the address it pushed a moment later. The frame's settle counts from the
+          // step, so its bound holds (core AGENT_WAITS.busy); the parent's own guard on that
+          // answer adds at most this tick and ANSWER_MS.
+          if (!withdrawn) {
+            withdrawn = true;
+            AgentActors.agentWithdraw(browser);
+          }
+          // A fill that sent nothing waits for no page of its own (#579), only for a load its
+          // fields started: it has no step to settle.
+          if (settled || !step) return undefined;
+          if (!settling) {
+            settling = this.settle(browser, step, deadline).then(() => {
+              settled = true;
+            });
+            arm(settling);
+          }
+          if (Date.now() >= deadline) return undefined;
+          await nextEvent(browser, TICK_MS, wake);
           continue;
         }
         const wg = browser.browsingContext?.currentWindowGlobal;
@@ -711,9 +800,11 @@ export const AgentAct = {
    * After a click that started no load (#510): which parts of the page changed in place, asked
    * of the clicked element's frame once it has settled (`waitForPage`), which waited past a
    * hidden tab's one-second timer clamp for a page that had not changed yet, so the result
-   * never says "nothing changed" of a page that updated itself a moment late. Null when a page
-   * or a dialog of the browser came instead, or the frame cannot say.
-   * @param {MozTabBrowser} browser @param {{ doc: number, url: string }} before
+   * never says "nothing changed" of a page that updated itself a moment late. The top
+   * document's title and address are compared here (#1791): the result shows both, so a click
+   * that changed only one of them must not read as one that did nothing. Null when a page or a
+   * dialog of the browser came instead, or the frame cannot say.
+   * @param {MozTabBrowser} browser @param {{ doc: number, url: string, title: string }} before
    * @param {{ dialog: { type: string, text: string } | null }} dialogs
    * @param {HintTarget} target
    * @returns {Promise<string[] | null>}
@@ -722,7 +813,16 @@ export const AgentAct = {
     // A URL the page's script changed (history.pushState) loads nothing: its changes count.
     const moved = docOf(browser) !== before.doc;
     if (dialogs.dialog || moved || browser.webProgress?.isLoadingDocument) return null;
-    return bounded(AgentActors.agentChanges(target), null, 1000);
+    const inFrame = await bounded(AgentActors.agentChanges(target), null, 1000);
+    if (!inFrame) return null;
+    // Read after the frame's answer: a title the page set before it reached the parent first,
+    // over the same channel (WindowGlobalParent's documentTitle).
+    const now = pageOf(browser);
+    const here = [
+      ...(titleOf(browser) !== before.title ? ["title"] : []),
+      ...(now.url !== before.url ? ["url"] : []),
+    ];
+    return ACTIVATE_CHANGES.filter((w) => inFrame.includes(w) || here.includes(w));
   },
 
   /**
@@ -935,13 +1035,14 @@ export const AgentAct = {
    * which this one leaves out (agent-speed S4). `site` and `lines` are what the caller keeps for
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never
    * changes another element's label; only the elements the list gave can be clicked by theirs.
+   * Without `hrefs`, links are listed without their hrefs (lean-page-reading Design 12).
    * @param {MozTabbrowserTab} tab
-   * @param {{ query?: string, kinds?: string[], seen?: (site: string) => Set<string> | undefined }}
-   *   [options]
+   * @param {{ query?: string, kinds?: string[], hrefs?: boolean,
+   *   seen?: (site: string) => Set<string> | undefined }} [options]
    * @returns {Promise<{ elements: string, dropped: number, repeated: string[], site: string,
    *   lines: string[], labels: Map<string, HintTarget> } | { refused: string }>}
    */
-  async elements(tab, { query, kinds, seen } = {}) {
+  async elements(tab, { query, kinds, hrefs = true, seen } = {}) {
     const browser = tab.linkedBrowser;
     // Firefox's error page, named as such (issue #643): "not an http page" sent models back to
     // the same open.
@@ -979,6 +1080,13 @@ export const AgentAct = {
     });
     const labelled = labelAgentElements(items);
     const elements = filterAgentElements(labelled.elements, { query, kinds });
+    // Only for the elements the list keeps: a page may have thousands of links.
+    if (!hrefs) {
+      for (const { target } of elements) {
+        const site = linkSite(browser, target.href);
+        if (site) Object.assign(target, { site });
+      }
+    }
     // The origin, not the site: a list of another host of the same site may differ entirely.
     const origin = String(top?.documentPrincipal?.originNoSuffix ?? "");
     const listedAs = /^https?:\/\//.test(origin) ? origin : "";
@@ -986,6 +1094,7 @@ export const AgentAct = {
       elements,
       AGENT_ELEMENTS.bytes,
       listedAs ? seen?.(listedAs) : undefined,
+      { hrefs },
     );
     // The reply is one line: elements past its room are left out, and their labels too.
     return {

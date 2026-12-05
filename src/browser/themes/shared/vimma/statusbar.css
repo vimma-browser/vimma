@@ -7,8 +7,10 @@
    separators and badge padding are in ch. */
 
 :root {
-  /* The bar's height, for other UI at the window's foot (the notice); 0 where it is hidden. */
-  --vimma-statusbar-height: 20px;
+  /* The bar's height, for other UI at the window's foot (the notice); 0 where it is hidden. It
+     follows the text, rounded up to a whole pixel so the page beside it starts on one
+     (docs/specs/ui-font-size.md decision 4); 20px at the default. */
+  --vimma-statusbar-height: round(up, calc(20px * var(--vimma-font-scale, 1)), 1px);
 
   &[inDOMFullscreen],
   &[customizing] {
@@ -27,7 +29,7 @@
   padding: 0 1ch;
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
   height: var(--vimma-statusbar-height);
   line-height: var(--vimma-statusbar-height);
   color-scheme: var(--vimma-color-scheme, dark);

@@ -333,8 +333,9 @@ describe("completeCommandLine", () => {
   test("an empty word lists commands then actions, cut at limit", () => {
     const all = completeCommandLine(":", { limit: 1000 }).candidates;
     const commandCount = COMMANDS.reduce((n, c) => n + 1 + c.aliases.length, 0);
-    // setup, restart and settings: their command runs the action of that name (#1414).
-    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 3);
+    // setup, restart, settings (#1414) and messages (#1686): their command runs the action of
+    // that name.
+    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 4);
     expect(all.slice(0, commandCount).every((c) => c.kind === "command")).toBe(true);
     expect(values("")).toHaveLength(20);
     expect(values("", { limit: 3 })).toEqual(["open", "tabnew", "tabrename"]);
@@ -575,6 +576,20 @@ describe("history", () => {
       "api",
       "api refresh github",
     ]);
+  });
+
+  test("an :api token line alone or quoted is not kept; token elsewhere in a line is", () => {
+    expect(push(createHistory(), "api token", 'api " token ghp_x"').entries).toEqual([]);
+    expect(push(createHistory(), "api github token", "open token").entries).toEqual([
+      "api github token",
+      "open token",
+    ]);
+  });
+
+  test("an :api token line left out still ends browsing", () => {
+    const up = historyPrevious(push(createHistory(), "ls"), "l").history;
+    expect(up).toMatchObject({ index: 0, draft: "l" });
+    expect(pushHistory(up, "api token x")).toEqual({ ...up, index: null, draft: "" });
   });
 
   test("a bad limit throws", () => {
@@ -1117,6 +1132,7 @@ describe(":sleep, :sleep all and :sleep N", () => {
     expect(parseCommandLine(":sleep all")).toEqual(sleepRun({ id: "tab.sleep" }, "all"));
     expect(parseCommandLine(":sleep ALL")).toEqual(sleepRun({ id: "tab.sleep" }, "all"));
     expect(parseCommandLine(":sleep 4")).toEqual(sleepRun({ id: "tab.sleep", count: 4 }, "4"));
+    expect(parseCommandLine(":sleep 12")).toEqual(sleepRun({ id: "tab.sleep", count: 12 }, "12"));
     expect(parseCommandLine(":sl")).toEqual(sleepRun({ id: "tab.sleep" }));
   });
 
@@ -1137,5 +1153,68 @@ describe(":sleep, :sleep all and :sleep N", () => {
 
   test(":sleep completes all", () => {
     expect(completeCommandLine("sleep a").candidates.map((c) => c.value)).toEqual(["sleep all"]);
+  });
+});
+
+// docs/specs/agent-apis.md decision 62: `:api ` completes its subcommands, and the service names
+// after the ones that take one, from the words the host passes.
+describe(":api completion", () => {
+  const api = ["list", "refresh github", "remove github", "remove petstore", "restore old"];
+  test("subcommands and service names complete", () => {
+    expect(completeCommandLine("api ", { args: { api } }).candidates.map((c) => c.value)).toEqual(
+      api.map((w) => `api ${w}`),
+    );
+    expect(
+      completeCommandLine("api remove pet", { args: { api } }).candidates.map((c) => c.value),
+    ).toEqual(["api remove petstore"]);
+    expect(completeCommandLine("api rest", { args: { api } }).candidates[0]?.value).toBe(
+      "api restore old",
+    );
+  });
+});
+
+// docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, hidden by
+// their action ids while vimma.feature.keyboard_logins is off (host/addon-ops.mjs).
+describe("parseCommandLine: keyboard logins' commands", () => {
+  test(":login runs login.fill and :addoncommands runs addons.commands", () => {
+    expect(parseCommandLine(":login")).toStrictEqual(run("login", "login.fill"));
+    expect(parseCommandLine(":addoncommands")).toStrictEqual(
+      run("addoncommands", "addons.commands"),
+    );
+    expect(COMMANDS.find((c) => c.name === "login")).toMatchObject({
+      argument: "none",
+      description: "Fill the login form from your password manager",
+    });
+    expect(COMMANDS.find((c) => c.name === "addoncommands")).toMatchObject({
+      argument: "none",
+      description: "Picker of every add-on's commands",
+    });
+  });
+
+  test(":login and :addoncommands are hidden by their ids: not run, completed or suggested", () => {
+    const hidden = ["login.fill", "addons.commands"];
+    for (const line of [":login", ":login_fill", ":addoncommands", ":addon_commands"]) {
+      expect(errorOf(line, { hidden })).toMatchObject({
+        code: "unknown-command",
+        message: `not a command: "${line.slice(1)}"`,
+      });
+    }
+    const words = (line: string, options?: { hidden: string[] }) =>
+      completeCommandLine(line, options).candidates.map((c) => c.value);
+    expect(words(":logi", { hidden })).not.toContain("login");
+    expect(words(":addonc", { hidden })).not.toContain("addoncommands");
+    expect(words(":addon_c", { hidden })).not.toContain("addon_commands");
+    expect(words(":logi")).toContain("login");
+    expect(words(":addonc")).toContain("addoncommands");
+    expect(words(":addon_c")).toContain("addon_commands");
+    // A typo suggests none of them.
+    const named = /^(login|addoncommands|addon_commands)/;
+    for (const typo of [":logn", ":login_fil", ":addoncomands", ":addon_command"]) {
+      const { suggestions } = errorOf(typo, { hidden });
+      expect(suggestions.filter((w) => named.test(w))).toEqual([]);
+    }
+    expect(errorOf(":logn").suggestions).toContain("login");
+    // :addon and :addons are another action's, and stay.
+    expect(parseCommandLine(":addons", { hidden })).toStrictEqual(run("addons", "addons.picker"));
   });
 });

@@ -1,0 +1,15 @@
+{
+  "description": "A recording's operations tried for this agent, marked recorded (recorded-apis behaviour 18)",
+  "kind": "response",
+  "command": "agent-api-propose",
+  "message": {
+    "type": "response",
+    "id": 31,
+    "ok": true,
+    "result": {
+      "tried": "shop",
+      "operations": 3,
+      "recorded": true
+    }
+  }
+}

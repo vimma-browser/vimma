@@ -51,13 +51,14 @@ about -> layer1: "5" { class: down }
 about -> workspaces { class: down }
 agent -> ctl { class: down }
 agent -> host { class: down }
+agent -> layer1.services { class: down }
 config -> actors { class: down }
 config -> host { class: down }
 config -> layer1: "5" { class: down }
 config -> workspaces { class: down }
 ctl -> actors { class: down }
 ctl -> host { class: down }
-ctl -> layer1: "4" { class: down }
+ctl -> layer1: "5" { class: down }
 ctl -> workspaces { class: down }
 host -> actors { class: down }
 host -> layer1: "5" { class: down }

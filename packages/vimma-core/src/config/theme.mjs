@@ -7,7 +7,7 @@
  * See docs/specs/m5-core-config-and-theme.md § Theme tokens. The host applies them.
  */
 import { trimBlanks } from "../text/strings.mjs";
-import { formatPath, locateKeys, parseToml } from "./toml.mjs";
+import { formatPath, locateKeys, parseToml, tomlTypeName } from "./toml.mjs";
 
 /** @typedef {Record<string, string>} Palette  PALETTE_KEYS → "#rrggbb", plus mode */
 /** @typedef {Record<string, string>} Tokens   "--vimma-*" → CSS value */
@@ -33,6 +33,7 @@ import { formatPath, locateKeys, parseToml } from "./toml.mjs";
  *   has that colour (badgeColors)
  * @property {string} [override]  the `[theme.colors]` key that sets this token alone (`split_N`),
  *   over `from`; adjusted like `from` would be
+ * @property {boolean} [fontScale]  `[theme] font_size` as a factor of the default size
  * @property {string} description
  */
 
@@ -288,6 +289,11 @@ const BRIGHT = ["red", "yellow", "green", "cyan", "blue", "magenta"];
 export const THEME_TOKENS = Object.freeze([
   { name: "--vimma-color-scheme", from: "mode", description: "dark or light, for color-scheme" },
   { name: "--vimma-font", description: "font family list from [theme] font" },
+  {
+    name: "--vimma-font-scale",
+    fontScale: true,
+    description: "[theme] font_size over 13: the factor every size of Vimma's own text takes",
+  },
   { name: "--vimma-bg", from: "background", description: "window background" },
   { name: "--vimma-bg-dark", from: "dark_background", description: "darker surface" },
   { name: "--vimma-bg-darker", from: "darker_background", description: "darkest surface" },
@@ -481,8 +487,16 @@ export function contrastRatio(a, b) {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-/** @param {unknown} v */
-const describe = (v) => (typeof v === "string" ? JSON.stringify(v) : `a ${typeof v}`);
+/**
+ * A wrong value as an error names it: a string as written, anything else by its TOML kind. A
+ * number is "a number": colors.toml is read without integersAsBigInt, so its integers and floats
+ * are the same JavaScript type and `1.0` cannot be told from `1`.
+ * @param {unknown} v
+ */
+function describe(v) {
+  if (typeof v === "string") return JSON.stringify(v);
+  return typeof v === "number" ? "a number" : tomlTypeName(v);
+}
 
 /**
  * Read an Omarchy colors.toml. A file with only the base set (BASE_KEYS, by name or ANSI colour)
@@ -664,11 +678,12 @@ function textOn(bg, palette) {
 /**
  * @param {Palette} palette  complete: every PALETTE_KEYS entry
  * @param {string} font
+ * @param {string} scale  --vimma-font-scale (fontScale)
  * @param {Readonly<Record<string, string>>} [roles]  token → palette key, over THEME_TOKENS' from
  * @param {Readonly<Record<string, string>>} [overrides]  validated `split_N` colours, by key
  * @returns {Tokens}
  */
-function paletteToTokens(palette, font, roles = {}, overrides = {}) {
+function paletteToTokens(palette, font, scale, roles = {}, overrides = {}) {
   /** @type {Tokens} */
   const tokens = {};
   const badges = badgeColors(palette);
@@ -676,7 +691,8 @@ function paletteToTokens(palette, font, roles = {}, overrides = {}) {
     const from = Object.hasOwn(roles, t.name) ? roles[t.name] : t.from;
     if (t.override && Object.hasOwn(overrides, t.override)) {
       tokens[t.name] = /** @type {string} */ (overrides[t.override]);
-    } else if (t.badge) tokens[t.name] = /** @type {string} */ (badges[t.name]);
+    } else if (t.fontScale) tokens[t.name] = scale;
+    else if (t.badge) tokens[t.name] = /** @type {string} */ (badges[t.name]);
     else if (t.textOn) tokens[t.name] = textOn(/** @type {string} */ (tokens[t.textOn]), palette);
     else if (from) tokens[t.name] = /** @type {string} */ (palette[from]);
     else tokens[t.name] = cssFontFamily(font);
@@ -806,8 +822,27 @@ function mix(a, b, t) {
  * @property {string} [appearance]  the built-in palette's variant (APPEARANCES); "system"
  *   without one. `colors.mode` wins over it.
  * @property {string} font
+ * @property {number} [fontSize]  [theme] font_size, CSS pixels (FONT_SIZE_MIN to FONT_SIZE_MAX);
+ *   FONT_SIZE_DEFAULT without one
  * @property {Record<string, string>} colors   [theme.colors], validated
  */
+
+/** `[theme] font_size` bounds and default, in CSS pixels (docs/specs/ui-font-size.md). */
+export const FONT_SIZE_MIN = 9;
+export const FONT_SIZE_MAX = 32;
+/** The command line's size, which the other surfaces' sizes are in proportion to. */
+export const FONT_SIZE_DEFAULT = 13;
+export const FONT_SIZE_MESSAGE = `must be an integer between ${FONT_SIZE_MIN} and ${FONT_SIZE_MAX} (CSS pixels)`;
+
+/**
+ * --vimma-font-scale for a size: size / 13 with at most four decimals and no trailing zeros, so
+ * the default is exactly "1" and every surface keeps today's computed size (ui-font-size
+ * decision 3).
+ * @param {number} size  an integer from FONT_SIZE_MIN to FONT_SIZE_MAX
+ */
+function fontScale(size) {
+  return String(Math.round((size / FONT_SIZE_DEFAULT) * 10000) / 10000);
+}
 
 /**
  * @typedef {object} ResolvedTheme
@@ -887,8 +922,17 @@ export function resolveTheme({ theme, omarchy = null, omarchyLightMode = false, 
       errors.push({ path, message: `must be a hex colour like "#7aa2f7", got ${describe(v)}` });
     }
   }
+  // Checked again here, as the colours are: the factor becomes CSS (ui-font-size decision 7).
+  let size = theme.fontSize ?? FONT_SIZE_DEFAULT;
+  if (!Number.isInteger(size) || size < FONT_SIZE_MIN || size > FONT_SIZE_MAX) {
+    errors.push({
+      path: "theme.font_size",
+      message: `${FONT_SIZE_MESSAGE}, got ${typeof size === "number" ? size : describe(size)}`,
+    });
+    size = FONT_SIZE_DEFAULT;
+  }
   const roles = fromBuiltin ? BUILTIN_ROLES[name] : undefined;
-  const tokens = paletteToTokens(palette, theme.font, roles, overrides);
+  const tokens = paletteToTokens(palette, theme.font, fontScale(size), roles, overrides);
   for (const [fg, bg] of CONTRAST_PAIRS) {
     const ratio = contrastRatio(
       /** @type {string} */ (tokens[/** @type {string} */ (fg)]),
@@ -938,9 +982,12 @@ export function themeStylesheet({ selector = ":root", ...input }) {
 const CSS_STRING = String.raw`"(?:[^"\\\n]|\\.)*"`;
 const FONT_ITEM = `(?:${CSS_STRING}|[a-z-]+)`;
 const FONT_LIST = new RegExp(`^${FONT_ITEM}(?:, ${FONT_ITEM})*$`);
+/** A plain decimal: "1", "0.6923", "2.4615"; no sign, exponent, unit or blank. */
+const SCALE = /^[0-9](?:\.[0-9]{1,4})?$/;
 
 /**
- * Only values resolveTheme can produce: #rrggbb, a color-scheme keyword, a quoted font list.
+ * Only values resolveTheme can produce: #rrggbb, a color-scheme keyword, a quoted font list, a
+ * font scale between FONT_SIZE_MIN / 13 and FONT_SIZE_MAX / 13 as a short decimal.
  * @param {string} name
  * @param {unknown} value
  */
@@ -950,6 +997,14 @@ function safeToken(name, value) {
     return value === "dark" || value === "light";
   }
   if (name === "--vimma-font") return FONT_LIST.test(value);
+  if (name === "--vimma-font-scale") {
+    const n = Number(value);
+    return (
+      SCALE.test(value) &&
+      n >= Math.floor((FONT_SIZE_MIN / FONT_SIZE_DEFAULT) * 10000) / 10000 &&
+      n <= Math.ceil((FONT_SIZE_MAX / FONT_SIZE_DEFAULT) * 10000) / 10000
+    );
+  }
   return /^#[0-9a-f]{6}$/.test(value);
 }
 

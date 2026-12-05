@@ -90,6 +90,9 @@ support-files = ["file_vimma_copy_motions.html"]
 ["browser_vimma_copy_mouse.js"]
 support-files = ["file_vimma_copy_motions.html"]
 
+["browser_vimma_context_menu_keys.js"]
+support-files = ["file_vimma_context_menu_keys.html"]
+
 ["browser_vimma_branding.js"]
 
 ["browser_vimma_branding_files.js"]
@@ -131,7 +134,12 @@ skip-if = ["artifact"]
 # The --version line is C++ (nsAppRunner-cpp.patch); artifact builds run Mozilla's libxul (ADR-010).
 skip-if = ["artifact"]
 
+["browser_vimma_notice_time.js"]
+
 ["browser_vimma_tabline.js"]
+
+["browser_vimma_tabline_mouse.js"]
+support-files = ["file_vimma_leave_page.html"]
 
 ["browser_vimma_tabstrip.js"]
 
@@ -198,7 +206,7 @@ support-files = [
 support-files = ["file_vimma_leave_page.html"]
 
 ["browser_vimma_control_state_read.js"]
-support-files = ["head_vimma_control.js"]
+support-files = ["head_vimma_control.js", "file_vimma_slow.sjs"]
 
 ["browser_vimma_statusbar.js"]
 support-files = ["file_vimma_title.html"]
@@ -255,6 +263,17 @@ support-files = ["file_vimma_routes_redirect.sjs"]
 ["browser_vimma_workspace_routing.js"]
 support-files = ["file_vimma_cookie.html"]
 
+["browser_vimma_extension_frames.js"]
+support-files = ["file_vimma_extension_frame.html", "head_vimma_extension_frames.js"]
+
+["browser_vimma_login_guard.js"]
+support-files = [
+  "file_vimma_extension_frame.html",
+  "file_vimma_login_form.html",
+  "head_vimma_control.js",
+  "head_vimma_extension_frames.js",
+]
+
 ["browser_vimma_workspace_extension_tabs.js"]
 support-files = ["file_vimma_extension_signin.sjs"]
 
@@ -265,7 +284,14 @@ support-files = ["file_vimma_extension_signin.sjs"]
 ["browser_vimma_mcp.js"]
 
 ["browser_vimma_mcp_agent.js"]
-support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_footnotes.html",
+  "file_vimma_agent_outline.html",
+  "file_vimma_agent_svg_block_link.html",
+  "file_vimma_agent_svg_link.html",
+  "head_vimma_control.js",
+]
 
 ["browser_vimma_mcp_agent_grants.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
@@ -312,7 +338,9 @@ support-files = [
   "file_vimma_agent_form.html",
   "file_vimma_agent_page.html",
   "file_vimma_agent_widget.html",
+  "file_vimma_extension_frame.html",
   "head_vimma_control.js",
+  "head_vimma_extension_frames.js",
 ]
 
 ["browser_vimma_mcp_activate.js"]
@@ -320,6 +348,17 @@ support-files = [
   "file_vimma_agent_click.html",
   "file_vimma_agent_page.html",
   "file_vimma_agent_press.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_mcp_step_read.js"]
+support-files = [
+  "file_vimma_agent_click.html",
+  "file_vimma_agent_fill.html",
+  "file_vimma_agent_outline.html",
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_shop.html",
+  "file_vimma_agent_slow.sjs",
   "head_vimma_control.js",
 ]
 
@@ -390,15 +429,28 @@ support-files = ["file_vimma_agent_dialog.html", "head_vimma_control.js"]
 support-files = [
   "file_vimma_agent_shot.html",
   "file_vimma_agent_shot_card.html",
+  "file_vimma_extension_frame.html",
   "head_vimma_control.js",
+  "head_vimma_extension_frames.js",
 ]
 
 ["browser_vimma_mcp_console.js"]
 support-files = [
   "file_vimma_agent_console.html",
+  "file_vimma_agent_console_kinds.html",
+  "file_vimma_agent_console_preload.html",
   "file_vimma_agent_console_frame.html",
   "file_vimma_agent_console.sjs",
   "head_vimma_control.js",
+]
+
+["browser_vimma_mcp_console_addons.js"]
+support-files = [
+  "file_vimma_agent_console.html",
+  "file_vimma_agent_console_frame.html",
+  "file_vimma_agent_console.sjs",
+  "head_vimma_control.js",
+  "head_vimma_extensions.js",
 ]
 
 ["browser_vimma_mcp_show.js"]
@@ -411,17 +463,148 @@ support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 support-files = [
   "file_vimma_agent_apis.sjs",
   "file_vimma_agent_apis_service.sjs",
+  "file_vimma_agent_page.html",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_add_tab.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "head_vimma_apis.js",
+]
+
+["browser_vimma_agent_apis_allowance.js"]
+support-files = [
+  "file_vimma_agent_apis_batch.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_batch.js"]
+support-files = [
+  "file_vimma_agent_apis_batch.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_commands.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_folder.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_headers.js"]
+support-files = [
+  "file_vimma_agent_apis_headers.sjs",
+  "head_vimma_apis.js",
   "head_vimma_control.js",
 ]
 
 ["browser_vimma_agent_apis_local.js"]
-support-files = ["head_vimma_control.js"]
+support-files = ["head_vimma_apis.js", "head_vimma_control.js"]
+
+["browser_vimma_agent_apis_manage.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_propose.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_purpose.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_rate.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_refresh.js"]
+support-files = ["file_vimma_agent_apis.sjs", "head_vimma_apis.js"]
+
+["browser_vimma_agent_apis_rename.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_save.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_save_pages.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_set.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "file_vimma_agent_page.html",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
 
 ["browser_vimma_agent_apis_token.js"]
-support-files = ["file_vimma_agent_apis_service.sjs", "head_vimma_control.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_try.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
 
 ["browser_vimma_agent_apis_write.js"]
-support-files = ["file_vimma_agent_apis_service.sjs", "head_vimma_control.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_save.js"]
+support-files = ["head_vimma_agent_model.js", "head_vimma_control.js"]
+
+["browser_vimma_agent_download_folder.js"]
 
 ["browser_vimma_agent_outside_opens.js"]
 
@@ -430,6 +613,20 @@ support-files = ["file_vimma_agent_coop.sjs", "head_vimma_control.js"]
 
 ["browser_vimma_agent_load_error.js"]
 support-files = ["head_vimma_control.js"]
+
+["browser_vimma_agent_typed_sends.js"]
+support-files = ["file_vimma_agent_script_send.html", "head_vimma_control.js"]
+
+["browser_vimma_agent_task_sites.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_sign_in.html",
+  "file_vimma_agent_srcdoc_field.html",
+  "file_vimma_agent_userinfo_redirect.sjs",
+  "file_vimma_agent_untitled.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
 
 ["browser_vimma_mcp_agent_pages.js"]
 support-files = [
@@ -583,12 +780,15 @@ run-if = ["os == 'linux'"] # ln -s for the omarchy-theme-set symlink swap
 
 ["browser_vimma_theme_appearance.js"]
 
+["browser_vimma_font_size.js"]
+
 ["browser_vimma_content_color_scheme.js"]
 
 ["browser_vimma_sidebar_theme.js"]
 run-if = ["os == 'linux'"] # ln -s for the omarchy-theme-set symlink swap
 
 ["browser_vimma_about.js"]
+support-files = ["file_vimma_agent_apis_propose.sjs", "head_vimma_apis.js"]
 
 ["browser_vimma_licence.js"]
 
@@ -603,6 +803,16 @@ support-files = ["file_vimma_reader_article.html"]
 
 ["browser_vimma_addons.js"]
 support-files = ["file_vimma_addon_updates.json"]
+
+["browser_vimma_addon_popup_theme.js"]
+
+["browser_vimma_addon_run.js"]
+support-files = ["head_vimma_extensions.js"]
+
+["browser_vimma_addon_commands.js"]
+support-files = ["head_vimma_extensions.js"]
+
+["browser_vimma_addon_popup_focus.js"]
 
 ["browser_vimma_dialog_keys.js"]
 support-files = ["file_vimma_leave_page.html"]
@@ -655,6 +865,20 @@ support-files = ["file_vimma_login.html", "file_vimma_plain.html"]
 ["browser_vimma_passwords.js"]
 support-files = ["file_vimma_login.html"]
 
+["browser_vimma_login_fill_off.js"]
+
+["browser_vimma_login_fill.js"]
+support-files = ["file_vimma_login_form.html"]
+
+["browser_vimma_login_fill_addons.js"]
+support-files = ["head_vimma_extensions.js", "file_vimma_login_form.html"]
+
+["browser_vimma_login_list.js"]
+support-files = ["file_vimma_login_form.html", "head_vimma_extensions.js"]
+
+["browser_vimma_addon_keys.js"]
+support-files = ["head_vimma_extensions.js", "file_vimma_extension_frame.html"]
+
 ["browser_vimma_agent_cli.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 
@@ -680,7 +904,28 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_checkpoint_wait.js"]
+support-files = [
+  "file_vimma_agent_click.html",
+  "file_vimma_agent_page.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_store.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "file_vimma_agent_basket_form.html",
+  "file_vimma_agent_page.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_store_keyring.js"]
+support-files = ["head_vimma_agent_model.js", "head_vimma_control.js"]
+
+["browser_vimma_agent_tabs_restart.js"]
 support-files = [
   "file_vimma_agent_page.html",
   "head_vimma_agent_model.js",
@@ -695,8 +940,42 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_export.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_notice.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_shop.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_host.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_agent_model.js"]
+
+["browser_vimma_agent_containers.js"]
+support-files = [
+  "file_vimma_agent_cookie.sjs",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_tabs.js"]
+support-files = [
+  "file_vimma_agent_long.html",
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_slow.sjs",
+  "file_vimma_hover.html",
+  "file_vimma_hover_frame.html",
+  "file_vimma_hover_other.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
 
 ["browser_vimma_agent_picker_race.js"]
 
@@ -753,3 +1032,173 @@ support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 ["browser_vimma_low_memory.js"]
 run-if = ["os == 'linux'"]
 support-files = ["file_vimma_agent_page.html"]
+
+["browser_vimma_api_record.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+]
+
+["browser_vimma_api_record_agent.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_agent_chat.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_agent_model.js",
+  "head_vimma_api_record.js",
+]
+
+["browser_vimma_api_record_allowance.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_bodies.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_call.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_derived.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_keep.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_memory.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+]
+
+["browser_vimma_api_record_net.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "file_vimma_api_record_probe.sjs",
+  "head_vimma_api_record_probe.js",
+]
+
+["browser_vimma_api_record_payment.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+]
+
+["browser_vimma_api_record_picker.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_probe_cookies.js"]
+support-files = ["file_vimma_api_record_probe.sjs", "head_vimma_api_record_probe.js"]
+
+["browser_vimma_api_record_probe_csrf.js"]
+support-files = ["file_vimma_api_record_probe.sjs", "head_vimma_api_record_probe.js"]
+
+["browser_vimma_api_record_probe_capture.js"]
+support-files = [
+  "file_vimma_api_record_probe.html",
+  "file_vimma_api_record_probe.sjs",
+  "file_vimma_api_record_probe_sw.js",
+  "head_vimma_api_record_probe.js",
+]
+
+["browser_vimma_api_record_probe_graphql.js"]
+support-files = [
+  "file_vimma_api_record_probe.html",
+  "file_vimma_api_record_probe.sjs",
+  "head_vimma_api_record_probe.js",
+]
+
+["browser_vimma_api_record_propose.js"]
+support-files = ["head_vimma_api_record.js", "head_vimma_apis.js", "head_vimma_control.js"]
+
+["browser_vimma_api_record_scope.js"]
+support-files = [
+  "file_vimma_api_record_probe.html",
+  "file_vimma_api_record_probe.sjs",
+  "file_vimma_api_record_probe_sw.js",
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+]
+
+["browser_vimma_api_record_seen.js"]
+support-files = ["head_vimma_api_record.js"]
+
+["browser_vimma_api_record_signin.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_stale.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_shop.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+]
+
+["browser_vimma_api_record_uncovered.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "file_vimma_api_record_uncovered.html",
+  "file_vimma_api_record_uncovered.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_control.js",
+]

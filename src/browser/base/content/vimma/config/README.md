@@ -3,9 +3,9 @@
 `config.toml`: `ConfigHost.sys.mjs` reads, validates and applies it, and writes it only when
 asked. `BookmarksFile.sys.mjs` mirrors `bookmarks.toml`, beside it, into Places; ConfigHost
 starts it, polls it and hands it config.toml's text
-([bookmarks-file](../../../../../../docs/specs/bookmarks-file.md)). While
-`vimma.feature.agent_apis` is on, it reads `apis.toml` beside it on the same poll and hands
-the text to `services/ApiHost.sys.mjs` ([agent-apis](../../../../../../docs/specs/agent-apis.md))
+([bookmarks-file](../../../../../../docs/specs/bookmarks-file.md)). It reads the service files of the folder `apis/` beside it
+on the same poll, hands their texts to `services/ApiHost.sys.mjs` ([agent-apis](../../../../../../docs/specs/agent-apis.md)), and writes that folder's new files
+and moves for it
 ([ARCHITECTURE.md](../../../../../../ARCHITECTURE.md#module-map)).
 
 **Entry points:** `ConfigHost.init(window)`, called by `vimma.js`; a reload is announced with

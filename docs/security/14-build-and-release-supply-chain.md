@@ -25,6 +25,19 @@ environment and its secrets (B14). No Linux job needs them, so a macOS failure h
 [`reads no secret, deploys to no environment and only reads the repository`](../../tools/package/test/macos.test.ts),
 [`pins one rcodesign release and its SHA-256, checked before the file is used`](../../tools/package/test/macos.test.ts)
 
+Every full build (`nightly.yml` and `release.yml`'s `build`, `release.yml`'s `macos-build`,
+`macos.yml`'s `build`) runs `tools/ci/memory-watch.sh` beside `surfer build`, in a job that may hold
+the Safe Browsing key file. The watch reads only `/proc`, `free`, `df` and the kernel log (`sudo -n
+dmesg`), makes no network call, and writes only to the step log and `Build memory` warnings, with
+the kernel's line cut to characters that cannot end or escape the annotation. Its one change to the
+runner is `sudo -n choom` on the processes whose executable is `Runner.Worker` or `Runner.Listener`,
+which it gives back as it stops. The builds set `--disable-debug-symbols` (#1572): the packages were
+stripped before as after, and compilers emit the same code with or without debug info, so what
+changes is the objdir's unstripped binaries and the binaries' linker build ID (the GNU build ID on
+Linux, `LC_UUID` on macOS), which hashes the linked file; nothing reads either.
+[`%s builds with 3 jobs under a memory watch it stops on exit`](../../tools/test/full-build-workflows.test.ts),
+[`configs/%s/mozconfig builds without debug symbols`](../../tools/test/full-build-workflows.test.ts)
+
 Every job of these workflows that sets up Node takes the exact version in `.nvmrc` of the commit it
 checked out (`node-version-file: .nvmrc`), never a bare major such as `node-version: 22`, which
 resolves to whichever 22.x the runner's tool cache or the version manifest has that day: the
@@ -634,7 +647,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`runs rcodesign and no disk-image tool, mach, node or other program of the build`](../../tools/package/test/macos-developer-id.test.ts),
   [`refuses a symlink that leaves the app, before rcodesign runs`](../../tools/package/test/macos-developer-id.test.ts),
   [`refuses every symlink, even one that stays inside the app, and an app that is a link`](../../tools/package/test/macos-developer-id.test.ts),
-  [`refuses a file name outside [A-Za-z0-9._+ -] in a path it scopes a setting to`](../../tools/package/test/macos-developer-id.test.ts),
+  [`refuses a file name outside [A-Za-z0-9._+ -] in a path it scopes a setting to (%j)`](../../tools/package/test/macos-developer-id.test.ts),
   [`signs the released 0.1.10 bundle's layout, spaced helper names passed intact`](../../tools/package/test/macos-developer-id.test.ts),
   [`refuses a CFBundleExecutable with a / or .., and a binary Info.plist`](../../tools/package/test/macos-developer-id.test.ts),
   [`changes when a byte, an executable bit or a file name changes`](../../tools/package/test/macos-developer-id.test.ts),
@@ -648,7 +661,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`macos-smoke takes the ad hoc dmg only when Developer ID is off`](../../tools/package/test/release-workflow.test.ts),
   [`macos-smoke checks the Developer ID of Vimma's team, notarisation and Gatekeeper`](../../tools/package/test/release-workflow.test.ts),
   [`fails %s`](../../tools/package/test/macos-developer-id.test.ts),
-  [`checks the certificate is a Developer ID Application of APPLE_TEAM_ID before signing`](../../tools/package/test/macos-developer-id.test.ts),
+  [`checks the certificate is a Developer ID Application of APPLE_TEAM_ID before signing (%j)`](../../tools/package/test/macos-developer-id.test.ts),
   [`passes the password and the API key as files, never on a command line`](../../tools/package/test/macos-developer-id.test.ts),
   [`signs in one rcodesign run, nested code inside-out with mach macos-sign's settings`](../../tools/package/test/macos-developer-id.test.ts),
   [`the browser gets Firefox's production entitlements without the restricted pair`](../../tools/package/test/macos-developer-id.test.ts)
@@ -982,7 +995,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`%s runs the browser jobs, and the reason names it`](../../tools/ci/test/docs-only.test.ts),
   [`no file that runs the browser jobs imports a file that skips them`](../../tools/ci/test/docs-only.test.ts),
   [`%s runs cargo, and the reason names it`](../../tools/ci/test/docs-only.test.ts),
-  [`e2e.yml: the mochitest job runs unless the change cannot reach the browser`](../../tools/ci/test/docs-only.test.ts),
+  [`e2e.yml: the mochitest jobs run unless the change cannot reach the browser`](../../tools/ci/test/docs-only.test.ts),
   [`ci.yml: Markdown checks run on every change, the rest unless docs-only`](../../tools/ci/test/docs-only.test.ts)
 - B23. claude.yml `spec` runs Claude Code with the Claude credential on a runner where Claude
   edits files and runs the tests it writes, so what reaches the model and what those commands

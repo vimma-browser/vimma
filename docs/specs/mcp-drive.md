@@ -203,10 +203,15 @@ char? }` actions (`:18`) over a compiled keymap trie, with counts in normal mode
    It goes through the same workspace switch as `:ws agent` (`host/workspace-ops.mjs`), so the
    user's previous workspace becomes the alternate and its split is parked as on any switch.
    If the agent tab is a pane of a split in the agent workspace, that pane gets focus.
+   (Since changed: the question says when the page is on a site the task has not used and when
+   it asks for a password or a payment card; [agent-task-sites](agent-task-sites.md) T7.)
 3. **Getting back.** `ctrl+^` returns to the workspace, tab and split the user was in, because
    the switch is an ordinary one and the agent workspace already never becomes another
    workspace's alternate (vimma-mcp decision 9). The notice after the switch says so:
-   `showing claude-code's tab · ctrl+^ goes back`. No new key is needed.
+   `showing claude-code's tab · ctrl+^ goes back`. No new key is needed. (Since changed: the
+   notice says `showing the tab of claude-code · ctrl+^ goes back`, because no notice puts a
+   possessive after an agent's name, which may end in a conversation's title or ` (mcp)`;
+   builtin-agent Behaviour 31.)
 4. **No grant covers it.** Its request uses `always` (`agent.mjs:220-236`): it asks even while
    the connection holds grants, and its question offers only `y` and `n` (`noGrant`,
    `agent-prompt.mjs:208-228`; `x` is a plain no). A grant would let an agent switch the user's
@@ -377,7 +382,8 @@ site` and loads nothing; same site by construction still holds.)
     asked or granted, with time, client label, tool, tab title, keys or URL, and outcome. The log
     is in memory only, like grants (vimma-mcp decision 22), and is cleared by `:mcp off`. The log
     exists because grants run calls unasked and their notices last seconds, so the user needs a
-    way to check afterwards. Rejected: no log, because notices alone leave no record; a log in
+    way to check afterwards. (Since changed: agent-apis behaviour 74 keeps the last 500 rows
+    of the API tools beside these 100.) Rejected: no log, because notices alone leave no record; a log in
     the profile, because it would store the agent workspace's browsing history on disk, which
     vimma-mcp keeps off disk for grants.
 15. **Limits.** Checked in `vimma-ctl mcp` (vimma-mcp decision 38) and again in the browser,

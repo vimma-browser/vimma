@@ -12,14 +12,25 @@ The `build` job follows the release build's steps ("Full builds" above), with
 (`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches the macOS SDK, clang and the
 disk-image tools from Mozilla. After `./mach package`, `tools/package/macos-dmg.sh` unpacks the
 `.dmg`, ad hoc signs `Vimma.app` with rcodesign (`tools/package/fetch-rcodesign.sh`, pinned by
-SHA-256) and packs it again. The run's artifact is
+SHA-256), with `tools/package/vimma-open.sh` copied in as `Contents/Resources/vimma-open`, and
+packs it again. The run's artifact is
 `vimma-<vimma>-firefox-<firefox>-macos-aarch64`, kept 90 days. The `smoke` job mounts it on a
 Mac, runs `codesign --verify --deep --strict`, checks the binary is arm64 and the version line,
 and renders a page headless; it then builds `vimma-ctl` (the weekly `.dmg` ships none) and runs
 the e2e smoke scenarios `m0-happy-path` and `m0-content-actor` headless through it
 (`npm run e2e -- --headless`, "End-to-end tests" above); `tools/package/macos-app-check.sh` checks its `Assets.car` has
 Vimma's `AppIcon` and none of Firefox's, and that its bundle identifier is `surfer.json`'s
-`appId`. `tools/package/macos-dmg-check.sh` checks the mounted volume's `.DS_Store`,
+`appId`. After the e2e scenarios, `tools/e2e/macos-app-routes.ts` builds a window-less helper app
+(`tools/package/test/link-opener.swift`, bundle identifier `dev.vimma.test.link-opener`) into
+`~/Applications`, where LaunchServices launches it, and has it open links with Vimma through
+`NSWorkspace`, with Vimma running and from a cold start; each link must open in the workspace of
+the rule naming the helper (spec [app-routes](../specs/app-routes.md), decision 11). A link
+opened by `open` with `VIMMA_FROM` in its environment must open by the domain rule instead.
+The bundle's `vimma-open`, run under stub processes named `ghostty` and `zsh`
+(`tools/package/test/process-stub.c`, built there) with `XRE_PROFILE_PATH` naming the test
+profile, must route by the `ghostty` rule with Vimma running and from a cold start, where the
+started Vimma must be launchd's child (decision 9). This step runs Vimma with windows, since a headless start receives no Apple Events, and refuses to run
+outside GitHub Actions. `tools/package/macos-dmg-check.sh` checks the mounted volume's `.DS_Store`,
 `.background/background.png` and `.VolumeIcon.icns` are the committed `dsstore`, `background.png`
 and `disk.icns`, and that the volume's custom icon flag is set. The rendered icon and the page are
 the run's `macos-smoke` artifact.
@@ -72,6 +83,10 @@ The first green run (run 39205860770, Firefox 158.0 for Vimma 0.1.5, cold, no co
 took 133 minutes for `build`, 129 of them in `surfer build`, and 45 seconds for `smoke`. The
 build used 44 GB of the runner's disk, the 16 GB swap file included, and left 42 GB free; the
 `.dmg` is 109 MB. `timeout-minutes` is 200, about 1.5 times the job, as for the Linux builds.
+Since #1572 the cross build, like the Linux ones, builds without debug symbols, with
+`--jobs 3` and under the memory watch ([Full builds](ci-full-builds.md)): its Build step took
+69 min and peaked at 11.8 GB with no swap, against 89 min, 28.6 GB and 14 GB of swap with debug
+symbols and 4 jobs (run 45814348355).
 
 #### macOS in a release
 

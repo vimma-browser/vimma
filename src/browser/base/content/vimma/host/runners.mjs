@@ -24,7 +24,15 @@ import { findWorkspace } from "../core/workspaces.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { TabLine } from "../ui/tabline.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
-import { sayAddon, openAddonByName } from "./addon-ops.mjs";
+import {
+  keyboardLoginsOn,
+  openAddonByName,
+  openAddonCommands,
+  runAddonKey,
+  sayAddon,
+} from "./addon-ops.mjs";
+import { LoginGuard } from "./login-guard.mjs";
+import { fillLogin } from "./login-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { bookmarkContext, openBookmarkByTitle, quickAdd } from "./bookmark-actions.mjs";
@@ -106,7 +114,11 @@ import {
  * @property {(browser: MozBrowser) => PageMode | undefined} browserMode  absent: normal
  * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
  * @property {(browser: MozBrowser) => void} blurPage  Esc: focus out of the page, held in normal
- * @property {(browser: MozBrowser) => void} enterExplicitInsert  `i`, `gi` (docs/specs/insert-focus.md)
+ * @property {(browser: MozBrowser) => void} enterExplicitInsert  the login key (docs/specs/insert-focus.md)
+ * @property {(browser: MozBrowser) => void} insertByKey  `i`: explicit insert, ordered against a
+ *   normal-mode Esc pressed before it (insert-focus behaviour 11)
+ * @property {(browser: MozBrowser) => () => void} explicitInsertLater  `gi`: enters it once a field
+ *   took focus, unless Esc came first
  * @property {(browser: MozBrowser) => { frame: CanonicalBrowsingContext, windowId: number } | undefined} lastFieldFrame
  *   the frame whose text field last took focus
  * @property {(browser: MozBrowser) => ElementFocus | null} elementOf  while in ELEMENT mode
@@ -305,6 +317,11 @@ export function hostRunners(host, page) {
       s.help.toggle();
     },
     "help.close": (/** @type {WindowState} */ s) => s.help.close(),
+    // `:messages` (issue #1686): the toast gives way to the list it is in.
+    "notice.messages": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      s.messages.open();
+    },
     // Run from a key, they wait for the page (`_runAfterPage`); from anywhere else (the `:` line)
     // there is no chord to fall back to.
     "page.suggestion_next": (/** @type {WindowState} */ s, a) =>
@@ -728,6 +745,39 @@ export function hostRunners(host, page) {
       if (!text) s.cmdline.open("addon ");
       else sayAddon(s, openAddonByName(s.win, text));
     },
+    // docs/specs/keyboard-logins.md: the login key, the command picker and the keys of
+    // [addons.keys]. While vimma.feature.keyboard_logins is off each says it is not available.
+    "login.fill": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      // From the key on, whichever store fills, the tab's agent commands wait (behaviour 16): the
+      // user's key alone arms it, before a manager can draw its list in the page.
+      const browser = s.win.gBrowser.selectedBrowser;
+      if (keyboardLoginsOn() && browser) {
+        LoginGuard.arm(browser, page.browserMode(browser) === "insert");
+      }
+      sayAddon(
+        s,
+        fillLogin(s, {
+          enterInsert: page.enterExplicitInsert,
+          // The manager's list under the field (keyboard-logins decision 24): its entries alone.
+          labelList: (b, frames) =>
+            new Promise((settled) => {
+              try {
+                host._startHints(b, { id: "hint.follow" }, { frames, settled });
+              } catch (e) {
+                console.error("vimma: the login key's labels failed", e);
+                settled(false);
+              }
+            }),
+        }),
+      );
+    },
+    "addons.commands": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      sayAddon(s, openAddonCommands(s));
+    },
+    "addons.run": (/** @type {WindowState} */ s, /** @type {Action} */ a) =>
+      sayAddon(s, runAddonKey(s, a.addon)),
     // `:source` (m5-config-load): ConfigHost reads config.toml now instead of at the next poll;
     // `:source <path>` passes the path as typed, which ConfigHost expands.
     // The window goes along, for ConfigHost's word that the file was read.
@@ -738,28 +788,39 @@ export function hostRunners(host, page) {
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
     "config.edit": (/** @type {WindowState} */ s) =>
       Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
-    // `:mcp [on|off|forget]` (docs/specs/vimma-mcp.md): agents and the agent workspace.
+    // `:mcp [on|off|forget|log [<text>]|request]` (docs/specs/vimma-mcp.md): agents and the agent
+    // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
       s.notice.hide();
       const said = McpHost.run(
         text,
         (question, yes) => s.rename.ask(question, yes),
         (t) => s.notice.show(t),
-        () => s.mcpLog.open(),
+        (filter) => s.mcpLog.openWith(filter),
+        (view, waits) =>
+          s.request.open(view, waits, () =>
+            s.notice.show("mcp: that question is no longer waiting"),
+          ),
+        s.private,
       );
       if (said) s.notice.show(said);
     },
-    // `:api [refresh <name> | token <name> [--forget]]` (docs/specs/agent-apis.md behaviours 5
-    // and 26), behind its feature pref.
+    // `:api [list | add [<address>] [<name>] | keep <name> | drop <name> | refresh <name> |
+    // token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name> |
+    // log <name>]`
+    // (docs/specs/agent-apis.md behaviours 5, 26, 32 to 34, 75 and 77, decisions 59 and 60), behind
+    // its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
-      const said = runApi(
-        s.win,
-        t ?? "",
-        (text, options) => s.notice.show(text, options),
-        s.apiToken,
-      );
-      if (said) s.notice.show(said.text, { error: said.error });
+      const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options), {
+        field: s.apiToken,
+        openList: () => s.apiList.open(),
+        openLog: (service) => s.mcpLog.openWith({ service }),
+        ask: (question, yes, no) => s.rename.ask(question, yes, no),
+        choose: (question, choices, options) => s.rename.choose(question, choices, options),
+        clear: () => s.notice.hide(),
+      });
+      if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
     },
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
     // agent's window, in the side panel's slot, one panel at a time.
@@ -870,7 +931,7 @@ export function contentRunners(host, page) {
     // Explicit insert, even with no text field to focus (pass-through for pages that take keys).
     // The field the user was last in comes first, then the page's first one (insert-focus).
     "mode.insert": (b) => {
-      page.enterExplicitInsert(b);
+      page.insertByKey(b);
       VimmaActors.focusInput(b, page.lastFieldFrame(b));
     },
     // Find in page over Firefox's find bar (m1-find).
@@ -881,7 +942,7 @@ export function contentRunners(host, page) {
     // Copy mode: caret, selection and yank in the focused frame (m1-copy-mode).
     ...copyModeRunners(page.setBrowserMode, page.noticeFor),
     // yy, p / P, gi, gu / gU, gf (m1-actor-insert-scroll, follow-up: normal-mode extras).
-    ...pageRunners(page.enterExplicitInsert, page.noticeFor),
+    ...pageRunners(page.explicitInsertLater, page.noticeFor),
     // The PDF viewer's page, zoom and layout keys (docs/specs/pdf-mode.md).
     ...pdfRunners(page.noticeFor),
   });

@@ -1,0 +1,15 @@
+{
+  "description": "A result that echoes the entry's addresses",
+  "kind": "response",
+  "command": "agent-api-propose",
+  "message": {
+    "type": "response",
+    "id": 25,
+    "ok": true,
+    "result": {
+      "added": "petstore",
+      "operations": 19,
+      "base": "https://petstore3.swagger.io/api/v3"
+    }
+  }
+}

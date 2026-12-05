@@ -1,0 +1,15 @@
+{
+  "description": "A result that says the service is both tried and added",
+  "kind": "response",
+  "command": "agent-api-propose",
+  "message": {
+    "type": "response",
+    "id": 26,
+    "ok": true,
+    "result": {
+      "tried": "petstore",
+      "added": "petstore",
+      "operations": 19
+    }
+  }
+}

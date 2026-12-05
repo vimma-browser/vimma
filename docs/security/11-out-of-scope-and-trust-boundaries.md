@@ -27,3 +27,15 @@
   Actions service (spec [build-supply-chain](../specs/build-supply-chain.md), decision 20).
 - **What you type.** Commands you type yourself (`:open`, `:source`, the control socket with your
   token) act with your authority; the rules above stop text from others from doing the same.
+- **Sites' terms and anti-bot measures (recorded site APIs, §23).** A recorded service calls a
+  site's internal API with the caller's sign-in on the site (the agent workspace's, or a
+  conversation's own; M87), at the pace of a person and under the daily caps of RA10. Vimma **never** reproduces a signature a site's script computes over a
+  request, a device fingerprint, a challenge's answer, or timing meant to look human: a site
+  that needs one fails the first call, the operation is marked stale (RA11) and the agent goes
+  back to the pages, because defeating a site's protection is not something a browser does for
+  an agent. Whether a site allows automated use is between you and the site: Vimma says before
+  each recording that the site may not allow it and may restrict the account, ships no recorded
+  description and has no way to share one. What the recorder's rules cannot hold (a value in a
+  short literal path segment, a `GET` that changes state, an order operation the word filter
+  misses, and a site's terms) is listed under Limits in
+  [23-recorded-apis.md](23-recorded-apis.md).

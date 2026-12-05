@@ -18,6 +18,12 @@ const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const RENAME_LABEL = "rename tab: ";
 const RENAME_PLACEHOLDER = "empty: back to the page title";
+/**
+ * Set on the chrome root while the line is open, with its height: cmdline.css moves the notice
+ * above it, as above the command line, so that no notice covers the end of a y/N question.
+ */
+const OPEN_ATTR = "vimma-rename-open";
+const HEIGHT_VAR = "--vimma-rename-height";
 
 /**
  * @typedef {object} RenameCallbacks
@@ -52,12 +58,20 @@ export class RenamePrompt {
     this.answerAfter = 0;
     /** @type {Record<string, () => void> | null} a `choose` question's answers, by key */
     this.choices = null;
+    /** A `choose` question matches keys as typed (`T` is not `t`), not lower-cased. */
+    this.exact = false;
     /** @type {((text: string) => void) | null} a `prompt`'s Enter, while one is open */
     this.submit = null;
+    /** @type {(() => void) | null} a `prompt`'s Esc, while one is open */
+    this.escape = null;
+    /** A `prompt` drops repeats of a held key until a key is pressed afresh. */
+    this.dropHeld = false;
     /** @type {((before: string) => string[]) | null} a `prompt`'s Tab candidates */
     this.completer = null;
     /** @type {{ candidates: string[], index: number, after: string } | null} while Tab cycles */
     this.cycle = null;
+    /** @type {ResizeObserver | null} */
+    this.resizeObserver = null;
   }
 
   get isOpen() {
@@ -99,10 +113,17 @@ export class RenamePrompt {
    * Esc answers nothing.
    * @param {string} question
    * @param {Record<string, () => void>} choices
+   * @param {{ settleMs?: number, exact?: boolean }} [options]  keys within `settleMs` of it
+   *   showing are ignored; `exact`: a key answers only as typed (`T` is not `t`; `Escape` and
+   *   `Enter` by name)
+   * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
    */
-  choose(question, choices) {
-    if (!this.show(`${question} `, "", question, "alertdialog")) return;
+  choose(question, choices, { settleMs = 0, exact = false } = {}) {
+    if (!this.show(`${question} `, "", question, "alertdialog")) return false;
     this.choices = choices;
+    this.exact = exact;
+    this.answerAfter = settleMs ? Date.now() + settleMs : 0;
+    return true;
   }
 
   /**
@@ -110,14 +131,30 @@ export class RenamePrompt {
    * Tab (shift+Tab back) cycles `complete`'s candidates for the text before the caret, keeping
    * the text after it.
    * @param {{ label: string, value?: string, caret?: number, placeholder?: string,
-   *   complete?: (before: string) => string[], submit: (text: string) => void }} options
+   *   complete?: (before: string) => string[], submit: (text: string) => void,
+   *   escape?: () => void, dropHeld?: boolean }} options  `escape`: Esc alone, not a close for
+   *   any other reason (focus moving away, a tab switch, another question taking the line), so
+   *   that what it reopens never stands over a question or a tab the user went to; `dropHeld`:
+   *   a key still held from before the prompt (the key that opened it, repeating) types nothing
+   *   until a key is pressed afresh
    * @returns {boolean} whether it opened
    */
-  prompt({ label, value = "", caret = value.length, placeholder = "", complete, submit }) {
+  prompt({
+    label,
+    value = "",
+    caret = value.length,
+    placeholder = "",
+    complete,
+    submit,
+    escape,
+    dropHeld = false,
+  }) {
     if (!this.show(label, placeholder, label.trim())) return false;
     const input = /** @type {HTMLInputElement} */ (this.input);
     input.value = value;
     input.setSelectionRange(caret, caret);
+    this.escape = escape ?? null;
+    this.dropHeld = dropHeld;
     this.submit = submit;
     this.completer = complete ?? null;
     return true;
@@ -140,7 +177,8 @@ export class RenamePrompt {
     this.tab = null;
     this.yes = null;
     this.choices = null;
-    this.submit = this.completer = this.cycle = null;
+    this.submit = this.completer = this.cycle = this.escape = null;
+    this.dropHeld = false;
     /** @type {HTMLElement} */ (this.label).textContent = label;
     input.placeholder = placeholder;
     input.setAttribute("aria-label", ariaLabel);
@@ -151,6 +189,7 @@ export class RenamePrompt {
     el.setAttribute("aria-label", ariaLabel);
     input.value = "";
     /** @type {HTMLElement} */ (this.el).hidden = false;
+    this.win.document.documentElement.setAttribute(OPEN_ATTR, "true");
     input.focus();
     this.changed();
     dropped?.();
@@ -171,7 +210,8 @@ export class RenamePrompt {
     this.tab = null;
     this.yes = null;
     this.choices = null;
-    this.submit = this.completer = this.cycle = null;
+    this.submit = this.completer = this.cycle = this.escape = null;
+    this.dropHeld = false;
     if (tabChanged || (restoreFocus && !opener?.isConnected)) {
       /** @type {{ gBrowser?: { selectedBrowser: HTMLElement } }} */ (
         /** @type {unknown} */ (this.win)
@@ -180,6 +220,7 @@ export class RenamePrompt {
       focusOpener(this.win, /** @type {Element} */ (opener));
     }
     /** @type {HTMLElement} */ (this.el).hidden = true;
+    this.win.document.documentElement.removeAttribute(OPEN_ATTR);
     this.changed();
     no?.();
   }
@@ -187,6 +228,9 @@ export class RenamePrompt {
   /** Close and remove the element (VimmaHost.uninit). */
   destroy() {
     this.close({ restoreFocus: false });
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.win.document.documentElement.style.removeProperty(HEIGHT_VAR);
     this.el?.remove();
     this.el = this.input = null;
   }
@@ -197,17 +241,27 @@ export class RenamePrompt {
    */
   onKeyDown(e) {
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
-    const yes = this.yes;
-    const choices = this.choices;
-    if (choices) {
-      if (["Shift", "CapsLock"].includes(e.key)) return;
+    if (this.submit && this.dropHeld) {
       if (e.repeat) {
         e.preventDefault();
         e.stopPropagation();
         return;
       }
+      this.dropHeld = false;
+    }
+    const yes = this.yes;
+    const choices = this.choices;
+    if (choices) {
+      if (["Shift", "CapsLock"].includes(e.key)) return;
+      // A key held from before, or typed within the settle time of a question that came after a
+      // wait (`:api add`'s download), is not an answer.
+      if (e.repeat || (this.answerAfter && Date.now() < this.answerAfter)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       this.close();
-      const key = e.key === "Enter" ? "Enter" : e.key.toLowerCase();
+      const key = e.key === "Enter" || this.exact ? e.key : e.key.toLowerCase();
       if (Object.hasOwn(choices, key)) choices[key]?.();
     } else if (yes) {
       // Modifier keys alone (shift for `Y`) are not an answer.
@@ -237,7 +291,9 @@ export class RenamePrompt {
       this.close();
       if (tab?.isConnected) this.apply(tab, text);
     } else if (e.key === "Escape") {
+      const escape = this.escape;
       this.close();
+      escape?.();
     } else {
       return;
     }
@@ -324,6 +380,16 @@ export class RenamePrompt {
     if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
+    // The panel's height as a long question wraps, for the notice above it (as ui/cmdline.mjs).
+    const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
+      this.win
+    ).ResizeObserver;
+    this.resizeObserver = new Observer(() => {
+      if (!this.isOpen) return;
+      const height = Math.ceil(panel.getBoundingClientRect().height);
+      doc.documentElement.style.setProperty(HEIGHT_VAR, `${height}px`);
+    });
+    this.resizeObserver.observe(panel);
     this.el = container;
     this.input = input;
     return input;

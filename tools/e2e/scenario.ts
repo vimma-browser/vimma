@@ -8,7 +8,9 @@
 // how it ended, `wait-for-profile-file` waits for a file the browser writes into its profile
 // (an internal service's own signal that it is ready, which state does not show), and `sleep` waits for a time-based rule (the 1.5 s quiet, the 1 s arming). For
 // `vimma-ctl mcp` (sub-PR 3): `mcp` sends one JSON-RPC message to it over stdio (a request when
-// it names its answer with `as`, else a notification) and `mcp-result` checks the response.
+// it names its answer with `as`, else a notification) and `mcp-result` checks the response,
+// with `maxChars` the most characters its text items may hold together and `contains` words
+// that one of them must hold (docs/specs/lean-page-reading.md, "Tests": a read's budget).
 // For the built-in agent's CLI mode (docs/specs/builtin-agent-cli.md, "e2e"): `programs` names
 // files in the checkout the browser finds on its PATH under a given name, a pref value
 // `checkout:<path>` is that path in the checkout, and `type` types a text into the focused input.
@@ -18,10 +20,17 @@
 // an install of a VIMMA_UPDATES=1 build with a local update host (update-host.ts); `serve-update`
 // sets the manifest that host serves and `wait-for-install` waits on the install itself (its
 // build ID, the MAR's marker file, the updater's error code) and the MAR requests the host saw.
+// For agent APIs (docs/specs/agent-apis.md, Delivery 14): `apis` serves a fixture service at a
+// public https name for the profile alone (api-host.ts), `config` copies a folder of the checkout
+// in as the profile's config folder (its `apis/`), and `model` scripts the built-in agent's model
+// by task (model.ts); `wait-for-api` waits for the calls the services saw and `wait-for-model`
+// for a tool result the model was sent.
 // Names carry the milestone (m<N>-…) or, for regression tests, the issue (issue-<N>-…).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { VIMMA_CTL_PREF } from "../start.ts";
+import type { ModelTasks } from "./model.ts";
 
 export type Step = {
   open?: string;
@@ -38,13 +47,21 @@ export type Step = {
   ctl?: { run: string[]; as: string };
   "ctl-result"?: { of: string; expect: unknown };
   mcp?: McpSend;
-  "mcp-result"?: { of: string; expect: unknown };
+  "mcp-result"?: { of: string; expect: unknown; maxChars?: number; contains?: string[] };
   "wait-for-profile-file"?: string;
   type?: string;
   external?: string[];
   "serve-update"?: UpdateServe;
   "wait-for-install"?: Partial<InstallState>;
+  "wait-for-api"?: Record<string, unknown>[];
+  "wait-for-model"?: ModelWait;
 };
+/**
+ * A tool result the model was sent: the first (results are kept once each, oldest first) with
+ * every `contains` word, which must hold none of `lacks`; later results with the same words are
+ * not checked, so `contains` names words of one result.
+ */
+export type ModelWait = { contains: string[]; lacks?: string[] };
 export type UpdateServe = {
   offer: "n1" | "n" | "older-firefox" | "none";
   key?: "test" | "unknown";
@@ -94,6 +111,9 @@ export type Scenario = {
   prefs?: Record<string, boolean | number | string | null>;
   programs?: Record<string, string>;
   update?: { updater: "test" | "shipped" };
+  apis?: Record<string, string>;
+  config?: string;
+  model?: ModelTasks;
   steps: Step[];
 };
 export type StepContext = {
@@ -110,6 +130,10 @@ export type StepContext = {
   signal?: AbortSignal;
   text?: (text: string) => string;
   update?: UpdateControl;
+  /** the calls the scenario's services saw, oldest first (api-host.ts) */
+  apis?: { requests: () => unknown[] };
+  /** the tool results the scripted model was sent, oldest first (model.ts) */
+  model?: { results: () => string[] };
 };
 
 export const STEP_KINDS = Object.freeze([
@@ -132,9 +156,17 @@ export const STEP_KINDS = Object.freeze([
   "external",
   "serve-update",
   "wait-for-install",
+  "wait-for-api",
+  "wait-for-model",
 ]);
 /** Steps that wait for something and so take `timeoutSeconds`. */
-const WAITS = ["wait-for-state", "wait-for-profile-file", "wait-for-install"];
+const WAITS = [
+  "wait-for-state",
+  "wait-for-profile-file",
+  "wait-for-install",
+  "wait-for-api",
+  "wait-for-model",
+];
 /** What `serve-update` offers: N+1, N again, a MAR of an older Firefox, or nothing. */
 const OFFERS = ["n1", "n", "older-firefox", "none"];
 /** The manifest's signer: the run's pinned test key, or a key the browser does not pin. */
@@ -142,8 +174,17 @@ const SIGNERS = ["test", "unknown"];
 /** The updater an update scenario's install carries: Mozilla's test build, or the shipped one. */
 const UPDATERS = ["test", "shipped"];
 const INSTALL_FIELDS = ["buildId", "marker", "updateError", "marRequests"];
-/** A file directly in the profile directory: no path, no `.` or `..`. */
-const PROFILE_FILE = /^(?!\.\.?$)[\w.-]+$/;
+/** A name in a path in the profile: no `.` or `..`. */
+const PROFILE_PART = /^(?!\.\.?$)[\w.-]+$/;
+/** A file in the profile directory or a folder of it: `search.json.mozlz4`, `vimma/apis/a.toml`. */
+const profileFile = (v: unknown) =>
+  typeof v === "string" && v.split("/").every((part) => PROFILE_PART.test(part));
+/** A service's host: a name under `.example` (RFC 2606), which no resolver answers. */
+const API_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+example$/;
+/** Where `apis` names its fixtures. */
+const API_FIXTURES = "tests/e2e/fixtures";
+const MODEL_STEP_FIELDS = ["call", "args", "reply"];
+const MODEL_WAIT_FIELDS = ["contains", "lacks"];
 /** The agent commands an `agent` step may send (control protocol 2). */
 const AGENT_SENDS = ["agent-tabs", "agent-read", "agent-open", "agent-close", "agent-ping"];
 const AGENT_FIELDS = new Set(["send", "args", "as", "client"]);
@@ -160,6 +201,9 @@ const FIELDS = new Set([
   "prefs",
   "programs",
   "update",
+  "apis",
+  "config",
+  "model",
   "steps",
 ]);
 const PREF_NAME = /^[\w.-]+$/;
@@ -167,8 +211,6 @@ const PREF_NAME = /^[\w.-]+$/;
 const PROGRAM_NAME = /^(?!\.\.?$)[\w.-]+$/;
 /** A pref value naming a path in the checkout. */
 const CHECKOUT = "checkout:";
-/** The pref naming the vimma-ctl the agent CLI runs (AgentCli.sys.mjs, VIMMA_CTL_PREF). */
-const VIMMA_CTL_PREF = "vimma.agent.cli.vimmaCtl";
 /** control.mjs's MAX_CHORDS: the most chords one send-keys takes. */
 const MAX_CHORDS = 256;
 /** Control characters cannot be typed as one chord each. */
@@ -183,7 +225,7 @@ const RESTARTS = ["quit", "kill"];
 const MILESTONE_NAME = /^m\d+[a-z]?-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ISSUE_NAME = /^issue-(\d+)-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHOT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** Default wait for `wait-for-state` and `wait-for-profile-file`, seconds. */
+/** Default wait for the steps that wait (WAITS), seconds. */
 export const DEFAULT_WAIT_SECONDS = 10;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -272,6 +314,7 @@ export function validateScenario(s: unknown, fileName: string | undefined): stri
       }
     }
   }
+  errors.push(...validateServices(s));
   if (!Array.isArray(s.steps) || s.steps.length === 0) {
     errors.push("steps must be an array with at least one step");
     return errors;
@@ -312,11 +355,30 @@ export function validateScenario(s: unknown, fileName: string | undefined): stri
     if ((kind === "wait-for-state" || kind === "assert-state") && !isObject(value)) {
       errors.push(`${at}: ${kind} needs an object to match against state`);
     }
-    if (
-      kind === "wait-for-profile-file" &&
-      (typeof value !== "string" || !PROFILE_FILE.test(value))
-    ) {
-      errors.push(`${at}: wait-for-profile-file needs a file name in the profile, without a path`);
+    if (kind === "wait-for-profile-file" && !profileFile(value)) {
+      errors.push(
+        `${at}: wait-for-profile-file needs a file in the profile, a path without . or .. parts`,
+      );
+    }
+    if (kind === "wait-for-api") {
+      if (!Array.isArray(value) || !value.every(isObject)) {
+        errors.push(`${at}: wait-for-api needs the list of calls the services saw, each an object`);
+      }
+      if (s.apis === undefined) errors.push(`${at}: wait-for-api needs the scenario's "apis"`);
+    }
+    if (kind === "wait-for-model") {
+      if (!isObject(value)) {
+        errors.push(`${at}: wait-for-model needs { contains, lacks? }`);
+      } else {
+        errors.push(...unknownFields(value, MODEL_WAIT_FIELDS, `${at}: wait-for-model: `));
+        if (!(isWords(value.contains) && (value.contains as string[]).length > 0)) {
+          errors.push(`${at}: wait-for-model: contains is a non-empty list of strings`);
+        }
+        if ("lacks" in value && !isWords(value.lacks)) {
+          errors.push(`${at}: wait-for-model: lacks is a list of strings`);
+        }
+      }
+      if (s.model === undefined) errors.push(`${at}: wait-for-model needs the scenario's "model"`);
     }
     if (kind === "screenshot" && (typeof value !== "string" || !SHOT_NAME.test(value))) {
       errors.push(`${at}: screenshot needs a baseline name of [a-z0-9-]`);
@@ -400,6 +462,20 @@ export function validateScenario(s: unknown, fileName: string | undefined): stri
         errors.push(`${at}: ${k}: no ${what} step before it is named "${value.of}"`);
       }
     }
+    if (kind === "mcp-result" && isObject(value)) {
+      const extra = Object.keys(value).filter((k) => !MCP_RESULT_FIELDS.includes(k));
+      if (extra.length) errors.push(`${at}: mcp-result: unknown field(s) ${extra.join(", ")}`);
+      const { maxChars, contains } = value;
+      if (maxChars !== undefined && !(Number.isInteger(maxChars) && (maxChars as number) > 0)) {
+        errors.push(`${at}: mcp-result: maxChars is a positive integer`);
+      }
+      if (
+        contains !== undefined &&
+        !(Array.isArray(contains) && contains.every((w) => typeof w === "string"))
+      ) {
+        errors.push(`${at}: mcp-result: contains is a list of strings`);
+      }
+    }
     if ((kind === "serve-update" || kind === "wait-for-install") && !("update" in s)) {
       errors.push(`${at}: ${kind} needs the scenario's "update" field`);
     }
@@ -444,6 +520,65 @@ export function validateScenario(s: unknown, fileName: string | undefined): stri
       errors.push(`${at}: timeoutSeconds is a positive number, on ${WAITS.join(" and ")} only`);
     }
   });
+  return errors;
+}
+
+const isWords = (v: unknown) => Array.isArray(v) && v.every((w) => typeof w === "string");
+const unknownFields = (v: Record<string, unknown>, known: string[], at: string) =>
+  Object.keys(v)
+    .filter((k) => !known.includes(k))
+    .map((k) => `${at}unknown field "${k}"`);
+
+/** The problems of a scenario's `apis`, `config` and `model`. */
+function validateServices(s: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (s.apis !== undefined) {
+    if (!isObject(s.apis)) {
+      errors.push("apis must be an object of host to a service fixture");
+    } else {
+      for (const [host, file] of Object.entries(s.apis)) {
+        if (!API_HOST.test(host)) {
+          errors.push(`apis: "${host}" must be a host name such as api.shop.example, in .example`);
+        }
+        if (!checkoutPath(file) || !(file as string).endsWith(".json")) {
+          errors.push(`apis: "${host}" names a .json file in ${API_FIXTURES}, without ..`);
+        }
+      }
+    }
+  }
+  if (s.apis !== undefined && isObject(s.prefs)) {
+    for (const name of Object.keys(s.prefs).filter((n) => n.startsWith("network.proxy."))) {
+      errors.push(`prefs: "${name}" would route around the services' proxy (apis)`);
+    }
+  }
+  if (s.config !== undefined && !checkoutPath(s.config)) {
+    errors.push("config: a folder in the checkout, a relative path without ..");
+  }
+  if (s.model !== undefined) {
+    if (!isObject(s.model)) errors.push("model must be an object of task to its steps");
+    else {
+      for (const [task, steps] of Object.entries(s.model)) {
+        if (task.trim() === "") errors.push("model: a task is a non-empty text");
+        if (!Array.isArray(steps) || steps.length === 0) {
+          errors.push(`model: "${task}" needs at least one step`);
+          continue;
+        }
+        steps.forEach((step, i) => {
+          const at = `model: "${task}" step ${i + 1}: `;
+          if (!isObject(step)) return void errors.push(`${at}{ call, args? } or { reply }`);
+          errors.push(...unknownFields(step, MODEL_STEP_FIELDS, at));
+          if ("call" in step === "reply" in step) errors.push(`${at}one of call and reply`);
+          if ("call" in step && (typeof step.call !== "string" || step.call === "")) {
+            errors.push(`${at}call names a tool`);
+          }
+          if ("args" in step && !isObject(step.args)) errors.push(`${at}args is an object`);
+          if ("reply" in step && typeof step.reply !== "string") {
+            errors.push(`${at}reply is a text`);
+          }
+        });
+      }
+    }
+  }
   return errors;
 }
 
@@ -522,6 +657,23 @@ export function scenarioLaunch(
 }
 
 /**
+ * A scenario's services and config folder as absolute paths: each `apis` fixture in
+ * tests/e2e/fixtures of the checkout `root`, and `config` in the checkout.
+ */
+export function scenarioServices(
+  scenario: Scenario,
+  { root }: { root: string },
+): { apis: Record<string, string>; config: string | null } {
+  const apis = Object.fromEntries(
+    Object.entries(scenario.apis ?? {}).map(([host, file]) => [
+      host,
+      resolve(root, API_FIXTURES, file),
+    ]),
+  );
+  return { apis, config: scenario.config ? resolve(root, scenario.config) : null };
+}
+
+/**
  * A text as send-keys chords, one per character: a space is `space`, any other character is
  * its own chord (an upper-case letter is shift and the letter).
  */
@@ -551,6 +703,8 @@ export async function runSteps(
     signal,
     text = (t) => t,
     update,
+    apis,
+    model,
   }: StepContext,
 ) {
   /** Agent answers so far, for `$name.path` in later args. */
@@ -571,7 +725,47 @@ export async function runSteps(
     const at = `step ${i + 1} (${kind})`;
     checkAborted(signal);
     try {
-      if (step["serve-update"] !== undefined) {
+      if (step["wait-for-api"] !== undefined) {
+        if (!apis) throw new Error("this session serves no APIs");
+        const seconds = step.timeoutSeconds ?? DEFAULT_WAIT_SECONDS;
+        const deadline = Date.now() + seconds * 1000;
+        for (;;) {
+          const mismatches = matchState(step["wait-for-api"], apis.requests(), "api");
+          if (mismatches.length === 0) break;
+          if (Date.now() >= deadline) {
+            throw new Error(`not reached in ${seconds} s: ${mismatches.join("; ")}`);
+          }
+          await sleep(pollMs);
+          checkAborted(signal);
+        }
+      } else if (step["wait-for-model"] !== undefined) {
+        if (!model) throw new Error("this session has no scripted model");
+        const { contains, lacks = [] } = step["wait-for-model"];
+        const seconds = step.timeoutSeconds ?? DEFAULT_WAIT_SECONDS;
+        const deadline = Date.now() + seconds * 1000;
+        for (;;) {
+          const results = model.results();
+          const found = results.find((r) => contains.every((w) => r.includes(w)));
+          if (found !== undefined) {
+            const extra = lacks.filter((w) => found.includes(w));
+            if (extra.length) {
+              throw new Error(
+                `the tool result with ${JSON.stringify(contains[0])} has ` +
+                  `${extra.map((w) => JSON.stringify(w)).join(", ")}: ${found}`,
+              );
+            }
+            break;
+          }
+          if (Date.now() >= deadline) {
+            throw new Error(
+              `no tool result in ${seconds} s has every one of ${JSON.stringify(contains)}; ` +
+                `the last: ${results.at(-1) ?? "none"}`,
+            );
+          }
+          await sleep(pollMs);
+          checkAborted(signal);
+        }
+      } else if (step["serve-update"] !== undefined) {
         await needUpdate().serve(step["serve-update"]);
       } else if (step["wait-for-install"] !== undefined) {
         const { install } = needUpdate();
@@ -605,10 +799,13 @@ export async function runSteps(
         const params = step.mcp.params && substitute(step.mcp.params, answers);
         needControl("mcp").mcpSend({ ...step.mcp, ...(params ? { params } : {}) });
       } else if (step["mcp-result"] !== undefined) {
-        const { of, expect } = step["mcp-result"];
+        const { of, expect, maxChars, contains } = step["mcp-result"];
         const answer = await needControl("mcp-result").mcpResult(of);
         answers[of] = answer;
-        const mismatches = matchState(expect, answer, of);
+        const mismatches = [
+          ...matchState(expect, answer, of),
+          ...textBudget(of, answer, maxChars, contains),
+        ];
         if (mismatches.length) throw new Error(mismatches.join("; "));
       } else if (step.ctl !== undefined) {
         needControl("ctl").ctlSpawn(step.ctl.run, step.ctl.as);
@@ -668,6 +865,37 @@ export async function runSteps(
     }
   }
   if (shots.length) throw new Error(shots.join("\n"));
+}
+
+/** The fields of an `mcp-result` step. */
+const MCP_RESULT_FIELDS = ["of", "expect", "maxChars", "contains"];
+
+/**
+ * An MCP answer's text items held to a budget (lean-page-reading, "Tests"): at most `maxChars`
+ * characters together, and each of `contains` in one of them.
+ * @returns mismatches, empty when it holds
+ */
+function textBudget(
+  of: string,
+  answer: unknown,
+  maxChars: number | undefined,
+  contains: string[] | undefined,
+): string[] {
+  const content = (answer as { result?: { content?: unknown } } | undefined)?.result?.content;
+  const texts = Array.isArray(content)
+    ? content.flatMap((c) => (typeof c?.text === "string" ? [c.text as string] : []))
+    : [];
+  const out: string[] = [];
+  const chars = texts.reduce((n, t) => n + t.length, 0);
+  if (maxChars !== undefined && chars > maxChars) {
+    out.push(`${of}: ${chars} characters of text, over its budget of ${maxChars}`);
+  }
+  for (const word of contains ?? []) {
+    if (!texts.some((t) => t.includes(word))) {
+      out.push(`${of}: no text item contains ${JSON.stringify(word)}`);
+    }
+  }
+  return out;
 }
 
 /**

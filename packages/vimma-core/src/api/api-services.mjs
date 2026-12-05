@@ -13,10 +13,29 @@
  * makes, so a stale or damaged file is downloaded again rather than trusted.
  */
 import { closest } from "../keys/actions.mjs";
-import { INDEX_VERSION, MAX_INDEX_CHARS } from "./openapi-index.mjs";
-import { isLocalHost } from "../config/apis-file.mjs";
+import {
+  FIXED_QUERY,
+  INDEX_VERSION,
+  MAX_INDEX_CHARS,
+  MAX_SCHEMES,
+  MAX_SERVER,
+  MAX_VARIABLES,
+  MAX_VARIABLE_VALUES,
+  SCHEME_NAME,
+} from "./openapi-index.mjs";
+import {
+  APIS_DIR,
+  MAX_PURPOSE_CHARS,
+  checkBase,
+  isLocalHost,
+  isServiceName,
+  serviceValueProblem,
+} from "../config/apis-file.mjs";
+import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
+import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { NotCovered } from "./recorded-uncovered.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 
 /** Bumped when the cache file's own shape changes; part of the key. */
@@ -30,39 +49,288 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 
 /** A service's name (apis-file.mjs, NAME). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
-const USAGE = ":api takes nothing (the list), refresh <name> or token <name> [--forget]";
+const USAGE =
+  ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
+  "drop <name>, confirm <name>, set <name> on|off or <key> <value>, refresh [<name>], " +
+  "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name> or log <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
 /**
  * `:api [refresh <name> | token <name> [--forget]]` (behaviours 5 and 26). The token itself is
- * never a word of the command: it goes in the masked field `token` opens, so a line with more
- * words is refused without repeating them.
+ * never a word of the command: it goes in the masked field `token` opens. Words after the name
+ * (a token typed there) are dropped, never repeated, and marked `extra`, so that the field still
+ * opens and says they were not used: a refusal alone left the user with no token stored.
  * @param {string | undefined} text
- * @returns {{ kind: "list" } | { kind: "refresh", name: string } | { kind: "token", name: string }
- *   | { kind: "forget", name: string } | { kind: "refuse", text: string }}
+ * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60; `add <address> [<name>]`,
+ * `keep <name>` and `drop <name>` behaviours 32 to 34, the address checked by the host as a
+ * proposal's `spec` is. `rename <name> <new name>` is behaviour 75. `add [<name>]` without an
+ * address, its `spec` null, takes the selected tab's (behaviour 77): a word of a name's form is a
+ * name, since an address starts with https://. `confirm <name>` and `set <name> write on|off` are
+ * behaviours 43 and 44, and `set <name> write_allowance on|off` comes with Delivery 13; `set <name> on|off` and the keys of behaviour 57 are decisions 50 and 51,
+ * each value held to the file's own rules here, before anything is asked or written; `spec`,
+ * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
+ * every kept service that is on (behaviour 65, decision 56). `log <name>` is behaviour 62: the
+ * rows of `:mcp log` for that service. `record <name>` and `record stop` start and stop a
+ * recording of a site's own requests (recorded-apis behaviours 1 and 4).
+ * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
+ *   | { kind: "log", name: string }
+ *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
+ *   | { kind: "remove", name: string } | { kind: "restore", name: string }
+ *   | { kind: "keep", name: string } | { kind: "drop", name: string }
+ *   | { kind: "add", spec: string | null, name: string | null, base: string | null }
+ *   | { kind: "rename", name: string, to: string }
+ *   | { kind: "confirm", name: string }
+ *   | { kind: "set", name: string, key: "write", value: boolean }
+ *   | { kind: "set", name: string, key: "write_allowance", value: boolean }
+ *   | { kind: "set", name: string, key: "shared_sign_in", value: boolean }
+ *   | { kind: "set", name: string, key: "enabled", value: boolean }
+ *   | { kind: "set", name: string, key: "purpose", value: string }
+ *   | { kind: "set", name: string, key: "base", value: string }
+ *   | { kind: "set", name: string, key: "sites", value: string[] }
+ *   | { kind: "set", name: string, key: "max_chars", value: number }
+ *   | { kind: "only", name: string, add: boolean, entry: string }
+ *   | { kind: "record", name: string } | { kind: "record-stop" }
+ *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
   const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return { kind: "list" };
   const [verb = "", name, ...rest] = words;
-  if (verb === "refresh") {
-    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: "refresh", name };
-    return { kind: "refuse", text: ":api refresh takes one service name from apis.toml" };
+  if (verb === "list") {
+    return name === undefined
+      ? { kind: "list" }
+      : { kind: "refuse", text: ":api list takes nothing" };
+  }
+  if (verb === "add") {
+    if (name === undefined) return { kind: "add", spec: null, name: null, base: null };
+    // Behaviour 54: a base after the name, or in its place, since a name holds no `:` or `/`;
+    // the host holds it to behaviour 4. The tab's address (behaviour 77) takes one after a name.
+    const address = (/** @type {string} */ w) => /^https?:\/\//i.test(w);
+    if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name, base: null };
+    if (NAME.test(name) && rest.length === 1 && address(rest[0] ?? "")) {
+      return { kind: "add", spec: null, name, base: /** @type {string} */ (rest[0]) };
+    }
+    const [second, third, ...extra] = rest;
+    const named = second !== undefined && NAME.test(second) ? second : null;
+    const base = named === null ? (second ?? null) : (third ?? null);
+    const leftOver = named === null ? third : extra[0];
+    if (
+      NAME.test(name) ||
+      leftOver !== undefined ||
+      extra.length > 1 ||
+      (base !== null && !address(base))
+    ) {
+      return {
+        kind: "refuse",
+        text:
+          ":api add takes the address of an OpenAPI description (or none, in a tab that shows " +
+          "one), then a name of a-z, 0-9 and - if you like, then a base, the address requests " +
+          "go to, when the description names several",
+      };
+    }
+    return { kind: "add", spec: name, name: named, base };
+  }
+  if (verb === "refresh" && name === undefined) return { kind: "refresh", name: null };
+  if (
+    verb === "refresh" ||
+    verb === "remove" ||
+    verb === "restore" ||
+    verb === "keep" ||
+    verb === "drop" ||
+    verb === "confirm" ||
+    verb === "log"
+  ) {
+    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
+    return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
+  }
+  if (verb === "set") return parseSet(text ?? "", name, rest);
+  // recorded-apis behaviours 1 and 4. `stop` is the command, so no recording takes that name.
+  if (verb === "record") {
+    if (name === "stop" && !rest.length) return { kind: "record-stop" };
+    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: "record", name };
+    return {
+      kind: "refuse",
+      text:
+        ":api record takes a name of a-z, 0-9 and -, starting with a letter, for the site of " +
+        "the current tab, or stop",
+    };
+  }
+  if (verb === "rename") {
+    const [to, ...more] = rest;
+    if (
+      name === undefined ||
+      to === undefined ||
+      more.length ||
+      !NAME.test(name) ||
+      !NAME.test(to)
+    ) {
+      return {
+        kind: "refuse",
+        text: ":api rename takes a service's name and its new name, each of a-z, 0-9 and -, starting with a letter",
+      };
+    }
+    return { kind: "rename", name, to };
   }
   if (verb === "token") {
     if (name === undefined || !NAME.test(name)) {
-      return { kind: "refuse", text: ":api token takes one service name from apis.toml" };
+      return { kind: "refuse", text: ":api token takes one service name (:api lists them)" };
     }
     if (!rest.length) return { kind: "token", name };
     if (rest.length === 1 && rest[0] === "--forget") return { kind: "forget", name };
+    // `--forget` among more words is refused, not taken for a token: opening the field would
+    // answer a user who meant to remove the token with a prompt for one.
+    if (rest.includes("--forget")) {
+      return { kind: "refuse", text: ":api token <name> --forget takes nothing more" };
+    }
+    return { kind: "token", name, extra: true };
+  }
+  const near = closest(verb, [
+    "list",
+    "add",
+    "keep",
+    "drop",
+    "confirm",
+    "set",
+    "refresh",
+    "token",
+    "remove",
+    "restore",
+    "rename",
+    "log",
+  ]);
+  return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
+}
+
+/**
+ * `:api set <name> …` (behaviours 44, 57 and 58). `purpose` and `only` take the rest of the line
+ * as typed, inner spaces kept, since a purpose is a sentence and a tag may have spaces. A word
+ * that is no form is not repeated: a token pasted there by mistake would show again.
+ * @param {string} text  the whole argument of `:api`
+ * @param {string | undefined} name  @param {string[]} rest  the words after the name
+ * @returns {ReturnType<typeof parseApiCommand>}
+ */
+function parseSet(text, name, rest) {
+  if (name === undefined || !NAME.test(name) || !rest.length) {
     return {
       kind: "refuse",
-      text: ":api token takes a service name only: the token goes in the masked field it opens",
+      text: ":api set takes a service name and what to set (on, off, write on|off, purpose, …)",
     };
   }
-  const near = closest(verb, ["refresh", "token"]);
-  return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
+  /** @param {string} why */
+  const no = (why) => ({ kind: /** @type {const} */ ("refuse"), text: `:api set ${name} ${why}` });
+  const [key = "", value, ...more] = rest;
+  // The rest of the line after `<key>`, as typed.
+  const tail = () =>
+    text
+      .trim()
+      .replace(/^set\s+\S+\s+\S+/, "")
+      .trim();
+  if (key === "on" || key === "off") {
+    if (value !== undefined) return no(`${key} takes nothing more`);
+    return { kind: "set", name, key: "enabled", value: key === "on" };
+  }
+  if (key === "write") {
+    if ((value !== "on" && value !== "off") || more.length) return no("write takes on or off");
+    return { kind: "set", name, key, value: value === "on" };
+  }
+  // Delivery 13: whether a write's question may offer the standing allowance (behaviour 50).
+  if (key === "write_allowance") {
+    if ((value !== "on" && value !== "off") || more.length) {
+      return no("write_allowance takes on or off");
+    }
+    return { kind: "set", name, key, value: value === "on" };
+  }
+  // docs/specs/recorded-apis.md behaviour 42: whether every conversation's calls of a recorded
+  // service use the agent workspace's sign-in; the host refuses it for any other service.
+  if (key === "shared_sign_in") {
+    if ((value !== "on" && value !== "off") || more.length) {
+      return no("shared_sign_in takes on or off");
+    }
+    return { kind: "set", name, key, value: value === "on" };
+  }
+  if (key === "purpose") {
+    // Quotes around the whole text are the habit of a shell, not part of the purpose.
+    const quoted = /^"([^"]*)"$/.exec(tail());
+    const purpose = quoted ? /** @type {string} */ (quoted[1]) : tail();
+    if (serviceValueProblem("purpose", purpose)) {
+      return no(
+        `purpose takes 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the ` +
+          "service is for",
+      );
+    }
+    return { kind: "set", name, key, value: purpose };
+  }
+  if (key === "sites") {
+    const hosts = [...new Set(rest.slice(1).map((h) => h.toLowerCase()))];
+    if (serviceValueProblem("sites", hosts)) {
+      return no("sites takes host names, such as github.com, or none to remove the line");
+    }
+    return { kind: "set", name, key, value: hosts };
+  }
+  if (key === "max_chars") {
+    const n = /^\d{1,7}$/.test(value ?? "") && !more.length ? Number(value) : NaN;
+    if (!(n >= MIN_MAX_CHARS && n <= MAX_MAX_CHARS)) {
+      return no(`max_chars takes a whole number from ${MIN_MAX_CHARS} to ${MAX_MAX_CHARS}`);
+    }
+    return { kind: "set", name, key, value: n };
+  }
+  if (key === "only") {
+    const m = /^([+-])\s*(\S.*)$/s.exec(tail());
+    if (!m) return no("only takes +<entry> or -<entry>");
+    const entry = /** @type {string} */ (m[2]).trim();
+    const problem = serviceValueProblem("only", [entry]);
+    if (problem) return no(`only: ${problem}`);
+    return { kind: "only", name, add: m[1] === "+", entry };
+  }
+  if (key === "base") {
+    if (value === undefined || more.length) return no("base takes one https:// address");
+    const checked = checkBase(value);
+    if (!checked.ok) return no(`base: ${checked.message}`);
+    return { kind: "set", name, key, value: checked.base };
+  }
+  return no(
+    "takes on, off, write on|off, write_allowance on|off, shared_sign_in on|off, " +
+      "purpose <text>, sites <host> …, max_chars <n>, only +<entry>, only -<entry> or base " +
+      `<address>; change other keys in ${APIS_DIR}/${name}.toml`,
+  );
+}
+
+/**
+ * What a tab shows as JSON: the content types Firefox's JSON viewer takes for JSON
+ * (devtools/client/jsonview/Sniffer.sys.mjs), `application/json` and `application/<x>+json`, the
+ * form of OpenAPI's `application/vnd.oai.openapi+json`. JSON Lines and `text/plain` are not.
+ */
+const JSON_TYPE = /^application\/(?:[^;\s]+\+)?json$/;
+const NO_TAB_JSON = ":api add needs an address: this tab shows no JSON description";
+
+/**
+ * `:api add` without an address (behaviour 77): the selected tab's address when the tab shows a
+ * JSON document, by the content type its document was loaded with, never by the address's
+ * suffix or anything the page says, because the type is what the server says the document is.
+ * The fragment is dropped, since it never reaches the server. A tab of the agent workspace is
+ * refused even then, because an agent may have chosen its address, and an address an agent
+ * chooses is a proposal, which keeps its `proposed` marker; `:api add`'s keep writes none. The
+ * address is then held to `spec`'s rules by the host, as a typed one is, and the host downloads
+ * the description itself: what the tab shows is never read.
+ * @param {{ contentType: string | null | undefined, address: string | null | undefined,
+ *   agent?: boolean }} tab  the document's content type and the tab's address, as the browser
+ *   holds them; `agent` when the tab is in the agent workspace's container or a conversation's
+ * @returns {{ spec: string } | { refuse: string }}
+ */
+export function tabAddSpec({ contentType, address, agent = false }) {
+  const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!JSON_TYPE.test(type) || !address) return { refuse: NO_TAB_JSON };
+  if (agent) {
+    return {
+      refuse:
+        ":api add takes no address from a tab of the agent workspace, where an agent may have " +
+        "chosen it: let the agent propose the service, or type an address you chose " +
+        "(:api add <address>)",
+    };
+  }
+  const hash = address.indexOf("#");
+  return { spec: hash < 0 ? address : address.slice(0, hash) };
 }
 
 /**
@@ -85,17 +353,217 @@ export function checkToken(text) {
   return { token };
 }
 
+/** The shortest password, or user name without one, that basic authentication takes. */
+export const MIN_BASIC_SECRET_CHARS = 8;
+
+/**
+ * A user name and password for `auth = "basic"` as the masked field took them (behaviour 53):
+ * typed as `user name:password`, held to checkToken's rules, with a user name, since RFC 7617
+ * splits the pair at its first colon. The password may be empty, for a service that takes a key
+ * as the user name, which is then the secret (basicSecrets). The secret is at least
+ * MIN_BASIC_SECRET_CHARS long, because each place a reply echoes it reads `[token]`, and a short
+ * one would mark common words and tell an agent where it stood. A refusal never repeats what was
+ * typed.
+ * @param {string} text
+ * @returns {{ token: string } | { error: string }}
+ */
+export function checkBasic(text) {
+  const checked = checkToken(text);
+  const how = "type the user name and the password as user name:password";
+  if ("error" in checked) {
+    return { error: text.trim() ? `${checked.error.replace(/^a token/, "it")}: ${how}` : how };
+  }
+  const colon = checked.token.indexOf(":");
+  if (colon < 1) return { error: how };
+  const password = checked.token.slice(colon + 1);
+  if ((password || checked.token.slice(0, colon)).length < MIN_BASIC_SECRET_CHARS) {
+    return {
+      error:
+        `the password is shorter than ${MIN_BASIC_SECRET_CHARS} characters (or, without one, ` +
+        "the user name): Vimma takes no shorter one, since replies are scrubbed of it",
+    };
+  }
+  return checked;
+}
+
+/**
+ * What a reply could echo of a basic authentication's pair (behaviour 53, decision 46): the pair,
+ * its encoded form as `Authorization: Basic` carries it (with and without its `=` padding), and
+ * the password, or the user name when the password is empty, since the name is then the key.
+ * Each is matched in its own case (api-reply.mjs, Secret). The user name beside a password is no
+ * secret: replies name the user who signed in, and scrubbing it would hide that.
+ * @param {string} pair  as checkBasic took it
+ * @returns {{ text: string, cased: true }[]}
+ */
+export function basicSecrets(pair) {
+  const colon = pair.indexOf(":");
+  const password = pair.slice(colon + 1);
+  // checkBasic took printable ASCII only, which btoa encodes as is.
+  const encoded = btoa(pair);
+  return [pair, encoded, encoded.replace(/=+$/, ""), password || pair.slice(0, colon)].map(
+    (text) => ({ text, cased: /** @type {const} */ (true) }),
+  );
+}
+
+/**
+ * The days before a token's expiry date from which its row and a notice say so (behaviour 76).
+ */
+export const EXPIRY_SOON_DAYS = 7;
+
+/** @typedef {"none" | "soon" | "today" | "expired"} ExpiryStage */
+/** The stages in the order they come; each is said once (laterStage). */
+const STAGES = /** @type {const} */ (["none", "soon", "today", "expired"]);
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * The days from the epoch of a `YYYY-MM-DD` that is a calendar date, or null. Counted in UTC so
+ * that a change of daylight saving time never makes a day 23 or 25 hours long.
+ * @param {string} day
+ */
+function dayNumber(day) {
+  const m = ISO_DAY.exec(day);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  // Date.UTC rolls 2027-02-30 over to 2027-03-02: only a date that reads back as typed is one.
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
+    return null;
+  }
+  return t / 86400000;
+}
+
+/**
+ * The day before `day` (`YYYY-MM-DD`), or `day` itself when it is not a calendar date.
+ * @param {string} day
+ */
+export function dayBefore(day) {
+  const n = dayNumber(day);
+  return n === null ? day : new Date((n - 1) * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * The local calendar's date of `date` as `YYYY-MM-DD`: the day a user means by a date, in the
+ * time zone Vimma runs in (behaviour 76).
+ * @param {Date} date
+ */
+export function localDay(date) {
+  const pad = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * The expiry date typed on the token field's second line (behaviour 76): an ISO calendar date
+ * from `today` on, because it reads the same in every locale; an empty line is no date. A
+ * refusal names the form, or today, so the user can retype it without the token.
+ * @param {string} text  @param {string} today  as localDay gives it
+ * @returns {{ expires: string | null } | { error: string }}
+ */
+export function checkExpiry(text, today) {
+  const day = text.trim();
+  if (!day) return { expires: null };
+  const n = dayNumber(day);
+  if (n === null) {
+    return {
+      error: "the expiry date is not a calendar date: type it as YYYY-MM-DD, or leave it empty",
+    };
+  }
+  const now = dayNumber(today);
+  if (now !== null && n < now)
+    return { error: `the expiry date ${day} has passed (today is ${today})` };
+  return { expires: day };
+}
+
+/**
+ * Where `expires` stands on `today`: `none` more than EXPIRY_SOON_DAYS before, `soon` from then,
+ * `today` on the day, `expired` after; `days` is the whole days left (negative after).
+ * @param {string} expires  @param {string} today
+ * @returns {{ stage: ExpiryStage, days: number }}
+ */
+export function expiryStage(expires, today) {
+  const a = dayNumber(expires);
+  const b = dayNumber(today);
+  if (a === null || b === null) return { stage: "none", days: 0 };
+  const days = a - b;
+  const stage =
+    days > EXPIRY_SOON_DAYS ? "none" : days > 0 ? "soon" : days === 0 ? "today" : "expired";
+  return { stage, days };
+}
+
+/**
+ * Whether `stage` comes after the one last said (null: none said), so that each is said once and
+ * never an earlier one again.
+ * @param {ExpiryStage} stage  @param {ExpiryStage | null} said
+ */
+export function laterStage(stage, said) {
+  return STAGES.indexOf(stage) > STAGES.indexOf(said ?? "none");
+}
+
+/** @param {number} n */
+const inDays = (n) => `in ${n} day${n === 1 ? "" : "s"}`;
+
+/**
+ * The notice of a stage (behaviour 76), naming the command that enters a new token.
+ * @param {string} name  @param {string} expires  @param {string} today
+ */
+export function expiryNotice(name, expires, today) {
+  const { stage, days } = expiryStage(expires, today);
+  const when =
+    stage === "expired"
+      ? `expired ${expires}`
+      : stage === "today"
+        ? "expires today"
+        : stage === "soon"
+          ? `expires ${inDays(days)}`
+          : `expires ${expires}`;
+  return `${name}: token ${when}, run :api token ${name}`;
+}
+
+/**
+ * The notice when a reply with status 401 refuses a service's token (behaviour 63): the service's
+ * name and the command that enters a new token, never the token or an address.
+ * @param {string} name
+ */
+export const tokenRefusedNotice = (name) => `${name}: token refused (401), run :api token ${name}`;
+
+/**
+ * What the store's notice adds for a date (behaviour 76): the date, with the days when they are
+ * EXPIRY_SOON_DAYS or fewer, so that this stage needs no notice of its own.
+ * @param {string | null} expires  @param {string} today
+ */
+export function expiryStored(expires, today) {
+  if (!expires) return "";
+  const { stage, days } = expiryStage(expires, today);
+  if (stage === "today") return "; it expires today";
+  if (stage === "soon") return `; it expires ${inDays(days)} (${expires})`;
+  return `; it expires ${expires}`;
+}
+
+/**
+ * The row's words for a token's state (behaviour 76): the date while it is far, the days from
+ * EXPIRY_SOON_DAYS before, and after it the command that enters a new one.
+ * @param {string} name  @param {string | null} expires  @param {string} today
+ */
+export function tokenSetText(name, expires, today) {
+  if (!expires) return "token set";
+  const { stage, days } = expiryStage(expires, today);
+  if (stage === "expired") return `token expired ${expires} (:api token ${name})`;
+  if (stage === "today") return "token expires today";
+  if (stage === "soon") return `token expires ${inDays(days)}`;
+  return `token set, expires ${expires}`;
+}
+
 /**
  * @typedef {{ kind: "url", url: string } | { kind: "file", path: string }} SpecLocation
  */
 
 /**
  * Where a service's description is read from: its https address, or its file, absolute, from
- * the home folder for `~/`, else from apis.toml's folder (behaviour 3). An address on a local
+ * the home folder for `~/`, else from the folder apis/ (behaviour 28). An address on a local
  * host is refused as `base` is (decision 4): the download is a request from chrome, which
  * Firefox's local network check does not stop.
  * @param {Pick<ApiService, "spec" | "specIsUrl">} service
- * @param {{ folder: string, home: string }} where  apis.toml's folder and the home folder
+ * @param {{ folder: string, home: string }} where  the folder apis/ and the home folder
  * @returns {SpecLocation | { kind: "error", message: string }}
  */
 export function specLocation(service, { folder, home }) {
@@ -181,9 +649,31 @@ function isOperation(op) {
         typeof p.required === "boolean" &&
         typeof p.type === "string",
     ) &&
-    (op.body === null || isBody(op.body))
+    (op.body === null || isBody(op.body)) &&
+    (op.servers === undefined || (Array.isArray(op.servers) && op.servers.every(isTemplate))) &&
+    (op.fixedQuery === undefined ||
+      (Array.isArray(op.fixedQuery) &&
+        op.fixedQuery.length > 0 &&
+        op.fixedQuery.every(
+          (q) =>
+            isObj(q) &&
+            typeof q.name === "string" &&
+            typeof q.value === "string" &&
+            FIXED_QUERY.test(q.name) &&
+            FIXED_QUERY.test(q.value),
+        )))
   );
 }
+
+/**
+ * Whether `fields` and `more` are the converter's list of fields and its count of the rest.
+ * @param {unknown} fields @param {unknown} more
+ */
+const isFields = (fields, more) =>
+  Array.isArray(fields) &&
+  fields.every((f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean") &&
+  Number.isSafeInteger(more) &&
+  /** @type {number} */ (more) >= 0;
 
 /**
  * Whether `body` has the shape the converter gives an operation's body, which a find's line and
@@ -196,14 +686,44 @@ function isBody(body) {
     (body.media === "json" || body.media === "form" || body.media === "other") &&
     typeof body.contentType === "string" &&
     typeof body.required === "boolean" &&
-    Array.isArray(body.fields) &&
-    body.fields.every(
-      (f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean",
-    ) &&
-    Number.isSafeInteger(body.moreFields) &&
-    /** @type {number} */ (body.moreFields) >= 0
+    isFields(body.fields, body.moreFields) &&
+    // A body of alternatives (behaviour 78): each one's label, type and fields.
+    ((body.variants === undefined && body.moreVariants === undefined) ||
+      (Array.isArray(body.variants) &&
+        body.variants.every(
+          (v) =>
+            isObj(v) &&
+            typeof v.label === "string" &&
+            typeof v.type === "string" &&
+            isFields(v.fields, v.moreFields),
+        ) &&
+        Number.isSafeInteger(body.moreVariants) &&
+        /** @type {number} */ (body.moreVariants) >= 0))
   );
 }
+
+const SCHEME_KINDS = new Set(["bearer", "header", "query", "basic", "oauth", "other"]);
+/** Whether `s` has the shape the converter gives a scheme (openapi-index.mjs, Scheme). @param {unknown} s */
+const isScheme = (s) =>
+  isObj(s) &&
+  SCHEME_KINDS.has(/** @type {string} */ (s.kind)) &&
+  typeof s.name === "string" &&
+  (s.name === "" || SCHEME_NAME.test(s.name));
+
+/**
+ * Whether `t` has the shape the converter gives a server template (openapi-index.mjs,
+ * ServerTemplate): an address, and for each variable a list of strings or null.
+ * @param {unknown} t
+ */
+const isTemplate = (t) =>
+  isObj(t) &&
+  typeof t.url === "string" &&
+  t.url.length <= MAX_SERVER &&
+  isObj(t.variables) &&
+  Object.keys(t.variables).length <= MAX_VARIABLES &&
+  Object.values(t.variables).every(
+    (v) => v === null || (isStringArray(v) && v.length <= MAX_VARIABLE_VALUES),
+  );
 
 /**
  * A cache file's entry, or null when it is for another key, another converter version, or not
@@ -230,6 +750,11 @@ export function readCacheEntry(text, key) {
     typeof index.openapi !== "string" ||
     typeof index.title !== "string" ||
     !isStringArray(index.servers) ||
+    !Array.isArray(index.templates) ||
+    !index.templates.every(isTemplate) ||
+    !Array.isArray(index.schemes) ||
+    index.schemes.length > MAX_SCHEMES ||
+    !index.schemes.every(isScheme) ||
     typeof index.dropped !== "number" ||
     typeof index.truncated !== "boolean" ||
     !Array.isArray(index.operations) ||
@@ -256,10 +781,239 @@ export function isStale(checked, now) {
 
 /**
  * A service's operation count as `:api` shows it.
- * @param {{ kept: number, total: number, truncated: boolean }} counts  `kept`: after `only`
+ * @param {{ kept: number, total: number, truncated: boolean, outside?: number }} counts  `kept`:
+ *   after `only`; `outside`: left out for their servers (behaviour 54), not in `total`
  */
-export function operationsText({ kept, total, truncated }) {
+export function operationsText({ kept, total, truncated, outside = 0 }) {
   const words = `${kept} operation${kept === 1 ? "" : "s"}`;
-  if (kept !== total) return `${words} (of ${total}; only)`;
-  return truncated ? `${words} (the description had more)` : words;
+  const counted =
+    kept !== total
+      ? `${words} (of ${total}; only)`
+      : truncated
+        ? `${words} (the description had more)`
+        : words;
+  return outside ? `${counted}, ${outsideText(outside)}` : counted;
+}
+
+/**
+ * The operations left out for their servers (behaviour 54), as `:api` and `:api add`'s question
+ * say them.
+ * @param {number} n
+ */
+export const outsideText = (n) => `${n} left out: on another server than base`;
+
+/**
+ * The operations a refresh added and those it no longer found, by id (behaviour 65), each list in
+ * the order of the index it comes from.
+ * @param {readonly { id: string }[]} before  the operations in force before the refresh
+ * @param {readonly { id: string }[]} after  those in force after it
+ */
+export function operationChanges(before, after) {
+  const had = new Set(before.map((o) => o.id));
+  const has = new Set(after.map((o) => o.id));
+  return {
+    added: after.filter((o) => !had.has(o.id)).map((o) => o.id),
+    gone: before.filter((o) => !has.has(o.id)).map((o) => o.id),
+  };
+}
+
+/** @param {number} n */
+const sinceApproved = (n) => `${n} new operation${n === 1 ? "" : "s"} since you approved`;
+
+/**
+ * The notice a refreshed service ends in (behaviour 65, decision 56): `unchanged`, what is new
+ * and gone, the count in force when there was no index to compare with, or the failure with its
+ * reason, which keeps the last good index in force. `unseen`: the operations under `only` not
+ * seen since they were approved, when this refresh added one (behaviour 56), said in the same
+ * notice so that the refresh's own is not replaced by a second.
+ * @param {string} name
+ * @param {{ kind: "changes", added: number, gone: number, unseen?: number }
+ *   | { kind: "first", operations: string, unseen?: number }
+ *   | { kind: "failed", reason: string }} found
+ */
+export function refreshNotice(name, found) {
+  if (found.kind === "failed") return `${name}: description unreachable (${found.reason})`;
+  const unseen = found.unseen ? `; ${sinceApproved(found.unseen)}` : "";
+  if (found.kind === "first") return `${name}: ${found.operations}${unseen}`;
+  const parts = [
+    ...(found.added ? [`${found.added} new`] : []),
+    ...(found.gone ? [`${found.gone} gone`] : []),
+  ];
+  return `${name}: ${parts.length ? parts.join(", ") : "unchanged"}${unseen}`;
+}
+
+/**
+ * The operations of a service with `only` that were approved (behaviour 56, decision 49):
+ * `scope` names the `spec` and `only` they were approved under, `seen` the ids in force then,
+ * `known` those in force at the last index, which tells an index that brings an operation from
+ * one that only shows the same ones again. Kept in the profile, never in the service's file.
+ * @typedef {{ scope: string, seen: string[], known: string[] }} OperationsSeen
+ */
+
+/**
+ * A service's record checked against the operations an index puts in force (behaviour 56): with
+ * no record, or one of another scope, the operations in force become the record, since the user
+ * wrote that `spec` and `only` or answered the question that wrote them; otherwise those added
+ * and gone since they were approved, by id in the order of their index, and `announce`, the count
+ * of those added, when this index brought one the last index lacked and the user has not seen,
+ * so that each addition is said once and an unchanged index every day says nothing (decision 56).
+ * @param {OperationsSeen | null} record
+ * @param {string} scope
+ * @param {readonly string[]} ids  the operations in force, after `only`
+ * @returns {{ record: OperationsSeen, changed: boolean, added: string[], gone: string[],
+ *   announce: number }}  `changed`: the record is to be written again
+ */
+export function operationsSeen(record, scope, ids) {
+  if (!record || record.scope !== scope) {
+    return {
+      record: { scope, seen: [...ids], known: [...ids] },
+      changed: true,
+      added: [],
+      gone: [],
+      announce: 0,
+    };
+  }
+  const seen = new Set(record.seen);
+  const now = new Set(ids);
+  const known = new Set(record.known);
+  const added = ids.filter((id) => !seen.has(id));
+  const brought = ids.some((id) => !known.has(id) && !seen.has(id));
+  const changed = ids.length !== record.known.length || ids.some((id) => !known.has(id));
+  return {
+    record: changed ? { scope, seen: [...record.seen], known: [...ids] } : record,
+    changed,
+    added,
+    gone: record.seen.filter((id) => !now.has(id)),
+    announce: brought ? added.length : 0,
+  };
+}
+
+/**
+ * The records of the operations seen as the profile's file holds them, by service name; anything
+ * that is not one reads as no record, which the next index writes again.
+ * @param {string} text
+ * @returns {Map<string, OperationsSeen>}
+ */
+export function readOperationsSeen(text) {
+  /** @type {Map<string, OperationsSeen>} */
+  const all = new Map();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return all;
+  }
+  const services = data?.services;
+  if (!services || typeof services !== "object" || Array.isArray(services)) return all;
+  /** @param {unknown} list @returns {list is string[]} */
+  const ids = (list) => Array.isArray(list) && list.every((id) => typeof id === "string");
+  for (const [name, r] of Object.entries(services)) {
+    if (!isServiceName(name) || typeof r?.scope !== "string") continue;
+    if (!ids(r.seen) || !ids(r.known)) continue;
+    all.set(name, { scope: r.scope, seen: r.seen, known: r.known });
+  }
+  return all;
+}
+
+/**
+ * The profile's file of the operations seen, by service name in order.
+ * @param {ReadonlyMap<string, OperationsSeen>} all
+ */
+export function operationsSeenText(all) {
+  const names = [...all.keys()].sort();
+  return JSON.stringify({ services: Object.fromEntries(names.map((n) => [n, all.get(n)])) });
+}
+
+/**
+ * The notice of operations added under `only` since they were approved (behaviour 56), when a
+ * refresh the user did not ask for, the daily revalidation of decision 9, brings one.
+ * @param {string} name @param {number} count  every operation not seen, not only the newest
+ */
+export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(count)}`;
+
+/**
+ * What a recording keeps and the risk it carries (recorded-apis behaviours 2 and 62, decision
+ * 15): the two sentences of `:api record`'s notice, which an agent's start asks in the same words
+ * (behaviour 48, decision 30), so that the user learns one question: the shapes, the few values
+ * a site sends every time among them, and that the site may not allow automated use.
+ */
+export const RECORD_SENTENCES =
+  "Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site " +
+  "sends every time, which you see before they are kept. The site may not allow automated use " +
+  "and may restrict your account.";
+
+/**
+ * The notice before a recording starts (recorded-apis behaviours 2 and 62), answered with `y`
+ * or `n`.
+ * @param {string} site  the registrable domain of the current tab
+ * @param {string} name  a service name (NAME)
+ */
+export function recordQuestion(site, name) {
+  return `Record ${site} as ${JSON.stringify(name)}? ${RECORD_SENTENCES}   y record · n no`;
+}
+
+/**
+ * The user's notice once an agent's start was answered `y` and the recording runs
+ * (recorded-apis behaviour 48): which agent asked, and the command that ends it.
+ * @param {string} name @param {string} site @param {string} who  the agent's name, as cleaned
+ */
+export const recordStartedNotice = (name, site, who) =>
+  `recording ${name} on ${site} for ${who}: :api record stop ends it`;
+
+/**
+ * Why a recording stopped, in words (recorded-apis behaviour 4), for every reason but the
+ * command, which the user gave and needs no reason.
+ * @type {Record<string, (caps: { minutes: number, requests: number }) => string>}
+ */
+const STOP_REASONS = {
+  "tab-closed": () => "the tab it started on closed",
+  "workspace-closed": () => "the agent workspace was closed",
+  quit: () => "Vimma quit",
+  "mcp-off": () => "MCP was turned off",
+  "feature-off": () => "recorded APIs were turned off",
+  time: ({ minutes }) =>
+    `it ran ${minutes} minute${minutes === 1 ? "" : "s"} ([mcp] record_max_minutes)`,
+  requests: ({ requests }) => `it observed ${requests} requests ([mcp] record_max_requests)`,
+  // Behaviour 51: a recording an agent asked for ends with its agent.
+  agent: () => "its agent stopped it",
+  "task-ended": () => "its agent's task ended",
+  "agent-gone": () => "its agent disconnected",
+};
+
+/**
+ * What a recording's stop says (recorded-apis behaviours 4, 8, 14 and 69): its reason unless the
+ * user stopped it, the operations seen, the requests left out as ordering or paying, by number
+ * only, and what the recording did not cover.
+ * @param {{ name: string, reason: string, operations: number, excluded: number,
+ *   telemetry?: number, notCovered?: NotCovered | null, minutes: number, requests: number }} stop
+ *   `minutes` and `requests`: the caps it ran with; `telemetry`: the writes left out as
+ *   telemetry (behaviour 66); `notCovered`: what the recording did not cover (behaviour 69)
+ */
+export function recordStopText({
+  name,
+  reason,
+  operations,
+  excluded,
+  telemetry = 0,
+  notCovered = null,
+  minutes,
+  requests,
+}) {
+  const why = STOP_REASONS[reason];
+  const head = `recording ${name} stopped${why ? `, ${why({ minutes, requests })}` : ""}`;
+  const parts = [
+    operations === 0
+      ? "no operation seen"
+      : `${operations} operation${operations === 1 ? "" : "s"} seen`,
+    ...(excluded > 0
+      ? [`${excluded} request${excluded === 1 ? "" : "s"} not recorded (order or payment)`]
+      : []),
+    ...(telemetry > 0
+      ? [`${telemetry} request${telemetry === 1 ? "" : "s"} not recorded (telemetry)`]
+      : []),
+  ];
+  const uncovered = notCoveredText(notCovered);
+  const listed =
+    operations > 0 || excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";
+  return `${head}: ${parts.join(", ")}${listed}${uncovered ? ` · ${uncovered}` : ""}`;
 }

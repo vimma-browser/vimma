@@ -10,31 +10,42 @@
  */
 
 import { nfkc } from "../text/strings.mjs";
+import { CLI_IDS } from "./agent-cli.mjs";
 
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
 
-/** `:mcp forget` (decision 8): the container's cookies and site data go; the workspace stays. */
+/**
+ * `:mcp forget` (decision 8): the agent workspace's cookies and site data go, every conversation's
+ * container's too (agent-chat-v2 Behaviour 40); the workspace and the containers stay.
+ */
 export const MCP_FORGET_QUESTION =
-  "Delete the agent workspace's cookies and site data (its logins)? y/N";
+  "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N";
 
 /**
  * @typedef {{ kind: "status" } | { kind: "on" } | { kind: "off" } | { kind: "forget" }
- *   | { kind: "revoke" } | { kind: "log" } | { kind: "refuse", text: string }} McpCommand
+ *   | { kind: "revoke" } | { kind: "log", filter?: string } | { kind: "request" }
+ *   | { kind: "refuse", text: string }} McpCommand
  */
 
 /**
- * `:mcp [on|off|revoke|forget|log]` (`log`: docs/specs/mcp-drive.md D14).
+ * `:mcp [on|off|revoke|forget|log [<text>]|request]` (`log`: docs/specs/mcp-drive.md D14, its
+ * filter docs/specs/agent-apis.md behaviour 62; `request`:
+ * the waiting question's whole text, such as a save's file, docs/specs/agent-export.md
+ * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8).
  * @param {string | undefined} text
  * @returns {McpCommand}
  */
 export function parseMcpCommand(text) {
-  const word = (text ?? "").trim().toLowerCase();
+  const [first = "", ...rest] = (text ?? "").trim().split(/\s+/);
+  const word = first.toLowerCase();
   if (!word) return { kind: "status" };
-  if (["on", "off", "forget", "revoke", "log"].includes(word)) {
+  // docs/specs/agent-apis.md behaviour 62: the rest of the line is the filter, as typed.
+  if (word === "log" && rest.length) return { kind: "log", filter: rest.join(" ") };
+  if (!rest.length && ["on", "off", "forget", "revoke", "log", "request"].includes(word)) {
     return /** @type {McpCommand} */ ({ kind: word });
   }
-  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget or log" };
+  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget, log [<text>] or request" };
 }
 
 /**
@@ -128,10 +139,13 @@ export function mcpStatus({ enabled, from, workspace }) {
 
 /**
  * What `:mcp` adds to its status while agents use Vimma (decision 25): connections, waiting
- * questions, and grants with the time left on the one ending first.
- * @param {{ connections: number, waiting: number, grants: readonly { until: number }[], now: number }} a
+ * questions, grants with the time left on the one ending first, and each standing write allowance
+ * in force with the writes it has left (docs/specs/agent-apis.md behaviour 42).
+ * @param {{ connections: number, waiting: number, grants: readonly { until: number }[], now: number,
+ *   allowances?: readonly { left: number, data: unknown }[] }} a  `data`: the allowance as `m`
+ *   made it, with its `service` and `op`
  */
-export function mcpActivity({ connections, waiting, grants, now }) {
+export function mcpActivity({ connections, waiting, grants, now, allowances = [] }) {
   /** @param {number} n @param {string} one */
   const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
   let out = "";
@@ -143,6 +157,13 @@ export function mcpActivity({ connections, waiting, grants, now }) {
     const which = grants.length === 1 ? "it ends" : "the first ends";
     const lasts = grants.length === 1 ? "until its agent quits" : "until their agents quit";
     out += ` · ${count(grants.length, "grant")}, ${first === Infinity ? lasts : `${which} in ${left}m`}`;
+  }
+  if (allowances.length) {
+    const listed = allowances.map((a) => {
+      const d = /** @type {{ service?: unknown, op?: unknown }} */ (a.data ?? {});
+      return `${String(d.service)} ${String(d.op)} ${a.left} left`;
+    });
+    out += ` · writes allowed: ${listed.join(", ")}`;
   }
   return out;
 }
@@ -171,6 +192,9 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-hover": "vimma_hover",
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
+  "agent-api-propose": "vimma_api_propose",
+  "agent-api-record": "vimma_api_record",
+  "agent-save": "vimma_save",
 });
 /**
  * Tools that ask every time, under any grant, and whose answer never makes a grant: showing a
@@ -181,8 +205,12 @@ export const AGENT_TOOLS = Object.freeze({
  * (a submission, a dangerous or unscanned download) do the same.
  */
 export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
-/** Questions that may wait: per connection and in all (decision 17). */
-export const QUEUE_LIMITS = Object.freeze({ perConnection: 4, total: 16 });
+/**
+ * Questions that may wait: per connection and in all (decision 17), and of those, how many may
+ * wait without a time limit (agent-chat-v2 V2), so half the places always free up in time for
+ * MCP clients, a page's downloads and full control.
+ */
+export const QUEUE_LIMITS = Object.freeze({ perConnection: 4, total: 16, untimed: 8 });
 /**
  * @typedef {{ max: number, ms: number, key?: string }} RateLimit  at most `max` calls in any
  *   window of `ms`; `key`: the `[mcp]` key that sets `max`, which a refusal names
@@ -250,15 +278,11 @@ export const SCREENSHOT_RATE = Object.freeze({ max: 12, ms: 60_000 });
 export const CONSOLE_RATE = Object.freeze({ max: 30, ms: 60_000 });
 
 /**
- * `agent-api-call` requests per connection in any window of `ms` (docs/specs/agent-apis.md
- * behaviour 20, decision 17), counted before anything is asked, whether the call is then asked,
- * runs under a grant or is refused: a granted agent in a loop would otherwise spend the user's
- * quota with the service. `[mcp] api_per_minute` sets `max`.
+ * `[mcp] api_per_minute`'s default and bounds' window: the reads a minute of a service the user
+ * looked at or named (docs/specs/agent-apis.md behaviour 47, decision 39). The other limits of the
+ * API tools, and how each is counted, are api/api-rate.mjs's.
  */
-export const API_RATE = Object.freeze({ max: 30, ms: 60_000, key: "api_per_minute" });
-
-/** `agent-api-find` requests per connection in any window of `ms` (agent-apis behaviour 20). */
-export const API_FIND_RATE = Object.freeze({ max: 30, ms: 60_000 });
+export const API_RATE = Object.freeze({ max: 120, ms: 60_000, key: "api_per_minute" });
 
 /** A sliding window of each connection's calls of one kind, at most `max` in any `ms`. */
 export class CallRate {
@@ -365,22 +389,39 @@ export class LoadRate extends CallRate {
   }
 }
 
-/** How many calls `:mcp log` keeps (mcp-drive D14). */
+/** How many calls `:mcp log` keeps (mcp-drive D14), besides the API rows below. */
 export const LOG_SIZE = 100;
+/**
+ * How many rows of the API tools `:mcp log` keeps beside LOG_SIZE others
+ * (docs/specs/agent-apis.md behaviour 74): a long task's page steps would push a service's
+ * calls out of 100 before `:api log` is read. Memory only, as the rest of the log.
+ */
+export const API_LOG_SIZE = 500;
+/** The tools whose rows API_LOG_SIZE counts (agent-apis decision 11). @type {Set<string>} */
+const API_LOG_TOOLS = new Set([
+  AGENT_TOOLS["agent-api-find"],
+  AGENT_TOOLS["agent-api-call"],
+  AGENT_TOOLS["agent-api-propose"],
+  AGENT_TOOLS["agent-api-record"],
+]);
 
 /**
- * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "cancelled" | "in-use"
- *   | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
- *   | "checkpoint-here" | "replied"} LogOutcome
+ * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled"
+ *   | "in-use" | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
+ *   | "checkpoint-here" | "replied" | "added" | "tried" | "more" | "allowance"} LogOutcome
  *   allowed once, run under a grant, why it was denied, that it stopped while it ran (`why`:
  *   changed, in-use, timeout, denied), a follow it made (`detail`: the URL loaded), that it
  *   failed after the yes (a show whose window could not switch), or the user's yes or no at a
  *   payment or form checkpoint (docs/specs/mcp-checkpoints.md Behaviour 6), `a` there among
  *   them (mcp-consequence K5), or the status an API call's reply came with (`replied`, `why`:
- *   the status; docs/specs/agent-apis.md behaviour 19)
+ *   the status; docs/specs/agent-apis.md behaviour 19), or that a proposal's entry was written to
+ *   apis/ (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31),
+ *   or `m` on a write's question (`more`), or a write a standing allowance covered (`allowance`,
+ *   `why`: which of its writes, behaviour 42)
  * @typedef {{ at: number, client: string, tool: string, title: string, detail: string,
- *   outcome: LogOutcome, why?: string }} LogEntry  `detail`: the keys or URL, as the question
- *   showed them
+ *   outcome: LogOutcome, why?: string, service?: string, host?: string }} LogEntry  `detail`:
+ *   the keys or URL, as the question showed them; `service` and `host`: what `:mcp log <text>`
+ *   filters by (docs/specs/agent-apis.md behaviour 62), from the question's `what` (logPlace)
  */
 
 /** How deep `frozenCopy` goes before it refuses: far more than any request's shape. */
@@ -456,9 +497,10 @@ export function frozenCopy(value) {
 }
 
 /**
- * The last LOG_SIZE agent calls, asked or under a grant (mcp-drive D14, security.md M23). In
- * memory only, like grants (vimma-mcp decision 22): it would hold the agent workspace's
- * browsing, which nothing writes to disk.
+ * The last LOG_SIZE agent calls, asked or under a grant, and beside them the last API_LOG_SIZE
+ * calls of the API tools (mcp-drive D14, security.md M23, agent-apis behaviour 74), in one list
+ * in the order they came. In memory only, like grants (vimma-mcp decision 22): it would hold
+ * the agent workspace's browsing, which nothing writes to disk.
  */
 export class AgentLog {
   constructor() {
@@ -469,9 +511,14 @@ export class AgentLog {
   /** @param {LogEntry} entry */
   add(entry) {
     // Its own frozen row: neither the caller's object nor a reader's can change it (M62).
-    this.rows.push(frozenCopy(entry));
-    // A count of 0 or less removes nothing.
-    this.rows.splice(0, this.rows.length - LOG_SIZE);
+    const row = frozenCopy(entry);
+    this.rows.push(row);
+    // Only a row of the same kind makes room, so the oldest of that kind goes.
+    const api = API_LOG_TOOLS.has(row.tool);
+    const sameKind = (/** @type {Readonly<LogEntry>} */ r) => API_LOG_TOOLS.has(r.tool) === api;
+    if (this.rows.filter(sameKind).length > (api ? API_LOG_SIZE : LOG_SIZE)) {
+      this.rows.splice(this.rows.findIndex(sameKind), 1);
+    }
   }
 
   /**
@@ -509,59 +556,139 @@ export const isBuiltinConn = (conn) =>
   typeof conn === "string" && conn.startsWith(BUILTIN_CONN_PREFIX);
 
 /**
- * What questions, notices and `:mcp log` call a conversation (Behaviour 31).
+ * What questions, notices and `:mcp log` call a conversation (Behaviour 31): `built-in` for a
+ * model provider's, the CLI's id for one an agent CLI runs (builtin-agent-cli decision 1), so
+ * the user answering a checkpoint knows which program asks. Only an id Vimma knows is shown,
+ * and only for a provider of kind `cli`, the only kind that runs one.
  * @param {string} title
+ * @param {{ kind?: string, cli?: string }} [provider]  the conversation's provider
  */
-export const builtinLabel = (title) => `built-in · ${title}`;
+export const builtinLabel = (title, provider) => {
+  const cli = provider?.kind === "cli" ? (provider.cli ?? "") : "";
+  return `${CLI_IDS.includes(cli) ? cli : "built-in"} · ${title}`;
+};
+
+/** Anything but a letter or digit: a separator, or nothing, between and before the words. */
+const NAME_GAP = "[^\\p{L}\\p{N}]*";
 
 /**
- * An MCP client's name as shown: one that starts with "built-in" (in any case, with any
- * separator or none, after spaces, invisible characters or compatibility look-alikes) gets
- * ` (mcp)`, so no other program can pass as the built-in agent (Behaviour 31). Look-alikes of
- * other scripts are not caught; the label is the client's own claim, which grants nothing.
+ * The names an MCP client may not start with: `built-in`, and a CLI's id followed by any
+ * character but a letter, digit, mark, `-` or `_` (a modifier letter such as `ˑ` counts, since
+ * some look like a dot), as a CLI conversation's label is
+ * (`claude-code · Weekly groceries`). The CLIs' own names over MCP (`claude-code`,
+ * `codex-mcp-client`, `gemini-cli-mcp-client`) stay as they are.
+ */
+const RESERVED_NAME = new RegExp(
+  `^${NAME_GAP}(?:built${NAME_GAP}in|(?:${CLI_IDS.map((id) =>
+    id
+      .split("-")
+      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(NAME_GAP),
+  ).join("|")})(?:[^\\p{L}\\p{N}\\p{M}_-]|\\p{Lm}))`,
+  "iu",
+);
+
+/**
+ * An MCP client's name as shown: one that starts with "built-in" or as a CLI conversation's
+ * label (in any case, after spaces, invisible characters or compatibility look-alikes; see
+ * RESERVED_NAME) gets ` (mcp)`, so no other program can pass as a conversation (Behaviour 31).
+ * Look-alikes of other scripts are not caught; the label is the client's own claim, which
+ * grants nothing.
  * @param {string} name  the client's self-reported name
  */
 export function mcpClientName(name) {
-  // Compatibility forms folded, invisible format characters dropped, any separator allowed.
-  const plain = name.normalize("NFKC").replace(/\p{Cf}/gu, "");
-  return /^[\s\p{P}]*built[\s\p{P}]*in/iu.test(plain) ? `${name} (mcp)` : name;
+  // Compatibility forms folded, invisible characters (format and default-ignorable ones, such as
+  // variation selectors and the Hangul filler) dropped, any separator allowed.
+  const plain = name.normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "");
+  return RESERVED_NAME.test(plain) ? `${name} (mcp)` : name;
 }
 
 /**
  * @typedef {string | number} ConnId
  * @typedef {{ id: number, conn: ConnId, tool: string, always?: boolean,
- *   covered?: true | string, grants?: true }} AgentRequest  `always`: asks even under a grant,
+ *   covered?: true | string, grants?: true, untimed?: true }} AgentRequest  `always`: asks even
+ *   under a grant,
  *   and its answer never makes one (decision 31 d); `covered`: a form a grant covers all the
  *   same, `true` for a harmless one, or the allowance that covers it
  *   (docs/specs/mcp-consequence.md K1, K5); `grants`: `a` on it makes the connection's grant when
  *   it has none and adds the allowance `covered` names (a token service's read,
- *   docs/specs/agent-apis.md behaviour 16)
+ *   docs/specs/agent-apis.md behaviour 16); `untimed`: a conversation's checkpoint, which waits
+ *   without the ask timeout (docs/specs/agent-chat-v2.md V1)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
- *   allowed?: Set<string> }} ConnState  `grant`: when the connection's grant ends, 0 for none,
+ *   allowed?: Set<string>,
+ *   writes?: Map<string, { used: number, of: number, data: unknown, gen: number }>,
+ *   task?: true, tasks?: number }}
+ *   ConnState  `task`: a conversation's task runs, so its
+ *   checkpoints wait without a time limit (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
  *   had it; `allowed`: the allowances `a` made under the grant in force, which end with it
- *   (setGrant)
+ *   (setGrant); `writes`: the standing write allowances `m` made under it, by key, with how many
+ *   writes each has covered (docs/specs/agent-apis.md behaviours 39 to 42), which end with it too
  * @typedef {{ conn: ConnId, until: number }} AgentGrant  one per connection, for every tool but
  *   ALWAYS_ASK (mcp-grants G1, G5)
  * @typedef {{ id: number, allow: true } | { id: number, allow: false,
- *   reason: "user" | "timeout" | "muted" }} Resolution
- * @typedef {{ kind: "once" } | { kind: "deny" } | { kind: "mute" }
+ *   reason: "user" | "timeout" | "ignored" }} Resolution
+ * @typedef {{ kind: "once", choice?: "try" | "keep" | "reads" } | { kind: "deny" }
+ *   | { kind: "mute" }
  *   | { kind: "grant", minutes: number }
- *   | { kind: "here", key: string }} Answer  `here`: `a` on a form checkpoint, which allows that
+ *   | { kind: "here", key: string }
+ *   | { kind: "more", key: string, data: unknown }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
- *   (docs/specs/mcp-consequence.md K5)
- * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number }
- *   | { kind: "deny", reason: "busy" | "muted" }} Admission
+ *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question, a yes
+ *   to the queue (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded one
+ *   (docs/specs/recorded-apis.md behaviour 68); `more`: `m` on an API write's question,
+ *   which allows that write and, under a grant, the next writes the caller finds covered by
+ *   `key`, as many as the offer in `data` counts (allowanceCount), with `data` kept for it
+ *   (agent-apis behaviours 39 to 42, recorded-apis behaviour 36)
+ * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number, untimed?: true }
+ *   | { kind: "deny", reason: "busy" | "muted" | "ignored" }} Admission  `untimed`: the question
+ *   waits without the ask timeout; `muted`: three noes in a row, for a minute; `ignored`: `x`,
+ *   until the connection closes (issue #1786)
  */
 
 /**
  * A connection's grant starts or ends: the allowances `a` made under the one before go with it
- * (docs/specs/mcp-consequence.md K5).
- * @param {{ grant: number, allowed?: Set<string> }} c @param {number} until
+ * (docs/specs/mcp-consequence.md K5), and so do the write allowances `m` made.
+ * @param {{ grant: number, allowed?: Set<string>, writes?: Map<string, unknown> }} c
+ * @param {number} until
  */
 function setGrant(c, until) {
   c.grant = until;
   delete c.allowed;
+  // docs/specs/agent-apis.md behaviour 41: a write allowance never outlasts the grant it was
+  // made under, nor carries over to the next one.
+  delete c.writes;
+}
+
+/**
+ * How many writes a standing allowance covers after the one asked when its answer names no count
+ * (docs/specs/agent-apis.md decision 37); api/api-allowance.mjs's ALLOWANCE_WRITES, which imports
+ * this module.
+ */
+const WRITE_ALLOWANCE = 10;
+/**
+ * The most writes any allowance covers (recorded-apis behaviour 36); api-allowance.mjs's
+ * RECORDED_ALLOWANCE_WRITES. A count above it is cut to it, so that no `data` the host passes
+ * on can make an allowance longer.
+ */
+const MAX_WRITE_ALLOWANCE = 50;
+
+/**
+ * The count of the allowance an `m` makes, read from the offer the question showed (its `data`)
+ * and never from the answer, since a count typed before `m` is ignored: a whole number from 1,
+ * cut at MAX_WRITE_ALLOWANCE for a recorded offer (one with its operation's `shape`) and at
+ * WRITE_ALLOWANCE for any other; anything else is WRITE_ALLOWANCE.
+ * @param {unknown} data
+ */
+function allowanceCount(data) {
+  const d = /** @type {{ count?: unknown, shape?: unknown }} */ (
+    data !== null && typeof data === "object" ? data : {}
+  );
+  const most = typeof d.shape === "string" ? MAX_WRITE_ALLOWANCE : WRITE_ALLOWANCE;
+  const count = d.count;
+  return typeof count === "number" && count >= 1 && (Number.isInteger(count) || count === Infinity)
+    ? Math.min(count, most)
+    : WRITE_ALLOWANCE;
 }
 
 /**
@@ -590,6 +717,8 @@ export class AgentQueue {
     /** False from `:mcp off` until MCP is on again: no session is taken or parked meanwhile. */
     this.sessions = true;
     this.nextId = 1;
+    /** Each write allowance's own number, so a count is given back only to its own. */
+    this.writeGen = 1;
   }
 
   /**
@@ -651,14 +780,18 @@ export class AgentQueue {
     }
   }
 
-  /** The waiting requests, oldest first. */
+  /**
+   * The waiting requests: those with a time limit first, then those without, each oldest first,
+   * so a checkpoint that may wait for hours never lets a timed question run out unseen behind it
+   * (docs/specs/agent-chat-v2.md V2).
+   */
   get waiting() {
-    return [...this.queue];
+    return [...this.queue.filter((r) => !r.untimed), ...this.queue.filter((r) => r.untimed)];
   }
 
-  /** The request to ask about now: the oldest. */
+  /** The request to ask about now: the first of `waiting`. */
   head() {
-    return this.queue[0] ?? null;
+    return this.waiting[0] ?? null;
   }
 
   /**
@@ -677,7 +810,11 @@ export class AgentQueue {
     const always = asked || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
-    if (c.mutedUntil > now) return { kind: "deny", reason: "muted" };
+    // Only `x` mutes for good (decision 13): the agent is told which mute it met, since waiting
+    // out the minute ends only the other one (issue #1786).
+    if (c.mutedUntil > now) {
+      return { kind: "deny", reason: c.mutedUntil === Infinity ? "ignored" : "muted" };
+    }
     if (c.grant && c.grant <= now) setGrant(c, 0);
     const cover = ALWAYS_ASK.includes(tool) ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
@@ -689,6 +826,21 @@ export class AgentQueue {
     }
     const id = this.nextId++;
     const grantable = grants && always && typeof cover === "string";
+    // agent-chat-v2 V1: a checkpoint (a question the conversation's grant does not cover) asked
+    // by a conversation of the chat waits until the user answers. A harmless form (`covered`
+    // true) and a token service's read (`grantable`) run under the grant, so asked without one
+    // they are a step's question under ctrl+Enter, which keeps the timeout; so does every
+    // question of an MCP client, whose tool calls have deadlines of their own.
+    // Only while the conversation's task runs: a download it started that asks after the task
+    // ended has no one at work waiting for it. And at most QUEUE_LIMITS.untimed at once; one
+    // more asks with the timeout.
+    const untimed =
+      isBuiltinConn(conn) &&
+      !!c.task &&
+      always &&
+      cover !== true &&
+      !grantable &&
+      this.queue.filter((r) => r.untimed).length < QUEUE_LIMITS.untimed;
     this.queue.push(
       always
         ? {
@@ -698,10 +850,42 @@ export class AgentQueue {
             always,
             ...(cover === undefined ? {} : { covered: cover }),
             ...(grantable ? { grants: /** @type {true} */ (true) } : {}),
+            ...(untimed ? { untimed: /** @type {true} */ (true) } : {}),
           }
         : { id, conn, tool },
     );
-    return { kind: "wait", id };
+    return untimed ? { kind: "wait", id, untimed: true } : { kind: "wait", id };
+  }
+
+  /**
+   * A conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it runs, its
+   * checkpoints wait without a time limit. At its end the ones still waiting (a download's,
+   * asked after the step that started it) get the timeout like any other question.
+   * @param {ConnId} conn @param {boolean} running
+   * @returns {number[]} the requests that now have a time limit, which the caller times
+   */
+  task(conn, running) {
+    const c = this.conns.get(conn);
+    if (!c) return [];
+    if (running) {
+      c.task = true;
+      c.tasks = (c.tasks ?? 0) + 1;
+      return [];
+    }
+    delete c.task;
+    const timed = this.queue.filter((r) => r.conn === conn && r.untimed);
+    for (const r of timed) delete r.untimed;
+    return timed.map((r) => r.id);
+  }
+
+  /**
+   * The number of the task `conn` runs or ran last, counting from 1; 0 before its first. A
+   * question that ended unanswered is not asked again in the same task (docs/specs/recorded-apis.md
+   * behaviour 41).
+   * @param {ConnId} conn
+   */
+  taskNumber(conn) {
+    return this.conns.get(conn)?.tasks ?? 0;
   }
 
   /** MCP is on again: sessions keep their grants across a reconnect as before. */
@@ -720,6 +904,22 @@ export class AgentQueue {
     // A waiting request's connection is open: disconnecting one drops its requests.
     const c = /** @type {ConnState} */ (this.conns.get(request.conn));
     this.#drop(id);
+    if (answer.kind === "more") {
+      // docs/specs/agent-apis.md behaviours 39 and 41: `m` sends this write and allows the next
+      // ones its caller finds covered, under the grant in force. Without one it is a yes to this
+      // step, as K5's `a` is. Another `m` on the same key starts a new count; it never adds.
+      c.denials = 0;
+      if (c.grant && c.grant <= now) setGrant(c, 0);
+      if (c.grant && c.mutedUntil <= now) {
+        (c.writes ??= new Map()).set(answer.key, {
+          used: 0,
+          of: allowanceCount(answer.data),
+          data: answer.data,
+          gen: this.writeGen++,
+        });
+      }
+      return { resolved: [{ id, allow: true }] };
+    }
     if (answer.kind === "here") {
       c.denials = 0;
       if (c.grant && c.grant <= now) setGrant(c, 0);
@@ -735,7 +935,12 @@ export class AgentQueue {
         ],
       };
     }
-    if (answer.kind === "grant" && request.grants && typeof request.covered === "string") {
+    if (
+      answer.kind === "grant" &&
+      request.grants &&
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`)
+      typeof request.covered === "string"
+    ) {
       // agent-apis behaviour 16: `a` on a token service's read covers that service until the
       // grant ends, making the grant when there is none; a grant already in force keeps its end.
       c.denials = 0;
@@ -794,7 +999,7 @@ export class AgentQueue {
           ...rest.map((r) => ({
             id: r.id,
             allow: /** @type {false} */ (false),
-            reason: /** @type {"muted"} */ ("muted"),
+            reason: /** @type {"ignored"} */ ("ignored"),
           })),
         ],
       };
@@ -851,6 +1056,139 @@ export class AgentQueue {
     if (!c || !c.grant) return false;
     setGrant(c, 0);
     return true;
+  }
+
+  /**
+   * Ends every connection's allowance for the service `name` (`api:<name>:<origin>`, made by `a`
+   * on its first read's question), when the user removes it (docs/specs/agent-apis.md decision
+   * 59), so that a service added again under that name asks again. Grants stay.
+   * @param {string} name
+   * @returns {number} how many connections had a cover, plus how many had a write allowance
+   */
+  endApiAllowances(name) {
+    // Its write allowances (behaviour 41) go too.
+    const writes = this.endWriteAllowances(name);
+    let n = 0;
+    for (const c of this.conns.values()) {
+      let had = false;
+      for (const key of [...(c.allowed ?? [])]) {
+        if (key === `api:${name}` || key.startsWith(`api:${name}:`)) {
+          c.allowed?.delete(key);
+          had = true;
+        }
+      }
+      if (had) n++;
+    }
+    return n + writes;
+  }
+
+  /**
+   * Whether `conn`'s grant in force holds the allowance `key` (agent-task-sites T4).
+   * @param {ConnId} conn @param {string} key @param {number} now
+   */
+  allows(conn, key, now) {
+    const c = this.conns.get(conn);
+    return !!c && c.grant > now && !!c.allowed?.has(key);
+  }
+
+  /**
+   * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42): counted
+   * under `key` while `conn`'s grant is in force and the connection is not muted, at most the
+   * allowance's count of times; after the last it covers nothing. The caller has checked that the
+   * write is shaped like the one asked (decision 42) before it takes one.
+   * @param {ConnId} conn @param {string} key @param {number} now
+   * @returns {{ used: number, of: number, data: unknown, gen: number } | null}  `used`: which of
+   *   the allowance's writes this is; `gen`: the allowance's number, for returnWrite; null: none
+   *   covers it, so the write asks
+   */
+  takeWrite(conn, key, now) {
+    const c = this.conns.get(conn);
+    if (!c) return null;
+    if (c.grant && c.grant <= now) setGrant(c, 0);
+    const a = c.writes?.get(key);
+    if (!c.grant || !a || c.mutedUntil > now || a.used >= a.of) return null;
+    a.used++;
+    // Kept while spent, so that a write a pause then stopped can give its count back
+    // (returnWrite); a spent one is listed nowhere and covers nothing.
+    return { used: a.used, of: a.of, data: a.data, gen: a.gen };
+  }
+
+  /**
+   * Whether a write that takeWrite covered is still covered when it is about to be sent after a
+   * wait (recorded-apis behaviour 28's pace): `conn` holds the same allowance (`gen`, takeWrite's)
+   * under `key`, its grant is in force and it is not muted. An allowance that ended meanwhile
+   * (the grant, a failed write, a change of the service) covers none of the writes it counted
+   * before it ended.
+   * @param {ConnId} conn @param {string} key @param {number} gen @param {number} now
+   */
+  holdsWrite(conn, key, gen, now) {
+    const c = this.conns.get(conn);
+    const a = c?.writes?.get(key);
+    return !!c && !!a && a.gen === gen && c.grant > now && !(c.mutedUntil > now);
+  }
+
+  /**
+   * Gives back the count of a covered write that was never sent: a pause the service asked for
+   * stopped it (behaviour 50: a `busy` refusal leaves the allowance as it was).
+   * Only to the allowance it was taken from: one `m` made again meanwhile starts its own count.
+   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
+   * @returns {boolean} whether a count was given back
+   */
+  returnWrite(conn, key, gen) {
+    const a = this.conns.get(conn)?.writes?.get(key);
+    if (!a || a.gen !== gen || a.used <= 0) return false;
+    a.used--;
+    return true;
+  }
+
+  /**
+   * Ends `conn`'s write allowance under `key`: a covered write failed (behaviour 41).
+   * @param {ConnId} conn @param {string} key
+   * @returns {boolean} whether there was one
+   */
+  endWrite(conn, key) {
+    return !!this.conns.get(conn)?.writes?.delete(key);
+  }
+
+  /**
+   * Ends every connection's write allowances for the service `name` (keys `api:<name>:…`): its
+   * file changed or went, or its token was entered again or forgotten (behaviour 41).
+   * @param {string} name
+   * @returns {number} how many connections had one
+   */
+  endWriteAllowances(name) {
+    let n = 0;
+    for (const c of this.conns.values()) {
+      let had = false;
+      for (const key of [...(c.writes?.keys() ?? [])]) {
+        if (key.startsWith(`api:${name}:`)) {
+          c.writes?.delete(key);
+          had = true;
+        }
+      }
+      if (had) n++;
+    }
+    return n;
+  }
+
+  /**
+   * The write allowances in force at `now`, for the status bar and `:mcp` (behaviour 42): each
+   * with its connection, its key, the writes it has left and the data `m` stored.
+   * @param {number} now
+   * @returns {{ conn: ConnId, key: string, left: number, data: unknown }[]}
+   */
+  writeAllowances(now) {
+    /** @type {{ conn: ConnId, key: string, left: number, data: unknown }[]} */
+    const out = [];
+    for (const [conn, c] of this.conns) {
+      if (!(c.grant > now) || c.mutedUntil > now) continue;
+      for (const [key, a] of c.writes ?? []) {
+        if (a.used < a.of) {
+          out.push({ conn, key, left: a.of - a.used, data: a.data });
+        }
+      }
+    }
+    return out;
   }
 
   /**

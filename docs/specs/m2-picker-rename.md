@@ -34,6 +34,9 @@ foo`, the command line's text side channel) the label is set directly; without, 
   prompt `ui/rename-prompt.mjs` (`div#vimma-rename`, the command line's panel, row, prompt and
   input styling) opens at the window's foot, prefilled with the current label and selected.
   `Enter` applies (empty clears), `Esc` or focus leaving cancels, a tab switch closes it.
+  (Since changed: while the prompt line is open, a notice sits above it, as above the command
+  line, because the y/N questions the same line asks end at its right, where a notice covered
+  them; issue #1813.)
 - **Labels** (`host/tab-labels.mjs`): `getTabLabel(tab)` / `setTabLabelOf(tab, text)` over
   `SessionStore.setCustomTabValue(tab, "vimma.tabLabel", label)`, normalised by core's
   `normalizeTabLabel` (bidi and format characters stripped, whitespace collapsed, 100 clusters);

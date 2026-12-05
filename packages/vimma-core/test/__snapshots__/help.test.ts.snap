@@ -5,6 +5,7 @@ exports[`help table > help text for defaults matches the snapshot 1`] = `
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab
@@ -107,6 +108,7 @@ Page
   view_source               gf                                                   View the page's source in a new tab
   suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
   suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  login_fill                (unbound)                                            Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -294,6 +296,7 @@ Agents
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
   addon_popup               (unbound)                                            Open an add-on's popup by name (:addon name)
+  addon_commands            (unbound)                                            Picker of every add-on's commands (:addoncommands)
 
 Site
   site_permissions          (unbound)                                            Site permissions picker: allow, block, reset (:site)
@@ -347,6 +350,7 @@ exports[`help table > help text for the macOS defaults matches the snapshot (#38
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab
@@ -449,6 +453,7 @@ Page
   view_source               gf                                                   View the page's source in a new tab
   suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
   suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  login_fill                (unbound)                                            Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -636,6 +641,7 @@ Agents
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
   addon_popup               (unbound)                                            Open an add-on's popup by name (:addon name)
+  addon_commands            (unbound)                                            Picker of every add-on's commands (:addoncommands)
 
 Site
   site_permissions          (unbound)                                            Site permissions picker: allow, block, reset (:site)

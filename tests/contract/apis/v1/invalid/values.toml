@@ -1,0 +1,12 @@
+spec = "http://example.com/openapi.json"
+base = "https://api.example.com"
+auth = "cookies"
+token_header = "Host"
+only = "issues"
+read_ops = ["two words"]
+write = "no"
+max_chars = 10
+sites = ["https://example.com"]
+proposed = 1
+prefer = "api"
+purpose = ""

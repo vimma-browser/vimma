@@ -94,11 +94,12 @@ export const RESTRICTED: Record<string, Restricted> = {
   /**
    * The user's activation for their own hint (docs/security/12-agents-mcp.md M26; issue #1303):
    * the one place Vimma gives a page transient user activation. Only VimmaChild imports it, for
-   * the parent's `Vimma:ActivateHint`; a module the agent's clicks reach could hand the page the
-   * user's gesture.
+   * the parent's `Vimma:ActivateHint`, and VimmaFrameHintsChild, for the parent's
+   * `VimmaFrameHints:Press` (a label the user typed over an extension's frame, K18); a module
+   * the agent's clicks reach could hand the page the user's gesture.
    */
   "actors/user-gesture.mjs": {
-    importers: ["actors/VimmaChild.sys.mjs"],
+    importers: ["actors/VimmaChild.sys.mjs", "actors/VimmaFrameHintsChild.sys.mjs"],
     review:
       "a new caller of the user's activation needs a security review (docs/security/12-agents-mcp.md section 12, M26)",
   },
@@ -144,7 +145,8 @@ export const RESTRICTED: Record<string, Restricted> = {
   },
   /**
    * The agent APIs' requests (docs/security/12-agents-mcp.md M69): a privileged request with the
-   * local-address check at connect time, no cookie, no redirect and a byte cap. ApiHost, which
+   * local-address check at connect time, no cookie (but a recorded call's container's, M87), no
+   * redirect and a byte cap. ApiHost, which
    * sends only a request buildRequest confined to a service's base, and a description it
    * located, is its only caller; another module could reach any address with it.
    */
@@ -154,7 +156,7 @@ export const RESTRICTED: Record<string, Restricted> = {
       "a new caller of the agent APIs' requests needs a security review (docs/security/12-agents-mcp.md M69)",
   },
   /**
-   * The tokens of apis.toml's services (docs/specs/agent-apis.md decision 6,
+   * The tokens of the service files' services (docs/specs/agent-apis.md decision 6,
    * docs/security/12-agents-mcp.md M71): only ApiHost reads one, to attach it to a request under
    * the service's base and to scrub the reply of it. Any other importer could read a token.
    */

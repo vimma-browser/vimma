@@ -250,6 +250,13 @@ such a result, and nothing otherwise.)
   loads it. It names no page, so a private window keeps it. Added without a version bump, like
   `loading`.
   [tab-sleep](tab-sleep.md), behaviour 15 and decision 18.)
+  (Since changed: a tab that SessionStore restores, a sleeping tab woken by selecting it or the
+  selected tab of a restored window, is `loading` from the start of its restore until its page
+  commits, and then as any page. Firefox marks such a tab busy late or not at all, so `state`
+  reported it loaded while its page was still to come, and a script that waited for that went
+  on too early. A restore stopped before its page committed (a download, a hand-off to another
+  app) stays `loading`, as SessionStore still counts the tab restoring;
+  [#1863](https://github.com/vimma-browser/vimma/issues/1863).)
   (Since changed: a tab in a temporary container is listed with `temporary: true`, and the
   field is left out for every other tab. Added without a version bump, like `asleep`; behind
   `vimma.feature.temporary_containers` until that feature is on.
@@ -421,7 +428,11 @@ Spec: [vimma-mcp](vimma-mcp.md) (decisions 2-4), ADR-019. Fixtures:
   `cancelled`; no other error has a `reason`. (Since changed: a `busy` denial for a used-up
   per-connection rate also carries `retryAfter`, the milliseconds until the next call is
   allowed, when the connection's vimma-ctl is at least as new as Vimma, and its message names
-  the limit; see [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md) M20 and M32.)
+  the limit; see [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md) M20 and M32.
+  Since changed too: a connection the user muted with `x` is denied with the reason `ignored`,
+  apart from the minute's `muted`, again only to a vimma-ctl at least as new as Vimma; issue
+  [#1786](https://github.com/vimma-browser/vimma/issues/1786). Fixtures:
+  `response-denied-ignored.valid.json`, `.invalid.json`.)
 - **Agent commands** (role `agent` only; `agent-hello` must come first, and only once):
 
   | Command        | `args`                                                     | `result`                                                                         |
@@ -436,7 +447,8 @@ Spec: [vimma-mcp](vimma-mcp.md) (decisions 2-4), ADR-019. Fixtures:
 
   `name` and `version` are 1 to 64 printable characters and `via` 1 to 32 (no control
   characters, no bidirectional marks or overrides). `tab` is a tab id as `state` gives it
-  (digits). `url` is http or https only, at most 65536 characters. `max_chars` is 1 to 500000,
+  (digits). `url` is http or https only, at most 65536 characters (since changed: 2048 for
+  `agent-open`, vimma-mcp decision 48). `max_chars` is 1 to 500000,
   and the server caps it at `[mcp] max_read_chars`. `text` is the page text between
   `<untrusted-web-content>` and `</untrusted-web-content>` lines; a delimiter inside the page
   text is broken with a zero-width space. `selection` and `language` may be `null`.

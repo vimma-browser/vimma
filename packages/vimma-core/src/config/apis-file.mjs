@@ -3,10 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * apis.toml, the services an agent may call, beside config.toml (docs/specs/agent-apis.md,
- * behaviours 1 to 4, decisions 2 to 4). It holds only `[api.<name>]` tables. Every value is
- * checked strictly and every error is reported at its line; a file with any error gives no
- * services, so that the host keeps the last good ones in force (behaviour 1).
+ * The services an agent may call, one file each in the folder `apis/` beside config.toml
+ * (docs/specs/agent-apis.md, behaviours 2 to 4 and 27 to 29, decisions 2 to 4 and 27): a service
+ * is `apis/<name>.toml`, its name is the file's name and its keys sit at the top level. Every
+ * value is checked strictly and every error is reported at its line; a file with any error puts
+ * its own service out of force and no other.
  *
  * `base` is the one place requests go and the origin a token is bound to, so it is held to one
  * written form: `https://`, an ASCII host that is not local, an optional port and a plain path,
@@ -14,17 +15,35 @@
  * a look-alike or a disguised address shows as what it is. Pure: the host reads the file.
  */
 import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MIN_MAX_CHARS } from "../api/api-reply.mjs";
+import { pathTemplate } from "../api/openapi-index.mjs";
 import { utf8Over } from "./bookmarks-file.mjs";
-import { formatPath, locateKeys, parseToml } from "./toml.mjs";
+import { DEFAULT_NAME, METHOD_OVERRIDE } from "../api/api-words.mjs";
+import {
+  formatPath,
+  locateKeys,
+  parseToml,
+  sameTomlValue,
+  tomlLiteral,
+  valueEnd,
+} from "./toml.mjs";
 
 /** @import { ConfigError } from "./config.mjs" */
 /** @import { Path } from "./toml.mjs" */
 
-export const APIS_FILE = "apis.toml";
-/** 32 services with long lists are well under 64 KiB; the bound keeps the parse small. */
-export const MAX_APIS_FILE_BYTES = 256 * 1024;
-/** Services one file holds (behaviour 2). */
+/** The folder of service files, beside config.toml (behaviour 27). */
+export const APIS_DIR = "apis";
+/** A service file's suffix: any other file in the folder is not a service (behaviour 27). */
+export const SERVICE_SUFFIX = ".toml";
+/** One service with long lists is well under 16 KiB; the bound keeps the parse small. */
+export const MAX_SERVICE_FILE_BYTES = 64 * 1024;
+/** Service files read from the folder, in name order (behaviour 27). */
 export const MAX_SERVICES = 32;
+/** `purpose`'s longest text (behaviour 28). */
+export const MAX_PURPOSE_CHARS = 120;
+/** The suffix a removed service file gets (decision 50); the folder's reader skips it. */
+export const REMOVED_SUFFIX = ".removed";
+/** The most removed copies of one file kept side by side (`.removed`, `.removed.2`, …). */
+export const MAX_REMOVED_COPIES = 20;
 /** The longest `base` or `spec`. */
 export const MAX_ADDRESS_CHARS = 2048;
 /** Strings in one of `only`, `read_ops` and `sites`. */
@@ -33,10 +52,17 @@ const MAX_LIST_ITEM = 200;
 
 /** A service's name (behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
+/** Whether `name` is a service's name (behaviour 2). @param {string} name */
+export const isServiceName = (name) => NAME.test(name);
 /** Operation ids as the converter keeps them (openapi-index.mjs, `ID`). */
 const OPERATION_ID = /^[\w./:-]{1,100}$/;
 /** A header name: an RFC 9110 token. */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/;
+/**
+ * `token_query`'s value (behaviour 53): RFC 3986's unreserved characters only, so the name reads
+ * the same encoded or not and the request's `<name>=[token]` is found at its end exactly.
+ */
+const QUERY_NAME = /^[A-Za-z0-9._~-]{1,64}$/;
 /** Printable ASCII and any letter, without controls: `only`'s tags and paths. */
 const PRINTABLE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u;
 /** One DNS label: letters, digits and inner hyphens, 63 at most. */
@@ -78,44 +104,148 @@ const RESERVED_HEADERS = new Set([
   "x-http-method-override",
   "x-http-method",
   "x-method-override",
+  // Some servers route by these as by the method-override ones (IIS URL Rewrite, older Symfony
+  // and Zend), so a value in them could reach a path outside `base`'s or `only`'s.
+  "x-original-url",
+  "x-rewrite-url",
+  "x-original-host",
+  "x-host",
+  "x-http-host-override",
 ]);
 
-/** Keys a service may have, in the order the spec lists them (behaviour 3). */
+/**
+ * Whether the browser sets `name`, or it routes or frames the request: neither the token nor a
+ * `[headers]` value is ever sent in it (decision 5, behaviour 52).
+ * @param {string} name
+ */
+export const browserSetsHeader = (name) =>
+  RESERVED_HEADERS.has(name.toLowerCase()) || /^(?:proxy-|sec-|x-forwarded-)/i.test(name);
+
+/**
+ * Whether `name` is a header whose value is a credential (behaviour 52): `Authorization`,
+ * `Cookie`, and any name with `auth`, `token`, `key`, `secret`, `session`, `passw`,
+ * `passphrase`, `credential`, `signature`, `csrf`, `jwt` or `bearer` in it. Such a value belongs
+ * in Vimma's store, sent as the token, never in a file that may be published.
+ * @param {string} name
+ */
+export const isCredentialHeader = (name) =>
+  /auth|token|key|secret|session|passw|passphrase|credential|signature|csrf|jwt|bearer|^cookie$/i.test(
+    name,
+  );
+
+/**
+ * Whether `name` is a header name: an RFC 9110 token of at most 64 characters, and not
+ * `__proto__`, which a plain object of headers would take as its prototype and never send.
+ * @param {unknown} name
+ * @returns {name is string}
+ */
+export const isHeaderName = (name) =>
+  typeof name === "string" && HEADER_NAME.test(name) && name !== "__proto__";
+
+/** The most names `[headers]` holds (behaviour 52). */
+export const MAX_HEADERS = 8;
+/** The longest value of `[headers]`, or of a header the description fixes (behaviour 52). */
+export const MAX_HEADER_VALUE = 256;
+/**
+ * Whether `value` can be a header's value as it is: 1 to MAX_HEADER_VALUE printable ASCII
+ * characters, so that no line break can start another header and nothing is changed on the way
+ * (behaviour 52); an empty value is one Necko drops (nsHttpHeaderArray::SetHeader), which would
+ * be shown and never sent.
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+export const isHeaderValue = (value) =>
+  typeof value === "string" && value.length <= MAX_HEADER_VALUE && /^[\x20-\x7e]+$/.test(value);
+
+/** Keys a service may have, in the order the specs list them (behaviour 3; recorded-apis 21). */
 const KEYS = [
+  "source",
+  "site",
   "spec",
   "base",
   "auth",
   "token_header",
+  "token_query",
   "only",
   "read_ops",
   "write",
   "max_chars",
   "sites",
   "proposed",
+  "write_allowance",
+  "shared_sign_in",
+  "purpose",
+  "enabled",
+  "headers",
+  "defaults",
 ];
 
 /**
  * @typedef {object} ApiService
- * @property {string} name
- * @property {number} line          its table's line, 1-based
- * @property {string} spec          an https address, or a file path as written
+ * @property {string} name          its file's name without `.toml`
+ * @property {string} file          its file, as `apis/<name>.toml`
+ * @property {number} line          1: a file holds one service
+ * @property {ApiSource} source     where its operations come from (recorded-apis behaviour 21)
+ * @property {string | null} site   the registrable domain of a recorded service, else null
+ * @property {string} spec          an https address, or a file path as written; a recorded
+ *   service's is `<name>.recorded.json`
  * @property {boolean} specIsUrl
  * @property {string} base          as checkBase writes it: no trailing slash
  * @property {string} origin        `base`'s origin, which a token is bound to
- * @property {"none" | "token"} auth
- * @property {string | null} tokenHeader  null: `Authorization: Bearer`
+ * @property {ApiAuth} auth
+ * @property {string | null} tokenHeader  null: `Authorization: Bearer`, or `token_query`'s place
+ * @property {string | null} tokenQuery  the query parameter the token goes in (behaviour 53)
  * @property {string[]} only
  * @property {string[]} readOps
  * @property {boolean} write
  * @property {number} maxChars
  * @property {string[]} sites       lower-case host names
  * @property {boolean} proposed
+ * @property {string | null} purpose  what the service was set up for (behaviour 28)
+ * @property {boolean} enabled     false: the user turned it off (behaviour 58)
+ * @property {boolean} writeAllowance  false: a write's question never offers the standing
+ *   allowance (behaviours 40 and 50)
+ * @property {boolean | null} [sharedSignIn]  a recorded service's `shared_sign_in`: true, every
+ *   conversation's calls use the agent workspace's sign-in; false, each its own; null, the line
+ *   is absent and the question may be asked (recorded-apis behaviours 41 and 42). A published
+ *   service has no such key.
+ * @property {[string, string][]} headers  `[headers]` in file order: each name and value, sent
+ *   with every request of the service (behaviour 52); a recorded service's, with each request
+ *   whose shape names the header (recorded-apis behaviours 59 and 61)
+ * @property {[string, string | number | boolean][]} [defaults]  a recorded service's
+ *   `[defaults]` in file order: each name and the value a call fills in when the agent leaves the
+ *   parameter out (recorded-apis behaviours 59 and 61); [] for a published service
  */
 
 /**
- * @typedef {object} ApisFile
- * @property {ApiService[] | null} services  null when the file has errors
- * @property {ConfigError[]} errors          each with `file: "apis.toml"`, in file order
+ * Where a service's operations come from: a description the service publishes (`spec`), or one
+ * Vimma wrote from the site's own traffic in the agent workspace (docs/specs/recorded-apis.md).
+ * @typedef {"published" | "recorded"} ApiSource
+ */
+
+/** A recorded service's description beside its file (recorded-apis behaviour 21). */
+const RECORDED_DESCRIPTION_SUFFIX = ".recorded.json";
+
+/**
+ * How a service signs in: with nothing, a token (in `Authorization: Bearer`, `token_header` or
+ * `token_query`), or a user name and password as basic authentication (behaviour 53).
+ * @typedef {"none" | "token" | "basic"} ApiAuth
+ */
+
+/**
+ * The values of a file with an error that passed their own checks, for the service's view
+ * (behaviour 60): a key left out has its default, and `undefined` is a value that was not read.
+ * @typedef {{ spec?: string, base?: string, origin?: string, auth?: ApiAuth,
+ *   tokenHeader?: string | null, tokenQuery?: string | null, only?: string[], write?: boolean,
+ *   writeAllowance?: boolean, proposed?: boolean, purpose?: string | null }} ServicePartial
+ */
+
+/**
+ * @typedef {object} ServiceFile
+ * @property {ApiService | null} service  null when the file has errors
+ * @property {ConfigError[]} errors       each with `file: "apis/<file name>"`, in file order
+ * @property {ServicePartial} [partial]   with errors only: what could still be read, `{}` for a
+ *   file that is not TOML or not read at all
  */
 
 /**
@@ -243,6 +373,69 @@ export function isLocalHost(host) {
 }
 
 /**
+ * Why `site` cannot be a recorded service's site, or null (recorded-apis behaviour 21): a host
+ * name as a URL's hostname writes it, in lower case with at least one dot, not an IP address and
+ * not local, so that `https://<site>` names one origin and its own hosts are those that end in
+ * `.<site>`. Syntax only: whether it is a registrable domain and not a public suffix needs the
+ * browser's suffix list, which the host checks.
+ * @param {unknown} site
+ */
+export function siteProblem(site) {
+  const message =
+    "site is a host name in lower case with a dot and not a local name or address, " +
+    "such as shop.example";
+  if (typeof site !== "string" || site.length > 253) return message;
+  const labels = site.split(".");
+  if (labels.length < 2 || !labels.every((l) => LABEL.test(l))) return message;
+  // The URL parser reads a host whose last label is a number (decimal, octal or hex) as an IPv4
+  // address (WHATWG URL, "ends in a number"), or refuses it: 0x7f.0.0.1 is 127.0.0.1.
+  if (/^(?:\d+|0x[0-9a-f]*)$/.test(labels.at(-1) ?? "")) return message;
+  if (isLocalHost(site)) return message;
+  return null;
+}
+
+/**
+ * Why `name` cannot be `token_header`, or null: a header name (an RFC 9110 token) that does not
+ * route or frame the request and is not one the browser sets. `:api add` holds a description's
+ * header name to the same rule (agent-apis behaviour 46).
+ * @param {unknown} name
+ */
+export function tokenHeaderProblem(name) {
+  if (!isHeaderName(name)) {
+    return "token_header is a header name, such as X-Api-Key";
+  }
+  if (browserSetsHeader(name)) {
+    return `token_header cannot be ${name}: the browser sets it`;
+  }
+  return null;
+}
+
+/**
+ * Why `name` cannot be `token_query`, or null (behaviour 53). `:api add` holds a description's
+ * query parameter to the same rule (behaviour 46).
+ * @param {unknown} name
+ */
+export function tokenQueryProblem(name) {
+  return typeof name === "string" && QUERY_NAME.test(name)
+    ? null
+    : "token_query is a query parameter's name of letters, digits and - . _ ~, such as api_key";
+}
+
+/**
+ * Whether a service signs in with something of the user's, a token or a password, which Vimma
+ * stores and attaches (behaviours 5 to 8 and 53).
+ * @param {Pick<ApiService, "auth">} service
+ */
+export const signsIn = (service) => service.auth !== "none";
+
+/**
+ * What a service that signs in needs from the user, as a refusal says it.
+ * @param {ApiAuth} auth
+ */
+export const needsWords = (auth) =>
+  auth === "basic" ? 'a user name and password (auth = "basic")' : 'a token (auth = "token")';
+
+/**
  * `base` checked and in its one form (behaviour 4, decision 4), or why it is refused.
  * @param {unknown} raw
  * @returns {{ ok: true, base: string, origin: string } | { ok: false, message: string }}
@@ -345,20 +538,101 @@ function stringList(v, ok) {
 }
 
 /**
- * A service's problems, and the service when it has none.
- * @param {string} name @param {Record<string, unknown>} raw
- * @returns {{ problems: { path: Path, message: string }[],
- *   service: Omit<ApiService, "name" | "line"> | null }}
+ * Why a path in `only` would silently undo the list, or null (decision 26). `/` alone, after
+ * the trailing `/` is dropped, keeps every operation, so the user's other entries limit nothing;
+ * a path the converter refuses (an empty, `.` or `..` segment, a space, `?`, `#` or a
+ * backslash) is in no index, so it keeps nothing. Both read as a limit and are not one.
+ * @param {string} entry
  */
-function readService(name, raw) {
+export function onlyPathProblem(entry) {
+  if (!entry.startsWith("/")) return null;
+  const path = entry.replace(/\/+$/, "");
+  if (path === "") {
+    return (
+      `only's path ${entry} keeps every operation, so the rest of only does nothing; ` +
+      "leave only out to keep them all"
+    );
+  }
+  if (pathTemplate(path) === null) {
+    return (
+      `only's path ${entry} can match no operation: ` +
+      "a path has no empty, . or .. segment, space, ?, # or backslash"
+    );
+  }
+  return null;
+}
+
+/**
+ * Whether `entry` may be one of `only`'s entries (behaviour 3): a printable string of at most
+ * MAX_LIST_ITEM characters. A path entry must also pass onlyPathProblem.
+ * @param {unknown} entry
+ * @returns {entry is string}
+ */
+export const isOnlyItem = (entry) =>
+  typeof entry === "string" && entry.length <= MAX_LIST_ITEM && PRINTABLE.test(entry);
+
+/**
+ * Whether `v` is a `purpose` (behaviour 28): 1 to MAX_PURPOSE_CHARS printable characters, not
+ * blank, with no control, format, line or paragraph separator, so it stays one line wherever
+ * it is shown.
+ * @param {unknown} v
+ * @returns {v is string}
+ */
+export function isPurpose(v) {
+  return (
+    typeof v === "string" &&
+    v.trim() !== "" &&
+    [...v].length <= MAX_PURPOSE_CHARS &&
+    PRINTABLE.test(v)
+  );
+}
+
+/**
+ * A service's problems, and the service when it has none. Its keys are the file's top level.
+ * @param {Record<string, unknown>} raw
+ * @param {string} name  the service's name, which a recorded service's description is named by
+ * @param {boolean} recordedOn  false: `source = "recorded"` is an error
+ * @returns {{ problems: { path: Path, message: string }[],
+ *   service: Omit<ApiService, "name" | "file" | "line"> | null, partial: ServicePartial }}
+ */
+function readService(raw, name, recordedOn) {
   /** @type {{ path: Path, message: string }[]} */
   const problems = [];
   /** @param {string} key @param {string} message */
-  const bad = (key, message) => problems.push({ path: ["api", name, key], message });
+  const bad = (key, message) => problems.push({ path: [key], message });
   for (const key of Object.keys(raw)) {
-    if (!KEYS.includes(key)) {
+    if (isTable(raw[key]) && key !== "headers" && key !== "defaults") {
+      bad(key, "a service file holds keys at its top level, and no table but [headers]");
+    } else if (!KEYS.includes(key)) {
       bad(key, `unknown key; a service has ${KEYS.slice(0, -1).join(", ")} and ${KEYS.at(-1)}`);
     }
+  }
+
+  const rawSource = own(raw, "source");
+  if (rawSource !== undefined && rawSource !== "published" && rawSource !== "recorded") {
+    bad("source", 'source is "published" or "recorded"');
+  }
+  const recorded = rawSource === "recorded";
+  if (recorded) {
+    return readRecorded(raw, name, recordedOn, problems);
+  }
+  if (own(raw, "site") !== undefined) {
+    bad("site", 'site is for a recorded service (source = "recorded"); a published one has base');
+  }
+  if (own(raw, "defaults") !== undefined) {
+    bad(
+      "defaults",
+      '[defaults] is for a recorded service (source = "recorded"): the values its page sent every time',
+    );
+  }
+  // recorded-apis behaviour 42: whose sign-in a conversation's calls use is a recorded
+  // service's question alone; a published service signs in with its token.
+  if (own(raw, "shared_sign_in") !== undefined) {
+    bad(
+      "shared_sign_in",
+      'shared_sign_in is for a recorded service (source = "recorded"): it says whose sign-in ' +
+        "a conversation's calls use",
+    );
   }
 
   const rawSpec = own(raw, "spec");
@@ -369,28 +643,129 @@ function readService(name, raw) {
   if (base && !base.ok) bad("base", base.message);
 
   const auth = own(raw, "auth") ?? "none";
-  if (auth !== "none" && auth !== "token") bad("auth", 'auth is "none" or "token"');
+  if (auth !== "none" && auth !== "token" && auth !== "basic") {
+    bad("auth", 'auth is "none", "token" or "basic"');
+  }
 
   const tokenHeader = own(raw, "token_header");
   if (tokenHeader !== undefined) {
-    if (typeof tokenHeader !== "string" || !HEADER_NAME.test(tokenHeader)) {
-      bad("token_header", "token_header is a header name, such as X-Api-Key");
-    } else if (
-      RESERVED_HEADERS.has(tokenHeader.toLowerCase()) ||
-      /^(?:proxy-|sec-|x-forwarded-)/i.test(tokenHeader)
-    ) {
-      bad("token_header", `token_header cannot be ${tokenHeader}: the browser sets it`);
+    const problem = tokenHeaderProblem(tokenHeader);
+    if (problem) bad("token_header", problem);
+  }
+  const tokenQuery = own(raw, "token_query");
+  if (tokenQuery !== undefined) {
+    const problem = tokenQueryProblem(tokenQuery);
+    if (problem) bad("token_query", problem);
+    else if (tokenHeader !== undefined) {
+      bad(
+        "token_query",
+        "token_query cannot stand beside token_header: the token goes in one place",
+      );
+    }
+  }
+  // Basic authentication is a mode of its own (decision 46): a place for a token beside it would
+  // read as sending one.
+  if (auth === "basic") {
+    for (const key of ["token_header", "token_query"]) {
+      if (own(raw, key) !== undefined) {
+        bad(key, `auth = "basic" sends Authorization: Basic, and ${key} is for auth = "token"`);
+      }
     }
   }
 
+  const headers = readHeaders(
+    own(raw, "headers"),
+    typeof tokenHeader === "string" ? tokenHeader : null,
+    problems,
+  );
+
+  const { lists, rawMax, rawPurpose } = readCommon(raw, problems, false);
+
+  if (rawSpec === undefined) {
+    problems.push({
+      path: [],
+      message: "spec is required: the address or file of the service's OpenAPI description",
+    });
+  }
+  if (rawBase === undefined) {
+    problems.push({
+      path: [],
+      message: "base is required: the https address requests go to",
+    });
+  }
+  /** @param {string} key */
+  const fine = (key) => !problems.some((p) => p.path[0] === key);
+  const rawWrite = own(raw, "write");
+  const rawAllowance = own(raw, "write_allowance");
+  const rawProposed = own(raw, "proposed");
+  /** @type {ServicePartial} */
+  const partial = {
+    spec: spec && typeof spec !== "string" ? spec.spec : undefined,
+    base: base?.ok ? base.base : undefined,
+    origin: base?.ok ? base.origin : undefined,
+    auth: fine("auth") ? /** @type {ApiAuth} */ (auth) : undefined,
+    tokenHeader: fine("token_header")
+      ? (/** @type {string | undefined} */ (tokenHeader) ?? null)
+      : undefined,
+    tokenQuery: fine("token_query")
+      ? (/** @type {string | undefined} */ (tokenQuery) ?? null)
+      : undefined,
+    only: fine("only") ? (lists.only ?? []) : undefined,
+    write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? true : undefined,
+    writeAllowance:
+      typeof rawAllowance === "boolean"
+        ? rawAllowance
+        : rawAllowance === undefined
+          ? true
+          : undefined,
+    proposed: rawProposed === true,
+    purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
+  };
+  if (problems.length || !spec || typeof spec === "string" || !base?.ok) {
+    return { problems, service: null, partial };
+  }
+  return {
+    problems,
+    partial,
+    service: {
+      source: "published",
+      site: null,
+      spec: spec.spec,
+      specIsUrl: spec.specIsUrl,
+      base: base.base,
+      origin: base.origin,
+      auth: /** @type {ApiAuth} */ (auth),
+      tokenHeader: /** @type {string | undefined} */ (tokenHeader) ?? null,
+      tokenQuery: /** @type {string | undefined} */ (tokenQuery) ?? null,
+      only: lists.only ?? [],
+      readOps: lists.read_ops ?? [],
+      write: own(raw, "write") !== false,
+      maxChars: rawMax === undefined ? DEFAULT_MAX_CHARS : Number(rawMax),
+      sites: lists.sites ?? [],
+      proposed: own(raw, "proposed") === true,
+      purpose: typeof rawPurpose === "string" ? rawPurpose : null,
+      enabled: own(raw, "enabled") !== false,
+      writeAllowance: own(raw, "write_allowance") !== false,
+      headers,
+    },
+  };
+}
+
+/**
+ * The keys a published and a recorded service share: the lists, the booleans, `max_chars` and
+ * `purpose`, each checked and its problem added at its key. A recorded service's `only` is
+ * checked by readRecorded instead.
+ * @param {Record<string, unknown>} raw
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @param {boolean} recorded
+ */
+function readCommon(raw, problems, recorded) {
+  /** @param {string} key @param {string} message */
+  const bad = (key, message) => problems.push({ path: [key], message });
   /** @type {Record<string, string[]>} */
   const lists = {};
   for (const [key, ok, message] of /** @type {const} */ ([
-    [
-      "only",
-      (/** @type {string} */ s) => PRINTABLE.test(s),
-      "only is a list of strings (tags, or paths starting with /)",
-    ],
+    ["only", isOnlyItem, "only is a list of strings (tags, or paths starting with /)"],
     [
       "read_ops",
       (/** @type {string} */ s) => OPERATION_ID.test(s),
@@ -407,6 +782,7 @@ function readService(name, raw) {
       "sites is a list of host names in lower case, such as github.com",
     ],
   ])) {
+    if (recorded && key === "only") continue;
     const v = own(raw, key);
     if (v === undefined) {
       lists[key] = [];
@@ -416,8 +792,12 @@ function readService(name, raw) {
     if (list) lists[key] = list;
     else bad(key, `${message} (at most ${MAX_LIST})`);
   }
+  for (const entry of recorded ? [] : (lists.only ?? [])) {
+    const message = onlyPathProblem(entry);
+    if (message) bad("only", message);
+  }
 
-  for (const key of ["write", "proposed"]) {
+  for (const key of ["write", "proposed", "enabled", "write_allowance"]) {
     const v = own(raw, key);
     if (v !== undefined && typeof v !== "boolean") bad(key, `${key} is true or false`);
   }
@@ -429,113 +809,689 @@ function readService(name, raw) {
     bad("max_chars", `max_chars is an integer from ${MIN_MAX_CHARS} to ${MAX_MAX_CHARS}`);
   }
 
-  if (rawSpec === undefined) {
-    problems.push({
-      path: ["api", name],
-      message: "spec is required: the address or file of the service's OpenAPI description",
-    });
+  const rawPurpose = own(raw, "purpose");
+  if (rawPurpose !== undefined && !isPurpose(rawPurpose)) {
+    bad(
+      "purpose",
+      `purpose is 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the service is for`,
+    );
   }
-  if (rawBase === undefined) {
-    problems.push({
-      path: ["api", name],
-      message: "base is required: the https address requests go to",
-    });
+
+  return { lists, rawMax, rawPurpose };
+}
+
+/**
+ * A recorded service (recorded-apis behaviour 21): `site` takes the place of `base`, and the file
+ * holds no `spec`, `base`, sign-in or `[headers]`, because its description is the one Vimma wrote
+ * beside it, its requests go only to the site's own hosts, and they carry the agent workspace's
+ * cookies and the headers the recording saw (behaviour 24). `only` names recorded operations by
+ * id; `write` is off until the user turns it on, and `write_allowance` is read as a published
+ * service's, defaulting to true: under a grant `m` allows 50 more writes of an operation
+ * (behaviours 26 and 36 to 40).
+ * The service it returns has the values the rest of Vimma reads a service by, derived from `site`
+ * and the name, so the views, keys and the allowance check need no case of their own.
+ * @param {Record<string, unknown>} raw
+ * @param {string} name
+ * @param {boolean} recordedOn
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @returns {{ problems: { path: Path, message: string }[],
+ *   service: Omit<ApiService, "name" | "file" | "line"> | null, partial: ServicePartial }}
+ */
+function readRecorded(raw, name, recordedOn, problems) {
+  /** @param {string} key @param {string} message */
+  const bad = (key, message) => problems.push({ path: [key], message });
+  if (!recordedOn) bad("source", "recorded APIs are off");
+  const no = "a recorded service has no";
+  const signIn = "its calls use the agent workspace's sign-in on the site";
+  for (const [key, message] of /** @type {[string, string][]} */ ([
+    [
+      "spec",
+      `${no} spec: its description is ${name}${RECORDED_DESCRIPTION_SUFFIX}, written by :api record`,
+    ],
+    ["base", `${no} base: its requests go to the hosts of site`],
+    ["auth", `${no} auth: ${signIn}`],
+    ["token_header", `${no} token_header: ${signIn}`],
+    ["token_query", `${no} token_query: ${signIn}`],
+  ])) {
+    if (own(raw, key) !== undefined) bad(key, message);
   }
-  if (problems.length || !spec || typeof spec === "string" || !base?.ok) {
-    return { problems, service: null };
+
+  const rawSite = own(raw, "site");
+  const siteMessage = rawSite === undefined ? null : siteProblem(rawSite);
+  if (rawSite === undefined) {
+    // At the source line, which is what asks for a site.
+    problems.push({
+      path: ["source"],
+      message: 'site is required with source = "recorded": the site the service was recorded on',
+    });
+  } else if (siteMessage) {
+    bad("site", siteMessage);
+  }
+  const site = rawSite !== undefined && !siteMessage ? /** @type {string} */ (rawSite) : null;
+
+  const required =
+    'only is required with source = "recorded": the ids of the recorded operations the agent may call';
+  const rawOnly = own(raw, "only");
+  /** @type {string[] | null} */
+  let only = null;
+  if (rawOnly === undefined) {
+    problems.push({ path: ["source"], message: required });
+  } else if (Array.isArray(rawOnly) && rawOnly.length === 0) {
+    bad("only", required);
+  } else {
+    // An id, never a path: a recorded description has no paths to keep, and `/` reads as a limit
+    // the published form would apply.
+    only = stringList(rawOnly, (s) => OPERATION_ID.test(s) && !s.startsWith("/"));
+    if (!only) {
+      only = null;
+      bad(
+        "only",
+        `only is a list of 1 to ${MAX_LIST} recorded operation ids, such as get-api-products-p1`,
+      );
+    }
+  }
+
+  // Behaviour 59: the values a keep wrote, or the user, each held to the reader's rules.
+  const headers = readHeaders(own(raw, "headers"), null, problems);
+  const defaults = readDefaults(own(raw, "defaults"), problems);
+  const { lists, rawMax, rawPurpose } = readCommon(raw, problems, true);
+  const rawAllowance = own(raw, "write_allowance");
+  // Behaviour 42: true, false or absent, each told apart, since absent lets behaviour 41 ask.
+  const rawShared = own(raw, "shared_sign_in");
+  if (rawShared !== undefined && typeof rawShared !== "boolean") {
+    bad("shared_sign_in", "shared_sign_in is true or false");
+  }
+
+  /** @param {string} key */
+  const fine = (key) => !problems.some((p) => p.path[0] === key);
+  const rawWrite = own(raw, "write");
+  const spec = `${name}${RECORDED_DESCRIPTION_SUFFIX}`;
+  const origin = site === null ? undefined : `https://${site}`;
+  /** @type {ServicePartial} */
+  const partial = {
+    spec,
+    base: origin,
+    origin,
+    auth: "none",
+    tokenHeader: null,
+    tokenQuery: null,
+    only: only ?? undefined,
+    write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? false : undefined,
+    writeAllowance:
+      typeof rawAllowance === "boolean"
+        ? rawAllowance
+        : rawAllowance === undefined
+          ? true
+          : undefined,
+    proposed: own(raw, "proposed") === true,
+    purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
+  };
+  if (problems.length || site === null || origin === undefined || !only) {
+    return { problems, service: null, partial };
   }
   return {
     problems,
+    partial,
     service: {
-      spec: spec.spec,
-      specIsUrl: spec.specIsUrl,
-      base: base.base,
-      origin: base.origin,
-      auth: /** @type {"none" | "token"} */ (auth),
-      tokenHeader: /** @type {string | undefined} */ (tokenHeader) ?? null,
-      only: lists.only ?? [],
+      source: "recorded",
+      site,
+      spec,
+      specIsUrl: false,
+      base: origin,
+      origin,
+      auth: "none",
+      tokenHeader: null,
+      tokenQuery: null,
+      only,
       readOps: lists.read_ops ?? [],
-      write: own(raw, "write") !== false,
+      write: rawWrite === true,
       maxChars: rawMax === undefined ? DEFAULT_MAX_CHARS : Number(rawMax),
       sites: lists.sites ?? [],
       proposed: own(raw, "proposed") === true,
+      purpose: typeof rawPurpose === "string" ? rawPurpose : null,
+      enabled: own(raw, "enabled") !== false,
+      writeAllowance: rawAllowance !== false,
+      sharedSignIn: typeof rawShared === "boolean" ? rawShared : null,
+      headers,
+      defaults,
     },
   };
 }
 
+/** The most names `[defaults]` holds (recorded-apis behaviour 59). */
+export const MAX_DEFAULTS = 16;
+
 /**
- * apis.toml's text (behaviours 1 to 4).
- * @param {string} text
- * @returns {ApisFile}
+ * `[defaults]` (recorded-apis behaviour 59): at most MAX_DEFAULTS names a request can carry,
+ * none that reads as a credential's or overrides the method, each with a string of 1 to
+ * MAX_HEADER_VALUE printable ASCII characters, a whole number or a boolean. Each problem is at
+ * its name's line.
+ * @param {unknown} raw  the table, or undefined
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @returns {[string, string | number | boolean][]}
  */
-export function parseApisFile(text) {
-  /** @param {ConfigError[]} errors @returns {ApisFile} */
-  const failed = (errors) => ({ services: null, errors });
-  if (utf8Over(text, MAX_APIS_FILE_BYTES)) {
-    return failed([{ file: APIS_FILE, path: "", message: "larger than 256 KiB; not read" }]);
+function readDefaults(raw, problems) {
+  if (raw === undefined) return [];
+  if (!isTable(raw)) {
+    problems.push({
+      path: ["defaults"],
+      message: "defaults is a table of names and their values, written [defaults]",
+    });
+    return [];
+  }
+  const names = Object.keys(raw);
+  if (names.length > MAX_DEFAULTS) {
+    problems.push({ path: ["defaults"], message: `defaults holds at most ${MAX_DEFAULTS} names` });
+    return [];
+  }
+  /** @type {[string, string | number | boolean][]} */
+  const out = [];
+  for (const name of names) {
+    /** @param {string} message */
+    const bad = (message) => problems.push({ path: ["defaults", name], message });
+    // The file is read with integersAsBigInt: a safe integer is the number a call sends.
+    const read = raw[name];
+    const value =
+      typeof read === "bigint" &&
+      read >= BigInt(Number.MIN_SAFE_INTEGER) &&
+      read <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(read)
+        : read;
+    if (!DEFAULT_NAME.test(name)) {
+      bad("defaults holds names a request can carry, such as storeId or filter[q]");
+    } else if (isCredentialHeader(name)) {
+      bad(`defaults cannot hold ${name}: a credential is never a recorded default`);
+    } else if (METHOD_OVERRIDE.test(name)) {
+      bad(`defaults cannot hold ${name}: it would make the request another method`);
+    } else if (!(
+      typeof value === "boolean" ||
+      Number.isSafeInteger(value) ||
+      isHeaderValue(value)
+    )) {
+      bad(
+        `a default is a string of 1 to ${MAX_HEADER_VALUE} printable ASCII characters, a whole number or true or false`,
+      );
+    } else {
+      out.push([name, /** @type {string | number | boolean} */ (value)]);
+    }
+  }
+  return out;
+}
+
+/**
+ * `[headers]` (behaviour 52): at most MAX_HEADERS header names with printable ASCII values,
+ * none that the browser sets, that token_header holds or that looks like a credential, since a
+ * credential belongs in Vimma's store and the file may be published (decision 6). Each problem
+ * is at its name's line.
+ * @param {unknown} raw  the table, or undefined
+ * @param {string | null} tokenHeader
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @returns {[string, string][]}
+ */
+function readHeaders(raw, tokenHeader, problems) {
+  if (raw === undefined) return [];
+  if (!isTable(raw)) {
+    problems.push({
+      path: ["headers"],
+      message: "headers is a table of header names and their values, written [headers]",
+    });
+    return [];
+  }
+  const names = Object.keys(raw);
+  if (names.length > MAX_HEADERS) {
+    problems.push({
+      path: ["headers"],
+      message: `headers holds at most ${MAX_HEADERS} header names`,
+    });
+    return [];
+  }
+  /** @type {[string, string][]} */
+  const out = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+  for (const name of names) {
+    /** @param {string} message */
+    const bad = (message) => problems.push({ path: ["headers", name], message });
+    const value = raw[name];
+    if (!isHeaderName(name)) {
+      bad(
+        "headers holds header names such as X-Api-Version (letters, digits and -) and their values",
+      );
+    } else if (browserSetsHeader(name)) {
+      bad(
+        `headers cannot hold ${name}: the browser sets it, and neither headers nor token_header can`,
+      );
+    } else if (tokenHeader !== null && tokenHeader.toLowerCase() === name.toLowerCase()) {
+      bad(`headers cannot hold ${name}: token_header sends the token in it`);
+    } else if (isCredentialHeader(name)) {
+      bad(
+        `headers cannot hold ${name}: a credential goes in Vimma's store, with :api token and token_header`,
+      );
+    } else if (seen.has(name.toLowerCase())) {
+      bad(`headers holds ${name} twice (header names are the same in any case)`);
+    } else if (!isHeaderValue(value)) {
+      bad(`a header's value is 1 to ${MAX_HEADER_VALUE} printable ASCII characters, in quotes`);
+    } else {
+      out.push([name, value]);
+    }
+    if (isHeaderName(name)) seen.add(name.toLowerCase());
+  }
+  return out;
+}
+
+/**
+ * A service file's name for `name` (behaviour 27). @param {string} name
+ */
+export const serviceFileName = (name) => `${name}${SERVICE_SUFFIX}`;
+
+/**
+ * The service a file name stands for: its name without `.toml`, or null for a file that is not
+ * a service file (a description beside it, a removed copy). The name may still be invalid, which
+ * is that file's error (parseServiceFile).
+ * @param {string} fileName
+ */
+export function serviceStem(fileName) {
+  if (!fileName.endsWith(SERVICE_SUFFIX) || fileName.startsWith(".")) return null;
+  const stem = fileName.slice(0, -SERVICE_SUFFIX.length);
+  return stem === "" ? null : stem;
+}
+
+/**
+ * The folder's service files in the order they are read (behaviour 27): the `.toml` files by
+ * name, the first MAX_SERVICES read and the rest each an error.
+ * @param {readonly string[]} fileNames  every name in the folder
+ * @returns {{ read: string[], over: string[] }}
+ */
+export function serviceFiles(fileNames) {
+  const names = fileNames.filter((f) => serviceStem(f) !== null).sort();
+  return { read: names.slice(0, MAX_SERVICES), over: names.slice(MAX_SERVICES) };
+}
+
+/** The error of a service file past the 32nd. @param {string} fileName @returns {ConfigError} */
+export const overError = (fileName) => ({
+  file: `${APIS_DIR}/${fileName}`,
+  path: "",
+  message: `more than ${MAX_SERVICES} service files; this one is not read (files are read in name order)`,
+});
+
+/**
+ * One service file's text (behaviours 27 and 28): the service it holds, or its errors, each at
+ * its line.
+ * @param {string} fileName  `<name>.toml`
+ * @param {string} text
+ * @param {{ recorded?: boolean }} [options]  `recorded`: false (the default, and while
+ *   vimma.feature.api_record is off) makes `source = "recorded"` this file's error, "recorded
+ *   APIs are off"
+ * @returns {ServiceFile}
+ */
+export function parseServiceFile(fileName, text, { recorded = false } = {}) {
+  const file = `${APIS_DIR}/${fileName}`;
+  /** @param {ConfigError[]} errors @param {ServicePartial} [partial] @returns {ServiceFile} */
+  const failed = (errors, partial = {}) => ({ service: null, errors, partial });
+  const name = serviceStem(fileName) ?? "";
+  if (!NAME.test(name)) {
+    return failed([
+      {
+        file,
+        path: "",
+        message:
+          "a service file is named <name>.toml, where the name is 1 to 32 characters of a-z, 0-9 " +
+          "and -, starting with a letter",
+      },
+    ]);
+  }
+  if (utf8Over(text, MAX_SERVICE_FILE_BYTES)) {
+    return failed([{ file, path: "", message: "larger than 64 KiB; not read" }]);
   }
   const parsed = parseToml(text, { integersAsBigInt: true });
-  if (!parsed.ok) return failed([{ file: APIS_FILE, path: "", ...parsed.error }]);
-  const raw = parsed.value;
-  /** @type {{ path: Path, message: string }[]} */
-  const problems = [];
-  for (const key of Object.keys(raw)) {
-    if (key !== "api" || !isTable(raw[key])) {
-      problems.push({ path: [key], message: "apis.toml holds only [api.<name>] tables" });
-    }
-  }
-  const api = isTable(own(raw, "api")) ? /** @type {Record<string, unknown>} */ (raw.api) : {};
-  /** @type {{ name: string, service: Omit<ApiService, "name" | "line"> }[]} */
-  const found = [];
-  for (const [i, name] of Object.keys(api).entries()) {
-    const entry = api[name];
-    if (i >= MAX_SERVICES) {
-      problems.push({
-        path: ["api", name],
-        message: `more than ${MAX_SERVICES} services; this one is not read`,
-      });
-      continue;
-    }
-    if (!NAME.test(name)) {
-      problems.push({
-        path: ["api", name],
-        message: "a service's name is 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
-      });
-      continue;
-    }
-    if (!isTable(entry)) {
-      problems.push({
-        path: ["api", name],
-        message: `a service is a table: [api.${name}] with spec and base`,
-      });
-      continue;
-    }
-    const r = readService(name, entry);
-    problems.push(...r.problems);
-    if (r.service) found.push({ name, service: r.service });
-  }
-  const lineOf = locateKeys(text);
-  if (problems.length) {
+  if (!parsed.ok) return failed([{ file, path: "", ...parsed.error }]);
+  const r = readService(parsed.value, name, recorded);
+  if (r.problems.length || !r.service) {
+    const lineOf = locateKeys(text);
     return failed(
-      problems
+      r.problems
         .map(({ path, message }) => {
-          const line = lineOf(path);
+          const line = path.length ? lineOf(path) : undefined;
           return {
-            file: APIS_FILE,
+            file,
             ...(line === undefined ? {} : { line }),
             path: formatPath(path),
             message,
           };
         })
         .sort((a, b) => (a.line ?? Infinity) - (b.line ?? Infinity)),
+      r.partial,
     );
   }
-  return {
-    services: found.map(({ name, service }) => ({
-      name,
-      line: lineOf(["api", name]) ?? 0,
-      ...service,
-    })),
-    errors: [],
-  };
+  return { service: { name, file, line: 1, ...r.service }, errors: [] };
+}
+
+/**
+ * The name a removed copy of `fileName` takes (decision 50): `<file>.removed`, or
+ * `<file>.removed.<n>` with the lowest n from 2 that no file in the folder has, so that no
+ * earlier removed copy is ever written over; null when MAX_REMOVED_COPIES are there already.
+ * @param {string} fileName
+ * @param {readonly string[]} present  every name in the folder
+ * @param {number} [from]  the lowest copy number to take (1 is `.removed`)
+ * @returns {{ name: string, n: number } | null}
+ */
+export function removedName(fileName, present, from = 1) {
+  const taken = new Set(present);
+  for (let n = from; n <= MAX_REMOVED_COPIES; n++) {
+    const name = `${fileName}${REMOVED_SUFFIX}${n === 1 ? "" : `.${n}`}`;
+    if (!taken.has(name)) return { name, n };
+  }
+  return null;
+}
+
+/**
+ * The newest removed copy of `fileName` in the folder (`:api restore`, decision 50): the one with
+ * the highest copy number, or null.
+ * @param {string} fileName
+ * @param {readonly string[]} present
+ * @returns {{ name: string, n: number } | null}
+ */
+export function newestRemoved(fileName, present) {
+  /** @type {{ name: string, n: number } | null} */
+  let best = null;
+  const head = `${fileName}${REMOVED_SUFFIX}`;
+  for (const name of present) {
+    if (!name.startsWith(head)) continue;
+    const rest = name.slice(head.length);
+    const n = rest === "" ? 1 : /^\.([2-9]|1\d|20)$/.test(rest) ? Number(rest.slice(1)) : 0;
+    if (n && (!best || n > best.n)) best = { name, n };
+  }
+  return best;
+}
+
+/**
+ * The stems of the service files that have a removed copy in the folder, for `:api restore`'s
+ * completion.
+ * @param {readonly string[]} present
+ */
+export function removedStems(present) {
+  const stems = new Set();
+  for (const name of present) {
+    const m = /^(.+)\.toml\.removed(?:\.\d+)?$/.exec(name);
+    if (m && !m[1]?.startsWith(".")) stems.add(m[1]);
+  }
+  return [...stems].sort();
+}
+
+/**
+ * The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45, 57 and
+ * 58). `spec`, `read_ops` and `[headers]` stay edits of the file (decision 50, behaviour 52), but
+ * for one narrowing of a recorded file's `read_ops` (editServiceFile, recorded-apis decision 20). A key
+ * the file lacks is added where its top level ends: above `[headers]`, or at the end of a file
+ * without that table.
+ */
+const EDITABLE = new Set([
+  "proposed",
+  "write",
+  "write_allowance",
+  "shared_sign_in",
+  "auth",
+  "token_header",
+  "enabled",
+  "purpose",
+  "sites",
+  "max_chars",
+  "only",
+  "base",
+]);
+
+/**
+ * One line of a service file set or removed by a command: `value` null removes the key's line.
+ * @typedef {{ key: "proposed" | "write" | "write_allowance" | "shared_sign_in" | "auth"
+ *   | "token_header" | "enabled" | "purpose" | "sites" | "max_chars" | "only" | "base"
+ *   | "read_ops",
+ *   value: string | boolean | bigint | readonly string[] | null }} ServiceLineEdit
+ */
+
+/** A one-line value as TOML writes it. @param {Exclude<ServiceLineEdit["value"], null>} value */
+const literal = (value) =>
+  typeof value === "bigint"
+    ? String(value)
+    : typeof value === "object"
+      ? `[${value.map((v) => tomlLiteral(v)).join(", ")}]`
+      : tomlLiteral(value);
+
+/**
+ * The end of a one-line array of strings starting at `line[i]` (`[`), or -1 when it does not end
+ * on that line or holds anything but strings, which a line edit cannot replace safely.
+ * @param {string} line @param {number} i
+ */
+function arrayEnd(line, i) {
+  let k = i + 1;
+  for (;;) {
+    while (k < line.length && /[ \t,]/.test(/** @type {string} */ (line[k]))) k++;
+    const c = line[k];
+    if (c === "]") return k + 1;
+    if (c !== '"' && c !== "'") return -1;
+    const end = valueEnd(line, k);
+    if (end < 0) return -1;
+    k = end;
+  }
+}
+
+/**
+ * Why `value` cannot be the service file's `key`, by the rules a file is read with, or null: so
+ * that `:api set` refuses a value before it asks or writes, in the words the file's error would
+ * use (behaviour 57).
+ * @param {"purpose" | "sites" | "max_chars" | "only" | "base"} key
+ * @param {unknown} value
+ */
+export function serviceValueProblem(key, value) {
+  const { problems } = readService(
+    {
+      spec: "https://service.example/openapi.json",
+      base: "https://service.example",
+      [key]: value,
+    },
+    "service",
+    false,
+  );
+  return problems.find((p) => p.path[0] === key)?.message ?? null;
+}
+
+/**
+ * `only` after `:api set <name> only +<entry>` or `-<entry>` (behaviour 57): one entry added or
+ * removed. Removing the last entry is refused, because a file without `only` keeps every
+ * operation, and a command that reads as narrowing must not widen. `same` is an entry already
+ * there, which writes nothing.
+ * @param {readonly string[]} only  as the file has it, [] for none
+ * @param {boolean} add  @param {string} entry
+ * @param {string} fileName  `<name>.toml`, which a refusal names
+ * @returns {{ only: string[] } | { same: string } | { error: string }}
+ */
+export function onlyAfter(only, add, entry, fileName) {
+  if (add) {
+    return only.includes(entry)
+      ? { same: `only has ${entry} already` }
+      : { only: [...only, entry] };
+  }
+  if (!only.length) return { error: "only is not set: every operation is kept already" };
+  if (!only.includes(entry)) {
+    return { error: `only has no entry ${entry}; it has ${only.join(", ")}` };
+  }
+  if (only.length === 1) {
+    return {
+      error:
+        `${entry} is only's one entry, and a file without only keeps every operation: add ` +
+        `another entry first, or remove only in ${APIS_DIR}/${fileName}`,
+    };
+  }
+  return { only: only.filter((e) => e !== entry) };
+}
+
+/**
+ * Where the array that starts at `text[i]` (a `[`) ends, just after its `]`, over as many lines
+ * as it takes, for a list of strings with comments between them (`only` as a person writes it);
+ * -1 for anything else (a multi-line string, a nested table or array, no end), which the caller
+ * refuses rather than guess.
+ * @param {string} text @param {number} i
+ */
+function arrayEndAcross(text, i) {
+  for (let k = i + 1; k < text.length; k++) {
+    const c = text[k];
+    if (c === "]") return k + 1;
+    if (c === "[" || c === "{") return -1;
+    if (c === "#") {
+      const eol = text.indexOf("\n", k);
+      if (eol < 0) return -1;
+      k = eol;
+    } else if (c === '"' || c === "'") {
+      if (text.startsWith(c.repeat(3), k)) return -1;
+      // A string ends on its own line; a basic string's backslash escapes the next character.
+      let e = k + 1;
+      while (e < text.length && text[e] !== c && text[e] !== "\n") {
+        e += c === '"' && text[e] === "\\" ? 2 : 1;
+      }
+      if (text[e] !== c) return -1;
+      k = e;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The line (from 0) above which a key is added to the top level of a file with a `[headers]` or
+ * `[defaults]` table: the first such table's header, or the comment and blank lines right above it, which belong to
+ * it; null when the file has no such table (an inline `headers = { … }` is a line of the top
+ * level).
+ * @param {string} text
+ */
+function headersStart(text) {
+  // The first table of the file: a recorded service's may be [defaults] (recorded-apis
+  // behaviour 59), alone or before [headers].
+  const locate = locateKeys(text);
+  const tables = ["headers", "defaults"]
+    .map((key) => locate([key]))
+    .filter((line) => line !== undefined)
+    .map((line) => /** @type {number} */ (line) - 1);
+  const lines = text.split("\n");
+  const starts = tables.filter((at) => /^[ \t]*\[/.test(lines[at] ?? ""));
+  if (!starts.length) return null;
+  let at = Math.min(...starts);
+  while (at > 0 && /^[ \t]*#/.test(lines[at - 1] ?? "")) at--;
+  while (at > 0 && /^[ \t]*\r?$/.test(lines[at - 1] ?? "")) at--;
+  return at;
+}
+
+/**
+ * A service file's text with `edits` made by their lines alone (agent-apis behaviours 43 to 45,
+ * 57 and 58, decisions 38, 50 and 51): `:api confirm` removes `proposed`, `:api set` sets
+ * `write`, `enabled` and the keys of behaviour 57, the token step sets `auth`, and the `y` to a
+ * new recording's diff narrows a recorded file's `read_ops` (recorded-apis decision 20). A key's line,
+ * an array's included when it is on one line, is rewritten in place, its comment kept, or removed whole;
+ * a key the file lacks is added as a line where the top level ends (headersStart). Every other
+ * line stays byte for byte, `[headers]` included, which only the user writes (behaviour 52). The result is parsed again and must be the old file with those
+ * keys changed, and read as a service, so an edit the line scan got wrong is an error, never a
+ * changed file. The refusals name the file in fixed words and never quote its text.
+ * @param {string} fileName  `<name>.toml`
+ * @param {string} text
+ * @param {readonly ServiceLineEdit[]} edits
+ * @param {{ joinLists?: boolean, recorded?: boolean }} [options]  `joinLists`: a list written
+ *   over several lines becomes one line, for `:api keep` of a widening (behaviour 55), which
+ *   writes the list the question showed; every other command refuses such a line (decision 50).
+ *   `recorded`: as parseServiceFile takes it, so that a recorded service's file (its `write`,
+ *   `shared_sign_in`: recorded-apis behaviours 26 and 42) reads as a service while
+ *   vimma.feature.api_record is on
+ * @returns {{ text: string } | { error: string }}
+ */
+export function editServiceFile(
+  fileName,
+  text,
+  edits,
+  { joinLists = false, recorded = false } = {},
+) {
+  const file = `${APIS_DIR}/${fileName}`;
+  /** @param {string} key */
+  const notSet = (key) => ({
+    error: `${file}: ${key} is not set by a command; change it in the file`,
+  });
+  for (const { key, value } of edits) {
+    // read_ops only narrows, and only a recorded file's: checked against the file below.
+    if (key === "read_ops" ? value !== null && !Array.isArray(value) : !EDITABLE.has(key)) {
+      return notSet(key);
+    }
+  }
+  const before = parseToml(text, { integersAsBigInt: true });
+  const service = parseServiceFile(fileName, text, { recorded }).service;
+  if (!before.ok || !service) {
+    return { error: `${file} has an error (:api lists it); nothing was written` };
+  }
+  for (const { key, value } of edits) {
+    if (key !== "read_ops") continue;
+    // The `y` to a new recording's diff drops labels (recorded-apis decision 20); a label is
+    // otherwise the user's edit of the file alone (decision 50), so nothing here adds one.
+    const ids = /** @type {readonly string[] | null} */ (value) ?? [];
+    if (
+      service.source !== "recorded" ||
+      ids.length > service.readOps.length ||
+      !ids.every((id) => service.readOps.includes(id))
+    ) {
+      return notSet(key);
+    }
+  }
+  const want = structuredClone(before.value);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  let out = text;
+  for (const { key, value } of edits) {
+    const line = locateKeys(out)([key]);
+    const lines = out.split("\n");
+    if (line !== undefined) {
+      const at = line - 1;
+      const current = /** @type {string} */ (lines[at]);
+      const m = new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*`).exec(current);
+      const plain = {
+        error: `${file}: ${key} is not a plain ${key} = … line; change it in the file`,
+      };
+      const at0 = m ? m[0].length : 0;
+      if (
+        joinLists &&
+        m &&
+        current[at0] === "[" &&
+        arrayEnd(current, at0) < 0 &&
+        Array.isArray(value)
+      ) {
+        // A list over several lines (behaviour 55's keep): it becomes one line, and what followed
+        // its `]` stays.
+        const open = lines.slice(0, at).join("\n").length + (at ? 1 : 0) + at0;
+        const end = arrayEndAcross(out, open);
+        if (end < 0) return plain;
+        out = `${out.slice(0, open)}${literal(value)}${out.slice(end)}`;
+        want[key] = [...value];
+        continue;
+      }
+      const stop = !m ? -1 : current[at0] === "[" ? arrayEnd(current, at0) : valueEnd(current, at0);
+      if (!m || stop < 0) return plain;
+      if (value === null) {
+        lines.splice(at, 1);
+        // The last line had no line end: the one before it now ends the file, without its own.
+        if (at === lines.length && at > 0) lines[at - 1] = (lines[at - 1] ?? "").replace(/\r$/, "");
+      } else lines[at] = `${m[0]}${literal(value)}${current.slice(stop)}`;
+      out = lines.join("\n");
+    } else if (value !== null) {
+      const at = headersStart(out);
+      if (at === null) {
+        const ended = out === "" || out.endsWith("\n");
+        out = `${out}${ended ? "" : eol}${key} = ${literal(value)}${eol}`;
+      } else {
+        lines.splice(at, 0, `${key} = ${literal(value)}${eol === "\r\n" ? "\r" : ""}`);
+        out = lines.join("\n");
+      }
+    }
+    if (value === null) delete want[key];
+    else want[key] = typeof value === "object" ? [...value] : value;
+  }
+  const after = parseToml(out, { integersAsBigInt: true });
+  if (
+    !after.ok ||
+    !sameTomlValue(after.value, want) ||
+    !parseServiceFile(fileName, out, { recorded }).service
+  ) {
+    return { error: `${file} would not read as a service with that change; nothing was written` };
+  }
+  return { text: out };
 }

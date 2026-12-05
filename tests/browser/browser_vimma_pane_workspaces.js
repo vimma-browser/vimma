@@ -22,6 +22,7 @@ const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
 );
 const { leaves } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/panes.mjs");
+const { TabLine } = ChromeUtils.importESModule("chrome://browser/content/vimma/ui/tabline.mjs");
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
@@ -136,6 +137,33 @@ function rects(win, tabs) {
 }
 
 /**
+ * The panel rectangles of `tabs` to compare a later layout with, read once `win` has drawn its
+ * chrome for the tabs it shows (#1666). The tab line is drawn in the frame after the tabs change
+ * and moves the content area by its height, and the panes follow the content area in that
+ * frame's ResizeObserver. Read in the task of a switch, before that frame, the panes are laid
+ * out for the line as it last was: hidden, when a frame came while B had only its start tab. A
+ * restored window, which has drawn the line, then never matches them.
+ * @param {BrowserWindow} win
+ * @param {MozTabbrowserTab[]} tabs
+ * @param {string} what
+ */
+async function drawnRects(win, tabs, what) {
+  const fills = () => {
+    const area = win.document.getElementById("tabbrowser-tabpanels")?.getBoundingClientRect();
+    const all = rects(win, tabs);
+    const edges = [
+      Math.min(...all.map((r) => r.left)) - (area?.left ?? NaN),
+      Math.min(...all.map((r) => r.top)) - (area?.top ?? NaN),
+      Math.max(...all.map((r) => r.left + r.width)) - (area?.right ?? NaN),
+      Math.max(...all.map((r) => r.top + r.height)) - (area?.bottom ?? NaN),
+    ];
+    return edges.every((d) => Math.abs(d) <= 1);
+  };
+  await until(() => !TabLine.get(win)?.frame && fills(), `${what} fill the drawn content area`);
+  return rects(win, tabs);
+}
+
+/**
  * Whether `now` matches `before`, each edge within 1 px.
  * @param {Rect[]} now
  * @param {Rect[]} before
@@ -146,6 +174,27 @@ function near(now, before) {
       (p) => Math.abs(r[p] - before[i][p]) <= 1,
     ),
   );
+}
+
+/**
+ * What sets the content area's size, for the failure message of a rectangle compare (#1666):
+ * the window's outer size, screen position and size mode, #tabbrowser-tabpanels' rectangle,
+ * and every toolbar, notification bar or status bar that takes height from it.
+ * @param {Window} win
+ */
+function geometry(win) {
+  const doc = win.document;
+  const box = (/** @type {Element | null} */ el) => {
+    const r = el?.getBoundingClientRect();
+    return r ? `${r.left},${r.top} ${r.width}x${r.height}` : "none";
+  };
+  const chrome = [...doc.querySelectorAll("toolbar, notification-message, #vimma-statusbar")]
+    .filter((el) => el.getBoundingClientRect().height > 0)
+    .map((el) => `${el.id || el.localName}=${el.getBoundingClientRect().height}`);
+  const mode = doc.documentElement.getAttribute("sizemode");
+  const content = box(doc.getElementById("tabbrowser-tabpanels"));
+  const outer = `${win.outerWidth}x${win.outerHeight} at ${win.screenX},${win.screenY} (${mode})`;
+  return `outer ${outer}, content ${content}, chrome ${chrome.join(" ")}`;
 }
 
 /**
@@ -228,7 +277,7 @@ add_task(async function each_workspace_keeps_its_panes_and_focus_across_switches
   const [a0] = a;
   const [, b1] = b;
   await until(() => b.every((t) => rect(win, t).width > 100), "B is laid out");
-  const bRects = rects(win, b);
+  const bRects = await drawnRects(win, b, "B's panes");
 
   await press(win, "(", A);
   Assert.deepEqual(names(shown(win).tabs), names(a), "A's three panes come back, in order");
@@ -241,7 +290,7 @@ add_task(async function each_workspace_keeps_its_panes_and_focus_across_switches
   );
   await until(() => win.document.activeElement === a0.linkedBrowser, "A's focused page has focus");
   await until(() => a.every((t) => rect(win, t).width > 100), "A is laid out");
-  const aRects = rects(win, a);
+  const aRects = await drawnRects(win, a, "A's panes");
   Assert.ok(
     aRects[0].height > aRects[1].height + 100 && Math.abs(aRects[1].left - aRects[2].left) <= 1,
     "A is an L shape: the start page full height, a1 over a2",
@@ -274,10 +323,10 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
   live(w1).switchTo({ id: A.id });
   await until(() => w1.gBrowser.selectedTab === a[0], "A shows, its left pane focused");
   await until(() => a.every((t) => rect(w1, t).width > 100), "A is laid out");
-  const aRects = rects(w1, a);
+  const aRects = await drawnRects(w1, a, "A's panes");
   live(w1).switchTo({ id: B.id });
   await until(() => b.every((t) => rect(w1, t).width > 100), "B is laid out");
-  const bRects = rects(w1, b);
+  const bRects = await drawnRects(w1, b, "B's panes");
   live(w1).switchTo({ id: A.id });
   await until(() => w1.gBrowser.selectedTab === a[0], "A shows again; B is parked");
 
@@ -293,6 +342,7 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
     w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?b1`)),
   );
   Assert.ok(winState, "the window is in the browser state");
+  const w1Geometry = geometry(w1);
   await BrowserTestUtils.closeWindow(w1);
 
   const w2 = await openWindow();
@@ -310,7 +360,12 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
   Assert.equal(shown(w2).focus, ra[0], "with its left pane focused");
   Assert.equal(w2.gBrowser.selectedTab, ra[0], "and selected");
   await assertLive(w2, ra, "restored A");
-  await until(() => near(rects(w2, ra), aRects), "A's rectangles (±1 px)");
+  await until(() => near(rects(w2, ra), aRects), "A's rectangles (±1 px)").catch((e) => {
+    info(`A's rectangles: saved ${JSON.stringify(aRects)}, now ${JSON.stringify(rects(w2, ra))}`);
+    info(`w1 when saved: ${w1Geometry}`);
+    info(`w2 now: ${geometry(w2)}`);
+    throw e;
+  });
 
   await press(w2, ")", B);
   Assert.deepEqual(names(shown(w2).tabs), names(rb), "B's parked layout is adopted too");

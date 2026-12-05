@@ -362,3 +362,28 @@ describe("the split actions (docs/specs/multiple-splits.md decision 13, Delivery
     expect(keymap.bindingsFor("previous_split")).toEqual(["[s"]);
   });
 });
+
+// docs/specs/keyboard-logins.md behaviours 1 and 11, Delivery part 1: the actions exist from the
+// first pull request, with no default key until the feature is on.
+describe("keyboard logins' actions (docs/specs/keyboard-logins.md)", () => {
+  test("login_fill is login.fill in Page, and addon_commands is addons.commands in Add-ons", () => {
+    expect(getAction("login_fill")).toMatchObject({
+      id: "login.fill",
+      group: "Page",
+      description: "Fill the login form from your password manager (:login)",
+    });
+    expect(getAction("addon_commands")).toMatchObject({
+      id: "addons.commands",
+      group: "Add-ons",
+      description: "Picker of every add-on's commands (:addoncommands)",
+    });
+    expect(resolveActionName("login.fill")?.name).toBe("login_fill");
+    expect(resolveActionName("addons.commands")?.name).toBe("addon_commands");
+  });
+
+  test("neither has a default key, and addons.run is no named action", () => {
+    expect(compileKeymap().bindingsFor("login_fill")).toEqual([]);
+    expect(compileKeymap().bindingsFor("addon_commands")).toEqual([]);
+    expect(ACTIONS.some((a) => a.id === "addons.run")).toBe(false);
+  });
+});

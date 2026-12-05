@@ -13,6 +13,7 @@
 #vimma-cmdline,
 #vimma-rename,
 #vimma-api-token,
+#vimma-request-view,
 #vimma-agent-prompt,
 #vimma-update-prompt {
   position: relative;
@@ -30,14 +31,65 @@
 :root[inDOMFullscreen] #vimma-cmdline,
 :root[inDOMFullscreen] #vimma-rename,
 :root[inDOMFullscreen] #vimma-api-token,
+:root[inDOMFullscreen] #vimma-request-view,
 :root[inDOMFullscreen] #vimma-agent-prompt,
 :root[inDOMFullscreen] #vimma-update-prompt {
   display: none !important;
 }
 
-/* The notice (notice.css) sits above the status bar; while the line is open, above the line. */
-:root[vimma-cmdline-open] #vimma-notice {
-  bottom: calc(var(--vimma-statusbar-height, 0px) + var(--vimma-cmdline-height, 0px) + 0.5rem);
+/* The notice (notice.css) sits above the status bar; while the line is open, above the line.
+   The same above a question at the window's foot (ui/agent-prompt.mjs), so that a notice never
+   covers its key hint, such as `!` on a dangerous download (issue #1790), and above the prompt
+   line (ui/rename-prompt.mjs), whose y/N questions end at its right (issue #1813), and above
+   `:mcp request` (ui/request-view.mjs) and `:api token` (ui/api-token-field.mjs), whose text and
+   keys reach the right end too (issue #1815). Each open line lends its height only while it is
+   open, and the notice clears the tallest, since a question and the command line can be open
+   for a moment together. */
+:root[vimma-cmdline-open] {
+  --vimma-notice-over-cmdline: var(--vimma-cmdline-height, 0px);
+}
+
+:root[vimma-rename-open] {
+  --vimma-notice-over-rename: var(--vimma-rename-height, 0px);
+}
+
+:root[vimma-request-view-open] {
+  --vimma-notice-over-request: var(--vimma-request-view-height, 0px);
+}
+
+:root[vimma-api-token-open] {
+  --vimma-notice-over-token: var(--vimma-api-token-height, 0px);
+}
+
+:root[vimma-agent-prompt-open] {
+  --vimma-notice-over-agent: var(--vimma-agent-prompt-height, 0px);
+}
+
+:root[vimma-update-prompt-open] {
+  --vimma-notice-over-update: var(--vimma-update-prompt-height, 0px);
+}
+
+:root:is(
+    [vimma-cmdline-open],
+    [vimma-rename-open],
+    [vimma-request-view-open],
+    [vimma-api-token-open],
+    [vimma-agent-prompt-open],
+    [vimma-update-prompt-open]
+  )
+  #vimma-notice {
+  bottom: calc(
+    var(--vimma-statusbar-height, 0px) +
+      max(
+        var(--vimma-notice-over-cmdline, 0px),
+        var(--vimma-notice-over-rename, 0px),
+        var(--vimma-notice-over-request, 0px),
+        var(--vimma-notice-over-token, 0px),
+        var(--vimma-notice-over-agent, 0px),
+        var(--vimma-notice-over-update, 0px)
+      ) +
+      0.5rem
+  );
 }
 
 .vimma-cmdline-panel {
@@ -47,7 +99,7 @@
   background: var(--vimma-bg-dark, Canvas);
   color: var(--vimma-fg, CanvasText);
   font-family: var(--vimma-font, monospace);
-  font-size: 13px;
+  font-size: calc(13px * var(--vimma-font-scale, 1));
   color-scheme: var(--vimma-color-scheme, light dark);
 }
 
@@ -92,15 +144,33 @@
   padding-inline-end: 0.15rem;
 }
 
+/* A question on the prompt line wraps, so a long one is shown whole: the agent chat's `gx` shows
+   a link's whole URL before it opens (docs/specs/agent-chat-v2.md Behaviour 33). */
+#vimma-rename .vimma-cmdline-prompt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* The agent question wraps, so a long one (`vimma_keys`' keys, docs/specs/mcp-drive.md D14) is
-   shown whole: a word too long for the line breaks anywhere instead of running off it. */
+   shown whole: a word too long for the line breaks anywhere instead of running off it. Its key
+   hint follows it on the row while both fit beside at least 12rem of question; in a window too
+   narrow for that, the hint goes under the question and wraps between its words, so that no key
+   runs past the window's edge (issue #1813, as in the chat window's slot, #1788). */
+.vimma-agent-prompt-row {
+  flex-wrap: wrap;
+}
+
 .vimma-agent-prompt-text {
+  flex: 1 1 12rem;
+  /* Grown no wider than its text, so a short question keeps its hint right after it. */
+  max-width: max-content;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .vimma-agent-prompt-hint {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 /* `:api token`'s masked field (ui/api-token-field.mjs, docs/specs/agent-apis.md behaviour 5):
@@ -115,13 +185,46 @@
   overflow-wrap: anywhere;
 }
 
+/* Behaviour 76: once the token is taken the date line asks for its expiry, and the token's line
+   says it was typed, never what. */
+.vimma-api-token-taken {
+  color: var(--vimma-fg-dim, GrayText);
+}
+
+#vimma-api-token-date-row .vimma-cmdline-prompt {
+  flex: none;
+}
+
+/* `:mcp request` (ui/request-view.mjs, docs/specs/agent-export.md behaviour 7): the waiting
+   question's title, then its whole text, which scrolls within half the window; long lines wrap
+   rather than hide a value off to the side. */
+.vimma-request-view-title {
+  overflow-wrap: anywhere;
+}
+
+.vimma-request-view-body {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-block: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 15%, transparent));
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vimma-request-view-keys {
+  color: var(--vimma-fg-dim, GrayText);
+}
+
 /* No focus ring on the line's input (docs/specs/m7-a11y.md, "Focus rings in Vimma's UI"): the line
    exists only while it has focus (it closes on focusout), like Vim's, and the accent prompt in
    front of the caret, at 3:1 or more, marks it. `outline: none` also keeps the UA's native blue
    `auto` ring off it. */
 #vimma-cmdline-input,
 #vimma-rename-input,
-#vimma-api-token-input {
+#vimma-api-token-input,
+#vimma-api-token-date {
   flex: 1;
   min-width: 0;
   margin: 0;

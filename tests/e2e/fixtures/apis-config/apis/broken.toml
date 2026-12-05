@@ -1,0 +1,3 @@
+# A file with an error beside a good one: base must be https.
+spec = "https://api.broken.example/openapi.json"
+base = "http://api.broken.example/v1"

@@ -18,8 +18,10 @@ import {
   isAgentLabel,
 } from "../agent/agent-act.mjs";
 import { isCtlVersion } from "./ctl-version.mjs";
+import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
+import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
 import { parseKey } from "../keys/keys.mjs";
 import { MODES } from "../keys/modes.mjs";
 import { STEPS } from "../system/setup-steps.mjs";
@@ -47,9 +49,14 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * requests (F22). `agent-bookmarklet` runs one of the user's bookmarklets, named by its title,
  * in an agent tab (docs/specs/bookmarklets.md B12). `agent-hover` hovers one element by its label,
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
- * services of `apis.toml`, searches one's operations or gives one's signature, and
- * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11);
- * the browser runs both only while `vimma.feature.agent_apis` is on.
+ * services of `apis/`, searches one's operations or gives one's signature, and
+ * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
+ * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22).
+ * `agent-api-record` asks the user to record a site's requests, or stops the recording the
+ * same connection asked for (docs/specs/recorded-apis.md behaviours 46 to 52).
+ * `agent-save` writes one
+ * file of the agent's content to the agent download folder after a question
+ * (docs/specs/agent-export.md behaviour 6); the browser runs it for Vimma's own agent only.
  */
 export const AGENT_COMMANDS = Object.freeze([
   "agent-hello",
@@ -70,6 +77,26 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-hover",
   "agent-api-find",
   "agent-api-call",
+  "agent-api-propose",
+  "agent-api-record",
+  "agent-save",
+]);
+/**
+ * Why a recording ended, as `agent-api-record`'s stop gives it (docs/specs/recorded-apis.md
+ * behaviours 4, 51 and 52): the recorder's stop reasons, words only.
+ */
+export const RECORD_STOPS = Object.freeze([
+  "agent",
+  "command",
+  "task-ended",
+  "agent-gone",
+  "tab-closed",
+  "workspace-closed",
+  "quit",
+  "mcp-off",
+  "feature-off",
+  "time",
+  "requests",
 ]);
 /** The longest bookmark title `agent-bookmarklet` takes, in code points (bookmarklets B12). */
 export const MAX_BOOKMARKLET_NAME = 1024;
@@ -78,10 +105,15 @@ export const ACTIVATE_STOPS = Object.freeze(["in-use"]);
 /** The page dialogs `agent-activate` reports (mcp-forms F11). */
 export const DIALOG_TYPES = Object.freeze(["alert", "confirm", "prompt"]);
 /**
- * What a click that loaded no page changed in place (#510): the clicked element, the other
- * listed elements, the page's text, a dialog of the page. Words only, never the page's text.
+ * What the clicked element's frame may say changed in place (#510): the clicked element, the
+ * other listed elements, the page's text, a dialog of the page.
  */
-export const ACTIVATE_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+export const FRAME_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+/**
+ * What a click that loaded no page changed in place: FRAME_CHANGES, then the tab's title and its
+ * address, which only the parent compares (#1791). Words only, never the page's text.
+ */
+export const ACTIVATE_CHANGES = Object.freeze([...FRAME_CHANGES, "title", "url"]);
 /**
  * Why an open, a click or a fill asked with `elements` returns no element list (issue #584):
  * the page was still loading, it changed while it was listed, it could not be listed (not an
@@ -90,8 +122,16 @@ export const ACTIVATE_CHANGES = Object.freeze(["element", "elements", "text", "d
  */
 export const STEP_UNLISTED = Object.freeze(["loading", "changed", "failed", "error"]);
 /**
+ * Why an open, a click or a fill asked with `read` returns no overview (lean-page-reading
+ * Design 13): as STEP_UNLISTED, and `denied` when the read's own question was answered no or
+ * not at all; the step itself ran. Words only, never the page's text.
+ */
+export const STEP_UNREAD = Object.freeze(["loading", "changed", "failed", "error", "denied"]);
+/**
  * Why an agent request was `denied` (vimma-mcp decision 4). `in-use`: the user is typing in that
- * tab, or a key sequence or hint mode is under way there (mcp-drive D13).
+ * tab, or a key sequence or hint mode is under way there (mcp-drive D13). `muted`: three noes in
+ * a row, for a minute; `ignored`: the user's `x`, until the agent reconnects (issue #1786), sent
+ * only to a vimma-ctl at least as new as Vimma (an older one is told `muted`).
  */
 export const DENY_REASONS = Object.freeze([
   "user",
@@ -101,6 +141,7 @@ export const DENY_REASONS = Object.freeze([
   "changed",
   "cancelled",
   "in-use",
+  "ignored",
 ]);
 /**
  * The longest `retryAfter` of a `busy` denial, in ms: every per-connection rate is a sliding
@@ -128,6 +169,12 @@ export const ERROR_CODES = Object.freeze([
 const MAX_ID = 2 ** 53 - 1;
 const MAX_CHORDS = 256;
 const MAX_URL = 65536;
+/**
+ * An address an agent writes itself is held to the length a link on a page gets in its element
+ * list (vimma-mcp decision 48): no shop or search address comes near it, and a longer link the
+ * page offers is still followed by its label.
+ */
+export const MAX_AGENT_URL = 2048;
 const URL_SCHEMES = ["http", "https", "file", "about"];
 /** `agent-read`'s most text, whatever `[mcp] max_read_chars` says (vimma-mcp decision 26). */
 export const MAX_READ_CHARS = 500000;
@@ -372,13 +419,67 @@ const SESSION_ID = /^[0-9a-f]{32,128}$/;
 
 /** @param {Obj} args @param {string[]} errors */
 function checkAgentReadArgs(args, errors) {
-  noExtraFields(args, ["tab", "format", "max_chars"], errors, "args.");
+  noExtraFields(args, ["tab", "format", "max_chars", ...READ_PART_ARGS], errors, "args.");
   checkTabArg(args, errors);
   if ("format" in args && args.format !== "markdown" && args.format !== "text") {
     errors.push('format must be "markdown" or "text"');
   }
   if ("max_chars" in args && !isInt(args.max_chars, 1, MAX_READ_CHARS)) {
     errors.push(`max_chars must be an integer from 1 to ${MAX_READ_CHARS}`);
+  }
+  checkReadPartArgs(args, errors);
+}
+
+/** The optional parts of a read (lean-page-reading Design 9), on top of protocol 2's fields. */
+const READ_PART_ARGS = ["overview", "section", "find", "offset", "links"];
+
+/** The highest section number: the outline holds at most 50 entries (page-parts.mjs). */
+const MAX_READ_SECTION = 50;
+
+/**
+ * A read's part (lean-page-reading Design 2, 5, 6, 7 and 10): one of the overview, a section,
+ * a find or a range; `links` only on a part that can keep URLs, since the overview writes none
+ * and the whole text has them already; `format` picks the extraction a part cuts, so it does
+ * not come with the overview, which is the read without a format. `find` is held to an element
+ * list's `query` (MAX_LIST_QUERY), as it matches words the same way.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkReadPartArgs(args, errors) {
+  const { section, find } = args;
+  if ("overview" in args && typeof args.overview !== "boolean") {
+    errors.push("overview must be a boolean");
+  }
+  if (
+    "section" in args &&
+    !(typeof section === "string" && /^[1-9][0-9]?$/.test(section) && +section <= MAX_READ_SECTION)
+  ) {
+    errors.push(`section must be a section number from 1 to ${MAX_READ_SECTION}`);
+  }
+  if (
+    "find" in args &&
+    !(
+      typeof find === "string" &&
+      find.trim() !== "" &&
+      [...find].length <= MAX_LIST_QUERY &&
+      !FILL_CONTROL.test(find) &&
+      !find.includes("\n") &&
+      !hasInvisible(find)
+    )
+  ) {
+    errors.push(`find must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+  }
+  if ("offset" in args && !isInt(args.offset, 0, MAX_READ_CHARS)) {
+    errors.push(`offset must be an integer from 0 to ${MAX_READ_CHARS}`);
+  }
+  if ("links" in args && typeof args.links !== "boolean") errors.push("links must be a boolean");
+  const parts = ["section", "find", "offset"].filter((k) => k in args);
+  if (args.overview === true) parts.push("overview");
+  if (parts.length > 1) errors.push("only one of overview, section, find and offset");
+  if ("links" in args && !parts.some((k) => k !== "overview")) {
+    errors.push("links comes only with section, find or offset");
+  }
+  if (args.overview === true && "format" in args) {
+    errors.push("format does not come with overview");
   }
 }
 
@@ -388,12 +489,16 @@ function checkAgentReadArgs(args, errors) {
  * @param {Obj} args @param {string[]} errors
  */
 function checkAgentOpenArgs(args, errors) {
-  noExtraFields(args, ["url", "tab", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["url", "tab", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
   const { url } = args;
   if (typeof url !== "string") errors.push("url must be a string");
-  else if (url.length > MAX_URL) errors.push(`url must be at most ${MAX_URL} characters`);
-  else if ([...url].some((c) => c <= " " || c === "\u007f")) {
+  else if (url.length > MAX_AGENT_URL) {
+    errors.push(
+      `url must be at most ${MAX_AGENT_URL} characters; follow a longer link by its label on the page`,
+    );
+  } else if ([...url].some((c) => c <= " " || c === "\u007f")) {
     errors.push("url must not contain control characters or spaces");
   } else if (!/^https?:/i.test(url)) errors.push("url scheme must be http or https");
   if ("tab" in args) checkTabArg(args, errors);
@@ -410,22 +515,38 @@ function checkElementsFlag(args, errors) {
   if (("query" in args || "kinds" in args) && args.elements !== true) {
     errors.push("query and kinds come only with elements: true");
   }
+  if ("hrefs" in args && args.elements !== true) {
+    errors.push("hrefs comes only with elements: true");
+  }
   checkListFilters(args, errors);
 }
 
+/**
+ * A page-changing step's `read` (lean-page-reading Design 13): whether it returns the overview
+ * of the page it leaves the tab on, read under the read's own question or grant. It needs no
+ * list, and a list's own arguments still need theirs.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkReadFlag(args, errors) {
+  if ("read" in args && typeof args.read !== "boolean") errors.push("read must be a boolean");
+}
+
 /** The arguments of a step that returns an element list (issue #584, agent-speed S4). */
-const STEP_LIST_ARGS = ["elements", "query", "kinds"];
+const STEP_LIST_ARGS = ["elements", "query", "kinds", "hrefs"];
 
 /** The longest `query` of an element list, in code points (builtin-agent B2). */
 const MAX_LIST_QUERY = 200;
 
 /**
  * An element list's filters (builtin-agent B2, agent-speed Behaviour 4): `query`, words of one
- * line, and `kinds`, distinct kinds of ELEMENT_KINDS.
+ * line, and `kinds`, distinct kinds of ELEMENT_KINDS; and `hrefs`, whether its links keep their
+ * hrefs (lean-page-reading Design 12): agents ask for a list without them, and a list asked
+ * without `hrefs` keeps them, as a script on the socket reads it.
  * @param {Obj} args @param {string[]} errors
  */
 function checkListFilters(args, errors) {
   const { query, kinds } = args;
+  if ("hrefs" in args && typeof args.hrefs !== "boolean") errors.push("hrefs must be a boolean");
   if (
     "query" in args &&
     !(
@@ -472,9 +593,10 @@ function checkAgentKeysArgs(args, errors) {
 
 /** @param {Obj} args @param {string[]} errors */
 function checkAgentActivateArgs(args, errors) {
-  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
   if (!isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
@@ -498,7 +620,7 @@ function checkAgentHoverArgs(args, errors) {
   }
   if (args.release === true) {
     if (STEP_LIST_ARGS.some((k) => k in args)) {
-      errors.push("a release takes no elements, query or kinds");
+      errors.push("a release takes no elements, query, kinds or hrefs");
     }
     return;
   }
@@ -522,9 +644,10 @@ const isFillValue = (v) =>
 
 /** @param {Obj} args @param {string[]} errors */
 function checkAgentFillArgs(args, errors) {
-  noExtraFields(args, ["tab", "fields", "submit", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["tab", "fields", "submit", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
   const { fields } = args;
   if (!Array.isArray(fields) || fields.length < 1 || fields.length > AGENT_FILL.fields) {
     errors.push(`fields must be a list of 1 to ${AGENT_FILL.fields} fields`);
@@ -557,7 +680,7 @@ function checkAgentFillArgs(args, errors) {
   }
 }
 
-/** A service's name in apis.toml (agent-apis behaviour 2). */
+/** A service's name in apis/ (agent-apis behaviour 2). */
 const API_SERVICE = /^[a-z][a-z0-9-]{0,31}$/;
 /** An operation id as the converter keeps one (openapi-index.mjs, ID and MAX_ID). */
 const API_OPERATION = /^[\w./:-]{1,100}$/;
@@ -569,7 +692,7 @@ const MAX_API_FIELD_CHARS = 200;
 /** The largest `max_chars` (api-reply.mjs, MAX_MAX_CHARS). */
 const MAX_API_CHARS = 500_000;
 const SERVICE_TEXT =
-  "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+  "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
 const OPERATION_TEXT =
   "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
 
@@ -597,7 +720,7 @@ const isApiFields = (v) =>
 
 /**
  * `agent-api-find` (agent-apis behaviours 9 and 10): nothing (the services), or a service with
- * a query or an operation id; never an address, since services come from apis.toml alone.
+ * a query or an operation id; never an address, since services come from apis/ alone.
  * @param {Obj} args @param {string[]} errors
  */
 function checkAgentApiFindArgs(args, errors) {
@@ -627,14 +750,30 @@ function checkAgentApiFindArgs(args, errors) {
 function checkAgentApiCallArgs(args, errors) {
   noExtraFields(
     args,
-    ["service", "operation", "args", "body", "fields", "max_chars"],
+    ["service", "operation", "args", "body", "calls", "fields", "max_chars", "save_as"],
     errors,
     "args.",
   );
   if (!isApiService(args.service)) errors.push(SERVICE_TEXT);
-  if (!isApiOperation(args.operation)) errors.push(OPERATION_TEXT);
-  if ("args" in args && !isObject(args.args)) errors.push("args must be an object of parameters");
-  if ("body" in args && !isObject(args.body)) errors.push("body must be an object");
+  // docs/specs/agent-export.md behaviour 13, decision 12: one read's reply to a file, never a
+  // batch's; whether the operation reads is the browser's check, against its index.
+  if ("save_as" in args) {
+    const problem = "calls" in args ? SAVE_AS_WITH_CALLS : saveAsProblem(args.save_as);
+    if (problem) errors.push(problem);
+  }
+  if ("calls" in args) {
+    // agent-apis behaviour 38: a batch's items replace operation, args and body, so that what
+    // a yes sends is the list alone.
+    if ("operation" in args || "args" in args || "body" in args) {
+      errors.push("calls replaces operation, args and body: send one or the other");
+    } else {
+      checkApiCalls(args.calls, errors);
+    }
+  } else {
+    if (!isApiOperation(args.operation)) errors.push(OPERATION_TEXT);
+    if ("args" in args && !isObject(args.args)) errors.push("args must be an object of parameters");
+    if ("body" in args && !isObject(args.body)) errors.push("body must be an object");
+  }
   if ("fields" in args && !isApiFields(args.fields)) {
     errors.push(
       `fields must be a list of at most ${MAX_API_FIELDS} dotted paths of 1 to ` +
@@ -643,6 +782,167 @@ function checkAgentApiCallArgs(args, errors) {
   }
   if ("max_chars" in args && !isInt(args.max_chars, 1, MAX_API_CHARS)) {
     errors.push(`max_chars must be an integer from 1 to ${MAX_API_CHARS}`);
+  }
+}
+
+const SAVE_AS_WITH_CALLS = "save_as saves one read's reply: it cannot go with calls";
+
+/** The fewest and the most writes of a batch (agent-apis behaviour 38, decision 34). */
+export const MIN_API_CALLS = 2;
+export const MAX_API_CALLS = 20;
+/** @param {unknown} calls @returns {calls is unknown[]} */
+const isApiCallList = (calls) =>
+  Array.isArray(calls) && calls.length >= MIN_API_CALLS && calls.length <= MAX_API_CALLS;
+
+/**
+ * A batch's `calls` (agent-apis behaviour 38): 2 to 20 objects, each an operation with its
+ * `args` and `body`, as a single call takes them; whether each is a write of the service is the
+ * browser's check, against its index (api-batch.mjs).
+ * @param {unknown} calls @param {string[]} errors
+ */
+function checkApiCalls(calls, errors) {
+  if (!isApiCallList(calls)) {
+    errors.push(
+      `calls must be a list of ${MIN_API_CALLS} to ${MAX_API_CALLS} writes, each an object ` +
+        "with an operation",
+    );
+    return;
+  }
+  for (const [i, call] of calls.entries()) {
+    if (!isObject(call)) {
+      errors.push(`calls[${i}] must be an object with an operation, and its args and body`);
+      continue;
+    }
+    noExtraFields(call, ["operation", "args", "body"], errors, `args.calls[${i}].`);
+    if (!isApiOperation(call.operation)) errors.push(`calls[${i}].${OPERATION_TEXT}`);
+    if ("args" in call && !isObject(call.args)) {
+      errors.push(`calls[${i}].args must be an object of parameters`);
+    }
+    if ("body" in call && !isObject(call.body)) errors.push(`calls[${i}].body must be an object`);
+  }
+}
+
+/** The longest `spec` or `base` a proposal takes (apis-file.mjs, MAX_ADDRESS_CHARS). */
+const MAX_API_ADDRESS = 2048;
+/** @param {unknown} v @returns {v is string} */
+const isApiAddress = (v) =>
+  typeof v === "string" && v.length <= MAX_API_ADDRESS && /^[\x21-\x7e]+$/.test(v);
+
+/** `purpose`'s longest text (apis-file.mjs, MAX_PURPOSE_CHARS). */
+const MAX_API_PURPOSE = 120;
+/** The most entries of a proposal's `only`, and the longest (api-propose.mjs, apis-file.mjs). */
+const MAX_API_ONLY = 16;
+const MAX_API_ONLY_CHARS = 200;
+/** Text with no control, format, separator or lone surrogate: one printable line. */
+const PRINTABLE_LINE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u;
+/** @param {unknown} v @returns {v is string} */
+const isApiPurpose = (v) =>
+  typeof v === "string" &&
+  v.trim() !== "" &&
+  [...v].length <= MAX_API_PURPOSE &&
+  PRINTABLE_LINE.test(v) &&
+  !hasInvisible(v);
+/** @param {unknown} v @returns {v is string[]} */
+const isApiOnly = (v) =>
+  Array.isArray(v) &&
+  v.length <= MAX_API_ONLY &&
+  v.every(
+    (e) =>
+      typeof e === "string" &&
+      e.length <= MAX_API_ONLY_CHARS &&
+      PRINTABLE_LINE.test(e) &&
+      !hasInvisible(e),
+  );
+
+/**
+ * A recording's `only` (docs/specs/recorded-apis.md behaviour 16): 1 to 20 seen operation ids,
+ * each of the characters an id is made of (behaviour 11), so that no id holds a space and the
+ * question's and the list's marks stay Vimma's. Whether each is in the seen list is the
+ * browser's check (recorded-propose.mjs), which alone has the list.
+ * @param {unknown} v @returns {v is string[]}
+ */
+const isRecordedOnly = (v) =>
+  Array.isArray(v) &&
+  v.length >= MIN_PROPOSED_IDS &&
+  v.length <= MAX_PROPOSED_IDS &&
+  v.every((id) => typeof id === "string" && RECORDED_ID.test(id));
+
+/**
+ * Whether a proposal names a recording rather than a published API: neither `spec` nor `base`
+ * (recorded-apis behaviour 16). One of the two alone is neither, and refused.
+ * @param {Obj} args
+ */
+const proposesRecording = (args) => !("spec" in args) && !("base" in args);
+
+/**
+ * `agent-api-propose` (agent-apis behaviours 22 and 35, decisions 21 and 30): a name, a `spec`,
+ * a `base`, a `purpose` and an optional `only`, and nothing that could set a token, `write`,
+ * `read_ops` or any other key of the entry. The browser checks the two addresses against
+ * behaviour 4 and `only` against decision 26 (api-propose.mjs) before it asks. A proposal of a
+ * recording (recorded-apis behaviour 16) gives neither address, and `only` is then 1 to 20 seen
+ * operation ids; `spec` and `base` come together or not at all.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkAgentApiProposeArgs(args, errors) {
+  noExtraFields(args, ["name", "spec", "base", "purpose", "only"], errors, "args.");
+  if (!isApiService(args.name)) {
+    errors.push("name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter");
+  }
+  const recording = proposesRecording(args);
+  if (!recording && !("spec" in args && "base" in args)) {
+    errors.push(PROPOSE_TOGETHER);
+  } else if (!recording) {
+    for (const key of ["spec", "base"]) {
+      if (!isApiAddress(args[key])) {
+        errors.push(
+          `${key} must be an address of 1 to ${MAX_API_ADDRESS} printable ASCII characters ` +
+            "without spaces",
+        );
+      }
+    }
+  }
+  if (!isApiPurpose(args.purpose)) {
+    errors.push(
+      `purpose must be 1 to ${MAX_API_PURPOSE} printable characters on one line: what you mean ` +
+        "to do with the service",
+    );
+  }
+  if (recording) {
+    if (!isRecordedOnly(args.only)) errors.push(RECORDED_ONLY);
+  } else if ("only" in args && !isApiOnly(args.only)) {
+    errors.push(
+      `only must be a list of at most ${MAX_API_ONLY} tags or paths of 1 to ` +
+        `${MAX_API_ONLY_CHARS} printable characters`,
+    );
+  }
+}
+
+const PROPOSE_TOGETHER =
+  "spec and base are given together, for a published API; leave both out to propose " +
+  "operations of a recording";
+const RECORDED_ONLY =
+  `only must be a list of ${MIN_PROPOSED_IDS} to ${MAX_PROPOSED_IDS} operation ids of the ` +
+  "recording, from vimma_api_find: 1 to 100 of letters, digits, _ . / : and -";
+
+/**
+ * `agent-api-record` (docs/specs/recorded-apis.md behaviour 46, security M94): an `action`, and
+ * for a start a service name and one of the caller's tabs; a stop takes neither. Nothing sets a
+ * site, a host, a cap or a shape: the site is the tab's, read by Vimma.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkAgentApiRecordArgs(args, errors) {
+  noExtraFields(args, ["action", "name", "tab"], errors, "args.");
+  if (args.action === "start") {
+    if (!isApiService(args.name)) {
+      errors.push("name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter");
+    }
+    checkTabArg(args, errors);
+  } else if (args.action === "stop") {
+    if ("name" in args || "tab" in args) {
+      errors.push("a stop takes no name and no tab: it ends the recording you started");
+    }
+  } else {
+    errors.push('action must be "start" or "stop"');
   }
 }
 
@@ -669,7 +969,16 @@ function checkRequest(m, errors) {
   else if (command === "agent-hover") checkAgentHoverArgs(args, errors);
   else if (command === "agent-api-find") checkAgentApiFindArgs(args, errors);
   else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
-  else if (command === "agent-screenshot") {
+  else if (command === "agent-api-propose") checkAgentApiProposeArgs(args, errors);
+  else if (command === "agent-api-record") checkAgentApiRecordArgs(args, errors);
+  else if (command === "agent-save") {
+    // A base name and the content, never a folder (agent-export behaviour 6): the browser checks
+    // the content against the name's type, and its size, before anything is asked.
+    noExtraFields(args, ["name", "content"], errors, "args.");
+    const problem = saveNameProblem(args.name);
+    if (problem) errors.push(problem);
+    if (!("content" in args)) errors.push("content is required");
+  } else if (command === "agent-screenshot") {
     // The viewport of one tab, never an area of the page or another tab (mcp-forms F18).
     noExtraFields(args, ["tab", "labels", "full"], errors, "args.");
     checkTabArg(args, errors);
@@ -687,7 +996,7 @@ function checkRequest(m, errors) {
     }
   } else if (command === "agent-elements") {
     // A list takes no selector (mcp-forms F2): its filters match the checked copies' words.
-    noExtraFields(args, ["tab", "query", "kinds", "full"], errors, "args.");
+    noExtraFields(args, ["tab", "query", "kinds", "hrefs", "full"], errors, "args.");
     checkTabArg(args, errors);
     checkListFilters(args, errors);
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
@@ -715,31 +1024,43 @@ function checkRequest(m, errors) {
 /**
  * The arguments of each agent command as checkRequest accepts them, in the shape the browser's
  * handlers read (ctl/agent-commands.mjs).
- * @typedef {{ elements?: boolean, query?: string, kinds?: string[] }} StepListArgs
+ * @typedef {{ elements?: boolean, query?: string, kinds?: string[], hrefs?: boolean }} StepListArgs
  * @typedef {{ tab: string }} TabArgs
  * @typedef {{ label: string, value: string | boolean }} FillField
  * @typedef {{
  *   "agent-hello": { client: { name: string, version?: string }, via?: string, ctl?: string,
  *     session?: string },
  *   "agent-tabs": Record<string, never>,
- *   "agent-read": TabArgs & { format?: "markdown" | "text", max_chars?: number },
- *   "agent-open": StepListArgs & { url: string, tab?: string },
+ *   "agent-read": TabArgs & { format?: "markdown" | "text", max_chars?: number,
+ *     overview?: boolean, section?: string, find?: string, offset?: number, links?: boolean },
+ *   "agent-open": StepListArgs & { url: string, tab?: string, read?: boolean },
  *   "agent-close": TabArgs,
  *   "agent-ping": Record<string, never>,
  *   "agent-cancel": { id: number },
  *   "agent-keys": TabArgs & { keys: string },
  *   "agent-show": TabArgs,
- *   "agent-elements": TabArgs & { query?: string, kinds?: string[], full?: boolean },
- *   "agent-activate": TabArgs & StepListArgs & { label: string },
- *   "agent-fill": TabArgs & StepListArgs & { fields: FillField[], submit?: true | string },
+ *   "agent-elements": TabArgs & { query?: string, kinds?: string[], hrefs?: boolean,
+ *     full?: boolean },
+ *   "agent-activate": TabArgs & StepListArgs & { label: string, read?: boolean },
+ *   "agent-fill": TabArgs & StepListArgs & { fields: FillField[], submit?: true | string,
+ *     read?: boolean },
  *   "agent-screenshot": TabArgs & { labels?: boolean, full?: boolean },
  *   "agent-console": TabArgs & { since?: number },
  *   "agent-bookmarklet": TabArgs & { name: string },
  *   "agent-hover": TabArgs & StepListArgs & ({ label: string, release?: undefined }
  *     | { release: true, label?: undefined }),
  *   "agent-api-find": { service?: string, query?: string, operation?: string },
- *   "agent-api-call": { service: string, operation: string, args?: Record<string, unknown>,
- *     body?: Record<string, unknown>, fields?: string[], max_chars?: number },
+ *   "agent-api-call": { service: string, fields?: string[], max_chars?: number }
+ *     & ({ operation: string, args?: Record<string, unknown>, body?: Record<string, unknown>,
+ *       calls?: undefined, save_as?: string }
+ *     | { calls: { operation: string, args?: Record<string, unknown>,
+ *       body?: Record<string, unknown> }[], operation?: undefined, save_as?: undefined }),
+ *   "agent-api-propose": { name: string, purpose: string }
+ *     & ({ spec: string, base: string, only?: string[] }
+ *     | { spec?: undefined, base?: undefined, only: string[] }),
+ *   "agent-api-record": { action: "start", name: string, tab: string }
+ *     | { action: "stop", name?: undefined, tab?: undefined },
+ *   "agent-save": { name: string, content: unknown },
  * }} AgentArgs
  * @typedef {keyof AgentArgs} AgentCommand
  * @typedef {{ [C in AgentCommand]: { command: C, args: AgentArgs[C] } }[AgentCommand]} AgentRequest
@@ -784,12 +1105,15 @@ export function parseAgentRequest(command, given) {
   if (errors.length) return null;
   // Checked above; each read narrows again, so a shape the checks let through by mistake is
   // refused here rather than handed on.
-  const { tab, elements, query, kinds, full } = args;
+  const { tab, elements, query, kinds, hrefs, full } = args;
   const list = {
     ...(typeof elements === "boolean" ? { elements } : {}),
     ...(typeof query === "string" ? { query } : {}),
     ...(isStrings(kinds) ? { kinds: [...kinds] } : {}),
+    ...(typeof hrefs === "boolean" ? { hrefs } : {}),
   };
+  // A page-changing step's read (lean-page-reading Design 13); the validator refused it elsewhere.
+  const read = typeof args.read === "boolean" ? { read: args.read } : {};
   if (command === "agent-hello") {
     const { client, via, ctl, session } = args;
     // Stryker disable next-line LogicalOperator: equivalent while checkAgentHelloArgs holds (client an object, its name a string); defence in depth (S11)
@@ -823,8 +1147,27 @@ export function parseAgentRequest(command, given) {
     };
   }
   if (command === "agent-api-call") {
-    const { service, operation, args: params, body, fields, max_chars } = args;
-    if (!isApiService(service) || !isApiOperation(operation)) return null;
+    const { service, operation, args: params, body, calls, fields, max_chars, save_as } = args;
+    if (!isApiService(service)) return null;
+    if ("save_as" in args && ("calls" in args || saveAsProblem(save_as) !== null)) return null;
+    const shape = {
+      ...(isApiFields(fields) ? { fields: [...fields] } : {}),
+      ...(typeof max_chars === "number" ? { max_chars } : {}),
+    };
+    if (isApiCallList(calls)) {
+      /** @type {{ operation: string, args?: Obj, body?: Obj }[]} */
+      const items = [];
+      for (const call of calls) {
+        if (!isObject(call) || !isApiOperation(call.operation)) return null;
+        items.push({
+          operation: call.operation,
+          ...(isObject(call.args) ? { args: call.args } : {}),
+          ...(isObject(call.body) ? { body: call.body } : {}),
+        });
+      }
+      return { command, args: { service, calls: items, ...shape } };
+    }
+    if (!isApiOperation(operation)) return null;
     return {
       command,
       args: {
@@ -832,15 +1175,45 @@ export function parseAgentRequest(command, given) {
         operation,
         ...(isObject(params) ? { args: params } : {}),
         ...(isObject(body) ? { body } : {}),
-        ...(isApiFields(fields) ? { fields: [...fields] } : {}),
-        ...(typeof max_chars === "number" ? { max_chars } : {}),
+        ...shape,
+        ...(typeof save_as === "string" ? { save_as } : {}),
       },
     };
+  }
+  if (command === "agent-api-record") {
+    const { action, name } = args;
+    if (action === "stop") return { command, args: { action } };
+    return action === "start" && isApiService(name) && typeof tab === "string"
+      ? { command, args: { action, name, tab } }
+      : null;
+  }
+  if (command === "agent-api-propose") {
+    const { name, spec, base, purpose, only } = args;
+    if (!isApiService(name) || !isApiPurpose(purpose)) return null;
+    // recorded-apis behaviour 16: a recording's proposal carries no address, only seen ids.
+    if (proposesRecording(args)) {
+      return isRecordedOnly(only) ? { command, args: { name, purpose, only: [...only] } } : null;
+    }
+    if (!isApiAddress(spec) || !isApiAddress(base)) return null;
+    if ("only" in args && !isApiOnly(only)) return null;
+    return {
+      command,
+      args: { name, spec, base, purpose, ...(isApiOnly(only) ? { only: [...only] } : {}) },
+    };
+  }
+  if (command === "agent-save") {
+    const { name, content } = args;
+    return typeof name === "string" && saveNameProblem(name) === null
+      ? { command, args: { name, content } }
+      : null;
   }
   if (command === "agent-open") {
     const { url } = args;
     if (typeof url !== "string") return null;
-    return { command, args: { url, ...(typeof tab === "string" ? { tab } : {}), ...list } };
+    return {
+      command,
+      args: { url, ...(typeof tab === "string" ? { tab } : {}), ...list, ...read },
+    };
   }
   if (typeof tab !== "string") return null;
   if (command === "agent-close" || command === "agent-show") return { command, args: { tab } };
@@ -848,13 +1221,18 @@ export function parseAgentRequest(command, given) {
     return isBookmarkletName(args.name) ? { command, args: { tab, name: args.name } } : null;
   }
   if (command === "agent-read") {
-    const { format, max_chars } = args;
+    const { format, max_chars, overview, section, find, offset, links } = args;
     return {
       command,
       args: {
         tab,
         ...(format === "markdown" || format === "text" ? { format } : {}),
         ...(typeof max_chars === "number" ? { max_chars } : {}),
+        ...(typeof overview === "boolean" ? { overview } : {}),
+        ...(typeof section === "string" ? { section } : {}),
+        ...(typeof find === "string" ? { find } : {}),
+        ...(typeof offset === "number" ? { offset } : {}),
+        ...(typeof links === "boolean" ? { links } : {}),
       },
     };
   }
@@ -862,20 +1240,21 @@ export function parseAgentRequest(command, given) {
     return typeof args.keys === "string" ? { command, args: { tab, keys: args.keys } } : null;
   }
   if (command === "agent-elements") {
-    const { query: q, kinds: k } = list;
+    const { query: q, kinds: k, hrefs: h } = list;
     return {
       command,
       args: {
         tab,
         ...(q === undefined ? {} : { query: q }),
         ...(k === undefined ? {} : { kinds: k }),
+        ...(h === undefined ? {} : { hrefs: h }),
         ...(typeof full === "boolean" ? { full } : {}),
       },
     };
   }
   if (command === "agent-activate") {
     return typeof args.label === "string"
-      ? { command, args: { tab, label: args.label, ...list } }
+      ? { command, args: { tab, label: args.label, ...list, ...read } }
       : null;
   }
   if (command === "agent-hover") {
@@ -898,7 +1277,13 @@ export function parseAgentRequest(command, given) {
     if (submit !== undefined && submit !== true && typeof submit !== "string") return null;
     return {
       command,
-      args: { tab, fields: copied, ...(submit === undefined ? {} : { submit }), ...list },
+      args: {
+        tab,
+        fields: copied,
+        ...(submit === undefined ? {} : { submit }),
+        ...list,
+        ...read,
+      },
     };
   }
   if (command === "agent-screenshot") {
@@ -1010,8 +1395,19 @@ function checkStepList(result, errors) {
       errors.push(`result.unlisted must be one of ${STEP_UNLISTED.join(", ")}`);
     } else if (listed) errors.push("result.unlisted comes only without result.elements");
   }
-  if ("loadError" in result !== (result.unlisted === "error")) {
-    errors.push("result.loadError comes with result.unlisted error, and only with it");
+  checkLoadError(result, errors);
+}
+
+/**
+ * Firefox's error page that a step's list or read met (issue #643): one of the codes Vimma
+ * names, with `unlisted` or `unread` error, and only with one of them.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkLoadError(result, errors) {
+  if ("loadError" in result !== (result.unlisted === "error" || result.unread === "error")) {
+    errors.push(
+      "result.loadError comes with result.unlisted or result.unread error, and only with it",
+    );
   } else if (
     "loadError" in result &&
     !(typeof result.loadError === "string" && Object.hasOwn(LOAD_ERRORS, result.loadError))
@@ -1020,25 +1416,81 @@ function checkStepList(result, errors) {
   }
 }
 
+/** A click's or a fill's result fields of its read (lean-page-reading Design 13). */
+const STEP_READ_FIELDS = ["read", "unread"];
+
+/** The fields of a read as agent-read returns it (vimma-mcp decision 26). */
+const READ_SHAPE = Object.freeze({
+  strings: ["url", "title", "text"],
+  flags: ["truncated", "background"],
+  nullable: ["selection", "language"],
+});
+
+/**
+ * The overview a step returns when asked with `read` (lean-page-reading Design 13; security.md
+ * M7), checked as agent-read's own and stricter: the overview only, its text and selection
+ * inside the untrusted-content delimiters, nothing else; or why there is none, in fixed words.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkStepRead(result, errors) {
+  if ("read" in result) {
+    if ("unread" in result) errors.push("result.unread comes only without result.read");
+    const read = result.read;
+    if (!isObject(read)) {
+      errors.push("result.read must be an object");
+      return;
+    }
+    noExtraFields(read, [...Object.values(READ_SHAPE).flat(), "part"], errors, "result.read.");
+    checkFields(read, "result.read", READ_SHAPE, errors);
+    if (typeof read.text === "string" && !insideDelimiters(read.text)) {
+      errors.push("result.read.text must be inside the untrusted-content delimiters");
+    }
+    if (typeof read.selection === "string" && !insideDelimiters(read.selection)) {
+      errors.push("result.read.selection must be inside the untrusted-content delimiters");
+    }
+    if (!isObject(read.part) || read.part.kind !== "overview") {
+      errors.push("result.read.part must be an overview");
+    } else checkReadPart(read.part, errors, "result.read.part");
+  } else if (
+    "unread" in result &&
+    !(/** @type {readonly unknown[]} */ (STEP_UNREAD).includes(result.unread))
+  ) {
+    errors.push(`result.unread must be one of ${STEP_UNREAD.join(", ")}`);
+  }
+}
+
 /**
  * `agent-open`'s result: the tab's id; asked with `elements`, also the page it loaded and its
- * element list, or why there is none (issue #584).
+ * element list, or why there is none (issue #584); asked with `read`, the page's overview, or
+ * why there is none (lean-page-reading Design 13).
  * @param {Obj} result @param {string[]} errors
  */
 function checkOpenResult(result, errors) {
   noExtraFields(
     result,
-    ["tab", "url", "title", "elements", "dropped", "repeated", "unlisted", "loadError"],
+    [
+      "tab",
+      "url",
+      "title",
+      "elements",
+      "dropped",
+      "repeated",
+      "unlisted",
+      "loadError",
+      "read",
+      "unread",
+    ],
     errors,
     "result.",
   );
   checkFields(result, "result", { strings: ["tab"] }, errors);
+  checkStepRead(result, errors);
   if ("elements" in result || "dropped" in result || "unlisted" in result) {
     checkFields(result, "result", { strings: ["url", "title"] }, errors);
     checkStepList(result, errors);
   } else if ("url" in result || "title" in result) {
     errors.push("result.url and result.title come only with result.elements or result.unlisted");
-  }
+  } else checkLoadError(result, errors);
 }
 
 /**
@@ -1142,6 +1594,8 @@ function checkActivateResult(result, errors, extra = /** @type {string[]} */ ([]
     "result.",
   );
   checkStepList(result, errors);
+  // A hover takes no read: its read and unread were refused above as unknown fields.
+  if (extra.includes("read")) checkStepRead(result, errors);
   checkFields(
     result,
     "result",
@@ -1207,7 +1661,7 @@ function checkHoverResult(result, errors) {
  * @param {Obj} result @param {string[]} errors
  */
 function checkFillResult(result, errors) {
-  checkActivateResult(result, errors, ["filled", "reset"]);
+  checkActivateResult(result, errors, ["filled", "reset", ...STEP_READ_FIELDS]);
   if (!isCount(result.filled)) errors.push("result.filled must be a non-negative integer");
   if (
     "reset" in result &&
@@ -1279,7 +1733,7 @@ function checkKeysResult(result, errors) {
 
 /**
  * `agent-api-find`'s result (agent-apis behaviours 9 and 10, decision 14): the services, in
- * apis.toml's own words, never a token; or a service's operation lines, or one operation's
+ * the service files' own words, never a token; or a service's operation lines, or one operation's
  * signature, inside the untrusted-content delimiters, since a description is someone else's text.
  * @param {Obj} result @param {string[]} errors
  */
@@ -1290,7 +1744,11 @@ function checkApiFindResult(result, errors) {
     return;
   }
   if (kinds[0] === "services") {
-    noExtraFields(result, ["services"], errors, "result.");
+    noExtraFields(result, ["services", "proposals"], errors, "result.");
+    // agent-apis behaviour 22: there, as false, only while `[mcp] api_propose` is "off".
+    if ("proposals" in result && result.proposals !== false) {
+      errors.push("result.proposals must be false when present");
+    }
     if (!Array.isArray(result.services)) {
       errors.push("result.services must be an array");
       return;
@@ -1303,31 +1761,102 @@ function checkApiFindResult(result, errors) {
       }
       noExtraFields(
         s,
-        ["name", "host", "auth", "token", "operations", "proposed"],
+        [
+          "name",
+          "host",
+          "auth",
+          "token",
+          "operations",
+          "proposed",
+          "tried",
+          "left_out",
+          "recorded",
+          "approved",
+          "stale",
+          "sign_in",
+        ],
         errors,
         `${at}.`,
       );
       checkFields(s, at, { strings: ["name", "host"], flags: ["token", "proposed"] }, errors);
+      // agent-apis behaviour 55: a tried service carries the marker, and only as true.
+      if ("tried" in s && s.tried !== true) errors.push(`${at}.tried must be true when present`);
+      if (s.tried === true && s.proposed === true) {
+        errors.push(`${at} cannot be both tried and proposed`);
+      }
       if (s.auth !== "none" && s.auth !== "token")
         errors.push(`${at}.auth must be "none" or "token"`);
       if (s.operations !== null && !isCount(s.operations)) {
         errors.push(`${at}.operations must be a non-negative integer or null`);
       }
+      // agent-apis behaviour 54: there only when operations were left out for their servers.
+      if ("left_out" in s && (!isCount(s.left_out) || s.left_out === 0)) {
+        errors.push(`${at}.left_out must be a positive integer when present`);
+      }
+      checkRecordedRow(s, at, errors);
     });
     return;
   }
   checkFields(result, "result", { strings: ["service"] }, errors);
+  // recorded-apis behaviour 15: a seen list nobody approved yet says so, and only as false.
+  if ("approved" in result && result.approved !== false) {
+    errors.push("result.approved must be false when present");
+  }
   if (kinds[0] === "operations") {
-    noExtraFields(result, ["service", "operations", "count"], errors, "result.");
+    noExtraFields(result, ["service", "operations", "count", "approved"], errors, "result.");
     if (!insideDelimiters(result.operations)) {
       errors.push("result.operations must be inside the untrusted-content delimiters");
     }
     if (!isCount(result.count)) errors.push("result.count must be a non-negative integer");
   } else {
-    noExtraFields(result, ["service", "signature"], errors, "result.");
+    noExtraFields(result, ["service", "signature", "approved"], errors, "result.");
     if (!insideDelimiters(result.signature)) {
       errors.push("result.signature must be inside the untrusted-content delimiters");
     }
+  }
+}
+
+/**
+ * A recorded service's markers in `agent-api-find`'s list (recorded-apis behaviours 15 and 29):
+ * `recorded` only as true; with it, `approved` only as false (a seen list nobody approved yet)
+ * and `stale`, a positive count. A recorded service has no token: its calls carry the
+ * container's cookies (behaviour 24), so its row says `auth: "none"` and `token: false`.
+ * @param {Obj} s @param {string} at @param {string[]} errors
+ */
+function checkRecordedRow(s, at, errors) {
+  if ("recorded" in s && s.recorded !== true) {
+    errors.push(`${at}.recorded must be true when present`);
+  }
+  if ("approved" in s && s.approved !== false) {
+    errors.push(`${at}.approved must be false when present`);
+  }
+  if ("stale" in s && (!isCount(s.stale) || s.stale === 0)) {
+    errors.push(`${at}.stale must be a positive integer when present`);
+  }
+  if (s.recorded !== true && ("approved" in s || "stale" in s)) {
+    errors.push(`${at}.approved and stale are for a recorded service`);
+  }
+  if (s.recorded === true && (s.auth !== "none" || s.token !== false)) {
+    errors.push(`${at} is recorded: its auth is "none" and its token false`);
+  }
+  checkSignIn(s, at, errors);
+}
+
+/** What `sign_in` says (recorded-apis behaviour 44). */
+const SIGN_INS = ["workspace", "conversation", "shared"];
+
+/**
+ * A recorded row's or proposal's `sign_in` (recorded-apis behaviour 44): whose sign-in this
+ * caller's calls use, `workspace` (the agent workspace's, an MCP agent's own), `conversation` (a
+ * conversation's own) or `shared` (the agent workspace's, which a conversation's own pages do
+ * not have). Only with `recorded`, since a published service's calls carry no sign-in.
+ * @param {Obj} o @param {string} at @param {string[]} errors
+ */
+function checkSignIn(o, at, errors) {
+  if (!("sign_in" in o)) return;
+  if (o.recorded !== true) errors.push(`${at}.sign_in is for a recorded service`);
+  else if (typeof o.sign_in !== "string" || !SIGN_INS.includes(o.sign_in)) {
+    errors.push(`${at}.sign_in must be "workspace", "conversation" or "shared"`);
   }
 }
 
@@ -1338,6 +1867,14 @@ function checkApiFindResult(result, errors) {
  * @param {Obj} result @param {string[]} errors
  */
 function checkApiCallResult(result, errors) {
+  if ("items" in result) {
+    checkApiBatchResult(result, errors);
+    return;
+  }
+  if ("saved" in result) {
+    checkApiSavedResult(result, errors);
+    return;
+  }
   noExtraFields(
     result,
     ["header", "body", "status", "next", "retryAfter", "problem"],
@@ -1359,8 +1896,232 @@ function checkApiCallResult(result, errors) {
   }
 }
 
+/**
+ * A saved reply's result (docs/specs/agent-export.md behaviour 17): the call's header line, its
+ * status and Vimma's one line in place of the reply; no body, so nothing of the reply.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiSavedResult(result, errors) {
+  noExtraFields(result, ["header", "status", "saved"], errors, "result.");
+  checkFields(result, "result", { strings: ["header", "saved"] }, errors);
+  if (typeof result.saved === "string" && /[\r\n\u2028\u2029]/.test(result.saved)) {
+    errors.push("result.saved must be one line");
+  }
+  if (!isInt(result.status, 200, 299)) errors.push("result.status must be an HTTP status of 2xx");
+}
+
+/**
+ * A batch's result (agent-apis behaviour 38): Vimma's summary, one header line an item, in
+ * order, each reply inside the untrusted-content delimiters, and whether every item was sent and
+ * answered below 400.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiBatchResult(result, errors) {
+  noExtraFields(result, ["summary", "items", "complete"], errors, "result.");
+  checkFields(result, "result", { strings: ["summary"] }, errors);
+  if (typeof result.complete !== "boolean") errors.push("result.complete must be a boolean");
+  const items = result.items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > MAX_API_CALLS) {
+    errors.push(`result.items must be a list of 1 to ${MAX_API_CALLS} items`);
+    return;
+  }
+  for (const [i, item] of items.entries()) {
+    if (!isObject(item)) {
+      errors.push(`result.items[${i}] must be an object`);
+      continue;
+    }
+    noExtraFields(item, ["header", "body"], errors, `result.items[${i}].`);
+    if (typeof item.header !== "string") errors.push(`result.items[${i}].header must be a string`);
+    if ("body" in item && !insideDelimiters(item.body)) {
+      errors.push(`result.items[${i}].body must be inside the untrusted-content delimiters`);
+    }
+  }
+}
+
+/**
+ * `agent-api-propose`'s result (agent-apis behaviours 24, 31 and 55): the name added to apis/,
+ * tried in memory for this agent alone, or widened for it, and its operations, nothing of the
+ * description's.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiProposeResult(result, errors) {
+  const key = "tried" in result ? "tried" : "widened" in result ? "widened" : "added";
+  noExtraFields(result, [key, "operations", "recorded", "sign_in"], errors, "result.");
+  checkFields(result, "result", { strings: [key] }, errors);
+  if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");
+  // recorded-apis behaviour 18: a proposal of a recording says so, and only as true.
+  if ("recorded" in result && result.recorded !== true) {
+    errors.push("result.recorded must be true when present");
+  }
+  checkSignIn(result, "result", errors);
+}
+
+/**
+ * `agent-api-record`'s result (docs/specs/recorded-apis.md behaviours 48 and 52): the name, the
+ * site, whether it runs, its caps or its counts, and why it had ended; no value of the traffic.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiRecordResult(result, errors) {
+  noExtraFields(
+    result,
+    [
+      "recording",
+      "site",
+      "state",
+      "minutes",
+      "requests",
+      "operations",
+      "excluded",
+      "telemetry",
+      "reason",
+      "replace_asked",
+      "not_covered",
+    ],
+    errors,
+    "result.",
+  );
+  checkFields(result, "result", { strings: ["recording", "site"] }, errors);
+  if (result.state !== "recording" && result.state !== "stopped") {
+    errors.push('result.state must be "recording" or "stopped"');
+  }
+  for (const key of ["minutes", "requests", "operations", "excluded", "telemetry"]) {
+    if (key in result && !isCount(result[key])) {
+      errors.push(`result.${key} must be a non-negative integer`);
+    }
+  }
+  if ("reason" in result && !RECORD_STOPS.includes(/** @type {string} */ (result.reason))) {
+    errors.push(`result.reason must be one of ${RECORD_STOPS.join(", ")}`);
+  }
+  if ("replace_asked" in result && typeof result.replace_asked !== "boolean") {
+    errors.push("result.replace_asked must be a boolean");
+  }
+  // recorded-apis behaviour 69: one line as Vimma wrapped it, since it names hosts a page chose.
+  if (
+    "not_covered" in result &&
+    !(
+      insideDelimiters(result.not_covered) &&
+      /^[^\r\n\u2028\u2029]+$/.test(
+        String(result.not_covered).slice(UNTRUSTED_OPEN.length + 1, -(UNTRUSTED_CLOSE.length + 1)),
+      )
+    )
+  ) {
+    errors.push("result.not_covered must be one line inside the untrusted-content delimiters");
+  }
+}
+
+/**
+ * The agent commands whose result shows a page, which may name the services whose `sites` hold
+ * the page's host (docs/specs/agent-apis.md behaviour 21).
+ */
+export const API_HINT_COMMANDS = Object.freeze([
+  "agent-read",
+  "agent-open",
+  "agent-keys",
+  "agent-elements",
+  "agent-activate",
+  "agent-fill",
+  "agent-hover",
+  "agent-screenshot",
+  "agent-console",
+]);
+/** The most services one hint names: the service files' limit (apis-file.mjs, MAX_SERVICES). */
+const MAX_API_HINT = 32;
+
+/**
+ * `agent-save`'s result (agent-export behaviour 11): the name Vimma used, its rows (null for a
+ * type that has none), lines and bytes and the folder as shown; nothing of the text.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkSaveResult(result, errors) {
+  noExtraFields(result, ["saved", "rows", "lines", "bytes", "dir"], errors, "result.");
+  checkFields(result, "result", { strings: ["saved", "dir"] }, errors);
+  if (!(result.rows === null || isCount(result.rows))) {
+    errors.push("result.rows must be a non-negative integer or null");
+  }
+  for (const key of ["lines", "bytes"]) {
+    if (!isCount(result[key])) errors.push(`result.${key} must be a non-negative integer`);
+  }
+}
+
+/** The fields of each kind of read part, and whether each may be null. */
+const READ_PARTS = /** @type {Record<string, Record<string, "count" | "count?" | "flag">>} */ ({
+  overview: { sections: "count", length: "count", cut: "flag" },
+  section: { n: "count", offset: "count", length: "count", next: "count?", cut: "flag" },
+  find: { more: "flag" },
+  range: { from: "count", to: "count", total: "count", next: "count?" },
+});
+
+/**
+ * `agent-read`'s `part` (lean-page-reading Design 1 to 6): what a part of the page's text
+ * holds, as numbers and flags only, so that nothing of the page's stands outside the
+ * untrusted-content delimiters (security.md M7). `at` names it in the errors: a step's read
+ * holds one too (Design 13).
+ * @param {unknown} part @param {string[]} errors @param {string} [at]
+ */
+function checkReadPart(part, errors, at = "result.part") {
+  const kind = isObject(part) ? part.kind : undefined;
+  const fields = typeof kind === "string" && Object.hasOwn(READ_PARTS, kind) && READ_PARTS[kind];
+  if (!isObject(part) || !fields) {
+    errors.push(`${at}.kind must be one of ${Object.keys(READ_PARTS).join(", ")}`);
+    return;
+  }
+  const names = Object.keys(fields);
+  noExtraFields(
+    part,
+    ["kind", ...names, ...(kind === "find" ? ["passages"] : [])],
+    errors,
+    `${at}.`,
+  );
+  for (const [name, type] of Object.entries(fields)) {
+    const v = part[name];
+    const ok =
+      type === "flag" ? typeof v === "boolean" : isCount(v) || (type === "count?" && v === null);
+    if (!ok) errors.push(`${at}.${name} must be ${type === "flag" ? "a boolean" : "a count"}`);
+  }
+  if (kind === "find") {
+    const { passages } = part;
+    if (!Array.isArray(passages) || passages.length > 10) {
+      errors.push(`${at}.passages must be an array of at most 10`);
+      return;
+    }
+    passages.forEach((p, i) => {
+      if (
+        !isObject(p) ||
+        Object.keys(p).some((k) => k !== "section" && k !== "offset") ||
+        !isCount(p.offset) ||
+        !(p.section === null || isCount(p.section))
+      ) {
+        errors.push(`${at}.passages[${i}] must be a section (or null) and an offset`);
+      }
+    });
+  }
+}
+
 /** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
 function checkAgentResult(result, command, errors) {
+  if ("api" in result) {
+    // Only service names, Vimma's own words: never a page's text.
+    const api = result.api;
+    if (!API_HINT_COMMANDS.includes(command ?? "")) {
+      errors.push("result.api is only for a result that shows a page");
+    } else if (
+      !Array.isArray(api) ||
+      api.length < 1 ||
+      api.length > MAX_API_HINT ||
+      !api.every(isApiService)
+    ) {
+      errors.push(`result.api must be a list of 1 to ${MAX_API_HINT} service names`);
+    }
+    const rest = { ...result };
+    delete rest.api;
+    checkPageResult(rest, command, errors);
+    return;
+  }
+  checkPageResult(result, command, errors);
+}
+
+/** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
+function checkPageResult(result, command, errors) {
   if (command === "agent-hello") {
     checkFields(result, "result", { strings: ["workspace"], flags: ["exists"] }, errors);
   } else if (command === "agent-tabs") {
@@ -1382,6 +2143,7 @@ function checkAgentResult(result, command, errors) {
       nullable: ["selection", "language"],
     };
     checkFields(result, "result", shape, errors);
+    if ("part" in result) checkReadPart(result.part, errors);
   } else if (command === "agent-open") {
     checkOpenResult(result, errors);
   } else if (command === "agent-close" && result.closed !== true) {
@@ -1400,7 +2162,7 @@ function checkAgentResult(result, command, errors) {
   } else if (command === "agent-elements") {
     checkElementsResult(result, errors);
   } else if (command === "agent-activate") {
-    checkActivateResult(result, errors);
+    checkActivateResult(result, errors, STEP_READ_FIELDS);
   } else if (command === "agent-fill") {
     checkFillResult(result, errors);
   } else if (command === "agent-hover") {
@@ -1413,6 +2175,12 @@ function checkAgentResult(result, command, errors) {
     checkApiFindResult(result, errors);
   } else if (command === "agent-api-call") {
     checkApiCallResult(result, errors);
+  } else if (command === "agent-api-propose") {
+    checkApiProposeResult(result, errors);
+  } else if (command === "agent-api-record") {
+    checkApiRecordResult(result, errors);
+  } else if (command === "agent-save") {
+    checkSaveResult(result, errors);
   }
 }
 

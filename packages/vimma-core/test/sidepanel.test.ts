@@ -333,6 +333,11 @@ describe("panelKey", () => {
     expect(effect).toEqual({ type: "closeTab", id: "t2" });
   });
 
+  test("close_active_tab finds the shown tab the host names wherever its row is", () => {
+    const { effect } = press(s, [{ id: "panel.close_active_tab", shown: "t4" }]);
+    expect(effect).toEqual({ type: "closeTab", id: "t4" });
+  });
+
   test("close_active_tab with no shown row (a pinned tab is shown) closes nothing", () => {
     const { state, effect } = press(s, [{ id: "panel.close_active_tab", shown: null }]);
     expect(state).toBe(s);
@@ -423,6 +428,54 @@ describe("refreshPanel", () => {
       id === "t5" ? { ...tabs.t1, asleep: true } : info(id),
     );
     expect(next.rows[next.selected]?.tabId).toBe("t3");
+  });
+
+  test("Given the highlighted tab closed and a tab listed before fell asleep in its place, then the highlight goes to the active tab", () => {
+    const first = {
+      ...model,
+      workspaces: model.workspaces.map((w) => ({ ...w, activeTab: w.tabs[0] ?? null })),
+    };
+    const s = press(openPanel(first, info), [{ id: "panel.last" }]).state;
+    expect(s.rows[s.selected]?.tabId).toBe("t4");
+    const moved = {
+      ...first,
+      workspaces: first.workspaces.map((w) =>
+        w.id === "w2" ? { ...w, tabs: ["t2", "t5", "t3"] } : w,
+      ),
+    };
+    // t3 was listed already: it is not t4 under a new id, even asleep under t4's name.
+    const next = refreshPanel(s, moved, (id) =>
+      id === "t3" ? { ...tabs.t4, asleep: true } : id === "t5" ? tabs.t1 : info(id),
+    );
+    expect(next.rows[next.selected]?.tabId).toBe("t2");
+  });
+
+  test("Given the highlighted tab slept as another tab opened, then the highlight goes to the active tab", () => {
+    const s = press(openPanel(model, info), [{ id: "panel.down" }]).state;
+    const more = {
+      ...model,
+      workspaces: model.workspaces.map((w) =>
+        w.id === "w2" ? { ...w, tabs: ["t2", "t3", "t4b", "t6"] } : w,
+      ),
+    };
+    const asleep = (id: string) =>
+      id === "t4b" ? { ...tabs.t4, asleep: true } : id === "t6" ? tabs.t1 : info(id);
+    const next = refreshPanel(s, more, asleep);
+    expect(next.rows[next.selected]?.tabId).toBe("t3");
+  });
+
+  test("Given the highlighted tab is still listed, then the highlight follows it, whatever sleeps in its old place", () => {
+    const s = press(openPanel(model, info), [{ id: "panel.down" }]).state;
+    const moved = {
+      ...model,
+      workspaces: model.workspaces.map((w) =>
+        w.id === "w2" ? { ...w, tabs: ["t2", "t4", "t9"] } : w,
+      ),
+    };
+    const next = refreshPanel(s, moved, (id) =>
+      id === "t9" ? { ...tabs.t4, asleep: true } : info(id),
+    );
+    expect(next.rows[next.selected]?.tabId).toBe("t4");
   });
 
   test("Given the highlighted tab closed, then the highlight goes to the active tab, as before", () => {

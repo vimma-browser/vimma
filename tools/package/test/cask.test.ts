@@ -45,6 +45,9 @@ describe("cask", () => {
     expect(text).toContain('  binary "#{appdir}/Vimma.app/Contents/MacOS/vimma"\n');
     // vimma-ctl ships inside the app (spec ship-vimma-ctl) and goes on the PATH beside vimma
     expect(text).toContain('  binary "#{appdir}/Vimma.app/Contents/MacOS/vimma-ctl"\n');
+    // vimma-open lives in the bundle's Resources (app-routes, Delivery item 4), so that
+    // `BROWSER=vimma-open` names the terminal behind a command-line tool's link
+    expect(text).toContain('  binary "#{appdir}/Vimma.app/Contents/Resources/vimma-open"\n');
     // Vimma has no macOS updater, so brew upgrade replaces the app (decision 7)
     expect(text).not.toMatch(/auto_updates true/);
     expect(text).not.toMatch(/preflight|postflight|installer |script:/);
@@ -151,6 +154,10 @@ describe("cask-check.sh", () => {
     expect(script).toContain(
       '[ "$(readlink "$(brew --prefix)/bin/vimma-ctl")" = "$APP/Contents/MacOS/vimma-ctl" ]',
     );
+    expect(script).toContain(
+      '[ "$(readlink "$(brew --prefix)/bin/vimma-open")" = "$APP/Contents/Resources/vimma-open" ]',
+    );
+    expect(script).toContain('[ ! -e "$(brew --prefix)/bin/vimma-open" ]');
   });
 
   // --zap deletes ~/Library/Application Support/Vimma: on a developer's Mac, that is their profile.

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Account</title>
+  </head>
+  <body>
+    <!-- For browser_vimma_agent_typed_sends.js: fields with no form, sent by buttons' scripts. -->
+    <h1>Delivery address</h1>
+    <label>Street <input type="text" name="street" autocomplete="street-address" /></label>
+    <label>Note <textarea name="note"></textarea></label>
+    <label>Search <input type="search" name="q" /></label>
+    <label>Quantity <input type="text" name="qty" /></label>
+    <button id="save">Save</button>
+    <button id="post">Post</button>
+    <button id="go">Go</button>
+    <button id="add">Add</button>
+    <a href="#" id="send">Send</a>
+    <output id="sent">0</output>
+    <script>
+      const sent = document.getElementById("sent");
+      for (const id of ["save", "post", "go", "add", "send"]) {
+        document.getElementById(id).addEventListener("click", (e) => {
+          e.preventDefault();
+          sent.textContent = String(Number(sent.textContent) + 1);
+        });
+      }
+    </script>
+  </body>
+</html>

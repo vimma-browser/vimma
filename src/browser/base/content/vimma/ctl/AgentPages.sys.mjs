@@ -29,7 +29,8 @@
 //   new tabs).
 // - Downloads (decision 31): every agent tab's top browsing context downloads into the
 //   quarantine folder (`downloadFolderOverride`), and AgentDownloads asks and checks each.
-// The agent container is WorkspaceStore.agent's, read at each check.
+// The agent containers are WorkspaceStore.agent's and its conversations' (agent-chat-v2 V22),
+// read at each check.
 
 import { CLICK_NOTICE_SHOW_MS, clickNoticeDue, droppedClickNotice } from "../core/agent-pages.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
@@ -80,7 +81,9 @@ let initialised = false;
 /** @param {number | null | undefined} userContextId */
 function isAgentContainer(userContextId) {
   const agent = WorkspaceStore.agent?.userContextId;
-  return typeof agent === "number" && agent > 0 && userContextId === agent;
+  if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
+  // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
+  return WorkspaceStore.isConversationContainer(userContextId);
 }
 
 /** @param {nsIPrincipal | null | undefined} principal */
@@ -133,6 +136,9 @@ function quarantine(bc) {
   } catch (e) {
     console.error("vimma agent pages: no quarantine folder", e);
   }
+  // Not checked yet for the folder in force (agents off, #1984): checked now, then every agent
+  // tab's folder set again. Once checked, checkForTab gives false, so the sweep ends there.
+  AgentDownloads.checkForTab().then((ran) => ran && sweep());
 }
 
 /** @param {unknown} subject  a BrowsingContext, just attached */

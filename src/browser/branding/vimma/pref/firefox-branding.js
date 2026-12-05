@@ -252,9 +252,15 @@ pref("permissions.isolateBy.userContext", true);
 // window whose other workspaces' tabs are hidden; Firefox opens a new tab in the workspace instead.
 pref("browser.tabs.closeWindowWithLastTab", false);
 
-// Agent APIs (docs/specs/agent-apis.md, Delivery): apis.toml, `:api` and the API tools stay off,
-// and nothing is read or downloaded, until the pull request that finishes the feature removes it.
-pref("vimma.feature.agent_apis", false);
+// Recorded site APIs (docs/specs/recorded-apis.md, Delivery): `:api record` and every recorded
+// service stay off, and nothing is observed, until the pull request that finishes the feature
+// removes this pref.
+pref("vimma.feature.api_record", false);
+
+// Keyboard logins and the extension layer (docs/specs/keyboard-logins.md, Delivery): `:login`,
+// `:addoncommands`, their actions and `[addons.keys]` stay hidden until the pull request that
+// finishes the feature removes this pref.
+pref("vimma.feature.keyboard_logins", false);
 
 // Split panes (spec m4-split-panes, ADR-013): Vimma's keys are the only way into a split. This
 // hides Firefox's tab and link context-menu items and alt-click; the split-view API keeps

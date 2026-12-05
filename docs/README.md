@@ -67,6 +67,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
 - **The page:** [m1-actor-insert-scroll](specs/m1-actor-insert-scroll.md),
   [insert-focus](specs/insert-focus.md), [element-focus](specs/element-focus.md),
   [m1-hints](specs/m1-hints.md), [follow-link-switch](specs/follow-link-switch.md),
+  [hint-text-filter](specs/hint-text-filter.md),
   [m1-find](specs/m1-find.md), [live-grep](specs/live-grep.md),
   [m1-copy-mode](specs/m1-copy-mode.md), [page-suggestions](specs/page-suggestions.md),
   [pdf-mode](specs/pdf-mode.md), [popup-blocked](specs/popup-blocked.md),
@@ -104,7 +105,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [bookmarks](specs/bookmarks.md), [bookmarklets](specs/bookmarklets.md),
   [bookmark-open](specs/bookmark-open.md),
   [downloads](specs/downloads.md),
-  [addon-manager](specs/addon-manager.md), [wake-lock](specs/wake-lock.md).
+  [addon-manager](specs/addon-manager.md), [keyboard-logins](specs/keyboard-logins.md),
+  [wake-lock](specs/wake-lock.md).
 - **Control socket and vimma-ctl:** [m0-control-server](specs/m0-control-server.md),
   [m0-control-protocol-and-vimma-ctl](specs/m0-control-protocol-and-vimma-ctl.md),
   [ship-vimma-ctl](specs/ship-vimma-ctl.md).
@@ -113,7 +115,10 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [mcp-consequence](specs/mcp-consequence.md), [mcp-drive](specs/mcp-drive.md),
   [mcp-forms](specs/mcp-forms.md), [builtin-agent](specs/builtin-agent.md),
   [builtin-agent-cli](specs/builtin-agent-cli.md), [agent-speed](specs/agent-speed.md),
-  [agent-modules](specs/agent-modules.md), [agent-apis](specs/agent-apis.md).
+  [agent-modules](specs/agent-modules.md), [agent-apis](specs/agent-apis.md),
+  [lean-page-reading](specs/lean-page-reading.md), [agent-chat-v2](specs/agent-chat-v2.md),
+  [agent-export](specs/agent-export.md), [recorded-apis](specs/recorded-apis.md),
+  [recorded-api-export](specs/recorded-api-export.md).
 - **Firefox under Vimma:** [m0-mozilla-services](specs/m0-mozilla-services.md),
   [m0-user-agent](specs/m0-user-agent.md), [m0-safebrowsing-key](specs/m0-safebrowsing-key.md),
   [firefox-versions](specs/firefox-versions.md), [m0-rebase-playbook](specs/m0-rebase-playbook.md),

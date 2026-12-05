@@ -31,9 +31,10 @@ How to build, run and test Vimma, and how changes get in. For why Vimma exists, 
   area that [docs/security/](docs/security/) covers (the control socket, agents and MCP, the
   updater, add-on installs, config writes from a page), and a new `config.toml` section. Its
   fields follow the template in [docs/specs/README.md](docs/specs/README.md): summary, problem,
-  behaviour, research, design, security and privacy, delivery and open questions. After triage,
-  an accepted proposal is turned into a draft spec under `docs/specs/` following that page, and
-  the proposer is thanked in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+  behaviour, research, design, security and privacy, tests, delivery and open questions, with
+  platform notes; it is labelled `spec-proposal`. The maintainer decides whether a proposal
+  becomes a spec: an accepted proposal is turned into a draft spec under `docs/specs/` following
+  that page, and the proposer is thanked on the issue.
 - **Security goes private.** Report a vulnerability through
   [private vulnerability reporting](https://github.com/vimma-browser/vimma/security/advisories/new),
   as [SECURITY.md](SECURITY.md) describes, never in a public issue.
@@ -55,8 +56,23 @@ scope with a reason, and removes `needs-triage`. An issue moves onto the
 Labels are set by the maintainer only: a reporter's issue gets the form's labels and nothing
 more, and no workflow reads labels from an issue's title or text.
 
+Two labels concern security, and they mean different things. `security` routes a change: it
+touches an area [docs/security/](docs/security/README.md) covers and gets a separate review by a
+fresh session before it merges, whether it is a feature or a fix. `security-fix` sets the
+update's urgency: it marks a fix users should be urged to install, so the release that carries it
+is offered as a security update (shown in red, with a restart question once it is installed). A
+pull request can carry both. Only a Firefox bump also counts with `security` alone, because the
+upstream autopilot uses that label for a bump whose advisories it could not read
+([docs/runbook/ci-update-keys-and-update-host.md](docs/runbook/ci-update-keys-and-update-host.md),
+step 7). On the issues the autopilot opens (a Firefox release with advisories, a release-key
+change, drift past the limit), `security` means the issue needs action within days, as the
+label's description says.
+
 [CONTRIBUTORS.md](CONTRIBUTORS.md) thanks the people whose reports, proposals and fixes shaped
-Vimma.
+Vimma. Each implemented issue is thanked on the issue; once five of the issues a person opened are
+implemented (closed as completed by a merged change, bug reports and proposals alike), the pull
+request for the fifth adds them to that page and credits them with a `Co-authored-by:` trailer.
+The threshold rewards sustained help rather than a single report.
 
 ## Build and run
 
@@ -105,6 +121,10 @@ settings; a `vimma.config.path` the `user.js` already sets is kept. A local buil
 front-end files are symlinks into `src/`, outside the Firefox tree, and without that pref the
 content sandbox refuses them, so Vimma's page actor never loads (packaged builds copy the files
 and do not need it). `npx surfer run` uses a scratch profile without it.
+
+`npm start` also builds `tools/vimma-ctl` when it is missing or older than its sources
+(`cargo build --release --locked`) and sets `vimma.agent.cli.vimmaCtl` to it, so the agent CLI in
+`ctrl+b i` finds a `vimma-ctl` that matches the build.
 
 After editing JavaScript or CSS under `src/`, run `npm run import && npm run build -- --ui`.
 That rebuilds only the front end. Changes to branding, `configs/` or `moz.configure` need a full
@@ -232,8 +252,8 @@ run". The artifact build's app is `engine/obj-artifact/dist/Vimma.app`, with its
 (`dev.vimma.browser.artifact`) and no `http` or `https` handlers, so links clicked in other apps
 keep going to the installed Vimma while it runs.
 
-Pull requests run the same steps on hosted Macs, split into two shards
-(`mochitest (artifact build, macOS, shard 1/2)` and `shard 2/2` in `e2e.yml`); those checks are
+Pull requests run the same steps on hosted Macs, split into three shards
+(`mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3` in `e2e.yml`); those checks are
 informational, and a failure there blocks a merge only in a file the pull request touches
 ([runbook](docs/runbook/ci-macos-mochitests.md#macos-mochitests-e2eyml-spec-macos-build)).
 

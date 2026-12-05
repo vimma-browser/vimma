@@ -14,21 +14,33 @@ import {
   agentAlertText,
   agentState,
   checkpointNotice,
+  siteAddedNotice,
   deniedNotice,
   FULL_CONTROL,
   grantNotice,
   isCheckpoint,
+  isRecordAsk,
+  isProposal,
+  isSignInAsk,
   mayOpenByItself,
+  moreNotice,
   noGrant,
+  offersMore,
+  offersReads,
   promptKey,
   questionLine,
   RAN_MS,
   ranNotice,
+  opensRequestList,
+  requestView,
+  triesEnded,
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
 import { builtinStatus } from "../core/agent-chat.mjs";
+import { allowanceStatus } from "../core/api-allowance.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -45,12 +57,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const ARMING_PREF = "security.dialog_enable_delay";
 /** How often a waiting question checks whether it may open now. */
 const POLL_MS = 250;
+/** The same for a question with no time limit, which nothing hurries. */
+const UNTIMED_POLL_MS = 1000;
 /** How often the status bar's grant minutes are redrawn while a grant runs. */
 const TICK_MS = 15_000;
 /**
  * A held notice (spec ship-vimma-ctl, decision 9) shows this long after the line is free, so the
  * agent's first question, which follows its hello at once, comes first, and an answer's own
- * notice (NOTICE_MS, ui/notice.mjs) is read before it.
+ * notice is read before it (showHeld also waits for that notice to go).
  */
 const HELD_DELAY_MS = 1600;
 /** How long a held notice stays: as long as an update announcement. */
@@ -74,6 +88,9 @@ const HELD_MS = 6000;
  * @property {() => boolean} [chatFocused]  focus is in the chat window
  * @property {() => void} [slotChanged]  the slot opened or closed
  * @property {() => void} [focusChat]  focus the chat window (its question waits there)
+ * @property {(view: { title: string, body: string }, waits: () => boolean) => boolean}
+ *   [showRequest]  opens `:mcp request`'s view (docs/specs/agent-export.md behaviour 7)
+ * @property {() => boolean} [requestOpen]  that view is open: its keys are its own
  */
 
 /** @type {Map<BrowserWindow, AgentWindow>} */
@@ -168,11 +185,18 @@ function open(win, q, slot = false) {
   const line = questionLine(q, {
     grantMinutes: grantMinutes(),
     agentWorkspace: McpHost.workspaceName,
+    slot,
   });
   const shown = prompt.show(line, armMs());
   if (!shown) return false;
   current = { id: q.id, win, count: "", question: q, slot };
   if (slot) w.slotChanged?.();
+  // agent-apis behaviour 51, decision 44: a batch's list of every request opens with its
+  // question, each time the question shows, in this window or another, so that no request
+  // waits behind a line the window cut; `q` closes it and the question is answered after, as
+  // from `:mcp request`.
+  const view = opensRequestList(q) ? requestView(q) : null;
+  if (view) w.showRequest?.(view, () => AgentGate.waiting.some((x) => x.id === q.id));
   return true;
 }
 
@@ -222,10 +246,14 @@ function sync() {
     }
   }
   if (head && !current) {
-    poll ??= lazy.setTimeout(() => {
-      poll = null;
-      sync();
-    }, POLL_MS);
+    poll ??= lazy.setTimeout(
+      () => {
+        poll = null;
+        sync();
+      },
+      // A conversation's checkpoint may wait for hours (agent-chat-v2 V1): it looks less often.
+      head.deadline === null ? UNTIMED_POLL_MS : POLL_MS,
+    );
   }
   if (head) freeSince = 0;
   else freeSince ||= Date.now();
@@ -271,10 +299,22 @@ function attention(win, q) {
   } catch (e) {
     console.error("vimma agent: getAttention", e);
   }
+  // A conversation's checkpoint has its own notification, without the conversation's title
+  // (docs/specs/agent-chat-v2.md V5; AgentUi.chatNotice).
+  if (isBuiltinConn(q.conn) && isCheckpoint(q)) return;
+  desktopAlert(`vimma-agent-${q.id}`, agentAlertText(q));
+}
+
+/**
+ * A desktop notification, unless `[mcp] notify = false`. `name`: a later one of the same name
+ * replaces it.
+ * @param {string} name @param {string} text
+ */
+function desktopAlert(name, text) {
   if (McpHost.config?.notify === false) return;
   try {
     const alert = Cc["@mozilla.org/alert-notification;1"].createInstance(Ci.nsIAlertNotification);
-    alert.init(`vimma-agent-${q.id}`, "", "Vimma", agentAlertText(q), false);
+    alert.init(name, "", "Vimma", text, false);
     Cc["@mozilla.org/alerts-service;1"].getService(Ci.nsIAlertsService).showAlert(alert);
   } catch (e) {
     console.error("vimma agent: notification", e);
@@ -290,7 +330,14 @@ function onGate(event) {
   const w = win && windows.get(win);
   // A built-in conversation's steps under its grant are in its transcript, and its running
   // task in the status bar (docs/specs/builtin-agent.md Behaviour 12, 35): no notice for each.
-  const quiet = event?.kind === "ran" && isBuiltinConn(event.conn);
+  // The sign-in question's notice says what its answer wrote, so it comes from the caller once
+  // the line is written (docs/specs/recorded-apis.md behaviour 42), not at the key press.
+  // A recording's start says it runs once it has started (recorded-apis behaviour 48), since
+  // the checks after the yes may still refuse it.
+  const quiet =
+    (event?.kind === "ran" && isBuiltinConn(event.conn)) ||
+    ((event?.kind === "answered" || event?.kind === "timeout") && isSignInAsk(event.question)) ||
+    (event?.kind === "answered" && event.answer === "once" && isRecordAsk(event.question));
   if (event && w && !quiet) {
     if (
       event.kind === "answered" &&
@@ -305,11 +352,22 @@ function onGate(event) {
       event.answer === "once" &&
       isCheckpoint(event.question)
     ) {
-      // mcp-checkpoints Behaviour 6: where the form went, or where the payment was made.
-      w.notice(checkpointNotice(event.question));
+      // mcp-checkpoints Behaviour 6: where the form went, or where the payment was made; for a
+      // proposal, whether it is tried or kept (agent-apis behaviour 30).
+      w.notice(checkpointNotice(event.question, false, event.choice));
+    } else if (
+      event.kind === "answered" &&
+      event.answer === "here" &&
+      event.question.what?.newSite
+    ) {
+      // docs/specs/agent-task-sites.md T5: the site is the task's until the grant ends.
+      w.notice(siteAddedNotice(event.question));
     } else if (event.kind === "answered" && event.answer === "here") {
       // mcp-consequence Behaviour 4: that button on that site, for the rest of the grant.
       w.notice(checkpointNotice(event.question, true));
+    } else if (event.kind === "answered" && event.answer === "more") {
+      // agent-apis behaviour 39: the write sent, and what may follow it unasked.
+      w.notice(moreNotice(event.question));
     } else if (event.kind === "answered" && event.answer === "deny") {
       w.notice(deniedNotice(event.question, "user"));
     } else if (event.kind === "answered" && event.answer === "mute") {
@@ -318,13 +376,21 @@ function onGate(event) {
       w.notice(deniedNotice(event.question, "timeout"));
     } else if (event.kind === "ran") {
       w.notice(ranNotice(event, event.until, Date.now()));
+    } else if (event.kind === "allowed") {
+      // agent-apis behaviour 42: every write a standing allowance covers is said as it happens,
+      // a built-in conversation's too.
+      w.notice(event.text);
     } else if (event.kind === "notice" && event.hold) {
       held = event.text;
     } else if (event.kind === "notice") {
       w.notice(event.text);
     }
   }
-  if (event?.kind === "ran" || (event?.kind === "answered" && event.answer !== "deny")) {
+  if (
+    event?.kind === "ran" ||
+    event?.kind === "allowed" ||
+    (event?.kind === "answered" && event.answer !== "deny")
+  ) {
     // `◇ agent ·` for RAN_MS, then back.
     lazy.setTimeout(redraw, RAN_MS + 50);
   }
@@ -332,6 +398,25 @@ function onGate(event) {
 }
 
 export const AgentUi = {
+  /**
+   * A conversation's task ended or asks a checkpoint (docs/specs/agent-chat-v2.md Behaviours
+   * 6-7): the notice in the window that asks, unless a chat window shows that conversation with
+   * focus, where the user sees it already; and the desktop notification while that window is
+   * not in front.
+   * @param {import("../core/agent.mjs").ConnId} conn
+   * @param {import("../core/agent-notices.mjs").ChatNotices} notices
+   */
+  chatNotice(conn, { notice, alert }) {
+    for (const [win, w] of windows) {
+      if (w.slotConn?.() === conn && w.chatFocused?.() && isFocused(win)) return;
+    }
+    const win = askingWindow();
+    const w = win && windows.get(win);
+    if (!win || !w) return;
+    w.notice(notice);
+    if (!isFocused(win)) desktopAlert(`vimma-agent-chat-${conn}`, alert);
+  },
+
   /**
    * A browser window's prompt and what the host knows about it (VimmaHost.init).
    * @param {BrowserWindow} win @param {AgentWindow} w
@@ -378,6 +463,8 @@ export const AgentUi = {
     const w = windows.get(win);
     const prompt = promptOf(current);
     if (!w || !prompt?.isOpen) return false;
+    // `:mcp request` is open over the question: its keys scroll and close it (VimmaHost).
+    if (w.requestOpen?.()) return false;
     // The slot takes keys only while focus is in its chat window (Behaviour 27).
     if (current.slot && !w.chatFocused?.()) return false;
     const chord = chordFromEvent(e);
@@ -391,6 +478,23 @@ export const AgentUi = {
       close();
       sync();
       return false;
+    }
+    // A question with a text the line cannot show (a save's file): `:` opens the command line
+    // over the line, for `:mcp request` (docs/specs/agent-export.md behaviour 7). `:` never
+    // answers a question, so letting it through cannot answer this one. In the chat window's
+    // slot, which takes every key while the window has focus, `:` opens the view itself.
+    const view = formatKey(chord) === ":" ? requestView(current.question) : null;
+    if (view && !current.slot) {
+      close();
+      sync();
+      return false;
+    }
+    if (view && current.slot) {
+      e.preventDefault();
+      e.stopPropagation();
+      const { id } = current;
+      w.showRequest?.(view, () => AgentGate.waiting.some((q) => q.id === id));
+      return true;
     }
     e.preventDefault();
     e.stopPropagation();
@@ -407,6 +511,17 @@ export const AgentUi = {
       dangerous: !!fieldsOf(q.what).danger,
       // mcp-consequence K5: a form checkpoint under a grant may offer `a`; a payment never.
       here: isCheckpoint(q) && !!fieldsOf(q.what).here && !fieldsOf(q.what).pay,
+      // agent-apis behaviour 50: a single API write under a grant may offer `m`.
+      more: offersMore(q),
+      // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`); a widening is only
+      // tried (decision 48).
+      propose: isProposal(q),
+      tryOnly: q.what?.widen === true,
+      // recorded-apis behaviour 68: `r` keeps a recorded proposal with its searches sent by
+      // POST labelled reads, where the question offers it.
+      reads: offersReads(q),
+      // recorded-apis behaviour 48: a recording's start takes `y` and `n` only.
+      yesNo: isRecordAsk(q),
     });
     if (result.kind === "count") {
       current.count = result.count;
@@ -462,9 +577,11 @@ export const AgentUi = {
     // The built-in agent's running tasks stop too (docs/specs/builtin-agent.md Behaviour 16).
     HostServices.agentChat.stopAll();
     const ended = AgentGate.revoke();
+    // agent-apis decision 36: every agent's tried API ends with its grants.
+    const tries = ApiHost.endAgentTries();
     w.notice(
-      ended
-        ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}`
+      ended || tries
+        ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}${triesEnded(tries)}`
         : "no agent requests waiting and no grants",
     );
   },
@@ -485,7 +602,9 @@ export const AgentUi = {
     const running = HostServices.agentChat
       .list()
       .flatMap((c) => (c.running && c.budget ? [c.budget] : []));
-    return { ...state, builtin: builtinStatus(running) };
+    // agent-apis behaviour 42: a standing write allowance in force, with the writes it has left.
+    const allowance = allowanceStatus(AgentGate.writeAllowances());
+    return { ...state, builtin: builtinStatus(running), allowance };
   },
 
   /**
@@ -513,5 +632,13 @@ export const AgentUi = {
   /** Test-only: the question on screen. */
   get _current() {
     return current;
+  },
+
+  /**
+   * Test-only: forget a held notice not yet shown (its timer then finds none), so that one test
+   * file's notice never shows in the next file of the same browser.
+   */
+  _dropHeld() {
+    held = null;
   },
 };

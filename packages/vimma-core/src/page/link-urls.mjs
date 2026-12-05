@@ -38,6 +38,7 @@ const SCRIPT_SCHEMES = new Set(["javascript:", "vbscript:"]);
  * @param {string} url
  */
 export function isScriptUrl(url) {
+  // Stryker disable next-line StringLiteral: no protocol is the mutant's text
   return SCRIPT_SCHEMES.has(URL.parse(url)?.protocol ?? "");
 }
 
@@ -97,7 +98,9 @@ export function linkYank(reply) {
     seen.add(url.href);
   }
   const found = [...seen];
+  // Stryker disable next-line StringLiteral: found has one entry here
   if (found.length === 1) return { text: found[0] ?? "", notice: `yanked ${found[0]}` };
+  // Stryker disable next-line EqualityOperator: one entry returned on the line above
   if (found.length > 1) return { text: found.join("\n"), notice: `yanked ${found.length} links` };
   return { text: null, notice: script ? NOT_A_SCRIPT : tooLong ? TOO_LONG : NO_LINK };
 }

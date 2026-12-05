@@ -11,11 +11,13 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.mjs";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.mjs";
-import { DEFAULT_THEME_NAME } from "./theme.mjs";
+import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
-import { LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
+import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 
 /** @typedef {"off" | "always" | "auto"} TabLineSetting */
 
@@ -32,6 +34,9 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {Record<string, string | string[]>} [keys]
  * @property {{ leader?: string, timeout_ms?: number } & Record<string, unknown>} [modal]
  * @property {Record<string, string[]>} [unbind]
+ * @property {{ keys?: Record<string, string | string[]> }} [addons]  `[addons.keys]`: keys for an
+ *   add-on's popup or one of its commands, by `<id>` or `<id>/<command>`
+ *   (docs/specs/keyboard-logins.md behaviour 12)
  * @property {unknown} [schema]  ignored: older files carry it (spec m5-core-config-and-theme)
  * @property {Record<string, WorkspaceInput>} [workspaces]
  * @property {ThemeInput} [theme]
@@ -64,20 +69,26 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {{ toolbar?: "shown" | "hidden",
  *   bookmarks_toolbar?: import("../ui/bookmarks-toolbar.mjs").BookmarksToolbarSetting,
  *   pdf_outline?: "shown" | "hidden", tabline?: TabLineSetting,
- *   tabline_width?: number }} [ui]
+ *   tabline_width?: number, tabline_mouse?: boolean, notice_ms?: number }} [ui]
  *   Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
  *   (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
- *   (docs/specs/pdf-mode.md decision 19), and the tab line (docs/specs/tab-line.md)
- * @property {{ save?: boolean, fill_on_load?: boolean }} [passwords]  saving and filling saved
- *   logins, Firefox's `signon.rememberSignons` and `signon.autofillForms`
- *   (docs/specs/password-storage.md)
+ *   (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
+ *   notice stays (docs/specs/m2-tab-keys.md, Since changed)
+ * @property {{ save?: boolean, fill_on_load?: boolean, manager?: string,
+ *   fill_command?: string }} [passwords]  saving and filling saved logins, Firefox's
+ *   `signon.rememberSignons` and `signon.autofillForms` (docs/specs/password-storage.md), and the
+ *   password manager the login key uses with the command it runs there
+ *   (docs/specs/keyboard-logins.md behaviours 2 and 7)
  * @property {{ tab?: boolean }} [statusbar]  whether the status bar keeps its tab and title while
  *   the tab line is drawn (docs/specs/tab-line.md decision 16)
  * @property {{ enabled?: boolean, workspace?: string, ask_timeout?: number,
  *   grant_minutes?: number, grant_max_minutes?: number, max_read_chars?: number,
  *   notify?: boolean, download_dir?: string, download_max_mb?: number,
  *   clamav_max_age_days?: number, open_per_minute?: number,
- *   load_per_minute?: number, api_per_minute?: number }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
+ *   load_per_minute?: number, api_per_minute?: number, api_propose?: string,
+ *   save_max_chars?: number, record_max_minutes?: number, record_max_requests?: number,
+ *   recorded_reads_per_day?: number, recorded_writes_per_day?: number }} [mcp]  AI agents and
+ *   the agent workspace (docs/specs/vimma-mcp.md)
  * @property {{ default?: string, aliases?: Record<string, string> }} [search]  the default
  *   search engine and `@alias` keywords (docs/specs/search-engines.md)
  * @property {Record<string, unknown>} [agent]  the built-in agent (docs/specs/builtin-agent.md),
@@ -98,6 +109,7 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {string} [name]   the built-in palette: "vimma"
  * @property {"system" | "dark" | "light"} [appearance]  the built-in palette's variant
  * @property {string} [font]
+ * @property {number | bigint} [font_size]  CSS pixels; the TOML parser gives a bigint
  * @property {Record<string, string>} [colors]
  */
 
@@ -555,6 +567,7 @@ const theme = {
   source: /** @type {const} */ ("omarchy"),
   name: DEFAULT_THEME_NAME,
   font: "monospace",
+  font_size: FONT_SIZE_DEFAULT,
   colors: {},
 };
 
@@ -591,6 +604,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     // its row, and a second tab shows the line. ui/tabline.mjs falls back to it too.
     tabline: /** @type {const} */ ("auto"),
     tabline_width: TABLINE_WIDTH.default,
+    // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
+    tabline_mouse: false,
+    notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true },
   passwords: { save: true, fill_on_load: true },
@@ -603,12 +619,19 @@ export const DEFAULT_CONFIG = Object.freeze({
     grant_max_minutes: 480,
     max_read_chars: 200000,
     notify: true,
-    download_dir: "~/Downloads/vimma-agent",
+    // `<downloads>`: the system's downloads folder (XDG_DOWNLOAD_DIR on Linux), not a fixed
+    // `~/Downloads` (#1984).
+    download_dir: "<downloads>/vimma-agent",
     download_max_mb: 200,
     clamav_max_age_days: 7,
     // vimma-mcp decision 46: agent-open's two rates, from the agent gate's own defaults.
     open_per_minute: OPEN_RATE.max,
     load_per_minute: LOAD_RATE.max,
+    // docs/specs/agent-apis.md decision 17 and behaviour 22.
+    api_per_minute: API_RATE.max,
+    api_propose: /** @type {const} */ ("ask"),
+    // docs/specs/agent-export.md decision 17: the most characters one vimma_save file holds.
+    save_max_chars: SAVE_MAX_CHARS.default,
   },
 });
 
@@ -874,10 +897,11 @@ export function configTables({ brief = false } = {}) {
             'appearance = "system"',
             '"system", "dark" or "light" variant; unset, :theme sets it',
           ),
+          set("font", theme.font, "the font of Vimma's interface: font names, separated by commas"),
           set(
-            "font",
-            theme.font,
-            "the font of Vimma's bars, pickers and overlays (a CSS font list)",
+            "font_size",
+            theme.font_size,
+            "px, 9 to 32: the command line and pickers; the other text in proportion",
           ),
         ]),
       ],
@@ -994,6 +1018,7 @@ export function configTables({ brief = false } = {}) {
       lines: [
         "# toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line",
         "# changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.",
+        "# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.",
         "[ui]",
         ...annotate([
           set(
@@ -1019,6 +1044,16 @@ export function configTables({ brief = false } = {}) {
             "tabline_width",
             ui.tabline_width,
             `the width of each tab's name in the tab line, in columns (${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max})`,
+          ),
+          set(
+            "tabline_mouse",
+            ui.tabline_mouse,
+            "true: a click on a tab line entry selects, a double click closes",
+          ),
+          set(
+            "notice_ms",
+            ui.notice_ms,
+            `notices' base time in ms (${NOTICE_BASE_MS.min}–${NOTICE_BASE_MS.max}); times scale with it`,
           ),
         ]),
       ],
@@ -1124,7 +1159,7 @@ export function configTables({ brief = false } = {}) {
           set(
             "notify",
             m.notify,
-            "a desktop notification when an agent asks while Vimma is hidden",
+            "notify of agents' questions and task ends while Vimma is hidden",
           ),
           set("download_dir", m.download_dir, "where agent downloads are saved; never opened"),
           set(
@@ -1142,6 +1177,21 @@ export function configTables({ brief = false } = {}) {
             "load_per_minute",
             m.load_per_minute,
             "pages an agent may load into its open tabs a minute (1–600)",
+          ),
+          set(
+            "api_per_minute",
+            m.api_per_minute,
+            "API reads (apis/) of one agent or service a minute (1–600)",
+          ),
+          set(
+            "api_propose",
+            m.api_propose,
+            '"off" refuses an agent\'s proposal of an API for apis/',
+          ),
+          set(
+            "save_max_chars",
+            m.save_max_chars,
+            "the most characters in a file the agent saves (1000–5000000)",
           ),
         ]),
       ],
@@ -1217,7 +1267,7 @@ export function configTables({ brief = false } = {}) {
           'domain = "github.com"',
           'github.com and its subdomains; "*.corp.example": subdomains only',
         ),
-        example('app = "slack"', "links that program opens (Linux); with domain, both must match"),
+        example('app = "slack"', "links that program opens; with domain, both must match"),
         example('workspace = "work"', "the workspace the link opens in"),
         example("[[routes]]"),
         example(

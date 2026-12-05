@@ -243,6 +243,11 @@ add_task(async function back_overwrites_one_key() {
 });
 
 add_task(async function an_edit_made_while_a_step_is_open_is_kept() {
+  // No poll reads config.toml while this task edits it, so the save is what meets the edit (the
+  // case this task covers), and no read draws the step again under `enter`: the page drops an
+  // `enter` pressed while it reads the step's list again (FlowContext.ready), which is how the
+  // task timed out on macOS (#1682).
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.config.pollMs", 3_600_000]] });
   await IOUtils.writeUTF8(configFile(), "schema = 2\n");
   await ConfigHost.reload();
   const { tab, doc } = await openFlow();
@@ -257,6 +262,7 @@ add_task(async function an_edit_made_while_a_step_is_open_is_kept() {
   Assert.ok(text.includes("[statusbar]\ntab = false"), "the other edit is kept");
   Assert.ok(text.includes(`default = ${JSON.stringify(name)}`), "and the step's key set");
   await closeFlow(tab);
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_failed_write_keeps_the_file_and_the_step_open() {

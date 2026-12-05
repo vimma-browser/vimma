@@ -64,8 +64,12 @@ function checkUnique(list, what) {
  * @returns {Set<number>}
  */
 function longestIncreasing(seq) {
+  // A seeded first entry is overwritten by the first element, and an empty seq keeps nothing
+  // from `from` either way; seq holds distinct ranks, so < and <= find the same run.
+  // Stryker disable next-line ArrayDeclaration: see above
   /** @type {number[]} */
   const tails = []; // tails[k]: index in seq of the smallest tail of an increasing run of k + 1
+  // Stryker disable next-line ArrayDeclaration: see above
   /** @type {number[]} */
   const prev = [];
   seq.forEach((v, i) => {
@@ -73,14 +77,18 @@ function longestIncreasing(seq) {
     let hi = tails.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
+      // Stryker disable next-line EqualityOperator: see above
       if (/** @type {number} */ (seq[/** @type {number} */ (tails[mid])]) < v) lo = mid + 1;
       else hi = mid;
     }
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: tails[-1] is undefined,
+    // which ends the walk below as -1 does.
     prev[i] = lo > 0 ? /** @type {number} */ (tails[lo - 1]) : -1;
     tails[lo] = i;
   });
   const keep = new Set();
   for (
+    // Stryker disable next-line UnaryOperator: see above
     let i = tails.length ? /** @type {number} */ (tails.at(-1)) : -1;
     i >= 0;
     i = /** @type {number} */ (prev[i])
@@ -135,6 +143,7 @@ export function planSplit(workspace, current) {
   const target = tabs.length >= 2 ? tabs : [];
   const zoom = workspace.panes?.zoom;
   const zoomTab = target.length && zoom ? shown.find((l) => l.pane === zoom)?.tab : undefined;
+  // Stryker disable next-line ArrayDeclaration: no tab id is the mutant's text
   const hidden = new Set(zoomTab ? target.filter((t) => t !== zoomTab) : []);
   const live = tabs.filter((t) => !hidden.has(t));
 

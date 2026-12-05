@@ -175,11 +175,13 @@ describe("agent commands' arguments (12-agents-mcp)", () => {
     expect(errorsOf(req("agent-read", {}))).toEqual(["tab must be a tab id (digits)"]);
   });
 
-  test("agent-open: a string URL of at most 65536 characters, no DEL, a tab id if any", () => {
+  test("agent-open: a string URL of at most 2048 characters, no DEL, a tab id if any", () => {
     const at = (n: number) => `https://a.example/${"a".repeat(n - 18)}`;
-    expect(at(65536)).toHaveLength(65536);
-    expect(valid(req("agent-open", { url: at(65536) }))).toBe(true);
-    expect(valid(req("agent-open", { url: at(65537) }))).toBe(false);
+    expect(at(2048)).toHaveLength(2048);
+    expect(valid(req("agent-open", { url: at(2048) }))).toBe(true);
+    expect(valid(req("agent-open", { url: at(2049) }))).toBe(false);
+    // The user's own `open` keeps its longer limit: only an address an agent wrote is capped.
+    expect(valid(req("open", { url: at(2049) }))).toBe(true);
     expect(errorsOf(req("agent-open", { url: 1 }))).toEqual(["url must be a string"]);
     expect(errorsOf(req("agent-open", { url: "https://a.example/\u007f" }))).toEqual([
       "url must not contain control characters or spaces",
@@ -751,5 +753,125 @@ describe("LineFramer and tokensEqual: what is held and what is read (S4, S5)", (
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("more edges the mutation run found (issue #1693)", () => {
+  const page = { url: "https://a/", title: "A", loading: false, navigated: false };
+
+  test("the discovery file's fullAsks is a boolean", () => {
+    const d = { protocol: 2, port: 4000, token: TOKEN, pid: 7, roles: ["agent"] };
+    expect(errorsOf({ ...d, fullAsks: true }, { kind: "discovery" })).toEqual([]);
+    expect(errorsOf({ ...d, fullAsks: "yes" }, { kind: "discovery" })).toEqual([
+      "fullAsks must be a boolean",
+    ]);
+  });
+
+  test("agent-read's find of 200 characters passes", () => {
+    expect(errorsOf(req("agent-read", { tab: "1", find: "x".repeat(200) }))).toEqual([]);
+  });
+
+  test("a hover's result takes no read: it is refused as a stray field alone", () => {
+    expect(response("agent-hover", { ...page, hovered: true, read: "x" }).errors).toEqual([
+      'unknown field "result.read"',
+    ]);
+  });
+
+  test("a hover's release names a stray field, a missing url and title", () => {
+    expect(response("agent-hover", { released: true, hovered: 1 }).errors).toEqual([
+      "result.hovered and result.released do not come together",
+    ]);
+    expect(response("agent-hover", { released: true, x: 1 }).errors).toEqual([
+      'unknown field "result.x"',
+      "result.url must be a string",
+      "result.title must be a string",
+    ]);
+  });
+
+  test("a step's read without text says only that the text is missing", () => {
+    const read = {
+      url: "https://b/",
+      title: "B",
+      truncated: false,
+      selection: null,
+      language: null,
+      background: true,
+      part: { kind: "overview", sections: 1, length: 9, cut: false },
+    };
+    expect(response("agent-activate", { ...page, read }).errors).toEqual([
+      "result.read.text must be a string",
+    ]);
+  });
+
+  test("a result with an API hint for no named command is not checked as an agent's", () => {
+    expect(
+      validateMessage({ type: "response", id: 1, ok: true, result: { api: ["pets"] } }).errors,
+    ).toEqual([]);
+  });
+});
+
+describe("agent-read's part: each refusal named (lean-page-reading Design 1 to 6)", () => {
+  const read = (part: unknown) => ({
+    url: "https://a.example/",
+    title: "A",
+    text: fenced("x"),
+    truncated: false,
+    selection: null,
+    language: null,
+    background: true,
+    part,
+  });
+  const check = (part: unknown) => response("agent-read", read(part)).errors;
+  const KIND = "result.part.kind must be one of overview, section, find, range";
+
+  test("a part of no known kind names the kinds", () => {
+    expect(check({ kind: "all" })).toEqual([KIND]);
+    expect(check({ kind: 1 })).toEqual([KIND]);
+    // A list holding a kind's name is not that kind, though it names the same property.
+    expect(check({ kind: ["overview"], sections: 4, length: 9, cut: true })).toEqual([KIND]);
+    expect(check({ kind: "toString" })).toEqual([KIND]);
+    expect(check("overview")).toEqual([KIND]);
+  });
+
+  test("each field is named with what it must be", () => {
+    expect(check({ kind: "overview", sections: 4, length: 9, cut: 1 })).toEqual([
+      "result.part.cut must be a boolean",
+    ]);
+    expect(check({ kind: "overview", sections: true, length: 9, cut: true })).toEqual([
+      "result.part.sections must be a count",
+    ]);
+    expect(check({ kind: "overview", sections: null, length: 9, cut: true })).toEqual([
+      "result.part.sections must be a count",
+    ]);
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: true })).toEqual([
+      "result.part.next must be a count",
+    ]);
+  });
+
+  test("only a find carries passages: at most 10, each a section or null and an offset", () => {
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: 5, passages: [] })).toEqual([
+      'unknown field "result.part.passages"',
+    ]);
+    const ten = Array.from({ length: 10 }, () => ({ section: 1, offset: 0 }));
+    expect(check({ kind: "find", passages: ten, more: true })).toEqual([]);
+    expect(check({ kind: "find", passages: [...ten, ten[0]], more: true })).toEqual([
+      "result.part.passages must be an array of at most 10",
+    ]);
+    expect(check({ kind: "find", passages: [{ section: "1", offset: 0 }], more: false })).toEqual([
+      "result.part.passages[0] must be a section (or null) and an offset",
+    ]);
+  });
+
+  test("a step's read names its own part", () => {
+    const step = {
+      url: "https://a/",
+      title: "A",
+      loading: false,
+      navigated: false,
+      read: read({ kind: "overview", sections: 1, length: 9, cut: 0 }),
+    };
+    expect(response("agent-activate", step).errors).toEqual([
+      "result.read.part.cut must be a boolean",
+    ]);
   });
 });

@@ -322,13 +322,13 @@ add_task(async function offered_is_on_disk_at_once_and_skip_never_offers_again()
   );
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, SETUP_URL, true);
   Assert.ok(SetupHost.offer(window), "offered on a fresh profile");
-  // Before Firefox's own delayed write (500 ms after a change): a crash from here on still
-  // finds the profile marked as offered.
+  // The offer's own save took the pref into its snapshot, leaving nothing for Firefox's delayed
+  // write (500 ms after a change). When the snapshot reaches the disk depends on Firefox's
+  // pref-writing thread (PreferencesImpl::WritePrefFile), not on the offer, so no clock here.
+  Assert.ok(!Services.prefs.dirty, "the offer saved the pref file itself");
   await TestUtils.waitForCondition(
     async () => (await prefsOnDisk()).includes(OFFERED_ON_DISK),
-    "recorded in prefs.js at once",
-    50,
-    8,
+    "recorded in prefs.js",
   );
   const tab = await opened;
   const doc = docOf(tab);

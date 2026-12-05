@@ -22,7 +22,7 @@
   background: var(--vimma-bg-dark, Canvas);
   color: var(--vimma-fg, CanvasText);
   font-family: var(--vimma-font, monospace);
-  font-size: 13px;
+  font-size: calc(13px * var(--vimma-font-scale, 1));
   outline: none;
   color-scheme: var(--vimma-color-scheme, light dark);
   container-type: inline-size;

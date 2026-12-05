@@ -166,6 +166,37 @@
   });
   TabSleep.watch(win);
 
+  // Recorded site APIs (docs/specs/recorded-apis.md), behind vimma.feature.api_record: the
+  // recorder learns whether MCP is on, the agent workspace, the caps, a page's card fields and
+  // the notice from the higher folders, handed over here (ADR-026).
+  const { ApiRecorder } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+  );
+  const { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/mcp-ops.mjs",
+  );
+  const { CHANGED_TOPIC: WORKSPACES_CHANGED_TOPIC } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+  );
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  const { askReplaceLater } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/api-ops.mjs",
+  );
+  ApiRecorder.init({
+    mcp: McpHost,
+    mcpTopic: MCP_CHANGED_TOPIC,
+    mcpPref: MCP_ENABLED_PREF,
+    workspaces: WorkspaceStore,
+    workspacesTopic: WORKSPACES_CHANGED_TOPIC,
+    configHost: ConfigHost,
+    actors: AgentActors,
+    host: VimmaHost,
+    // Behaviour 30: a new recording of a kept service stopped by anything but the command.
+    stopped: askReplaceLater,
+  });
+
   // The first-run setup (docs/specs/first-run-setup.md): about:vimma-setup once per process, and
   // the welcome screen in front on a profile's first start, after the window's own first tab.
   const { SetupHost } = ChromeUtils.importESModule(

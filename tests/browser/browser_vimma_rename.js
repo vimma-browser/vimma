@@ -162,3 +162,53 @@ add_task(async function the_label_survives_a_session_restore() {
   await until(() => titleSegment() === "Kept", "and the status bar shows it");
   BrowserTestUtils.removeTab(restored);
 });
+
+// Issue #1813: the same line asks y/N questions (closing the last tab, removing an add-on). A
+// notice sits above it while it is open, as above the command line, never over its end, where
+// the question says `y/N`.
+add_task(async function a_notice_sits_above_a_y_n_question() {
+  const state = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  );
+  const toast = () => /** @type {HTMLElement} */ ($("vimma-notice"));
+  const bar = () => /** @type {HTMLElement} */ ($("vimma-statusbar")).getBoundingClientRect();
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const tab = await openTitled();
+  let answered = false;
+  state.notice.show("a notice shown before the question", { ms: 60000 });
+  try {
+    Assert.ok(
+      state.rename.ask("Close the last tab and quit Vimma? y/N", () => (answered = true)),
+      "the question opens",
+    );
+    let lineHeight = 0;
+    /** @param {string} when */
+    const clear = async (when) => {
+      await frames();
+      const panel = /** @type {Element} */ (
+        /** @type {HTMLElement} */ ($(PROMPT_ID)).querySelector(".vimma-cmdline-panel")
+      ).getBoundingClientRect();
+      lineHeight = panel.height;
+      Assert.greater(panel.height, 0, `${when}: the question shows`);
+      Assert.ok(toast().matches(":popover-open"), `${when}: the notice shows`);
+      Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, `${when}: above it`);
+    };
+    await clear("notice before the question");
+    state.notice.show("a notice shown during the question", { ms: 60000 });
+    await clear("notice during the question");
+    EventUtils.synthesizeKey("n");
+    Assert.ok(!promptOpen(), "n closes the question");
+    Assert.ok(!answered, "and says no");
+    await frames();
+    Assert.ok(toast().matches(":popover-open"), "a notice still shows");
+    Assert.less(
+      bar().top - toast().getBoundingClientRect().bottom,
+      lineHeight,
+      "with the line closed, the notice is back just above the status bar",
+    );
+  } finally {
+    if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
+    state.notice.hide();
+    BrowserTestUtils.removeTab(tab);
+  }
+});

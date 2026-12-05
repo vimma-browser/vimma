@@ -21,6 +21,11 @@ on:
       - tools/package/macos-dmg.sh
       - tools/package/macos-icons.ts
       - tools/package/render-icon.swift
+      - src/toolkit/xre/MacApplicationDelegate-mm.patch
+      - tools/e2e/macos-app-routes.ts
+      - tools/package/test/link-opener.swift
+      - tools/package/vimma-open.sh
+      - tools/package/test/process-stub.c
 
 permissions: {}
 
@@ -107,13 +112,17 @@ jobs:
 
       # SURFER_PLATFORM picks configs/macos/mozconfig (--target=aarch64-apple-darwin) and names the
       # bundle Vimma.app. As release.yml: mach must not see engine/'s empty repository, or
-      # --enable-bootstrap finds none of Mozilla's toolchains.
+      # --enable-bootstrap finds none of Mozilla's toolchains. 3 jobs and the memory watch, as the
+      # Linux builds (#1572; docs/runbook/ci-full-builds.md, "Full builds").
       - name: Build
         env:
           SURFER_PLATFORM: darwin
         run: |
           rm -rf engine/.git
-          npx --no -- surfer build
+          tools/ci/memory-watch.sh &
+          watch=$!
+          trap 'kill "$watch" 2>/dev/null || true; wait "$watch" || true' EXIT
+          npx --no -- surfer build --jobs 3
 
       - name: rcodesign (pinned)
         run: tools/package/fetch-rcodesign.sh "$RUNNER_TEMP/rcodesign"
@@ -230,6 +239,16 @@ jobs:
             node tools/e2e/e2e.ts --headless --build "$APP" \
               --vimma-ctl tools/vimma-ctl/target/release/vimma-ctl --filter "$scenario"
           done
+
+      # Spec app-routes, sub-PR 3: a helper app opens links with Vimma through NSWorkspace, as
+      # Slack or Ghostty do, and MacApplicationDelegate-mm.patch names it for [[routes]] app
+      # rules, with Vimma running and from a cold start; a VIMMA_FROM inherited through `open`
+      # names nothing (R7). Sub-PR 4: the bundle's vimma-open, under stub processes named after a
+      # terminal and its shell, names them, running and cold. With windows: a headless start
+      # receives no Apple Events.
+      - name: Links from other apps name the app
+        timeout-minutes: 10
+        run: node tools/e2e/macos-app-routes.ts --app "$APP"
 
       - name: Upload the rendered icon and the screenshot
         if: always()

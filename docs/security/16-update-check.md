@@ -203,8 +203,14 @@ _Pages_ and _extensions_ cannot reach it.
   release.yml's cosign signature (an unsigned release gets no manifest), and is downloaded again after
   signing and checked against the signed size and SHA-512. A serial that is not newer than the
   published manifest's, a serial more than a day ahead of the clock, and an offer older than the
-  published one are refused. The urgency comes from the labels of each commit's pull request;
-  a label read that fails transiently (an HTTP 5xx, a body that is not JSON, a network error) is
+  published one are refused. The urgency comes from the labels of each commit's pull request:
+  a Firefox bump (known by its subject or its pull request's `upstream` label) whose pull request
+  has the `security` label, or any pull request with the `security-fix` label, makes the release
+  urgent, with label names matched without case; the `security` label on any other change only
+  routes it to a fresh review and **must not** make the release urgent, because a prompt to
+  restart for a release that fixes nothing teaches users to ignore it
+  [`the security label alone on a change that is not a Firefox bump is normal`](../../tools/update/test/manifest.test.ts).
+  A label read that fails transiently (an HTTP 5xx, a body that is not JSON, a network error) is
   tried four times in all, 2, 4 and 8 s apart, and a commit whose labels still cannot be read
   **must** fail the run, never count as unlabelled, so a security release is never published as
   a normal one. The responses are parsed as raw JSON in `manifest.ts`, not through jq, and their

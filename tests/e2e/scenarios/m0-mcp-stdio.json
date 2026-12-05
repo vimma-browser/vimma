@@ -1,6 +1,6 @@
 {
   "name": "m0-mcp-stdio",
-  "description": "docs/specs/vimma-mcp.md, sub-PR 3: the real vimma-ctl mcp, spoken to over stdio as an agent tool would, on a real build. MCP initialize and tools/list answer without asking; :mcp on and y; a tools/call of vimma_open waits on the question line until y, while the window stays on main with its page selected; vimma_read_page with 15a grants every tool for 15 minutes (mcp-grants G1) and returns the header and the delimited text, and a second read runs unasked, and once its notice and the status bar's ran mark are gone the segment shows the grant's minutes; ctrl+b shift+a ends the grant at once (G4), so vimma_close_tab asks again and is denied with n and comes back as a tool error; after :mcp off a call says MCP is off. stdout carries only MCP messages throughout.",
+  "description": "docs/specs/vimma-mcp.md, sub-PR 3: the real vimma-ctl mcp, spoken to over stdio as an agent tool would, on a real build. MCP initialize and tools/list answer without asking; :mcp on and y; a tools/call of vimma_open waits on the question line until y, while the window stays on main with its page selected; vimma_read_page with 15a grants every tool for 15 minutes (mcp-grants G1) and returns the header and the delimited text, and a second read, with only a tab, runs unasked and returns the overview and Vimma's line after it (lean-page-reading Design 10), and vimma_open with that tab loads a second page into it, leaving one agent tab (vimma-mcp decision 47), and once its notice and the status bar's ran mark are gone the segment shows the grant's minutes; ctrl+b shift+a ends the grant at once (G4), so vimma_close_tab asks again and is denied with n and comes back as a tool error; after :mcp off a call says MCP is off. stdout carries only MCP messages throughout.",
   "timeoutSeconds": 90,
   "steps": [
     { "wait-for-state": { "workspace": "main" }, "timeoutSeconds": 20 },
@@ -51,7 +51,11 @@
               { "name": "vimma_screenshot", "annotations": { "readOnlyHint": true } },
               { "name": "vimma_console", "annotations": { "readOnlyHint": true } },
               { "name": "vimma_bookmarklet", "annotations": { "destructiveHint": true } },
-              { "name": "vimma_hover", "annotations": { "destructiveHint": false } }
+              { "name": "vimma_hover", "annotations": { "destructiveHint": false } },
+              { "name": "vimma_api_find", "annotations": { "readOnlyHint": true } },
+              { "name": "vimma_api_call", "annotations": { "destructiveHint": true } },
+              { "name": "vimma_api_propose", "annotations": { "destructiveHint": false } },
+              { "name": "vimma_api_record", "annotations": { "destructiveHint": false } }
             ]
           }
         }
@@ -120,7 +124,44 @@
     {
       "mcp-result": {
         "of": "read2",
-        "expect": { "result": { "content": [{ "type": "text" }, { "type": "text" }] } }
+        "expect": {
+          "result": { "content": [{ "type": "text" }, { "type": "text" }, { "type": "text" }] }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "fixture:long.html",
+            "tab": "$open1.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace",
+            "read": true
+          }
+        },
+        "as": "open2"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "open2",
+        "expect": { "jsonrpc": "2.0" },
+        "contains": ["/long.html in tab "]
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": { "name": "vimma_tabs", "arguments": {} },
+        "as": "tabs2"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "tabs2",
+        "expect": { "result": { "content": [{ "type": "text" }] } },
+        "contains": ["1 tab in Vimma's agent workspace", "/long.html"]
       }
     },
     { "wait-for-state": { "notice": false, "agent": { "waiting": 0, "ran": false } } },

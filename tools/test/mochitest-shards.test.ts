@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { applyShard, manifestTests, shardTests } from "../mochitest-shards.ts";
 
-// The macOS mochitest job runs as two shards (issue #1569, docs/runbook/ci-macos-mochitests.md).
+// The macOS and Linux mochitest jobs run as three shards each (issues #1569 and #2005,
+// docs/runbook/ci-macos-mochitests.md, docs/runbook/ci-pr-mochitests.md).
 // The split is by file, balanced on the measured per-file times in tools/mochitest-times.json.
 const MANIFEST = readFileSync(new URL("../../tests/browser/browser.toml", import.meta.url), "utf8");
 const TIMES = JSON.parse(
@@ -38,6 +39,27 @@ describe("manifestTests", () => {
     expect(manifestTests(MANIFEST)).toHaveLength(sections.length);
     expect(sections.length).toBeGreaterThan(100);
   });
+
+  // Since issue #2005 the required Linux mochitests run only what the shards pick, so a section
+  // this parser missed (another spelling of its header, a file in a subfolder) would run nowhere.
+  it("misses no section of the real manifest and no test file on disk", () => {
+    const headers = [...MANIFEST.matchAll(/^[ \t]*\[(.*)$/gm)]
+      .map((m) => m[1] ?? "")
+      .filter((h) => h !== "DEFAULT]");
+    const files = manifestTests(MANIFEST);
+    expect(headers.map((h) => `[${h}`)).toEqual(files.map((f) => `["${f}"]`));
+    const dir = new URL("../../tests/browser/", import.meta.url);
+    const onDisk = readdirSync(dir).filter((f) => /^browser_.*\.js$/.test(f));
+    expect([...files].sort()).toEqual(onDisk.sort());
+  });
+
+  it("puts each test of the real manifest in exactly one shard", () => {
+    const files = manifestTests(MANIFEST);
+    for (const total of [2, 3, 4]) {
+      const all = Array.from({ length: total }, (_, i) => shardTests(files, TIMES, i + 1, total));
+      expect(all.flat().sort(), String(total)).toEqual([...files].sort());
+    }
+  });
 });
 
 describe("shardTests", () => {
@@ -49,26 +71,36 @@ describe("shardTests", () => {
     expect(shardTests(files, times, 2, 2)).toEqual(["browser_vimma_b.js", "browser_vimma_d.js"]);
   });
 
-  it("splits the real manifest into disjoint shards that cover every file", () => {
+  it.each([2, 3])("splits the real manifest into %i disjoint shards that cover every file", (m) => {
     const files = manifestTests(MANIFEST);
-    const one = shardTests(files, TIMES, 1, 2);
-    const two = shardTests(files, TIMES, 2, 2);
-    expect([...one, ...two].sort()).toEqual([...files].sort());
-    expect(one.filter((f) => two.includes(f))).toEqual([]);
+    const shards = Array.from({ length: m }, (_, i) => shardTests(files, TIMES, i + 1, m));
+    expect(shards.flat().sort()).toEqual([...files].sort());
+    expect(new Set(shards.flat()).size).toBe(files.length);
   });
 
-  it("balances the measured times within 2 %", () => {
+  it.each([2, 3])("balances the measured times of %i shards within 2 per cent", (m) => {
     const files = manifestTests(MANIFEST);
+    // A file the table does not name counts as the median file, as in the split itself.
+    const known = Object.values(TIMES).sort((a, b) => a - b);
+    const median = known[Math.floor(known.length / 2)] ?? 1;
     const load = (n: number) =>
-      shardTests(files, TIMES, n, 2).reduce((s, f) => s + (TIMES[f] ?? 0), 0);
-    const [a, b] = [load(1), load(2)];
-    expect(Math.abs(a - b) / Math.max(a, b)).toBeLessThan(0.02);
+      shardTests(files, TIMES, n, m).reduce((s, f) => s + (TIMES[f] ?? median), 0);
+    const loads = Array.from({ length: m }, (_, i) => load(i + 1));
+    expect((Math.max(...loads) - Math.min(...loads)) / Math.max(...loads)).toBeLessThan(0.02);
+  });
+
+  // A file the table does not name counts as the median file: a table that misses many files
+  // splits on guesses (issue #2005: 59 of 266 files were missing when the shards hit their limit).
+  it("has a measured time for nearly every file of the manifest", () => {
+    const files = manifestTests(MANIFEST);
+    const missing = files.filter((f) => !Object.hasOwn(TIMES, f));
+    expect(missing.length / files.length).toBeLessThan(0.1);
   });
 
   it("puts a new file, with no measured time, in exactly one shard", () => {
     const files = [...manifestTests(MANIFEST), "browser_vimma_zz_new.js"];
-    const hits = [1, 2].filter((n) =>
-      shardTests(files, TIMES, n, 2).includes("browser_vimma_zz_new.js"),
+    const hits = [1, 2, 3].filter((n) =>
+      shardTests(files, TIMES, n, 3).includes("browser_vimma_zz_new.js"),
     );
     expect(hits).toHaveLength(1);
   });

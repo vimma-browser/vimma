@@ -1165,7 +1165,7 @@ export function pageMarks(doc, listed, clicked) {
 
 /**
  * Which parts of the page changed since `before` (#510), in core's fixed words
- * (ACTIVATE_CHANGES): a dialog counts when one is shown that was not before.
+ * (FRAME_CHANGES): a dialog counts when one is shown that was not before.
  * @param {ReturnType<typeof pageMarks>} before @param {ReturnType<typeof pageMarks>} now
  * @returns {string[]}
  */
@@ -1228,6 +1228,27 @@ export function cardFieldShown(doc) {
     }
   });
   return named || cardFields(shown).size > 0;
+}
+
+/**
+ * Whether `doc` shows a password field (docs/specs/agent-task-sites.md T7): an input of type
+ * password, or one whose autocomplete names a password, that the page shows.
+ * @param {Document} doc
+ */
+export function passwordFieldShown(doc) {
+  return controlsIn(doc, doc).some((el) => {
+    if (!isHTML(el, "input")) return false;
+    let auto = "";
+    try {
+      auto = String(autocompleteOf(el) ?? "");
+    } catch {
+      // no autocomplete to read: judged by its type
+    }
+    if (el.type !== "password" && !auto.endsWith("-password")) return false;
+    if (!el.checkVisibility({ visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
 }
 
 /**
@@ -1446,3 +1467,199 @@ export function sentFieldsOf(el, by, skip) {
  * @typedef {{ name: string, value?: string, secret?: true, file?: true, opaque?: true,
  *   text?: true, identity?: true, cut?: true }} SentEntry
  */
+
+/**
+ * The value a typed field holds now: an input's or textarea's value, an editable element's text.
+ * @param {Element} el
+ */
+export function typedValueOf(el) {
+  const field = isHTML(el, "input") || isHTML(el, "textarea") ? el : null;
+  return String(field ? field.value : (el.textContent ?? ""));
+}
+
+/**
+ * What an agent typed into the fields `els` of one document that a page's script, rather than a
+ * form, may send (docs/specs/agent-typed-sends.md Y1): each field still in the document and not
+ * empty, by its name, with its value as it is now, marked as M28 marks a form's fields: `text`
+ * for a textarea, a text-like input other than `type=search` or an editable element, `identity`
+ * for a person's identity, contact or address (by `type=email` or `tel`, the autocomplete name or
+ * form autofill's address heuristics, whose failure marks every field), and `cut` for a value
+ * longer than is read. Boxes and options a click sets are not typed text and are left out.
+ * A field whose value is the one a click the user allowed sent (`sent`, Y4) is left out.
+ * @param {Element[]} els @param {WeakMap<Element, string>} [sent]
+ * @returns {{ fields: SentEntry[], hidden: 0, more: number }}
+ */
+export function typedEntriesOf(els, sent = new WeakMap()) {
+  const live = els.filter((el) => el.isConnected && sent.get(el) !== typedValueOf(el));
+  /** @type {Set<Element>} */
+  const identity = new Set();
+  for (const c of live) {
+    if (!isHTML(c, "input") && !isHTML(c, "textarea")) continue;
+    if (c.type === "email" || c.type === "tel") identity.add(c);
+    try {
+      if (IDENTITY_FIELDS.includes(String(c.getAutocompleteInfo()?.fieldName ?? ""))) {
+        identity.add(c);
+      }
+    } catch {
+      identity.add(c);
+    }
+  }
+  const first = live.find((c) => isHTML(c, "input"));
+  if (first) {
+    try {
+      const formLike = lazy.AutofillFormFactory.createFromField(first);
+      for (const d of lazy.FormAutofillHeuristics.getFormInfo(formLike, false) ?? []) {
+        const names = /** @type {unknown[]} */ ([]).concat(d?.fieldName ?? []);
+        if (d.element && names.some((n) => lazy.FormAutofillUtils.isAddressField(n))) {
+          identity.add(d.element);
+        }
+      }
+    } catch (e) {
+      console.error("vimma agent-checkpoint: form autofill heuristics", e);
+      for (const c of live) identity.add(c);
+    }
+  }
+  /** @type {SentEntry[]} */
+  const fields = [];
+  let more = 0;
+  for (const c of live) {
+    const input = isHTML(c, "input") ? c : null;
+    if (input?.type === "checkbox" || input?.type === "radio" || isHTML(c, "select")) continue;
+    const area = isHTML(c, "textarea") ? c : null;
+    const whole = typedValueOf(c);
+    if (!whole) continue;
+    if (fields.length >= SENT_MAX) {
+      more++;
+      continue;
+    }
+    const named = input?.name || area?.name || c.id || c.getAttribute("aria-label") || c.localName;
+    /** @type {SentEntry} */
+    const out = { name: cap(named, TEXT), value: cap(whole, VALUE) };
+    if (area || !input || TEXT_TYPES.has(input.type)) out.text = true;
+    if (identity.has(c)) out.identity = true;
+    if (whole.length > VALUE) out.cut = true;
+    fields.push(out);
+  }
+  return { fields, hidden: 0, more };
+}
+
+/** The child's caps on an outline reply: core page-parts.mjs's OUTLINE_REPLY_CAPS. */
+const OUTLINE = Object.freeze({ entries: 2000, forms: 256, fields: 2048, type: 32 });
+/** The outline's headings and landmarks (docs/specs/lean-page-reading.md Design 3). */
+const OUTLINE_SELECTOR =
+  "h1, h2, h3, h4, [role='heading'], main, [role='main'], nav, [role='navigation'], search, " +
+  "[role='search'], form, [role='form']";
+/** Landmark roles by element, and the explicit roles the outline lists. */
+const LANDMARK_OF = /** @type {Record<string, string>} */ ({
+  main: "main",
+  nav: "nav",
+  search: "search",
+  form: "form",
+  navigation: "nav",
+});
+
+/**
+ * An element's landmark (main, nav, search or form), its explicit role first; null for none.
+ * @param {Element} el
+ */
+function landmarkOf(el) {
+  const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase();
+  if (role) return role === "heading" ? null : (LANDMARK_OF[role] ?? null);
+  return LANDMARK_OF[el.localName] ?? null;
+}
+
+/**
+ * An element's heading level, 1 to 6, or null: h1 to h4 by name (the outline goes no deeper,
+ * Design 3), an ARIA heading by its `aria-level` (2 when it has none, as ARIA says).
+ * @param {Element} el
+ */
+function headingLevelOf(el) {
+  const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase();
+  if (role && role !== "heading") return null;
+  if (role === "heading") {
+    const level = parseInt(el.getAttribute("aria-level") ?? "2", 10);
+    return level >= 1 && level <= 6 ? level : 2;
+  }
+  const m = /^h([1-4])$/.exec(el.localName);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Whether `el` is a field an agent may fill: an input that is no button and not hidden, a
+ * select or a text area.
+ * @param {Element} el
+ */
+function isOutlineField(el) {
+  if (isHTML(el, "input")) return el.type !== "hidden" && !BUTTON_TYPES.has(el.type);
+  return isHTML(el, "select") || isHTML(el, "textarea");
+}
+
+/**
+ * The page's outline, forms and counts for an agent's overview (docs/specs/lean-page-reading.md
+ * Design 1 and 3): its rendered headings h1 to h4 and landmarks in document order, a form
+ * landmark only with an accessible name (ARIA makes it a landmark only then); each form's
+ * method, action and fields, each field's type and caption and never its value (fields outside
+ * a form come last, with no method); and the links, buttons and fields of the whole document.
+ * The top document only, as Firefox's text extractor reads only it. The parent checks every
+ * value again (core page-parts.mjs, parseOutlineReply).
+ * @param {Document} doc
+ */
+export function pageOutlineOf(doc) {
+  /** @type {({ level: number, text: string } | { landmark: string, name?: string })[]} */
+  const outline = [];
+  for (const el of doc.querySelectorAll(OUTLINE_SELECTOR)) {
+    if (outline.length >= OUTLINE.entries) break;
+    // Every element, SVG and MathML ones too: hidden text the extractor leaves out stays out.
+    if (!el.checkVisibility()) continue;
+    const level = headingLevelOf(el);
+    if (level !== null) {
+      const text = oneLine(cap(isHTMLElement(el) ? el.innerText : el.textContent, TEXT));
+      if (text) outline.push({ level, text });
+      continue;
+    }
+    const landmark = landmarkOf(el);
+    if (!landmark) continue;
+    const name = cap(ariaLabelOf(el) || oneLine(el.getAttribute("title") ?? ""), TEXT);
+    if (landmark === "form" && !name) continue;
+    outline.push({ landmark, ...(name ? { name } : {}) });
+  }
+  let room = OUTLINE.fields;
+  /** @param {Iterable<Element>} els */
+  const fieldsOf = (els) => {
+    const fields = [];
+    for (const el of els) {
+      if (room <= 0) break;
+      if (!isOutlineField(el) || !el.checkVisibility()) continue;
+      room--;
+      const type = isHTML(el, "input") ? el.type : el.localName;
+      // A label's or placeholder's text, else the accessible label: never the value.
+      const caption = captionOf(el) || ariaLabelOf(el) || oneLine(el.getAttribute("title") ?? "");
+      fields.push({ type: cap(type, OUTLINE.type), caption: cap(caption, TEXT) });
+    }
+    return fields;
+  };
+  const forms = [];
+  for (const form of [...doc.forms].slice(0, OUTLINE.forms)) {
+    forms.push({
+      method: String(form.method),
+      action: cap(form.action, ACTION),
+      fields: fieldsOf(form.elements),
+    });
+  }
+  const loose = fieldsOf(
+    [...doc.querySelectorAll("input, select, textarea")].filter(
+      (el) => isOutlineField(el) && !("form" in el && el.form),
+    ),
+  );
+  if (loose.length) forms.push({ method: null, action: null, fields: loose });
+  const buttons = doc.querySelectorAll(
+    "button, input[type='button' i], input[type='submit' i], input[type='reset' i], " +
+      "input[type='image' i], [role='button']",
+  ).length;
+  const fields = [...doc.querySelectorAll("input, select, textarea")].filter(isOutlineField).length;
+  return {
+    outline,
+    forms,
+    counts: { links: doc.querySelectorAll("a[href], area[href]").length, buttons, fields },
+  };
+}

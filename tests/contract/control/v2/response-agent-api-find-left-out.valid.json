@@ -1,0 +1,23 @@
+{
+  "description": "A service with operations its description places on another server than base says how many it left out",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 28,
+    "ok": true,
+    "result": {
+      "services": [
+        {
+          "name": "github",
+          "host": "api.github.com",
+          "auth": "token",
+          "token": true,
+          "operations": 1278,
+          "proposed": false,
+          "left_out": 3
+        }
+      ]
+    }
+  }
+}

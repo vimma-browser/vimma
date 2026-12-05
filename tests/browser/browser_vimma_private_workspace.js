@@ -683,9 +683,32 @@ add_task(async function a_new_private_window_is_loading_until_its_start_page_has
   const args = Cc["@mozilla.org/supports-string;1"].createInstance(Ci.nsISupportsString);
   args.data = window.BROWSER_NEW_TAB_URL;
   const win = window.OpenBrowserWindow({ private: true, args });
-  await BrowserTestUtils.waitForEvent(win, "load");
-  Assert.ok(!win.gBrowserInit.delayedStartupFinished, "the start page has not started to load");
-  const early = VimmaControl._commands.state();
+  // The state is read in the window's load event, in a listener added at its DOMContentLoaded:
+  // that one runs after the window's onload (gBrowserInit.onLoad, which its scripts set while
+  // the document is parsed), where one added now would run before it. Delayed startup runs at a
+  // MozAfterPaint after that event, which can come before the task waitForEvent resolves in (it
+  // resolves in executeSoon).
+  /** @typedef {ReturnType<typeof VimmaControl._commands.state>} EarlyState */
+  /** @type {Promise<{ started: boolean, early: EarlyState }>} */
+  const read = new Promise((resolve, reject) => {
+    const onLoad = () => {
+      try {
+        resolve({
+          started: win.gBrowserInit.delayedStartupFinished,
+          early: VimmaControl._commands.state(),
+        });
+      } catch (e) {
+        reject(e);
+      }
+    };
+    win.addEventListener("DOMContentLoaded", function ready(e) {
+      if (e.target !== win.document) return;
+      win.removeEventListener("DOMContentLoaded", ready);
+      win.addEventListener("load", onLoad, { once: true });
+    });
+  });
+  const { started, early } = await read;
+  Assert.ok(!started, "the start page has not started to load");
   Assert.equal(early.private, true, "state reports the new private window");
   Assert.strictEqual(early.tabs[0].loading, true, "loading: true before its first load starts");
   const browser = win.gBrowser.selectedBrowser;

@@ -213,6 +213,12 @@ labels`). An item with the other machine's label is not yours: do not push to it
   `false` (`CONTRIBUTING.md`, "Unfinished features"): `main` must stay releasable.
 - A pull request that completes an issue says `Closes #N` in its body and in the squash body; one
   that does part of it says `Part of #N`. After merging, check that the issue closed.
+- Implementing an issue someone outside the team opened: count their issues already closed as
+  completed by a merged change
+  (`gh issue list --author <login> --state closed --search "reason:completed"`). When this one is
+  the fifth, the squash body carries a `Co-authored-by:` trailer with their noreply address
+  (`<id>+<login>@users.noreply.github.com`, the id from `gh api users/<login> --jq .id`) and the
+  pull request adds them to `CONTRIBUTORS.md`, as its intro describes.
 
 ## Landing a pull request
 

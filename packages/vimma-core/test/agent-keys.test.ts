@@ -13,6 +13,7 @@ import {
   agentTabTitle,
   agentTitle,
   agentUrl,
+  markdownInPageLinks,
   markdownWithoutUserinfo,
   labelAgentLinks,
   labelsCurrent,
@@ -102,6 +103,13 @@ describe("the whitelist (D9)", () => {
       'key "]s" (pane.next_split) is refused: the tabs, workspaces, windows and layout are the user\'s',
     );
     expect(refusal("[s")).toContain("(pane.previous_split) is refused");
+  });
+
+  // docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91.
+  test("login.fill, addons.commands and addons.run are not agent actions", () => {
+    for (const id of ["login.fill", "addons.commands", "addons.run"]) {
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+    }
   });
 
   test("downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)", () => {
@@ -662,6 +670,42 @@ describe("URLs without user names and passwords (security.md M21, #1209)", () =>
     expect(lineOf(long)).toBe('a "t" https://example.com/p');
     const huge = `https://ada:${"s".repeat(5 * AGENT_LINKS.href)}@example.com/p`;
     expect(lineOf(huge)).toBe('a "t" https://…');
+  });
+
+  // Spec lean-page-reading, Design 7: Firefox's extractor parses Reader View's output without
+  // the page's URL, so `#frag` resolved against the null principal's.
+  test("a read page's in-page links get the page's URL, never moz-nullprincipal:", () => {
+    const page = "https://en.wikipedia.org/wiki/Vim_(text_editor)#History";
+    const nul = "moz-nullprincipal:{0b1d6c4e-3f2a-4c55-9a1e-8e2f4b7d9c10}";
+    const md = [
+      `See[\\[1\\]](${nul}#cite_note-1) and [Top](${nul}) or [Sorted](${nul}?sort=1).`,
+      "[Other](https://en.wikipedia.org/wiki/HTTP) moz-nullprincipal:{x}#y stays as prose.",
+      `\\[a\\]\\(${nul}#n\\) nested`,
+    ].join("\n");
+    const base = "https://en.wikipedia.org/wiki/Vim_%28text_editor%29";
+    expect(markdownInPageLinks(md, page)).toBe(
+      [
+        `See[\\[1\\]](${base}#cite_note-1) and [Top](${base}) or [Sorted](${base}?sort=1).`,
+        "[Other](https://en.wikipedia.org/wiki/HTTP) moz-nullprincipal:{x}#y stays as prose.",
+        `\\[a\\]\\(${base}#n\\) nested`,
+      ].join("\n"),
+    );
+    // The page's query stays for a fragment, and gives way to the link's own.
+    expect(markdownInPageLinks(`[a](${nul}#f) [b](${nul}?q=2)`, "https://h/p?q=1#old")).toBe(
+      "[a](https://h/p?q=1#f) [b](https://h/p?q=2)",
+    );
+    // A page's user name and password are dropped after, by markdownWithoutUserinfo.
+    expect(
+      markdownWithoutUserinfo(markdownInPageLinks(`[a](${nul}#f)`, "https://ada:pw@h/p")),
+    ).toBe("[a](https://h/p#f)");
+    // A page URL of about 1 MiB (pushState) is not copied whole into every in-page link.
+    const long = `https://h/${"p".repeat(1 << 20)}`;
+    const links = `[a](${nul}#f) `.repeat(4000);
+    const out = markdownInPageLinks(links, long);
+    expect(out.length).toBeLessThan(4000 * (4 * AGENT_LINKS.href + 20));
+    expect(markdownWithoutUserinfo(out)).toBe(
+      `[a](https://h/${"p".repeat(4 * AGENT_LINKS.href - 10)}…) `.repeat(4000),
+    );
   });
 
   test("a read page's markdown links lose their user names and passwords", () => {

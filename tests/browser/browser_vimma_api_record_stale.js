@@ -1,0 +1,516 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md, behaviour 29, decision 14 (security RA11). A read of the
+// kept fixture shop (head_vimma_api_record.js) whose reply is not JSON or reports an unknown
+// persisted query marks its operation stale at once; three replies in a row of another status
+// class, HTML error pages included, or that lack a field the shape holds mark it, the fields
+// only of an operation seen three times or more; one JSON 404 goes back to
+// the agent and marks nothing; a 401 says where to sign in, by the call's container, and marks nothing. A stale
+// operation is refused before anything is sent, and `:api` says `stale` with the count.
+// Behaviour 30 (security RA13): recording the kept shop again shows the diff at the stop, on
+// `:api record stop` and on any other stop; `n` keeps the old description, `y` replaces it,
+// removes the ids gone from `only`, adds none, leaves `write` and the site as they were, clears
+// the stale marks and ends every standing allowance, and drops the read label (`read_ops`) of an
+// operation changed or gone (decision 20); a recording on another site is refused.
+
+"use strict";
+
+/* global Client -- from head_vimma_control.js */
+/* global apisFolder -- from head_vimma_apis.js */
+/* global SHOP_ORIGIN, installShop, shopLog, setShopDrift, shopAgentContainer, signInShop, signOutShop,
+   shopDescription, withShopRecording, addShopTask, openShop, showShopTab, shopCall, loadShopTab,
+   typeShopCommand, shopPromptText, shopNoticeText, untilShopStopped, shopLeftovers
+   -- from head_vimma_api_record.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
+const { apiItems } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/api-list.mjs");
+const { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent.mjs",
+);
+const { descriptionText } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/recorded-description.mjs",
+);
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
+const { ApiRecorder } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+);
+
+const PRODUCT = "get-api-products-p1";
+const SEARCH = "query-SearchProducts";
+const STALE_FILE = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-stale.json");
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/** The session-only denies a recorded call leaves on the shop's origin, in any container. */
+function clearDenies() {
+  for (const p of Services.perms.all) {
+    if (
+      ["loopback-network", "local-network"].includes(p.type) &&
+      p.principal.originNoSuffix === SHOP_ORIGIN
+    ) {
+      Services.perms.removePermission(p);
+    }
+  }
+}
+registerCleanupFunction(clearDenies);
+
+/**
+ * The shop kept with its reads, the agent workspace signed in, for `task` with an MCP agent
+ * under a grant and the folder of the service files, with `extra` lines at the end of its file;
+ * afterwards every grant, count and mark is gone.
+ * @param {(c: Client, folder: string) => Promise<void>} task @param {string} [extra]
+ */
+async function withStaleShop(task, extra = "") {
+  await withShopRecording("", async ({ dir }) => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    // The rates of every agent's reads (30 in 10 s) would carry from one task into the next.
+    await ApiHost.clearCacheForTests();
+    const folder = apisFolder(dir);
+    await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "shop.recorded.json"),
+      descriptionText(shopDescription()),
+    );
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "shop.toml"),
+      `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
+        `only = ["${PRODUCT}", "get-api-search", "get-api-basket", "${SEARCH}"]\nwrite = false\n` +
+        extra,
+    );
+    await ConfigHost.reload();
+    await signInShop(shopAgentContainer(), "ann");
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    try {
+      await c.handshake({ protocol: 2, role: "agent" });
+      await c.call("agent-hello", { client: { name: "shop-agent" } });
+      const id = c.request("agent-api-find", {});
+      await until(() => AgentGate.waiting.length > 0, "the find asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+        kind: "grant",
+        minutes: null,
+      });
+      await c.response(id);
+      await task(c, folder);
+    } finally {
+      c.close();
+      await setShopDrift("off");
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+}
+
+/**
+ * A read of the shop by `c`.
+ * @param {Client} c @param {string} operation @param {Record<string, unknown>} [args]
+ */
+const read = (c, operation, args = {}) =>
+  c.call("agent-api-call", { service: "shop", operation, args });
+const productRead = (/** @type {Client} */ c) => read(c, PRODUCT, { p1: "1" });
+
+/** The kept shop's row in `:api`. */
+async function shopRow() {
+  const items = apiItems(await ApiHost.list());
+  return items.find((i) => i.display === "shop")?.detail ?? "";
+}
+
+// Behaviour 29: a reply that is not JSON and an unknown persisted query each mark the operation
+// stale at once, a missing field at the third reply in a row; the call that found it is the stale
+// tool error, the next is refused before anything is sent, and `:api` says so with the count.
+addShopTask(async function each_drift_signal_marks_the_operation_stale() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("html", { path: "/api/products" });
+    let r = await productRead(c);
+    Assert.equal(r.error?.code, "failed");
+    Assert.stringContains(r.error?.message ?? "", `${PRODUCT} of shop no longer matches the site`);
+    const sent = (await shopLog()).length;
+    r = await productRead(c);
+    Assert.stringContains(r.error?.message ?? "", "no longer matches the site");
+    Assert.equal((await shopLog()).length, sent, "a stale operation sends nothing");
+    // Another operation still goes.
+    Assert.equal((await read(c, "get-api-search", { q: "oat" })).result?.status, 200);
+
+    // An argument may select fewer fields: two replies without one mark nothing.
+    await setShopDrift("fewer", { path: "/api/basket" });
+    for (const n of [1, 2]) {
+      r = await read(c, "get-api-basket");
+      Assert.equal(r.result?.status, 200, `${n}: returned to the agent`);
+    }
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "two without a field: no mark");
+    r = await read(c, "get-api-basket");
+    Assert.stringContains(r.error?.message ?? "", "get-api-basket of shop no longer matches");
+
+    await setShopDrift("pq");
+    r = await c.call("agent-api-call", {
+      service: "shop",
+      operation: SEARCH,
+      body: { term: "oat", first: 2 },
+    });
+    Assert.stringContains(r.error?.message ?? "", `${SEARCH} of shop no longer matches`);
+
+    Assert.stringContains(await shopRow(), "stale (3 operations)");
+    // Kept in the profile across restarts: ids only, with the description they were made under.
+    const ids = ["get-api-basket", PRODUCT, SEARCH].sort();
+    /** @type {{ shop?: { ids: string[], description: unknown } }} */
+    let kept = {};
+    await until(async () => {
+      kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
+      return kept.shop?.ids.length === ids.length;
+    }, "the marks are written");
+    Assert.deepEqual(kept.shop?.ids, ids);
+    Assert.equal(typeof kept.shop?.description, "string");
+  });
+});
+
+// Behaviour 29: the fields every reply of an operation seen fewer than three times held say too
+// little of what the site always sends, so a reply without them is no drift (the search was seen
+// twice).
+addShopTask(async function a_field_missing_from_an_operation_seen_twice_marks_nothing() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("field", { path: "/api/search" });
+    for (const q of ["oat", "rye", "tea", "jam"]) {
+      Assert.equal((await read(c, "get-api-search", { q })).result?.status, 200, q);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
+  });
+});
+
+// Behaviour 29, decision 14: one JSON 404 goes back to the agent and marks nothing; two replies
+// of another class then one of the recorded class mark nothing; three in a row mark it.
+addShopTask(async function three_replies_of_another_class_in_a_row_mark_it() {
+  await withStaleShop(async (c) => {
+    // Product 15 has a path but no product: a JSON 404, as for a wrong id.
+    let r = await read(c, PRODUCT, { p1: "15" });
+    Assert.equal(r.result?.status, 404, "returned to the agent");
+    r = await read(c, PRODUCT, { p1: "16" });
+    Assert.equal(r.result?.status, 404);
+    r = await productRead(c);
+    Assert.equal(r.result?.status, 200, "the recorded class starts the count again");
+    for (const id of ["15", "16"]) {
+      Assert.equal((await read(c, PRODUCT, { p1: id })).result?.status, 404);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "two in a row mark nothing");
+    r = await read(c, PRODUCT, { p1: "17" });
+    Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
+    Assert.stringContains(await shopRow(), "stale (1 operation)");
+  });
+});
+
+// Behaviour 29, decision 14: a page that is not JSON with a status of another class (an error
+// page) is counted as any reply of another class: one marks nothing, the third in a row does.
+addShopTask(async function an_html_error_page_counts_towards_the_three() {
+  await withStaleShop(async (c) => {
+    // Another product each time, so that the loop breaker (the same read four times) stays out.
+    const nth = (/** @type {number} */ n) => read(c, PRODUCT, { p1: String(n) });
+    await setShopDrift("html-error", { code: 404, path: "/api/products" });
+    for (const n of [1, 2]) {
+      const r = await nth(n);
+      Assert.ok(!(r.error?.message ?? "").includes("no longer matches"), `${n}: not stale`);
+      // The site's error page is not shown to the agent, only its status.
+      Assert.equal(r.result?.status, 404, `${n}: the status comes back`);
+      Assert.ok(!JSON.stringify(r).includes("Just a moment"), `${n}: the page is not shown`);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "two in a row mark nothing");
+    await setShopDrift("off");
+    Assert.equal((await nth(3)).result?.status, 200, "the operation still reads");
+    await setShopDrift("html-error", { code: 502, path: "/api/products" });
+    for (const n of [4, 5]) await nth(n);
+    Assert.ok(!(await shopRow()).includes("stale"), "the recorded class started the count again");
+    const r = await nth(6);
+    Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
+    Assert.stringContains(await shopRow(), "stale (1 operation)");
+  });
+});
+
+// Behaviour 29: a 401 or 403 is a sign-in matter, never drift: it says where to sign in, by the
+// call's container, and three of them mark nothing.
+addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: "" });
+    for (let i = 0; i < 3; i++) {
+      const r = await read(c, "get-api-basket");
+      Assert.equal(
+        r.error?.message,
+        "shop: the site answered 401: sign in on the site's pages in the agent workspace, " +
+          "then call again",
+      );
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
+    // A reply that says why is told, as untrusted content: the cause may be another than a
+    // sign-in (K-Ruoka's 409 and Lidl's 401 named a client too old and a type).
+    const why = "Client version is too old - reload";
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: why });
+    Assert.equal(
+      (await read(c, "get-api-basket")).error?.message,
+      `shop: the site answered 401 and said:\n${UNTRUSTED_OPEN}\n${why}\n${UNTRUSTED_CLOSE}\n` +
+        "If it asks you to sign in, sign in on the site's pages in the agent workspace, then " +
+        "call again; otherwise use the site's pages",
+    );
+    await setShopDrift("status", { code: 409, path: "/api/basket", said: why });
+    const conflict = await read(c, "get-api-basket");
+    Assert.equal(conflict.result?.status, 409);
+    Assert.equal(
+      conflict.result?.problem,
+      "the service refused the call (409): its reply says why",
+    );
+    Assert.stringContains(conflict.result?.body ?? "", why, "its body says why");
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: "" });
+    // A conversation's call made in its own container says so.
+    const conn = "builtin:api-record-stale";
+    const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+    /** @type {Parameters<typeof builtinHello>[1]} */
+    const state = {};
+    builtinHello(conn, state, { client: "built-in · stale" });
+    AgentTabOwners.storedId(conn, uid);
+    AgentGate.grantConnection(conn);
+    const own = WorkspaceStore.createConversationContainer(uid);
+    try {
+      await signInShop(own, "bob");
+      await Assert.rejects(
+        runAgentCommand(conn, state, "agent-api-call", {
+          service: "shop",
+          operation: "get-api-basket",
+        }),
+        /sign in on the site's pages in this conversation, then call again/,
+      );
+    } finally {
+      AgentGate.disconnect(conn);
+      forgetAgentConnection(conn);
+      signOutShop(own);
+      await WorkspaceStore.deleteConversationContainer(uid);
+    }
+  });
+});
+
+const SHOP_TOML = (/** @type {string} */ folder) => PathUtils.join(folder, "shop.toml");
+const SHOP_JSON = (/** @type {string} */ folder) => PathUtils.join(folder, "shop.recorded.json");
+const REPLACE = "shop was recorded again on example.com: ";
+
+/**
+ * Records the shop again as the user does (`:api record shop`, `y`), with the page's own reads
+ * of a product, a search and the session, in `tab` or a new shop tab, and hands back the tab;
+ * the recording runs.
+ * @param {MozTabbrowserTab | null} [tab]
+ */
+async function recordShopAgain(tab = null) {
+  const shop = tab ?? (await openShop());
+  await showShopTab(shop);
+  await typeShopCommand("api record shop");
+  await until(() => shopPromptText().includes("Record example.com"), "the record question shows");
+  EventUtils.synthesizeKey("y");
+  await until(() => ApiRecorder.running?.name === "shop", "the kept name records again");
+  await shopCall(shop, "product", [1]);
+  await shopCall(shop, "search", ["oat"]);
+  await shopCall(shop, "session");
+  await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+  return shop;
+}
+
+/** The kept shop's `only`, as its file reads now. @param {string} folder */
+async function keptOnly(folder) {
+  const service = ApiHost.service("shop");
+  Assert.ok(service, "the shop is in force");
+  Assert.stringContains(await IOUtils.readUTF8(SHOP_TOML(folder)), "only = [");
+  return service?.only ?? [];
+}
+
+// Behaviour 30, RA13: the diff at `:api record stop`; `n` changes nothing; `y` replaces the
+// description, removes from `only` what is gone and adds nothing (the session, a new read,
+// stays out), keeps `write = false` and the site, clears the stale marks and moves the
+// service's revision on, which ends every standing allowance.
+addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_yes() {
+  await withStaleShop(async (c, folder) => {
+    await setShopDrift("html", { path: "/api/products" });
+    await productRead(c);
+    await setShopDrift("off");
+    Assert.stringContains(await shopRow(), "stale (1 operation)");
+    const toml = await IOUtils.readUTF8(SHOP_TOML(folder));
+    const json = await IOUtils.readUTF8(SHOP_JSON(folder));
+    const revision = ApiHost.revision("shop");
+
+    const shop = await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked at the stop");
+    const asked = shopPromptText();
+    // The page read three operations the kept description holds; the other six are gone.
+    Assert.stringContains(asked, "6 gone: delete-api-basket-items-p1, get-api-basket,");
+    Assert.stringContains(asked, "removed from only: get-api-basket, query-SearchProducts");
+    Assert.stringContains(asked, "Nothing is added to only.   y replace · n keep the old one");
+    EventUtils.synthesizeKey("n");
+    await until(() => shopNoticeText() === "shop: the kept description stays", "n keeps it");
+    Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "n leaves the file");
+    Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), json, "n leaves the description");
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "n leaves the marks");
+    Assert.equal(ApiHost.revision("shop"), revision, "n leaves the allowances");
+
+    await recordShopAgain(shop);
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    const seen = await untilShopStopped();
+    EventUtils.synthesizeKey("y");
+    await until(
+      () =>
+        shopNoticeText() ===
+        "shop: the new recording is in force; removed from only: get-api-basket, query-SearchProducts",
+      "y replaces it",
+    );
+    const replaced = JSON.parse(await IOUtils.readUTF8(SHOP_JSON(folder)));
+    Assert.deepEqual(
+      replaced.operations.map((/** @type {{ id: string }} */ op) => op.id),
+      seen.description.operations.map((op) => op.id),
+      "the description is the new recording's",
+    );
+    Assert.deepEqual(await keptOnly(folder), [PRODUCT, "get-api-search"], "only lost the gone ids");
+    const now = await IOUtils.readUTF8(SHOP_TOML(folder));
+    Assert.stringContains(now, "write = false", "writes stay off");
+    Assert.stringContains(now, 'site = "example.com"', "the site stays");
+    Assert.ok(!now.includes("get-api-session"), "the new read is not approved");
+    Assert.ok(!(await shopRow()).includes("stale"), "the marks are cleared");
+    await until(async () => {
+      const kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({ shop: 1 }));
+      return !("shop" in kept);
+    }, "and gone from the profile");
+    Assert.greater(ApiHost.revision("shop"), revision, "every standing allowance ends");
+
+    const again = await productRead(c);
+    Assert.equal(again.result?.status, 200, `the product reads again: ${again.error?.message}`);
+    const refused = await read(c, "get-api-session");
+    Assert.ok(refused.error, "an operation outside only is refused");
+  });
+});
+
+// Behaviour 30, decision 20: the question names the read labels a `y` drops, and the `y` drops
+// the label of an operation the new recording no longer holds; `n` keeps it.
+addShopTask(async function a_yes_drops_the_read_label_of_an_operation_gone() {
+  await withStaleShop(async (_c, folder) => {
+    const labelled = 'read_ops = ["post-api-favourites"]\n';
+    const shop = await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.stringContains(shopPromptText(), "no longer labelled reads: post-api-favourites");
+    EventUtils.synthesizeKey("n");
+    await until(() => shopNoticeText() === "shop: the kept description stays", "n keeps it");
+    Assert.stringContains(await IOUtils.readUTF8(SHOP_TOML(folder)), labelled, "n keeps the label");
+
+    await recordShopAgain(shop);
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+      "y replaces it",
+    );
+    Assert.stringContains(shopNoticeText(), "no longer labelled reads: post-api-favourites");
+    const now = await IOUtils.readUTF8(SHOP_TOML(folder));
+    Assert.stringContains(now, "read_ops = []\n", "the label is dropped");
+    Assert.deepEqual(ApiHost.service("shop")?.readOps, [], "and out of force");
+    Assert.stringContains(now, "write = false", "writes stay off");
+  }, 'read_ops = ["post-api-favourites"]\n');
+});
+
+// Behaviour 30 with behaviour 4: a stop that is not the command (here its tab closing) asks too,
+// once no field of the window has the keys.
+addShopTask(async function a_stop_by_closing_its_tab_asks_too() {
+  await withStaleShop(async (_c, folder) => {
+    const shop = await recordShopAgain();
+    // The address bar has the keys as the tab closes (and the emptied workspace's new tab takes
+    // them too): the question waits, so that what the user types there does not answer it.
+    gURLBar.focus();
+    await until(() => VimmaHost.promptBusy(window), "the address bar has the keys");
+    BrowserTestUtils.removeTab(shop);
+    shopLeftovers.tabs.delete(shop);
+    await untilShopStopped();
+    await ApiHost.replacePlan("shop");
+    Assert.equal(shopPromptText(), "", "nothing is asked while the keys are taken");
+    await until(() => gURLBar.focused, "the new tab's address bar has the keys");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked once they are free");
+    EventUtils.synthesizeKey("y");
+    await until(() => shopNoticeText().startsWith("shop: the new recording is in force"), "y");
+    Assert.deepEqual(await keptOnly(folder), [PRODUCT, "get-api-search"]);
+  });
+});
+
+// RA13: a `y` to a question about a service file or a description that changed meanwhile
+// replaces and narrows nothing.
+addShopTask(async function a_yes_after_the_file_changed_replaces_nothing() {
+  await withStaleShop(async (_c, folder) => {
+    // `y` only as typed: a `Y` (a Vim key of its own) closes the question and replaces nothing.
+    const before = await IOUtils.readUTF8(SHOP_TOML(folder));
+    await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked");
+    EventUtils.synthesizeKey("Y", { shiftKey: true });
+    await until(() => shopPromptText() === "", "Y closes the question");
+    Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), before, "Y replaces nothing");
+
+    await recordShopAgain(gBrowser.selectedTab);
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked");
+    const json = await IOUtils.readUTF8(SHOP_JSON(folder));
+    const toml = (await IOUtils.readUTF8(SHOP_TOML(folder))).replace("weekly", "daily");
+    await IOUtils.writeUTF8(SHOP_TOML(folder), toml);
+    await ConfigHost.reload();
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText() === "shop changed while you were asked; nothing was replaced",
+      "refused",
+    );
+    Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), json, "the description stays");
+    Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "only stays");
+
+    // The description itself changed while the question waited: `only` is not narrowed either.
+    await recordShopAgain(gBrowser.selectedTab);
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    const other = descriptionText(shopDescription({ marker: "brand" }));
+    await IOUtils.writeUTF8(SHOP_JSON(folder), other);
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText() === "shop changed while you were asked; nothing was replaced",
+      "refused again",
+    );
+    Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), other, "the edited description stays");
+    Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "only is not narrowed");
+  });
+});
+
+// Behaviour 1: the kept name records again only on its own site.
+addShopTask(async function a_kept_service_records_again_only_on_its_site() {
+  await withStaleShop(async () => {
+    const other = await loadShopTab(shopAgentContainer(), "https://example.org/");
+    shopLeftovers.tabs.add(other);
+    await showShopTab(other);
+    Assert.deepEqual(ApiRecorder.check(window, "shop"), {
+      error:
+        "the name shop is taken by apis/shop.toml, a recording of example.com: choose another name",
+    });
+  });
+});

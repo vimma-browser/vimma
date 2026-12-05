@@ -2,7 +2,7 @@ import { describe, test, expect } from "vitest";
 import { compileKeymap, KeymapError } from "../src/keys/keymap.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
-import { parsePath } from "../src/config/toml.mjs";
+import { formatPath, parsePath } from "../src/config/toml.mjs";
 
 import type { Mode } from "../src/keys/modes.mjs";
 import type { TrieNode } from "../src/keys/keymap.mjs";
@@ -803,8 +803,294 @@ describe("keysOutsidePrefix", () => {
     expect(m.has("ctrl+alt+j")).toBe(true);
   });
 
+  test("a key several bindings start with names the first binding's action", () => {
+    // The [keys] binding comes before the modal one that shadows it.
+    expect(
+      outside({
+        keys: { close_tab: ["ctrl+alt+j"] },
+        modal: { normal: { "ctrl+alt+j": "scroll_down" } },
+      }).get("ctrl+alt+j"),
+    ).toBe("close_tab");
+    expect(outside().get("g")).toBe("scroll_top");
+  });
+
   test("a chord [firefox] enable gives back to Firefox is no Vimma binding", () => {
     expect(outside().get("ctrl+t")).toBeDefined();
     expect(outside({ firefox: { enable: ["ctrl+t"] } }).has("ctrl+t")).toBe(false);
+  });
+});
+
+// docs/specs/keyboard-logins.md behaviour 12, decision 10: each `[addons.keys]` entry is a binding
+// of addons.run whose add-on and command come from config.toml and nothing else.
+describe("[addons.keys]", () => {
+  const KEEPASS = "keepassxc-browser@keepassxc.org";
+  const UBLOCK = "uBlock0@raymondhill.net";
+  const press = (km: ReturnType<typeof compileKeymap>, mode: Mode, keys: string[]) => {
+    let node: TrieNode | undefined = km.trie(mode);
+    for (const k of keys) node = node?.children.get(k);
+    return node?.action;
+  };
+  const has = (km: ReturnType<typeof compileKeymap>, mode: Mode, seq: string, pdf = false) =>
+    km.sequences(mode, pdf ? "pdf" : "page").some((s) => s.seq === seq);
+  /** The KeymapError compileKeymap throws, or undefined. */
+  const thrown = (user: Parameters<typeof compileKeymap>[0]) => {
+    try {
+      compileKeymap(user);
+    } catch (e) {
+      if (!(e instanceof KeymapError)) throw e;
+      return { path: e.path, detail: e.detail };
+    }
+    return undefined;
+  };
+
+  test("[addons.keys] binds addons.run with the id and command", () => {
+    const km = compileKeymap({
+      addons: { keys: { [`${KEEPASS}/show_password_generator`]: ["prefix+shift+g"] } },
+    });
+    const action = press(km, "normal", ["ctrl+b", "shift+g"]);
+    expect(action).toEqual({
+      name: `addon:${KEEPASS}/show_password_generator`,
+      id: "addons.run",
+      group: "Add-ons",
+      description: `Run show_password_generator of ${KEEPASS}`,
+      addon: { id: KEEPASS, command: "show_password_generator" },
+    });
+    const d = createDispatcher(km);
+    d.dispatch("normal", parseKey("ctrl+b"));
+    expect(d.dispatch("normal", parseKey("shift+g"))).toEqual({
+      kind: "action",
+      action: { id: "addons.run", addon: { id: KEEPASS, command: "show_password_generator" } },
+    });
+  });
+
+  test("an entry without a command means the popup", () => {
+    const km = compileKeymap({
+      addons: { keys: { [UBLOCK]: "<leader>u", [`${KEEPASS}/_execute_action`]: "ctrl+alt+9" } },
+    });
+    expect(press(km, "normal", ["space", "u"])).toMatchObject({
+      name: `addon:${UBLOCK}`,
+      id: "addons.run",
+      description: `Open the popup of ${UBLOCK}`,
+      addon: { id: UBLOCK, command: null },
+    });
+    // Firefox's name for the button is the button, under the id's own name.
+    expect(press(km, "normal", ["ctrl+alt+9"])).toMatchObject({
+      name: `addon:${KEEPASS}`,
+      addon: { id: KEEPASS, command: null },
+    });
+  });
+
+  test("an [addons.keys] key that another binding has is refused, naming both", () => {
+    const km = compileKeymap({
+      keys: { new_tab: ["prefix+c", "ctrl+alt+c"] },
+      modal: { insert: { "ctrl+alt+y": "scroll_down" } },
+      addons: {
+        keys: {
+          [UBLOCK]: ["prefix+c", "prefix+shift+g", "ctrl+alt+c", "ctrl+alt+y"],
+          [KEEPASS]: "prefix+shift+g",
+        },
+      },
+    });
+    expect(km.warnings).toEqual([
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}[0]`,
+        message: '"prefix+c" is already bound to new_tab',
+      },
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}[2]`,
+        message: '"ctrl+alt+c" is already bound to new_tab',
+      },
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}[3]`,
+        message: '"ctrl+alt+y" is already bound to scroll_down',
+      },
+      {
+        path: `addons.keys.${JSON.stringify(KEEPASS)}`,
+        message: `"prefix+shift+g" is already bound to addon:${UBLOCK}`,
+      },
+    ]);
+    // Each refused binding is dropped; every other one stands, and the other bindings keep theirs.
+    expect(press(km, "normal", ["ctrl+b", "c"])?.name).toBe("new_tab");
+    expect(press(km, "normal", ["ctrl+alt+c"])?.name).toBe("new_tab");
+    expect(press(km, "insert", ["ctrl+alt+y"])?.name).toBe("scroll_down");
+    expect(press(km, "normal", ["ctrl+b", "shift+g"])?.name).toBe(`addon:${UBLOCK}`);
+    expect(km.addonKeys()).toEqual([
+      {
+        name: `addon:${UBLOCK}`,
+        target: { id: UBLOCK, command: null },
+        description: `Open the popup of ${UBLOCK}`,
+        bindings: ["ctrl+b shift+g"],
+      },
+    ]);
+  });
+
+  test("a binding a default modal key has, or one [firefox] enable gives back, is refused", () => {
+    const km = compileKeymap({
+      firefox: { enable: ["ctrl+shift+y"] },
+      addons: { keys: { [UBLOCK]: ["gg", "ctrl+shift+y"] } },
+    });
+    expect(km.warnings).toEqual([
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}[0]`,
+        message: '"gg" is already bound to scroll_top',
+      },
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}[1]`,
+        message: '"ctrl+shift+y" is given back to Firefox in [firefox] enable',
+      },
+    ]);
+    expect(km.addonKeys()).toEqual([]);
+  });
+
+  test("the prefix or the leader written alone is refused: it would wait out the timeout", () => {
+    const km = compileKeymap({
+      keys: { prefix: "ctrl+a" },
+      addons: { keys: { [UBLOCK]: ["ctrl+a", "space", "ctrl+alt+9"] } },
+    });
+    expect(km.warnings).toEqual([
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}[0]`,
+        message: '"ctrl+a" is the prefix, which must reach every other key',
+      },
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}[1]`,
+        message: '"space" is the leader, which must reach every other key',
+      },
+    ]);
+    expect(km.trie("normal").children.get("ctrl+a")?.action).toBeUndefined();
+    expect(km.addonKeys()[0]?.bindings).toEqual(["ctrl+alt+9"]);
+  });
+
+  test("a key unbound in every mode the entry reaches is free for it", () => {
+    const km = compileKeymap({
+      unbind: { normal: ["gg"], pdf: ["gg"] },
+      addons: { keys: { [UBLOCK]: "gg" } },
+    });
+    expect(km.warnings).toEqual([]);
+    expect(press(km, "normal", ["g", "g"])?.name).toBe(`addon:${UBLOCK}`);
+    expect(km.trie("normal", "pdf").children.get("g")?.children.get("g")?.action?.name).toBe(
+      `addon:${UBLOCK}`,
+    );
+  });
+
+  test("an entry binds in the modes a [keys] binding of the same key reaches", () => {
+    const km = compileKeymap({
+      addons: { keys: { [UBLOCK]: ["Q", "<leader>u", "ctrl+alt+9", "f9", "prefix+shift+g"] } },
+    });
+    for (const [seq, modes] of [
+      ["shift+q", ["normal"]],
+      ["space u", ["normal", "panel"]],
+      ["ctrl+alt+9", ["normal", "insert", "visual", "command", "panel"]],
+      ["f9", ["normal", "insert", "panel"]],
+      ["ctrl+b shift+g", ["normal", "insert", "hint", "help", "panel"]],
+    ] as const) {
+      for (const m of modes) expect(has(km, m, seq), `${seq} in ${m}`).toBe(true);
+      expect(has(km, "normal", seq, true), `${seq} in the pdf context`).toBe(true);
+    }
+    expect(has(km, "insert", "shift+q")).toBe(false);
+    expect(has(km, "panel", "shift+q")).toBe(false);
+    expect(has(km, "insert", "space u")).toBe(false);
+  });
+
+  test("one target bound twice, or in two spellings, is one row with both keys", () => {
+    const km = compileKeymap({
+      addons: {
+        keys: {
+          [UBLOCK]: ["<leader>u", "<leader>u"],
+          [`${UBLOCK}/_execute_browser_action`]: "ctrl+alt+9",
+        },
+      },
+    });
+    expect(km.warnings).toEqual([]);
+    expect(km.addonKeys()).toEqual([
+      {
+        name: `addon:${UBLOCK}`,
+        target: { id: UBLOCK, command: null },
+        description: `Open the popup of ${UBLOCK}`,
+        bindings: ["space u", "ctrl+alt+9"],
+      },
+    ]);
+    expect(km.legend()).toBe("prefix = ctrl+b · leader = space");
+  });
+
+  test("addonKeys lists the entries in config order, and none by default", () => {
+    expect(compileKeymap().addonKeys()).toEqual([]);
+    const km = compileKeymap({
+      addons: { keys: { [`${KEEPASS}/fill`]: "ctrl+alt+8", [UBLOCK]: "ctrl+alt+9" } },
+    });
+    expect(km.addonKeys().map((k) => k.name)).toEqual([`addon:${KEEPASS}/fill`, `addon:${UBLOCK}`]);
+    expect(km.addonKeys()[0]).toEqual({
+      name: `addon:${KEEPASS}/fill`,
+      target: { id: KEEPASS, command: "fill" },
+      description: `Run fill of ${KEEPASS}`,
+      bindings: ["ctrl+alt+8"],
+    });
+  });
+
+  test("an entry with an empty list binds nothing and lists no row", () => {
+    const km = compileKeymap({ addons: { keys: { [UBLOCK]: [] } } });
+    expect(km.addonKeys()).toEqual([]);
+    expect(km.warnings).toEqual([]);
+  });
+
+  test.each([
+    ["", "the add-on id is empty"],
+    [`${UBLOCK}/`, 'the command after "/" is empty (write the id alone for the add-on\'s button)'],
+    [
+      `${UBLOCK}/_execute_page_action`,
+      "_execute_page_action: page actions and sidebars are not run from Vimma",
+    ],
+    [
+      `${UBLOCK}/_execute_sidebar_action`,
+      "_execute_sidebar_action: page actions and sidebars are not run from Vimma",
+    ],
+    ["ublock‮/x", "an add-on target must not hold a control or invisible character"],
+    ["u block", "the add-on id must not hold a space"],
+    ["x".repeat(129), "the add-on id is longer than 128 characters"],
+  ])("a key parseAddonTarget refuses (%j) is an error at the key", (key, detail) => {
+    expect(thrown({ addons: { keys: { [key]: "ctrl+alt+9" } } })).toEqual({
+      path: formatPath(["addons", "keys", key]),
+      detail,
+    });
+  });
+
+  test("a bad key notation is an error at its binding", () => {
+    expect(thrown({ addons: { keys: { [UBLOCK]: ["ctrl+alt+9", "ctrl+nope"] } } })).toEqual({
+      path: `addons.keys.${JSON.stringify(UBLOCK)}[1]`,
+      detail: expect.stringMatching(/nope/),
+    });
+    expect(thrown({ addons: { keys: { [UBLOCK]: "<C-" } } })?.path).toBe(
+      `addons.keys.${JSON.stringify(UBLOCK)}`,
+    );
+  });
+
+  test("a value that is not a key string or a list of them is an error at the key", () => {
+    for (const value of [3, true, ["ctrl+alt+9", 3], { a: "b" }]) {
+      expect(thrown({ addons: { keys: { [UBLOCK]: value as never } } })).toEqual({
+        path: `addons.keys.${JSON.stringify(UBLOCK)}`,
+        detail: "expected a key string or a list of key strings",
+      });
+    }
+  });
+
+  test("[addons.keys] has no say over the keys: a binding it lost to stays in force", () => {
+    // Order does not matter: [keys] and [modal] are compiled first in any file.
+    const km = compileKeymap({ addons: { keys: { [UBLOCK]: "ctrl+t" } } });
+    expect(km.warnings).toEqual([
+      {
+        path: `addons.keys.${JSON.stringify(UBLOCK)}`,
+        message: '"ctrl+t" is already bound to new_tab',
+      },
+    ]);
+    expect(press(km, "insert", ["ctrl+t"])?.name).toBe("new_tab");
+  });
+
+  test("a [sites] unbind gives an [addons.keys] key to the page there", () => {
+    const km = compileKeymap({
+      addons: { keys: { [UBLOCK]: "ctrl+alt+9" } },
+      sites: { "example.com": { unbind: ["ctrl+alt+9"] } },
+    });
+    expect(km.trie("normal", "page", "example.com").children.has("ctrl+alt+9")).toBe(false);
+    expect(km.trie("normal").children.has("ctrl+alt+9")).toBe(true);
   });
 });

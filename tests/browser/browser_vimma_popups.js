@@ -352,6 +352,17 @@ add_task(async function keys_typed_in_a_field_or_the_command_line_are_theirs() {
   EventUtils.synthesizeKey("y");
   EventUtils.synthesizeKey("n");
   EventUtils.synthesizeKey("KEY_Escape");
+  // Esc's blur comes after the keys typed before it (insert-focus behaviour 10). A read of the
+  // field could come before them: the page's process may run a message ahead of input.
+  await TestUtils.waitForCondition(
+    () =>
+      SpecialPowers.spawn(
+        browser,
+        [],
+        () => content.document.activeElement?.id !== "vimma-popups-field",
+      ),
+    "Esc left the field",
+  );
   const typed = await SpecialPowers.spawn(
     browser,
     [],

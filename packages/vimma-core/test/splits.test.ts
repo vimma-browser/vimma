@@ -604,6 +604,10 @@ describe("split edges", () => {
     expect(thrown(() => updateSplit(two, 2, createRow(["c", "a"]))).message).toBe(
       'tab "a" is in split 1',
     );
+    expect(thrown(() => addSplit(s, createRow(["x"]))).message).toBe(
+      "a new split needs two panes or more",
+    );
+    expect(thrown(() => addSplit(s, createRow(["x", "a"]))).message).toBe('tab "a" is in split 1');
   });
 
   test("showing the split already shown changes nothing", () => {

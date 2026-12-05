@@ -14,15 +14,20 @@
 import { HoverOps } from "./hover-ops.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
+import { messageItems } from "../core/notice.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
 import { Notice } from "../ui/notice.mjs";
 import {
+  ADDON_COMMANDS_HINT,
   AddonPicker,
+  ApiListPicker,
   BookmarkPicker,
+  CommandPicker,
   DownloadPicker,
   GotoPicker,
+  MESSAGES,
   PermissionPicker,
   PopupPicker,
   SplitPicker,
@@ -30,6 +35,18 @@ import {
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
+import {
+  apiCompletions,
+  apiListRows,
+  apiPick,
+  apiView,
+  askForgetUnused,
+  askKeepPicked,
+  askRemove,
+  runApiRowKey,
+} from "./api-ops.mjs";
+import { SEEN_ID, TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
+import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
@@ -44,8 +61,15 @@ import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { DownloadRows, DownloadWatch, downloadPickerKey } from "./download-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { Find } from "./find.mjs";
+import { OpenMenus } from "./open-menus.mjs";
 import { ElementFocus } from "./element-focus.mjs";
-import { CHAT_SERVICES, giveSelectedTab } from "./agent-chat-ops.mjs";
+import {
+  CHAT_SERVICES,
+  giveSelectedTab,
+  openReplyLink,
+  releaseSelectedTab,
+  showConversationTab,
+} from "./agent-chat-ops.mjs";
 import {
   bookmarkContext,
   openUserBookmark,
@@ -69,7 +93,6 @@ import {
   splitPickerRows,
 } from "./pane-ops.mjs";
 import { moveTabFromPicker, workspaceNames } from "./workspace-ops.mjs";
-import { apiCommandOn } from "./api-ops.mjs";
 import {
   PRIVATE_WORKSPACE_ID,
   isPrivateBrowsing,
@@ -81,7 +104,17 @@ import {
 } from "./private-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { UpdateUi } from "./update-ui.mjs";
-import { addonNames, addonOp, addonPickerItems, openAddonById, sayAddon } from "./addon-ops.mjs";
+import {
+  KEYBOARD_LOGINS_IDS,
+  KEYBOARD_LOGINS_NAMES,
+  addonNames,
+  addonOp,
+  addonPickerItems,
+  keyboardLoginsOn,
+  openAddonById,
+  runCommandRow,
+  sayAddon,
+} from "./addon-ops.mjs";
 import { sitePermissionItems, sitePermissionKey } from "./permission-ops.mjs";
 import { popupPickerItems, popupRefusal, runPopupRow } from "./popup-ops.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
@@ -97,6 +130,7 @@ import {
 /** @import { Keymap } from "../core/keymap.mjs" */
 /** @import { OutlineHost } from "./outline-ops.mjs" */
 /** @import { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs" */
+/** @import { McpLogPicker } from "../ui/picker.mjs" */
 
 /**
  * What the widgets' callbacks call on the host.
@@ -113,7 +147,7 @@ import {
  * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
  * @property {(browser: MozBrowser | null | undefined) => WindowState | undefined} stateOfBrowser
  * @property {OutlineHost} outline  what the PDF outline needs from the host
- * @property {GotoPicker} mcpLog  `:mcp log`, built in `init` beside its gate import
+ * @property {McpLogPicker} mcpLog  `:mcp log`, built in `init` beside its gate import
  */
 
 /**
@@ -138,6 +172,7 @@ export function newWindowState(host, win, keymap, env) {
     onKeyPress: (e) => host._onKeyPress(state, e),
     onKeyPressAfter: (e) => host._onKeyPressAfter(state, e),
     pageFirst: new PageFirstQueue(),
+    menus: new OpenMenus(win),
     firefoxKeys: null,
     private: isPrivateBrowsing(win),
     // The overlay is modal, but tabs can still change underneath it (a script closes the
@@ -153,15 +188,19 @@ export function newWindowState(host, win, keymap, env) {
       state.picker.close({ tabChanged: true });
       state.wsPicker.close({ tabChanged: true });
       state.addonPicker.close({ tabChanged: true });
+      state.commandPicker.close({ tabChanged: true });
       state.permissionPicker.close({ tabChanged: true });
       state.popups.close({ tabChanged: true });
       state.splitPicker.close({ tabChanged: true });
       state.bookmarkPicker.close({ tabChanged: true });
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
+      state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
       state.apiToken.close({ restoreFocus: false });
+      state.request.close();
+      state.apiList.close({ tabChanged: true });
       // The outline belongs to its tab's document; the new tab's PDF shows its own.
       if (state.outline.isOpen && state.outline.browser !== win.gBrowser?.selectedBrowser) {
         state.outline.close();
@@ -250,7 +289,15 @@ export function newWindowState(host, win, keymap, env) {
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    help: new HelpOverlay(win, keymap, env.runnable, () => state.firefoxKeys?.status().on ?? []),
+    // docs/specs/keyboard-logins.md: no row of the login key or the command picker while their
+    // feature is off.
+    help: new HelpOverlay(
+      win,
+      keymap,
+      env.runnable,
+      () => state.firefoxKeys?.status().on ?? [],
+      () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_NAMES),
+    ),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => host._runCommand(state, result),
@@ -264,9 +311,10 @@ export function newWindowState(host, win, keymap, env) {
         search: SearchHost.completions,
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
+        api: apiCompletions(),
       }),
-      // docs/specs/agent-apis.md: no `:api` while the feature is off.
-      hidden: () => (apiCommandOn() ? [] : ["api.command"]),
+      // docs/specs/keyboard-logins.md: no `:login` or `:addoncommands` while their feature is off.
+      hidden: () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_IDS),
     }),
     tabStrip: null,
     toolbar: null,
@@ -275,7 +323,10 @@ export function newWindowState(host, win, keymap, env) {
     promptKeys: null,
     timer: null,
     onCancelHints: () => host._cancelHints(state),
-    onMouseDown: () => {
+    onMouseDown: (e) => {
+      // A press the tab line takes leaves the labels and the focused block as they are
+      // (docs/specs/tab-line-mouse.md behaviours 10 and 11).
+      if (state.tabLine?.takes(e)) return;
       host._cancelHints(state);
       state.element.leave();
     },
@@ -344,10 +395,21 @@ export function newWindowState(host, win, keymap, env) {
       },
     }),
     mcpLog: env.mcpLog,
+    // `:messages` (issue #1686): read only, as `:mcp log`.
+    messages: new GotoPicker(
+      win,
+      { items: () => messageItems(state.notice.history), activeId: () => null, select: () => {} },
+      MESSAGES,
+    ),
     addonPicker: new AddonPicker(win, {
       load: addonPickerItems,
       select: (id) => void sayAddon(state, openAddonById(win, id)),
       addon: (op, id) => addonOp(state, op, id),
+      // `c` opens the command picker only while keyboard logins are on (keyboard-logins 11).
+      hint: () => (keyboardLoginsOn() ? ADDON_COMMANDS_HINT : null),
+    }),
+    commandPicker: new CommandPicker(win, {
+      select: (id) => void sayAddon(state, runCommandRow(win, id)),
     }),
     permissionPicker: new PermissionPicker(win, {
       items: () => sitePermissionItems(win),
@@ -424,6 +486,103 @@ export function newWindowState(host, win, keymap, env) {
       changed: () => host._emit(state),
     }),
     apiToken: new ApiTokenField(win, { changed: () => host._emit(state) }),
+    request: new RequestView(win, { changed: () => host._emit(state) }),
+    // `:api` and `:api list` (docs/specs/agent-apis.md decision 60). `d` closes it for its y/N
+    // question, as the downloads picker's `D` does, so the `y` reaches the question; it opens
+    // again on the answer, with the rows read again. The other row keys are behaviour 61's.
+    apiList: new ApiListPicker(win, {
+      load: apiListRows,
+      view: apiView,
+      // docs/specs/recorded-apis.md behaviour 20: `p` in a seen list's view picks its
+      // operations; `k` there closes the list for the purpose prompt, and Esc on the prompt
+      // shows the picker again as it was.
+      pick: apiPick,
+      keep: (id, keep, pick) => {
+        state.apiList.close();
+        askKeepPicked(keep, pick, {
+          say: (text, options) => state.notice.show(text, options),
+          prompt: (o) => state.rename.prompt(o),
+          back: () => {
+            state.apiList.openPickWith(id, pick).catch((e) => console.error("vimma: api pick", e));
+          },
+        });
+      },
+      select: () => {},
+      notice: (text) => state.notice.show(text, { error: true }),
+      api: (key, id) => {
+        // Behaviour 64: a token without a service has no view, and `d` forgets it. Its id starts
+        // with `token:/`, which no file name does.
+        if (id.startsWith(TOKEN_ID)) {
+          const name = id.slice(TOKEN_ID.length);
+          if (key !== "d") {
+            // The row keys of behaviour 61 act on a service, which this row has none of.
+            state.notice.show(
+              key === "enter"
+                ? `${shownName(name)}: a token without a service has no view; d forgets it`
+                : `${shownName(name)}: a token without a service; only d applies, and forgets it`,
+              { error: true },
+            );
+            return;
+          }
+          state.apiList.close();
+          askForgetUnused(
+            name,
+            (text, options) => state.notice.show(text, options),
+            (question, yes, no) => state.rename.ask(question, yes, no),
+            () => state.apiList.open(),
+          ).catch((e) => console.error("vimma: api forget", e));
+          return;
+        }
+        // Behaviour 60: Enter shows the row's view in place of the list.
+        if (key === "enter") {
+          state.apiList.openView(id).catch((e) => {
+            console.error("vimma: api view", e);
+            state.notice.show("the service's view could not be read", { error: true });
+          });
+          return;
+        }
+        if (key !== "d") {
+          // Behaviour 61: the keys that act on the row's service, from the list or its view.
+          runApiRowKey(win, key, id, {
+            say: (text, options) => state.notice.show(text, options),
+            close: () => state.apiList.close(),
+            reopen: () => state.apiList.openAt(id),
+            reread: () => {
+              state.apiList.reread().catch((e) => console.error("vimma: api list", e));
+            },
+            openLog: (service) => state.mcpLog.openWith({ service }),
+            field: state.apiToken,
+            ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
+          });
+          return;
+        }
+        // A tried service has no file to move aside (docs/specs/agent-apis.md behaviour 34).
+        // A file's id ends in `.toml`, which no service name does.
+        if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
+          const name = id.slice(TRIED_ID.length);
+          state.notice.show(`${name} is tried, not kept: :api drop ${name} ends the try`, {
+            error: true,
+          });
+          return;
+        }
+        // docs/specs/recorded-apis.md behaviour 14: a seen list has no file to move aside.
+        if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
+          const name = id.slice(SEEN_ID.length);
+          state.notice.show(`${name} is recorded, not kept: :api remove ${name} forgets it`, {
+            error: true,
+          });
+          return;
+        }
+        state.apiList.close();
+        const said = askRemove(
+          id,
+          (text, options) => state.notice.show(text, options),
+          (question, yes, no) => state.rename.ask(question, yes, no),
+          () => state.apiList.open(),
+        );
+        if (said) state.notice.show(said.text, { error: said.error, ms: said.ms });
+      },
+    }),
     find: new Find(win, () => host._emit(state)),
     // The PDF viewer's page and match count (docs/specs/pdf-mode.md decision 13).
     stopPdf: PdfOps.subscribe((browser) => {
@@ -555,7 +714,7 @@ export function newWindowState(host, win, keymap, env) {
     agentChat: new AgentChatWindow(
       win,
       {
-        ask: (question, yes) => state.rename.ask(question, yes),
+        ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
         say: (text, error) => state.notice.show(text, { error: !!error }),
         give: (id) =>
           giveSelectedTab(
@@ -564,10 +723,16 @@ export function newWindowState(host, win, keymap, env) {
             (question, yes) => state.rename.ask(question, yes),
             (text) => state.notice.show(text),
           ),
+        tab: (id) => showConversationTab(win, id, (text) => state.notice.show(text)),
+        release: (id) => releaseSelectedTab(win, id, (text) => state.notice.show(text)),
         copy: (text) =>
           Cc["@mozilla.org/widget/clipboardhelper;1"]
             .getService(Ci.nsIClipboardHelper)
             .copyString(text),
+        openLink: (id, href) =>
+          openReplyLink(win, id, href, (text, error) =>
+            state.notice.show(text, { error: !!error }),
+          ),
         rearm: () => AgentUi.rearmSlot(win),
         prompt: (o) => state.rename.prompt(o),
         changed: () => {

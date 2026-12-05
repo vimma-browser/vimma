@@ -9,11 +9,12 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Help
 
-| Action                            | Config name     | Bindings                 |
-| --------------------------------- | --------------- | ------------------------ |
-| Show all bindings (filter with /) | `show_keybinds` | `ctrl+b ?`               |
-| Close the bindings overlay        | `help_close`    | `esc [help]`, `q [help]` |
-| Filter the bindings overlay       | `help_filter`   | `/ [help]`               |
+| Action                                                     | Config name     | Bindings                 |
+| ---------------------------------------------------------- | --------------- | ------------------------ |
+| Show all bindings (filter with /)                          | `show_keybinds` | `ctrl+b ?`               |
+| Close the bindings overlay                                 | `help_close`    | `esc [help]`, `q [help]` |
+| Filter the bindings overlay                                | `help_filter`   | `/ [help]`               |
+| List the window's last notices with their time (:messages) | `messages`      | —                        |
 
 ## Tabs
 
@@ -122,15 +123,16 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Page
 
-| Action                                             | Config name          | Bindings                             |
-| -------------------------------------------------- | -------------------- | ------------------------------------ |
-| Copy the page's URL                                | `yank_url`           | `yy`, `Y [pdf]`                      |
-| Open the clipboard's URL or search in this tab     | `open_clipboard`     | `p`                                  |
-| Open the clipboard's URL or search in a new tab    | `open_clipboard_tab` | `P`                                  |
-| Focus the first text field (with a count: the Nth) | `focus_input`        | `gi`                                 |
-| View the page's source in a new tab                | `view_source`        | `gf`                                 |
-| Next suggestion in an open list                    | `suggestion_next`    | `ctrl+n [insert]`, `ctrl+j [insert]` |
-| Previous suggestion in an open list                | `suggestion_prev`    | `ctrl+p [insert]`, `ctrl+k [insert]` |
+| Action                                                  | Config name          | Bindings                             |
+| ------------------------------------------------------- | -------------------- | ------------------------------------ |
+| Copy the page's URL                                     | `yank_url`           | `yy`, `Y [pdf]`                      |
+| Open the clipboard's URL or search in this tab          | `open_clipboard`     | `p`                                  |
+| Open the clipboard's URL or search in a new tab         | `open_clipboard_tab` | `P`                                  |
+| Focus the first text field (with a count: the Nth)      | `focus_input`        | `gi`                                 |
+| View the page's source in a new tab                     | `view_source`        | `gf`                                 |
+| Next suggestion in an open list                         | `suggestion_next`    | `ctrl+n [insert]`, `ctrl+j [insert]` |
+| Previous suggestion in an open list                     | `suggestion_prev`    | `ctrl+p [insert]`, `ctrl+k [insert]` |
+| Fill the login form from your password manager (:login) | `login_fill`         | —                                    |
 
 ## Browser
 
@@ -350,10 +352,11 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Add-ons
 
-| Action                                                | Config name    | Bindings   |
-| ----------------------------------------------------- | -------------- | ---------- |
-| Add-on picker: popup, options, on/off, remove, update | `addon_picker` | `ctrl+b e` |
-| Open an add-on's popup by name (:addon name)          | `addon_popup`  | —          |
+| Action                                                | Config name      | Bindings   |
+| ----------------------------------------------------- | ---------------- | ---------- |
+| Add-on picker: popup, options, on/off, remove, update | `addon_picker`   | `ctrl+b e` |
+| Open an add-on's popup by name (:addon name)          | `addon_popup`    | —          |
+| Picker of every add-on's commands (:addoncommands)    | `addon_commands` | —          |
 
 ## Site
 

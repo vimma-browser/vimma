@@ -301,7 +301,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      uuid instead until it loads, #1332.) `url` is http or
      https, at most 65,536 characters, with no spaces or control characters. `file:`,
      `about:`, `javascript:` and `data:` are `invalid-args`: an agent has no reason to load
-     local files or privileged pages through the browser.
+     local files or privileged pages through the browser. (Since changed: an agent's `url` is
+     at most 2,048 characters, decision 48.)
    - `agent-open` without `tab` opens a new background tab in the agent workspace; with `tab` it
      loads the URL in that agent tab. (Since changed: with `elements: true` it waits for the page
      to be ready and returns its `url`, `title` and element list too, because an agent's next
@@ -312,10 +313,18 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      `max_chars` defaults to `[mcp] max_read_chars` (200,000) and is capped there. The server
      cuts the text (and the selection) so that the whole reply line fits the protocol's 1 MiB,
      and then sets `truncated`. A page without the actor (an error page, a PDF in the viewer) is
-     `failed` with a reason.
+     `failed` with a reason. (Since changed: `agent-read` also takes `overview`, `section`,
+     `find`, `offset` and `links` and returns the part asked for with a `part` field, and
+     `vimma_read_page` asks for the overview when given none of them and no `format`, because a
+     page's whole text with its link URLs filled an agent's context;
+     [lean-page-reading](lean-page-reading.md) Design 1 to 10.)
    - A request waits for the user's answer, not the 5 s default. The server answers a denial or
      a timeout as `ok: false` with the code `denied` and a reason: `user`, `timeout`, `busy`,
-     `muted`, `changed` or `cancelled` (a request whose connection or call ended).
+     `muted`, `changed` or `cancelled` (a request whose connection or call ended). (Since
+     changed: `ignored` is the reason of a connection muted with `x`, which `muted`, for the
+     minute after three noes, no longer covers, so the agent is not told that waiting lifts it;
+     a vimma-ctl older than Vimma is still told `muted`, since its parser rejects a reason it
+     does not know. Issue [#1786](https://github.com/vimma-browser/vimma/issues/1786).)
 
 5. **MCP tools** (in `vimma-ctl mcp`, one per agent command; names are stable):
 
@@ -356,7 +365,10 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
    cookies, logins and site data. Agent commands see only tabs whose workspace is it **and**
    whose container is its container, checked at the moment the command runs. A foreign tab
    adopted into it, or a pinned tab, does not count. Private windows have no workspaces
-   (private-workspace decision 6), so the agent can never see a private tab.
+   (private-workspace decision 6), so the agent can never see a private tab. (Since changed:
+   the agent workspace also holds a container for each conversation of the built-in agent, and
+   a conversation's commands see only the tabs of its own container; MCP agents keep this
+   container. [agent-chat-v2](agent-chat-v2.md) Behaviours 36-41, V22-V23. Issue #1727.)
 8. **Every profile has it.** New profiles get it at first run, after `main`; existing profiles at
    their next start. MCP itself stays off until `:mcp on` (decision 3), so the workspace is
    inert until then. Having it always there means `:mcp on` needs no extra setup step and the
@@ -386,7 +398,11 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      loses a workspace. `:mcp forget` asks
      `Delete the agent workspace's cookies and site data (its logins)? y/N`, then clears its
      container through the same path as a runtime workspace's delete
-     (`clear-origin-attributes-data`). The workspace stays, logged out.
+     (`clear-origin-attributes-data`). The workspace stays, logged out. (Since changed: closing
+     it closes its conversations' tabs too, and `:mcp forget` asks
+     `Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N`
+     and clears every conversation's container as well; [agent-chat-v2](agent-chat-v2.md)
+     Behaviour 40. Issue #1727.)
    - Changing `[mcp] workspace` to another name makes that workspace the agent's; the old one
      becomes an ordinary runtime workspace.
    - **Never the last workspace.** With `main` and `agent` only, `main` cannot be closed, so the
@@ -447,7 +463,9 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
 12. **Every request asks, by default.** Each agent command except `agent-hello`, `agent-ping`
     and `agent-cancel` waits for an answer in Vimma. `agent-tabs` asks too, because the list of
     open URLs is itself information. There is no "allow always", and no setting turns the
-    question off.
+    question off. (Since changed: under a grant, an address the agent writes to a site its task
+    has not used asks once per site, with `y` and `n`; [agent-task-sites](agent-task-sites.md)
+    T1 to T5.)
 13. **The question** uses the prompt line's look in its own class (`ui/agent-prompt.mjs`) with
     its own key handling, as an `alertdialog`:
 
@@ -467,7 +485,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
       for that many minutes, at most `[mcp] grant_max_minutes`; a bare `a` uses
       `[mcp] grant_minutes`; `Backspace` takes back a digit. `x` denies, also denies everything
       queued from this connection (reason `muted`; the one asked about gets `user`), and mutes
-      it until it reconnects. Any other key is ignored: it neither allows nor denies, and the
+      it until it reconnects. (Since changed: the queued ones and its later requests get
+      `ignored`, decision 4.) Any other key is ignored: it neither allows nor denies, and the
       line stays, so a stray `j` can neither throw away an answer the agent waits for nor give
       one.
     - **Arming delay:** keys are ignored for `security.dialog_enable_delay` (1000 ms) after the
@@ -475,6 +494,12 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
       once the line is armed. The line arms again on window activate, deactivate, focus, blur
       and `visibilitychange`, and when a key arrives before it is armed; a just-focused window
       counts as one being typed in, so a key meant for something else cannot answer.
+      (Since changed: while the line is open, a notice sits above it, as above the command line,
+      because one shown at the window's foot covered the hint once the line was armed, and a
+      dangerous download's hint names `!`, the only key that allows the file; issue #1790. In a
+      window too narrow for the question and its hint on one row, the hint goes under the
+      question and wraps between its words, because kept whole it ran past the window's edge;
+      issue #1813.)
     - While the line shows, plain keys are its own (consumed, whatever they are); chords with
       `ctrl`, `alt` or meta go on to the bindings. The rest of a key sequence, and keys while a
       prompt, picker, panel or the command line is open over the line, go to them; the line waits
@@ -519,7 +544,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
 18. **Prompt fatigue.** Three denials in a row from one connection mute it for 60 s: its
     requests are denied with `muted`, without asking. Timeouts count towards the three; `busy`
     and `muted` do not. `x` mutes it until it reconnects. A flood of questions is the cheapest
-    way to get a tired `y`.
+    way to get a tired `y`. (Since changed: a connection `x` muted is denied with `ignored`,
+    decision 4.)
 19. **The yes stands for what was asked** (as security.md W2 and A2): when the request runs, the
     tab must still be in the agent workspace with the same URL it had when asked, or the answer
     is `changed` and nothing is read or closed. A read collects text, selection, language and
@@ -579,7 +605,7 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
     grant_max_minutes = 480  # the most a grant can last; 1..1440
     max_read_chars = 200000  # most text one read returns; 1000..500000
     notify = true            # desktop notification when Vimma is not in front
-    download_dir = "~/Downloads/vimma-agent"  # decision 31 b
+    download_dir = "~/Downloads/vimma-agent"  # decision 31 b (since changed: <downloads>/vimma-agent)
     download_max_mb = 200    # decision 31 f; 1..4096
     clamav_max_age_days = 7  # decision 44; 1..90
     ```
@@ -680,7 +706,16 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
     `/dev/shm` (config and at runtime, core `quarantineProblem`). At runtime it is made and
     chmod 0700; a chmod that fails or a mode read back as anything else makes it unusable, and
     agent downloads are then refused with a notice and land in the profile's
-    `vimma-agent-refused` instead (fail closed).
+    `vimma-agent-refused` instead (fail closed). (Since changed, #1984: the default is
+    `<downloads>/vimma-agent`, where `<downloads>` is the system's downloads folder (Firefox's
+    `DfltDwnld`, which follows `XDG_DOWNLOAD_DIR` on Linux), because a fixed `~/Downloads` made
+    a folder the user's system does not use. The folder is checked and made only once
+    config.toml has been read, and only while agents are on, a tab of the agent workspace is
+    open, or an agent saves or downloads, because a check before the read made the default for
+    users whose file names another folder, and a user who never uses agents needs none; an
+    agent tab counts because Firefox writes a download it opens without its dialog straight
+    to the tab's folder, which must be checked first. Until it is checked an agent tab's
+    bytes go to `vimma-agent-refused`; docs/security/12-agents-mcp.md M12.)
     c. Never opened by Vimma, no "open with" handler, saved without the executable bit (mode
     0600 at most). `launchDownload` refuses any agent download (or a file in the quarantine
     folder) with a notice, so the downloads list's "Open" does nothing for them.
@@ -818,9 +853,14 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     (`isError`, "Invalid arguments for <tool>: <why>.") the model can correct, and nothing is
     asked: `tab` is 1 to 20 digits, as a string or a non-negative integer; `url` is http or https
     (any case), with no spaces or control characters, at most 65,536 UTF-16 code units (as the
-    browser counts); `format` is `markdown` or `text`; `max_chars` an integer from 1 to 500,000;
-    an unknown argument is refused. An unknown tool, a missing `name`, or `arguments` that is not
-    an object is `-32602`. The browser checks everything again; this only fails early.
+    browser counts; since changed: 2,048, decision 48); `format` is `markdown` or `text`;
+    `max_chars` an integer from 1 to 500,000;
+    an unknown argument is refused. (Since changed: `vimma_read_page` also takes `section`, a
+    number from 1 to 50 as a string; `find`, 1 to 200 characters of one line; `offset`, an
+    integer from 0 to 500,000; and `links`, a boolean, only with one of the other three; at most
+    one of `section`, `find` and `offset` comes in a call;
+    [lean-page-reading](lean-page-reading.md) Design 9.) An unknown tool, a missing `name`, or
+    `arguments` that is not an object is `-32602`. The browser checks everything again; this only fails early.
 39. **Failures are tool errors that say what to do.**
 
     | Failure                                     | Text (start)                                                                                               |
@@ -840,6 +880,10 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     | connection closed before the answer         | `The connection to Vimma closed before it answered (Vimma quit, or MCP was turned off). …`                 |
     | no answer within 310 s                      | `Vimma did not answer within 310 s; treated as denied.`                                                    |
     | malformed answer                            | `Vimma's answer broke the control protocol: …`                                                             |
+
+    (Since changed: `denied` `ignored`, a connection the user muted with `x`, reads `The user
+muted this agent in Vimma until it reconnects. Stop, and ask …`; issue
+    [#1786](https://github.com/vimma-browser/vimma/issues/1786).)
 
 40. **One connection, opened at the first call.** `initialize` and `tools/list` need no running
     Vimma, so the agent tool starts the server cleanly whatever Vimma's state. The first
@@ -1030,7 +1074,9 @@ at risk, and the number could not be changed.
       row (M23).
     - **Why these defaults.** 15 new tabs leaves room for a ten-item task's searches, each in
       its own tab, and its checkout within a minute; 60 loads is twice the 30 clicks a minute
-      an agent gets, so a click that loads a page is held by the click rate first.
+      an agent gets, so a click that loads a page is held by the click rate first. (Since
+      changed: the instructions now tell an agent to work in one tab, so such a task loads its
+      searches into one tab under the load rate; the defaults stay. Decision 47.)
     - **Always on, bounded.** Each key is an integer from 1 to 600. There is no off, because
       nothing else stops a granted agent in a loop; the user may raise or lower each limit.
       600 (ten a second) is above what an agent's own round trips reach, so a larger value
@@ -1048,6 +1094,74 @@ at risk, and the number could not be changed.
       for loads, `too many loads from this agent in the last minute (at most 60, [mcp] load_per_minute)`.
       An `agent-open` is refused for its rate before its question as well as after it, as before
       (M3).
+
+### M. One tab by default
+
+Issue [#2028](https://github.com/vimma-browser/vimma/issues/2028). agent-speed S6 put steps that
+do not depend on each other in one model turn and gave as its example opening each item's search
+in its own tab. The built-in agent, asked to shop for five items, opened five tabs in its
+conversation and left them all open; in another run the same task opened eleven tabs and went
+on. A tab per item is a bug: the instructions asked for it and never said to close a tab.
+
+47. **An agent works in one tab.** `INSTRUCTIONS` tell an agent to load each next page into the
+    tab it already uses, by passing that tab's id as `tab` to `vimma_open`, rather than opening a
+    new tab for each step; to open another tab only when it needs two pages at once, such as to
+    compare them; to close each tab it opened, and any its pages opened, with `vimma_close_tab`
+    once it is done with it; and to close them all before it ends the task, except one it leaves
+    for the user to see or finish, such as a checkout to pay, saying which tab it left open.
+    `vimma_open`'s `tab` says the same in its description. S6's advice to put independent calls
+    in one turn stays, with several API calls as its example, since those need no tab.
+    - **Closing is said outright.** The instructions name `vimma_close_tab` and say to close the
+      agent's tabs before it ends the task, because a model told only to work in one tab still
+      leaves its last tab and any compared page open. What the agent did stays in the site's own
+      state (a basket stays in the agent workspace's cookies), so closing a tab it is done with
+      loses nothing the user cannot open again.
+    - **Except the tab the user is to finish.** A tab the agent leaves for the user to see or
+      finish stays open, and the agent says which, because the instructions also send passwords,
+      payment details and what the user should check to the user, and a close under a grant is
+      unasked and skips the page's `beforeunload` (`agent-close` removes the tab with
+      `skipPermitUnload`), so closing a checkout would lose what the user typed there.
+    - **Why.** A tab per step leaves the user tabs to clean up after every task, and one tab is
+      one place to watch an agent work, in the agent workspace and when a page is shown. It also
+      sends a site one page at a time from the agent rather than a burst of searches, which sites'
+      rate limits and bot protection meet more kindly. Vimma's own rates point the same way: a
+      load into an existing tab takes a slot of 60 a minute, a new tab one of 15 (decision 46).
+    - **What it costs.** A list's searches now go one after another in the tab, where S6 put
+      them all in one turn: a shopping list takes about two model turns an item (the search,
+      opened by URL with `elements: true` as S2 says, then the basket button) rather than about
+      four for the whole list: on the bench's scripted floor, L10 took 24 model turns on the
+      search path against 5 with every search in one turn ([agent-bench.md](../agent-bench.md),
+      "Independent steps in one turn"). Without a grant, or with one call at a time allowed,
+      each close is one more question at the end of a task.
+    - **Rejected: a tab per search, closed afterwards.** It would keep S6's turns and also end
+      with no tabs left over, but while the task runs the user has a tab per item to watch
+      instead of one, and a site gets every search at once from the agent rather than one page
+      at a time. A tidy, watchable workspace and a light touch on sites weigh more than the
+      turns, which an unattended task spends while the user is elsewhere.
+    - **Advice, not a rule.** No limit changes: a model that opens a tab per step is held by the
+      same rates and questions as before, and the gate does not refuse a new tab while one is
+      open, because comparing two pages is a real need.
+    - **No new argument.** `vimma_open` already loads into an agent tab with `tab` (decision 46
+      counts it as a load), so the change is to the instructions and the description only.
+
+### N. An address an agent writes
+
+Decision 4 held an agent's `url` to the 65,536 characters of the user's own `open`. An address
+an agent writes is the agent's own text sent to a site, and under a grant it loads without a
+question, so its length bounds what one load can carry to any site.
+
+48. **An address an agent writes is at most 2,048 characters**, in UTF-16 code units as the
+    browser counts: `agent-open`'s `url` (core `MAX_AGENT_URL`), checked first by `vimma_open`
+    in vimma-ctl (`MAX_URL`, the tool's `maxLength`) and again by the browser, for MCP agents
+    and Vimma's own agent alike. The user's own `open` keeps 65,536.
+    - **Why 2,048.** No shop, search or article address comes near it, and it is the length a
+      link's href already gets in `f`'s link list (mcp-drive), so every address the agent
+      saw in a list still fits.
+    - **A longer link still works.** The refusal is a plain invalid argument that says what to
+      do instead: `url must be at most 2048 characters; follow a longer link by its label on the
+page`. Following a link by its label (`vimma_keys` with `f`, or `vimma_activate`) loads
+      the address the page holds, within the limits those steps already had, because that
+      address is the page's, not the agent's.
 
 ## Security and privacy
 

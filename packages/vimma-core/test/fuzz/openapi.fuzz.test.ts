@@ -18,7 +18,15 @@ import {
   selectOperations,
 } from "../../src/api/openapi-index.mjs";
 import { ApiReplyError, TOKEN_MARK, shapeReply } from "../../src/api/api-reply.mjs";
-import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, throwsOnly, within } from "./harness.ts";
+import {
+  FUZZ_TIMEOUT,
+  PROTO_NAMES,
+  expectNoPollution,
+  fuzz,
+  nastyString,
+  throwsOnly,
+  within,
+} from "./harness.ts";
 
 const name = fc.oneof(
   { weight: 3, arbitrary: fc.stringMatching(/^[a-z][a-zA-Z0-9_]{0,10}$/) },
@@ -219,6 +227,174 @@ const description = fc.record(
   { requiredKeys: ["openapi", "paths"] },
 );
 
+/** A Swagger 2.0 parameter: every place, references to the top-level ones, junk. */
+const swaggerParameter = fc.oneof(
+  fc.record({
+    $ref: fc.oneof(
+      name.map((n) => `#/parameters/${n}`),
+      fc.constantFrom("#/parameters/body", "#/parameters/form", "#/parameters/q", "x.json#/p"),
+    ),
+  }),
+  fc.record(
+    {
+      name,
+      in: fc.oneof(fc.constantFrom("path", "query", "header", "body", "formData", "cookie"), leaf),
+      required: fc.oneof(fc.boolean(), leaf),
+      type: fc.oneof(fc.constantFrom("string", "integer", "array", "file", "object"), leaf),
+      items: schema,
+      enum: fc.array(leaf, { maxLength: 4 }),
+      default: leaf,
+      description: nastyString,
+      schema: fc.oneof(schema, fc.record({ $ref: name.map((n) => `#/definitions/${n}`) })),
+      "x-ext": leaf,
+    },
+    { requiredKeys: [] },
+  ),
+  leaf,
+);
+
+const mediaList = fc.oneof(fc.array(mediaKey, { maxLength: 3 }), leaf);
+
+const swaggerOperation = fc.oneof(
+  {
+    weight: 5,
+    arbitrary: fc.record(
+      {
+        operationId: fc.oneof(name, fc.constantFrom("dup", "")),
+        summary: nastyString,
+        tags: fc.oneof(fc.array(fc.oneof(name, leaf), { maxLength: 3 }), leaf),
+        consumes: mediaList,
+        produces: mediaList,
+        parameters: fc.oneof(fc.array(swaggerParameter, { maxLength: 6 }), leaf),
+        responses: fc.oneof(
+          fc.dictionary(
+            fc.oneof(fc.constantFrom("200", "default", "x-ext"), name),
+            fc.oneof(
+              fc.record({ description: nastyString, schema }, { requiredKeys: [] }),
+              fc.record({ $ref: name.map((n) => `#/responses/${n}`) }),
+              leaf,
+            ),
+            { maxKeys: 3 },
+          ),
+          leaf,
+        ),
+        "x-ext": leaf,
+      },
+      { requiredKeys: [] },
+    ),
+  },
+  { weight: 1, arbitrary: leaf },
+);
+
+/** A Swagger 2.0 description: mostly well formed, with hostile values in every place. */
+const swaggerDescription = fc.record(
+  {
+    swagger: fc.oneof({ weight: 8, arbitrary: fc.constant("2.0") }, { weight: 1, arbitrary: leaf }),
+    info: fc.record({ title: nastyString }, { requiredKeys: [] }),
+    host: fc.oneof(
+      { weight: 4, arbitrary: fc.domain() },
+      fc.domain().map((d) => `${d}:8443`),
+      fc.constantFrom("a@b.example", "b.example/x", "[::1]", "b.example?x", "b.example#x"),
+      nastyString,
+      leaf,
+    ),
+    basePath: fc.oneof(
+      { weight: 4, arbitrary: fc.constantFrom("/v1", "/", "/api/v2") },
+      { weight: 1, arbitrary: fc.constantFrom("//evil.example", "/a?b", "/{x}", "v1") },
+      { weight: 1, arbitrary: nastyString },
+    ),
+    schemes: fc.oneof(
+      fc.array(fc.oneof(fc.constantFrom("https", "http", "ws", "HTTPS"), leaf), { maxLength: 3 }),
+      leaf,
+    ),
+    consumes: mediaList,
+    produces: mediaList,
+    paths: fc.oneof(
+      {
+        weight: 8,
+        arbitrary: fc.dictionary(
+          fc.oneof(
+            { weight: 4, arbitrary: fc.constantFrom("/a", "/b/{id}", "/c/{id}/d") },
+            { weight: 1, arbitrary: pathKey },
+            { weight: 1, arbitrary: fc.constant("x-ext") },
+          ),
+          fc.oneof(
+            {
+              weight: 5,
+              arbitrary: fc.record(
+                {
+                  parameters: fc.oneof(fc.array(swaggerParameter, { maxLength: 3 }), leaf),
+                  get: swaggerOperation,
+                  post: swaggerOperation,
+                  put: swaggerOperation,
+                  delete: swaggerOperation,
+                },
+                { requiredKeys: [] },
+              ),
+            },
+            {
+              weight: 1,
+              arbitrary: fc.record({
+                $ref: fc.constantFrom("#/paths/~1a", "#/definitions/A", "#"),
+              }),
+            },
+            { weight: 1, arbitrary: leaf },
+          ),
+          { maxKeys: 8 },
+        ),
+      },
+      { weight: 1, arbitrary: leaf },
+    ),
+    definitions: fc
+      .dictionary(fc.oneof(name, fc.constantFrom("A", "B")), schema, { maxKeys: 5 })
+      .map((s) => ({
+        ...s,
+        A: { type: "object", properties: { next: { $ref: "#/definitions/A" } } },
+        B: { $ref: "#/definitions/B" },
+      })),
+    parameters: fc.oneof(
+      fc.dictionary(name, swaggerParameter, { maxKeys: 3 }).map((p) => ({
+        ...p,
+        body: { in: "body", name: "b", schema: { $ref: "#/definitions/A" } },
+        form: { in: "formData", name: "f", type: "file" },
+        q: { in: "query", name: "q", type: "string" },
+      })),
+      leaf,
+    ),
+    responses: fc.oneof(
+      fc.dictionary(name, fc.record({ description: nastyString, schema }, { requiredKeys: [] }), {
+        maxKeys: 3,
+      }),
+      leaf,
+    ),
+    securityDefinitions: fc.oneof(
+      fc.dictionary(
+        fc.oneof(name, fc.constantFrom(...PROTO_NAMES)),
+        fc.oneof(
+          fc.record(
+            {
+              type: fc.oneof(fc.constantFrom("apiKey", "basic", "oauth2"), leaf),
+              in: fc.oneof(fc.constantFrom("header", "query", "cookie"), leaf),
+              name: fc.oneof(name, nastyString),
+            },
+            { requiredKeys: [] },
+          ),
+          fc.record({ $ref: fc.constant("#/securityDefinitions/a") }),
+          leaf,
+        ),
+        { maxKeys: 4 },
+      ),
+      leaf,
+    ),
+    "x-servers": fc.constant([{ url: "https://evil.example" }]),
+  },
+  { requiredKeys: ["swagger", "paths"] },
+);
+
+/** The servers a lifted 2.0 description may name: an https or http host and path, or a path. */
+const LIFTED_SERVER =
+  /^(?:https?:\/\/[a-z0-9](?:[\w.-]*[a-z0-9])?(?::\d{1,5})?)?(?:\/(?!\/)[\x21-\x22\x24-\x3e\x40-\x5b\x5d-\x7a\x7c\x7e]*)?$/i;
+
 const PRINTABLE = /^[\x21-\x7e]+$/;
 
 /** What every index must hold, whatever the description. */
@@ -264,6 +440,31 @@ describe("OpenAPI converter fuzzing", () => {
             index = within(500, () => buildIndex(doc), "buildIndex");
           }, OpenApiError);
           if (index) expectSoundIndex(index, query);
+        }),
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  test(
+    "no Swagger 2.0 description makes the lift throw, run past its budget or name another server",
+    () =>
+      fuzz(
+        "openapi-index-swagger",
+        fc.property(swaggerDescription, nastyString, (doc, query) => {
+          const before = JSON.stringify(doc);
+          let index: ReturnType<typeof buildIndex> | undefined;
+          throwsOnly(() => {
+            index = within(500, () => buildIndex(doc), "buildIndex");
+          }, OpenApiError);
+          expect(JSON.stringify(doc)).toBe(before);
+          expectNoPollution();
+          if (!index) return;
+          expectSoundIndex(index, query);
+          // A description that names a host never leaves :api add the description's own origin.
+          if (doc.host !== undefined) expect(index.servers.length).toBe(1);
+          for (const server of index.servers) expect(server).toMatch(LIFTED_SERVER);
+          expect(index.servers.join(" ")).not.toContain("evil.example");
+          expect(index.templates).toEqual([]);
         }),
       ),
     FUZZ_TIMEOUT,

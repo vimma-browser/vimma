@@ -1,16 +1,30 @@
 // Runs our mochitests through mach. `surfer import` symlinks tests/ under this engine path.
 // --artifact: against the artifact build (ADR-010, tools/artifact-build/artifact-build.ts).
 // --shard=N/M: shard N of M, split by file on the measured times (tools/mochitest-shards.ts).
+// --desktop-dbus: keep the caller's D-Bus session bus (see NO_BUS).
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { refreshAppIni } from "./artifact-build/artifact-build.ts";
 import { machPythonOrExit } from "./mach-python.ts";
+import { runWithBus, startTestBus } from "./mochitest-bus.ts";
+import type { RunBus } from "./mochitest-bus.ts";
 import { applyShard } from "./mochitest-shards.ts";
 
 const ENGINE_TESTS = "browser/base/zen-components/";
+
+/**
+ * Not the desktop's D-Bus session bus, so neither notifications nor anything else reach the
+ * developer's desktop (issue #1837). With no notification server on the bus, Firefox's system
+ * backend shows nothing (libnotify finds no server caps); alerts.useSystemBackend stays on, as
+ * Firefox's own alert window instead would stay open and fail the tests' window checks: on Linux the run replaces this with a private bus that has
+ * a throwaway Secret Service on it (tools/mochitest-bus.ts), and keeps it when that bus cannot
+ * start. Unset is not enough: GLib then uses $XDG_RUNTIME_DIR/bus, the desktop's bus.
+ * `--desktop-dbus` keeps the caller's bus.
+ */
+const NO_BUS = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 
 /**
  * Whether the build under test should have a Google Safe Browsing key (spec m0-safebrowsing-key):
@@ -52,7 +66,9 @@ export function mochitestCommand(
   const keyEnv =
     expectKey === undefined ? [] : [`--setenv=VIMMA_EXPECT_SAFEBROWSING_KEY=${expectKey ? 1 : 0}`];
   const artifact = flags.includes("--artifact");
-  const rest = flags.filter((f) => f !== "--headed" && f !== "--artifact");
+  const bus = flags.includes("--desktop-dbus") ? {} : NO_BUS;
+  const ours = ["--headed", "--artifact", "--desktop-dbus"];
+  const rest = flags.filter((f) => !ours.includes(f));
   // engine/'s chrome files link into src/, outside the tree the mac content sandbox may read;
   // mach turns this into security.sandbox.content.mac.testing_read_path2. Linux runs do not need it.
   if (platform === "darwin") {
@@ -60,7 +76,10 @@ export function mochitestCommand(
     rest.unshift(`--sandbox-read-whitelist=${src}`);
   }
   if (!artifact)
-    return { args: ["mochitest", ...headless, ...keyEnv, ...rest, ...mapped], env: {} };
+    return {
+      args: ["mochitest", ...headless, ...keyEnv, ...rest, ...mapped],
+      env: { ...bus },
+    };
   return {
     args: [
       "mochitest",
@@ -70,7 +89,7 @@ export function mochitestCommand(
       ...rest,
       ...mapped,
     ],
-    env: { MOZCONFIG: `${engine}mozconfig.artifact` },
+    env: { MOZCONFIG: `${engine}mozconfig.artifact`, ...bus },
   };
 }
 
@@ -103,10 +122,41 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (env.MOZCONFIG) refreshAppIni(engine);
   const python = machPythonOrExit(engine, "npm run mochitest");
   const command: [string, ...string[]] = python ? [python, "./mach"] : ["./mach"];
-  const res = spawnSync(command[0], [...command.slice(1), ...args], {
+  const status = await runWithBus(command[0], [...command.slice(1), ...args], {
     cwd: engine,
-    stdio: "inherit",
     env: childEnv(process.env, env),
+    startBus: env.DBUS_SESSION_BUS_ADDRESS ? privateBus : null,
   });
-  process.exit(res.status ?? 1);
+  process.exit(status);
+}
+
+/**
+ * On Linux, the private bus of tools/mochitest-bus.ts, with the folder it lives in removed at
+ * stop; null (D-Bus stays off) elsewhere or when dbus-daemon cannot start.
+ */
+async function privateBus(): Promise<RunBus | null> {
+  if (process.platform !== "linux") return null;
+  // Under /tmp itself: a unix socket path has at most 107 bytes, and TMPDIR may be long.
+  const dir = mkdtempSync("/tmp/vimma-mochitest-");
+  const removeDir = () => rmSync(dir, { recursive: true, force: true });
+  try {
+    const bus = await startTestBus(dir);
+    if (bus.noSecrets && hasLibsecret())
+      console.error(
+        `npm run mochitest: no Secret Service on the test bus (${bus.noSecrets}); with ` +
+          "libsecret installed, the tests that store through OSKeyStore fail " +
+          "(docs/runbook/testing.md)",
+      );
+    return { address: bus.address, stop: () => bus.stop().finally(removeDir) };
+  } catch (e) {
+    removeDir();
+    console.error(`npm run mochitest: D-Bus off for this run: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/** Whether libsecret, which Firefox's OSKeyStore loads when present, is installed (or unknown). */
+function hasLibsecret(): boolean {
+  const res = spawnSync("ldconfig", ["-p"], { encoding: "utf8" });
+  return res.status !== 0 || res.stdout.includes("libsecret-1.so.0");
 }

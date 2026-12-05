@@ -382,3 +382,10 @@ describe("readerOriginalUrl and pageUrl (Reader View)", () => {
     );
   });
 });
+
+describe("readerOriginalUrl at its edges", () => {
+  test("an address that is no string is no Reader View address", () => {
+    expect(readerOriginalUrl(undefined as never)).toBeNull();
+    expect(readerOriginalUrl(42 as never)).toBeNull();
+  });
+});

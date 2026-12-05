@@ -28,9 +28,13 @@ import {
   cliEnvironment,
   dispatcherOf,
   dispatcherProblem,
+  cliEndText,
+  cliLoginHint,
   exitText,
   geminiLeftover,
   geminiProjects,
+  KeptReads,
+  keptRead,
   pathProblem,
   refusedText,
   searchFolders,
@@ -39,6 +43,9 @@ import {
   VERSION_MS,
   versionText,
 } from "../core/agent-cli.mjs";
+import { toolResult } from "../core/agent-results.mjs";
+import { AgentTabOwners } from "../ctl/agent-commands.mjs";
+import { endProcess } from "../services/end-process.mjs";
 
 /**
  * @typedef {"AgentDownloads" | "clearInterval" | "clearTimeout" | "FileUtils" | "setInterval"
@@ -91,6 +98,64 @@ const RUN_LIFE_MS = (MAX_MINUTES + 60) * 60_000;
 /** Run folders of this Vimma's that are going. @type {Set<string>} */
 const liveRuns = new Set();
 
+/**
+ * Each conversation's kept page reads, by its gate connection (agent-chat-v2 Behaviours 24-25,
+ * V16): in memory only, so a restart drops them; `forgetReads` drops them on `C`, a change of
+ * model and a deleted conversation, and a tab's close drops its read.
+ * @type {Map<string, KeptReads>}
+ */
+const kept = new Map();
+/**
+ * The tabs whose close is listened for, one listener each, with the conversations that keep a
+ * read of it and the id it was read under.
+ * @type {WeakMap<MozTabbrowserTab, Map<string, string>>}
+ */
+const readTabs = new WeakMap();
+
+/**
+ * A `vimma_read_page` result on its way to conversation `conn`'s CLI, kept for its next run.
+ * @param {string} conn @param {Record<string, unknown>} args @param {unknown} result
+ */
+function keepRead(conn, args, result) {
+  const id = typeof args.tab === "string" ? args.tab : "";
+  const text = id ? keptRead(toolResult("vimma_read_page", args, result)) : null;
+  const tab = text === null ? null : AgentTabOwners.find(conn, id);
+  if (text === null || !tab) return;
+  let reads = kept.get(conn);
+  if (!reads) kept.set(conn, (reads = new KeptReads()));
+  reads.keep(id, text);
+  let readers = readTabs.get(tab);
+  if (!readers) {
+    const by = (readers = new Map());
+    readTabs.set(tab, by);
+    tab.addEventListener(
+      "TabClose",
+      () => {
+        for (const [c, i] of by) kept.get(c)?.drop(i);
+        readTabs.delete(tab);
+      },
+      { once: true },
+    );
+  }
+  readers.set(conn, id);
+}
+
+/**
+ * The reads conversation `conn`'s next run is given, newest first: those of tabs it still owns.
+ * @param {string} conn
+ */
+function keptReads(conn) {
+  const reads = kept.get(conn);
+  if (!reads) return [];
+  // A tab given away, released or moved since is no longer the conversation's own.
+  const owned = reads.newest((id) => !!AgentTabOwners.find(conn, id));
+  if (!reads.size) kept.delete(conn);
+  return owned;
+}
+
+/** @param {Uint8Array} bytes */
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
 /** @param {number} ms */
 const delay = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
 
@@ -101,6 +166,21 @@ const delay = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
  * @typedef {import("../core/config.mjs").AgentProviderConfig} AgentProviderConfig
  * @typedef {CliEvent | { type: "tick" }} RunEvent
  */
+
+/**
+ * Whether a refused file tool's rule may be named (agent-chat-v2 V30, #1728): a path rule covers
+ * a folder's whole tree, so only a regular file's is, or, for a write (`create`), a file that
+ * does not exist yet. A folder or anything else keeps the plain line.
+ * @param {{ path: string, create: boolean }} file
+ */
+async function ruleFileHolds({ path, create }) {
+  try {
+    return (await IOUtils.stat(path)).type === "regular";
+  } catch (e) {
+    // IOUtils rejects with a DOMException named NotFoundError for a missing file.
+    return create && /** @type {Thrown} */ (e)?.name === "NotFoundError";
+  }
+}
 
 /** A file that passes every check, for a check that fails before the file is read. */
 const SOUND = Object.freeze({
@@ -300,11 +380,6 @@ async function askLoginShell() {
     });
     proc.stdin.close().catch(() => {});
     tail(proc.stderr).catch(() => {});
-    let exited = false;
-    proc.wait().then(
-      () => (exited = true),
-      () => (exited = true),
-    );
     const out = /** @type {SubprocessInputPipe} */ (proc.stdout);
     const read = (async () => {
       let text = "";
@@ -324,9 +399,7 @@ async function askLoginShell() {
     // holds the pipe open would keep the read waiting.
     out.close().catch(() => {});
     if (got !== LATE) return /** @type {string[] | null} */ (got);
-    // Only a shell still running is signalled: Subprocess rejects, uncaught, a kill of one
-    // that has exited and been reaped.
-    if (!exited) proc.kill().catch(() => {});
+    endProcess(proc);
     return null;
   } catch {
     return null;
@@ -559,7 +632,7 @@ async function runFixed(path, args, { workdir, keep, ms = VERSION_MS }) {
     });
     const done = await Promise.race([Promise.all([out, err, proc.wait()]), late]);
     if (!done) {
-      proc.kill();
+      endProcess(proc);
       return { stdout: "", stderr: "", exitCode: null, late: true };
     }
     const [stdout, stderr, { exitCode }] = /** @type {[string, string, { exitCode: number }]} */ (
@@ -607,7 +680,31 @@ async function findVimmaCtl(binDir = binaryDir()) {
   return { problem: "vimma-ctl is not next to Vimma" };
 }
 
+/**
+ * A run that failed with `error`, and the CLI's login command when the error says it is not
+ * logged in (agent-chat-v2 Behaviour 12).
+ * @param {import("../core/agent-cli.mjs").CliInfo} cli @param {string} error
+ */
+function failed(cli, error) {
+  const login = cliLoginHint(cli, error);
+  return {
+    outcome: /** @type {const} */ ("error"),
+    error,
+    messages: [],
+    ...(login ? { login } : {}),
+  };
+}
+
 export const AgentCli = {
+  /**
+   * `C`, a change of model and a deleted conversation drop its kept page reads (agent-chat-v2
+   * Behaviour 25): text read for one model is not sent to another unasked (V16).
+   * @param {string} conn  the conversation's gate connection
+   */
+  forgetReads(conn) {
+    kept.delete(conn);
+  },
+
   findVimmaCtl,
 
   /**
@@ -814,7 +911,8 @@ export const AgentCli = {
    * @param {{ provider: AgentProviderConfig, conn: string,
    *   state: import("../ctl/agent-commands.mjs").AgentConn, text: string,
    *   messages: { role: string, text?: string }[], budget: Budget,
-   *   onEvent: (e: RunEvent) => void }} o
+   *   onEvent: (e: RunEvent) => void, onCommandEnd?: () => void }} o  `onCommandEnd`: one of
+   *   the CLI's calls to the browser ended (agent-chat-v2 V3)
    * @returns {{ stop(): void, steer(text: string): void, done: Promise<TaskResult> }}
    */
   start(o) {
@@ -843,7 +941,7 @@ export const AgentCli = {
     const end = () => {
       if (ticket) lazy.VimmaControl.revokeTicket(ticket);
       closeInput();
-      proc?.kill(KILL_GRACE_MS);
+      if (proc) endProcess(proc, KILL_GRACE_MS);
     };
     /** @param {import("../core/agent-budget.mjs").Exceeded} e */
     const overBudget = (e) => {
@@ -875,7 +973,7 @@ export const AgentCli = {
       }
       const ctl = await findVimmaCtl();
       if ("problem" in ctl) return { outcome: "error", error: ctl.problem, messages: [] };
-      if (stopped) return { outcome: "stopped", messages: [] };
+      if (stopped) return { outcome: "stopped", by: "you", messages: [] };
       const dir = await IOUtils.createUniqueDirectory(await runBase(), "vimma-agent-cli", 0o700);
       /** @type {number | null} */
       let tick = null;
@@ -909,12 +1007,27 @@ export const AgentCli = {
           }
           others = parsed;
         }
-        if (stopped) return { outcome: "stopped", messages: [] };
+        if (stopped) return { outcome: "stopped", by: "you", messages: [] };
         const issued = await lazy.VimmaControl.issueTicket({
           conn: o.conn,
           state: o.state,
           label: cli.id,
+          onCommandEnd: o.onCommandEnd,
+          onResult: (command, args, result) => {
+            if (command !== "agent-read") return;
+            try {
+              keepRead(o.conn, args, result);
+            } catch (e) {
+              // Kept or not, the result still reaches the CLI.
+              console.error(
+                "vimma agent: a page read was not kept",
+                /** @type {Thrown} */ (e)?.name,
+              );
+            }
+          },
           onCommand: () => {
+            // A command while a checkpoint waits is work: its time counts (agent-chat-v2 V3).
+            o.budget.waiting(false, Date.now());
             const e = o.budget.exceeded();
             if (e) {
               overBudget(e);
@@ -925,7 +1038,7 @@ export const AgentCli = {
           },
         });
         ticket = issued.ticket;
-        if (stopped) return { outcome: "stopped", messages: [] };
+        if (stopped) return { outcome: "stopped", by: "you", messages: [] };
         const config = cli.mcpConfig({
           vimmaCtl: ctl.path,
           ticket: issued.ticket,
@@ -954,16 +1067,25 @@ export const AgentCli = {
           workdir: dir,
           stderr: "pipe",
         });
-        // From the start: a CLI that never reads its input must not hold the task past it.
+        // From the start: a CLI that never reads its input must not hold the task past it. The
+        // budget's minutes leave out a checkpoint's wait (agent-chat-v2 V3), so the timer
+        // looks again when it fires and waits out what is left.
         const minutes = o.provider.maxMinutes ?? 30;
-        limit = lazy.setTimeout(
-          () => overBudget({ limit: "minutes", used: minutes, max: minutes }),
-          minutes * 60_000,
-        );
+        const watchLimit = () => {
+          const left = o.budget.cli ? o.budget.msLeft(Date.now()) : 0;
+          // While a checkpoint waits the time left stands still: look again in a second at the
+          // soonest, not at once, so the limit is at most a second late when the clock starts.
+          const paused = !!o.budget.cli && o.budget.cli.waitingSince !== null;
+          if (left > 0) limit = lazy.setTimeout(watchLimit, paused ? Math.max(left, 1000) : left);
+          else overBudget(o.budget.exceeded() ?? { limit: "minutes", used: minutes, max: minutes });
+        };
+        limit = lazy.setTimeout(watchLimit, minutes * 60_000);
         tick = lazy.setInterval(() => o.onEvent({ type: "tick" }), TICK_MS);
         if (stopped) end();
         else {
-          await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note)));
+          const reads = keptReads(o.conn);
+          const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
+          await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));
           if (cli.live) {
             // Lines added meanwhile, in order, before a later one may go straight to the input.
             while (pending.length) await proc.stdin.write(/** @type {string} */ (pending.shift()));
@@ -988,6 +1110,19 @@ export const AgentCli = {
         /** @param {CliEvent} e */
         const handle = (e) => {
           if (stopped && e.type !== "result") return;
+          if (e.type === "own-tool-refused" && e.file) {
+            // The refusal shows at once; its rule joins it once the file is known to be one.
+            const { file, ...refusal } = e;
+            o.onEvent({ ...refusal, allow: null });
+            ruleFileHolds(file)
+              .then((holds) => {
+                if (holds) o.onEvent(refusal);
+              })
+              .catch((err) =>
+                console.error("vimma agent: a refused tool's rule not named", err?.name),
+              );
+            return;
+          }
           if (e.type === "fail") {
             failure ??= e.error;
             end();
@@ -1027,13 +1162,15 @@ export const AgentCli = {
         const exited = proc.wait();
         // The run is over when its output ends, the CLI exits, or its result left nothing
         // queued. Subprocess sees an exit only when a pipe the CLI held closes, so a child of
-        // the CLI that kept one open would hide it; after a grace, kill() reaps an exited CLI
+        // the CLI that kept one open would hide it; after a grace, endProcess reaps an exited CLI
         // (waitpid) and ends a live one, and the run, and its ticket, end with it.
         await Promise.race([reading, exited, finished]);
         const quit = await Promise.race([exited, delay(EXIT_GRACE_MS).then(() => null)]);
-        if (!quit) {
+        // Noted before the signal, so its exit code is not read as another program's (V8).
+        const lingered = !quit;
+        if (lingered) {
           if (ticket) lazy.VimmaControl.revokeTicket(ticket);
-          proc.kill(KILL_GRACE_MS);
+          endProcess(proc, KILL_GRACE_MS);
         }
         const { exitCode } = await exited;
         if (ticket) lazy.VimmaControl.revokeTicket(ticket);
@@ -1044,16 +1181,17 @@ export const AgentCli = {
         const errText = await Promise.race([stderr, delay(EXIT_GRACE_MS).then(() => "")]);
         const r = /** @type {Extract<CliEvent, { type: "result" }> | null} */ (result);
         if (exceeded) return { outcome: "budget", exceeded, messages: [] };
-        if (stopped) return { outcome: "stopped", messages: [] };
-        if (failure) return { outcome: "error", error: failure, messages: [] };
-        if (r?.ok && exitCode === 0) {
+        if (stopped) return { outcome: "stopped", by: "you", messages: [] };
+        if (failure) return failed(cli, failure);
+        // A CLI that reported its result and only lingered did its task.
+        if (r?.ok && (exitCode === 0 || lingered)) {
           return { outcome: "done", reply: reply || "", messages: [] };
         }
-        return {
-          outcome: "error",
-          error: exitText(cli, exitCode, errText, r?.error ?? "", printed ? "" : checked.path),
-          messages: [],
-        };
+        if (lingered) return failed(cli, cliEndText(cli, { by: "lingered" }));
+        return failed(
+          cli,
+          exitText(cli, exitCode, errText, r?.error ?? "", printed ? "" : checked.path),
+        );
       } finally {
         lazy.clearTimeout(limit);
         lazy.clearInterval(tick);
@@ -1073,9 +1211,9 @@ export const AgentCli = {
       }
     })().catch((e) => {
       if (ticket) lazy.VimmaControl.revokeTicket(ticket);
-      proc?.kill(KILL_GRACE_MS);
+      if (proc) endProcess(proc, KILL_GRACE_MS);
       // A stop while the task was being written closes the input under the write.
-      if (stopped) return { outcome: /** @type {const} */ ("stopped"), messages: [] };
+      if (stopped) return { outcome: /** @type {const} */ ("stopped"), by: "you", messages: [] };
       return {
         outcome: /** @type {const} */ ("error"),
         error: `${cli?.id ?? "the CLI"} could not run: ${e?.message ?? e}`,

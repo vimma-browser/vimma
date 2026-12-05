@@ -19,6 +19,7 @@ import {
   workspaceItems,
 } from "../src/ui/picker.mjs";
 import { downloadSections } from "../src/ui/downloads.mjs";
+import { commandItems } from "../src/ui/addon-commands.mjs";
 import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.mjs";
 import { budget } from "./budget.ts";
 
@@ -569,6 +570,17 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     expect(selectedTab(press(s, ["ctrl+n"]).state)).toBe("t4");
     expect(selectedTab(press(s, ["down", "up", "ctrl+p"]).state)).toBe("t3");
     expect(press(s, ["d", "o", "c", "s", "backspace"]).state.query).toBe("doc");
+  });
+
+  test("ctrl+j and ctrl+k move as ctrl+n and ctrl+p do, typing nothing (issue #1847)", () => {
+    const s = openPicker(list, { activeId: "t3", typeFirst: true });
+    expect(selectedTab(press(s, ["ctrl+j"]).state)).toBe("t4");
+    expect(selectedTab(press(s, ["ctrl+j", "ctrl+j"]).state)).toBe("t1");
+    expect(selectedTab(press(s, ["ctrl+j", "ctrl+j", "ctrl+k"]).state)).toBe("t4");
+    expect(press(s, ["ctrl+j", "ctrl+k"]).state.query).toBe("");
+    const browse = openPicker(items, { activeId: "t2" });
+    expect(selectedTab(press(browse, ["ctrl+j"]).state)).toBe("t3");
+    expect(selectedTab(press(browse, ["ctrl+k"]).state)).toBe("t1");
   });
 
   test("tab and shift+tab jump sections, with a query and in search mode too", () => {
@@ -1158,5 +1170,208 @@ describe("rows and keys, built inside each test", () => {
       op: "allow",
       id: "p1",
     });
+  });
+});
+
+describe("fields, ties and rows of every kind (mutation slice of #1693)", () => {
+  test("the letters-in-order check reads the text's own letters, nothing between them", () => {
+    const before = matchWork();
+    // A text no other test uses, of several clusters, and a letter it does not have.
+    expect(scoreField("ab 1693", "e")).toBeNull();
+    const after = matchWork();
+    expect(after.tried - before.tried).toBe(1);
+    expect(after.full - before.full).toBe(0);
+  });
+
+  test("a later alignment replaces the best only when its span is shorter", () => {
+    // From 1: a..b spans 3; from 5: a..b spans 4, so the first stays.
+    expect(scoreField("-ayb axxb", "ab")?.ranges).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+  });
+
+  test("a later field that scores higher takes the term's highlight", () => {
+    const row = {
+      ...(items[0] as PickerItem),
+      display: "xhome-",
+      title: "",
+      label: null,
+      url: "",
+      workspaceName: "home",
+    } as PickerItem;
+    // display: a substring (2878); workspace: exact, 5000 + 100 + 200 + 200 + 192
+    expect(matchItem(row, "home")).toMatchObject({
+      score: 5692,
+      highlights: { workspace: [[0, 4]] },
+    });
+  });
+
+  test("a query of spaces lists every item in order, an agent's row included", () => {
+    const base = items[0] as PickerItem;
+    const agentRow = { ...base, tabId: "a1", agent: true } as PickerItem;
+    const userRow = { ...base, tabId: "u1" } as PickerItem;
+    expect(filterItems([agentRow, userRow], "   ").map((m) => tabIdOf(m.item))).toEqual([
+      "a1",
+      "u1",
+    ]);
+  });
+
+  test("a bookmark matches its title, host and folders, each under its own field", () => {
+    const bookmark = {
+      kind: "bookmark",
+      bookmarkId: "g1",
+      title: "Docs",
+      listed: "Docs",
+      display: "Docs",
+      host: "example.org",
+      path: "Work / Reading",
+      detail: "",
+      active: false,
+    } as AnyItem;
+    expect(itemId(bookmark)).toBe("g1");
+    // exact, display: 5000 + 300 + 200 + 200 + 192
+    expect(matchItem(bookmark, "docs")).toMatchObject({
+      score: 5892,
+      highlights: { display: [[0, 4]] },
+    });
+    // prefix, url: 4000 + 150 + 200 + 200 + 178
+    expect(matchItem(bookmark, "example")).toMatchObject({
+      score: 4728,
+      highlights: { url: [[0, 7]] },
+    });
+    // word, workspace: 3000 + 100 + 130 + 200 + 172
+    expect(matchItem(bookmark, "reading")).toMatchObject({
+      score: 3602,
+      highlights: { workspace: [[7, 14]] },
+    });
+  });
+
+  test("an API row is selected by its id and matches its name, state and detail", () => {
+    const api = {
+      kind: "api",
+      apiId: "github",
+      display: "GitHub",
+      state: "kept",
+      detail: "3 operations",
+      active: false,
+    } as AnyItem;
+    expect(itemId(api)).toBe("github");
+    expect(matchItem(api, "git")?.highlights).toEqual({ display: [[0, 3]] });
+    // prefix, markers: 4000 + 50 + 200 + 200 + 166 (17 clusters)
+    expect(matchItem(api, "kept")).toMatchObject({
+      score: 4616,
+      highlights: { markers: [[0, 4]] },
+    });
+    expect(matchItem(api, "operations")?.highlights).toEqual({ markers: [[7, 17]] });
+    expect(matchItem(api, "zzz")).toBeNull();
+  });
+});
+
+describe("command rows and c in the add-on picker (keyboard-logins behaviour 11)", () => {
+  const rows = commandItems(
+    [
+      {
+        addonId: "bw@x",
+        addon: "Bitwarden",
+        name: "autofill_login",
+        description: "Auto-fill login",
+        shortcut: "Ctrl+Shift+L",
+      },
+      {
+        addonId: "bw@x",
+        addon: "Bitwarden",
+        name: "generate_password",
+        description: "",
+        shortcut: "",
+      },
+      {
+        addonId: "ub@x",
+        addon: "uBlock Origin",
+        name: "launch-logger",
+        description: "Open the logger",
+        shortcut: "Alt+Shift+L",
+      },
+    ],
+    { taken: () => null },
+  );
+
+  test("a command row is selected by its command id, and Enter selects it", () => {
+    expect(rows.map(itemId)).toEqual([
+      "bw@x/autofill_login",
+      "bw@x/generate_password",
+      "ub@x/launch-logger",
+    ]);
+    const s = openPicker(rows);
+    expect(pickerKey(s, "enter").effect).toEqual({ type: "select", id: "bw@x/autofill_login" });
+    expect(pickerKey(pickerKey(s, "j").state, "enter").effect).toEqual({
+      type: "select",
+      id: "bw@x/generate_password",
+    });
+  });
+
+  test("a command row matches by its description or name and by its add-on, not by its shortcut", () => {
+    const ids = (q: string) => filterItems(rows, q).map((m) => itemId(m.item));
+    expect(ids("logger")).toEqual(["ub@x/launch-logger"]);
+    expect(ids("generate")).toEqual(["bw@x/generate_password"]);
+    expect(ids("ublock")).toEqual(["ub@x/launch-logger"]);
+    expect(ids("bitwarden fill")).toEqual(["bw@x/autofill_login"]);
+    expect(ids("ctrl+shift")).toEqual([]);
+    // The description is the row's text: it outranks the add-on's name.
+    const both = commandItems(
+      [
+        { addonId: "a@x", addon: "Zapper", name: "x", description: "Other", shortcut: "" },
+        { addonId: "b@x", addon: "Other", name: "y", description: "Zapper", shortcut: "" },
+      ],
+      { taken: () => null },
+    );
+    expect(filterItems(both, "zapper").map((m) => itemId(m.item))).toEqual(["b@x/y", "a@x/x"]);
+    const logger = rows[2];
+    if (!logger) throw new Error("expected a third row");
+    const m = matchItem(logger, "ublock logger");
+    expect(m?.highlights.display).toEqual([[9, 15]]);
+    expect(m?.highlights.workspace).toEqual([[0, 6]]);
+  });
+
+  test("c on an add-on opens its commands", () => {
+    const s = openPicker([
+      {
+        kind: "addon",
+        addonId: "bw@x",
+        display: "Bitwarden",
+        version: "1",
+        enabled: true,
+        privateAllowed: false,
+        update: false,
+        active: false,
+      },
+    ]);
+    expect(pickerKey(s, "c").effect).toEqual({ type: "addon", op: "commands", id: "bw@x" });
+  });
+
+  test("c typed in the add-on picker's / search is text", () => {
+    const s = openPicker([
+      {
+        kind: "addon",
+        addonId: "bw@x",
+        display: "Bitwarden",
+        version: "1",
+        enabled: true,
+        privateAllowed: false,
+        update: false,
+        active: false,
+      },
+    ]);
+    const { state, effect } = pickerKey(pickerKey(s, "/").state, "c");
+    expect(effect).toBeNull();
+    expect(state.query).toBe("c");
+  });
+
+  test("c, x and the other add-on keys do nothing on a command row", () => {
+    const s = openPicker(rows);
+    for (const key of ["c", "o", "x", "d", "u", "shift+p", "m"]) {
+      expect(pickerKey(s, key).effect, key).toBeNull();
+    }
+    expect(pickerKey(s, "esc").effect).toEqual({ type: "close" });
   });
 });

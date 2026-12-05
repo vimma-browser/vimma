@@ -32,7 +32,8 @@ pub struct Settings {
     pub ping_every: Duration,
     /// How long a call may wait for Vimma's answer: the longest `[mcp] ask_timeout` (300 s), a
     /// lazy tab's load (20 s) and the longest `vimma_keys` run (60 s, mcp-drive D15), plus 10 s
-    /// (decision 4). Vimma itself denies at its own ask timeout first.
+    /// (decision 4). Vimma itself denies at its own ask timeout first. An agent CLI's task
+    /// waits [`TASK_ANSWER_WAIT`] instead, for its checkpoints that wait until answered.
     pub answer_wait: Duration,
     /// Connecting and the handshake, and each write to the socket.
     pub connect_timeout: Duration,
@@ -43,6 +44,24 @@ pub struct Settings {
     /// Vimma counts every request but `agent-cancel` until it answers it: a withdrawn or
     /// expired call, and an `agent-ping`, too.
     pub max_in_flight: usize,
+}
+
+/// How long a call of an agent CLI's task may wait: without a limit of its own in practice,
+/// since a checkpoint of the task waits until the user answers it, and a stop or a restart ends
+/// the task's connection (docs/specs/agent-chat-v2.md V1). Thirty days keeps the deadline a
+/// time `Instant` can hold.
+pub const TASK_ANSWER_WAIT: Duration = Duration::from_secs(30 * 24 * 3600);
+
+impl Settings {
+    /// For an agent CLI's task, run by Vimma with a one-time ticket.
+    #[must_use]
+    pub fn for_task() -> Self {
+        Self {
+            ticket: true,
+            answer_wait: TASK_ANSWER_WAIT,
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for Settings {
@@ -678,6 +697,20 @@ fn name_from_ps(output: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // docs/specs/agent-chat-v2.md V1: a checkpoint of an agent CLI's task waits until the user
+    // answers it, so vimma-ctl run with a ticket does not give up on it after 390 s.
+    #[test]
+    fn a_task_s_calls_wait_far_longer_than_an_mcp_client_s() {
+        let client = Settings::default();
+        assert!(!client.ticket);
+        assert_eq!(client.answer_wait, Duration::from_secs(390));
+        let task = Settings::for_task();
+        assert!(task.ticket);
+        assert!(task.answer_wait >= Duration::from_secs(30 * 24 * 3600));
+        assert!(Instant::now().checked_add(task.answer_wait).is_some());
+        assert_eq!(task.ping_every, client.ping_every);
+    }
 
     // Issue #592: a busy denial with retryAfter is a used-up rate, not questions waiting.
     #[test]

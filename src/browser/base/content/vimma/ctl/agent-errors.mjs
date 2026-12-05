@@ -20,6 +20,12 @@ export class AgentError extends Error {
     this.code = code;
     this.reason = reason;
     this.retryAfter = retryAfter;
+    /**
+     * A `busy` denial Vimma's own agent does not wait out and run again, so that the model gets
+     * its text (the API loop breaker, agent-apis decision 41).
+     * @type {boolean}
+     */
+    this.noRetry = false;
   }
 }
 
@@ -29,6 +35,7 @@ const DENIED = /** @type {Record<string, string>} */ ({
   timeout: "no answer in Vimma in time; treated as denied",
   busy: "too many agent requests are waiting in Vimma; try again later",
   muted: "this agent connection is muted in Vimma after repeated denials",
+  ignored: "the user muted this agent connection in Vimma until it reconnects",
   changed: "the tab changed after the user was asked; nothing was done",
   cancelled: "the request was cancelled",
   "in-use": "the user is using this tab in Vimma; nothing was done",
@@ -36,3 +43,15 @@ const DENIED = /** @type {Record<string, string>} */ ({
 
 /** @param {string} reason */
 export const denied = (reason) => new AgentError("denied", DENIED[reason] ?? reason, reason);
+
+/**
+ * The refusal of a command on a tab where the user is filling a login (docs/specs/keyboard-logins.md
+ * behaviour 16, security M93): `in-use`, which every agent client already words, with its own
+ * text for the socket and the built-in agent.
+ */
+export const loginWaits = () =>
+  new AgentError(
+    "denied",
+    "the user is filling a login in this tab in Vimma; try again shortly",
+    "in-use",
+  );

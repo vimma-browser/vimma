@@ -155,6 +155,7 @@ function fakeWindow({
     running: false,
     granted: false,
     asking: false,
+    waiting: false,
     budget: null,
     used: id,
   });
@@ -227,6 +228,9 @@ function fakeWindow({
       choose: (/** @type {object} */ p) => chosen.push(p),
       needsNotice: () => notice && !confirmed,
       confirm: () => (confirmed = true),
+      // No restored conversation, so no restored tabs to offer (agent-chat-v2 Behaviour 20).
+      tabsToOffer: () => 0,
+      takeTabs() {},
       send: (/** @type {number} */ id, /** @type {string} */ text) => {
         sends.push(text);
         sentTo.push(id);
@@ -299,12 +303,15 @@ function fakeWindow({
     },
     say: (/** @type {string} */ text) => said.push(text),
     give() {},
+    tab() {},
+    release() {},
     copy() {},
     rearm() {},
     prompt: (/** @type {Prompt} */ o) => {
       prompts.push(o);
       prompt?.(o);
     },
+    openLink() {},
     changed() {},
   };
   const chat = new AgentChatWindow(
@@ -620,6 +627,9 @@ add_task(async function test_a_pick_left_while_its_model_is_prepared_leaves_the_
     const model = f.prompts.at(-1);
     Assert.equal(model?.label, "agent model: ", "add: Anthropic asks for its model");
     model?.submit("claude-test");
+    const prices = f.prompts.at(-1);
+    Assert.ok(prices?.label.includes("price in/out"), "then its prices (agent-chat-v2 26)");
+    prices?.submit("");
     typeKey(f.chat, "sk-ant-half");
 
     f.prepares[0].resolve({ model: "llama" });
@@ -934,6 +944,7 @@ add_task(async function test_a_refused_send_opens_the_picker_only_if_the_user_st
     selectRow(f.chat, (r) => r.add === "anthropic");
     press(f.chat, "Enter");
     f.prompts.at(-1)?.submit("claude-test");
+    f.prompts.at(-1)?.submit("");
     typeKey(f.chat, "sk-ant-half");
 
     f.sendAnswers[0].resolve(REFUSED);
@@ -982,7 +993,10 @@ add_task(async function test_a_prompt_opened_from_the_picker_ends_a_pick_still_w
     Assert.equal(f.said.at(-1), NOT_USED("hosted · big"), "and the user is told");
 
     f.prompts.at(-1)?.submit("claude-test");
+    Assert.ok(f.prompts.at(-1)?.label.includes("price in/out"), "then its prices");
+    f.prompts.at(-1)?.submit("3 15");
     Assert.equal(f.chat.keyFor?.name, "anthropic", "the prompt's model asks for its own key");
+    Assert.equal(f.chat.keyFor?.priceIn, 3, "with the prices given");
   } finally {
     rename.close({ restoreFocus: false });
     rename.el?.remove();

@@ -41,6 +41,7 @@ import {
   publishedTags,
   releaseInfo,
   serialAt,
+  uncountedSecurity,
   urgencyOf,
 } from "../manifest.ts";
 
@@ -297,13 +298,67 @@ describe("urgency (spec §7)", () => {
     });
   });
 
-  it("a fix(security) commit, or any change labelled security, is a security release", () => {
+  it("a fix(security) commit, or any change labelled security-fix, is a security release", () => {
     expect(
       urgencyOf([c("fix(security): ship release firefox's devtools defaults (#318)")]).urgency,
     ).toBe("security");
-    expect(urgencyOf([c("fix(hints): escape labels (#320)", ["security"])]).urgency).toBe(
+    expect(urgencyOf([c("fix(hints): escape labels (#320)", ["security-fix"])])).toEqual({
+      urgency: "security",
+      advisories: [],
+    });
+  });
+
+  it("the security label alone on a change that is not a Firefox bump is normal", () => {
+    // `security` routes a change to a fresh review (CONTRIBUTING.md, "Triage"); it says nothing
+    // about whether users should hurry to install the release.
+    expect(
+      urgencyOf([
+        c("feat(agent): agent tabs keep their links to themselves (#900)", ["security"]),
+        c("fix(hints): escape labels (#320)", ["bug", "security"]),
+      ]),
+    ).toEqual({ urgency: "normal", advisories: [] });
+  });
+
+  it("a bump squashed under another subject still counts by its upstream label", () => {
+    expect(urgencyOf([c("chore: firefox 162.0 (#1)", ["upstream", "security"])])).toEqual({
+      urgency: "security",
+      advisories: [],
+    });
+    expect(urgencyOf([c("chore: firefox 162.0 (#1)", ["upstream"])]).urgency).toBe("normal");
+  });
+
+  it("labels count whatever their case, as GitHub's do", () => {
+    expect(urgencyOf([c("fix(hints): escape labels (#320)", ["Security-Fix"])]).urgency).toBe(
       "security",
     );
+    expect(urgencyOf([c("chore: firefox 162.0 (#1)", ["Upstream", "SECURITY"])]).urgency).toBe(
+      "security",
+    );
+  });
+
+  it("a label that only resembles security-fix is normal", () => {
+    expect(
+      urgencyOf([c("fix(hints): escape labels (#320)", ["security-fixes", "fix", "securityfix"])])
+        .urgency,
+    ).toBe("normal");
+  });
+
+  it("names each change labelled security that the urgency did not count", () => {
+    expect(
+      uncountedSecurity([
+        c("feat(agent): agent tabs keep their links to themselves (#900)", ["security"]),
+        c("fix(mcp): a fix (#901)", ["security", "security-fix"]),
+        c("fix(security): a fix (#902)", ["security"]),
+        c("upstream: firefox 162.0 (#903)", ["upstream", "security"]),
+        c("feat(hints): more (#904)", ["enhancement"]),
+        c("fix: 100%\r\nworse (#905)", ["Security"]),
+      ]),
+    ).toEqual([
+      "::warning title=Counted as normal::feat(agent): agent tabs keep their links to themselves" +
+        " (#900) has the security label but not security-fix",
+      "::warning title=Counted as normal::fix: 100%25%0D%0Aworse (#905) has the security label" +
+        " but not security-fix",
+    ]);
   });
 
   it("other commits, security-sounding or not, are normal", () => {

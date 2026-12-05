@@ -36,6 +36,7 @@ import {
   dangerousName,
   dangerousType,
   displayDir,
+  DOWNLOADS_TOKEN,
   passwdUid,
   downloadRefusedNotice,
   downloadSavedNotice,
@@ -46,10 +47,12 @@ import {
   zipLocate,
   zipVerdict,
 } from "../core/agent-downloads.mjs";
+import { saveCandidate } from "../core/agent-save.mjs";
 import { DEFAULT_CONFIG } from "../core/defaults.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { endProcess } from "../services/end-process.mjs";
 
 /** @import { Refusal, Danger } from "../core/agent-downloads.mjs" */
 /** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
@@ -58,6 +61,7 @@ import { AgentGate } from "../host/AgentGate.sys.mjs";
 // pins every mention of the process module in this file.
 const lazy = /** @type {AgentDownloadsLazy} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
+  DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
@@ -118,20 +122,62 @@ let initialised = false;
  * @type {{ dir: string, problem: string | null } | null}
  */
 let folder = null;
+/** @type {Promise<boolean> | null} checkForTab's check while it runs: one for many tabs. */
+let tabCheck = null;
 
 const services = Services;
 
 /** @param {number | null | undefined} userContextId */
 function isAgentContainer(userContextId) {
   const agent = WorkspaceStore.agent?.userContextId;
-  return typeof agent === "number" && agent > 0 && userContextId === agent;
+  if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
+  // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
+  return WorkspaceStore.isConversationContainer(userContextId);
 }
 
 const home = () => services.dirsvc.get("Home", Ci.nsIFile).path;
 
-/** The quarantine folder (decision 31 b): `[mcp] download_dir`, expanded. */
+/** The system's downloads folder as last looked up (systemDownloads), or null. */
+let downloadsFolder = /** @type {string | null} */ (null);
+
+/**
+ * The system's downloads folder, as Firefox's own downloads find it
+ * (DownloadIntegration.getSystemDownloadsDirectory): `DfltDwnld`, which follows XDG_DOWNLOAD_DIR
+ * on Linux, else the localized `Downloads` in home. Looked up again only at a check of the
+ * folder (`fresh`): every lookup of `DfltDwnld` reads user-dirs.dirs and makes a missing XDG
+ * folder (xpcom/io/SpecialSystemDirectory.cpp), and every download's classification needs it.
+ * @param {boolean} [fresh]
+ */
+function systemDownloads(fresh = false) {
+  if (downloadsFolder && !fresh) return downloadsFolder;
+  let path;
+  try {
+    path = services.dirsvc.get("DfltDwnld", Ci.nsIFile).path;
+  } catch {
+    let name = "Downloads";
+    try {
+      name = Services.strings
+        .createBundle("chrome://mozapps/locale/downloads/downloads.properties")
+        .GetStringFromName("downloadsFolder");
+    } catch {
+      // Firefox's own name for it is missing: the English one.
+    }
+    path = PathUtils.join(home(), name);
+  }
+  downloadsFolder = resolveDownloadDir(path, home(), "");
+  return downloadsFolder;
+}
+
+/**
+ * The quarantine folder (decision 31 b): `[mcp] download_dir`, expanded; `<downloads>` (the
+ * default's) is the system's downloads folder, so that a system whose downloads folder is not
+ * `~/Downloads` gets no `~/Downloads` (#1984).
+ */
 function quarantineDir() {
-  return resolveDownloadDir(McpHost.config?.downloadDir ?? DEFAULT_DIR, home());
+  const raw = McpHost.config?.downloadDir ?? DEFAULT_DIR;
+  // Only a `<downloads>` path asks for it: Firefox makes an XDG folder that is missing.
+  const downloads = raw.trim().startsWith(DOWNLOADS_TOKEN) ? systemDownloads() : "";
+  return resolveDownloadDir(raw, home(), downloads);
 }
 
 /** Where an agent tab's bytes go while the quarantine folder is not usable: the profile's. */
@@ -141,38 +187,42 @@ const refusedDir = () => PathUtils.join(PathUtils.profileDir, "vimma-agent-refus
 function placeProblem(dir) {
   const fixed = quarantineProblem(dir, home());
   if (fixed) return fixed;
-  /** @type {string[]} */
-  const downloads = [];
-  try {
-    downloads.push(services.dirsvc.get("DfltDwnld", Ci.nsIFile).path);
-  } catch {
-    // No default downloads folder on this system.
-  }
+  const downloads = [systemDownloads()];
   const pref = Services.prefs.getStringPref("browser.download.dir", "");
-  if (pref) downloads.push(pref);
+  // Spelt as the folder is, so that `~/./dl` or `~//dl` is the same folder as `~/dl`.
+  if (pref.startsWith("/")) downloads.push(resolveDownloadDir(pref, home(), ""));
   return downloads.includes(dir) ? "must not be the Downloads folder itself" : null;
 }
 
 /**
- * The folder an agent tab downloads into (its `downloadFolderOverride`): the quarantine, or the
- * profile's refusal folder while the quarantine is not usable (its downloads are then refused).
+ * The folder an agent tab downloads into (its `downloadFolderOverride`): the quarantine once it
+ * has been checked and is usable, else the profile's refusal folder. Fail closed: before
+ * config.toml is read, before the first check (#1984), or once it is not usable, the bytes go to
+ * the profile; the helper-app dialog checks the folder for the download's final name
+ * (saveToQuarantine), and the question refuses what is not in it. A download Firefox opens
+ * without the dialog (SetDownloadToLaunch) is written to this folder directly, so an agent tab
+ * has the folder checked as soon as it is attached (checkForTab).
  */
 function overrideDir() {
-  const dir = quarantineDir();
-  if (placeProblem(dir)) return refusedDir();
-  if (folder?.dir === dir && folder.problem) return refusedDir();
-  return dir;
+  // `[mcp]` unknown: the folder it names is not known either, whatever an earlier check found.
+  if (!McpHost.config || !folder || folder.problem) return refusedDir();
+  return folder.dir === quarantineDir() ? folder.dir : refusedDir();
 }
+
+/** Why the quarantine folder cannot be checked yet: `[mcp]` is not known. */
+const NOT_READ = "config.toml has not been read yet, or has errors";
 
 /**
  * Check the quarantine folder now: why it is not usable, or null. It is made if missing, then
  * chmod 0700: a folder of another user fails the chmod, and the mode is read back. It fails
- * closed: any error is a problem.
+ * closed: any error is a problem. Before config.toml has been read nothing is made: the default
+ * would be made for a user whose file names another folder (#1984).
  * @returns {Promise<string | null>}
  */
 async function checkFolder() {
+  systemDownloads(true);
   const dir = quarantineDir();
-  let problem = placeProblem(dir);
+  let problem = McpHost.config ? placeProblem(dir) : NOT_READ;
   if (!problem) {
     try {
       await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
@@ -222,14 +272,20 @@ function isExecutable(/** @type {string} */ name) {
 const inOurFolders = (path) =>
   !!path && [quarantineDir(), refusedDir()].includes(PathUtils.parent(path) ?? "");
 
+/** The source of a `vimma_save` file (listSaved): one no page can start a download from. */
+const SAVE_SOURCE = "urn:uuid:";
+
 /**
  * Whether a download is an agent download (security.md M11): its container,
- * its tab's container, or being written to the quarantine (or refusal) folder.
- * @param {{ source: { userContextId?: number, browsingContextId?: number },
+ * its tab's container, a `vimma_save` file by its source, or being written to the quarantine
+ * (or refusal) folder. A history entry keeps no container, and the folder can change, so a
+ * save is also known by its source, which a history entry keeps.
+ * @param {{ source: { url?: string, userContextId?: number, browsingContextId?: number },
  *   target: { path?: string, partFilePath?: string | null } }} download  the members of a
  *   FirefoxDownload it reads; a history entry's path may be unset
  */
 function isAgentDownload(download) {
+  if (download?.source?.url?.startsWith(SAVE_SOURCE)) return true;
   if (isAgentContainer(download?.source?.userContextId)) return true;
   try {
     // No id is 0, as the webidl's unsigned long long reads undefined: no context.
@@ -417,8 +473,8 @@ async function admit(download) {
   if (capped || (await partSize(download)) > capBytes())
     return refuse({ kind: "cap", mb: capMb() });
   if (!outcome.allow) {
-    // The gate's own notice says no, timeout or mute; busy and muted are said here.
-    if (outcome.reason === "busy" || outcome.reason === "muted") {
+    // The gate's own notice says no, timeout or mute; busy and the mutes are said here.
+    if (outcome.reason === "busy" || outcome.reason === "muted" || outcome.reason === "ignored") {
       notice(`refused download "${name}": agent requests ${outcome.reason}`);
     }
     discard(download);
@@ -733,12 +789,13 @@ async function findClamd() {
  *   could not run
  */
 async function runProgram(program, args) {
-  /** @type {ChildProcess} */
-  let proc;
+  /** @type {ChildProcess | null} */
+  let started = null;
   /** @type {number | undefined} */
   let timer;
   try {
-    proc = await lazy.Subprocess.call({ command: program, arguments: args, stderr: "pipe" });
+    const proc = await lazy.Subprocess.call({ command: program, arguments: args, stderr: "pipe" });
+    started = proc;
     const ms = Services.prefs.getIntPref(CLAM_TIMEOUT_PREF, 0) || CLAM_TIMEOUT_MS;
     proc.stdin.close().catch(() => {});
     const run = (async () => {
@@ -755,22 +812,21 @@ async function runProgram(program, args) {
       const { exitCode } = await proc.wait();
       return { exitCode, stdout };
     })();
-    // Past the limit it is killed and not waited for: a child it left may hold the pipes open.
+    // Past the limit it is ended and not waited for: a child it left may hold the pipes open.
+    /** @type {Promise<null>} */
     const late = new Promise((resolve) => {
       timer = lazy.setTimeout(() => resolve(null), ms);
     });
-    const done = await Promise.race([run, late]);
-    if (!done) {
-      run.catch(() => {});
-      proc.kill();
-      return "late";
-    }
-    return done;
+    run.catch(() => {});
+    return (await Promise.race([run, late])) ?? "late";
   } catch (e) {
     console.error("vimma: ClamAV failed", e);
     return null;
   } finally {
     lazy.clearTimeout(timer);
+    // Late or failed, a scanner is ended as its answer is given; one that has exited is left
+    // alone.
+    if (started) endProcess(started);
   }
 }
 
@@ -1021,6 +1077,160 @@ function wrapDialog() {
   registrar.registerFactory(DIALOG_CID, "Vimma: agent downloads", DIALOG_CONTRACT, factory);
 }
 
+/**
+ * Adds a download Vimma listed already finished to Places history, so that it outlives the
+ * session as a page's download does: a restart keeps no finished download in the session's list
+ * (DownloadIntegration.sys.mjs, shouldPersistDownload), and the downloads picker and the Library
+ * then list history (docs/specs/downloads.md, decision 3). A page's download is added by its saver
+ * (DownloadCore.sys.mjs, addToHistory) and given its end by DownloadsCommon's view
+ * (updateMetaData); one listed finished has neither. History keys an entry by its source URL, so
+ * each such download needs a source of its own that Places stores (BaseHistory::CanStore, not
+ * `about:`). A failure leaves it listed for this session, as the file is written all the same.
+ * @param {FirefoxDownload} download  listed in the public list, finished
+ */
+export async function keepInHistory(download) {
+  try {
+    download.endTime = Date.now();
+    await lazy.DownloadHistory.addDownloadToHistory(download);
+    await lazy.DownloadHistory.updateMetaData(download);
+  } catch (e) {
+    console.error("vimma: a saved file is listed for this session only", e);
+  }
+}
+
+/**
+ * The finished downloads list's entry for a file Vimma wrote itself: a download that already
+ * succeeded, as a restored session's are (DownloadCore.sys.mjs, kPlainSerializableDownloadProperties),
+ * so no saver runs and none of the integration hooks above see it. Its path is in the
+ * quarantine and its source a urn:uuid, so isAgentDownload marks it and launchDownload refuses to
+ * open it, in history after a restart too, whose entry keeps both.
+ * @param {string} path @param {number} bytes @param {string} type
+ */
+async function listSaved(path, bytes, type) {
+  const download = await lazy.Downloads.createDownload({
+    // An inert source: "go to the download's page" or "copy its link" in any list must not
+    // open or hand on the file's own address (the review of agent-export Delivery 2). A urn:uuid
+    // names the save and locates nothing (RFC 9562), and is its own key in history.
+    source: { url: `${SAVE_SOURCE}${Services.uuid.generateUUID().toString().slice(1, -1)}` },
+    target: { path },
+    succeeded: true,
+    totalBytes: bytes,
+    contentType: type,
+    startTime: new Date(),
+  });
+  neutralise(download);
+  await download.refresh();
+  const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
+  await list.add(download);
+  await keepInHistory(download);
+}
+
+/** The temporary name a save is written under until its checks pass: hidden, never a save's. */
+const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().slice(1, 9)}.part`;
+
+/**
+ * Write a `vimma_save` file after its yes (docs/specs/agent-export.md behaviours 8, 9 and 11;
+ * security.md M75): into the quarantine folder asked about, as a hidden `.part` made with an
+ * exclusive create and chmod 0600, through M13's checks of its bytes and ClamAV as a download's
+ * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
+ * first free name of `prices.csv`, `prices (1).csv`, … without replacing a file, and listed as
+ * a finished agent download. Throws, with the file deleted, on any refusal.
+ * @param {{ name: string, text: string, bytes: number, type: string }} file  as checked
+ * @param {{ dir: string, ask: (more: GateWhat) => Promise<{ allow: boolean }> }} where
+ *   `dir`: the folder the question named; `ask`: the question again with `more`, under no grant
+ * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
+ */
+async function writeSave(file, { dir, ask }) {
+  try {
+    return await writeChecked(file, dir, ask);
+  } catch (e) {
+    if (e instanceof SaveRefused) throw e;
+    // A failure of the disk (full, a name too long for it, permissions): fixed words, since an
+    // IOUtils message carries the folder's path, which the model must not be sent.
+    console.error("vimma: a vimma_save file could not be written", e);
+    throw new SaveRefused("the file could not be written");
+  }
+}
+
+/**
+ * writeSave's steps; any error but a SaveRefused is the disk's.
+ * @param {{ name: string, text: string, bytes: number, type: string }} file @param {string} dir
+ * @param {(more: GateWhat) => Promise<{ allow: boolean }>} ask
+ * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
+ */
+async function writeChecked(file, dir, ask) {
+  /** @param {string} why */
+  const refuse = (why) => {
+    throw new SaveRefused(why);
+  };
+  const problem = await checkFolder();
+  if (problem) refuse(`the agent download folder is not usable: ${problem}`);
+  if (quarantineDir() !== dir) refuse("[mcp] download_dir changed while the question waited");
+  const bytes = new TextEncoder().encode(file.text);
+  const part = PathUtils.join(dir, savePart());
+  // An exclusive create (O_EXCL): a file already at that name, or a link put there, is never
+  // written to.
+  await IOUtils.write(part, bytes, { mode: "create" });
+  try {
+    await IOUtils.setPermissions(part, 0o600, false);
+    if (((await IOUtils.stat(part)).permissions & 0o777) !== 0o600) refuse("its mode is not 0600");
+    const danger = await contentDanger(part);
+    if (danger) refuse(`${danger.text}, not allowed`);
+    /** @type {Tracked["scan"]} */
+    let scanState = "none";
+    const scanned = await scan(part);
+    if (scanned) {
+      const { verdict, stale } = scanned;
+      if (verdict.kind === "infected") refuse(`ClamAV found ${verdict.signature}`);
+      const unscanned =
+        verdict.kind === "partial"
+          ? `not fully scanned (${verdict.reason})`
+          : verdict.kind === "error"
+            ? verdict.why
+            : stale;
+      if (unscanned) {
+        if (!(await ask({ unscanned })).allow) refuse(`${unscanned}; you said no`);
+        scanState = verdict.kind === "partial" || verdict.kind === "error" ? verdict.kind : "stale";
+      } else {
+        scanState = "clean";
+      }
+    }
+    // The checked bytes under the first free name, again with an exclusive create: a rename
+    // would replace a file, a dangling link or a folder that took the name after a check.
+    for (let n = 0; n < 10_000; n++) {
+      const name = saveCandidate(file.name, n);
+      const target = PathUtils.join(dir, name);
+      if (await IOUtils.exists(target)) continue;
+      try {
+        await IOUtils.write(target, bytes, { mode: "create" });
+      } catch (e) {
+        if (/** @type {{ name?: unknown } | null} */ (e)?.name === "NoModificationAllowedError")
+          continue;
+        // Any other error came after the exclusive open made the file, so it is ours: a part
+        // written under the real name is not left behind.
+        await IOUtils.remove(target, { ignoreAbsent: true }).catch(() => {});
+        throw e;
+      }
+      try {
+        await IOUtils.setPermissions(target, 0o600, false);
+      } catch (e) {
+        await IOUtils.remove(target, { ignoreAbsent: true }).catch(() => {});
+        throw e;
+      }
+      await listSaved(target, file.bytes, file.type).catch((e) =>
+        console.error("vimma: a saved file is not in the downloads list", e),
+      );
+      return { saved: name, scan: scanState };
+    }
+    return refuse("every name for it is in use");
+  } finally {
+    await IOUtils.remove(part, { ignoreAbsent: true }).catch(() => {});
+  }
+}
+
+/** A save refused after its yes; the message says why, and the file is gone. */
+class SaveRefused extends Error {}
+
 export const AgentDownloads = {
   /**
    * Test-only: the clamscan candidates in place of CLAM_PATHS; `clamd`, clamdscan's in place
@@ -1030,6 +1240,15 @@ export const AgentDownloads = {
    *   clamd?: { paths: string[], conf: string } } | null}
    */
   _clamForTests: null,
+
+  /**
+   * Test-only: forgets the folder's last check and the system downloads folder, so that a test
+   * that moved the directory service's folders leaves none of them to the tests after it.
+   */
+  _forgetFolderForTests() {
+    folder = null;
+    downloadsFolder = null;
+  },
 
   /** Test-only: `socketOwner`. @param {string} path */
   _socketOwnerForTests(path) {
@@ -1063,6 +1282,13 @@ export const AgentDownloads = {
   init() {
     if (initialised) return;
     initialised = true;
+    // In the profile, private: where an agent tab's bytes go until the quarantine is checked
+    // (overrideDir), made before any tab can download.
+    IOUtils.makeDirectory(refusedDir(), {
+      createAncestors: true,
+      ignoreExisting: true,
+      permissions: 0o700,
+    }).catch(console.error);
     lazy.Integration.downloads.register(downloadOverride);
     try {
       wrapDialog();
@@ -1077,9 +1303,68 @@ export const AgentDownloads = {
   /** The folder agent tabs download into (AgentPages sets it on each tab). */
   overrideDir,
 
-  /** Check (and make) the quarantine folder now: at startup and when `[mcp]` changes. */
-  ensureQuarantine() {
-    return checkFolder().catch((e) => console.error("vimma: quarantine", e));
+  /**
+   * The folder a `vimma_save` writes to, checked now (M12): its path, how a question shows it,
+   * and why it cannot be used, or null.
+   * @returns {Promise<{ dir: string, shown: string, problem: string | null }>}
+   */
+  async saveFolder() {
+    const problem = await checkFolder();
+    const dir = quarantineDir();
+    return { dir, shown: displayDir(dir, home()), problem };
+  },
+
+  /**
+   * The name a save of `name` would get now in `dir`: the first of `prices.csv`,
+   * `prices (1).csv`, … not in use. The question shows it; the write takes the first free one
+   * again, so a file made meanwhile is still never replaced.
+   * @param {string} dir @param {string} name
+   */
+  async freeSaveName(dir, name) {
+    for (let n = 0; n < 10_000; n++) {
+      const candidate = saveCandidate(name, n);
+      if (!(await IOUtils.exists(PathUtils.join(dir, candidate)))) return candidate;
+    }
+    return name;
+  },
+
+  writeSave,
+
+  SaveRefused,
+
+  /**
+   * Check (and make) the quarantine folder now, when `[mcp]` changes (startup's call comes
+   * before config.toml is read): only once config.toml has been read, and only while agents are
+   * on (#1984). A user who never turns agents on gets no folder; a tab of the agent workspace
+   * (checkForTab) and an agent download or save check it first all the same (admit,
+   * saveToQuarantine, saveFolder).
+   * @returns {Promise<void>}
+   */
+  async ensureQuarantine() {
+    if (!McpHost.config || !McpHost.state.enabled) return;
+    await checkFolder().catch((e) => console.error("vimma: quarantine", e));
+  },
+
+  /**
+   * A tab of the agent workspace is attached (AgentPages): once config.toml has been read, the
+   * folder is checked now unless it was for the folder in force, so that the tab's first
+   * download goes into it, even one opened without the dialog. True when a check ran and the
+   * tabs' folders should be set again. With agents off, this is what makes the folder: an agent
+   * tab is the first agent use.
+   * @returns {Promise<boolean>}
+   */
+  checkForTab() {
+    if (!McpHost.config || folder?.dir === quarantineDir()) return Promise.resolve(false);
+    tabCheck ??= checkFolder()
+      .then(() => folder?.dir === quarantineDir())
+      .catch((e) => {
+        console.error("vimma: quarantine", e);
+        return false;
+      })
+      .finally(() => {
+        tabCheck = null;
+      });
+    return tabCheck;
   },
 
   /**

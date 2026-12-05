@@ -656,12 +656,16 @@ describe("[ui] toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      tablineMouse: false,
+      noticeMs: 1500,
     });
     expect(DEFAULT_CONFIG.ui).toEqual({
       toolbar: "hidden",
       pdf_outline: "shown",
       tabline: "auto",
       tabline_width: 14,
+      tabline_mouse: false,
+      notice_ms: 1500,
     });
     expect(formatDefaultsToml()).toMatch(/^\[ui\]\n(#.*\n)*toolbar = "hidden"(?: +#.*)?$/m);
   });
@@ -743,6 +747,8 @@ describe("[ui] bookmarks_toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      tablineMouse: false,
+      noticeMs: 1500,
     });
   });
 
@@ -790,12 +796,18 @@ describe("[mcp]", () => {
       grantMaxMinutes: 480,
       maxReadChars: 200000,
       notify: true,
-      downloadDir: "~/Downloads/vimma-agent",
+      downloadDir: "<downloads>/vimma-agent",
       downloadMaxMb: 200,
       clamavMaxAgeDays: 7,
       openPerMinute: 15,
       loadPerMinute: 60,
-      apiPerMinute: 30,
+      apiPerMinute: 120,
+      apiPropose: "ask",
+      saveMaxChars: 500000,
+      recordMaxMinutes: 30,
+      recordMaxRequests: 1000,
+      recordedReadsPerDay: 1000,
+      recordedWritesPerDay: 200,
     });
     expect(ok(toml()).mcp.workspace).toBe("agent");
     expect(DEFAULT_CONFIG.mcp).toEqual({
@@ -805,11 +817,15 @@ describe("[mcp]", () => {
       grant_max_minutes: 480,
       max_read_chars: 200000,
       notify: true,
-      download_dir: "~/Downloads/vimma-agent",
+      download_dir: "<downloads>/vimma-agent",
       download_max_mb: 200,
       clamav_max_age_days: 7,
       open_per_minute: 15,
       load_per_minute: 60,
+      // docs/specs/agent-apis.md decision 17 and behaviour 22.
+      api_per_minute: 120,
+      api_propose: "ask",
+      save_max_chars: 500000,
     });
     const text = formatDefaultsToml();
     expect(text).toMatch(
@@ -819,11 +835,12 @@ describe("[mcp]", () => {
       /^grant_minutes = 0(?: +#.*)?\ngrant_max_minutes = 480(?: +#.*)?\nmax_read_chars = 200000(?: +#.*)?\nnotify = true(?: +#.*)?$/m,
     );
     expect(text).toMatch(
-      /^download_dir = "~\/Downloads\/vimma-agent"(?: +#.*)?\ndownload_max_mb = 200(?: +#.*)?$/m,
+      /^download_dir = "<downloads>\/vimma-agent"(?: +#.*)?\ndownload_max_mb = 200(?: +#.*)?$/m,
     );
     expect(text).toMatch(
       /^clamav_max_age_days = 7(?: +#.*)?\nopen_per_minute = 15(?: +#.*)?\nload_per_minute = 60(?: +#.*)?$/m,
     );
+    expect(text).toMatch(/^api_per_minute = 120(?: +#.*)?\napi_propose = "ask"(?: +#.*)?$/m);
   });
 
   test("every key as written; enabled only when the file sets it", () => {
@@ -843,6 +860,12 @@ describe("[mcp]", () => {
         "open_per_minute = 600",
         "load_per_minute = 1",
         "api_per_minute = 5",
+        'api_propose = "off"',
+        "save_max_chars = 5000000",
+        "record_max_minutes = 120",
+        "record_max_requests = 10",
+        "recorded_reads_per_day = 5000",
+        "recorded_writes_per_day = 0",
       ),
     ).mcp;
     expect(mcp).toEqual({
@@ -859,6 +882,12 @@ describe("[mcp]", () => {
       openPerMinute: 600,
       loadPerMinute: 1,
       apiPerMinute: 5,
+      apiPropose: "off",
+      saveMaxChars: 5000000,
+      recordMaxMinutes: 120,
+      recordMaxRequests: 10,
+      recordedReadsPerDay: 5000,
+      recordedWritesPerDay: 0,
     });
     expect(ok(cfg("[mcp]", "enabled = false")).mcp.enabled).toBe(false);
     expect("enabled" in ok(cfg("[mcp]", "notify = true")).mcp).toBe(false);
@@ -911,8 +940,23 @@ describe("[mcp]", () => {
     expect(at('download_dir = "agent-files"')).toEqual({
       line: 3,
       path: "mcp.download_dir",
-      message: "must start with ~/ or /",
+      message: "must start with ~/, / or <downloads>/",
     });
+    // #1984: `<downloads>` names the system's downloads folder; never that folder itself.
+    expect(ok(cfg("[mcp]", 'download_dir = "<downloads>/agent"')).mcp.downloadDir).toBe(
+      "<downloads>/agent",
+    );
+    for (const dir of ["<downloads>", "<downloads>/", "<downloads>/./"]) {
+      expect(at(`download_dir = "${dir}"`)?.message, dir).toBe(
+        "must not be the Downloads folder itself",
+      );
+    }
+    expect(at('download_dir = "<downloads>/.hidden"')?.message).toBe(
+      "must not be in a hidden folder (.hidden)",
+    );
+    expect(at('download_dir = "<downloads>x/q"')?.message).toBe(
+      "must start with ~/, / or <downloads>/",
+    );
     for (const dir of ["~", "~/", "/", "/./", "~/Downloads", "~/./Downloads/", "$HOME/Downloads"]) {
       expect(at(`download_dir = "${dir}"`)?.message, dir).toMatch(
         /^must not (be your home folder|be \/|be the Downloads folder itself|start with \$)/,
@@ -1041,6 +1085,33 @@ describe("[ui] tabline", () => {
     expect(errors(cfg("[ui]", 'tabline_width = "14"'))).toEqual([
       { line: 3, path: "ui.tabline_width", message: "expected an integer, got a string" },
     ]);
+  });
+
+  // docs/specs/tab-line-mouse.md behaviour 1.
+  test("[ui] tabline_mouse accepts true and false", () => {
+    expect(ok(cfg("[ui]", "tabline_mouse = true")).ui.tablineMouse).toBe(true);
+    expect(ok(cfg("[ui]", "tabline_mouse = false")).ui.tablineMouse).toBe(false);
+  });
+
+  test.each([
+    ['"on"', "a string"],
+    ["1", "an integer"],
+    ['"true"', "a string"],
+  ])("tabline_mouse = %s is an error that expects a boolean", (v, got) => {
+    expect(errors(cfg("[ui]", `tabline_mouse = ${v}`))).toEqual([
+      { line: 3, path: "ui.tabline_mouse", message: `expected a boolean, got ${got}` },
+    ]);
+  });
+
+  test("tabline_mouse left out resolves to false", () => {
+    expect(ok(cfg()).ui.tablineMouse).toBe(false);
+    expect(DEFAULT_CONFIG.ui).toMatchObject({ tabline_mouse: false });
+  });
+
+  test("the annotated config has a tabline_mouse line", () => {
+    expect(formatDefaultsToml()).toMatch(
+      /^\[ui\]\n(#.*\n|\w+ = .*\n)*tabline_mouse = false(?: +#.*)?$/m,
+    );
   });
 
   test("[statusbar] tab is a boolean; an unknown key is an error; valid in any file", () => {

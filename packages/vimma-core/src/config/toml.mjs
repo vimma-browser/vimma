@@ -442,6 +442,23 @@ export function locateKeys(text) {
 }
 
 /**
+ * A parsed value named as TOML names its kind, with its article ("an array", "a table"), for
+ * "expected a string, got an array" errors: never JavaScript's words ("a object", "a bigint").
+ * The config files are read with integersAsBigInt, so a number is a TOML float; null and
+ * undefined are not TOML values and come only from callers' own JSON.
+ * @param {unknown} v
+ */
+export function tomlTypeName(v) {
+  if (typeof v === "string") return "a string";
+  if (typeof v === "bigint") return "an integer";
+  if (typeof v === "number") return "a float";
+  if (typeof v === "boolean") return "a boolean";
+  if (Array.isArray(v)) return "an array";
+  if (v instanceof Date) return "a date";
+  return v !== null && typeof v === "object" ? "a table" : "no value";
+}
+
+/**
  * @typedef {object} TomlEdit
  * @property {string} table  a top-level `[table]`
  * @property {string} key    a bare key in it

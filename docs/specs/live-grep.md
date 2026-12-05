@@ -446,7 +446,8 @@ which holds the text model and the matcher key, issue #1109.)
 9. **Keys in the picker.** Search mode (the mode it opens in) types into the query; browse mode
    comes with `Esc`, as in Telescope and every Vimma picker. Moving keys follow the screen, as
    in Telescope: `ctrl+n`, `↓` (and `j` in browse mode) move down, toward the prompt and the
-   best result; `ctrl+p`, `↑` (and `k`) move up. In both modes: those keys, `Enter`,
+   best result; `ctrl+p`, `↑` (and `k`) move up. (Since changed: `ctrl+j` moves down and
+   `ctrl+k` up as well, as in the other pickers.) In both modes: those keys, `Enter`,
    `ctrl+d`/`ctrl+u` (decision 6), `ctrl+s` (scope), `ctrl+space` (refine), and
    `Tab`/`shift+tab`, which go to the first result of the next/previous tab, as tab search's
    sections do. Browse mode adds `gg` (top) and `G` (bottom, the best result), `/` or `i` back

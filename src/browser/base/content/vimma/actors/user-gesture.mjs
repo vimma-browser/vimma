@@ -7,9 +7,10 @@
 // transient user activation: a target=_blank link and window.open hit the pop-up blocker,
 // requestFullscreen and a select's showPicker() are refused. This is the only place Vimma gives
 // a page user activation, and only VimmaChild's handler of the parent's Vimma:ActivateHint calls
-// it, which the parent sends for a label typed in chrome. An agent's click (docs/specs/mcp-forms.md
-// F8; docs/security/12-agents-mcp.md M26) never comes here; browser_vimma_security_invariants.js
-// holds both.
+// it, which the parent sends for a label typed in chrome, and VimmaFrameHintsChild's handler of
+// VimmaFrameHints:Press, the same label over an extension's frame (docs/security/13-page-modes.md
+// K18). An agent's click (docs/specs/mcp-forms.md F8; docs/security/12-agents-mcp.md M26) never
+// comes here; browser_vimma_security_invariants.js holds both.
 
 /**
  * Runs `fn` as the user's input in `win`: nsIDOMWindowUtils.setHandlingUserInput(true) calls

@@ -27,6 +27,12 @@
  * checkout). Its `programs` are files in the checkout the browser finds on its PATH by name, and
  * the profile names the vimma-ctl found here for the built-in agent's CLI mode.
  *
+ * A scenario with `apis` (docs/specs/agent-apis.md, Delivery 14) serves each fixture service at
+ * its https name for its profile alone, behind a proxy only that profile uses, with a CA only
+ * that profile trusts (api-host.ts); its `config` folder is copied in as the profile's config
+ * folder, and its `model` is the built-in agent's scripted model, on 127.0.0.1 at the pages'
+ * port plus 1000 (model.ts), which config.toml's `[agent]` names.
+ *
  * A scenario with `update` (docs/specs/m6a-updater.md, "Tests", e2e) runs only with --updater,
  * the objdir of a VIMMA_UPDATES=1 build after `./mach package`: each gets its own install of that
  * tarball, updated from a local host (update-host.ts). Without --updater it is reported pending.
@@ -51,6 +57,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import {
+  apiPrefs,
+  certutilCommand,
+  loadApiFixture,
+  startApiHost,
+  writeConfigFolder,
+} from "./api-host.ts";
 import { ControlSessions } from "./control-client.ts";
 import { Ctl, findVimmaCtl } from "./driver.ts";
 import {
@@ -67,8 +80,10 @@ import {
   waitForSessionSaved,
   warmUp,
 } from "./launcher.ts";
+import { agentConfig, modelPort, startScriptedModel } from "./model.ts";
 import { PAGE_PORT, fixtureText, fixtureUrl, pagePort, startPageServer } from "./pages.ts";
 import {
+  DEFAULT_BUDGET_MS,
   exitCode,
   formatReport,
   githubAnnotations,
@@ -76,9 +91,16 @@ import {
   runScenarios,
   warmUpAnnotations,
 } from "./runner.ts";
-import { loadScenarios, scenarioLaunch } from "./scenario.ts";
+import { loadScenarios, scenarioLaunch, scenarioServices } from "./scenario.ts";
 import { capture, checkBaseline, shotFailure } from "./screenshot.ts";
-import { installState, prepareUpdateRun, trustCa, updateEnv, updatePrefs } from "./update-host.ts";
+import {
+  hostCertificate,
+  installState,
+  prepareUpdateRun,
+  trustCa,
+  updateEnv,
+  updatePrefs,
+} from "./update-host.ts";
 import type { Build } from "./launcher.ts";
 import type { UpdateRun } from "./update-host.ts";
 import type { Scenario, UpdateServe } from "./scenario.ts";
@@ -99,7 +121,7 @@ const OPTIONS = {
   headless: { type: "boolean", default: false },
   "update-baselines": { type: "boolean", default: false },
   "run-pending": { type: "boolean", default: false },
-  budget: { type: "string", default: "300" },
+  budget: { type: "string", default: String(DEFAULT_BUDGET_MS / 1000) },
   "discovery-timeout": { type: "string", default: "30" },
   scenarios: { type: "string", default: join(REPO, "tests/e2e/scenarios") },
   baselines: { type: "string", default: join(REPO, "tests/e2e/baselines") },
@@ -262,9 +284,22 @@ async function main() {
         Object.assign(prefs, updatePrefs(run.testKey, `${run.host.origin}/update.xml`));
       }
       const caFile = run?.caFile;
+      const services = await startServices(scenario, port);
+      // Stopped with the session's own teardown below, here when the launch fails, or by
+      // cleanupAll on SIGINT (the run CA's key is in its folder); stop() runs once.
+      cleanups.push(services.stop);
+      const stopServices = async () => {
+        const i = cleanups.indexOf(services.stop);
+        if (i >= 0) cleanups.splice(i, 1);
+        await services.stop();
+      };
+      Object.assign(prefs, { ...services.prefs, ...prefs });
       const session = await launch({
         build: sessionBuild,
-        onProfile: caFile ? (p) => trustCa(p, caFile) : undefined,
+        onProfile: (p) => {
+          if (caFile) trustCa(p, caFile);
+          services.onProfile(p, sessionBuild.binary);
+        },
         xvfb: mode === "xvfb",
         headless: mode === "headless",
         keep: values.keep,
@@ -283,6 +318,7 @@ async function main() {
         log: (line) => console.log(`        ${line}`),
       }).catch(async (e) => {
         await teardown();
+        await stopServices();
         throw e;
       });
       const ctl = new Ctl({ bin: ctlBin, profile: session.profile, signal });
@@ -290,6 +326,7 @@ async function main() {
         await ctl.ready();
       } catch (e) {
         await teardown();
+        await stopServices();
         throw e;
       }
       const killTeardown = teardown;
@@ -409,7 +446,11 @@ async function main() {
       const teardownAll = async () => {
         const mcp = await sessions.mcpClose();
         sessions.close();
-        await quitThenTeardown();
+        try {
+          await quitThenTeardown();
+        } finally {
+          await stopServices();
+        }
         if (mcp && !mcp.stdoutClean) {
           throw new Error("vimma-ctl mcp wrote something other than MCP messages on stdout");
         }
@@ -435,6 +476,8 @@ async function main() {
         update,
         profile: session.profile,
         text: (t: string) => fixtureText(t, pages?.base ?? null),
+        apis: services.apis,
+        model: services.model,
         teardown: teardownAll,
       };
     };
@@ -505,6 +548,57 @@ async function main() {
   } finally {
     await cleanupAll();
     await pages?.close();
+  }
+}
+
+/**
+ * A scenario's agent API services and scripted model (docs/specs/agent-apis.md, Delivery 14),
+ * started before its browser: the prefs that send its https to the services' proxy, what
+ * `onProfile` writes into the new profile (the trust of the run's CA, the config folder and
+ * config.toml's `[agent]`), the services' calls and the model's tool results for the steps, and
+ * `stop`. A scenario with none of `apis`, `config` and `model` gets nothing.
+ */
+async function startServices(scenario: Scenario, pagesPort: number) {
+  const { apis, config } = scenarioServices(scenario, { root: REPO });
+  const hosts = Object.keys(apis);
+  const work = hosts.length ? mkdtempSync(join(tmpdir(), "vimma-e2e-apis-")) : null;
+  const stops: Array<() => Promise<void>> = [];
+  if (work) stops.push(async () => rmSync(work, { recursive: true, force: true }));
+  const stop = async () => {
+    for (const s of stops.splice(0).reverse()) await s().catch(() => {});
+  };
+  try {
+    const fixtures = Object.fromEntries(hosts.map((h) => [h, loadApiFixture(apis[h] as string)]));
+    const cert = work ? hostCertificate(work, { names: hosts }) : null;
+    const host = cert
+      ? await startApiHost({ cert: cert.cert, key: cert.key, services: fixtures })
+      : null;
+    if (host) stops.push(() => host.close());
+    const model = scenario.model
+      ? await startScriptedModel({ port: modelPort(pagesPort), tasks: scenario.model })
+      : null;
+    if (model) stops.push(() => model.close());
+    return {
+      prefs: host ? apiPrefs(host.proxyPort) : {},
+      apis: host ? { requests: host.requests } : undefined,
+      model: model ? { results: model.results } : undefined,
+      stop,
+      onProfile: (profile: string, binary: string) => {
+        if (cert) {
+          trustCa(profile, cert.caFile, {
+            certutil: certutilCommand(binary),
+            nickname: "vimma-e2e-api-host",
+          });
+        }
+        writeConfigFolder(join(profile, "vimma"), {
+          from: config,
+          agent: model ? agentConfig(model.endpoint) : null,
+        });
+      },
+    };
+  } catch (e) {
+    await stop();
+    throw e;
   }
 }
 

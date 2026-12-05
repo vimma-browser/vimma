@@ -14,6 +14,8 @@ import {
   AGENT_CONSOLE,
   agentUrl,
   consoleArgsText,
+  isExtensionError,
+  isExtensionScript,
   newestEntries,
   scriptErrorLevel,
   scriptErrorSource,
@@ -24,12 +26,16 @@ import { quietVerdict } from "../core/agent-wait.mjs";
 import {
   actTargetOf,
   cardFieldShown,
+  passwordFieldShown,
+  typedEntriesOf,
+  typedValueOf,
   defaultSubmitOf,
   fillField,
   fillTargetOf,
   formOf,
   pageChanges,
   pageMarks,
+  pageOutlineOf,
   payInfoOf,
   sensitiveValueShown,
   sentFieldsOf,
@@ -109,6 +115,23 @@ export class AgentPage {
    */
   #agentFill = null;
   /**
+   * The fields an agent's fills set in this document (docs/specs/agent-typed-sends.md Y1): a
+   * later click a script may send them from asks, unless the user allowed that button with them.
+   * @type {Set<Element>}
+   */
+  #typed = new Set();
+  /**
+   * The number of the agent's last fill here: a click asked about what was typed names it, and
+   * runs, and forgets the fields, only while no fill came after the question (Y4).
+   */
+  #typedGen = 0;
+  /**
+   * The value each typed field had when a click the user allowed with it ran (Y4): a field that
+   * still holds it is not asked about again.
+   * @type {WeakMap<Element, string>}
+   */
+  #typedSent = new WeakMap();
+  /**
    * How to skip each agent step that is still to run after its reply here (#afterReply): the
    * page's trusted `pagehide` skips them all.
    * @type {Set<() => void>}
@@ -179,6 +202,19 @@ export class AgentPage {
     }
   }
 
+  secretFields() {
+    // A show's or a payment's question (docs/specs/agent-task-sites.md T7): whether this frame
+    // shows a password or a payment card field. A failure says neither: the words only warn.
+    const doc = this.#actor.document;
+    if (!doc) return { password: false, card: false };
+    try {
+      return { password: passwordFieldShown(doc), card: cardFieldShown(doc) };
+    } catch (e) {
+      console.error("vimma agent: secret fields", e);
+      return { password: false, card: false };
+    }
+  }
+
   total() {
     // A key step that may pay (mcp-checkpoints C7) has no control: the page's last total.
     const doc = this.#actor.document;
@@ -186,6 +222,65 @@ export class AgentPage {
       return (doc && totalBefore(doc, null)) || null;
     } catch (e) {
       console.error("vimma agent checkpoint: total", e);
+      return null;
+    }
+  }
+
+  outline() {
+    // An agent's read (docs/specs/lean-page-reading.md Design 3): the page's headings,
+    // landmarks, forms and counts. A failure answers null; the parent reads on without them.
+    const doc = this.#actor.document;
+    try {
+      return doc ? pageOutlineOf(doc) : null;
+    } catch (e) {
+      console.error("vimma agent-read: outline", e);
+      return null;
+    }
+  }
+
+  /**
+   * An agent's read when Firefox's page extractor fails on an SVG link (issue #1830): its text,
+   * extracted here and sent without the links it collects. The extractor keeps an SVG link's
+   * `href`, an SVGAnimatedString, among them, and a reply that holds one cannot be cloned to the
+   * parent (engine/dom/ipc/jsactor/JSActor.cpp, "message reply cannot be cloned"). Blocks inside
+   * an SVG link it writes as a markdown link from that `href`, and fails on it (DOMExtractor's
+   * escapeMarkdownLink calls `replace` on it): then the plain text, which writes no links. The
+   * page is ready: the parent's first query, which failed, waited for it on this same actor.
+   * Null on a failure.
+   * @param {unknown} data  the read's options, from the parent
+   * @returns {Promise<string | null>}
+   */
+  async text(data) {
+    const asked = /** @type {Record<string, unknown>} */ (
+      data && typeof data === "object" ? data : {}
+    );
+    const options = {
+      removeBoilerplate: asked.removeBoilerplate === true,
+      useSimpleText: asked.useSimpleText === true,
+      ...(typeof asked.sufficientLength === "number"
+        ? { sufficientLength: asked.sufficientLength }
+        : {}),
+      ...(typeof asked.sourceUrl === "string" ? { sourceUrl: asked.sourceUrl } : {}),
+    };
+    const extractor = () => this.#actor.manager.getActor("PageExtractor");
+    /** @param {unknown} got */
+    const textOf = (got) => {
+      const text = got && typeof got === "object" && "text" in got ? got.text : null;
+      return typeof text === "string" ? text : null;
+    };
+    try {
+      return textOf(await extractor().getText(options));
+    } catch (e) {
+      if (options.useSimpleText) {
+        console.error("vimma agent-read: text", e);
+        return null;
+      }
+      console.warn("vimma agent-read: markdown failed, reading plain text", e);
+    }
+    try {
+      return textOf(await extractor().getText({ ...options, useSimpleText: true }));
+    } catch (e) {
+      console.error("vimma agent-read: text", e);
       return null;
     }
   }
@@ -219,7 +314,7 @@ export class AgentPage {
    * replaced since.
    * @param {{ op: string, gen: number, id: number, submit?: unknown, href?: unknown,
    *   until?: unknown, value?: unknown, expect?: unknown, by?: unknown, skip?: unknown,
-   *   step?: unknown }} data
+   *   step?: unknown, typed?: unknown }} data
    */
   element(data) {
     const known = isIndex(data?.gen) && isIndex(data?.id) && data.gen === this.#agentEls.gen;
@@ -272,6 +367,10 @@ export class AgentPage {
       case "pay":
         // docs/specs/mcp-checkpoints.md C6, C7: what the pressed control says, the total before it.
         return payInfoOf(el, data.by === "form" ? "form" : "click");
+      case "typed":
+        // docs/specs/agent-typed-sends.md Y1: what the agent's fills left in this document, and
+        // their generation, which the click the question allows names (Y4).
+        return { ...typedEntriesOf([...this.#typed], this.#typedSent), gen: this.#typedGen };
       case "sent": {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
         /** @type {Set<Element>} */
@@ -311,6 +410,10 @@ export class AgentPage {
       if (Date.now() > until || !this.#hooks.onPage(el) || !this.#fillAsAsked(el, asked)) {
         return "skipped";
       }
+      // Remembered before it is set, whatever the page then does with it: what the field holds
+      // is judged at the click.
+      this.#typed.add(el);
+      this.#typedGen++;
       return this.#hooks.asAgent(() => fillField(el, value)) ? "kept" : "reset";
     });
     return "ok";
@@ -397,14 +500,20 @@ export class AgentPage {
    * whose time is up (`until`, ms since the epoch) clicks nothing: the parent stopped waiting.
    * @param {Element | undefined} el
    * @param {{ gen: number, id: number, submit?: unknown, href?: unknown, until?: unknown,
-   *   step?: unknown }} asked  `submit`: the method and destination the question named, or
-   *   null; `step`: the parent's number for this step, said back if it is skipped
+   *   step?: unknown, typed?: unknown }} asked  `submit`: the method and destination the
+   *   question named, or null; `step`: the parent's number for this step, said back if it is
+   *   skipped; `typed`: the generation of the typed fields the click was judged with
    * @returns {"ok" | "gone" | "changed"}
    */
   #agentActivate(el, asked) {
     if (!el || !actTargetOf(el).alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     if (!this.#asAsked(el, asked)) return "changed";
+    // docs/specs/agent-typed-sends.md Y4: a click asked about what was typed runs only while no
+    // fill came after the question, checked here and again just before the press.
+    const typed = typeof asked.typed === "number" ? asked.typed : null;
+    if (typed !== null && typed !== this.#typedGen) return "changed";
+    const typedStill = () => typed === null || typed === this.#typedGen;
     /** @type {AgentStep<"clicked">} */
     const click = { gen: asked.gen, id: asked.id, step: stepOf(asked), outcome: "pending" };
     this.#agentClick = click;
@@ -420,10 +529,13 @@ export class AgentPage {
       }
       this.#startStepWatch();
       // A busy page can delay this past the parent's wait: then nothing is clicked.
-      const press = () =>
-        Date.now() <= until &&
-        this.#hooks.onPage(el) &&
-        this.#hooks.press(el, () => this.#asAsked(el, asked));
+      const press = () => {
+        if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
+        // Y4: the values the question showed are sent now; a field that keeps its value is not
+        // asked about again, and a new value is.
+        if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
+        return this.#hooks.press(el, () => this.#asAsked(el, asked));
+      };
       // Only a click the question named as a submission has one to name (M28).
       const ran = asked.submit ? this.#claimSubmission(click.step, press) : press();
       return ran ? "clicked" : "skipped";
@@ -791,9 +903,10 @@ export class AgentPage {
    * process's console service and ConsoleAPIStorage, both of which Firefox fills whether or not
    * anyone asks, by this document's inner window id. Nothing runs in the page: a console call's
    * arguments are read only with `typeof` (consoleArgsText), and of a script error only its text
-   * and position, never its exception or stack. Only the newest `max` entries after `since` are
-   * answered, each string cut, with how many more there are, so a noisy page cannot make the
-   * parent copy everything it logged.
+   * and position, never its exception or stack. Only the page's own entries: an add-on's content
+   * script or injected code logs and throws under the page's window id, and is left out by its
+   * file. Only the newest `max` entries after `since` are answered, each string cut, with how many
+   * more there are, so a noisy page cannot make the parent copy everything it logged.
    * @param {{ since?: unknown, max?: unknown }} data
    */
   #agentConsole(data) {
@@ -811,6 +924,8 @@ export class AgentPage {
     const out = [];
     for (const m of Services.console.getMessageArray() ?? []) {
       if (!(m instanceof Ci.nsIScriptError) || m.innerWindowID !== id) continue;
+      const own = { file: m.sourceName, category: m.category, hasException: m.hasException };
+      if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
       const level = scriptErrorLevel(m.flags);
       if (!level) continue;
       out.push({
@@ -829,6 +944,17 @@ export class AgentPage {
       // only its `arguments` are the page's.
       const level = event?.level;
       if (level !== "error" && level !== "warn") continue;
+      // An add-on's call, not the page's: its content script logs through the page's console,
+      // under the page's window id, and only the call's file tells it apart (isExtensionScript).
+      // An add-on id, an add-on's console or Firefox's own code is left out the same way.
+      if (
+        isExtensionScript(event.filename) ||
+        event.addonId ||
+        String(event.consoleID ?? "").startsWith("addon/") ||
+        event.chromeContext
+      ) {
+        continue;
+      }
       out.push({
         level,
         source: "console",

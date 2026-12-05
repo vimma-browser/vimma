@@ -9,15 +9,22 @@
 //   caches, which keep them whether or not anyone asks: each frame's child reads its process's
 //   nsIConsoleService and ConsoleAPIStorage by its document's inner window id, and the parent
 //   reads its own nsIConsoleService by the same ids, for what Firefox logs in the parent.
+// - Only the page's own: an add-on's content script logs, throws and fetches under the page's
+//   window id and tab, and is left out by its script's file (isExtensionError) and its
+//   request's principal; a frame of an add-on's in the page is not asked or read.
 // - Failed requests (HTTP status 400 and above, or a channel error) of the agent workspace's tabs
-//   are logged by an http-on-stop-request observer, the last AGENT_CONSOLE.log per tab, in memory
-//   while MCP is on; a tab's log goes when the tab closes, and every log goes when MCP turns off.
+//   are logged by an http-on-stop-request observer, one entry per channel (logFailedRequest), the
+//   last AGENT_CONSOLE.log per tab, in memory while MCP is on; a tab's log goes when the tab
+//   closes, and every log goes when MCP turns off.
 // agent-commands.mjs asked first and checks the tab again afterwards.
 
 import {
   AGENT_CONSOLE,
   agentUrl,
   consoleLists,
+  isExtensionError,
+  logFailedRequest,
+  newRequestLog,
   newestEntries,
   parseConsoleEntry,
   requestFailure,
@@ -26,15 +33,16 @@ import {
 } from "../core/agent-act.mjs";
 import { wrapUntrusted } from "../core/agent.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
+import { inExtensionFrame } from "../host/extension-frames.mjs";
 import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
-/** @import { ConsoleEntry, RequestEntry } from "../core/agent-act.mjs" */
+/** @import { ConsoleEntry, RequestLog } from "../core/agent-act.mjs" */
 
 /** How long the frames may take to answer: a hung page must not hold the read. */
 const FRAME_TIMEOUT_MS = 5000;
 
-/** Each agent tab's failed requests, by its browser id, oldest first. @type {Map<number, RequestEntry[]>} */
+/** Each agent tab's failed requests, by its browser id. @type {Map<number, RequestLog>} */
 const logs = new Map();
 
 let initialised = false;
@@ -42,7 +50,9 @@ let initialised = false;
 /** @param {number | null | undefined} userContextId */
 function isAgentContainer(userContextId) {
   const agent = WorkspaceStore.agent?.userContextId;
-  return typeof agent === "number" && agent > 0 && userContextId === agent;
+  if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
+  // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
+  return WorkspaceStore.isConversationContainer(userContextId);
 }
 
 /**
@@ -88,6 +98,32 @@ const TYPES = (() => {
   return names;
 })();
 
+/**
+ * nsIContentPolicy's internal preload types (nsContentUtils::IsPreloadType): a load Firefox starts
+ * ahead of the element or import that needs it, from `<link rel=preload>` or the HTML parser's
+ * speculative preload. By name, as TYPES; a name this Firefox lacks is skipped.
+ */
+const PRELOADS = new Set(
+  ["SCRIPT", "MODULE", "IMAGE", "STYLESHEET", "FONT", "JSON", "TEXT", "FETCH"]
+    .map((word) => Ci.nsIContentPolicy[`TYPE_INTERNAL_${word}_PRELOAD`])
+    .filter((value) => typeof value === "number"),
+);
+
+/** @param {nsIPrincipal | null | undefined} p */
+const isAddons = (p) =>
+  !!p && (p.isExpandedPrincipal || !!p.addonPolicy || !!p.precursorPrincipal?.addonPolicy);
+
+/**
+ * Whether an add-on made the request, not the page (F22; security.md M30): its content script
+ * (whose principal is an expanded one, the page's and the add-on's), a frame of its own in the
+ * page or one inside such a frame, or anything else an add-on's principal started.
+ * @param {nsILoadInfo} loadInfo
+ */
+const byAnAddon = (loadInfo) =>
+  isAddons(loadInfo.triggeringPrincipal) ||
+  isAddons(loadInfo.loadingPrincipal) ||
+  inExtensionFrame(loadInfo.browsingContext);
+
 /** @param {unknown} subject  an nsIHttpChannel, stopped */
 function onStopRequest(subject) {
   if (!McpHost.state.enabled) return;
@@ -105,6 +141,7 @@ function onStopRequest(subject) {
   const attrs = loadInfo?.originAttributes;
   // Never a private window's request, even one that carried the agent's container.
   if (!isAgentContainer(attrs?.userContextId) || attrs?.privateBrowsingId) return;
+  if (byAnAddon(loadInfo)) return;
   const browserId = loadInfo.browsingContext?.top?.browserId;
   // A tab that is gone gets no new log (F24).
   if (!browserId || !BrowsingContext.getCurrentTopByBrowserId(browserId)) return;
@@ -131,15 +168,17 @@ function onStopRequest(subject) {
     url: agentUrl(String(uri.spec), AGENT_CONSOLE.url),
     ...failed,
     type: TYPES.get(loadInfo.externalContentPolicyType) ?? "other",
+    // The parent's copy of the load info keeps the child's internal type
+    // (ipc/glue/BackgroundUtils.cpp, LoadInfoToLoadInfoArgs).
+    ...(PRELOADS.has(loadInfo.internalContentPolicyType) ? { preload: true } : {}),
     time: Date.now(),
   };
   let log = logs.get(browserId);
   if (!log) {
-    log = [];
+    log = newRequestLog();
     logs.set(browserId, log);
   }
-  log.push(entry);
-  if (log.length > AGENT_CONSOLE.log) log.splice(0, log.length - AGENT_CONSOLE.log);
+  logFailedRequest(log, entry, channel.channelId);
 }
 
 /** Drops the log of every tab that is gone or no longer in the agent workspace's container. */
@@ -177,10 +216,10 @@ function observe(subject, topic) {
  * @returns {Promise<{ errors: ConsoleEntry[], omitted: number }>}
  */
 async function pageErrors(browser, since) {
-  const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? []).slice(
-    0,
-    AGENT_CONSOLE.frames,
-  );
+  // An add-on's frame in the page, and any frame inside one, is the add-on's, not the page's.
+  const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
+    .filter((bc) => !inExtensionFrame(bc))
+    .slice(0, AGENT_CONSOLE.frames);
   const ids = new Set(frames.map((bc) => bc.currentWindowGlobal?.innerWindowId).filter(Boolean));
   /** @type {ConsoleEntry[]} */
   const out = [];
@@ -189,6 +228,7 @@ async function pageErrors(browser, since) {
     since,
     max: AGENT_CONSOLE.errors,
     frames: AGENT_CONSOLE.frames,
+    skip: inExtensionFrame,
   });
   for (const answer of answers) {
     omitted += answer.omitted;
@@ -199,6 +239,8 @@ async function pageErrors(browser, since) {
   }
   for (const m of Services.console.getMessageArray() ?? []) {
     if (!(m instanceof Ci.nsIScriptError) || !ids.has(m.innerWindowID)) continue;
+    const own = { file: m.sourceName, category: m.category, hasException: m.hasException };
+    if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
     const level = scriptErrorLevel(m.flags);
     if (!level) continue;
     const entry = parseConsoleEntry({
@@ -252,7 +294,7 @@ export const AgentConsole = {
     const time = Date.now();
     const { errors, omitted } = await pageErrors(browser, since);
     prune();
-    const requests = logs.get(browser.browserId) ?? [];
+    const requests = logs.get(browser.browserId)?.entries ?? [];
     const lists = consoleLists(errors, requests, since, AGENT_CONSOLE.bytes);
     return {
       time,
@@ -264,7 +306,7 @@ export const AgentConsole = {
 
   /** Test-only: the failed requests logged for a tab. @param {number} browserId */
   _requestsForTests(browserId) {
-    return [...(logs.get(browserId) ?? [])];
+    return [...(logs.get(browserId)?.entries ?? [])];
   },
 
   /** Test-only: the tabs that have a log. */

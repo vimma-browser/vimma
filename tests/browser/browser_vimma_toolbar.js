@@ -512,7 +512,7 @@ add_task(async function the_minimal_bar_is_the_field_alone() {
   gBrowser.removeTab(tab);
 });
 
-// 3, 4: Enter loads and hides; Esc reverts first, then leaves.
+// 3, 4: Enter loads and hides; one Esc reverts and leaves (issue #1846).
 add_task(async function enter_and_esc_hide_the_minimal_bar() {
   const tab = await openPage();
   await hide();
@@ -531,14 +531,14 @@ add_task(async function enter_and_esc_hide_the_minimal_bar() {
   EventUtils.synthesizeKey("I", { shiftKey: true });
   await until(() => gURLBar.focused, "I");
   EventUtils.sendString("something else");
-  for (let i = 0; i < 3 && gURLBar.value === "something else"; i++) {
-    EventUtils.synthesizeKey("KEY_Escape");
-    await new Promise((r) => requestAnimationFrame(r));
-  }
-  Assert.notEqual(gURLBar.value, "something else", "Esc reverts the typed text");
-  Assert.ok(gURLBar.focused && minimal(), "and the minimal bar stays, focused");
+  await UrlbarTestUtils.promiseSearchComplete(window);
+  Assert.ok(gURLBar.view.isOpen, "the typed text lists results");
+  // One Esc closes the results, reverts the typed text and focuses the page (issue #1846).
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === browser, "the next Esc focuses the page");
+  await until(() => document.activeElement === browser, "one Esc focuses the page");
+  Assert.ok(!gURLBar.view.isOpen, "the results are closed");
+  Assert.notEqual(gURLBar.value, "something else", "the typed text is reverted");
+  Assert.equal(VimmaHost.status(window).mode, "normal", "in normal mode");
   await until(() => barCollapsed(), "and the bar hides");
 
   await show();

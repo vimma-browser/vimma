@@ -9,6 +9,7 @@
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
@@ -29,12 +30,24 @@ import {
   APPEARANCES,
   BUILTIN_THEMES,
   DEFAULT_THEME_NAME,
+  FONT_SIZE_DEFAULT,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MESSAGE,
+  FONT_SIZE_MIN,
   THEME_COLOR_KEYS,
   isHexColor,
   normalizeHex,
 } from "./theme.mjs";
 import { resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
-import { formatPath, locateKeys, parsePath, parseToml, setTomlKeys, tomlLiteral } from "./toml.mjs";
+import {
+  formatPath,
+  locateKeys,
+  parsePath,
+  parseToml,
+  setTomlKeys,
+  tomlLiteral,
+  tomlTypeName,
+} from "./toml.mjs";
 import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
 import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
 import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
@@ -45,9 +58,13 @@ import {
 } from "./bookmarks-file.mjs";
 import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
-import { quarantineProblem, resolveDownloadDir } from "../agent/agent-downloads.mjs";
+import {
+  DOWNLOADS_TOKEN,
+  quarantineProblem,
+  resolveDownloadDir,
+} from "../agent/agent-downloads.mjs";
 import { resolveSearch, validateSearch } from "./search.mjs";
-import { checkEndpoint } from "../agent/agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
   DEFAULT_MAX_MINUTES,
@@ -57,6 +74,7 @@ import {
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
 import { API_RATE } from "../agent/agent.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
 /** @import { CloseLast } from "../workspaces/closelast.mjs" */
@@ -122,12 +140,15 @@ import { API_RATE } from "../agent/agent.mjs";
  * @property {McpConfig} mcp                             `[mcp]`, docs/specs/vimma-mcp.md
  * @property {{ toolbar: ToolbarSetting, toolbarSet: boolean,
  *   bookmarksToolbar: BookmarksToolbarSetting | null, pdfOutline: ToolbarSetting,
- *   tabline: TabLineSetting, tablineWidth: number }} ui
+ *   tabline: TabLineSetting, tablineWidth: number, tablineMouse: boolean,
+ *   noticeMs: number }} ui
  *   `[ui]`: toolbar-toggle; `toolbarSet`, the file has a `toolbar` line (bookmarks-toolbar-hidden
  *   decision 8, changed for issue #1399); `bookmarksToolbar` is null when unset
  *   (docs/specs/bookmarks-toolbar-hidden.md decision 3: Firefox's pref decides); `pdfOutline`,
  *   whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
- *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4)
+ *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
+ *   `tablineMouse`, whether a press on it switches and closes (docs/specs/tab-line-mouse.md);
+ *   `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
  * @property {{ tab: boolean }} statusbar  `[statusbar]`: whether the status bar keeps
  *   its tab and title while the tab line is drawn (docs/specs/tab-line.md decision 16)
  * @property {{ sleepAfter: number, sleepOnLowMemory: boolean, closeLast: CloseLast }} tabs
@@ -135,9 +156,11 @@ import { API_RATE } from "../agent/agent.mjs";
  *   `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
  *   (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
  *   does (docs/specs/close-last-tab.md)
- * @property {{ save: boolean, fillOnLoad: boolean }} passwords  `[passwords]`: `save` is
- *   Firefox's `signon.rememberSignons`, `fillOnLoad` its `signon.autofillForms`
- *   (docs/specs/password-storage.md)
+ * @property {{ save: boolean, fillOnLoad: boolean, manager: string, fillCommand: string }} passwords
+ *   `[passwords]`: `save` is Firefox's `signon.rememberSignons`, `fillOnLoad` its
+ *   `signon.autofillForms` (docs/specs/password-storage.md); `manager` the password manager the
+ *   login key uses and `fillCommand` (`fill_command`) the command it runs there
+ *   (docs/specs/keyboard-logins.md behaviours 2 and 7)
  * @property {ResolvedSearch | null} search              `[search]`, null without it;
  *   docs/specs/search-engines.md
  * @property {{ check: boolean }} updates                `[updates]`,
@@ -169,7 +192,10 @@ import { API_RATE } from "../agent/agent.mjs";
  * @typedef {{ enabled?: boolean, workspace: string, askTimeout: number, grantMinutes: number,
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
- *   loadPerMinute: number, apiPerMinute?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off",
+ *   saveMaxChars?: number, recordMaxMinutes?: number, recordMaxRequests?: number,
+ *   recordedReadsPerDay?: number,
+ *   recordedWritesPerDay?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -243,10 +269,16 @@ const TOP_KEYS = [
   "statusbar",
   "tabs",
   "passwords",
+  "addons",
 ];
-const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites"]);
+const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites", "addons"]);
+/**
+ * `[addons]`: only `[addons.keys]`, whose entries compileKeymap checks
+ * (docs/specs/keyboard-logins.md behaviour 12).
+ */
+const ADDONS_KEYS = ["keys"];
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
-const THEME_KEYS = ["source", "name", "appearance", "font", "colors"];
+const THEME_KEYS = ["source", "name", "appearance", "font", "font_size", "colors"];
 const THEME_NAMES = Object.keys(BUILTIN_THEMES);
 /**
  * Built-in palettes Vimma no longer has (#1383). A file that names one still applies, with the
@@ -268,8 +300,24 @@ export const MAIN_SIZE_MAX = 80;
 const SITE_KEYS = ["insert", "unbind", "sleep"];
 /** `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md). */
 const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last"];
-/** `[passwords]` (docs/specs/password-storage.md, decision 9). */
-const PASSWORDS_KEYS = ["save", "fill_on_load"];
+/**
+ * `[passwords]` (docs/specs/password-storage.md, decision 9; `manager` and `fill_command`,
+ * docs/specs/keyboard-logins.md behaviours 2 and 7).
+ */
+const PASSWORDS_KEYS = ["save", "fill_on_load", "manager", "fill_command"];
+/**
+ * The longest `[passwords] manager` and `fill_command`: an add-on id or a command name
+ * (docs/security/08-config-toml.md F13).
+ */
+const MAX_LOGIN_SETTING = 128;
+
+/**
+ * The defaults of `[passwords] manager` and `fill_command` (docs/specs/keyboard-logins.md
+ * behaviours 2 and 7). Kept here rather than in DEFAULT_CONFIG while
+ * `vimma.feature.keyboard_logins` is unfinished, so defaults.toml and the `:config` template do
+ * not list keys that change nothing yet (CONTRIBUTING.md, "Unfinished features").
+ */
+export const LOGIN_DEFAULTS = Object.freeze({ manager: "auto", fillCommand: "" });
 const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "insert_editing"];
 const FIREFOX_KEYS = ["disable", "enable"];
 const FIREFOX_DISABLE = 'must be "all" or a list of keys like "ctrl+w"';
@@ -292,7 +340,15 @@ const PRIVATE_KEYS = ["placement"];
 export const TOOLBAR_SETTINGS = Object.freeze(
   /** @type {ToolbarSetting[]} */ (["shown", "hidden"]),
 );
-const UI_KEYS = ["toolbar", "bookmarks_toolbar", "pdf_outline", "tabline", "tabline_width"];
+const UI_KEYS = [
+  "toolbar",
+  "bookmarks_toolbar",
+  "pdf_outline",
+  "tabline",
+  "tabline_width",
+  "tabline_mouse",
+  "notice_ms",
+];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
 const STATUSBAR_KEYS = ["tab"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
@@ -313,9 +369,17 @@ const MCP_KEYS = [
   "clamav_max_age_days",
   "open_per_minute",
   "load_per_minute",
-  // docs/specs/agent-apis.md behaviour 4: accepted while the agent APIs are behind
-  // vimma.feature.agent_apis, and listed in defaults.toml with the feature's last pull request.
+  // docs/specs/agent-apis.md behaviour 4: the most API calls of one agent connection a minute.
   "api_per_minute",
+  // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
+  "api_propose",
+  // docs/specs/agent-export.md behaviour 9: the most characters of a vimma_save file.
+  "save_max_chars",
+  // docs/specs/recorded-apis.md behaviour 34: the caps of a recording and of a recorded service.
+  "record_max_minutes",
+  "record_max_requests",
+  "recorded_reads_per_day",
+  "recorded_writes_per_day",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -329,6 +393,35 @@ export const MCP_BOUNDS = Object.freeze({
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
   // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
   apiPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-export.md decision 17: 1,000 keeps a save useful; 5,000,000 keeps the text,
+  // held whole in memory and shown whole by `:mcp request`, near save_as's 5 MiB.
+  saveMaxChars: Object.freeze({ min: SAVE_MAX_CHARS.min, max: SAVE_MAX_CHARS.max }),
+  // docs/specs/recorded-apis.md behaviour 34. Every lower bound keeps its cap on: no value turns
+  // one off. 0 writes a day is allowed, since it is the tightest cap (no recorded write at all).
+  recordMaxMinutes: Object.freeze({ min: 1, max: 120 }),
+  recordMaxRequests: Object.freeze({ min: 10, max: 5000 }),
+  recordedReadsPerDay: Object.freeze({ min: 1, max: 5000 }),
+  recordedWritesPerDay: Object.freeze({ min: 0, max: 1000 }),
+});
+
+/**
+ * The defaults of the recorded-apis caps (behaviour 34). Kept here rather than in DEFAULT_CONFIG
+ * while `vimma.feature.api_record` is unfinished, so defaults.toml does not list keys that change
+ * nothing yet (CONTRIBUTING.md, "Unfinished features").
+ */
+export const RECORDED_CAPS = Object.freeze({
+  recordMaxMinutes: 30,
+  recordMaxRequests: 1000,
+  recordedReadsPerDay: 1000,
+  recordedWritesPerDay: 200,
+});
+
+/** The recorded-apis caps share one branch of validateMcp, each with its own bound and unit. */
+const RECORDED_CAP_KEYS = Object.freeze({
+  record_max_minutes: { field: "recordMaxMinutes", unit: " (minutes)" },
+  record_max_requests: { field: "recordMaxRequests", unit: " (requests)" },
+  recorded_reads_per_day: { field: "recordedReadsPerDay", unit: " (per day)" },
+  recorded_writes_per_day: { field: "recordedWritesPerDay", unit: " (per day)" },
 });
 
 /**
@@ -380,7 +473,6 @@ const SECRET_IN_CONFIG =
 /** An unknown key of `[agent]`, a provider or `[mcp]` named like a credential (#1474). */
 const SECRET_LIKE = /key|token|secret|passw|auth|bearer|credential/i;
 const MAX_PROVIDER_NAME = 32;
-const MAX_PRICE = 1_000_000;
 
 /** The private workspace's name (privatews.mjs): never the agent workspace's. */
 const PRIVATE_WORKSPACE_NAME = "private";
@@ -395,17 +487,6 @@ export const MAX_WORKSPACE_NAME = 32;
 const MAX_FONT = 200;
 const FONT_FORBIDDEN = /["';{}\\<>]/;
 const HOME = /^(?:https?:\/\/|about:)\S+$/;
-
-/** @param {unknown} v */
-function typeName(v) {
-  if (Array.isArray(v)) return "an array";
-  if (v instanceof Date) return "a date";
-  if (typeof v === "object") return "a table";
-  // parsed with integersAsBigInt: TOML integers are BigInt, TOML floats are numbers
-  if (typeof v === "bigint") return "an integer";
-  if (typeof v === "number") return "a float";
-  return typeof v === "string" ? "a string" : "a boolean";
-}
 
 /**
  * @param {unknown} v
@@ -478,7 +559,8 @@ function validate(raw, warnings = []) {
   const fail = (path, message, suggestion) =>
     problems.push(suggestion ? { path, message, suggestion } : { path, message });
   /** @param {Path} path @param {unknown} v @param {string} expected */
-  const typeError = (path, v, expected) => fail(path, `expected ${expected}, got ${typeName(v)}`);
+  const typeError = (path, v, expected) =>
+    fail(path, `expected ${expected}, got ${tomlTypeName(v)}`);
   /**
    * @param {Path} path
    * @param {unknown} v
@@ -790,13 +872,25 @@ function validate(raw, warnings = []) {
     for (const [key, v] of Object.entries(raw.ui)) {
       const path = ["ui", key];
       if (!UI_KEYS.includes(key)) unknownKey(path, key, UI_KEYS);
-      else if (key === "tabline_width") {
+      else if (key === "tabline_mouse") {
+        // docs/specs/tab-line-mouse.md behaviour 1.
+        if (typeof v !== "boolean") typeError(path, v, "a boolean");
+      } else if (key === "tabline_width") {
         // docs/specs/tab-line.md decision 4.
         if (typeof v !== "bigint") typeError(path, v, "an integer");
         else if (v < BigInt(TABLINE_WIDTH.min) || v > BigInt(TABLINE_WIDTH.max)) {
           fail(
             path,
             `must be an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`,
+          );
+        }
+      } else if (key === "notice_ms") {
+        // docs/specs/m2-tab-keys.md (Since changed): the base every notice time scales with.
+        if (typeof v !== "bigint") typeError(path, v, "an integer");
+        else if (v < BigInt(NOTICE_BASE_MS.min) || v > BigInt(NOTICE_BASE_MS.max)) {
+          fail(
+            path,
+            `must be an integer between ${NOTICE_BASE_MS.min} and ${NOTICE_BASE_MS.max} (milliseconds)`,
           );
         }
       } else if (typeof v !== "string") typeError(path, v, "a string");
@@ -857,7 +951,21 @@ function validate(raw, warnings = []) {
     for (const [key, v] of Object.entries(raw.passwords)) {
       const path = ["passwords", key];
       if (!PASSWORDS_KEYS.includes(key)) unknownKey(path, key, PASSWORDS_KEYS);
-      else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+      else if (key === "manager" || key === "fill_command") {
+        // An add-on id or a command name, fixed when the file loads (security F13).
+        const min = key === "manager" ? 1 : 0;
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if ([...v].length < min || [...v].length > MAX_LOGIN_SETTING) {
+          fail(path, `must be ${min} to ${MAX_LOGIN_SETTING} characters`);
+        } else if (hasControl(v)) fail(path, "must not contain control characters");
+      } else if (typeof v !== "boolean") typeError(path, v, "a boolean");
+    }
+  }
+
+  if (isTable(raw.addons)) {
+    for (const [key, v] of Object.entries(raw.addons)) {
+      if (key === "keys") table(["addons", key], v);
+      else unknownKey(["addons", key], key, ADDONS_KEYS);
     }
   }
 
@@ -948,6 +1056,12 @@ function validate(raw, warnings = []) {
         else if (FONT_FORBIDDEN.test(v) || hasControl(v)) {
           fail(path, `must not contain quotes, ; { } \\ < > or control characters`);
         }
+      } else if (key === "font_size") {
+        // docs/specs/ui-font-size.md decision 9: refused, not clamped, with the range for any
+        // value that is not one of its integers.
+        if (typeof v !== "bigint" || v < BigInt(FONT_SIZE_MIN) || v > BigInt(FONT_SIZE_MAX)) {
+          fail(path, FONT_SIZE_MESSAGE);
+        }
       } else if (key === "colors") {
         if (!table(path, v)) continue;
         for (const [name, c] of Object.entries(v)) {
@@ -1029,6 +1143,18 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
               : "apiPerMinute"
         ];
       integer(path, v, min, top, " (per minute)");
+    } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
+      const { field, unit } =
+        RECORDED_CAP_KEYS[/** @type {keyof typeof RECORDED_CAP_KEYS} */ (key)];
+      const { min, max: top } = MCP_BOUNDS[/** @type {keyof typeof RECORDED_CAPS} */ (field)];
+      integer(path, v, min, top, unit);
+    } else if (key === "save_max_chars") {
+      const { min, max: top } = MCP_BOUNDS.saveMaxChars;
+      integer(path, v, min, top, " (characters)");
+    } else if (key === "api_propose") {
+      if (typeof v !== "string") typeError(path, v, "a string");
+      else if (v !== "ask" && v !== "off")
+        fail(path, 'must be "ask" or "off"', closest(v, ["ask", "off"]));
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
       if (problem === "type") typeError(path, v, "a string");
@@ -1282,9 +1408,9 @@ function resolveCliProvider(p) {
 }
 
 /**
- * Why `[mcp] download_dir` is not a quarantine folder (decision 31 b), or null: `~/…` or an
- * absolute path, never home, `/` or the Downloads folder itself. The browser checks the folder
- * Firefox downloads to as well, when it uses it.
+ * Why `[mcp] download_dir` is not a quarantine folder (decision 31 b), or null: `~/…`,
+ * `<downloads>/…` (the system's downloads folder, #1984) or an absolute path, never home, `/` or
+ * the Downloads folder itself. The browser checks the real folders as well, when it uses them.
  * @param {unknown} v
  * @returns {string | null} `"type"` for a value that is not a string
  */
@@ -1292,11 +1418,15 @@ function downloadDirProblem(v) {
   if (typeof v !== "string") return "type";
   if (hasControl(v)) return "must not contain control characters";
   if (v.startsWith("$")) return "must not start with $: write ~/ for your home folder";
-  if (!(v === "~" || v.startsWith("~/") || v.startsWith("/"))) return "must start with ~/ or /";
+  const token = v === DOWNLOADS_TOKEN || v.startsWith(`${DOWNLOADS_TOKEN}/`);
+  if (!(token || v === "~" || v.startsWith("~/") || v.startsWith("/"))) {
+    return `must start with ~/, / or ${DOWNLOADS_TOKEN}/`;
+  }
   if (v.split("/").includes("..")) return "must not contain ..";
-  // `~` stands for a home folder no real path can be: the checks see `~/…` as under home.
+  // `~` stands for a home folder no real path can be: the checks see `~/…` as under home, and
+  // `<downloads>` as the Downloads folder in it, so that `<downloads>` alone is that folder itself.
   const HOME = "/~";
-  return quarantineProblem(resolveDownloadDir(v, HOME), HOME);
+  return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
 /**
@@ -1322,6 +1452,12 @@ function resolveMcp(mcp) {
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
+    apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
+    saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
+    recordMaxMinutes: mcp?.record_max_minutes ?? RECORDED_CAPS.recordMaxMinutes,
+    recordMaxRequests: mcp?.record_max_requests ?? RECORDED_CAPS.recordMaxRequests,
+    recordedReadsPerDay: mcp?.recorded_reads_per_day ?? RECORDED_CAPS.recordedReadsPerDay,
+    recordedWritesPerDay: mcp?.recorded_writes_per_day ?? RECORDED_CAPS.recordedWritesPerDay,
   };
 }
 
@@ -1394,6 +1530,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       // Only when the file sets it: config.toml then wins over `:theme` (theme-appearance B4).
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
       font: theme.font ?? defTheme.font,
+      fontSize: Number(theme.font_size ?? defTheme.font_size ?? FONT_SIZE_DEFAULT),
       colors,
     },
     panes: {
@@ -1429,6 +1566,8 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       pdfOutline: user.ui?.pdf_outline ?? "shown",
       tabline: user.ui?.tabline ?? "auto",
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
+      tablineMouse: user.ui?.tabline_mouse ?? false,
+      noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
     statusbar: { tab: user.statusbar?.tab ?? true },
     tabs: {
@@ -1440,6 +1579,8 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
     passwords: {
       save: user.passwords?.save ?? true,
       fillOnLoad: user.passwords?.fill_on_load ?? true,
+      manager: user.passwords?.manager ?? LOGIN_DEFAULTS.manager,
+      fillCommand: user.passwords?.fill_command ?? LOGIN_DEFAULTS.fillCommand,
     },
     search: resolveSearch(user.search),
     updates: { check: user.updates?.check ?? true },
@@ -1531,6 +1672,7 @@ export function parseConfig(text, { mac = false, routesFile = false } = {}) {
           unbind: user.unbind,
           firefox: user.firefox,
           sites: user.sites,
+          addons: user.addons,
         },
         { mac },
       );

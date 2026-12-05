@@ -201,6 +201,34 @@ describe("fitAround: a row or preview line fitted to its width, the match in vie
     expect(fitAround("a needle b", [2, 8], 20, 16)).toEqual({ text: "a needle b", at: [2, 8] });
   });
 
+  test("a match wider than the box keeps no context before it", () => {
+    const wide = `${"a".repeat(50)}${"M".repeat(20)}${"z".repeat(30)}`;
+    expect(fitAround(wide, [50, 70], 22, 16)).toEqual({
+      text: `\u2026${"M".repeat(20)}\u2026`,
+      at: [1, 21],
+    });
+  });
+
+  test("a cut at the line's start stays there, whatever the first code unit", () => {
+    // A lone low surrogate is still the first character: nothing before it to move over.
+    const lone = `\uDC00${"b".repeat(40)}`;
+    expect(fitAround(lone, [1, 3], 12, 4)).toEqual({
+      text: `\uDC00${"b".repeat(9)}\u2026`,
+      at: [1, 3],
+    });
+  });
+
+  test("a cut between characters past the surrogates is not moved", () => {
+    // U+FF21 and U+E000 are single code units above the surrogate range.
+    for (const c of ["\uFF21", "\uE000"]) {
+      const text = c.repeat(40);
+      expect(fitAround(text, [20, 21], 12, 4)).toEqual({
+        text: `\u2026${c.repeat(10)}\u2026`,
+        at: [4, 5],
+      });
+    }
+  });
+
   test("a long line keeps the match and a third of the width before it, within the width", () => {
     const {
       text,
@@ -618,6 +646,13 @@ describe("grepPickerKey", () => {
     expect(press(open(), ["esc", "k", "k", "j"]).state.selected).toBe(1);
   });
 
+  test("ctrl+j moves down as ctrl+n does, ctrl+k up as ctrl+p, typing nothing (issue #1847)", () => {
+    expect(press(open(), ["ctrl+k", "ctrl+k"]).state.selected).toBe(2);
+    expect(press(open(), ["ctrl+k", "ctrl+k", "ctrl+j"]).state.selected).toBe(1);
+    expect(press(open(), ["ctrl+k", "ctrl+j"]).state.query).toBe("x");
+    expect(press(open(), ["esc", "ctrl+k"]).state.selected).toBe(1);
+  });
+
   test("gg goes to the top (the last result), G to the best", () => {
     expect(press(open(), ["esc", "g", "g"]).state.selected).toBe(4);
     expect(press(open(), ["esc", "g", "g", "shift+g"]).state.selected).toBe(0);
@@ -993,6 +1028,8 @@ describe("parseQuery: what ripgrep counts as a literal", () => {
     ["\\u{41}", true],
     ["\\u{61}", false],
     ["\\u{1F600}", false],
+    // The highest code point is one too.
+    ["\\u{10FFFF}", false],
     // Only from where the escape starts: what comes before is read too.
     ["\\dX\\x61", true],
     ["\\dX\\u0061", true],
@@ -1010,6 +1047,9 @@ describe("parseQuery: what ripgrep counts as a literal", () => {
     ["(?<n>\\d)\\k<n>X", true],
     ["(\\d)\\1", true],
     ["\\dx\\1(a)", false],
+    // A back reference ends at its digits: what follows it, and what comes before, is read.
+    ["(\\d)\\1x", false],
+    ["(\\w)\\.\\1", false],
     // A control character and \n, \t, \0 are literals, never upper case.
     ["\\cJ", false],
     ["\\dA\\cj", true],
@@ -1022,6 +1062,7 @@ describe("parseQuery: what ripgrep counts as a literal", () => {
     ["[a-z]", false],
     ["[^A]", true],
     ["[^]", true],
+    ["[\\d^]", false],
     ["[\\dA]", true],
     ["\\d[\\d]", true],
     ["[a](?<Name>b)", false],

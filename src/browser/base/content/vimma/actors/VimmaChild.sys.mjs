@@ -30,6 +30,7 @@ import { AgentPage } from "./agent-page.mjs";
 import { asUserGesture } from "./user-gesture.mjs";
 import { dispatchAsPage } from "./page-events.mjs";
 import { DocumentHover } from "./hover.mjs";
+import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mjs";
 
 /** @import { EditableDescriptor } from "../core/editable.mjs" */
 
@@ -64,10 +65,12 @@ import { DocumentHover } from "./hover.mjs";
  *   | { name: "Vimma:Caret", data: unknown }
  *   | { name: "Vimma:LinkUrls", data: { from?: unknown } | null | undefined }
  *   | { name: "Vimma:Block", data: BlockMessage }
+ *   | { name: "Vimma:LoginList", data: { field?: unknown, frames?: unknown } | undefined }
  *   | { name: "Vimma:PdfZoom" | "Vimma:PdfWhere" | "Vimma:ScrollFraction" | "Vimma:FocusLast"
  *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
- *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards"
- *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:Painted"
+ *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards" | "Vimma:AgentSecretFields"
+ *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
+ *       | "Vimma:AgentText" | "Vimma:Painted" | "Vimma:LoginField" | "Vimma:LoginOpen"
  *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
  *   ChildMessage
  */
@@ -275,6 +278,16 @@ function selectionOnScreen(sel, win) {
 const MOUSEUP_REASON = 4;
 const JS_REASON = 256;
 
+/**
+ * Messages that do not wait behind a held blur (receiveMessage), because each must come before
+ * another actor's message the parent sends after it on the same channel: a find's anchor and
+ * step before the Finder's own (#1307, #442), and the paint question before the window's new
+ * size (native-swap). None moves focus. The anchor reads focus, and takes a blur still to come
+ * as done (#findAnchor). pdf.js's own find goes out after a Vimma:PdfOp `jump` too, and that one
+ * waits: pdf.js scrolls to its match later, so the jump comes first in effect.
+ */
+const AHEAD_OF_A_BLUR = new Set(["Vimma:FindAnchor", "Vimma:FindStep", "Vimma:Painted"]);
+
 /** How many keydowns a document remembers the focus of, for a late Vimma:Blur (#keys). */
 const KEYS_KEPT = 16;
 
@@ -435,12 +448,31 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * The trusted keydowns this document had since its last Vimma:Blur, and for the last
    * KEYS_KEPT of them, by their number in that count, the element that had focus when each
-   * arrived. The content process handles input before other messages, so a key typed right
-   * after Esc can reach the page before Esc's blur does; the blur then must not take the focus
-   * that key gave (#850, insert-focus behaviour 8). No key itself is kept.
+   * arrived. The content process usually handles input before other messages, so a key typed
+   * right after Esc can reach the page before Esc's blur does; the blur then must not take the
+   * focus that key gave (#850, insert-focus behaviour 8). No key itself is kept.
    * @type {{ count: number, focus: { n: number, el: WeakRef<Element> | null }[] }}
    */
   #keys = { count: 0, focus: [] };
+  /**
+   * No trusted keyup has come since this document's last keydown: that key's keypress may still
+   * be on its way (#blurAfterKeys). A keyup, its own or another key's, comes after it. A keyup
+   * that goes to another document leaves it set, and the next blur here waits one task for
+   * nothing.
+   */
+  #keyOpen = false;
+  /**
+   * Esc's blur (Vimma:Blur's data) while it waits for the key events sent before it
+   * (#blurAfterKeys); null otherwise.
+   * @type {{ gen?: unknown, keys?: unknown } | null}
+   */
+  #heldBlur = null;
+  /** How many of Vimma's messages wait behind a held blur (receiveMessage). */
+  #waiting = 0;
+  /** How many of them are blurs (a second Esc): the user has left the field (#findAnchor). */
+  #blursWaiting = 0;
+  /** The document is going away (didDestroy): a held blur or message is dropped. */
+  #gone = false;
   /** @type {WeakRef<HTMLInputElement> | null} the text field a find focused and we blurred */
   #findMatchField = null;
   /**
@@ -475,6 +507,7 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   didDestroy() {
+    this.#gone = true;
     // No events: the document is going away (docs/specs/hover.md decision 5).
     try {
       this.#hover.pageHidden();
@@ -617,10 +650,14 @@ export class VimmaChild extends JSWindowActorChild {
         const el = deepActiveElement(doc);
         const keys = this.#keys;
         keys.focus.push({ n: keys.count++, el: el ? new WeakRef(el) : null });
+        this.#keyOpen = true;
         if (el && el !== doc.body && isEditable(describe(el)).editable) this.#userFields.add(el);
         if (keys.focus.length > KEYS_KEPT) keys.focus.shift();
         return;
       }
+      case "keyup":
+        if (event.isTrusted) this.#keyOpen = false;
+        return;
       case "keypress": {
         // macOS only (VimmaActors registers it there alone). The parent marked this keypress:
         // it is a suggestion key's, sent here for the page to have first (VimmaHost,
@@ -653,6 +690,16 @@ export class VimmaChild extends JSWindowActorChild {
         this.#report(deepActiveElement(doc) ?? doc.body, "focusin");
         return;
       }
+      case "blur":
+        // The window lost focus, perhaps to a frame of its own: an extension's frame has no
+        // actor of Vimma's to report its focus, so the parent looks at the focused frame itself
+        // (docs/specs/keyboard-logins.md decision 8). The message carries nothing to trust. The
+        // pref by its name: actors/ cannot import host/.
+        if (event.originalTarget !== this.contentWindow) return;
+        if (Services.prefs.getBoolPref("vimma.feature.keyboard_logins", false)) {
+          this.sendAsyncMessage("Vimma:FrameFocus");
+        }
+        return;
       case "mousedown": {
         this.#dragging = false;
         this.#watchSelection();
@@ -829,6 +876,59 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   /**
+   * Esc's blur (Vimma:Blur), after the key events the parent sent this document before it
+   * (insert-focus behaviour 10). Keys are input and the blur is a message, and the content
+   * process does not always run input first: within a refresh interval of its last paint it
+   * runs messages ahead of input (InputTaskManager.cpp,
+   * GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment). A key typed into a field
+   * paints, so on a busy page the blur could take the field's focus before the keys typed after
+   * it, which went to the page's body and were lost (#1873). While a key may still be on its
+   * way (fewer keydowns here than `keys`, or the last of them with no keyup after it, as its
+   * keypress comes before that), the blur waits for the input this process has already received: a
+   * task of input priority runs after it, in order (TaskController.h, Task::PriorityCompare).
+   * Vimma's messages that come meanwhile wait behind it the same way (receiveMessage), so `i`
+   * right after Esc focuses after the blur, and `j` scrolls after the keys are in.
+   * @param {{ gen?: unknown, keys?: unknown }} data
+   */
+  #blurAfterKeys(data) {
+    const sent = data.keys;
+    const count = this.#keys.count;
+    if (!isIndex(sent) || count > sent || (count === sent && !this.#keyOpen)) {
+      this.#blur(data);
+      return;
+    }
+    this.#heldBlur = data;
+    this.#afterInput(() => {
+      this.#heldBlur = null;
+      if (!this.#gone) this.#blur(data);
+    });
+  }
+
+  /**
+   * Runs `task` after the input this process has already received (#blurAfterKeys).
+   * @param {() => void} task
+   */
+  #afterInput(task) {
+    Services.tm.dispatchToMainThread(task, Ci.nsIRunnablePriority.PRIORITY_INPUT_HIGH);
+  }
+
+  /**
+   * Esc's blur: the focused element loses focus, unless a key typed after Esc moved it
+   * (#keptByLaterKeys).
+   * @param {{ gen?: unknown, keys?: unknown }} data
+   */
+  #blur(data) {
+    if (isIndex(data.gen)) this.#blurGen = data.gen;
+    const el = deepActiveElement(this.document);
+    if (this.#keptByLaterKeys(data.keys, el)) {
+      // The focus a later key gave stays, and decides the mode with this blur's gen.
+      this.#report(el ?? this.document.body, "focusin");
+      return;
+    }
+    if (el && el !== this.document.body) /** @type {HTMLElement} */ (el).blur();
+  }
+
+  /**
    * Whether keys the page handled after Esc's blur was asked for, but before it arrived, moved
    * the focus (insert-focus behaviour 8). `sent`: the keys the parent let through to this
    * document before it asked; the ones this document counted beyond that came after. Starts
@@ -902,10 +1002,16 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   /**
-   * Resolves once this page has painted since this message came, and that paint has reached the
-   * screen, or after PAINTED_MAX_MS (a page whose refresh does not run). The parent sent the page its new size
-   * before this message, over the same channel, so the next paint is at the new size. A paint
-   * is on screen when the MozAfterPaint of its transaction fires
+   * Resolves once this page has painted at a new size, and that paint has reached the screen,
+   * or after PAINTED_MAX_MS (a page whose refresh does not run, or that gets no new size). The
+   * parent asks before it sends the size, over the same channel, so the page has its old size
+   * now (native-swap, pagesPainted). Each refresh's frame callback, before that refresh lays out
+   * and paints, looks at the page's size; once it has changed, a paint after that point is at
+   * the new size. A paint before it, while this message waits for the size, is not: the page
+   * paints whenever its refresh runs, also between the question and the size (#1680). Reading
+   * innerWidth applies a size that came while the page could not lay out
+   * (PresShell::FlushDelayedResize), which the refresh's paint would apply anyway. A paint is
+   * on screen when the MozAfterPaint of its transaction fires
    * (nsPresContext::NotifyDidPaintForSubtree, on the compositor's DidComposite); the event goes
    * to the chrome event handler, which the page cannot reach.
    * @returns {Promise<void>}
@@ -915,15 +1021,17 @@ export class VimmaChild extends JSWindowActorChild {
     const handler = this.docShell?.chromeEventHandler;
     if (!win || !handler) return Promise.resolve();
     const utils = win.windowUtils;
-    /** @type {number} */
-    let before;
+    /** @type {string} */
+    let size;
     try {
-      before = utils.lastTransactionId;
+      size = `${win.innerWidth}x${win.innerHeight}`;
     } catch {
-      // No docshell or pres context any more (nsDOMWindowUtils::GetLastTransactionId throws
-      // NS_ERROR_UNEXPECTED): the window is going away, and nothing of it will paint.
+      // No docshell or pres context any more: the window is going away, and nothing of it will
+      // paint.
       return Promise.resolve();
     }
+    /** The last transaction before the page had its new size; null until then. */
+    let before = /** @type {number | null} */ (null);
     return new Promise((resolve) => {
       let over = false;
       const done = () => {
@@ -939,28 +1047,67 @@ export class VimmaChild extends JSWindowActorChild {
       /** @param {Event} e */
       const onPaint = (e) => {
         const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
-        if (e.isTrusted && id > before) done();
+        if (e.isTrusted && before !== null && id > before) done();
       };
       // A transaction without invalidations fires no MozAfterPaint: each refresh checks whether
       // one was painted since and none waits for the screen any more.
       const check = () => {
         if (over) return;
         try {
-          if (utils.lastTransactionId > before && !utils.isMozAfterPaintPending) done();
-          else win.requestAnimationFrame(() => Services.tm.dispatchToMainThread(check));
+          // Read also while no size came: it throws once the window has no docshell.
+          const last = utils.lastTransactionId;
+          if (before !== null && last > before && !utils.isMozAfterPaintPending) done();
+          else win.requestAnimationFrame(frame);
         } catch {
           // The window was torn down since the last refresh (its tab closed, #1521): no paint
           // of it is coming, so the wait ends here rather than by its timer.
           done();
         }
       };
+      const frame = () => {
+        if (over) return;
+        try {
+          if (before === null && `${win.innerWidth}x${win.innerHeight}` !== size) {
+            before = utils.lastTransactionId;
+          }
+        } catch {
+          done();
+          return;
+        }
+        Services.tm.dispatchToMainThread(check);
+      };
       handler.addEventListener("MozAfterPaint", onPaint);
-      win.requestAnimationFrame(() => Services.tm.dispatchToMainThread(check));
+      win.requestAnimationFrame(frame);
     });
   }
 
   /** @param {ChildMessage} msg */
   receiveMessage(msg) {
+    if ((!this.#heldBlur && !this.#waiting) || AHEAD_OF_A_BLUR.has(msg.name)) {
+      return this.#receive(msg, false);
+    }
+    // Behind a held blur, in order: the keys typed before Esc, the blur, then this message.
+    const blur = msg.name === "Vimma:Blur";
+    this.#waiting++;
+    if (blur) this.#blursWaiting++;
+    return new Promise((resolve, reject) => {
+      this.#afterInput(() => {
+        this.#waiting--;
+        if (blur) this.#blursWaiting--;
+        try {
+          resolve(this.#gone ? undefined : this.#receive(msg, true));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+  }
+
+  /**
+   * @param {ChildMessage} msg
+   * @param {boolean} queued  it waited behind a held blur: the input received before it has run
+   */
+  #receive(msg, queued) {
     switch (msg.name) {
       case "Vimma:Scroll":
         // pdf.js's presentation mode shows one page at a time: the scroll keys turn pages.
@@ -1005,23 +1152,24 @@ export class VimmaChild extends JSWindowActorChild {
       case "Vimma:ScrollFraction":
         // Where an agent tab is scrolled to (docs/specs/mcp-drive.md D16).
         return this.#scroll.fraction();
-      case "Vimma:Blur": {
-        if (isIndex(msg.data?.gen)) this.#blurGen = msg.data.gen;
-        const el = deepActiveElement(this.document);
-        if (this.#keptByLaterKeys(msg.data?.keys, el)) {
-          // The focus a later key gave stays, and decides the mode with this blur's gen.
-          this.#report(el ?? this.document.body, "focusin");
-          return undefined;
-        }
-        if (el && el !== this.document.body) /** @type {HTMLElement} */ (el).blur();
+      case "Vimma:Blur":
+        // A blur that waited behind another message has had the keys sent before it: holding it
+        // again would put it behind the messages that came after it.
+        if (queued) this.#blur(msg.data ?? {});
+        else this.#blurAfterKeys(msg.data ?? {});
         return undefined;
-      }
       case "Vimma:FocusInput":
         return this.#focusInput(msg.data?.count);
       case "Vimma:FocusLast":
         return this.#focusLast();
       case "Vimma:SuggestionsOpen":
         return this.#suggestionsOpen();
+      case "Vimma:LoginField":
+        return loginFieldReply(this.document);
+      case "Vimma:LoginOpen":
+        return openLoginList(this.document, (el) => this.#focusAtEnd(el), this.manager);
+      case "Vimma:LoginList":
+        return loginListReply(this.document, msg.data);
       case "Vimma:Edit": {
         // ctrl+w, ctrl+u, ctrl+h after the page left them alone (key-handling-batch § 2): the
         // editor's own command on the focused text field, so undo works.
@@ -1085,8 +1233,14 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.consoleEntries(msg.data);
       case "Vimma:AgentCards":
         return this.#agent.cards();
+      case "Vimma:AgentSecretFields":
+        return this.#agent.secretFields();
       case "Vimma:AgentTotal":
         return this.#agent.total();
+      case "Vimma:AgentOutline":
+        return this.#agent.outline();
+      case "Vimma:AgentText":
+        return this.#agent.text(msg.data);
       case "Vimma:AgentSensitiveShown":
         return this.#agent.sensitiveShown();
       case "Vimma:Caret": {
@@ -1176,7 +1330,9 @@ export class VimmaChild extends JSWindowActorChild {
     if (!win || doc.contentType === "application/pdf") return;
     const sel = win.getSelection();
     const active = deepActiveElement(doc);
-    const focused = active && active !== doc.body && active !== doc.documentElement;
+    // A blur still to come (Esc's, behaviour 10) has left the field as far as the user knows.
+    const leaving = this.#heldBlur !== null || this.#blursWaiting > 0;
+    const focused = !leaving && active && active !== doc.body && active !== doc.documentElement;
     if (sel && !focused && !selectionOnScreen(sel, win)) {
       try {
         const pos = win.scrollY || win.scrollX ? doc.caretPositionFromPoint(1, 1) : null;

@@ -21,6 +21,8 @@
  * @property {readonly string[]} [aliases]
  * @property {boolean} [takesChar]  the key after it is its character (`f x`), not a binding
  * @property {string} [line]  a `:` binding's command line (docs/specs/firefox-keys.md decision 5)
+ * @property {{ id: string, command: string | null }} [addon]  an `[addons.keys]` binding's add-on
+ *   and its command, or null for its toolbar button (docs/specs/keyboard-logins.md behaviour 12)
  */
 
 /** @type {ActionDef[]} */
@@ -55,6 +57,8 @@ group("Help", [
   ["show_keybinds", "help.show", "Show all bindings (filter with /)"],
   ["help_close", "help.close", "Close the bindings overlay"],
   ["help_filter", "help.filter", "Filter the bindings overlay"],
+  // Issue #1686: no default key; `:messages`, as Vim's.
+  ["messages", "notice.messages", "List the window's last notices with their time (:messages)"],
 ]);
 
 group("Tabs", [
@@ -198,6 +202,9 @@ group("Page", [
   // docs/specs/page-suggestions.md: ArrowDown and ArrowUp in an open suggestion list.
   ["suggestion_next", "page.suggestion_next", "Next suggestion in an open list"],
   ["suggestion_prev", "page.suggestion_prev", "Previous suggestion in an open list"],
+  // docs/specs/keyboard-logins.md behaviour 1: no default key until the feature is on; hidden
+  // while vimma.feature.keyboard_logins is off (host/addon-ops.mjs).
+  ["login_fill", "login.fill", "Fill the login form from your password manager (:login)"],
 ]);
 
 // docs/specs/firefox-keys.md decision 3: Firefox's own features on Firefox's keys, each running
@@ -456,6 +463,8 @@ group("Agents", [
 group("Add-ons", [
   ["addon_picker", "addons.picker", "Add-on picker: popup, options, on/off, remove, update"],
   ["addon_popup", "addons.popup", "Open an add-on's popup by name (:addon name)"],
+  // docs/specs/keyboard-logins.md behaviour 11: no default key; hidden as login_fill is.
+  ["addon_commands", "addons.commands", "Picker of every add-on's commands (:addoncommands)"],
 ]);
 
 // docs/specs/site-permissions.md: no default key, only `:site`.

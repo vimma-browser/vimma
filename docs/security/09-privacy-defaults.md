@@ -2,7 +2,8 @@
 
 Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
 [m0-safebrowsing-key](../specs/m0-safebrowsing-key.md),
-[password-storage](../specs/password-storage.md), [agent-apis](../specs/agent-apis.md).
+[password-storage](../specs/password-storage.md), [agent-apis](../specs/agent-apis.md),
+[recorded-apis](../specs/recorded-apis.md), [keyboard-logins](../specs/keyboard-logins.md).
 
 - P1. Vimma **must** be built without telemetry reporting and upload nothing.
   [`test_no_telemetry_upload`](../../tests/browser/browser_vimma_mozilla_services.js)
@@ -86,10 +87,13 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`primary_password_dialog_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
-- P12. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
-  first used, again with its `ETag` at most once a day while it is used, and on
-  `:api refresh <name>`; **never** when the file is read, and nothing at all while
-  `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
+- P12. A service's OpenAPI description, named by its file in `apis/`, is downloaded only when its service is
+  first used, again with its `ETag` at most once a day while it is used (after a failed
+  revalidation of a cached index, at most every 5 minutes until one succeeds), and on
+  `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
+  **never** when the file is read. While `apis/` holds no service and `[mcp] api_propose` is
+  `"off"`, no description is downloaded except one the user asks for with `:api add <address>`
+  ([agent-apis](../specs/agent-apis.md), decisions 9 and 18, with 18's since-changed note).
   The download goes to the `spec` address alone, made as an agent's API request is
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
   60 s, never carrying a service's token (M71), refused before any request when the address is
@@ -98,18 +102,38 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   local address (M69 lists what this does not cover: a proxy, a locked captive portal, and the
   local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's
   `vimma_api_call` downloads a description not yet cached before its question, since the
-  request it asks about is built from the index. It tells the description's host only that this browser asked for it. At most
+  request it asks about is built from the index. An agent's proposal of a service downloads
+  its description once, before the question (for an agent without a grant, after a question of
+  its own; 12-agents-mcp.md M73), from the
+  `spec` the question showed, to check that it names `base`'s origin; a refused proposal keeps
+  nothing of it, and a tried one keeps its index in memory only, never in the profile. The
+  user's `:api add <address>` downloads the description at that address before its question,
+  since the question shows the `base` taken from it. It tells the description's host only that this browser asked for it. At most
   32 MiB of the unpacked body is read, counted as each piece arrives, so a compression bomb is
   stopped there rather than buffered. The download and a file's
   read happen in the parent; the worker that converts the description is handed its bytes and
   makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
-  is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
-  `spec` address or path and nothing else of the user's; an index whose service leaves
-  `apis.toml` is deleted at the next read, and the whole folder when the feature turns off.
+  is the compiled operation index, in `<profile>/vimma/api-index/` (mode 0600), which holds the
+  `spec` address or path and nothing else of the user's. A download that fails, or a
+  downloaded description that no longer converts, leaves the last good index in force and in the
+  cache (behaviour 65), while a description file that no longer converts leaves none, and the time and reason of the failure are held in memory only; an index whose service leaves
+  `apis/` (removed by hand or with `:api remove`) is deleted at the next read. The indexes earlier builds kept in `<profile>/vimma/apis/`
+  (only the files named by a hash) are deleted at the first read. Beside the stored tokens,
+  `<profile>/vimma/api-tokens.json` (mode 0600) keeps for each token entered the origin it is
+  bound to, the date it was entered, the expiry date the user typed and the expiry notice last
+  said, never any part of the token (12-agents-mcp.md M71); an entry goes when its token is
+  forgotten. A service whose file sets `token_query` (behaviour 53) gets its key in each
+  request's address, which the service and any proxy on the way see and may log, as they would
+  for any client of that service; Vimma shows and keeps that address with `[token]` in its
+  place (12-agents-mcp.md M71), and the guide advises a header where the service takes one.
+  `<profile>/vimma/api-operations-seen.json` (mode 0600) keeps, for each service with `only`,
+  the ids of the operations approved and of those in force at the last index, and a SHA-256
+  digest of its `spec`, `only` and `base`, never an address ([agent-apis](../specs/agent-apis.md)
+  behaviour 56); a service's entry goes when its file leaves `apis/`.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
-  [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`apis_toml_is_read_and_an_error_keeps_the_last_good_services`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`without_service_files_nothing_is_in_force_or_downloaded`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`service_files_are_read_and_an_error_puts_only_its_own_out_of_force`](../../tests/browser/browser_vimma_agent_apis.js),
   [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
@@ -117,4 +141,74 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_description_on_a_name_of_a_local_address_is_not_downloaded`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`the_index_worker_converts_bytes_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_failed_refresh_keeps_the_index_and_marks_the_row`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
+  [`api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
+  [`a_broken_description_file_keeps_no_index_and_says_so`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)
+- P13. A recording ([recorded-apis](../specs/recorded-apis.md) behaviours 7 to 14, 33 and 50;
+  23-recorded-apis.md) reads the requests and replies, bodies included, that pages of the agent
+  containers (the agent workspace's own and each conversation's own, whoever started it) make with `fetch` or `XMLHttpRequest` from a top-level page on the recorded site to its own hosts with a JSON reply (RA4), and nothing else, and **never** anything while `vimma.feature.api_record` is off. The
+  raw traffic is held in the parent process's memory and dropped at the stop (RA6). The seen
+  list, shapes only (RA5), is held in memory until Vimma quits, `:api remove` or a new
+  recording of that name. Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
+  hold shapes, the approved ids, the purpose and the date of the recording. Besides those, the daily caps (RA10) keep the times of a recorded service's calls across restarts, never a value.
+  What a recording reads and holds:
+  [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
+  [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
+  What a keep and the daily caps write: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A recording is also to keep a few values of the traffic (RA15): two media types with their
+  operation, the `Accept` a page's script set and a JSON body's `Content-Type`, which are
+  written in the description as part of the shape; and header and parameter values that the
+  site sends every time and that pass every test of RA15's filter. Those values are held in
+  memory with the seen list, shown in the question of a keep, written by the keep to the
+  service's own file (F11) and **never** to the description or the profile, sent **only**
+  to the recorded site's own hosts, and **never** sent to a model by Vimma (RA16). A
+  recording counts the script requests to the site's own hosts whose reply is a page, and
+  those that go to another company's host with a JSON reply, of which it reads only the host
+  name and the reply's media type; it keeps the counts and at most three host names with the
+  seen list and in the description, which a keep writes (RA20):
+  [`a_stop_says_what_the_recording_did_not_cover`](../../tests/browser/browser_vimma_api_record_uncovered.js).
+  Built: the kept `Accept` (in the description), and the values held with the seen list,
+  shown in the question of a keep and written by it to the service's own file, never to the
+  description or the profile:
+  [`a_constant_is_kept_with_the_seen_list_and_a_set_cookie_value_is_not`](../../tests/browser/browser_vimma_api_record_keep.js),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): a call does not
+  yet send a kept header or default.
+- P14. Vimma **never** holds a saved login. For Firefox's saved logins the login key
+  (`login.fill`, spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 3 and decisions 3,
+  4 and 16) asks the page's frames which field Firefox's login manager treats as a login field,
+  focuses it as `gi` does and opens Firefox's own list (the form fill controller's
+  `showPopup()`): the list, the fill, the primary password prompt and the "connection is not
+  secure" row stay Firefox's, and nothing is written into the page before the user's `Enter`.
+  Vimma selects the list's first login, and **none** when the list starts with Firefox's
+  "connection is not secure" row, so that `Enter` alone fills nothing there; never an action
+  row (the footer that opens the password manager, a generated password). A
+  frame's answer is only the field's kind and whether it has focus (`parseLoginFieldReply`;
+  anything else is dropped). The one fact about saved logins the parent reads is how many Firefox
+  holds for the field's origin and the other origins of its site that Firefox's list offers
+  and that can be named without listing the store (its `http:` twin, its parent hosts, `www.` of
+  its base domain), counted with `countLoginsAsync`, which decrypts nothing and asks for no
+  primary password. The origin is read in the parent from the frame's principal, never from
+  the page's answer. For a manager add-on Vimma runs its command or opens its popup (A4 to A6)
+  and reads nothing of its vault. No user name, origin of a login, field value or command
+  argument is written to a log, the browser console or `about:vimma`. Accepted risk: a filled
+  password is a field value the page's scripts can read, after this key as after a click, and
+  with `fill_on_load = false` the key keeps that setting's promise (P10). Accepted risk: when
+  the user presses the key, the page can tell from whether its field takes focus whether logins
+  are saved for its site, as it can from Firefox filling a form on load. Accepted risk: the key
+  gives each frame 2 s to answer (`LOGIN_FRAME_WAIT_MS`, so that a frame of another site on a
+  busy machine is not missed), and a key or click meanwhile does not cancel it, so a slow frame's
+  field can take focus after the user has moved on within the tab; it does not once the tab is
+  no longer the selected one or that frame shows another document.
+  [`the_key_focuses_the_username_field_and_opens_the_list`](../../tests/browser/browser_vimma_login_fill.js),
+  [`nothing_is_filled_before_enter`](../../tests/browser/browser_vimma_login_fill.js),
+  [`enter_fills_the_selected_login`](../../tests/browser/browser_vimma_login_fill.js),
+  [`an_insecure_page_selects_no_row`](../../tests/browser/browser_vimma_login_fill.js),
+  [`a_list_without_a_login_selects_no_row`](../../tests/browser/browser_vimma_login_fill.js),
+  [`the_field_in_a_cross_origin_frame_is_found`](../../tests/browser/browser_vimma_login_fill.js),
+  [`no_saved_login_says_so`](../../tests/browser/browser_vimma_login_fill.js),
+  [`counting_the_logins_asks_for_no_primary_password`](../../tests/browser/browser_vimma_login_fill.js),
+  [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`parseLoginFieldReply`](../../packages/vimma-core/test/logins.test.ts),
+  [`reads saved logins only for its own keys, never a site's`](../../tools/security/test/chrome-source.test.ts).

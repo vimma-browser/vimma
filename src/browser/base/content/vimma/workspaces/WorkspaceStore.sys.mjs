@@ -11,6 +11,9 @@
  * It also owns the temporary containers (docs/specs/temporary-containers.md): it creates them,
  * records them in the same file, deletes each when its last tab is gone, and deletes what a
  * crash left at the next start; core's tempcontainers.mjs holds their rules.
+ * And the agent conversations' containers (docs/specs/agent-chat-v2.md Behaviours 36-41): one
+ * for each conversation of the built-in agent, inside the agent workspace, found by its name,
+ * which core's agent-owners.mjs makes from the conversation's stored id.
  */
 
 import {
@@ -39,6 +42,11 @@ import {
   withTemporary,
   withoutTemporary,
 } from "../core/tempcontainers.mjs";
+import {
+  conversationContainerName,
+  conversationOfContainer,
+  planConversationCleanup,
+} from "../core/agent-owners.mjs";
 
 /** @import { Definitions, WorkspaceDefinition } from "../core/workspacedefs.mjs" */
 /** @import { RecordedTemporary, TemporaryRecord } from "../core/tempcontainers.mjs" */
@@ -48,6 +56,11 @@ import {
  * @typedef {"BrowserWindowTracker" | "ContextualIdentityService" | "JSONFile"
  *   | "PrivateBrowsingUtils" | "WorkspaceRouter"} LazyName
  */
+// System modules have no timer globals.
+const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
+  "resource://gre/modules/Timer.sys.mjs",
+);
+
 const lazy = /** @type {Lazy<LazyName>} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -66,8 +79,38 @@ const CONTAINERS_PREF = "privacy.userContext.enabled";
 export const CONTAINERS_OFF_ALERT =
   "workspaces off: containers are disabled (set privacy.userContext.enabled to true, restart)";
 const DELETED_TOPIC = "contextual-identity-deleted";
-/** A content process's browser is gone, after its last session update (closeContainerTabs). */
+/** A content process's browser is gone (subject: its nsIRemoteTab): it writes no more site data. */
 const BROWSER_DESTROYED_TOPIC = "ipc:browser-destroyed";
+/**
+ * SessionStore has a closed tab's last session update (subject: its `<browser>`) and has listed
+ * the tab as closed if the update makes it worth listing (SessionStore's
+ * #onFinalTabStateUpdateComplete). The update waits for the content process's flush reply and a
+ * round trip to the background thread for the tab's session storage
+ * (SessionStoreParent::FlushAllSessionStoreChildren,
+ * CanonicalBrowsingContext::UpdateSessionStoreSessionStorage), so it can come after
+ * ipc:browser-destroyed.
+ */
+const SESSION_FLUSHED_TOPIC = "sessionstore-browser-shutdown-flush";
+/**
+ * A tab's content process crashed (subject: its nsFrameLoader, whose ownerElement is the
+ * `<browser>`). A browser that crashes before its frame loader is torn down gets no last session
+ * update (nsFrameLoader::RequestFinalTabStateFlush finds no window global), and SessionStore
+ * ignores a crashed browser's updates (its #crashedBrowsers).
+ */
+const FRAMELOADER_CRASHED_TOPIC = "oop-frameloader-crashed";
+/**
+ * A window closed (subject: the window), its tabs with it: they fire no TabClose. SessionStore
+ * records the closed window at this point and again once its tabs' last session updates came.
+ */
+const WINDOW_CLOSED_TOPIC = "domwindowclosed";
+/**
+ * How long a deletion waits for a closing tab's last session update once its content browser is
+ * gone. The update comes within milliseconds; the limit is for a browser that never gets one
+ * (nsFrameLoader::RequestFinalTabStateFlush sends nothing for a replaced browsing context), so a
+ * deletion is not held for good once the browser is gone: a workspace's container is deleted
+ * with nothing left to delete it later. An update later than the limit lists the tab again.
+ */
+const SESSION_UPDATE_LIMIT_MS = 5000;
 
 /**
  * Whether an extension opened this tab or window: `tabs.create` and `windows.create` pass the
@@ -165,8 +208,10 @@ export class WorkspaceStoreImpl {
   /** @type {readonly TemporaryRecord[]} */
   #temporary = [];
   /**
-   * Recorded containers the startup cleanup deleted this session: a tab session restore brings
-   * back in one is closed (WindowWorkspaces), since its container is gone (decision 18).
+   * Recorded containers the startup cleanup deleted this session, conversations' containers
+   * deleted (agent-chat-v2 V26) and deleted workspaces' containers: a tab session restore (or
+   * undo-close-tab during a deletion) brings back in one is closed
+   * (WindowWorkspaces), since its container is gone (decision 18).
    * @type {Set<number>}
    */
   #purged = new Set();
@@ -174,19 +219,33 @@ export class WorkspaceStoreImpl {
   /** @type {Set<number>} */
   #purgedClosed = new Set();
   /**
-   * The content browsers of closing temporary tabs, per container: the container waits for
-   * them, so that their last session update reaches SessionStore before the deletion makes it
-   * forget their closed tabs; an update after it would list the tab as closed again.
-   * @type {Map<number, Set<number>>}
+   * What each container of closing tabs waits for before it is deleted (a temporary one, a
+   * deleted one's restored tabs, a workspace's or a conversation's being deleted): each tab's
+   * content browser to be gone (its remote tab id, until ipc:browser-destroyed) and SessionStore
+   * to have its last session update (its `<browser>`, until sessionstore-browser-shutdown-flush,
+   * a crash that leaves none, or SESSION_UPDATE_LIMIT_MS after the browser is gone). The deletion
+   * makes SessionStore forget the container's closed tabs and windows; an update after it would
+   * list the tab, or the window it closed with, as closed again.
+   * @type {Map<number, Set<number | Element>>}
    */
   #closing = new Map();
+  /** The `<browser>` of each closing tab's remote tab id (#closing). */
+  /** @type {Map<number, Element>} */
+  #remotes = new Map();
+  /** Deletions waiting for #closing to clear their container (#closeContainerTabs). */
+  /** @type {Map<number, (() => void)[]>} */
+  #settled = new Map();
+  /** The SESSION_UPDATE_LIMIT_MS timer of each gone browser still waited for. */
+  /** @type {Map<Element, ReturnType<typeof setTimeout>>} */
+  #limits = new Map();
+  #sessionUpdateLimitMs;
   #watchingBrowsers = false;
 
   /**
    * @param {{ path?: string, config?: readonly Workspace[],
    *   enabled?: () => boolean, saveDelayMs?: number, cachePref?: string | null,
    *   watch?: boolean, agent?: string | null, agentPref?: string | null,
-   *   agentCachePref?: string | null }} [options]
+   *   agentCachePref?: string | null, sessionUpdateLimitMs?: number }} [options]
    *   `config` is the resolved `[workspaces]` (core `mergeWithDefaults(...).workspaces`);
    *   ConfigHost passes it once it reads `config.toml`. `enabled` reads the containers pref.
    *   `cachePref` (the app's store only) caches, for the next start, the container of the last
@@ -194,7 +253,7 @@ export class WorkspaceStoreImpl {
    *   `watch` (the app's store only) replaces a workspace's container deleted outside Vimma.
    *   `agent` is the agent workspace's name (`[mcp] workspace`), ensured at every reconcile
    *   (docs/specs/vimma-mcp.md, decision 8); null for none. `agentPref` records the id of one
-   *   the store made.
+   *   the store made. `sessionUpdateLimitMs` replaces SESSION_UPDATE_LIMIT_MS (a test's store).
    */
   constructor({
     path = PathUtils.join(PathUtils.profileDir, DEFINITIONS_FILE),
@@ -206,7 +265,9 @@ export class WorkspaceStoreImpl {
     watch = false,
     agent = null,
     agentPref = null,
+    sessionUpdateLimitMs = SESSION_UPDATE_LIMIT_MS,
   } = {}) {
+    this.#sessionUpdateLimitMs = sessionUpdateLimitMs;
     this.#agent = agent;
     this.#agentPref = agentPref;
     this.#cachePref = cachePref;
@@ -444,7 +505,11 @@ export class WorkspaceStoreImpl {
     this.definitions = definitions;
     this.#save();
     if (ours) {
-      await CIS.closeContainerTabs(ucid);
+      await this.#closeContainerTabs(ucid);
+      // A tab reopened in it during the wait (undo-close-tab, a page's pop-up) is closed by its
+      // window once the container is gone, and its data deleted once more, as for a
+      // conversation's container below.
+      this.#purged.add(ucid);
       CIS.remove(ucid);
     }
     this.#notify([id]);
@@ -536,10 +601,13 @@ export class WorkspaceStoreImpl {
     if (!agent && others.length === 1) {
       throw storeError("last-workspace", "cannot close the last workspace");
     }
-    // Never 0: that would close every container tab in every window.
+    // Never 0: that would close every container tab in every window. Emptying the agent
+    // workspace closes its conversations' tabs too, whose containers and logins stay with the
+    // conversations (docs/specs/agent-chat-v2.md V22).
     const ucid = /** @type {WorkspaceDefinition} */ (w).userContextId;
-    if (ucid !== null && ucid > 0) {
-      await lazy.ContextualIdentityService.closeContainerTabs(ucid);
+    const ucids = [ucid, ...(agent ? this.conversationContainers() : [])];
+    for (const c of ucids) {
+      if (c !== null && c > 0) await lazy.ContextualIdentityService.closeContainerTabs(c);
     }
     return { cleared: false };
   }
@@ -561,12 +629,16 @@ export class WorkspaceStoreImpl {
     if (asked && (asked.id !== w.id || asked.userContextId !== w.userContextId)) {
       throw storeError("changed", `"${w.name}" changed since you were asked; nothing was deleted`);
     }
-    const ucid = w.userContextId;
-    // Never 0: that pattern would be the default container's data, not the agent's.
-    if (ucid === null || ucid <= 0) return;
-    Services.clearData.deleteDataFromOriginAttributesPattern({
-      userContextId: ucid,
-    });
+    // And every conversation's container (docs/specs/agent-chat-v2.md Behaviour 40), whose
+    // containers stay, as the agent workspace's does.
+    const ucids = [w.userContextId, ...this.conversationContainers()];
+    for (const ucid of ucids) {
+      // Never 0: that pattern would be the default container's data, not the agent's.
+      if (ucid === null || ucid <= 0) continue;
+      Services.clearData.deleteDataFromOriginAttributesPattern({
+        userContextId: ucid,
+      });
+    }
   }
 
   /**
@@ -689,14 +761,175 @@ export class WorkspaceStoreImpl {
   }
 
   /**
-   * Whether `userContextId` is the agent workspace's container (any of #agentIds').
+   * Whether `userContextId` is the agent workspace's container (any of #agentIds'), or one of
+   * its conversations' containers (docs/specs/agent-chat-v2.md V22): the places that keep
+   * agent pages apart (pop-ups, permissions, downloads, outside opens) treat them all alike.
    * @param {number | null | undefined} userContextId
    */
   isAgentContainer(userContextId) {
     if (!userContextId) return false;
     this.ensureLoaded();
     const owner = this.definitions.workspaces.find((w) => w.userContextId === userContextId);
-    return !!owner && this.#agentIds().has(owner.id);
+    if (owner) return this.#agentIds().has(owner.id);
+    return this.isConversationContainer(userContextId);
+  }
+
+  /**
+   * The stored id of the conversation whose container `userContextId` is (agent-chat-v2 V22),
+   * or null: a container that still has the name Vimma gave it and that no workspace owns. Read
+   * from the live identity each time, so a container renamed or deleted outside Vimma is no
+   * conversation's from then on.
+   * @param {number | string | null | undefined} userContextId
+   * @returns {string | null}
+   */
+  conversationOf(userContextId) {
+    const id = Number(userContextId);
+    if (!Number.isInteger(id) || id <= 0 || this.disabled) return null;
+    if (this.definitions.workspaces.some((w) => w.userContextId === id)) return null;
+    let identity;
+    try {
+      identity = lazy.ContextualIdentityService.getPublicIdentityFromId(id);
+    } catch {
+      return null;
+    }
+    return conversationOfContainer(identity?.name);
+  }
+
+  /**
+   * Whether `userContextId` is a conversation's container (agent-chat-v2 V22).
+   * @param {number | string | null | undefined} userContextId
+   */
+  isConversationContainer(userContextId) {
+    return this.conversationOf(userContextId) !== null;
+  }
+
+  /**
+   * The workspace a conversation's container belongs to: the agent workspace's id, or undefined
+   * for any other container (WindowWorkspaces puts its tabs there, not among the foreign ones).
+   * @param {number} userContextId
+   * @returns {string | undefined}
+   */
+  conversationWorkspace(userContextId) {
+    if (!this.isConversationContainer(userContextId)) return undefined;
+    return this.agent?.id;
+  }
+
+  /**
+   * The definition of the workspace whose tabs container `userContextId` holds: the workspace
+   * that owns it, or the agent workspace for a conversation's container (agent-chat-v2 V22);
+   * undefined for any other container, 0 included.
+   * @param {number | null | undefined} userContextId
+   * @returns {WorkspaceDefinition | undefined}
+   */
+  workspaceOfContainer(userContextId) {
+    if (!userContextId) return undefined;
+    const owner = this.definitions.workspaces.find((w) => w.userContextId === userContextId);
+    if (owner) return owner;
+    return this.isConversationContainer(userContextId) ? (this.agent ?? undefined) : undefined;
+  }
+
+  /**
+   * The container of the conversation with stored id `uid`, or null before its first tab.
+   * @param {string} uid
+   * @returns {number | null}
+   */
+  conversationContainer(uid) {
+    if (!uid || this.disabled) return null;
+    const name = conversationContainerName(uid);
+    const workspaces = this.#workspaceContainers();
+    const identity = lazy.ContextualIdentityService.getPublicIdentities().find(
+      (i) => i.name === name && !workspaces.includes(i.userContextId),
+    );
+    return identity?.userContextId ?? null;
+  }
+
+  /**
+   * The container of conversation `uid`, made with its first tab (agent-chat-v2 V26) in the
+   * agent workspace's colour and icon. Never a workspace's, and never shared with another
+   * conversation: its name holds the conversation's stored id.
+   * @param {string} uid
+   * @returns {number}
+   */
+  createConversationContainer(uid) {
+    this.#writable();
+    const known = this.conversationContainer(uid);
+    if (known !== null) return known;
+    const agent = this.agent;
+    if (!agent || agent.userContextId === null) {
+      throw storeError("no-agent", "there is no agent workspace");
+    }
+    const name = conversationContainerName(uid);
+    return lazy.ContextualIdentityService.create(name, agent.icon, agent.color).userContextId;
+  }
+
+  /**
+   * Deletes conversation `uid`'s container (agent-chat-v2 Behaviour 40): closes its tabs in
+   * every window, then removes it through ContextualIdentityService.remove, which deletes its
+   * cookies, storage and cache. Returns whether there was one.
+   * @param {string} uid
+   * @returns {Promise<boolean>}
+   */
+  async deleteConversationContainer(uid) {
+    const ucid = this.conversationContainer(uid);
+    // Never 0: closeContainerTabs(0) closes every container tab in every window.
+    if (ucid === null || ucid <= 0) return false;
+    const CIS = lazy.ContextualIdentityService;
+    // A window whose every tab is in it would close with them: it keeps a new tab of its own.
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      const tabs = /** @type {MozTabbrowserTab[]} */ (win.closed ? [] : (win.gBrowser?.tabs ?? []));
+      const live = tabs.filter((t) => !t.closing);
+      if (live.length && live.every((t) => t.userContextId === ucid)) {
+        const b = /** @type {BrowserWindow} */ (win);
+        b.gBrowser.addTrustedTab(b.BROWSER_NEW_TAB_URL, {
+          userContextId: this.nonAgentUserContextId(b) ?? 0,
+        });
+      }
+    }
+    await this.#closeContainerTabs(ucid);
+    // Checked again after the wait: it is removed only while it still has its name.
+    if (this.conversationOf(ucid) !== uid) return true;
+    // A tab session restore brings back in it later (a start's cleanup can run before the
+    // restore ends) is closed by its window, and its data deleted once more when it closes, as
+    // for a temporary container the startup cleanup deleted (temporary-containers decision 18).
+    this.#purged.add(ucid);
+    CIS.remove(ucid);
+    return true;
+  }
+
+  /**
+   * Every conversation's container, for `:mcp forget` (agent-chat-v2 Behaviour 40).
+   * @returns {number[]}
+   */
+  conversationContainers() {
+    if (this.disabled) return [];
+    return lazy.ContextualIdentityService.getPublicIdentities()
+      .map((i) => i.userContextId)
+      .filter((ucid) => this.isConversationContainer(ucid));
+  }
+
+  /**
+   * The startup cleanup of the conversations' containers (agent-chat-v2 V26): each whose
+   * conversation is neither stored (`stored`, the store's file names) nor in memory (`keep`) is
+   * deleted with its site data, its tabs closed first. Returns the containers deleted.
+   * @param {{ stored: Iterable<string>, keep: () => Iterable<string> }} ids  `keep` is read
+   *   when the plan is made, so a conversation that made its container meanwhile keeps it
+   * @returns {Promise<number[]>}
+   */
+  async cleanConversationContainers({ stored, keep }) {
+    if (this.disabled || this.readOnly) return [];
+    const CIS = lazy.ContextualIdentityService;
+    const doomed = planConversationCleanup(CIS.getPublicIdentities(), {
+      stored,
+      keep: keep(),
+      workspaceContainers: this.#workspaceContainers(),
+    });
+    for (const ucid of doomed) {
+      const uid = this.conversationOf(ucid);
+      if (uid !== null) await this.deleteConversationContainer(uid);
+    }
+    // The windows close what session restore brought back in them (#dropPurged).
+    if (doomed.length) this.#notify([]);
+    return doomed;
   }
 
   /**
@@ -856,8 +1089,8 @@ export class WorkspaceStoreImpl {
 
   /**
    * A tab of a temporary or deleted container is closing (WindowWorkspaces' TabClose): once no
-   * tab of that container is left in any window and its content browsers are gone, the
-   * container is deleted (#sweep).
+   * tab of that container is left in any window, and its content browsers are gone and
+   * SessionStore has their last updates, the container is deleted (#sweep).
    * @param {MozTabbrowserTab} tab
    */
   temporaryTabClosing(tab) {
@@ -865,27 +1098,99 @@ export class WorkspaceStoreImpl {
     const purged = this.#purged.has(ucid);
     if (!purged && !this.isTemporaryContainer(ucid)) return;
     if (purged) this.#purgedClosed.add(ucid);
-    const remote = tab.linkedBrowser?.frameLoader?.remoteTab?.tabId;
-    if (typeof remote === "number") {
-      const ids = this.#closing.get(ucid) ?? new Set();
-      ids.add(remote);
-      this.#closing.set(ucid, ids);
-    }
+    this.#waitForClose(ucid, tab);
     this.#watchBrowsers();
     Services.tm.dispatchToMainThread(this.#sweep);
+  }
+
+  /**
+   * Container `ucid` is deleted only once closing tab `tab` is gone and SessionStore has its last
+   * session update (#closing).
+   * @param {number} ucid
+   * @param {MozTabbrowserTab} tab
+   */
+  #waitForClose(ucid, tab) {
+    const browser = tab.linkedBrowser;
+    const remote = browser?.frameLoader?.remoteTab?.tabId;
+    if (typeof remote !== "number") return;
+    const waits = this.#closing.get(ucid) ?? new Set();
+    waits.add(remote);
+    waits.add(browser);
+    this.#closing.set(ucid, waits);
+    this.#remotes.set(remote, browser);
+  }
+
+  /**
+   * Closes every tab of container `ucid` in every window, as
+   * ContextualIdentityService.closeContainerTabs does, and resolves once they are gone and
+   * SessionStore has their last session updates (#closing), so that deleting the container next
+   * leaves none of them, nor a window they closed with, to reopen. closeContainerTabs waits for
+   * the content browsers only, and the last update can come after them.
+   * @param {number} ucid  never 0
+   * @returns {Promise<void>}
+   */
+  #closeContainerTabs(ucid) {
+    this.#watchBrowsers();
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      const gBrowser = /** @type {BrowserWindow} */ (win).gBrowser;
+      const tabs = gBrowser?.tabs ?? [];
+      if (win.closed) {
+        // A closing window takes its tabs with it, and SessionStore keeps it once every tab of
+        // it has its last update (#windowClosed).
+        if (tabs.some((t) => t.userContextId === ucid)) {
+          for (const tab of tabs) this.#waitForClose(ucid, tab);
+        }
+        continue;
+      }
+      for (const tab of tabs.filter((t) => t.userContextId === ucid).reverse()) {
+        this.#waitForClose(ucid, tab);
+        // The user answered yes to the deletion: a page's "leave this page?" question would
+        // hold it, with the container kept.
+        gBrowser.removeTab(tab, { skipPermitUnload: true });
+      }
+    }
+    return new Promise((resolve) => {
+      this.#settled.set(ucid, [...(this.#settled.get(ucid) ?? []), resolve]);
+      Services.tm.dispatchToMainThread(this.#sweep);
+    });
   }
 
   #watchBrowsers() {
     if (this.#watchingBrowsers) return;
     Services.obs.addObserver(this.#browserDestroyed, BROWSER_DESTROYED_TOPIC);
+    Services.obs.addObserver(this.#sessionFlushed, SESSION_FLUSHED_TOPIC);
+    Services.obs.addObserver(this.#frameLoaderCrashed, FRAMELOADER_CRASHED_TOPIC);
+    Services.obs.addObserver(this.#windowClosed, WINDOW_CLOSED_TOPIC);
     this.#watchingBrowsers = true;
   }
 
   #unwatchBrowsers() {
     if (!this.#watchingBrowsers) return;
     Services.obs.removeObserver(this.#browserDestroyed, BROWSER_DESTROYED_TOPIC);
+    Services.obs.removeObserver(this.#sessionFlushed, SESSION_FLUSHED_TOPIC);
+    Services.obs.removeObserver(this.#frameLoaderCrashed, FRAMELOADER_CRASHED_TOPIC);
+    Services.obs.removeObserver(this.#windowClosed, WINDOW_CLOSED_TOPIC);
+    this.#remotes.clear();
+    for (const limit of this.#limits.values()) clearTimeout(limit);
+    this.#limits.clear();
     this.#watchingBrowsers = false;
   }
+
+  /** @param {unknown} subject  the `<browser>` whose last session update SessionStore has */
+  #sessionFlushed = (subject) => {
+    const browser = /** @type {Element} */ (subject);
+    clearTimeout(this.#limits.get(browser));
+    this.#limits.delete(browser);
+    for (const waits of this.#closing.values()) waits.delete(browser);
+    Services.tm.dispatchToMainThread(this.#sweep);
+  };
+
+  /** @param {unknown} subject  the nsFrameLoader whose content process crashed */
+  #frameLoaderCrashed = (subject) => {
+    const browser = /** @type {{ ownerElement?: Element | null }} */ (subject).ownerElement;
+    if (browser) for (const waits of this.#closing.values()) waits.delete(browser);
+    Services.tm.dispatchToMainThread(this.#sweep);
+  };
 
   /** @param {unknown} subject  the nsIRemoteTab whose browser is gone */
   #browserDestroyed = (subject) => {
@@ -896,31 +1201,66 @@ export class WorkspaceStoreImpl {
     } catch {
       // not a remote tab
     }
-    for (const ids of this.#closing.values()) if (id !== undefined) ids.delete(id);
-    // After the other observers of this browser's end, SessionStore's included.
+    if (id === undefined) return;
+    for (const waits of this.#closing.values()) waits.delete(id);
+    const browser = this.#remotes.get(id);
+    this.#remotes.delete(id);
+    if (browser && [...this.#closing.values()].some((waits) => waits.has(browser))) {
+      const limit = setTimeout(() => this.#sessionFlushed(browser), this.#sessionUpdateLimitMs);
+      this.#limits.set(browser, limit);
+    }
     Services.tm.dispatchToMainThread(this.#sweep);
   };
 
   /**
-   * Deletes each temporary container no open tab in any window uses and no closing tab's
-   * content browser is still waited for (decision 18); the window a pop-up closes with is one
-   * such window. The deletion goes through ContextualIdentityService.remove, which deletes its
-   * cookies, storage and cache and makes SessionStore forget its closed tabs; only a container
-   * canRemoveTemporary allows is removed. A deleted container's restored tabs, once closed, get
-   * their data deleted once more, since a selected one loaded its page meanwhile.
+   * A window closed with its tabs, which fire no TabClose: its temporary tabs, and while the
+   * store watches browsers its tabs of a deleted container, are waited for as closing tabs are.
+   * SessionStore decides to keep the closed window once every tab of it has its last update, so
+   * their containers wait for all of the window's tabs, those of other containers included.
+   * @param {unknown} subject  the window
+   */
+  #windowClosed = (subject) => {
+    const win = /** @type {{ gBrowser?: { tabs: MozTabbrowserTab[] } }} */ (subject);
+    const tabs = win.gBrowser?.tabs ?? [];
+    const ucids = new Set(
+      tabs
+        .map((t) => t.userContextId)
+        .filter((u) => this.#purged.has(u) || this.isTemporaryContainer(u)),
+    );
+    if (!ucids.size) return;
+    for (const tab of tabs) {
+      for (const ucid of ucids) this.#waitForClose(ucid, tab);
+      if (!tab.closing) this.temporaryTabClosing(tab);
+    }
+  };
+
+  /**
+   * Deletes each temporary container no open tab in any window uses and no closing tab is still
+   * waited for (#closing; decision 18). A window that is closing counts until it is gone, and its
+   * tabs are then waited for (#windowClosed), since SessionStore records the closed window first;
+   * the window a pop-up closes with is one such window. The deletion goes through
+   * ContextualIdentityService.remove, which deletes its cookies, storage and cache and makes
+   * SessionStore forget its closed tabs and windows; only a container canRemoveTemporary allows
+   * is removed. A deleted container's restored tabs, once closed, get their data deleted once
+   * more, since a selected one loaded its page meanwhile. A deletion waiting in
+   * #closeContainerTabs goes on once its container's closing tabs are clear.
    */
   #sweep = () => {
     /** @type {Set<number>} */
     const busy = new Set();
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
-      if (win.closed) continue;
       for (const t of /** @type {MozTabbrowserTab[]} */ (win.gBrowser?.tabs ?? [])) {
         if (!t.closing) busy.add(t.userContextId);
       }
     }
-    for (const [ucid, ids] of this.#closing) {
-      if (ids.size) busy.add(ucid);
+    for (const [ucid, waits] of this.#closing) {
+      if (waits.size) busy.add(ucid);
       else this.#closing.delete(ucid);
+    }
+    for (const [ucid, resolves] of this.#settled) {
+      if (this.#closing.has(ucid)) continue;
+      this.#settled.delete(ucid);
+      for (const resolve of resolves) resolve();
     }
     let changed = false;
     for (const record of this.#temporary) {
@@ -935,7 +1275,12 @@ export class WorkspaceStoreImpl {
       Services.clearData.deleteDataFromOriginAttributesPattern({ userContextId: ucid });
     }
     if (changed) this.#save();
-    if (!this.#temporary.length && !this.#purgedClosed.size && !this.#closing.size) {
+    if (
+      !this.#temporary.length &&
+      !this.#purgedClosed.size &&
+      !this.#closing.size &&
+      !this.#settled.size
+    ) {
       this.#unwatchBrowsers();
     }
   };
@@ -958,6 +1303,10 @@ export class WorkspaceStoreImpl {
   async finalize() {
     if (this.#watching) Services.obs.removeObserver(this.#onDeleted, DELETED_TOPIC);
     this.#watching = false;
+    // A deletion still waiting goes on: nothing tells the store about its tabs from here.
+    for (const resolves of this.#settled.values()) for (const resolve of resolves) resolve();
+    this.#settled.clear();
+    this.#closing.clear();
     this.#unwatchBrowsers();
     if (this.#file) await this.#file.finalize();
   }

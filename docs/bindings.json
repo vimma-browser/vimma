@@ -56,6 +56,11 @@
               "mode": "help"
             }
           ]
+        },
+        {
+          "name": "messages",
+          "description": "List the window's last notices with their time (:messages)",
+          "keys": []
         }
       ]
     },
@@ -1225,6 +1230,11 @@
               "mode": "insert"
             }
           ]
+        },
+        {
+          "name": "login_fill",
+          "description": "Fill the login form from your password manager (:login)",
+          "keys": []
         }
       ]
     },
@@ -2887,6 +2897,11 @@
         {
           "name": "addon_popup",
           "description": "Open an add-on's popup by name (:addon name)",
+          "keys": []
+        },
+        {
+          "name": "addon_commands",
+          "description": "Picker of every add-on's commands (:addoncommands)",
           "keys": []
         }
       ]

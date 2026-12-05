@@ -1,0 +1,452 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * A recorded description compiled to the operation index of agent APIs
+ * (docs/specs/recorded-apis.md, behaviours 12, 20 and 22), so that vimma_api_find, the
+ * signatures and vimma_api_call treat a recorded service as a published one.
+ *
+ * The mapping is fixed, so that the rest of agent APIs needs no branch for it:
+ * - each operation's only tag is its id, so the file's `only` (a list of ids) selects through the
+ *   unchanged `selectOperations`;
+ * - each operation names its own host as its server, since one site's operations live on
+ *   several of its hosts (`api.<site>`), and the host must never run a recorded index through
+ *   `atBase`, which would drop them;
+ * - whether an operation is a read is decided here, once, from its method or GraphQL type and
+ *   the user's `read_ops`, and kept in `recorded.read`, which `isRead` returns as it is. The
+ *   description's own `read` can make a read a write, never the reverse: the file sits in the
+ *   user's folder, where something else may have written it.
+ *
+ * The index is built in memory from a description `readDescription` accepted and is never cached
+ * on disk, so it keeps `INDEX_VERSION`.
+ */
+
+import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
+import { FORM_TYPE, PLAIN_JSON } from "./api-request.mjs";
+import { callShape } from "./recorded-diff.mjs";
+import { hashByGet } from "./recorded-description.mjs";
+
+/** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
+/** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
+/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+
+/**
+ * @typedef {object} RecordedCall  what the tools need of a recorded operation besides the index
+ * @property {string} host
+ * @property {string} from
+ * @property {boolean} read  behaviour 12 with the user's relabel applied
+ * @property {boolean} callable
+ * @property {number} status
+ * @property {"object" | "array" | "other"} replyTop
+ * @property {string[]} replyAlways
+ * @property {number} seen  how many requests the recording saw (recorded-drift.mjs FIELDS_SEEN)
+ * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
+ * @property {GraphqlShape} [graphql]
+ * @property {string} [accept]  the `Accept` a call sends in place of Vimma's own (behaviour 56)
+ * @property {readonly DerivedValue[]} derived
+ * @property {string} shape  the operation as the diff of behaviour 30 compares it (callShape),
+ *   with the same of each read its derived values come from: a standing allowance keeps it, and
+ *   covers a later write only while the operation in force has the same (decision 23)
+ */
+
+/**
+ * Methods and GraphQL types that `read_ops` never makes a read (gap G10). An operation of
+ * `unknown` type is only ever sent as a persisted-query hash, with no document to read, so nobody
+ * can see whether it reads or writes.
+ */
+const NEVER_READ = ["DELETE", "PUT", "PATCH"];
+const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
+/**
+ * A recorded template that holds a basket under `checkout` (behaviour 65): a segment holding
+ * `checkout` right before one holding cart, basket, sidebar or minicart, matched inside the
+ * segment. recorded-shape.mjs reads the same rule by words and records a basket only when both
+ * segments stay literal and unmerged in its template, so this one finds every basket it records
+ * and only ever finds more; it cannot be shared, since recorded-shape.mjs imports
+ * agent-checkpoint.mjs, whose own imports reach this module.
+ */
+const CHECKOUT_BASKET = /(?:^|\/)[^/{}]*checkout[^/{}]*\/[^/{}]*(?:cart|basket|sidebar)/i;
+
+/**
+ * Whether a recorded operation's path holds a basket under `checkout`: such an operation is a
+ * write whatever its method, is never labelled a read, and its path arguments are checked as a
+ * write's (recorded-request.mjs).
+ * @param {string} path
+ */
+export function isCheckoutBasket(path) {
+  return CHECKOUT_BASKET.test(path);
+}
+
+/** The longest content type shown for a body Vimma does not send. */
+const MAX_CONTENT_TYPE = 100;
+
+/**
+ * The one operation a GraphQL document defines, as `{ type, name }` (`name` null when it has
+ * none), or null when the document defines none or several, holds a string, or does not balance.
+ * A kept document is sent as it is, so its type is read from the document itself rather than
+ * taken from the description's `type`: a document whose first operation is a query and whose
+ * named one is a mutation would otherwise be sent as a read. Fragments are allowed beside it.
+ * @param {unknown} document
+ * @returns {{ type: "query" | "mutation" | "subscription", name: string | null } | null}
+ */
+export function documentOperation(document) {
+  // A kept document holds no string literal (recorded-description.mjs), and without strings a
+  // brace or a `#` is always syntax.
+  if (typeof document !== "string" || /["\\]/.test(document)) return null;
+  const text = document.replace(/#[^\n\r]*/g, " ");
+  /** @type {string[]} */
+  const heads = [];
+  let head = "";
+  let braces = 0;
+  let parens = 0;
+  for (const c of text) {
+    if (c === "(" && braces === 0) parens++;
+    else if (c === ")" && braces === 0 && --parens < 0) return null;
+    if (c === "{" && parens === 0) {
+      if (braces === 0) {
+        heads.push(head.trim());
+        head = "";
+      }
+      braces++;
+    } else if (c === "}" && parens === 0) {
+      if (--braces < 0) return null;
+    } else if (braces === 0) head += c;
+  }
+  if (braces !== 0 || parens !== 0 || head.trim() !== "") return null;
+  /** @type {{ type: "query" | "mutation" | "subscription", name: string | null }[]} */
+  const operations = [];
+  for (const h of heads) {
+    if (/^fragment\s+[A-Za-z_]\w*\s+on\s+[A-Za-z_]\w*\s*(?:@[\s\S]*)?$/.test(h)) continue;
+    if (h === "") {
+      operations.push({ type: "query", name: null });
+      continue;
+    }
+    // After the name, only variable definitions and directives: the head names one operation.
+    const m = /^(query|mutation|subscription)(?!\w)\s*([A-Za-z_]\w*)?\s*(?:[(@][\s\S]*)?$/.exec(h);
+    if (!m) return null;
+    const type = /** @type {"query" | "mutation" | "subscription"} */ (m[1]);
+    operations.push({ type, name: m[2] ?? null });
+  }
+  return operations.length === 1 ? (operations[0] ?? null) : null;
+}
+
+/**
+ * Whether a GraphQL shape can be sent as what it says: a name, a known type, a hash or a kept
+ * document, and a kept document that defines exactly that one operation, of that type.
+ * @param {GraphqlShape | undefined} g
+ */
+export function graphqlSendable(g) {
+  if (!g || (g.hash === null && g.document === null)) return false;
+  if (g.document === null) return true;
+  const defined = documentOperation(g.document);
+  return defined !== null && defined.type === g.type && defined.name === g.name;
+}
+
+/**
+ * Behaviour 12, then behaviour 20's relabel: a REST GET or HEAD, or a GraphQL query whatever its
+ * method, is a read, and so is a GraphQL operation of unknown type that the recording only ever
+ * saw sent by GET as a hash (behaviour 67), which the description's `read` says, since only the
+ * recording saw every request of it; anything else (a mutation sent by GET, any other operation
+ * of unknown type, a GraphQL shape that cannot be sent as what it says) is a write unless
+ * `read_ops` names it, which it never does for a DELETE, PUT or PATCH, a mutation, a
+ * subscription or an operation of unknown type.
+ * @param {RecordedOperation} op @param {readonly string[]} readOps
+ */
+function readOf(op, readOps) {
+  if (op.kind === "graphql" && !graphqlSendable(op.graphql)) return false;
+  // Behaviour 65: the nearest path to an order that a recording keeps is never a read.
+  if (op.kind === "rest" && isCheckoutBasket(op.path)) return false;
+  const type = op.kind === "graphql" ? op.graphql?.type : undefined;
+  const read =
+    op.kind === "graphql"
+      ? type === "query" || (op.graphql !== undefined && hashByGet(op.method, op.graphql))
+      : op.method === "GET" || op.method === "HEAD";
+  if (read) return op.read === true;
+  if (!readOps.includes(op.id) || NEVER_READ.includes(op.method)) return false;
+  return op.kind !== "graphql" || (type !== undefined && !NEVER_READ_GRAPHQL.includes(type));
+}
+
+/**
+ * Why `r` in the picker of a seen list cannot label `op` a read (behaviour 20, decision 20), or
+ * null when it can: exactly when `read_ops` naming it would make it a read (readOf), so that the
+ * picker never offers a label the index would drop.
+ * @param {RecordedOperation} op
+ * @returns {string | null}
+ */
+export function relabelRefusal(op) {
+  if (readOf(op, [])) return "it is a read already";
+  if (readOf(op, [op.id])) return null;
+  if (op.kind === "rest" && isCheckoutBasket(op.path)) {
+    return "a basket under checkout stays a write: it is the nearest path to an order";
+  }
+  /** As recorded, a read by its method or type, but not a read in the description. */
+  const asWrite = "it was recorded as a write, and a label does not change that";
+  if (op.kind === "graphql") {
+    const type = op.graphql?.type;
+    if (!graphqlSendable(op.graphql))
+      return "Vimma cannot send it as recorded, so it stays a write";
+    if (type === "query") return asWrite;
+    if (type === "mutation" || type === "subscription") {
+      return `a GraphQL ${type} stays a write: its type says it changes something`;
+    }
+    return (
+      "Vimma cannot tell whether it reads or writes (a hash, with no query to read), so it " +
+      "stays a write"
+    );
+  }
+  if (op.method === "GET" || op.method === "HEAD") return asWrite;
+  return `a ${op.method} stays a write: its method says it changes something`;
+}
+
+/**
+ * Whether `op` is a read without any label (behaviour 12 as the index reads it): what the
+ * picker of a seen list shows for an operation nobody labelled.
+ * @param {RecordedOperation} op
+ */
+export const recordedRead = (op) => readOf(op, []);
+
+/** The path's template names, `{p1}` and the like, in order. @param {string} path */
+const pathNames = (path) => [...path.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
+
+/**
+ * A value of the site shown as one line of printable ASCII.
+ * @param {string} s @param {number} max
+ */
+const shown = (s, max) =>
+  String(s)
+    .replace(/[^\x20-\x7e]/g, "?")
+    .slice(0, max);
+
+/**
+ * A field's shape as a type in a few words: its TypeText, `object`, `array`, or `array of <t>`
+ * for a list of plain values.
+ * @param {FieldShape} shape @returns {string}
+ */
+function typeText(shape) {
+  if (typeof shape === "string") return shape;
+  if (Array.isArray(shape)) {
+    const [item] = shape;
+    if (item === undefined) return "array";
+    if (typeof item === "string") return `array of ${item}`;
+    return Array.isArray(item) ? "array of array" : "array";
+  }
+  return "object";
+}
+
+/**
+ * Appends a shape's fields as indented lines, SCHEMA_LEVELS deep, as the converter's signature
+ * shows a schema's properties: an object's under it, a list of objects' under the list.
+ * @param {Record<string, FieldShape>} fields @param {number} level @param {string[]} lines
+ */
+function renderFields(fields, level, lines) {
+  if (level > SCHEMA_LEVELS) return;
+  for (const [name, shape] of Object.entries(fields)) {
+    lines.push(`${"  ".repeat(level)}${name} ${typeText(shape)}`);
+    const inner = Array.isArray(shape) ? shape[0] : shape;
+    if (inner !== undefined && typeof inner === "object" && !Array.isArray(inner)) {
+      renderFields(inner, level + 1, lines);
+    }
+  }
+}
+
+/**
+ * The signature's detail (behaviour 10 of agent-apis): parameters, the body or a GraphQL
+ * operation's variables, and the reply with its status and fields, at most SIGNATURE_CHARS.
+ * @param {RecordedOperation} op @param {Param[]} params
+ */
+function signatureOf(op, params) {
+  /** @type {string[]} */
+  const lines = [];
+  for (const [place, title] of /** @type {const} */ ([
+    ["path", "Path parameters:"],
+    ["query", "Query parameters:"],
+  ])) {
+    const list = params.filter((p) => p.in === place);
+    if (list.length === 0) continue;
+    lines.push(title);
+    for (const p of list) lines.push(`  ${p.name}${p.required ? "*" : ""} ${p.type}`);
+  }
+  if (op.kind === "graphql" && op.graphql) {
+    lines.push(`GraphQL ${op.graphql.type} ${op.graphql.name}`);
+    const variables = Object.entries(op.graphql.variables);
+    if (variables.length > 0) {
+      lines.push("Variables (the body):");
+      for (const [name, type] of variables) lines.push(`  ${name} ${type}`);
+    }
+  } else if (op.body?.type === "json") {
+    lines.push(`Body (${op.body.contentType ? "JSON sent as text/plain" : "application/json"}):`);
+    renderFields(op.body.fields, 1, lines);
+  } else if (op.body?.type === "form") {
+    lines.push("Body (a form, each value a string, a number or a boolean):");
+    renderFields(op.body.fields, 1, lines);
+  } else if (op.body) {
+    lines.push(`Body: ${shown(op.body.contentType, MAX_CONTENT_TYPE)}, not supported`);
+  }
+  lines.push(`Reply (${op.status}, ${op.replyTop}):`);
+  renderFields(op.reply, 1, lines);
+  let text = lines.join("\n");
+  // A reply with no field shown ends at its head line.
+  if (text.endsWith(":") && lines.at(-1)?.startsWith("Reply")) text = text.slice(0, -1);
+  return text.length <= SIGNATURE_CHARS ? text : `${text.slice(0, SIGNATURE_CHARS - 1)}…`;
+}
+
+/**
+ * The index's body: a JSON body's top-level names, or a GraphQL operation's variables, as
+ * optional fields; a body of another type as one Vimma does not send.
+ * @param {RecordedOperation} op @returns {{ body: Body | null, bodyFields: string[] }}
+ */
+function bodyOf(op) {
+  /**
+   * @param {string[]} names @param {"json" | "form"} [media] @param {string} [contentType]
+   * @returns {{ body: Body, bodyFields: string[] }}
+   */
+  const json = (names, media = "json", contentType = "application/json") => ({
+    body: {
+      media,
+      contentType,
+      required: false,
+      fields: names.map((name) => ({ name, required: false })),
+      moreFields: 0,
+    },
+    bodyFields: names,
+  });
+  if (op.kind === "graphql" && op.graphql) return json(Object.keys(op.graphql.variables));
+  // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string.
+  if (op.body?.type === "json") {
+    const type = op.body.contentType ? PLAIN_JSON : "application/json";
+    return json(Object.keys(op.body.fields), "json", type);
+  }
+  if (op.body?.type === "form") return json(Object.keys(op.body.fields), "form", FORM_TYPE);
+  if (op.body) {
+    return {
+      body: {
+        media: "other",
+        contentType: shown(op.body.contentType, MAX_CONTENT_TYPE),
+        required: true,
+        fields: [],
+        moreFields: 0,
+      },
+      bodyFields: [],
+    };
+  }
+  return { body: null, bodyFields: [] };
+}
+
+/**
+ * RecordedCall.shape: JSON of the operation's callShape, then those of the reads its derived
+ * values come from, sorted, so that the same description gives the same text. A source the
+ * description does not hold is named by its id, so that its later arrival changes the text.
+ * @param {RecordedOperation} op @param {ReadonlyMap<string, RecordedOperation>} byId
+ */
+function shapeOf(op, byId) {
+  /** @type {Set<string>} */
+  const sources = new Set();
+  for (const d of Array.isArray(op.derived) ? op.derived : []) {
+    const from = /** @type {{ operation?: unknown }} */ (d?.from ?? {});
+    if (typeof from.operation === "string") sources.add(from.operation);
+  }
+  const reads = [...sources].map((id) => {
+    const source = byId.get(id);
+    return source ? callShape(source) : `missing ${JSON.stringify(id)}`;
+  });
+  return JSON.stringify([callShape(op), ...reads.sort()]);
+}
+
+/**
+ * One recorded operation as an index entry, with nothing shared with the description.
+ * @param {RecordedOperation} op @param {readonly string[]} readOps
+ * @param {ReadonlyMap<string, RecordedOperation>} byId  the description's operations
+ * @returns {Operation}
+ */
+function entryOf(op, readOps, byId) {
+  /** @type {Param[]} */
+  const params = [
+    ...pathNames(op.path).map((name) => ({
+      name,
+      in: /** @type {const} */ ("path"),
+      required: true,
+      type: "string",
+    })),
+    // A GraphQL operation's query, by GET, is Vimma's to build (recorded-request.mjs).
+    ...(op.kind === "graphql" ? [] : op.query).map((name) => ({
+      name,
+      in: /** @type {const} */ ("query"),
+      required: false,
+      type: "string",
+    })),
+  ];
+  const { body, bodyFields } = bodyOf(op);
+  /** @type {RecordedCall} */
+  const recorded = {
+    host: op.host,
+    from: op.from,
+    read: readOf(op, readOps),
+    // A GraphQL operation is sent only as the operation its shape names (graphqlSendable).
+    callable: op.callable === true && (op.kind !== "graphql" || graphqlSendable(op.graphql)),
+    status: op.status,
+    replyTop: op.replyTop,
+    replyAlways: [...op.replyAlways],
+    seen: op.seen,
+    bodyFields,
+    ...(op.kind === "graphql" && op.graphql
+      ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
+      : {}),
+    ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
+    derived: structuredClone(op.derived),
+    shape: shapeOf(op, byId),
+  };
+  return {
+    id: op.id,
+    declared: true,
+    method: op.method,
+    path: op.path,
+    summary: "",
+    tags: [op.id],
+    params,
+    body,
+    signature: signatureOf(op, params),
+    servers: [{ url: `https://${op.host}`, variables: {} }],
+    recorded,
+  };
+}
+
+/**
+ * The operation index of agent-apis for a recorded description (behaviour 22).
+ * @param {RecordedDescription} description
+ * @param {{ readOps?: readonly string[] }} [options]  the file's `read_ops`: the writes the user
+ *   relabelled as reads (behaviour 20). It never relabels DELETE, PUT, PATCH, or a GraphQL
+ *   mutation, subscription or operation of unknown type (gap G10).
+ * @returns {ApiIndex}
+ */
+export function recordedIndex(description, { readOps = [] } = {}) {
+  /** @type {Map<string, RecordedOperation>} */
+  const byId = new Map();
+  for (const op of description.operations) if (!byId.has(op.id)) byId.set(op.id, op);
+  return {
+    version: INDEX_VERSION,
+    openapi: "recorded",
+    title: description.site,
+    servers: [`https://${description.site}`],
+    templates: [],
+    schemes: [],
+    operations: description.operations.map((op) => entryOf(op, readOps, byId)),
+    dropped: description.dropped,
+    truncated: false,
+  };
+}
+
+/**
+ * Whether an operation of `description` takes the kept value `name` (recorded-apis behaviour
+ * 59), so that `:api` can mark one that none does: a header by its name in any case, a default
+ * by a query parameter, a top-level JSON body field or a GraphQL variable of that exact name.
+ * @param {RecordedDescription} description @param {string} name @param {boolean} header
+ */
+export function takesValue(description, name, header) {
+  return description.operations.some((op) =>
+    header
+      ? op.headers.some((h) => h.toLowerCase() === name.toLowerCase())
+      : op.query.includes(name) ||
+        (op.body?.type === "json" && Object.hasOwn(op.body.fields, name)) ||
+        (!!op.graphql && Object.hasOwn(op.graphql.variables, name)),
+  );
+}

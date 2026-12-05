@@ -36,12 +36,13 @@ const rec = (userContextId: number, workspace = "ws-a", name = NAME): TemporaryR
 describe("temporaryName", () => {
   test("names a container as Vimma's temporary one, with its token", () => {
     expect(NAME).toBe("vimma temporary 0123abcd");
+    expect(temporaryName("ff00")).toBe("vimma temporary ff00");
   });
 
   test("refuses a token that is not lower-case hex, so a name never carries other text", () => {
     expect(() => temporaryName("ABC")).toThrow();
     expect(() => temporaryName("")).toThrow();
-    expect(() => temporaryName("12 34")).toThrow();
+    expect(() => temporaryName("12 34")).toThrow("a temporary container's token is hex");
   });
 
   test("its looks are a Firefox colour and icon", () => {
@@ -115,6 +116,11 @@ describe("the container map (decision 3)", () => {
     expect(withoutTemporary(two, 30)).toEqual([]);
     expect(withoutTemporary(two, 99)).toBe(two);
   });
+
+  test("removing one id keeps the others", () => {
+    const both = [rec(30), rec(31)];
+    expect(withoutTemporary(both, 30)).toEqual([rec(31)]);
+  });
 });
 
 describe("readTemporaryRecords (decision 5)", () => {
@@ -156,6 +162,7 @@ describe("readTemporaryRecords (decision 5)", () => {
         { userContextId: "31", name: NAME },
         { userContextId: 32, name: "work" },
         { userContextId: 33 },
+        { userContextId: 35, name: [NAME] },
         null,
         { userContextId: 34, name: NAME },
       ],
@@ -278,6 +285,17 @@ describe("numberTemporary (decision 16)", () => {
       [40, 1],
       [41, 3],
     ]);
+  });
+
+  test("a closed container's number goes, even when none opened", () => {
+    const n = numberTemporary(
+      new Map([
+        [30, 1],
+        [31, 2],
+      ]),
+      [31],
+    );
+    expect([...n]).toEqual([[31, 2]]);
   });
 
   test("the same map back when nothing changed, so a caller can tell", () => {

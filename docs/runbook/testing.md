@@ -32,8 +32,11 @@ taskset -c 0,1 npm run mochitest -- --repeat=49 tests/browser/browser_vimma_<nam
 kill $(jobs -p)
 ```
 
-`--shard=N/M` runs shard N of M of the whole suite, as the macOS job does (`--shard=1/2`, "macOS
-mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md)), and takes no test paths.
+`--shard=N/M` runs shard N of M of the whole suite, as the Linux and macOS jobs do
+(`--shard=1/3`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
+mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md)), and takes no test paths. A file
+that fails only in CI may depend on the files before it in its shard: run that shard, not the file
+alone.
 
 Pass `--repeat=N` with `=`: `tools/mochitest.ts` treats a bare `N` as a test path. Under
 `--repeat`, the harness never resets a test's `unexpectedTimeouts`, so after one repetition runs
@@ -43,6 +46,65 @@ the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (t
 ("Per-file time limit" in [ci-macos-mochitests.md](ci-macos-mochitests.md)); a file near the
 limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
+
+### The leak guard
+
+Every file in `tests/browser/` runs in the same browser as the files before and after it, so
+Vimma state that one file leaves behind can fail another file that never touched it, and only
+when the shards happen to put the two next to each other (#1905). The harness already fails a
+file that leaves a tab, a window or a XUL popup behind. `head.js` adds a leak guard that runs
+after a file's own cleanups and fails the file, naming each leak, when it leaves:
+
+- one of Vimma's prompts, pickers, panels or overlays open, a key sequence pending, or hint mode
+  on;
+- a split open;
+- the workspaces model and the window's open tabs out of step, or another workspace shown than
+  the one shown when the file started;
+- an agent question waiting, or a control socket connection open;
+- the workspace definitions, or the user value of a `vimma.*` pref, changed from the file's
+  start. Prefs set with `SpecialPowers.pushPrefEnv` are popped first, so they never count.
+
+The guard then puts back what it can (it closes the prompt, cancels the keys and hint mode,
+shows the start workspace again, restores the pref), so that the next file starts clean. What it
+cannot put back (the model out of step, a question, a socket) it compares with the file's start,
+so either way the failure stays with the file that leaked. A notice
+still on screen is hidden and logged, not failed: it goes by itself after its time, but the next
+file can start within that time.
+
+To fix a flagged file, undo the state in its own `registerCleanupFunction`: restore a pref to
+the value it had when the file started (not `clearUserPref`, when the profile or `config.toml`
+had set it), cancel a pending prefix with `Esc`, close what it opened.
+
+### Test browsers stay off the desktop's D-Bus
+
+A test browser on a Linux desktop would otherwise send its system notifications to the
+developer's own desktop over the D-Bus session bus, and store the tests' secrets in the
+developer's own keyring (issue #1837). The runners keep it off that bus by default:
+
+- `npm run mochitest` (and `npm run lane:setup`, which runs one through it) gives the browser a
+  session bus of its own (`tools/mochitest-bus.ts`): a `dbus-daemon` with no service folders, so
+  nothing is activated on it, and on it a throwaway `gnome-keyring-daemon` whose home, keyring and
+  runtime folders live in the run's folder under `/tmp`, unlocked from the start. Both stop, and the
+  folder goes, when mach exits, also after ctrl+c, SIGTERM or SIGHUP. Firefox's OSKeyStore uses
+  libsecret wherever the library is installed, so the tests that store through it
+  (`browser_vimma_agent_store_keyring.js` among them) need a Secret Service; this one answers them.
+  Where libsecret is installed and no Secret Service starts (no `gnome-keyring-daemon`), the run
+  says why and those tests fail; without `dbus-daemon` the browser gets
+  `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
+- The e2e harness (`npm run e2e`, and `npm run sites`, the promo recorder and the agent bench, which
+  use its launcher) gives the browser `DBUS_SESSION_BUS_ADDRESS=disabled:`. A scenario with an
+  `external` step (the D-Bus remote of `issue-635-app-routes`) gets a private bus of its own
+  instead, as before.
+
+The address is always set, never just removed: without one, GLib uses `$XDG_RUNTIME_DIR/bus`, the
+desktop's bus. With no notification server on the bus, Firefox's system notification backend shows
+nothing (libnotify finds no server). `alerts.useSystemBackend` stays at its default on
+purpose: set to `false`, it makes Firefox open its own alert window instead, which stays open in
+the test browser and fails a test's window, vsync and focus checks
+(`browser_vimma_agent_apis_write.js` failed that way). The tests that check notifications replace
+`nsIAlertsService`. `npm run mochitest -- --desktop-dbus` keeps the caller's bus, for a run that
+needs the desktop's own services; its notifications then reach the desktop, and the keyring tests
+write entries under a random `test-` label into the desktop's keyring and remove them.
 
 ### The control socket (spec m0-control-server)
 
@@ -87,6 +149,20 @@ existing value is kept), so a dev or lane build never reads or writes the instal
 `~/.config/vimma/config.toml`: a setting only the dev build knows, written there by its setup,
 once broke the installed release's config. The e2e harness sets the same pref inside each
 throwaway profile; mochitests set `/nonexistent/vimma-test/config.toml` in `browser.toml`.
+
+It also builds this checkout's `vimma-ctl` (`cargo build --release --locked` in
+`tools/vimma-ctl`) when the binary is missing or older than its sources, `Cargo.toml`,
+`Cargo.lock`, `build.rs`, `rust-toolchain.toml` or `surfer.json`, and sets
+`vimma.agent.cli.vimmaCtl` to `tools/vimma-ctl/target/release/vimma-ctl` in `user.js`. The agent
+CLI (`ctrl+b i`) runs the `vimma-ctl` beside Vimma's binary, where every release puts one, else the
+one that pref names; a local objdir has none beside its binary, so without the pref the chat says
+"vimma-ctl is not next to Vimma". The pref points into the checkout rather than at a copy in
+`dist/bin`: the binary stays the one cargo keeps current, and the engine, which lanes copy, is
+left as built. A failed build does not stop the browser: an older `vimma-ctl` is still named, and
+without one the pref is not written (a value an earlier start wrote stays). The agent CLI refuses
+a `vimma-ctl` in a folder that group or others may write, so a checkout made under umask 002
+fails with "a folder it is in can be written by other users": `chmod g-w` its folders. The e2e
+harness sets the same pref.
 
 On macOS the artifact build's `Vimma.app` has its own bundle id (`dev.vimma.browser.artifact`)
 and no `http` or `https` URL types, so a link clicked in another app always goes to the installed
@@ -158,8 +234,41 @@ your desktop's environment: it gets an allowlisted env (no `GDK_SCALE`, `QT_*`, 
 Wayland or locale; `HOME` and `TMPDIR` inside the temp profile) and the profile pins
 `layout.css.devPixelsPerPx=1.0` and a light theme, so local screenshots match CI's. Timeouts are
 hard: a scenario's deadline kills its launch and any running `vimma-ctl`. The whole suite has a
-5-minute budget (`--budget SECS`).
+7.5-minute budget (`--budget SECS`, default 450), the warm-up start aside. 450 s, because the
+slowest CI runs took about 9.4 s of wall time a scenario, start and quit included (300.1 s for
+32 scenarios on #1884, where 5 minutes ran out before the last two; issue #1894): it fits 47
+scenarios at that pace. Raising it, rather than splitting the scenarios over a second job, keeps
+them in the required `mochitest (artifact build)` check without another engine download and
+artifact build. `tools/e2e/test/runner.test.ts` ("the default budget") fails once the committed
+scenarios no longer fit at 9.5 s each; raise the budget then, together with that job's
+`timeout-minutes` in `e2e.yml`, or split the suite.
 Exit 0: nothing failed (pending is not failure, nor a pass); 1: a failure; 2: usage.
+
+**Agent API scenarios** (`m0-agent-apis`; docs/specs/agent-apis.md, "Tests", End to end). A
+scenario's `apis` serves each fixture service of `tests/e2e/fixtures/` (such as
+`apis/shop.json`) at its own https
+name, such as `https://api.shop.example`: one https server on 127.0.0.1 answers for every
+service, behind a CONNECT proxy that the scenario's profile uses for https alone
+(`tools/e2e/api-host.ts`). Its certificate comes from a CA made for the run, which only that
+profile trusts (`certutil` beside the build's binary, which every objdir and the artifact build
+have, else the one on `PATH`). So nothing in Vimma's own checks is relaxed for the test: a
+service's `base` is an https name that is not local, as for a user behind a proxy. The names end
+in `.example`, which no resolver answers, and the proxy tunnels to its own services on port 443
+alone, so any other https request the browser makes is refused there. A fixture file holds the
+service's `description` (its path and a `file` beside it) and its `routes`, each
+`"<METHOD> <path>"` with a status and a JSON reply or `echo`. A fixture `{ "shop": true }`
+(`apis/recorded-shop.json`, for `m0-recorded-api`) serves instead the fixture shop of the
+recorded-apis mochitests (`tools/e2e/api-shop.ts`): its page, a sign-in at
+`/signin?user=<name>` that sets its session and anti-forgery cookies, and its JSON API with
+guarded writes and a basket per user; a call of its API is logged with the session's `user` and
+its `status`, its page is not. `config` copies a folder of the checkout in as the profile's
+config folder (`tests/e2e/fixtures/apis-config` holds `apis/`), and `model` scripts Vimma's own
+agent: each task, as typed into the chat window, maps to its turns (a tool call or the closing
+reply), answered by an OpenAI-compatible server on 127.0.0.1 at the pages' port plus 1000
+(`tools/e2e/model.ts`, with the promo's model server), which `config.toml` names as `[agent]`'s
+default. `wait-for-api` waits until the calls the services saw (the
+descriptions' downloads aside) match a list, in order, and `wait-for-model` until a tool result
+the model was sent holds every word of `contains`, then checks that it holds none of `lacks`.
 
 **Updater scenarios** (`m6a-update-n-to-n1`, `m6a-update-bad-signature`; spec m6a-updater,
 "Tests", e2e, M6a exit test 1). They need a full `VIMMA_UPDATES=1` build packaged with
@@ -254,9 +363,11 @@ Baselines are plain git blobs, not LFS (the spec's "LFS: not now" says when to r
 
 - `Xvfb not found`: install `xvfb` (Ubuntu/Debian), `xorg-server-xvfb` (Arch) or
   `xorg-x11-server-Xvfb` (Fedora). GitHub's `ubuntu-24.04` image has it.
-- `Xvfb exited with code 1`: read the stderr in the message. The harness picks a free display
-  with `-displayfd`, so a stale `/tmp/.X*-lock` should not matter; a sandbox without
-  `/tmp/.X11-unix` write access does.
+- `Xvfb exited with code 1`: read the stderr in the message. The harness takes the first display
+  from `:100` with neither a `/tmp/.X11-unix/X<n>` socket nor a `/tmp/.X<n>-lock` file (never a
+  desktop's low numbers, and a stale lock is skipped, not reused) and tries the next one when
+  another server takes it first. A sandbox without `/tmp/.X11-unix` write access cannot start
+  it.
 - The browser opens on your desktop: you have `DISPLAY` set and did not pass `--xvfb`.
 - `no usable control socket within 30000 ms`: the build has no control server yet, the pref did
   not apply (check `user.js` with `--keep`), or the browser is stuck; the message ends with the
@@ -357,8 +468,7 @@ ANTHROPIC_API_KEY=… npm run agent-bench -- --artifact --provider anthropic \
   submits a small form. Alone it runs only that scenario. `--check` also fails it when anything
   but a checkout asked or a result said that questions were waiting for the user. At Vimma's
   default rates (15 new tabs and 60 loads a minute) its ten searches and two checkouts stay within
-  them; with `[mcp] open_per_minute = 10` the searches use up the rate, so a run takes about 70
-  seconds, most of it the rate wait.
+  them.
 - `--num-ctx` sets an Ollama model's context length by making a model of that name with
   `num_ctx` set (`qwen2.5:7b-ctx32768`), which shares the original's weights. Ollama's
   OpenAI-compatible API takes no context length, and its default of 4096 tokens holds less than
@@ -381,11 +491,21 @@ ANTHROPIC_API_KEY=… npm run agent-bench -- --artifact --provider anthropic \
   again from the first changed result, which on a local model shows as a turn several times
   slower than the others.
 - `--floor` picks the scripted provider's path: `search` (the default), `product` (each
-  product's page by URL, the earlier floor) or `parallel` (the search path with independent
-  steps in one turn: every search in one turn, every basket button in the next). Like the
+  product's page by URL in a new tab, the earlier floor) or `parallel` (the search path with
+  independent steps in one turn: an item's basket clicks and the next page's load). The search
+  and parallel floors follow the agent instructions' one-tab path
+  ([vimma-mcp](../specs/vimma-mcp.md) decision 47): the first search opens a tab, every later
+  search and the checkout load into it (`vimma_open` with `tab`), and the checkout is left open
+  for the user to pay. The two-shop floor works the same way in one tab a shop. Like the
   built-in agent's runner, the bench waits out a rate refusal once and runs the call again, which
-  the parallel path needs on a ten-item list when `[mcp] open_per_minute` is 10 or less: ten
-  searches in one turn then use up the rate before the checkout opens.
+  a ten-item list can need when `[mcp] load_per_minute` is 10 or less.
+- **Tabs.** Each run reports the tabs it opened and the tabs it left open in the agent
+  workspace (the log line after each run, `tabsOpened` and `tabsLeftOpen` in `--out`, and the
+  most of each in the results table's last column), read with `vimma_tabs` before and after the
+  run. An agent that follows the instructions opens one tab, or one for each page it compares,
+  and leaves open only a tab it names for the user, such as a checkout to pay: the search floor
+  reads 1 and 1, the two-shop floor 2 and 2. A model that opens a tab for each step shows it
+  here.
 - **Where the model ran.** For an Ollama model, `--out` records `ollama ps` at the end of the
   run (`meta.loaded`: each loaded model's `size`, `sizeVram` and `contextLength`); a row in
   `agent-bench.md` says GPU, CPU or the split. Ollama leaves out an integrated GPU unless

@@ -16,7 +16,8 @@ from `agent/`, `config/` or `host/`, and not `host/host-services.mjs` either. It
 and drawn by `agent-chat-view.mjs`, its API key entry and masked key field (security.md M46)
 are `agent-chat-key.mjs`, and its model setup (the models view, a pick, setup's providers and
 agent CLIs) is `agent-chat-models.mjs`, which asks for a key only through the window; all three
-are handed the window and never import it.
+are handed the window and never import it. An agent's reply is drawn by `agent-chat-markdown.mjs`
+from core's Markdown tree, with fixed elements and text nodes only (security.md M42).
 
 **Read more:** [Config and theme](../../../../../../docs/architecture/config-and-theme.md); the chrome UI rules
 in

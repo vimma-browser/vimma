@@ -56,6 +56,10 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
+const FOOTNOTES = `${DIR}file_vimma_agent_footnotes.html`;
+const OUTLINE = `${DIR}file_vimma_agent_outline.html`;
+const SVG_LINKS = `${DIR}file_vimma_agent_svg_link.html`;
+const SVG_BLOCK_LINK = `${DIR}file_vimma_agent_svg_block_link.html`;
 const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
@@ -301,6 +305,285 @@ add_task(async function test_agent_read_returns_marked_text_of_a_hidden_tab() {
   Assert.ok(tab.hidden && !tab.selected, "the tab stayed hidden");
   Assert.equal(activeName(), before, "and the workspace stayed");
   c.close();
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Spec lean-page-reading, Design 7: Firefox parses Reader View's output without the page's URL,
+// so a link to a fragment of the page came out as `moz-nullprincipal:{…}#…`.
+add_task(async function test_agent_read_writes_in_page_links_with_the_page_url() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(FOOTNOTES);
+  const c = await agentClient();
+  const id = c.request("agent-read", { tab: idOf(tab) });
+  await answer({ kind: "once" });
+  const { text } = (await c.response(id)).result;
+  Assert.ok(text.includes("Modal editing gives the same keys"), "the article's text is read");
+  Assert.ok(!text.includes("moz-nullprincipal:"), "no null principal URL reaches the agent");
+  Assert.ok(text.includes(`(${FOOTNOTES}#cite_note-1)`), "a footnote link is the page's URL");
+  Assert.ok(text.includes(`(${FOOTNOTES}#cite_note-2)`), "each footnote link");
+  Assert.ok(
+    text.includes(`[related page](${PAGE})`),
+    "a relative link resolves to the page's site",
+  );
+  c.close();
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+/**
+ * One `agent-read` of `tab`, answered once, as a valid result.
+ * @param {MozTabbrowserTab} tab @param {Record<string, unknown>} [extra]
+ */
+async function readPart(tab, extra = {}) {
+  const c = await agentClient();
+  const id = c.request("agent-read", { tab: idOf(tab), ...extra });
+  await answer({ kind: "once" });
+  const r = await c.response(id);
+  c.close();
+  if (r.ok) {
+    const check = validateMessage(r, { command: "agent-read" });
+    Assert.deepEqual(check.errors, [], "a valid agent-read result");
+  }
+  return r;
+}
+
+/**
+ * A read's part, which must be of `kind`.
+ * @template {ReadPartInfo["kind"]} K
+ * @param {{ part?: ReadPartInfo }} result @param {K} kind
+ * @returns {Extract<ReadPartInfo, { kind: K }>}
+ */
+function partOf(result, kind) {
+  Assert.equal(result.part?.kind, kind, `a ${kind} part`);
+  return /** @type {Extract<ReadPartInfo, { kind: K }>} */ (result.part);
+}
+
+/** The text between the untrusted-content delimiters, which it must have exactly once. */
+function inside(/** @type {string} */ text) {
+  Assert.ok(text.startsWith(`${UNTRUSTED_OPEN}\n`), "the part opens the untrusted block");
+  Assert.ok(text.endsWith(`\n${UNTRUSTED_CLOSE}`), "and closes it");
+  Assert.equal(text.split(UNTRUSTED_CLOSE).length, 2, "once");
+  return text.slice(UNTRUSTED_OPEN.length + 1, -UNTRUSTED_CLOSE.length - 1);
+}
+
+// Spec lean-page-reading, Behaviour 1, Design 1, 3 and 10: the overview, read from the live page.
+add_task(async function test_agent_read_overview_holds_the_outline_forms_counts_and_opening() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(OUTLINE);
+  const { result } = await readPart(tab, { overview: true });
+  const text = inside(result.text);
+  Assert.ok(text.includes("Outline (5 sections, lengths in characters):"), "five sections");
+  Assert.ok(/^\[nav: Site\]$/m.test(text), "the named nav landmark");
+  Assert.ok(/^\[search: Search\]$/m.test(text), "the search landmark");
+  Assert.ok(/^\[main\]$/m.test(text), "the main landmark");
+  Assert.ok(/^1\. Oat drinks \(\d+\)$/m.test(text), "the h1 is section 1, with its length");
+  Assert.ok(/^ {2}2\. History \([1-9]\d*\)$/m.test(text), "an h2 found in the text");
+  Assert.ok(/^ {4}3\. Early recipes \([1-9]\d*\)$/m.test(text), "an h3 under it");
+  Assert.ok(/^ {2}5\. Buying \([1-9]\d*\)$/m.test(text), "the last section");
+  Assert.ok(!/\[form/.test(text), "a form without an accessible name is no landmark");
+  Assert.ok(!text.includes("Hidden drawing"), "a hidden SVG heading is not in the outline");
+  Assert.ok(
+    text.includes("- form (get, to search.example): search: Search the site"),
+    "the search form with its field's type and caption",
+  );
+  Assert.ok(
+    text.includes("- form (post, to example.com): email: Email; password: Password"),
+    "the subscribe form's fields, the hidden one left out",
+  );
+  Assert.ok(text.includes("- outside a form: text: Coupon code"), "a field outside any form");
+  for (const typed of ["typed@example.com", "secret-typed", "hidden-token"]) {
+    Assert.ok(!text.includes(typed), `no field value (${typed}) is in the overview`);
+  }
+  Assert.ok(
+    text.includes("The whole page has 3 links, 2 buttons and 4 fields."),
+    "the counts of the whole page",
+  );
+  Assert.ok(text.includes("Oat drinks are made from oats and water"), "the opening text");
+  Assert.ok(!text.includes("https://"), "with no link URLs");
+  const part = partOf(result, "overview");
+  Assert.equal(part.sections, 5, "of five sections");
+  Assert.ok(part.length > 1000, "and how long the whole text is");
+  Assert.equal(result.url, OUTLINE, "the page's URL, as the whole-text read has it");
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Spec lean-page-reading, Behaviour 2 to 5, Design 4 to 7: parts of a tab the user does not see.
+add_task(async function test_agent_read_section_find_and_range_of_a_hidden_tab() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(OUTLINE);
+
+  const section = (await readPart(tab, { section: "4" })).result;
+  const prices = inside(section.text);
+  Assert.ok(prices.startsWith("Prices\n"), "a section starts at its heading");
+  Assert.ok(prices.includes("2.49 euros"), "and holds its text");
+  Assert.ok(!prices.includes("Cartons say"), "but not the next section's");
+  Assert.ok(prices.includes("See the history for"), "a link is its text");
+  const four = partOf(section, "section");
+  Assert.equal(four.n, 4, "numbered");
+  Assert.equal(four.next, 5, "naming the next section");
+  Assert.equal(four.length, prices.length, "its whole length");
+  Assert.ok(tab.hidden && !tab.selected, "the tab stayed hidden");
+
+  const cut = (await readPart(tab, { section: "4", max_chars: 20 })).result;
+  Assert.equal(inside(cut.text).length, 20, "max_chars cuts a section");
+  Assert.equal(partOf(cut, "section").cut, true, "and says so");
+
+  const linked = inside((await readPart(tab, { section: "4", links: true })).result.text);
+  Assert.ok(linked.includes(`[the history](${OUTLINE}#history)`), "links: true keeps URLs");
+  Assert.ok(!linked.includes("moz-nullprincipal:"), "an in-page link has the page's URL");
+
+  const found = (await readPart(tab, { find: "EUROS litre" })).result;
+  const passages = inside(found.text);
+  Assert.ok(
+    /^\[section 4, offset \d+\]\n.*2\.49 euros/.test(passages),
+    "the passage, in section 4",
+  );
+  const { passages: where } = partOf(found, "find");
+  Assert.equal(where.length, 1, "one passage holds both words");
+  Assert.equal(where[0]?.section, 4, "named by its section");
+
+  const none = (await readPart(tab, { find: "kombucha" })).result;
+  Assert.equal(inside(none.text), "", "a find with no passage is empty");
+  Assert.deepEqual(partOf(none, "find").passages, [], "and says so");
+
+  const range = (await readPart(tab, { offset: 5, max_chars: 30 })).result;
+  Assert.equal(inside(range.text).length, 30, "a range of max_chars characters");
+  const slice = partOf(range, "range");
+  Assert.equal(slice.from, 5, "from the offset");
+  Assert.equal(slice.to, 35, "to the offset and max_chars");
+  Assert.equal(slice.next, 35, "with the next offset");
+  Assert.ok(slice.total > 1000, "of the whole text");
+
+  const missing = await readPart(tab, { section: "9" });
+  Assert.equal(missing.error?.code, "invalid-args", "a section the outline lacks is refused");
+  Assert.ok(missing.error?.message.includes("its outline has 5"), "saying how many there are");
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Spec lean-page-reading, Behaviour 6, Design 8: a format without a part is the whole text.
+add_task(async function test_agent_read_with_a_format_returns_the_whole_text() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(OUTLINE);
+  const { result } = await readPart(tab, { format: "markdown" });
+  const text = inside(result.text);
+  Assert.ok(!("part" in result), "no part");
+  Assert.ok(text.includes("2.49 euros") && text.includes("Cartons say"), "every section");
+  Assert.ok(text.includes(`[the history](${OUTLINE}#history)`), "links keep their URLs");
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Issue #1830: an SVG link's `href` is an SVGAnimatedString, which Firefox's page extractor
+// passed on as a link, and its reply then failed to cross to the parent process.
+add_task(async function test_agent_read_of_a_page_with_svg_links() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(SVG_LINKS);
+  for (const extra of [{}, { format: "text" }, { overview: true }, { find: "chart" }]) {
+    const r = await readPart(tab, extra);
+    Assert.deepEqual(r.error, undefined, `a read with ${JSON.stringify(extra)} succeeds`);
+    if (!r.ok) continue;
+    const text = inside(r.result.text);
+    Assert.ok(text.includes("Each bar of the chart"), "with the page's text");
+    Assert.ok(text.includes("The chart ends here."), "after the chart too");
+    Assert.ok(!text.includes("[object"), "and no object where a link's URL was");
+  }
+  const { result } = await readPart(tab);
+  const text = inside(result.text);
+  Assert.ok(text.includes(`[full table](${new URL("/table", SVG_LINKS)})`), "an HTML link");
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Issue #1830: Firefox's page extractor writes the blocks inside an SVG link as a markdown link
+// from its SVGAnimatedString `href`, and fails on it in the page's process.
+add_task(async function test_agent_read_of_a_page_with_blocks_in_an_svg_link() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(SVG_BLOCK_LINK);
+  for (const extra of [{}, { format: "text" }, { overview: true }, { find: "Rain" }]) {
+    const r = await readPart(tab, extra);
+    Assert.deepEqual(r.error, undefined, `a read with ${JSON.stringify(extra)} succeeds`);
+    if (!r.ok) continue;
+    const text = inside(r.result.text);
+    if (!("find" in extra)) {
+      Assert.ok(text.includes("links to next year's forecast"), "with the page's text");
+    }
+    Assert.ok(text.includes("Rain all year"), "the text inside the link");
+    Assert.ok(!text.includes("[object"), "and no object where a link's URL was");
+  }
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Issue #1830: only the extractor's failures on an SVG link are read again; any other fails.
+add_task(async function test_another_extractor_failure_is_not_read_again() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs",
+  );
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  const getText = PageExtractorParent.prototype.getText;
+  const agentText = AgentActors.agentText;
+  let again = 0;
+  PageExtractorParent.prototype.getText = async () => Promise.reject(new Error("gone"));
+  AgentActors.agentText = async () => {
+    again++;
+    return "Serde";
+  };
+  try {
+    await setSwitches({ mcp: true });
+    const tab = await openAgentTab();
+    const r = await readPart(tab, { format: "text" });
+    Assert.equal(r.error?.code, "internal", "the read fails");
+    Assert.equal(again, 0, "without reading the text again");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    PageExtractorParent.prototype.getText = getText;
+    AgentActors.agentText = agentText;
+    await setSwitches({});
+  }
+});
+
+// security.md M7: the text read again in the page's process is taken only as a string.
+add_task(async function test_the_text_read_again_must_be_a_string() {
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  /** @param {() => Promise<unknown>} reply */
+  const wg = (reply) =>
+    /** @type {WindowGlobalParent} */ (
+      /** @type {unknown} */ ({ getActor: () => ({ sendQuery: reply }) })
+    );
+  for (const [what, reply] of /** @type {[string, () => Promise<unknown>][]} */ ([
+    ["an object", async () => ({ text: "Serde" })],
+    ["a number", async () => 7],
+    ["null", async () => null],
+    ["a rejection", async () => Promise.reject(new Error("gone"))],
+  ])) {
+    Assert.equal(await AgentActors.agentText(wg(reply), {}), null, `${what} is no text`);
+  }
+  Assert.equal(
+    await AgentActors.agentText(
+      wg(async () => "Serde"),
+      {},
+    ),
+    "Serde",
+    "a string is",
+  );
+});
+
+// Spec lean-page-reading, Behaviour 8, Design 10: a script's read keeps today's result.
+add_task(async function test_agent_read_over_the_socket_without_a_part_returns_the_whole_text() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(OUTLINE);
+  const { result } = await readPart(tab);
+  const text = inside(result.text);
+  Assert.ok(!("part" in result), "no part");
+  Assert.ok(!text.includes("Outline ("), "no overview");
+  Assert.ok(text.includes("Oat drinks are made") && text.includes("Cartons say"), "the whole text");
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});
 });

@@ -3,9 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The converter of agent APIs (docs/specs/agent-apis.md, decisions 10, 12 and 14): a service's
- * OpenAPI 3.0 or 3.1 description in, a compact operation index out, and the search
- * vimma_api_find runs over it.
+ * The converter of agent APIs (docs/specs/agent-apis.md, decisions 10, 12, 14 and 45): a
+ * service's OpenAPI 3.0 or 3.1 description, or a Swagger 2.0 one lifted to 3.0
+ * (swagger-lift.mjs), in, a compact operation index out, and the search vimma_api_find runs
+ * over it.
  *
  * A description is a file from the network that anyone can publish or mirror with one line
  * changed, so nothing in it is trusted:
@@ -24,8 +25,12 @@
  * rather than being built in.
  */
 
+import { liftSwagger } from "./swagger-lift.mjs";
+
+/** @import { RecordedCall } from "./recorded-index.mjs" */
+
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 1;
+export const INDEX_VERSION = 7;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -57,13 +62,43 @@ const MAX_ENUM = 20;
 const MAX_ENUM_VALUE = 40;
 const MAX_DESCRIPTION = 120;
 const MAX_SERVERS = 10;
-const MAX_SERVER = 300;
+/** The longest server address kept. */
+export const MAX_SERVER = 300;
+/** Variables of one server template kept, and the values of one variable's `enum`. */
+export const MAX_VARIABLES = 8;
+export const MAX_VARIABLE_VALUES = 20;
+/**
+ * A variable's value that may stand in a host or a port: letters, digits, `-` and `.`, at most
+ * 63 characters, so no value can carry a `/`, `@` or `:` that would move the host elsewhere.
+ */
+const HOST_VALUE = /^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/i;
 const MAX_REF_HOPS = 8;
 const MAX_REF = 512;
 const MAX_ALTERNATIVES = 8;
 const MAX_MERGED = 16;
+/**
+ * The alternatives of a oneOf or anyOf body kept (behaviour 78): Cloudflare's DNS record body
+ * has 21 and Vercel's largest 23, most bodies 2 to 6. Each keeps VARIANT_FIELDS names for the line, and its label
+ * (a title, a discriminator's values or a schema's name) is at most VARIANT_LABEL characters.
+ */
+const MAX_VARIANTS = 24;
+const VARIANT_FIELDS = 10;
+const VARIANT_LABEL = 60;
+/** Alternatives read from one list, so that a list of thousands costs no more than this. */
+const ALTERNATIVES_READ = 64;
+/** Discriminator values named in one label before "+N more". */
+const LABEL_VALUES = 3;
+/**
+ * A path key's fixed query (`/responses?beta=true`, behaviour 78): at most MAX_FIXED_QUERY
+ * pairs of RFC 3986 unreserved characters, so a pair reads the same encoded or not and cannot
+ * add another; a fragment (`#add_shared_link`) is a word of the same characters, and dropped.
+ */
+export const MAX_FIXED_QUERY = 4;
+export const FIXED_QUERY = /^[\w.~-]{1,64}$/;
 /** Names listed in one line before "+N more". */
 const LINE_NAMES = 20;
+/** Characters of a find's line that a body of alternatives names them in (behaviour 78). */
+const LINE_BODY_CHARS = 1000;
 const MAX_QUERY = 200;
 const MAX_QUERY_WORDS = 10;
 
@@ -76,6 +111,11 @@ const ID = /^[\w./:-]+$/;
  * gives a meaning to (`& = # ? / % +`), so a name can be put in an address as it is.
  */
 const PARAM_NAME = /^[\w.\-[\]$@:~]+$/;
+/**
+ * A header value Vimma sends from a description (behaviour 52): 1 to 256 printable ASCII
+ * characters, so no line break can start another header and none is empty, which Necko drops.
+ */
+const HEADER_VALUE = /^[\x20-\x7e]{1,256}$/;
 /** Printable ASCII with spaces: tags. */
 const TAG = /^[\x20-\x7e]+$/;
 /** What a path may hold: printable ASCII without space, `?`, `#` or a backslash. */
@@ -83,6 +123,9 @@ const PATH_CHARS = /^\/[\x21-\x22\x24-\x3e\x40-\x5b\x5d-\x7e]*$/;
 /** Controls, format characters (bidi overrides), line separators and lone surrogates. */
 const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu;
 const MARKUP = /<[^<>]{0,200}>/g;
+
+/** The versions the converter reads, as a refusal names them. */
+const READS = "Vimma reads Swagger 2.0 and OpenAPI 3.0 and 3.1 descriptions only.";
 
 /** A description the converter refuses, with a message for the user or the agent. */
 export class OpenApiError extends Error {
@@ -96,13 +139,46 @@ export class OpenApiError extends Error {
 /**
  * @typedef {{ name: string, in: "path" | "query", required: boolean, type: string }} Param
  * @typedef {{ name: string, required: boolean }} Field
+ * @typedef {{ label: string, type: string, fields: Field[], moreFields: number }} Variant
+ *   one alternative of a oneOf or anyOf body (behaviour 78): its title or discriminator values
+ *   ("" without either), its type in a few words, and the fields it adds to the body's
  * @typedef {{ media: "json" | "form" | "other", contentType: string, required: boolean,
- *   fields: Field[], moreFields: number }} Body
+ *   fields: Field[], moreFields: number, variants?: Variant[], moreVariants?: number }} Body
+ *   `fields`: those every body has; `variants`: for a oneOf or anyOf body, its alternatives,
+ *   at most MAX_VARIANTS, and `moreVariants` the number left out
+ * @typedef {{ name: string, value: string }} QueryPair
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
- *   tags: string[], params: Param[], body: Body | null, signature: string }} Operation
+ *   tags: string[], params: Param[], body: Body | null, signature: string,
+ *   idempotencyKey?: true, headers?: Header[], servers?: ServerTemplate[],
+ *   fixedQuery?: QueryPair[], recorded?: RecordedCall }} Operation
+ *   `idempotencyKey`: it declares an `Idempotency-Key` header, which Vimma sends (behaviour 51);
+ *   `headers`: the header parameters it requires (behaviour 52); `servers`: the addresses its own
+ *   `servers`, or its path's, name in place of the description's (behaviour 54), absolute or a
+ *   path on the description's origin, each with its variables (none for a plain address); absent
+ *   when it names none; `fixedQuery`: the `?name=value` pairs of its path key, which Vimma sends
+ *   first in the query (behaviour 78); `recorded`: what an operation of a recorded service
+ *   needs besides the index (recorded-index.mjs)
+ * @typedef {{ name: string, value: string | null }} Header  a header an operation requires, and
+ *   the value Vimma sends in it: its one allowed value or its default, or null when the
+ *   description leaves it open
+ * @typedef {{ kind: "bearer" | "header" | "query" | "basic" | "oauth" | "other", name: string }}
+ *   Scheme  one of the description's securitySchemes: how a request signs in, and the header's or
+ *   the query parameter's name ("" for any other kind, or a name that is not kept)
+ * @typedef {{ url: string, variables: Record<string, string[] | null> }} ServerTemplate
+ *   a server address with `{variables}` (agent-apis behaviour 54): each variable's `enum`
+ *   values that can stand in a host, or null for a variable without an `enum`
  * @typedef {{ version: number, openapi: string, title: string, servers: string[],
- *   operations: Operation[], dropped: number, truncated: boolean }} ApiIndex
+ *   templates: ServerTemplate[], schemes: Scheme[], operations: Operation[], dropped: number,
+ *   truncated: boolean }} ApiIndex
  */
+
+/** The most securitySchemes kept: real descriptions declare one to three. */
+export const MAX_SCHEMES = 16;
+/**
+ * A scheme's header or query parameter name as kept: an RFC 9110 token of at most 64 characters,
+ * so the name a question shows is one word with nothing to escape.
+ */
+export const SCHEME_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/;
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -174,7 +250,13 @@ function deref(root, node) {
     let target = root;
     for (const raw of ref.slice(2).split("/")) {
       const key = raw.replaceAll("~1", "/").replaceAll("~0", "~");
-      target = Array.isArray(target) ? undefined : own(target, key);
+      // RFC 6901 reads a number as a list's element: PagerDuty's alternatives refer to another
+      // schema's `oneOf/0`. A list has no other key that could resolve.
+      target = Array.isArray(target)
+        ? /^(?:0|[1-9]\d{0,8})$/.test(key) && Object.hasOwn(target, key)
+          ? target[Number(key)]
+          : undefined
+        : own(target, key);
       if (target === undefined) return null;
     }
     at = target;
@@ -222,6 +304,47 @@ export function pathTemplate(path) {
   }
   return names;
 }
+
+/**
+ * A path key as a path, its fixed query and no fragment (behaviour 78, decision 63): Box tells
+ * several operations of one path apart by a fragment (`/files/{file_id}#add_shared_link`),
+ * which no request carries, and OpenAI marks beta operations with a query
+ * (`/responses?beta=true`), which every request of the operation must carry. `null` for a key
+ * whose query or fragment is anything else: a pair without a value, a repeated name, more than
+ * MAX_FIXED_QUERY pairs, or a character outside FIXED_QUERY.
+ * @param {string} key
+ * @returns {{ path: string, query: QueryPair[] } | null}
+ */
+export function splitPathKey(key) {
+  if (key.length > MAX_PATH) return null;
+  const hash = key.indexOf("#");
+  if (hash >= 0 && !FIXED_QUERY.test(key.slice(hash + 1))) return null;
+  const head = hash >= 0 ? key.slice(0, hash) : key;
+  const mark = head.indexOf("?");
+  if (mark < 0) return { path: head, query: [] };
+  const pairs = head.slice(mark + 1).split("&");
+  if (pairs.length > MAX_FIXED_QUERY) return null;
+  /** @type {QueryPair[]} */
+  const query = [];
+  for (const pair of pairs) {
+    const [name = "", value = "", ...rest] = pair.split("=");
+    if (rest.length > 0 || !FIXED_QUERY.test(name) || !FIXED_QUERY.test(value)) return null;
+    // In any case, since some servers read names without it.
+    if (query.some((q) => q.name.toLowerCase() === name.toLowerCase())) return null;
+    query.push({ name, value });
+  }
+  return { path: head.slice(0, mark), query };
+}
+
+/**
+ * An operation's path as a find shows it: with its fixed query, which tells OpenAI's beta
+ * operations from the others of the same path.
+ * @param {Pick<Operation, "path" | "fixedQuery">} op
+ */
+export const shownPath = (op) =>
+  op.fixedQuery?.length
+    ? `${op.path}?${op.fixedQuery.map((q) => `${q.name}=${q.value}`).join("&")}`
+    : op.path;
 
 /**
  * A schema's type in a few words: `string (date-time)`, `string | null`, `array of string`,
@@ -276,6 +399,8 @@ function enumOf(root, node) {
   const more = values.length > MAX_ENUM ? `, +${values.length - MAX_ENUM} more` : "";
   return `, one of: ${shown.join(", ")}${more}`;
 }
+
+/** @typedef {{ name: string, schema: unknown, required: boolean }} Prop */
 
 /**
  * The properties already worked out for a schema node, per description: a schema shared by
@@ -361,23 +486,33 @@ function readProperties(root, node) {
  * Appends a schema's properties as indented lines, `level` deep, while `lines` stays within the
  * signature's budget. Properties of an array's items are shown under the array.
  * @param {unknown} root @param {unknown} node @param {number} level @param {string[]} lines
- * @param {{ chars: number }} used
+ * @param {{ chars: number }} used @param {number} [indent]
  */
-function renderProperties(root, node, level, lines, used) {
+function renderProperties(root, node, level, lines, used, indent = 0) {
   if (level > SCHEMA_LEVELS) return;
   let schema = deref(root, node);
   for (let i = 0; i < 2 && isObj(schema) && own(schema, "items") !== undefined; i++) {
     schema = deref(root, own(schema, "items"));
   }
-  for (const p of propertiesOf(root, schema)) {
+  renderList(root, propertiesOf(root, schema), level, lines, used, indent);
+}
+
+/**
+ * renderProperties' lines for a list of properties, each `indent` levels further in than its
+ * depth, as an alternative's fields are under its own line (behaviour 78).
+ * @param {unknown} root @param {Prop[]} props @param {number} level @param {string[]} lines
+ * @param {{ chars: number }} used @param {number} [indent]
+ */
+function renderList(root, props, level, lines, used, indent = 0) {
+  for (const p of props) {
     if (used.chars > SIGNATURE_CHARS) return;
     const description = oneLine(own(deref(root, p.schema), "description"), MAX_DESCRIPTION);
     const line =
-      `${"  ".repeat(level)}${p.name}${p.required ? "*" : ""} ${typeOf(root, p.schema)}` +
+      `${"  ".repeat(level + indent)}${p.name}${p.required ? "*" : ""} ${typeOf(root, p.schema)}` +
       `${enumOf(root, p.schema)}${description ? ` — ${description}` : ""}`;
     lines.push(line);
     used.chars += line.length + 1;
-    renderProperties(root, p.schema, level + 1, lines, used);
+    renderProperties(root, p.schema, level + 1, lines, used, indent);
   }
 }
 
@@ -400,14 +535,15 @@ function paramsOf(root, itemParams, opParams, template) {
       if (place !== "path" && place !== "query" && place !== "header" && place !== "cookie") {
         continue;
       }
+      // The agent sets no header (decision 8): header parameters are Vimma's (requiredHeaders).
+      if (place === "header") continue;
       const name = own(p, "name");
       const required = place === "path" || own(p, "required") === true;
       if (!short(name, MAX_NAME, PARAM_NAME)) {
         if (required) return null;
         continue;
       }
-      // The agent sets no header (decision 8): header and cookie parameters are Vimma's.
-      if (place === "header" || place === "cookie") continue;
+      if (place === "cookie") continue;
       if (place === "path" && !template.includes(/** @type {string} */ (name))) continue;
       const schema = own(p, "schema");
       byKey.set(`${place} ${name}`, {
@@ -445,14 +581,340 @@ function paramsOf(root, itemParams, opParams, template) {
   return [...path, ...query];
 }
 
+/**
+ * The value a header parameter's schema fixes (behaviour 52, decision 45): its one allowed
+ * value, or its default, as text; null when it leaves the value open, or fixes one no header
+ * line can carry as it is (not printable ASCII, longer than 256, not a string, number or
+ * boolean).
+ * @param {unknown} root @param {unknown} schema
+ */
+function fixedValue(root, schema) {
+  const s = deref(root, schema);
+  const allowed = own(s, "enum");
+  const value = Array.isArray(allowed) && allowed.length === 1 ? allowed[0] : own(s, "default");
+  const text =
+    typeof value === "string"
+      ? value
+      : typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
+        ? String(value)
+        : null;
+  return text !== null && HEADER_VALUE.test(text) ? text : null;
+}
+
+/**
+ * The header parameters an operation requires (behaviour 52), path-level ones first and an
+ * operation's own replacing them by name in any case, each with the value fixedValue finds;
+ * `Idempotency-Key` is left to behaviour 51. Null when a required header's name is not one a
+ * request can carry (an RFC 9110 token of at most 64 characters): the operation could never be
+ * sent as the service needs it.
+ * @param {unknown} root @param {unknown} itemParams @param {unknown} opParams
+ * @returns {Header[] | null}
+ */
+function requiredHeaders(root, itemParams, opParams) {
+  /** @type {Map<string, Header>} */
+  const byName = new Map();
+  for (const list of [itemParams, opParams]) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list.slice(0, MAX_PARAMS * 2)) {
+      const p = deref(root, raw);
+      if (!isObj(p) || own(p, "in") !== "header") continue;
+      const name = own(p, "name");
+      const required = own(p, "required") === true;
+      if (typeof name !== "string" || !SCHEME_NAME.test(name) || name === "__proto__") {
+        if (required) return null;
+        continue;
+      }
+      // An operation's own declaration replaces the path's, optional or not (OpenAPI 3).
+      byName.delete(name.toLowerCase());
+      if (!required || name.toLowerCase() === "idempotency-key") continue;
+      byName.set(name.toLowerCase(), { name, value: fixedValue(root, own(p, "schema")) });
+    }
+  }
+  return [...byName.values()];
+}
+
+/**
+ * Whether an operation declares a header parameter named `Idempotency-Key`, in any case
+ * (behaviour 51): Vimma then generates the header's value; the agent never sets a header
+ * (decision 8).
+ * @param {unknown} root @param {unknown} itemParams @param {unknown} opParams
+ */
+function declaresIdempotencyKey(root, itemParams, opParams) {
+  for (const list of [itemParams, opParams]) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list.slice(0, MAX_PARAMS * 2)) {
+      const p = deref(root, raw);
+      const name = isObj(p) ? own(p, "name") : undefined;
+      if (
+        isObj(p) &&
+        own(p, "in") === "header" &&
+        typeof name === "string" &&
+        name.toLowerCase() === "idempotency-key"
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** The media type part of a content key, in lower case. */
 const mediaOf = (/** @type {string} */ key) => (key.split(";")[0] ?? "").trim().toLowerCase();
 
 /**
+ * @typedef {{ label: string, type: string, props: Prop[] }} Alternative
+ * @typedef {{ body: Body, schema: unknown, shared: Prop[],
+ *   alternatives: { list: Alternative[], more: number } | null }} BodyParts
+ *   an operation's body with what its signature shows: the fields every body has (`shared`),
+ *   and for a body of alternatives each one's own
+ */
+
+/**
+ * A schema's own `oneOf`, else its `anyOf`, when it is a list with an entry.
+ * @param {unknown} schema
+ */
+function alternativeList(schema) {
+  const list = own(schema, "oneOf") ?? own(schema, "anyOf");
+  return Array.isArray(list) && list.length > 0 ? list : null;
+}
+
+/**
+ * Text from the description as a label of at most `max` characters: oneLine's, with the
+ * brackets and bars that set labels apart on a find's line made spaces.
+ * @param {unknown} v @param {number} max
+ */
+const labelText = (v, max) =>
+  typeof v === "string" ? oneLine(v.slice(0, max * 8 + 400).replace(/[[\]|]/g, " "), max) : "";
+
+/**
+ * The one value a schema allows (`const`, or an `enum` of one), as text; null otherwise.
+ * @param {unknown} root @param {unknown} node
+ */
+function oneValue(root, node) {
+  const schema = deref(root, node);
+  const listed = own(schema, "enum");
+  const value =
+    own(schema, "const") ?? (Array.isArray(listed) && listed.length === 1 ? listed[0] : null);
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : null;
+}
+
+/**
+ * How an alternative is named on a find's line (behaviour 78, decision 63): the values of the
+ * discriminator of the list it is in that pick it (`type: reboot, power_cycle, +7 more`), else
+ * its title, else the name of the schema it refers to, else "".
+ * @param {unknown} root @param {unknown} parent  the schema whose list holds `alt`
+ * @param {unknown} alt @param {Prop[]} props  its properties
+ */
+function labelOf(root, parent, alt, props) {
+  const discriminator = own(parent, "discriminator");
+  const property = own(discriminator, "propertyName");
+  const ref = own(alt, "$ref");
+  if (short(property, MAX_NAME, NAME)) {
+    const mapping = own(discriminator, "mapping");
+    // The values are counted, and only those shown made text, so a wide mapping costs its keys.
+    /** @type {string[]} */
+    const shown = [];
+    let count = 0;
+    if (typeof ref === "string" && isObj(mapping)) {
+      for (const key of someKeys(root, mapping, KEYS_READ)) {
+        const to = own(mapping, key);
+        // A mapping names a schema by reference, or by its name in components.schemas.
+        if (to !== ref && (typeof to !== "string" || `#/components/schemas/${to}` !== ref)) {
+          continue;
+        }
+        const text = shown.length < LABEL_VALUES ? labelText(key, MAX_ENUM_VALUE) : "";
+        if (text) shown.push(text);
+        if (text || shown.length >= LABEL_VALUES) count++;
+      }
+    }
+    if (count === 0) {
+      const picked = props.find((p) => p.name === property);
+      const value = picked ? labelText(oneValue(root, picked.schema), MAX_ENUM_VALUE) : "";
+      if (value) {
+        shown.push(value);
+        count = 1;
+      }
+    }
+    if (count > 0) {
+      const more = count > shown.length ? `, +${count - shown.length} more` : "";
+      return labelText(`${property}: ${shown.join(", ")}${more}`, VARIANT_LABEL);
+    }
+  }
+  const title = labelText(own(deref(root, alt), "title"), VARIANT_LABEL);
+  if (title) return title;
+  // A number is a list's element (`oneOf/0`), which names nothing.
+  const name = typeof ref === "string" ? (refName(alt) ?? "?") : "?";
+  return name !== "?" && !/^\d+$/.test(name) ? labelText(name, VARIANT_LABEL) : "";
+}
+
+/**
+ * The names a schema requires, its `allOf` members' included (at most MAX_MERGED schemas and
+ * MAX_FIELDS names each), as readProperties reads them.
+ * @param {unknown} root @param {unknown} node
+ * @returns {Set<string>}
+ */
+function requiredOf(root, node) {
+  /** @type {Set<string>} */
+  const names = new Set();
+  const queue = [node];
+  for (let visited = 0; queue.length > 0 && visited < MAX_MERGED; visited++) {
+    const schema = deref(root, queue.shift());
+    const req = own(schema, "required");
+    if (Array.isArray(req)) {
+      for (const r of req.slice(0, MAX_FIELDS)) if (typeof r === "string") names.add(r);
+    }
+    const all = own(schema, "allOf");
+    if (Array.isArray(all)) queue.push(...all.slice(0, MAX_MERGED));
+  }
+  return names;
+}
+
+/**
+ * One alternative of a body: its label, its type and its properties, with those of the body's
+ * own that it only requires (DigitalOcean's "Assign to Droplet" requires the body's
+ * `droplet_id`) marked required.
+ * @param {unknown} root @param {unknown} parent @param {unknown} alt @param {Prop[]} shared
+ * @returns {Alternative}
+ */
+function alternativeOf(root, parent, alt, shared) {
+  const props = propertiesOf(root, alt);
+  const names = requiredOf(root, alt);
+  const have = new Set(props.map((p) => p.name));
+  const extra = shared
+    .filter((p) => names.has(p.name) && !have.has(p.name))
+    .map((p) => ({ ...p, required: true }));
+  return {
+    label: labelOf(root, parent, alt, props),
+    type: typeOf(root, alt),
+    props: [...props, ...extra].slice(0, MAX_FIELDS),
+  };
+}
+
+/**
+ * The alternatives of a oneOf or anyOf body (behaviour 78), an alternative that has no
+ * property but a oneOf or anyOf of its own read one level down (Cloudflare's DNS record body is
+ * an anyOf of two oneOfs); at most MAX_VARIANTS, with the number left out. `null` when the body
+ * is no such list, or no alternative has a property, since a list of types alone (`string |
+ * integer`) is said by the body's type.
+ * @param {unknown} root @param {unknown} node  the body's schema
+ * @param {Prop[]} shared  the body's own properties
+ * @returns {{ list: Alternative[], more: number } | null}
+ */
+function alternativesOf(root, node, shared) {
+  const schema = deref(root, node);
+  const outer = alternativeList(schema);
+  if (!outer) return null;
+  /** @type {Alternative[]} */
+  const list = [];
+  let total = Math.max(0, outer.length - ALTERNATIVES_READ);
+  const add = (/** @type {unknown} */ parent, /** @type {unknown} */ alt) => {
+    total++;
+    if (list.length < MAX_VARIANTS) list.push(alternativeOf(root, parent, alt, shared));
+  };
+  for (const alt of outer.slice(0, ALTERNATIVES_READ)) {
+    const inner = deref(root, alt);
+    // A list that holds its own schema adds no shape: the cycle ends here.
+    if (inner === schema) continue;
+    const nested = propertiesOf(root, alt).length === 0 ? alternativeList(inner) : null;
+    if (!nested) {
+      add(schema, alt);
+      continue;
+    }
+    total += Math.max(0, nested.length - ALTERNATIVES_READ);
+    for (const n of nested.slice(0, ALTERNATIVES_READ)) add(inner, n);
+  }
+  if (!list.some((a) => a.props.length > 0)) return null;
+  return { list, more: total - list.length };
+}
+
+/**
+ * Whether two properties are the same field: one name, both required or neither, and one
+ * schema, so that Cloudflare's `type` with `A` in one record and `CNAME` in another stays with
+ * each alternative.
+ * @param {unknown} root @param {Prop} a @param {Prop} b
+ */
+const sameField = (root, a, b) =>
+  a.name === b.name && a.required === b.required && deref(root, a.schema) === deref(root, b.schema);
+
+/**
+ * The parts of a body's schema already worked out, per description: a body shared by reference
+ * across thousands of operations, with a wide discriminator, is read once.
+ * @type {WeakMap<object, WeakMap<object, Pick<BodyParts, "shared" | "alternatives">>>}
+ */
+const PARTS = new WeakMap();
+
+/**
+ * A body schema's fields every body has and its alternatives (behaviour 78): the fields every
+ * alternative has, when all are seen, join the body's own, and each alternative keeps the rest;
+ * a single alternative is the body, its required marks with it.
+ * @param {unknown} root @param {unknown} node
+ * @returns {Pick<BodyParts, "shared" | "alternatives">}
+ */
+function schemaParts(root, node) {
+  const schema = deref(root, node);
+  const memo = isObj(root) && isObj(schema) ? PARTS.get(root) : undefined;
+  const known = memo?.get(/** @type {object} */ (schema));
+  if (known) return known;
+  const parts = readParts(root, schema);
+  memo?.set(/** @type {object} */ (schema), parts);
+  return parts;
+}
+
+/**
+ * schemaParts' work, uncached.
+ * @param {unknown} root @param {unknown} schema
+ * @returns {Pick<BodyParts, "shared" | "alternatives">}
+ */
+function readParts(root, schema) {
+  const own_ = propertiesOf(root, schema);
+  const found = alternativesOf(root, schema, own_);
+  if (!found) return { shared: own_, alternatives: null };
+  const ownNames = new Set(own_.map((p) => p.name));
+  if (found.list.length === 1 && found.more === 0) {
+    const only = /** @type {Alternative} */ (found.list[0]);
+    const requires = new Set(only.props.filter((p) => p.required).map((p) => p.name));
+    return {
+      shared: [
+        ...own_.map((p) => (requires.has(p.name) ? { ...p, required: true } : p)),
+        ...only.props.filter((p) => !ownNames.has(p.name)),
+      ],
+      alternatives: null,
+    };
+  }
+  const [first, ...rest] = found.list;
+  const byName = rest.map((a) => new Map(a.props.map((p) => [p.name, p])));
+  const common =
+    found.more === 0 && first
+      ? first.props.filter(
+          (p) =>
+            !ownNames.has(p.name) &&
+            byName.every((m) => {
+              const q = m.get(p.name);
+              return q !== undefined && sameField(root, p, q);
+            }),
+        )
+      : [];
+  const commonNames = new Set(common.map((p) => p.name));
+  return {
+    shared: [...own_, ...common],
+    alternatives: {
+      list: found.list.map((a) => ({
+        ...a,
+        props: a.props.filter((p) => !commonNames.has(p.name)),
+      })),
+      more: found.more,
+    },
+  };
+}
+
+/**
  * An operation's request body: the JSON or form content it takes, or `other` for a body Vimma
- * does not send (file uploads, XML only); `null` without one.
+ * does not send (file uploads, XML only); `null` without one. A oneOf or anyOf body lists its
+ * alternatives (behaviour 78, schemaParts).
  * @param {unknown} root @param {unknown} raw
- * @returns {{ body: Body, schema: unknown } | null}
+ * @returns {BodyParts | null}
  */
 function bodyOf(root, raw) {
   const body = deref(root, raw);
@@ -467,23 +929,37 @@ function bodyOf(root, raw) {
   const media = json ? "json" : form ? "form" : "other";
   const contentType = mediaOf(key);
   const schema = own(own(content, key), "schema");
+  const { shared, alternatives } =
+    media === "other" ? { shared: [], alternatives: null } : schemaParts(root, schema);
   return {
     body: {
       media,
       contentType: short(contentType, 100, NAME) ? contentType : "unknown",
       required: own(body, "required") === true,
-      ...fieldsOf(media === "other" ? [] : propertiesOf(root, schema)),
+      ...fieldsOf(shared),
+      ...(alternatives
+        ? {
+            variants: alternatives.list.map(({ label, type, props }) => ({
+              label,
+              type,
+              ...fieldsOf(props, VARIANT_FIELDS),
+            })),
+            moreVariants: alternatives.more,
+          }
+        : {}),
     },
     schema,
+    shared,
+    alternatives,
   };
 }
 
 /**
- * The body fields an index keeps: the LINE_NAMES a line shows, and how many more there are.
- * @param {{ name: string, required: boolean }[]} props
+ * The body fields an index keeps: the `max` a line shows, and how many more there are.
+ * @param {{ name: string, required: boolean }[]} props @param {number} [max]
  */
-function fieldsOf(props) {
-  const fields = props.slice(0, LINE_NAMES).map(({ name, required }) => ({ name, required }));
+function fieldsOf(props, max = LINE_NAMES) {
+  const fields = props.slice(0, max).map(({ name, required }) => ({ name, required }));
   return { fields, moreFields: props.length - fields.length };
 }
 
@@ -493,7 +969,7 @@ function fieldsOf(props) {
  * SIGNATURE_CHARS characters.
  * @param {unknown} root
  * @param {(Param & { schema: unknown, description: string })[]} params
- * @param {{ body: Body, schema: unknown } | null} body
+ * @param {BodyParts | null} body
  */
 function detailOf(root, params, body) {
   /** @type {string[]} */
@@ -521,9 +997,21 @@ function detailOf(root, params, body) {
       lines.push(`Body: ${contentType}, not supported`);
     } else {
       lines.push(`Body (${contentType}${required ? ", required" : ""}):`);
-      const props = propertiesOf(root, body.schema);
-      if (props.length === 0) lines.push(`  ${typeOf(root, body.schema)}`);
-      renderProperties(root, body.schema, 1, lines, used);
+      const { shared, alternatives } = body;
+      if (shared.length === 0 && !alternatives) lines.push(`  ${typeOf(root, body.schema)}`);
+      renderList(root, shared, 1, lines, used);
+      if (alternatives) {
+        lines.push("  One of:");
+        for (const [i, a] of alternatives.list.entries()) {
+          if (used.chars > SIGNATURE_CHARS) break;
+          const kind = a.props.length === 0 && a.type !== "object" ? ` ${a.type}` : "";
+          const head = `  - [${a.label || i + 1}]${kind}`;
+          lines.push(head);
+          used.chars += head.length + 1;
+          renderList(root, a.props, 1, lines, used, 1);
+        }
+        if (alternatives.more > 0) lines.push(`  - +${alternatives.more} more`);
+      }
     }
   }
   return cutUnits(lines.join("\n"), SIGNATURE_CHARS);
@@ -546,32 +1034,46 @@ function madeId(method, path) {
  * The index of a parsed description.
  * @param {unknown} doc  the description, as JSON.parse returns it
  * @returns {ApiIndex}
- * @throws {OpenApiError} when it is not an OpenAPI 3.0 or 3.1 description with an operation
+ * @throws {OpenApiError} when it is not a Swagger 2.0, OpenAPI 3.0 or 3.1 description with an
+ *   operation
  */
 export function buildIndex(doc) {
   if (!isObj(doc)) throw new OpenApiError("The description is not an OpenAPI description.");
-  if (own(doc, "swagger") !== undefined) {
-    throw new OpenApiError(
-      "The description is Swagger 2.0. Vimma reads OpenAPI 3.0 and 3.1 descriptions only: use " +
-        "the service's OpenAPI 3 description.",
-    );
+  const swagger = own(doc, "swagger");
+  if (swagger !== undefined) {
+    if (own(doc, "openapi") !== undefined) {
+      throw new OpenApiError("The description names both Swagger and OpenAPI versions.");
+    }
+    if (swagger !== "2.0") {
+      const named = short(swagger, 20, /^[\w.-]+$/) ? `Swagger ${swagger}` : "not Swagger 2.0";
+      throw new OpenApiError(`The description is ${named}. ${READS}`);
+    }
+    // Decision 45: Netlify and Slack publish only 2.0, which lifts to 3.0 by a fixed mapping. One
+    // past the limit, so the index still says it was cut.
+    const lifted = liftSwagger(doc, { maxOperations: MAX_OPERATIONS + 1 });
+    if (lifted.servers === null) {
+      throw new OpenApiError(
+        "The description's host, basePath or schemes names no https address Vimma can use.",
+      );
+    }
+    return { ...buildIndex(lifted), openapi: "2.0" };
   }
   const version = own(doc, "openapi");
   if (typeof version !== "string" || !/^3\.[01]\.\d{1,3}(?:-[\w.]{1,20})?$/.test(version)) {
     const named = short(version, 20, /^[\w.-]+$/) ? `OpenAPI ${version}` : "not OpenAPI 3";
-    throw new OpenApiError(
-      `The description is ${named}. Vimma reads OpenAPI 3.0 and 3.1 descriptions only.`,
-    );
+    throw new OpenApiError(`The description is ${named}. ${READS}`);
   }
   const paths = own(doc, "paths");
   if (!isObj(paths)) throw new OpenApiError("The description has no paths.");
   PROPERTIES.set(doc, new WeakMap());
   KEYS.set(doc, new WeakMap());
+  PARTS.set(doc, new WeakMap());
   try {
     return indexPaths(doc, version, paths);
   } finally {
     PROPERTIES.delete(doc);
     KEYS.delete(doc);
+    PARTS.delete(doc);
   }
 }
 
@@ -591,7 +1093,8 @@ function indexPaths(doc, version, paths) {
   walk: for (const path of Object.keys(paths)) {
     const item = deref(doc, paths[path]);
     if (!isObj(item)) continue;
-    const template = pathTemplate(path);
+    const key = splitPathKey(path);
+    const template = key && pathTemplate(key.path);
     for (const method of METHODS) {
       const op = own(item, method);
       if (!isObj(op)) continue;
@@ -601,7 +1104,13 @@ function indexPaths(doc, version, paths) {
       }
       const params =
         template && paramsOf(doc, own(item, "parameters"), own(op, "parameters"), template);
-      if (!template || !params) {
+      const headers = requiredHeaders(doc, own(item, "parameters"), own(op, "parameters"));
+      // A pair named as a parameter of the operation would be sent twice, or read as the
+      // agent's argument of that name.
+      const twice = params?.some((p) =>
+        key?.query.some((q) => q.name.toLowerCase() === p.name.toLowerCase()),
+      );
+      if (!key || !template || !params || !headers || twice) {
         dropped++;
         continue;
       }
@@ -619,7 +1128,7 @@ function indexPaths(doc, version, paths) {
       /** @type {Omit<Operation, "id" | "declared">} */
       const entry = {
         method: method.toUpperCase(),
-        path,
+        path: key.path,
         summary:
           oneLine(own(op, "summary"), SUMMARY_CHARS) || firstSentence(own(op, "description")),
         tags,
@@ -631,6 +1140,12 @@ function indexPaths(doc, version, paths) {
         })),
         body: body ? body.body : null,
         signature: detailOf(doc, params, body),
+        ...(declaresIdempotencyKey(doc, own(item, "parameters"), own(op, "parameters"))
+          ? { idempotencyKey: /** @type {const} */ (true) }
+          : {}),
+        ...(headers.length ? { headers } : {}),
+        ...servedFrom(own(op, "servers"), own(item, "servers")),
+        ...(key.query.length ? { fixedQuery: key.query } : {}),
       };
       size += JSON.stringify(entry).length + 2 * MAX_ID + 32;
       if (size > MAX_INDEX_CHARS) {
@@ -672,7 +1187,11 @@ function indexPaths(doc, version, paths) {
     ? rawServers
         .slice(0, 50)
         .map((s) => own(s, "url"))
-        .filter((u) => short(u, MAX_SERVER, NAME) && /^https?:\/\/[^/?#]/i.test(String(u)))
+        // An absolute address, or a path on the description's own origin (agent-apis
+        // behaviour 33); `//host` is another origin and is not kept.
+        .filter(
+          (u) => short(u, MAX_SERVER, NAME) && /^(?:https?:\/\/[^/?#]|\/(?!\/))/i.test(String(u)),
+        )
         .slice(0, MAX_SERVERS)
     : [];
   return {
@@ -680,10 +1199,131 @@ function indexPaths(doc, version, paths) {
     openapi: version,
     title: oneLine(own(own(doc, "info"), "title"), SUMMARY_CHARS),
     servers: /** @type {string[]} */ (servers),
+    templates: Array.isArray(rawServers) ? serverTemplates(rawServers.slice(0, 50)) : [],
+    schemes: schemesOf(doc),
     operations,
     dropped,
     truncated,
   };
+}
+
+/**
+ * A server's variables (behaviour 54): each name in `url`'s braces with its `enum` values that
+ * can stand in a host (HOST_VALUE), or null where it has no `enum`; null for a server with more
+ * than MAX_VARIABLES of them.
+ * @param {string} url @param {unknown} declared  the server's `variables`
+ * @returns {Record<string, string[] | null> | null}
+ */
+function variablesOf(url, declared) {
+  const names = [...url.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
+  if (names.length > MAX_VARIABLES) return null;
+  // fromEntries defines each name as an own property, so a name such as __proto__ sets no
+  // prototype.
+  return Object.fromEntries(
+    names.map((name) => {
+      const values = own(own(declared, name), "enum");
+      return [
+        name,
+        Array.isArray(values)
+          ? values
+              .slice(0, MAX_VARIABLE_VALUES)
+              .filter((v) => typeof v === "string" && HOST_VALUE.test(v))
+              .map((v) => /** @type {string} */ (v).toLowerCase())
+          : null,
+      ];
+    }),
+  );
+}
+
+/**
+ * An operation's own `servers`, or else its path's (agent-apis behaviour 54, decision 47), as
+ * `{ servers }` to spread into it, or nothing when neither names any, since it then has the
+ * description's. Bounded as the description's own list is; a list whose every entry is unusable
+ * is kept empty, because it still says the operation is not at the description's servers.
+ * @param {unknown} ofOperation @param {unknown} ofPath
+ * @returns {{ servers: ServerTemplate[] } | {}}
+ */
+function servedFrom(ofOperation, ofPath) {
+  const raw =
+    Array.isArray(ofOperation) && ofOperation.length
+      ? ofOperation
+      : Array.isArray(ofPath) && ofPath.length
+        ? ofPath
+        : null;
+  if (!raw) return {};
+  /** @type {ServerTemplate[]} */
+  const servers = [];
+  for (const s of raw.slice(0, 50)) {
+    const url = own(s, "url");
+    // As the description's own: an absolute address or a path on the description's origin.
+    if (!short(url, MAX_SERVER, NAME) || !/^(?:https?:\/\/[^/?#]|\/(?!\/))/i.test(String(url))) {
+      continue;
+    }
+    const variables = variablesOf(String(url), own(s, "variables"));
+    if (variables) servers.push({ url: String(url), variables });
+    if (servers.length >= MAX_SERVERS) break;
+  }
+  return { servers };
+}
+
+/**
+ * The description's absolute server addresses with `{variables}` (agent-apis behaviour 54,
+ * decision 47), with each variable's `enum` values that can stand in a host (HOST_VALUE), or
+ * null where it has no `enum`. A proposal's `base` may fit one; what may stand for a variable
+ * without values, and whether the template fixes the host's registrable domain, is
+ * api-propose.mjs's to decide.
+ * @param {unknown[]} raw  the description's `servers`
+ * @returns {ServerTemplate[]}
+ */
+function serverTemplates(raw) {
+  /** @type {ServerTemplate[]} */
+  const out = [];
+  for (const s of raw) {
+    const url = own(s, "url");
+    if (!short(url, MAX_SERVER, NAME) || !/^https?:\/\/[^/?#]/i.test(String(url))) continue;
+    if (!String(url).includes("{")) continue;
+    const variables = variablesOf(String(url), own(s, "variables"));
+    if (!variables) continue;
+    out.push({ url: /** @type {string} */ (url), variables });
+    if (out.length >= MAX_SERVERS) break;
+  }
+  return out;
+}
+
+/**
+ * The description's securitySchemes, in the order it gives them (agent-apis behaviour 46): the
+ * kind of each and the name of its header or query parameter, nothing else of it, since a
+ * scheme's description is text from the network and only `:api add`'s question reads this.
+ * @param {Record<string, unknown>} doc
+ * @returns {Scheme[]}
+ */
+function schemesOf(doc) {
+  const all = own(own(doc, "components"), "securitySchemes");
+  if (!isObj(all)) return [];
+  /** @type {Scheme[]} */
+  const out = [];
+  for (const key of Object.keys(all).slice(0, MAX_SCHEMES)) {
+    const s = deref(doc, all[key]);
+    const type = own(s, "type");
+    const scheme = own(s, "scheme");
+    const where = own(s, "in");
+    const raw = own(s, "name");
+    const name = typeof raw === "string" && SCHEME_NAME.test(raw) ? raw : "";
+    /** @type {Scheme["kind"]} */
+    let kind = "other";
+    if (type === "http" && typeof scheme === "string") {
+      // A scheme's name is case-insensitive (RFC 9110, 11.1).
+      const lower = scheme.toLowerCase();
+      if (lower === "bearer") kind = "bearer";
+      else if (lower === "basic") kind = "basic";
+    } else if (type === "apiKey" && (where === "header" || where === "query")) {
+      kind = where;
+    } else if (type === "oauth2" || type === "openIdConnect") {
+      kind = "oauth";
+    }
+    out.push({ kind, name: kind === "header" || kind === "query" ? name : "" });
+  }
+  return out;
 }
 
 /**
@@ -738,6 +1378,130 @@ export function selectOperations(index, only) {
   return { ...index, operations };
 }
 
+/** One DNS label, and one path segment, that a variable without an `enum` stands for. */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const SEGMENT = /^[\w.~-]{1,100}$/;
+
+/**
+ * Whether one host label or path segment of a server template fits `actual`: equal when it has no
+ * variable; with one, its text around the variable equal and the variable one of its `enum`
+ * values or, without one, `free`; never with two.
+ * @param {string} piece  as the template spells it, folded as `actual` is
+ * @param {string} actual @param {Record<string, string[] | null>} variables @param {RegExp} free
+ */
+function pieceFits(piece, actual, variables, free) {
+  const parts = piece.split(/\{([^{}]*)\}/);
+  if (parts.length === 1) return piece === actual;
+  if (parts.length !== 3) return false;
+  const [head = "", name = "", tail = ""] = parts;
+  if (/[{}]/.test(head + tail) || actual.length <= head.length + tail.length) return false;
+  if (!actual.startsWith(head) || !actual.endsWith(tail)) return false;
+  const value = actual.slice(head.length, actual.length - tail.length);
+  const allowed = Object.hasOwn(variables, name) ? variables[name] : null;
+  return allowed ? allowed.includes(value) : free.test(value);
+}
+
+/** A path without its trailing `/`, as checkBase writes base's. @param {string} path */
+const trimmed = (path) => path.replace(/\/+$/, "");
+
+/**
+ * Whether an operation's server is the service's `base` (behaviour 54): the same origin and path,
+ * a trailing `/` aside, or a template that base fits label by label and segment by segment. Equal,
+ * not merely under it: a request goes to base and the operation's path, so a server deeper than
+ * base would still send the operation where it does not exist. No regular expression is built from
+ * the template, so no description can make the check slow.
+ * @param {ServerTemplate} server @param {URL} base
+ * @param {string} origin  the origin a server that is a path stands on
+ */
+function serverIsBase(server, base, origin) {
+  const url = server.url.startsWith("/") ? `${origin}${server.url}` : server.url;
+  if (!url.includes("{")) {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return false;
+    }
+    return (
+      u.origin === base.origin &&
+      !u.search &&
+      !u.hash &&
+      trimmed(u.pathname) === trimmed(base.pathname)
+    );
+  }
+  const m = /^https:\/\/([^/?#]*)(\/[^?#]*)?$/i.exec(url);
+  const authority = m?.[1];
+  if (authority === undefined || /[@[\]\\%]/.test(authority)) return false;
+  const portMatch = /:(\d+|\{[^{}]*\})$/.exec(authority);
+  const portT = portMatch?.[1] ?? "443";
+  if (!pieceFits(portT, base.port || "443", server.variables, /^$/)) return false;
+  // Host labels compare without case, but a variable's name is looked up as the template spells it.
+  const fold = (/** @type {string} */ l) =>
+    l
+      .split(/(\{[^{}]*\})/)
+      .map((p) => (p.startsWith("{") ? p : p.toLowerCase()))
+      .join("");
+  const labels = authority.slice(0, portMatch ? portMatch.index : undefined).split(".");
+  const hostLabels = base.hostname.split(".");
+  if (labels.length !== hostLabels.length) return false;
+  if (!labels.every((l, i) => pieceFits(fold(l), hostLabels[i] ?? "", server.variables, LABEL))) {
+    return false;
+  }
+  const segments = trimmed(m?.[2] ?? "")
+    .split("/")
+    .slice(1);
+  const baseSegments = trimmed(base.pathname).split("/").slice(1);
+  return (
+    segments.length === baseSegments.length &&
+    segments.every((s, i) => pieceFits(s, baseSegments[i] ?? "", server.variables, SEGMENT))
+  );
+}
+
+/**
+ * The index a service with `base` reaches (behaviour 54, decision 47): without the operations
+ * whose own servers, or their path's, name no address that is base, since the converter reads
+ * only the description's top-level `servers` and every request goes to base; `outside` counts
+ * them for `:api` and vimma_api_find's list. `only` applies after (selectOperations).
+ * @param {ApiIndex} index
+ * @param {string} base  the service's, as checkBase wrote it
+ * @param {string} spec  the description's address, on whose origin a server that is a path
+ *   stands; a description file has none, and such a server stands on base's origin
+ * @returns {ApiIndex & { outside: number }}
+ */
+export function atBase(index, base, spec) {
+  let at;
+  try {
+    at = new URL(base);
+  } catch {
+    return { ...index, operations: [], outside: index.operations.length };
+  }
+  let origin = at.origin;
+  try {
+    const s = new URL(spec);
+    if (s.protocol === "https:" || s.protocol === "http:") origin = s.origin;
+  } catch {
+    // A file beside the service file: base's origin.
+  }
+  const operations = index.operations.filter(
+    (o) => !o.servers || o.servers.some((s) => serverIsBase(s, at, origin)),
+  );
+  return { ...index, operations, outside: index.operations.length - operations.length };
+}
+
+/**
+ * How many of the operations `only` keeps are left out for their servers (behaviour 54): those a
+ * service would reach but for them, so that a list says nothing of operations outside its scope.
+ * @param {ApiIndex} index  the description's whole index
+ * @param {ApiIndex & { outside: number }} at  atBase's of it
+ * @param {readonly string[] | undefined} only
+ */
+export function outsideWithin(index, at, only) {
+  if (!at.outside || !only || !only.length) return at.outside;
+  return (
+    selectOperations(index, only).operations.length - selectOperations(at, only).operations.length
+  );
+}
+
 /** Methods `read_ops` never makes a read: they change or remove what they name. */
 const NEVER_READ = ["DELETE", "PUT", "PATCH"];
 
@@ -747,9 +1511,12 @@ const NEVER_READ = ["DELETE", "PUT", "PATCH"];
  * description declares, never a made one, and never a DELETE, PUT or PATCH, because the
  * description can change under the user's list: a made id moves when operations are added, and
  * an updated description could give a listed id to an operation that deletes.
- * @param {Pick<Operation, "id" | "method" | "declared">} op @param {readonly string[]} [readOps]
+ * An operation of a recorded service has its answer already, read_ops applied (recorded-index.mjs).
+ * @param {Pick<Operation, "id" | "method" | "declared" | "recorded">} op
+ * @param {readonly string[]} [readOps]
  */
 export function isRead(op, readOps = []) {
+  if (op.recorded) return op.recorded.read === true;
   if (op.method === "GET" || op.method === "HEAD") return true;
   return op.declared && !NEVER_READ.includes(op.method) && readOps.includes(op.id);
 }
@@ -771,17 +1538,54 @@ function names(list) {
  * @param {Operation} op @param {readonly string[]} [readOps]
  */
 export function operationLine(op, readOps = []) {
-  const parts = [op.id, `${op.method} ${op.path}`];
+  const parts = [op.id, `${op.method} ${shownPath(op)}`];
   if (op.summary) parts.push(op.summary);
   parts.push(isRead(op, readOps) ? "read" : "write");
   const query = op.params.filter((p) => p.in === "query");
   if (query.length > 0) parts.push(`query: ${names(query)}`);
-  if (op.body?.media === "other") parts.push(`body: ${op.body.contentType}, not supported`);
-  else if (op.body && op.body.fields.length > 0) {
-    const more = op.body.moreFields > 0 ? `, +${op.body.moreFields} more` : "";
-    parts.push(`body: ${names(op.body.fields)}${more}`);
-  } else if (op.body) parts.push(`body: ${op.body.contentType}`);
+  const body = op.body;
+  const variants = body?.variants ?? [];
+  if (body?.media === "other") parts.push(`body: ${body.contentType}, not supported`);
+  else if (body && (body.fields.length > 0 || variants.length > 0)) {
+    const shown = [];
+    if (body.fields.length > 0) shown.push(fieldNames(body));
+    if (variants.length > 0) {
+      // Alternatives are named while the body part stays within LINE_BODY_CHARS (Cloudflare's
+      // Access application has seven of about 30 fields each), the first always.
+      let room = LINE_BODY_CHARS - "body: ; one of: ".length - shown.join("").length - 16;
+      /** @type {string[]} */
+      const texts = [];
+      for (const v of variants) {
+        const text = variantText(v);
+        room -= text.length + 3;
+        if (texts.length > 0 && room < 0) break;
+        texts.push(text);
+      }
+      const left = variants.length - texts.length + (body.moreVariants ?? 0);
+      shown.push(`one of: ${[...texts, ...(left > 0 ? [`+${left} more`] : [])].join(" | ")}`);
+    }
+    parts.push(`body: ${shown.join("; ")}`);
+  } else if (body) parts.push(`body: ${body.contentType}`);
   return parts.join("  ");
+}
+
+/**
+ * Fields as `a, b*`, with the count a body or an alternative left out.
+ * @param {{ fields: Field[], moreFields: number }} part
+ */
+const fieldNames = (part) =>
+  `${names(part.fields)}${part.moreFields > 0 ? `, +${part.moreFields} more` : ""}`;
+
+/**
+ * An alternative on a find's line: `[label] a*, b`, its type when it has no field and is not an
+ * object (`array of string`), or its label alone.
+ * @param {Variant} v
+ */
+function variantText(v) {
+  // A union of types is one alternative: in parentheses, its bars are not the line's.
+  const type = v.type.includes("|") ? `(${v.type})` : v.type;
+  const what = v.fields.length > 0 ? fieldNames(v) : v.type !== "object" ? type : "";
+  return [v.label ? `[${v.label}]` : "", what].filter(Boolean).join(" ") || v.type;
 }
 
 /**
@@ -829,7 +1633,7 @@ export function findOperations(index, query, { readOps = [] } = {}) {
     const fields = [
       [words(op.id), 4],
       [op.tags.flatMap(words), 3],
-      [words(op.path), 2],
+      [words(shownPath(op)), 2],
       [words(op.summary), 1],
     ];
     let matched = 0;
@@ -858,6 +1662,6 @@ export function findOperations(index, query, { readOps = [] } = {}) {
 export function operationSignature(index, id, { readOps = [] } = {}) {
   const op = index.operations.find((o) => o.id === id);
   if (!op) return null;
-  const head = `${op.id}  ${op.method} ${op.path}  ${isRead(op, readOps) ? "read" : "write"}`;
+  const head = `${op.id}  ${op.method} ${shownPath(op)}  ${isRead(op, readOps) ? "read" : "write"}`;
   return cutUnits([head, op.summary, op.signature].filter(Boolean).join("\n"), SIGNATURE_CHARS);
 }

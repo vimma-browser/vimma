@@ -1,0 +1,13 @@
+{
+  "description": "No argument of agent-api-find asks for a recording: only agent-api-record does, and the user's y starts it (recorded-apis behaviours 5 and 55)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 34,
+    "command": "agent-api-find",
+    "args": {
+      "service": "shop",
+      "record": true
+    }
+  }
+}

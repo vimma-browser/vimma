@@ -50,7 +50,10 @@ maintainer's one click.
   for a draft, so `"force-tag-creation": true` makes release-please create `vX.Y.Z` first;
   without the tag, the next release PR would not find this release and would list every commit
   since the first one, and `release.yml` would have nothing to build. To ship a draft once its
-  build is green: Releases → the draft → Edit → "Publish release". Publishing builds nothing;
+  build is green: Releases → the draft → Edit → "Publish release". Before the click, check that
+  each pull request in it that fixes a vulnerability in Vimma has the `security-fix` label: the
+  update's urgency is read from the labels when the release is published, and the manifest run
+  warns about each change labelled `security` that it counted as normal. Publishing builds nothing;
   it starts `aur.yml`, which pushes the AUR package (below, "Release packages").
   Once a release is published, `update-rehearsal.yml` checks each day that the release before
   it updates to it from `updates.vimma.dev` (docs/runbook/ci-update-keys-and-update-host.md,
@@ -137,7 +140,8 @@ CHANGELOG.md --version X.Y.Z` on the tag's checkout prints the notes to paste.
   bump PR. A draft release PR is first marked ready for review through the same token, since
   GitHub never merges a draft; that starts the full checks the draft skipped, and the job sets
   auto-merge only once the newest mochitest and Semgrep checks on the head are no longer the
-  draft's skips (it polls the head's check runs for up to 3 minutes, and fails without setting
+  draft's skips (the draft's mochitest check is a failure, never a skip, and holds the merge
+  until the ready run's Linux suites end; it polls the head's check runs for up to 3 minutes, and fails without setting
   auto-merge if they do not start; a person then merges the ready PR). GitHub merges it
   when the required checks pass; that merge's push starts this workflow again, which tags and
   creates the draft release and starts `release.yml`. Publishing the draft stays a click. Any other push logs a notice naming the check that did not hold (the run's

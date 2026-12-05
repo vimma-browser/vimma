@@ -909,6 +909,43 @@ const MARKDOWN_QUERY_WORK = 1 << 18;
 
 const MARKDOWN_TARGET = /\](\\*)\(([^()\s]*)\)/g;
 
+/** A null principal's URL (`moz-nullprincipal:{uuid}`), then what a link added to it. */
+const NULL_PRINCIPAL_TARGET = /^moz-nullprincipal:\{[0-9a-f-]+\}([?#].*)?$/i;
+
+/**
+ * A page's text with each link to the page itself written with the page's URL (spec
+ * lean-page-reading, Design 7). Firefox's extractor parses Reader View's output with DOMParser
+ * (PageExtractorChild.sys.mjs, getText), a document whose URL is a null principal's, and
+ * writes each link from `anchor.href` (DOMExtractor.sys.mjs): Reader View already resolves
+ * every other link against the page, but leaves `#frag` as it is, which then resolves to
+ * `moz-nullprincipal:{uuid}#frag`, a URL no agent can use. Applied before
+ * markdownWithoutUserinfo, which drops the page URL's user name and password like any target's.
+ * @param {string} text @param {string} page  the tab's URL
+ */
+export function markdownInPageLinks(text, page) {
+  // Percent-encoded parentheses, as DOMExtractor's escapeMarkdownLink writes a target. Cut
+  // past markdownWithoutUserinfo's window, which reads no further and marks the target as cut:
+  // a page can pushState a URL of about 1 MiB, and copying it whole into thousands of `#x`
+  // links would build a string of gigabytes in the parent. Each copy also repeats the page's
+  // query, so a query markdownWithoutUserinfo reads closely spends its shared budget sooner;
+  // a target past the budget is dropped as `…`, never left unread.
+  // Stryker disable next-line Regex: with the s flag, .* already runs to the end, so the $ changes nothing
+  const unfragmented = page.replace(/#.*$/s, "");
+  const base = unfragmented
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29")
+    .slice(0, 4 * AGENT_LINKS.href + 1);
+  return text.replace(MARKDOWN_TARGET, (whole, open, url) => {
+    const m = NULL_PRINCIPAL_TARGET.exec(url);
+    if (!m) return whole;
+    const tail = m[1] ?? "";
+    // A query replaces the page's own; a fragment keeps it.
+    // Stryker disable next-line Regex: with the s flag, .* already runs to the end, so the $ changes nothing
+    const to = tail.startsWith("?") ? base.replace(/\?.*$/s, "") : base;
+    return `]${open}(${to}${tail})`;
+  });
+}
+
 /**
  * A page's text as the agent may read it (security.md M7, #1209): each markdown link's and
  * image's target without its user name and password, as agentUrl drops them. Firefox's

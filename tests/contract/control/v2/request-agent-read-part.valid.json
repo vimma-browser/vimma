@@ -1,0 +1,15 @@
+{
+  "description": "Read section 3 of an agent tab with its links' URLs (lean-page-reading Design 2, 7)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 4,
+    "command": "agent-read",
+    "args": {
+      "tab": "12",
+      "section": "3",
+      "links": true,
+      "max_chars": 4000
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "A proposal takes a name, spec, base, purpose and only; it can set no token, write or any other key (agent-apis decision 21)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 25,
+    "command": "agent-api-propose",
+    "args": {
+      "name": "petstore",
+      "spec": "https://petstore3.swagger.io/api/v3/openapi.json",
+      "base": "https://petstore3.swagger.io/api/v3",
+      "purpose": "list the pets that are sold",
+      "write": true
+    }
+  }
+}

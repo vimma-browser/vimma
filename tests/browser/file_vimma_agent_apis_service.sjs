@@ -10,17 +10,32 @@
 // - `headers`: what came with the request (a cookie, an Authorization or Origin header) as JSON;
 // - `redirect`: 302 to another origin;
 // - `big`: 100 KiB of JSON; `bomb`: 1 KiB of gzip that unpacks to 1 MiB;
-// - `slow`: answers after 3 s; `status`: the status in `code`, with a JSON error and Retry-After;
+// - `slow`: answers after 3 s; `status`: the status in `code`, with a JSON error and Retry-After
+//   (an image with `as=png`);
+// - `spent`: three pets, with rate headers that say no request is left for 45 s
+//   (browser_vimma_agent_apis_rate.js); with `as`, in another service's form: `openai`
+//   (a duration), `sentry` (its own names), `discord` (a reset with a fraction) or `jira` (an
+//   ISO 8601 reset, on a 429 without Retry-After);
 // - `forged`: a reply that tries to close the untrusted-content delimiters;
 // - `png`: an image;
-// - `echo`: the request's Authorization and X-Api-Key headers back, plain and percent-encoded, in
-//   a JSON body, a Link to the next page and as text (browser_vimma_agent_apis_token.js);
+// - `echo`: the request's Authorization and X-Api-Key headers and its `key` query parameter back,
+//   plain and percent-encoded, in a JSON body, a Link to the next page and as text, with a basic
+//   authentication's pair and password decoded (browser_vimma_agent_apis_token.js);
 // - `away`: 302 to `?case=elsewhere` of this file on example.org, which counts its requests
-//   (`elsewhere`), so a followed redirect would show.
+//   (`elsewhere`), so a followed redirect would show;
+// - `pages…` (browser_vimma_agent_apis_save_pages.js, agent-export Delivery 4): page `page` (1
+//   when absent) of three, two pets each, with a Link to the next page: `pages30` has thirty,
+//   `pagesaway` names a next page on example.org (its `elsewhere`), `pageshttp` one over http,
+//   `pagesout` one on this origin outside the base, `pagesfail` answers page 2 with 500,
+//   `pagestoken` puts the request's Authorization header in page 2's rows, `pagesspent` says
+//   on page 1 that no request is left for 45 s, and `pagesslow` answers page 2 after 3 s.
+// The default answer's next page, `?page=2`, is an empty last page without a Link.
 // A request whose method is not GET (a write, browser_vimma_agent_apis_write.js) gets back its
 // method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
+// A write whose body holds the word `slow` answers so after 3 s (browser_vimma_agent_store.js).
 // `count` answers with how many operation requests came, `reset` zeroes it; `seen` answers with
-// the Authorization and X-Api-Key headers the description's requests and `elsewhere` got.
+// the Authorization and X-Api-Key headers the description's requests and `elsewhere` got, and the
+// `key` query parameter and Authorization header of the last operation request.
 
 const PATH = "/file_vimma_agent_apis_service.sjs";
 const DESCRIPTION = {
@@ -114,6 +129,8 @@ function handleRequest(request, response) {
     json(response, {
       description: getState("descAuth"),
       elsewhere: Number(getState("elsewhere") || 0),
+      key: getState("key"),
+      authorization: getState("authorization"),
     });
     return;
   }
@@ -121,6 +138,8 @@ function handleRequest(request, response) {
     setState("count", "0");
     setState("descAuth", "");
     setState("elsewhere", "0");
+    setState("key", "");
+    setState("authorization", "");
     json(response, {});
     return;
   }
@@ -130,17 +149,35 @@ function handleRequest(request, response) {
     return;
   }
   setState("count", String(Number(getState("count") || 0) + 1));
+  setState("key", params.get("key") ?? "");
+  setState("authorization", header(request, "Authorization"));
   if (request.method !== "GET") {
     const stream = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
     stream.setInputStream(request.bodyInputStream);
-    json(response, {
+    const echo = {
       method: request.method,
       body: stream.readBytes(stream.available()),
       contentType: header(request, "Content-Type"),
       origin: header(request, "Origin"),
       cookie: header(request, "Cookie"),
       authorization: header(request, "Authorization"),
-    });
+    };
+    if (!echo.body.includes("slow")) {
+      json(response, echo);
+      return;
+    }
+    response.processAsync();
+    const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+    timers.add(timer);
+    timer.init(
+      () => {
+        timers.delete(timer);
+        json(response, echo);
+        response.finish();
+      },
+      3000,
+      Ci.nsITimer.TYPE_ONE_SHOT,
+    );
     return;
   }
   const kind = params.get("case") ?? "";
@@ -158,24 +195,39 @@ function handleRequest(request, response) {
   if (kind === "echo") {
     const auth = header(request, "Authorization");
     const key = header(request, "X-Api-Key");
+    const query = params.get("key") ?? "";
+    const pair = auth.startsWith("Basic ") ? atob(auth.slice("Basic ".length)) : "";
+    const password = pair.slice(pair.indexOf(":") + 1);
+    const all = auth + key + query;
     response.setHeader(
       "Link",
-      `<https://example.com${request.path}?page=2&t=${encodeURIComponent(auth + key)}>; rel="next"`,
+      `<https://example.com${request.path}?page=2&t=${encodeURIComponent(all)}>; rel="next"`,
       false,
     );
     if (params.get("as") === "text") {
       response.setHeader("Content-Type", "text/plain", false);
-      response.write(`you sent ${auth}${key} (${encodeURIComponent(auth + key)})`);
+      response.write(
+        `you sent ${all} (${encodeURIComponent(all)}) as ${pair} with ${password} ` +
+          `(${encodeURIComponent(pair)})`,
+      );
       return;
     }
-    json(response, { authorization: auth, apiKey: key, encoded: encodeURIComponent(auth + key) });
+    json(response, {
+      authorization: auth,
+      apiKey: key,
+      query,
+      encoded: encodeURIComponent(all),
+      pair,
+      password,
+      user: pair.slice(0, pair.indexOf(":")),
+    });
     return;
   }
   if (kind === "away") {
     response.setStatusLine(request.httpVersion, 302, "Found");
     response.setHeader(
       "Location",
-      `https://example.org${request.path}?case=elsewhere&t=${encodeURIComponent(header(request, "Authorization"))}`,
+      `https://example.org${request.path}?case=elsewhere&t=${encodeURIComponent(header(request, "Authorization") + (params.get("key") ?? ""))}`,
       false,
     );
     return;
@@ -211,10 +263,41 @@ function handleRequest(request, response) {
     );
     return;
   }
+  if (kind === "spent") {
+    const reset = Date.now() / 1000 + 45;
+    const style = params.get("as");
+    if (style === "openai") {
+      response.setHeader("x-ratelimit-remaining-requests", "0", false);
+      response.setHeader("x-ratelimit-reset-requests", "45s", false);
+    } else if (style === "sentry") {
+      response.setHeader("X-Sentry-Rate-Limit-Remaining", "0", false);
+      response.setHeader("X-Sentry-Rate-Limit-Reset", String(Math.floor(reset)), false);
+    } else if (style === "discord") {
+      response.setHeader("X-RateLimit-Remaining", "0", false);
+      response.setHeader("X-RateLimit-Reset", reset.toFixed(3), false);
+    } else if (style === "jira") {
+      response.setStatusLine(request.httpVersion, 429, "Too Many Requests");
+      response.setHeader("X-RateLimit-Reset", new Date(reset * 1000).toISOString(), false);
+    }
+    if (style) {
+      json(response, PETS);
+      return;
+    }
+    response.setHeader("X-RateLimit-Remaining", "0", false);
+    response.setHeader("X-RateLimit-Reset", "45", false);
+    json(response, PETS);
+    return;
+  }
   if (kind === "status") {
     const code = Number(params.get("code") || 500);
     response.setStatusLine(request.httpVersion, code, "Fixture");
     response.setHeader("Retry-After", "30", false);
+    if (params.get("as") === "png") {
+      // A failure whose body is not JSON or text, which the agent's result refuses.
+      response.setHeader("Content-Type", "image/png", false);
+      response.write("PNG");
+      return;
+    }
     json(response, { message: `fixture status ${code}: status must be available or sold` });
     return;
   }
@@ -229,7 +312,61 @@ function handleRequest(request, response) {
     response.write("\x89PNG");
     return;
   }
+  if (kind.startsWith("pages")) {
+    const page = Number(params.get("page") || 1);
+    const last = kind === "pages30" ? 30 : 3;
+    if (kind === "pagesfail" && page === 2) {
+      response.setStatusLine(request.httpVersion, 500, "Fixture");
+      json(response, { message: "fixture page 2 failed" });
+      return;
+    }
+    if (kind === "pagesslow" && page === 2) {
+      response.processAsync();
+      const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+      timers.add(timer);
+      timer.init(
+        () => {
+          timers.delete(timer);
+          response.setHeader("Link", `<?case=${kind}&page=3>; rel="next"`, false);
+          json(response, [{ id: 3, name: "pet 3" }]);
+          response.finish();
+        },
+        3000,
+        Ci.nsITimer.TYPE_ONE_SHOT,
+      );
+      return;
+    }
+    if (kind === "pagesspent" && page === 1) {
+      response.setHeader("X-RateLimit-Remaining", "0", false);
+      response.setHeader("X-RateLimit-Reset", "45", false);
+    }
+    const nextAt = {
+      pagesaway: `https://example.org${request.path}?case=elsewhere`,
+      pageshttp: `http://example.com${request.path}?case=${kind}&page=2`,
+      pagesout: `https://example.com/elsewhere/${request.path.split("/").pop()}?case=${kind}&page=2`,
+    }[kind];
+    if (page < last) {
+      // Relative where the page lies under base, as many services write it.
+      const target = page === 1 && nextAt ? nextAt : `?case=${kind}&page=${page + 1}`;
+      response.setHeader(
+        "Link",
+        `<${target}>; rel="next", <?case=${kind}&page=1>; rel="first"`,
+        false,
+      );
+    }
+    const rows = [2 * page - 1, 2 * page].map((id) => ({
+      id,
+      name: `pet ${id}`,
+      ...(kind === "pagestoken" && page === 2 ? { note: header(request, "Authorization") } : {}),
+    }));
+    json(response, rows);
+    return;
+  }
   const status = params.get("status");
+  if (params.get("page")) {
+    json(response, []);
+    return;
+  }
   response.setHeader("Link", `<https://example.com${request.path}?page=2>; rel="next"`, false);
   json(response, status ? PETS.filter((p) => p.status === status) : PETS);
 }

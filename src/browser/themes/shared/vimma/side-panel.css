@@ -10,14 +10,19 @@
 .vimma-side-panel {
   order: -1 !important;
   box-sizing: border-box;
-  width: var(--vimma-panel-width, 18rem);
+  /* Wider with the text, but not past half the window, so the page beside it keeps at least as
+     much; at the default (or narrower) its width is today's (ui-font-size decision 19). */
+  width: min(
+    calc(var(--vimma-panel-width, 18rem) * var(--vimma-font-scale, 1)),
+    max(var(--vimma-panel-width, 18rem), 50vw)
+  );
   min-width: 0;
   overflow: hidden;
   border-inline-end: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
   background: var(--vimma-bg-dark, Canvas);
   color: var(--vimma-fg, CanvasText);
   font: message-box;
-  font-size: 13px;
+  font-size: calc(13px * var(--vimma-font-scale, 1));
   outline: none;
   color-scheme: var(--vimma-color-scheme, light dark);
   /* The list's scrollbar (inherited by the tabs list and the bookmarks tree): without it, the
@@ -349,8 +354,20 @@
    11): wider than the tab list, in the command line's font. The model's lines sit indented
    under their label, so none starts at the edge where Vimma's own lines do (B19); the prompt
    slot is bordered, in the question line's look, between the transcript and the input. */
+:root {
+  --vimma-agent-chat-width: min(calc(420px * var(--vimma-font-scale, 1)), 45vw);
+}
+
+/* While the chat window's slot asks, the notice (notice.css) stays to the right of the window,
+   so that it never covers the question's key hint (issue #1790): the slot takes the keys. */
+:root[vimma-agent-chat-slot-open] #vimma-notice {
+  /* Its padding and border inside the limit, so that its left edge clears the window by 1rem. */
+  box-sizing: border-box;
+  max-width: min(32rem, calc(100vw - var(--vimma-agent-chat-width) - 2rem));
+}
+
 #vimma-agent-chat {
-  width: min(420px, 45vw);
+  width: var(--vimma-agent-chat-width);
   font-family: var(--vimma-font, monospace);
 
   & .vimma-panel-header {
@@ -409,6 +426,151 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
+  /* An entry's detail, shown with Enter in normal mode (#1696): a run's tool list, an own
+     tool's whole input. */
+  & .vimma-agent-chat-detail {
+    margin-block-start: 0.2rem;
+    padding-inline-start: 2ch;
+    border-inline-start: 1px solid
+      var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+  }
+
+  /* An agent's reply drawn from its Markdown (ui/agent-chat-markdown.mjs, Behaviour 13): blocks
+     a line apart, code in a tinted box, a table as a grid in a box of its own that scrolls
+     sideways only when its longest words cannot fit, so the transcript never does. */
+  & .vimma-agent-chat-md > * + * {
+    margin-block-start: 0.35rem;
+  }
+
+  & .vimma-agent-chat-md-heading {
+    font-weight: bold;
+    color: var(--vimma-fg-bright, inherit);
+  }
+
+  & .vimma-agent-chat-md strong {
+    color: var(--vimma-fg-bright, inherit);
+  }
+
+  & .vimma-agent-chat-md-code,
+  & .vimma-agent-chat-md-pre {
+    font-family: inherit;
+    background: color-mix(in srgb, var(--vimma-fg, CanvasText) 10%, transparent);
+  }
+
+  & .vimma-agent-chat-md-code {
+    padding-inline: 0.3ch;
+  }
+
+  & .vimma-agent-chat-md-pre {
+    margin: 0;
+    padding: 0.25rem 0.5ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Isolated, so right-to-left letters in a URL, a code span or a cell never reorder the
+     characters Vimma puts around them (`image: `, the parentheses of a link's URL). */
+  & .vimma-agent-chat-md-url,
+  & .vimma-agent-chat-md-code,
+  & .vimma-agent-chat-md-table :is(th, td) {
+    unicode-bidi: isolate;
+  }
+
+  & .vimma-agent-chat-md-url {
+    color: var(--vimma-text-cyan, inherit);
+    overflow-wrap: anywhere;
+  }
+
+  /* gx's label over a reply's link (agent-chat-v2 Behaviour 33), in the page hints' colours. */
+  & .vimma-agent-chat-hint {
+    margin-inline-end: 3px;
+    padding: 0 3px;
+    border-radius: var(--vimma-radius, 0);
+    background: var(--vimma-hint-bg, #ff4fb8);
+    color: var(--vimma-hint-fg, #071011);
+    font: bold calc(11px * var(--vimma-font-scale, 1))/1.4 monospace;
+    text-transform: uppercase;
+  }
+
+  & .vimma-agent-chat-md-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1ch;
+  }
+
+  & .vimma-agent-chat-md-marker {
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
+  & .vimma-agent-chat-md-depth-1 {
+    padding-inline-start: 2ch;
+  }
+
+  & .vimma-agent-chat-md-depth-2 {
+    padding-inline-start: 4ch;
+  }
+
+  & .vimma-agent-chat-md-depth-3 {
+    padding-inline-start: 6ch;
+  }
+
+  & .vimma-agent-chat-md-depth-4 {
+    padding-inline-start: 8ch;
+  }
+
+  & .vimma-agent-chat-md-depth-5 {
+    padding-inline-start: 10ch;
+  }
+
+  & .vimma-agent-chat-md-quote {
+    padding-inline-start: 1ch;
+    border-inline-start: 2px solid
+      var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
+  & .vimma-agent-chat-md-hr {
+    border-block-start: 1px solid
+      var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+  }
+
+  & .vimma-agent-chat-md-table {
+    max-width: 100%;
+    overflow-x: auto;
+
+    & table {
+      border-collapse: collapse;
+    }
+
+    & th,
+    & td {
+      padding: 0 0.75ch;
+      border: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+      text-align: start;
+      vertical-align: top;
+      /* Words break only where they must, so a column is as wide as its longest word. */
+      overflow-wrap: break-word;
+    }
+
+    & th {
+      font-weight: bold;
+      color: var(--vimma-fg-bright, inherit);
+    }
+
+    & .vimma-agent-chat-md-center {
+      text-align: center;
+    }
+
+    & .vimma-agent-chat-md-right {
+      text-align: end;
+    }
+  }
+
+  & .vimma-agent-chat-md-note {
+    font-size: 0.85em;
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
   & .vimma-agent-chat-warn {
     color: var(--vimma-text-yellow, inherit);
   }
@@ -418,9 +580,31 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
+  /* agent-chat-v2 Behaviour 28: the empty transcript's starter tasks and keys sit closer
+     together than the setup lines, the tasks indented under their lead line. */
+  & .vimma-agent-chat-starter,
+  & .vimma-agent-chat-intro-key {
+    margin-block-end: 0.15rem;
+  }
+
+  & .vimma-agent-chat-starter {
+    padding-inline-start: 1rem;
+    color: var(--vimma-fg, inherit);
+  }
+
+  & .vimma-agent-chat-intro-keys {
+    margin-block-start: 0.6rem;
+  }
+
+  & .vimma-agent-chat-key-name {
+    color: var(--vimma-text-accent, AccentColor);
+  }
+
   & .vimma-agent-chat-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* A detail too long to share the line (a running conversation's progress, a long provider
+       name) moves under the label, so the label is never squeezed out of a 420 px window. */
+    display: flex;
+    flex-wrap: wrap;
     column-gap: 0.5rem;
     padding: 0.15rem 0.35rem;
 
@@ -431,12 +615,15 @@
   }
 
   & .vimma-agent-chat-row-label {
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
   & .vimma-agent-chat-row-detail {
+    margin-inline-start: auto;
     font-size: 0.85em;
     color: var(--vimma-fg-dim, GrayText);
   }
@@ -454,6 +641,13 @@
       border: 1px solid var(--vimma-text-cyan, AccentColor);
       padding: 0.35rem 0.5rem;
       white-space: normal;
+    }
+
+    /* The slot is narrow: a hint too long to share the row with the question goes under it and
+       wraps (cmdline.css, issues #1788, #1813). Here the question fills the row, so a hint
+       beside it sits at the border's right. */
+    & .vimma-agent-prompt-text {
+      max-width: none;
     }
   }
 

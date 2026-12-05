@@ -9,13 +9,20 @@ import {
   MAX_MAX_CHARS,
   MAX_REPLY_BYTES,
   MIN_MAX_CHARS,
+  SAVE_AS_MAX_CELLS,
+  SAVE_PAGES_MAX_CELLS,
   TOKEN_MARK,
+  joinSave,
   mediaType,
   parseFields,
   replyCap,
+  savePage,
   selectFields,
   shapeReply,
+  shapeSave,
+  shownKeys,
 } from "../src/api/api-reply.mjs";
+import { MAX_DEPTH } from "../src/agent/agent-save.mjs";
 import { budget } from "./budget.ts";
 
 const URL_ = "https://api.github.com/repos/o/r/issues?state=open";
@@ -228,6 +235,20 @@ describe("the header and the cap", () => {
     expect(() => reply({ text: "x".repeat(MAX_REPLY_BYTES + 1) })).toThrow(/5 MiB/);
   });
 
+  test("a JSON object or array under a script type is shaped as JSON", () => {
+    const text = '{"items":[{"name":"Oat drink","price":1.89}], "total": 1}';
+    for (const contentType of ["application/javascript", "application/x-javascript"]) {
+      const r = reply({ contentType, text, fields: ["items.name"] });
+      expect(inner(r.body)).toBe('{"items":[{"name":"Oat drink"}]}');
+      expect(r.header).toMatch(/after fields$/);
+    }
+    expect(inner(reply({ contentType: "text/plain", text }).body)).toBe(text);
+    expect(() => reply({ contentType: "application/javascript", text: "callback(1)" })).toThrow(
+      /JSON and text/,
+    );
+    expect(inner(reply({ contentType: "text/html", text, fields: ["total"] }).body)).toBe(text);
+  });
+
   // The header and the refusal are outside the delimiters: a type the service made up shows only
   // as its top-level type and, for JSON or XML, its suffix (Delivery 4's security review).
   test("a type of the service's own words is shown only as its kind", () => {
@@ -382,6 +403,48 @@ describe("what the agent must never see", () => {
     }
   });
 
+  // Behaviour 53: basic authentication's pair, its encoded form and its password, each in every
+  // spelling, the longest first so that the pair is marked whole.
+  test("each of several secrets becomes [token]", () => {
+    const pair = "ann:s3cret/+=~Pw";
+    const token = [pair, btoa(pair), "s3cret/+=~Pw"];
+    const text = JSON.stringify({
+      header: `Basic ${btoa(pair)}`,
+      pair,
+      password: "s3cret/+=~Pw",
+      encoded: encodeURIComponent(pair),
+      user: "ann",
+    });
+    const { body } = reply({ text, token });
+    expect(JSON.parse(inner(body))).toEqual({
+      header: "Basic [token]",
+      pair: "[token]",
+      password: "[token]",
+      encoded: "[token]",
+      user: "ann",
+    });
+  });
+
+  // The security review of behaviour 53: a basic authentication's forms are matched in their own
+  // case, so that a password does not mark a word of the reply that only differs in case; a token
+  // percent-encoded twice, as in a next page that carries the request's address, and base64
+  // without its padding are scrubbed too.
+  test("a cased secret marks only its own case, and a twice-encoded token is scrubbed", () => {
+    const token = [{ text: "Sw0rdfish", cased: true as const }];
+    const { body } = reply({
+      contentType: "text/plain",
+      text: "Sw0rdfish sw0rdfish SW0RDFISH",
+      token,
+    });
+    expect(inner(body)).toBe("[token] sw0rdfish SW0RDFISH");
+    const twice = reply({
+      contentType: "text/plain",
+      text: `next=${encodeURIComponent(encodeURIComponent("tok/+=en"))}`,
+      token: "tok/+=en",
+    });
+    expect(inner(twice.body)).toBe("next=[token]");
+  });
+
   test("every occurrence of the token becomes [token]", () => {
     const token = "ghp_S3cretT0kenValue1234567890";
     const text = JSON.stringify({
@@ -450,5 +513,321 @@ describe("what the agent must never see", () => {
     const { body } = reply({ text: deep, fields: ["a"], maxChars: 1000 });
     expect(inner(body).length).toBeLessThanOrEqual(1000);
     expect(performance.now() - start).toBeLessThan(budget(2000));
+  });
+});
+
+/** The ApiReplyError `fn` throws; fails when it throws nothing or something else. */
+const refused = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    expect(e).toBeInstanceOf(ApiReplyError);
+    return (e as Error).message;
+  }
+  throw new Error("expected an ApiReplyError");
+};
+
+describe("the limits of fields and max_chars", () => {
+  test("ApiReplyError is named so, and its messages say what is allowed", () => {
+    expect(new ApiReplyError("x").name).toBe("ApiReplyError");
+    expect(refused(() => parseFields("a"))).toBe("fields must be a list of dotted paths.");
+    expect(refused(() => parseFields(Array.from({ length: 51 }, (_, i) => `f${i}`)))).toBe(
+      "fields may name at most 50.",
+    );
+    expect(refused(() => parseFields(["a\nb"]))).toBe(
+      "Each field must be a dotted path of at most 200 printable characters.",
+    );
+    expect(refused(() => parseFields(["a..b"]))).toBe(
+      "Each field must be names joined by dots, at most 10 deep, such as user.login.",
+    );
+    expect(refused(() => replyCap(undefined, 0))).toBe(
+      "max_chars must be a positive whole number.",
+    );
+  });
+
+  test("a field may be exactly 200 characters and 10 names deep", () => {
+    const long = "x".repeat(200);
+    const deep = Array.from({ length: 10 }, (_, i) => `n${i}`).join(".");
+    expect(parseFields([long, deep])).toEqual([[long], deep.split(".")]);
+  });
+
+  test("max_chars of 1 is allowed, and raised to the smallest cap", () => {
+    expect(replyCap(undefined, 1)).toBe(MIN_MAX_CHARS);
+  });
+});
+
+describe("fields across nested arrays", () => {
+  const nest = (depth: number, inner: unknown): unknown => {
+    let v = inner;
+    for (let i = 0; i < depth; i++) v = [v];
+    return v;
+  };
+
+  test("fields reach 32 arrays deep; a deeper array becomes null", () => {
+    expect(selectFields(nest(32, { a: 1, b: 2 }), [["a"]])).toEqual(nest(32, { a: 1 }));
+    expect(selectFields(nest(33, { a: 1, b: 2 }), [["a"]])).toEqual(nest(32, null));
+  });
+
+  test("a path that stops at a scalar leaves the key out", () => {
+    const kept = selectFields({ a: 1, b: { c: 2 } }, [
+      ["a", "x"],
+      ["b", "c"],
+    ]);
+    expect(kept).toStrictEqual({ b: { c: 2 } });
+    expect(Object.keys(kept as object)).toEqual(["b"]);
+  });
+});
+
+describe("media types at their edges", () => {
+  test("a Content-Type with spaces around its type is read", () => {
+    expect(mediaType("  application/json ; charset=utf-8")).toBe("application/json");
+  });
+
+  test("json and xml are recognised only as the whole subtype or its suffix", () => {
+    for (const type of [
+      "application/jsonp",
+      "xapplication/json",
+      "application/xmlx",
+      "xapplication/xml",
+    ]) {
+      expect(
+        refused(() => reply({ contentType: type, text: "[1]" })),
+        type,
+      ).toMatch(
+        /^The reply is (application\/\*|of another type), 3 characters: Vimma returns JSON and text replies only\.$/,
+      );
+    }
+    expect(refused(() => reply({ contentType: "application/x+jsonp", text: "x" }))).toBe(
+      "The reply is application/*, 1 characters: Vimma returns JSON and text replies only.",
+    );
+  });
+
+  test("a text reply is kept as sent, escapes and spacing included", () => {
+    const text = '[1, 2] "a\\u0041\\/b"';
+    expect(inner(reply({ contentType: "text/plain", text }).body)).toBe(text);
+  });
+
+  test("a text reply that happens to be JSON is not rewritten", () => {
+    expect(inner(reply({ contentType: "text/plain", text: "[1, 2]" }).body)).toBe("[1, 2]");
+  });
+
+  test("a reply of exactly 5 MiB is read", () => {
+    const text = "x".repeat(MAX_REPLY_BYTES);
+    expect(reply({ contentType: "text/plain", text }).header).toBe(
+      `GET ${URL_} → 200 text/plain, 5,242,880 characters, cut at 20,000.`,
+    );
+  });
+});
+
+describe("the cut and the shape", () => {
+  test("a reply exactly as long as the cap is not cut", () => {
+    const { header, body } = reply({
+      contentType: "text/plain",
+      text: "a".repeat(1000),
+      maxChars: 1000,
+    });
+    expect(header).toBe(`GET ${URL_} → 200 text/plain, 1,000 characters`);
+    expect(inner(body)).toHaveLength(1000);
+  });
+
+  test("a cut keeps a whole pair before it and never the first half of one at the cap", () => {
+    const cut = (text: string) =>
+      inner(reply({ contentType: "text/plain", text, maxChars: 1000 }).body);
+    expect(cut(`${"a".repeat(999)}😀bbbbb`)).toBe("a".repeat(999));
+    expect(cut(`${"a".repeat(998)}😀bbbbb`)).toBe(`${"a".repeat(998)}😀`);
+    // The first and the last high surrogates, U+D800 and U+DBFF.
+    expect(cut(`${"a".repeat(999)}\u{10000}bbbbb`)).toBe("a".repeat(999));
+    expect(cut(`${"a".repeat(999)}\u{10FFFF}bbbbb`)).toBe("a".repeat(999));
+    expect(cut("".repeat(2000))).toHaveLength(1000);
+  });
+
+  test("the shape of an array of scalars, a string and an object of hidden keys", () => {
+    const shape = (value: unknown) =>
+      reply({ text: JSON.stringify(value), maxChars: 1000 }).header.split(" Shape: ")[1];
+    expect(shape(Array.from({ length: 500 }, (_, i) => i))).toBe(
+      "array of 500. Ask again with fields to keep what you need.",
+    );
+    expect(shape("s".repeat(2000))).toBe("string. Ask again with fields to keep what you need.");
+    expect(shape({ "a b": "x".repeat(2000), "c d": 1 })).toBe(
+      "object with keys +2 more. Ask again with fields to keep what you need.",
+    );
+  });
+
+  test("a control character in the header becomes a space", () => {
+    expect(
+      reply({ url: "https://api.example.com/a\nb", contentType: "text/plain", text: "x" }).header,
+    ).toBe("GET https://api.example.com/a b → 200 text/plain, 1 characters");
+  });
+
+  test("the keys a result line lists stop at twenty, and hidden ones are counted", () => {
+    const keys = Array.from({ length: 25 }, (_, i) => `k${i}`);
+    expect(shownKeys(keys)).toBe(`${keys.slice(0, 20).join(", ")}, +5 more`);
+    expect(shownKeys(["a b", "c\nd"])).toBe("+2 more");
+  });
+});
+
+describe("the spellings of a secret, at their edges", () => {
+  const scrubbed = (text: string, token: Parameters<typeof shapeReply>[0]["token"]) =>
+    inner(reply({ contentType: "text/plain", text, token }).body);
+
+  test("a token matches in either case, a cased secret every time it occurs", () => {
+    expect(scrubbed("ABC abc", "abc")).toBe("[token] [token]");
+    expect(scrubbed("Pw Pw pw", [{ text: "Pw", cased: true }])).toBe("[token] [token] pw");
+  });
+
+  test("a cased secret's percent-encoding matches in either case of hex", () => {
+    expect(scrubbed("a%2Fb a%2fb", [{ text: "a/b", cased: true }])).toBe("[token] [token]");
+  });
+
+  test("a control character in a token matches its two-digit escape", () => {
+    expect(scrubbed("a%09b", "a\tb")).toBe("[token]");
+  });
+
+  test('a JSON escape of / " and \\ spells the token, and no other backslash does', () => {
+    expect(scrubbed('a\\/b a\\"b a\\\\b', ["a/b", 'a"b', "a\\b"])).toBe("[token] [token] [token]");
+    expect(scrubbed("x\\ab", "ab")).toBe("x\\[token]");
+  });
+
+  test("the longest secret is marked first, in whatever order they are given", () => {
+    expect(scrubbed("ann:pass", ["pass", "ann:pass"])).toBe("[token]");
+  });
+
+  test("an empty token marks nothing", () => {
+    expect(scrubbed("abc", "")).toBe("abc");
+  });
+
+  test("a reply that still spells the token after the scrub is withheld", () => {
+    expect(scrubbed("[token]", "[token]")).toBe(
+      "(withheld: the reply contains the service's token)",
+    );
+  });
+});
+
+describe("a save's page and the file it joins into", () => {
+  const page = (over: Partial<Parameters<typeof savePage>[0]> = {}) =>
+    savePage({
+      status: 200,
+      contentType: "application/json",
+      text: '[{"a":1}]',
+      name: "rows.json",
+      ...over,
+    });
+  const at = { method: "GET", url: URL_, status: 200 };
+
+  test("a page is refused for a bad name, a size over 5 MiB, a type that is not JSON and bad JSON", () => {
+    expect(refused(() => page({ name: "rows.txt" }))).toBe("save_as must end in .csv or .json");
+    expect(refused(() => page({ text: "x".repeat(MAX_REPLY_BYTES + 1) }))).toBe(
+      "The reply is over 5 MiB (5,242,881 characters).",
+    );
+    const notJson = (what: string) =>
+      `save_as needs a JSON reply, and this one ${what}: call without save_as`;
+    expect(refused(() => page({ contentType: "text/plain" }))).toBe(notJson("is text/plain"));
+    expect(refused(() => page({ contentType: "weird/thing" }))).toBe(notJson("is of another type"));
+    expect(refused(() => page({ contentType: "" }))).toBe(notJson("is of no stated type"));
+    expect(refused(() => page({ text: "{not json" }))).toBe(notJson("does not parse"));
+  });
+
+  test("a page of exactly 5 MiB is read", () => {
+    const text = `"${"x".repeat(MAX_REPLY_BYTES - 2)}"`;
+    expect(page({ text }).chars).toBe(MAX_REPLY_BYTES);
+  });
+
+  test("a page nests at most MAX_DEPTH deep, in arrays and in objects", () => {
+    const arrays = (n: number) => `${"[".repeat(n)}1${"]".repeat(n)}`;
+    const objects = (n: number) => `${'{"a":'.repeat(n)}1${"}".repeat(n)}`;
+    expect(page({ text: arrays(MAX_DEPTH) }).values).toBe(MAX_DEPTH + 1);
+    expect(page({ text: objects(MAX_DEPTH) }).values).toBe(MAX_DEPTH + 1);
+    for (const text of [arrays(MAX_DEPTH + 1), objects(MAX_DEPTH + 1)]) {
+      expect(refused(() => page({ text }))).toBe(
+        `the reply nests deeper than ${MAX_DEPTH} levels: name what to keep with fields`,
+      );
+    }
+  });
+
+  test("a page counts its arrays, objects and scalars", () => {
+    expect(page({ text: '[{"a":1,"b":[2,3]},"x",null]' }).values).toBe(8);
+  });
+
+  test("the cells of a .csv page are counted with its header row, and only for .csv", () => {
+    const wide = (width: number, rows: number) =>
+      JSON.stringify([
+        Object.fromEntries(Array.from({ length: width }, (_, i) => [`k${i}`, 1])),
+        ...Array(rows - 1).fill({}),
+      ]);
+    expect(page({ name: "rows.csv", text: wide(1000, 1999) }).csv).toBe(true);
+    expect(refused(() => page({ name: "rows.csv", text: wide(1000, 2000) }))).toBe(
+      `the file would have 2,001,000 cells, more than a saved reply may hold ` +
+        `(${SAVE_AS_MAX_CELLS.toLocaleString("en-US")}): name the columns to keep with fields, or save .json`,
+    );
+    expect(page({ text: wide(1000, 2000) }).csv).toBe(false);
+  });
+
+  test("csv fields run on into arrays, an element without the field a null", () => {
+    const rows = page({
+      name: "rows.csv",
+      text: JSON.stringify([{ id: 1, labels: [{ name: "bug" }, { color: "red" }, 5] }]),
+      fields: ["id", "labels.name"],
+    });
+    expect(joinSave([rows], { ...at, name: "rows.csv" }).file.text).toBe(
+      '"id","labels.name"\r\n1,"[""bug"",null,null]"\r\n',
+    );
+  });
+
+  test("joining refuses a bad name and no pages", () => {
+    expect(refused(() => joinSave([page()], { ...at, name: "rows.txt" }))).toBe(
+      "save_as must end in .csv or .json",
+    );
+    expect(refused(() => joinSave([], { ...at, name: "rows.json" }))).toBe(
+      "the reply is an empty list: there is nothing to save",
+    );
+  });
+
+  test("pages that join into too many cells are refused with the count", () => {
+    const wide = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`k${i}`, 1]));
+    const p = (value: unknown[]) => ({
+      value,
+      chars: 1,
+      after: 1,
+      media: "application/json",
+      csv: true,
+      paths: null,
+      values: value.length,
+    });
+    const pages = [
+      p([wide, ...Array(1999).fill({})]),
+      ...Array.from({ length: 5 }, () => p(Array(2000).fill({}))),
+    ];
+    expect(refused(() => joinSave(pages, { ...at, name: "rows.csv" }))).toBe(
+      `the file would have 12,001,000 cells, more than saved pages may hold ` +
+        `(${SAVE_PAGES_MAX_CELLS.toLocaleString("en-US")}): name the columns to keep with fields, or save .json`,
+    );
+  });
+
+  test("a file over a saved reply's limit is refused as an ApiReplyError", () => {
+    const one = `${"[".repeat(60)}1${"]".repeat(60)}`;
+    const text = `[${Array(40_000).fill(one).join(",")}]`;
+    expect(
+      refused(() => shapeSave({ ...at, contentType: "application/json", text, name: "deep.json" })),
+    ).toMatch(/more than a saved reply may hold \(20,971,520\)/);
+  });
+
+  test("a file that spells the token only once folded is refused", () => {
+    const pages = [page({ name: "rows.csv", text: JSON.stringify([{ a: 1, b: "２" }]) })];
+    expect(refused(() => joinSave(pages, { ...at, name: "rows.csv", token: '1,"2"' }))).toBe(
+      "the file would hold the service's token, which Vimma never writes: nothing was saved",
+    );
+  });
+
+  test("a control character in a file's header becomes a space", () => {
+    expect(
+      joinSave([page()], { ...at, url: "https://api.example.com/a\nb", name: "rows.json" }).header,
+    ).toBe("GET https://api.example.com/a b → 200 application/json, 9 characters");
+  });
+
+  test("a page of no stated type keeps the header without a type", () => {
+    const p = { ...page(), media: "" };
+    expect(joinSave([p], { ...at, name: "rows.json" }).header).toBe(
+      `GET ${URL_} → 200, 9 characters`,
+    );
   });
 });

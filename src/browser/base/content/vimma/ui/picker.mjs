@@ -10,7 +10,11 @@
 
 import { focusOpener } from "./toolbar.mjs";
 import { addonRowText } from "../core/addons.mjs";
+import { commandRowText } from "../core/addon-commands.mjs";
+import { truncate } from "../core/statusbar.mjs";
 import { AGENT_GLYPH } from "../core/agent.mjs";
+import { API_VIEW_KEYS, PICK_KEY, pickKey, shownName } from "../core/api-list.mjs";
+import { ApiRecordPick, PICK_HINT, SEEN_VIEW_HINT } from "./api-record-picker.mjs";
 import { itemId, openPicker, pickerKey, sectionOf, setPickerItems } from "../core/picker.mjs";
 import { accessibleName, countText, rowRange, sectionHeading } from "../core/tabsearch.mjs";
 import { LAST_TAB_TITLE } from "../core/closelast.mjs";
@@ -18,22 +22,31 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 
 /** @import { AnyItem, AddonOp, PickerItem, PickerState, WorkspaceItem } from "../core/picker.mjs" */
 /** @import { AddonItem } from "../core/addons.mjs" */
+/** @import { CommandItem } from "../core/addon-commands.mjs" */
 /** @import { LogItem } from "../core/picker.mjs" */
 /** @import { PermissionItem, PermissionOp } from "../core/sitepermissions.mjs" */
 /** @import { PopupItem } from "../core/popups.mjs" */
 /** @import { DownloadItem } from "../core/downloads.mjs" */
 /** @import { SplitItem } from "../core/splits.mjs" */
 /** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
+/**
+ * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], pick?: true }}
+ *   ApiView  `pick`: a seen list's, from which PICK_KEY opens the picker of its operations
+ */
+/** @import { PickState } from "../core/api-list.mjs" */
 
 export const PICKER_ID = "vimma-picker";
 export const WORKSPACE_PICKER_ID = "vimma-workspace-picker";
 export const ADDON_PICKER_ID = "vimma-addon-picker";
+export const COMMAND_PICKER_ID = "vimma-command-picker";
 export const MCP_LOG_ID = "vimma-mcp-log";
+export const MESSAGES_ID = "vimma-messages";
 export const PERMISSION_PICKER_ID = "vimma-permission-picker";
 export const POPUP_PICKER_ID = "vimma-popup-picker";
 export const DOWNLOAD_PICKER_ID = "vimma-downloads-picker";
 export const SPLIT_PICKER_ID = "vimma-split-picker";
 export const BOOKMARK_PICKER_ID = "vimma-bookmark-picker";
+export const API_LIST_ID = "vimma-api-list";
 const STYLESHEET = "chrome://browser/skin/vimma/picker.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
@@ -51,6 +64,8 @@ const styled = new WeakSet();
  *   picker stays open
  * @property {(key: string, id: string) => void} [download]  a key on a download row, Enter
  *   included; the picker stays open unless the host closes it
+ * @property {(key: string, id: string) => void} [api]  a key on a service file's row of
+ *   `:api list`; the picker stays open unless the host closes it
  */
 
 /**
@@ -90,7 +105,7 @@ const GOTO = {
   id: PICKER_ID,
   title: "Tabs",
   listLabel: "Tabs",
-  hint: "type to search · ctrl+n/p move · Tab section · Enter go · Esc close",
+  hint: "type to search · ctrl+j/k move · Tab section · Enter go · Esc close",
   cells: (/** @type {PickerItem} */ item) => [
     item.closed ? "" : String(item.tabIndex),
     item.closedWindow ? closedWindowText(item.tabCount ?? 0) : hostOf(item.url),
@@ -159,6 +174,36 @@ const ADDONS = {
   empty: "No add-ons installed. Get them at addons.mozilla.org.",
 };
 
+/** The add-on picker's hint with `c` (docs/specs/keyboard-logins.md behaviour 11). */
+export const ADDON_COMMANDS_HINT = ADDONS.hint.replace(
+  "Enter popup · ",
+  "Enter popup · c commands · ",
+);
+
+/** How wide an add-on's name may be in the command picker's right-hand cell, in columns. */
+const COMMAND_ADDON_WIDTH = 24;
+
+/**
+ * docs/specs/keyboard-logins.md behaviour 11: every command of the enabled add-ons, its
+ * description (or name) as the title, then its add-on and shortcut, with the Vimma action that
+ * has the shortcut's chord.
+ * @type {PickerLook}
+ */
+const COMMANDS = {
+  id: COMMAND_PICKER_ID,
+  title: "Add-on commands",
+  listLabel: "Commands of the enabled add-ons",
+  hint: "j/k move · / search · Enter run · Esc close",
+  // The name is cut first, so that a long one never hides the mark of a taken shortcut.
+  cells: (/** @type {CommandItem} */ item) => [
+    "",
+    [truncate(item.addon, COMMAND_ADDON_WIDTH, "end"), commandRowText(item)]
+      .filter(Boolean)
+      .join(" · "),
+  ],
+  empty: "No enabled add-on declares a command.",
+};
+
 /** @type {PickerLook} docs/specs/site-permissions.md */
 const PERMISSIONS = {
   id: PERMISSION_PICKER_ID,
@@ -196,6 +241,39 @@ export const MCP_LOG = {
   empty: "No agent calls since :mcp on.",
 };
 
+/** @type {PickerLook} `:messages` (issue #1686): the window's last notices, newest first. */
+export const MESSAGES = {
+  id: MESSAGES_ID,
+  title: "Messages",
+  listLabel: "Notices, newest first",
+  hint: "j/k move · / search · Esc close",
+  cells: (/** @type {LogItem} */ item) => [item.time, item.outcome],
+  empty: "No notices in this window yet.",
+  rowClass: (/** @type {LogItem} */ item) => (item.outcome ? "vimma-picker-problem" : ""),
+};
+
+/**
+ * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files of apis/, by
+ * name, one line each; a file with an error in the error colour. Its keys follow the downloads
+ * picker: j/k move, `/` searches, letters act (behaviour 61).
+ * @type {PickerLook}
+ */
+const APIS = {
+  id: API_LIST_ID,
+  title: "APIs for agents",
+  listLabel: "Service files in apis/ and tried services, by name",
+  hint:
+    "j/k move · / search · Enter view · t token · w write · c confirm · r refresh · l log · " +
+    "o file · y name · Y path · d remove (a token: forget) · Esc close",
+  cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
+  empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
+  // Behaviour 64: the stored tokens that no service uses, after the services, under a heading.
+  heading: (/** @type {import("../core/api-list.mjs").ApiItem} */ item, count) =>
+    item.section === "tokens" ? `Tokens without a service · ${count}` : "",
+  rowClass: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) =>
+    item.state === "error" ? "vimma-picker-problem" : "",
+};
+
 /** @type {PickerLook} docs/specs/popup-blocked.md: the pop-up blocked bar's options. */
 const POPUPS = {
   id: POPUP_PICKER_ID,
@@ -214,7 +292,7 @@ const BOOKMARKS = {
   id: BOOKMARK_PICKER_ID,
   title: "Bookmarks",
   listLabel: "Bookmarks",
-  hint: "type to search · ctrl+n/p move · Enter open · Esc close",
+  hint: "type to search · ctrl+j/k move · Enter open · Esc close",
   cells: (/** @type {BookmarkItem} */ item) => ["", item.detail],
   typeFirst: true,
 };
@@ -326,6 +404,7 @@ export class GotoPicker {
     if (effect?.type === "addon") this.host.addon?.(effect.op, effect.id);
     if (effect?.type === "permission") this.host.permission?.(effect.op, effect.id);
     if (effect?.type === "download") this.host.download?.(effect.key, effect.id);
+    if (effect?.type === "api") this.host.api?.(effect.key, effect.id);
   }
 
   /**
@@ -468,15 +547,15 @@ export class GotoPicker {
       if (grouped && sectionOf(m.item) !== section) {
         section = sectionOf(m.item);
         const count = sizes.get(section) ?? 0;
-        const heading = el(
-          "li",
-          "vimma-picker-heading",
-          this.look.heading
-            ? this.look.heading(m.item, count)
-            : sectionHeading(/** @type {PickerItem} */ (m.item), count),
-        );
-        heading.setAttribute("role", "presentation");
-        nodes.push(heading);
+        const text = this.look.heading
+          ? this.look.heading(m.item, count)
+          : sectionHeading(/** @type {PickerItem} */ (m.item), count);
+        // An empty heading is none: `:api`'s services have none above them (agent-apis 64).
+        if (text) {
+          const heading = el("li", "vimma-picker-heading", text);
+          heading.setAttribute("role", "presentation");
+          nodes.push(heading);
+        }
       }
       const row = el("li", "vimma-picker-row");
       row.id = `${this.look.id}-${i}`;
@@ -705,8 +784,10 @@ export class AddonPicker extends GotoPicker {
   /**
    * @param {BrowserWindow} win  a browser window
    * @param {Omit<PickerHost, "items" | "activeId"> & { load: () => Promise<AnyItem[]>,
-   *   refuse?: (rows: AnyItem[]) => string | null, notice?: (text: string) => void }} host
-   *   refuse: why the loaded rows do not open the picker, said through `notice` instead
+   *   refuse?: (rows: AnyItem[]) => string | null, notice?: (text: string) => void,
+   *   hint?: () => string | null }} host
+   *   refuse: why the loaded rows do not open the picker, said through `notice` instead; hint:
+   *   the hint line, read at each open (null: the look's)
    * @param {PickerLook} [look]
    */
   constructor(win, host, look = ADDONS) {
@@ -716,6 +797,7 @@ export class AddonPicker extends GotoPicker {
     this.load = host.load;
     this.refuse = host.refuse ?? (() => null);
     this.notice = host.notice ?? (() => {});
+    this.hint = host.hint ?? null;
     /** @param {AnyItem[]} next */
     this.setRows = (next) => {
       rows = next;
@@ -739,6 +821,8 @@ export class AddonPicker extends GotoPicker {
         }
         this.setRows(rows);
         super.open();
+        const hint = this.dialog?.querySelector(".vimma-picker-hint");
+        if (this.hint && hint) hint.textContent = this.hint() ?? this.look.hint;
       })
       .finally(() => {
         this.opening = null;
@@ -758,6 +842,37 @@ export class AddonPicker extends GotoPicker {
     const rows = await this.load();
     this.setRows(rows);
     if (this.isOpen) this.setItems(rows);
+  }
+}
+
+/**
+ * `:addoncommands` and `c` in the add-on picker (docs/specs/keyboard-logins.md behaviour 11):
+ * every enabled add-on's commands, or one add-on's. The host reads the rows first (`openWith`),
+ * so that `c` can keep the add-on picker open while they load; Enter runs the row's command.
+ */
+export class CommandPicker extends GotoPicker {
+  /**
+   * @param {BrowserWindow} win  a browser window
+   * @param {Omit<PickerHost, "items" | "activeId">} host
+   */
+  constructor(win, host) {
+    /** @type {AnyItem[]} */
+    let rows = [];
+    super(win, { ...host, items: () => rows, activeId: () => null }, COMMANDS);
+    /** @param {AnyItem[]} next */
+    this.setRows = (next) => {
+      rows = next;
+    };
+  }
+
+  /**
+   * Opens with these rows; open already, it keeps its own.
+   * @param {AnyItem[]} rows
+   */
+  openWith(rows) {
+    if (this.isOpen) return;
+    this.setRows(rows);
+    this.open();
   }
 }
 
@@ -826,6 +941,362 @@ export class DownloadPicker extends AddonPicker {
     const open = this.isOpen;
     super.close(options);
     if (open) this.closed();
+  }
+}
+
+/** The hint of a service's view (docs/specs/agent-apis.md behaviours 60 and 61). */
+export const API_VIEW_HINT =
+  "j/k scroll · t token · w write · c confirm · r refresh · l log · o file · y name · Y path · " +
+  "Esc or q back to the list";
+
+/** How far `j` and `k` scroll a service's view, in CSS pixels: about one line. */
+const VIEW_STEP_PX = 24;
+
+/**
+ * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files, read when it
+ * opens and read again after a key that changes them (`refresh`). `Enter` on a row shows that
+ * service's view in place of the list, and `Esc` or `q` there returns to the list (behaviour 60,
+ * decision 53). In a seen list's view, `p` shows the picker of its operations in place of the
+ * view, and `Esc` or `q` there returns to the view (docs/specs/recorded-apis.md behaviour 20).
+ */
+export class ApiListPicker extends AddonPicker {
+  /**
+   * @param {BrowserWindow} win  a browser window
+   * @param {ConstructorParameters<typeof AddonPicker>[1] & {
+   *   view?: (id: string) => Promise<ApiView | null>,
+   *   pick?: (id: string) => Promise<{ state: PickState } | { error: string }>,
+   *   keep?: (id: string, keep: { name: string, only: string[], readOps: string[] },
+   *     state: PickState) => void }} host  view: the row's view, read when it is opened, null
+   *   when its service is gone; pick: the picker of a seen list's row, nothing marked; keep:
+   *   `k` in the picker, with what is marked and the picker as it was
+   */
+  constructor(win, host) {
+    super(win, host, APIS);
+    this.viewOf = host.view ?? (async () => null);
+    this.pickOf = host.pick ?? (async () => ({ error: "no picker here" }));
+    this.keepPicked = host.keep ?? (() => {});
+    /** Whether the view shown is a seen list's, from which `p` opens the picker. */
+    this.viewPick = false;
+    /** @type {PickState | null} the picker shown in place of the view */
+    this.picking = null;
+    /** @type {ApiRecordPick | null} */
+    this.pick = null;
+    /** @type {string | null} the row whose view is shown in place of the list */
+    this.viewing = null;
+    /** Bumped by each view asked for and by close, so that a view read late is not shown. */
+    this.viewAsks = 0;
+    /** @type {HTMLElement | null} */
+    this.viewList = null;
+    /** @type {string | null} the row openAt selects as the list opens */
+    this.selectOnOpen = null;
+  }
+
+  /**
+   * Opens the list with row `id` selected, as it was before a key closed it for a question
+   * (behaviour 61); the first row when that row is gone.
+   * @param {string} id
+   */
+  openAt(id) {
+    this.selectOnOpen = id;
+    this.open();
+  }
+
+  /** @returns {string | null} */
+  openingId() {
+    const id = this.selectOnOpen;
+    this.selectOnOpen = null;
+    return id;
+  }
+
+  /** @param {string} key */
+  key(key) {
+    if (this.picking !== null && this.viewing !== null) {
+      this.pickKey(this.viewing, this.picking, key);
+      return;
+    }
+    if (this.viewing !== null) {
+      // j/k scroll, since a small window may not show the last line; behaviour 61's keys act on
+      // the service shown, and every other key, `d` among them, does nothing here.
+      if (key === "esc" || key === "q") this.showList();
+      else if (key === "j" || key === "down") this.dialog?.scrollBy({ top: VIEW_STEP_PX });
+      else if (key === "k" || key === "up") this.dialog?.scrollBy({ top: -VIEW_STEP_PX });
+      else if (key === PICK_KEY && this.viewPick) {
+        this.openPick(this.viewing).catch((e) => {
+          console.error("vimma: api picker", e);
+          this.notice("the seen list could not be read");
+        });
+      } else if (API_VIEW_KEYS.includes(key)) this.host.api?.(key, this.viewing);
+      return;
+    }
+    super.key(key);
+  }
+
+  /**
+   * One key in the picker of a seen list (core pickKey): a move, a mark or a label is drawn, a
+   * refusal is said, `k` hands the marks to the host for the purpose prompt, and Esc or `q`
+   * shows the view again.
+   * @private
+   * @param {string} id @param {PickState} state @param {string} key
+   */
+  pickKey(id, state, key) {
+    const r = pickKey(state, key);
+    if (!r) return;
+    if ("back" in r) {
+      this.hidePick();
+      this.openView(id).catch((e) => console.error("vimma: api view", e));
+      return;
+    }
+    if ("keep" in r) {
+      this.keepPicked(id, r.keep, state);
+      return;
+    }
+    if (r.say) this.notice(r.say);
+    if (r.state !== state) this.showPick(id, r.state);
+  }
+
+  /**
+   * Shows the picker of the seen list of row `id` in place of its view, nothing marked, or says
+   * why it does not open.
+   * @param {string} id
+   */
+  async openPick(id) {
+    const asked = ++this.viewAsks;
+    const r = await this.pickOf(id);
+    if (asked !== this.viewAsks || !this.isOpen) return;
+    if ("error" in r) {
+      this.notice(r.error);
+      await this.refresh();
+      this.showList();
+      return;
+    }
+    this.showPick(id, r.state);
+  }
+
+  /**
+   * Opens the list with the picker `state` of row `id` shown, as it was before `k` closed it for
+   * the purpose prompt; nothing marked when a new recording replaced its seen list meanwhile.
+   * @param {string} id @param {PickState} state
+   */
+  async openPickWith(id, state) {
+    await this.openAsync();
+    if (!this.isOpen) return;
+    this.viewing = id;
+    const asked = ++this.viewAsks;
+    const r = await this.pickOf(id);
+    if (asked !== this.viewAsks || !this.isOpen) return;
+    if ("error" in r) {
+      this.notice(r.error);
+      this.showList();
+      return;
+    }
+    const same = r.state.description === state.description;
+    if (!same) this.notice("a new recording replaced the seen list; nothing is marked");
+    this.showPick(id, same ? state : r.state);
+  }
+
+  /**
+   * @private
+   * @param {string} id @param {PickState} state
+   */
+  showPick(id, state) {
+    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
+    this.pick ??= new ApiRecordPick(this.win, dialog);
+    this.viewing = id;
+    this.picking = state;
+    const query = /** @type {HTMLElement} */ (this.query);
+    query.hidden = true;
+    /** @type {HTMLElement} */ (query.nextElementSibling).hidden = false;
+    /** @type {HTMLElement} */ (this.list).hidden = true;
+    if (this.viewList) {
+      this.viewList.hidden = true;
+      this.viewList.replaceChildren();
+    }
+    this.heading(this.pick.show(state), PICK_HINT);
+  }
+
+  /** @private */
+  hidePick() {
+    this.picking = null;
+    this.pick?.hide();
+  }
+
+  /**
+   * Reads the rows again, and the view when one is shown, after a key that changed the service.
+   * @returns {Promise<void>}
+   */
+  async reread() {
+    if (!this.isOpen) return;
+    if (this.viewing === null) {
+      await this.refresh();
+      return;
+    }
+    // The rows behind the view are read again too, so that Esc shows the service as it is now
+    // (behaviour 56's count after `c`); they are drawn when the list shows again.
+    const rows = await this.load();
+    this.setRows(rows);
+    if (this.viewing === null) {
+      this.setItems(rows);
+      return;
+    }
+    const { state } = this;
+    if (state) this.state = setPickerItems(state, rows);
+    await this.openView(this.viewing);
+  }
+
+  /**
+   * Reads row `id`'s view and shows it in place of the list, unless the list closed or another
+   * view was asked for meanwhile. A row whose service is gone reads the list again.
+   * @param {string} id
+   */
+  async openView(id) {
+    this.hidePick();
+    const asked = ++this.viewAsks;
+    const view = await this.viewOf(id);
+    if (asked !== this.viewAsks || !this.isOpen) return;
+    if (!view) {
+      this.notice("that service is no longer listed; the list is read again");
+      await this.refresh();
+      return;
+    }
+    this.showView(id, view);
+  }
+
+  /**
+   * @private
+   * @param {string} id @param {ApiView} view
+   */
+  showView(id, view) {
+    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
+    const doc = this.win.document;
+    /** @param {string} tag @param {string} className @param {string} [text] */
+    const el = (tag, className, text = "") => {
+      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+      node.className = className;
+      node.textContent = text;
+      return node;
+    };
+    let lines = this.viewList;
+    if (!lines) {
+      lines = el("ul", "vimma-api-view");
+      // A list of lines that reads only: no option is selected, so no listbox (m7-a11y).
+      lines.setAttribute("role", "list");
+      lines.tabIndex = -1;
+      dialog.append(lines);
+      this.viewList = lines;
+    }
+    lines.setAttribute("aria-label", view.title);
+    lines.replaceChildren(
+      ...view.lines.map((line) => {
+        const li = el("li", `vimma-picker-row${line.problem ? " vimma-picker-problem" : ""}`);
+        li.setAttribute("role", "listitem");
+        li.append(
+          el("span", "vimma-picker-index", line.label),
+          el("span", "vimma-picker-title", line.text),
+        );
+        return li;
+      }),
+    );
+    this.viewing = id;
+    this.viewPick = !!view.pick;
+    this.heading(view.title, view.pick ? SEEN_VIEW_HINT : API_VIEW_HINT);
+    // A search's query line is the list's, and hides the hint while it shows.
+    const query = /** @type {HTMLElement} */ (this.query);
+    query.hidden = true;
+    /** @type {HTMLElement} */ (query.nextElementSibling).hidden = false;
+    /** @type {HTMLElement} */ (this.list).hidden = true;
+    lines.hidden = false;
+    lines.scrollTop = 0;
+    lines.focus();
+  }
+
+  /** The list again, as it was, in place of the view. */
+  showList() {
+    this.hidePick();
+    if (this.viewing === null) return;
+    this.viewing = null;
+    this.viewPick = false;
+    this.viewAsks++;
+    this.heading(this.look.title, this.look.hint);
+    // Emptied, not only hidden: its lines would otherwise be rows of the dialog beside the list's.
+    if (this.viewList) {
+      this.viewList.hidden = true;
+      this.viewList.replaceChildren();
+    }
+    const list = /** @type {HTMLElement} */ (this.list);
+    list.hidden = false;
+    // Drawn again from the list's own state: its query, the hint, the selected row.
+    if (this.state) this.setItems([...this.state.items]);
+    list.focus();
+  }
+
+  destroy() {
+    super.destroy();
+    this.viewList = null;
+    this.pick = null;
+  }
+
+  /**
+   * @private
+   * @param {string} title @param {string} hint
+   */
+  heading(title, hint) {
+    const h1 = this.dialog?.querySelector("h1");
+    if (h1) h1.textContent = title;
+    this.dialog?.setAttribute("aria-label", title);
+    const shown = this.dialog?.querySelector(".vimma-picker-hint");
+    if (shown) shown.textContent = hint;
+  }
+
+  /** @param {{ tabChanged?: boolean }} [options] */
+  close(options) {
+    this.viewAsks++;
+    this.showList();
+    super.close(options);
+  }
+}
+
+/**
+ * `:mcp log` (docs/specs/mcp-drive.md D14), and its rows for a filter (docs/specs/agent-apis.md
+ * behaviour 62, decision 54): `:mcp log <text>`, `:api log <name>` and `l` in `:api`. The
+ * heading and the empty row say the filter, so that a short list is not taken for the whole log.
+ */
+export class McpLogPicker extends GotoPicker {
+  /**
+   * @param {BrowserWindow} win  a browser window
+   * @param {Omit<PickerHost, "items"> & {
+   *   items: (filter: import("../core/agent-prompt.mjs").LogFilter | null) => AnyItem[] }} host
+   *   items: the log's rows under the filter, newest first
+   */
+  constructor(win, host) {
+    /** @type {import("../core/agent-prompt.mjs").LogFilter | null} */
+    let filter = null;
+    super(win, { ...host, items: () => host.items(filter) }, MCP_LOG);
+    /** @param {import("../core/agent-prompt.mjs").LogFilter | null} next */
+    this.setFilter = (next) => {
+      filter = next;
+    };
+  }
+
+  /**
+   * Opens the log, the rows of `filter` only when one is given.
+   * @param {import("../core/agent-prompt.mjs").LogFilter | null} [filter]
+   */
+  openWith(filter = null) {
+    if (this.isOpen) return;
+    this.setFilter(filter);
+    const what = !filter
+      ? ""
+      : "service" in filter
+        ? ` of API ${shownName(filter.service)}`
+        : ` with "${shownName(filter.text)}"`;
+    // The look is read as the dialog is built and as each row is drawn: set before opening.
+    this.look = what
+      ? { ...MCP_LOG, title: `Agent calls${what}`, empty: `No agent calls${what} since :mcp on.` }
+      : MCP_LOG;
+    this.open();
+    const h1 = this.dialog?.querySelector("h1");
+    if (h1) h1.textContent = this.look.title;
+    this.dialog?.setAttribute("aria-label", this.look.title);
   }
 }
 

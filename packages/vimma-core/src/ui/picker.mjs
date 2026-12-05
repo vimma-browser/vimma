@@ -10,6 +10,7 @@
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.mjs";
+import { API_LIST_KEYS } from "../api/api-list.mjs";
 import { deleteWordBackward } from "../text/strings.mjs";
 import { displayLabel } from "../workspaces/tablabels.mjs";
 import { graphemes } from "../text/textwidth.mjs";
@@ -64,14 +65,16 @@ import { graphemes } from "../text/textwidth.mjs";
  * @property {boolean} active  never
  */
 /** @import { AddonItem } from "./addons.mjs" */
+/** @import { CommandItem } from "./addon-commands.mjs" */
 /** @import { PermissionItem, PermissionOp } from "./sitepermissions.mjs" */
 /** @import { PopupItem } from "./popups.mjs" */
 /** @import { DownloadItem } from "./downloads.mjs" */
 /** @import { SplitItem } from "../panes/splits.mjs" */
 /** @import { BookmarkItem } from "./bookmark-open.mjs" */
+/** @import { ApiItem } from "../api/api-list.mjs" */
 /**
- * @typedef {PickerItem | WorkspaceItem | AddonItem | LogItem | PermissionItem | PopupItem
- *   | DownloadItem | SplitItem | BookmarkItem} AnyItem
+ * @typedef {PickerItem | WorkspaceItem | AddonItem | CommandItem | LogItem | PermissionItem
+ *   | PopupItem | DownloadItem | SplitItem | BookmarkItem | ApiItem} AnyItem
  */
 /** @typedef {"display" | "title" | "url" | "workspace" | "markers"} Field */
 /** @typedef {[start: number, end: number]} Range */
@@ -97,13 +100,19 @@ import { graphemes } from "../text/textwidth.mjs";
  * `reopen`: Enter on a recently closed tab or window in tab search (docs/specs/tab-search.md);
  * `permission`: a key on a site permission row (docs/specs/site-permissions.md); `download`: a key
  * on a download row, Enter included, which the host reads with core downloadKey
- * (docs/specs/downloads.md).
+ * (docs/specs/downloads.md); `api`: a key on a service file's row of `:api list`
+ * (docs/specs/agent-apis.md decision 60).
  * @typedef {null | { type: "select" | "move" | "reopen", id: string } | { type: "close" }
  *   | { type: "addon", op: AddonOp, id: string }
  *   | { type: "permission", op: PermissionOp, id: string }
- *   | { type: "download", key: string, id: string }} PickerEffect
+ *   | { type: "download", key: string, id: string }
+ *   | { type: "api", key: string, id: string }} PickerEffect
  */
-/** @typedef {"options" | "toggle" | "remove" | "update" | "private"} AddonOp */
+/**
+ * `commands`: `c`, the command picker with that add-on's commands only
+ * (docs/specs/keyboard-logins.md behaviour 11).
+ * @typedef {"options" | "toggle" | "remove" | "update" | "private" | "commands"} AddonOp
+ */
 
 /**
  * The add-on picker's own keys in browse mode.
@@ -115,6 +124,7 @@ const ADDON_KEYS = Object.freeze({
   d: "remove",
   u: "update",
   "shift+p": "private",
+  c: "commands",
 });
 
 /**
@@ -398,8 +408,8 @@ function mergeRanges(a, b) {
 }
 
 /**
- * The id an item is selected by: a tab's, a workspace's, an add-on's, a permission's, a pop-up
- * bar row's or a bookmark's.
+ * The id an item is selected by: a tab's, a workspace's, an add-on's, an add-on command's
+ * (`<add-on id>/<command>`), a permission's, a pop-up bar row's or a bookmark's.
  * @param {AnyItem} item
  */
 export function itemId(item) {
@@ -410,6 +420,8 @@ export function itemId(item) {
   if (item.kind === "download") return item.downloadId;
   if (item.kind === "split") return item.splitId;
   if (item.kind === "bookmark") return item.bookmarkId;
+  if (item.kind === "api") return item.apiId;
+  if (item.kind === "command") return item.commandId;
   return item.kind === "addon" ? item.addonId : item.workspaceId;
 }
 
@@ -417,7 +429,9 @@ export function itemId(item) {
  * Every whitespace-separated term must match some field; per term the best field counts. A
  * workspace or an add-on matches by its name only; a download by its name, then by its host,
  * state word and workspace (docs/specs/downloads.md, Behaviour 6); a bookmark by its title, then
- * by its host and folders (docs/specs/bookmark-open.md).
+ * by its host and folders (docs/specs/bookmark-open.md); an add-on's command by its description (or
+ * name) and the add-on's name, in the muted cell's field as a bookmark's folders are
+ * (docs/specs/keyboard-logins.md behaviour 11).
  * @param {AnyItem} item
  * @param {string} query
  * @returns {Match | null}
@@ -438,7 +452,17 @@ export function matchItem(item, query) {
               ["url", item.host],
               ["workspace", item.path],
             ]
-          : [["display", item.display]]
+          : item.kind === "api"
+            ? [
+                ["display", item.display],
+                ["markers", `${item.state} ${item.detail}`],
+              ]
+            : item.kind === "command"
+              ? [
+                  ["display", item.display],
+                  ["workspace", item.addon],
+                ]
+              : [["display", item.display]]
       : [
           ["display", item.display],
           ...(item.label ? [/** @type {[Field, string]} */ (["title", item.title])] : []),
@@ -501,11 +525,13 @@ export function markerWords({ playing, muted, pinned, agent, closed }) {
 
 /**
  * The section an item is listed under: a window's workspace, or recently closed; a download's
- * `active` or `recent`.
+ * `active` or `recent`; an API row's `tokens` or none.
  * @param {AnyItem} item
  */
 export function sectionOf(item) {
   if ("kind" in item && item.kind === "download") return item.section;
+  // `:api`'s tokens without a service, after the services (agent-apis behaviour 64).
+  if ("kind" in item && item.kind === "api") return item.section ?? "";
   if ("closed" in item && item.closed) return "closed";
   const window = "window" in item ? (item.window ?? 1) : 1;
   return "workspaceId" in item ? `${window}/${item.workspaceId}` : "";
@@ -733,11 +759,15 @@ export function pickerKey(state, key) {
   /** @param {PickerState} s @param {PickerEffect} [effect] */
   const done = (s, effect = null) => ({ state: s, effect });
   switch (key) {
+    // ctrl+j and ctrl+k too, as in a page's suggestion list (issue #1847): plain j and k type
+    // in a type-first picker, and neither chord edits the query.
     case "down":
     case "ctrl+n":
+    case "ctrl+j":
       return done(select(state, state.selected + 1));
     case "up":
     case "ctrl+p":
+    case "ctrl+k":
       return done(select(state, state.selected - 1));
     case "enter": {
       const m = pickerSelection(state);
@@ -749,6 +779,10 @@ export function pickerKey(state, key) {
       }
       if (m && "kind" in m.item && m.item.kind === "download") {
         return done(state, { type: "download", key, id: m.item.downloadId });
+      }
+      // A service's row opens its view (docs/specs/agent-apis.md behaviour 60).
+      if (m && "kind" in m.item && m.item.kind === "api") {
+        return done(state, { type: "api", key, id: m.item.apiId });
       }
       return done(state, m ? { type: "select", id: itemId(m.item) } : null);
     }
@@ -792,6 +826,9 @@ export function pickerKey(state, key) {
           if (DOWNLOAD_PICKER_KEYS.includes(key)) {
             return done(state, { type: "download", key, id: m.item.downloadId });
           }
+        }
+        if (m && "kind" in m.item && m.item.kind === "api" && API_LIST_KEYS.includes(key)) {
+          return done(state, { type: "api", key, id: m.item.apiId });
         }
         const pop = Object.hasOwn(PERMISSION_KEYS, key) ? PERMISSION_KEYS[key] : undefined;
         if (pop && m && "kind" in m.item && m.item.kind === "permission") {

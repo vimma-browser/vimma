@@ -19,11 +19,13 @@ import { redactReport, workspaceReport } from "../core/report.mjs";
 import { ConfigHost } from "../config/ConfigHost.sys.mjs";
 import { ENABLED_PREF, VimmaControl } from "../ctl/VimmaControl.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
+import { KEYBOARD_LOGINS_NAMES, keyboardLoginsOn } from "../host/addon-ops.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { ControlHost } from "../host/control-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { apiCounts, apiCountsText } from "../core/api-list.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
@@ -81,8 +83,8 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  *   off: { chord: string, id: string, command: string }[], unmatched: string[] }}
  *   firefoxKeys  Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md)
  * @property {RoutesData} routes
- * @property {ApisData | null} apis  the services of apis.toml (docs/specs/agent-apis.md
- *   behaviour 26); null while vimma.feature.agent_apis is off
+ * @property {ApisData} apis  how many APIs are in use (docs/specs/agent-apis.md
+ *   behaviour 67)
  * @property {Awaited<ReturnType<typeof VimmaUpdates.describe>>} updates  the last update check
  *   and how to update (docs/specs/m6a-updater.md)
  */
@@ -105,28 +107,21 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  */
 
 /**
- * `:api`'s list (docs/specs/agent-apis.md behaviour 26): the services in force, the file's
- * errors, and none in a private window, which has no agent workspace (decision 18).
+ * The "APIs" section (docs/specs/agent-apis.md behaviour 67, decision 58): counts only, because
+ * the services a person set up say which services they use and the report is pasted into public
+ * issues; none in a private window, which has no APIs (decision 18).
  * @typedef {object} ApisData
- * @property {string} file  apis.toml's path
- * @property {boolean} private  the page is in a private window: nothing is listed
- * @property {string[]} errors  formatted, each with its line
- * @property {Awaited<ReturnType<typeof ApiHost.list>>} services
+ * @property {boolean} private  the page is in a private window: nothing is counted
+ * @property {ReturnType<typeof apiCounts> | null} counts  null in a private window
  */
 
 /**
  * @param {BrowserWindow} win
- * @returns {Promise<ApisData | null>}
+ * @returns {Promise<ApisData>}
  */
 async function apisOf(win) {
-  if (!ApiHost.enabled) return null;
-  const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
-  return {
-    file: ApiHost.file,
-    private: isPrivate,
-    errors: isPrivate ? [] : ApiHost.errors.map((e) => formatConfigError(e, e.file ?? "apis.toml")),
-    services: isPrivate ? [] : await ApiHost.list(),
-  };
+  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return { private: true, counts: null };
+  return { private: false, counts: apiCounts(await ApiHost.list()) };
 }
 
 /**
@@ -141,7 +136,10 @@ function mcpOf() {
   if (ucid !== null) {
     for (const w of Services.wm.getEnumerator("navigator:browser")) {
       if (lazy.PrivateBrowsingUtils.isWindowPrivate(w)) continue;
-      tabs += [...(w.gBrowser?.tabs ?? [])].filter((t) => t.userContextId === ucid).length;
+      // Its conversations' containers count as its own (docs/specs/agent-chat-v2.md V22).
+      tabs += [...(w.gBrowser?.tabs ?? [])].filter(
+        (t) => WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === agent?.id,
+      ).length;
     }
   }
   return {
@@ -235,9 +233,7 @@ function routesOf(win, tabId) {
     host = uri.scheme;
   }
   const hit = WorkspaceRouter.matchTab(tab);
-  const inWs = WorkspaceStore.definitions.workspaces.find(
-    (d) => d.userContextId === tab.userContextId,
-  );
+  const inWs = WorkspaceStore.workspaceOfContainer(tab.userContextId);
   return {
     rules,
     file,
@@ -306,6 +302,14 @@ function updatesLine(u) {
   );
 }
 
+/**
+ * The report's line of the "APIs" section: the page's own words, which name no service.
+ * @param {ApisData} apis
+ */
+function apisLine(apis) {
+  return apis.counts ? apiCountsText(apis.counts) : "not used in a private window";
+}
+
 export const AboutVimma = {
   /** Once per process (vimma.js): about:vimma resolves from then on. */
   register() {
@@ -332,6 +336,7 @@ export const AboutVimma = {
     const keymap =
       ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
     const configPath = ConfigHost.path;
+    const loginsOn = keyboardLoginsOn();
     const theme = ThemeHost.status;
     // A normal window's page lists no private window (private-workspace decision 8b).
     const windows = /** @type {BrowserWindow[]} */ (
@@ -362,12 +367,15 @@ export const AboutVimma = {
         ...SearchHost.status,
         errors: SearchHost.errors.map((e) => formatConfigError(e, ConfigHost.errorsPath)),
       },
-      bindings: bindingTable(keymap).map((r) => ({
-        name: r.name,
-        group: r.group,
-        bindings: r.bindings,
-        overridden: r.overridden,
-      })),
+      // docs/specs/keyboard-logins.md: as ctrl+b ?, no row of an unfinished feature's action.
+      bindings: bindingTable(keymap)
+        .filter((r) => loginsOn || !KEYBOARD_LOGINS_NAMES.includes(r.name))
+        .map((r) => ({
+          name: r.name,
+          group: r.group,
+          bindings: r.bindings,
+          overridden: r.overridden,
+        })),
       theme: {
         ...theme,
         name:
@@ -448,6 +456,7 @@ export const AboutVimma = {
       `Control socket: ${data.control.enabled ? `enabled, port ${data.control.port ?? "-"}` : "off"}`,
       `Agents (MCP): ${data.mcp.enabled ? "on" : "off"} (${data.mcp.from}), workspace ` +
         `${data.mcp.workspace ?? "none"}${data.mcp.adopted ? " (adopted)" : ""}, ${data.mcp.tabs}t`,
+      `APIs: ${apisLine(data.apis)}`,
       `Window manager: ${data.windowManager}`,
       `Firefox shortcuts on: ${data.firefoxKeys.on.map((k) => k.chord).join(" ") || "none"}`,
     ];

@@ -14,6 +14,7 @@
 /* global focusContent -- from head.js */
 /* global tidyTask -- from head_vimma_control.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global AppConstants, FileUtils -- the browser window's */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -22,6 +23,9 @@ const { AgentChat } = ChromeUtils.importESModule(
 );
 const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, pathPref } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
+);
+const { endProcess } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/end-process.mjs",
 );
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
@@ -56,6 +60,10 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
+const { AgentStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/agent/AgentStore.sys.mjs",
+);
+const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
 );
@@ -111,8 +119,9 @@ const agentConfig = (over) => ({
   ...over,
 });
 
+// A conversation's tabs are in its own container of the agent workspace (agent-chat-v2 V22).
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === WorkspaceStore.agent?.userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId));
 
 /** This test's own folder in the repository, through `surfer import`'s symlink. */
 function repoFile(/** @type {string[]} */ ...parts) {
@@ -260,6 +269,7 @@ add_setup(async () => {
   McpHost.configureAgent(agentConfig({ default: "claude", providers: [CLI] }));
   registerCleanupFunction(async () => {
     McpHost.configureAgent(savedConfig);
+    Services.prefs.clearUserPref(MCP_ENABLED_PREF);
     Services.prefs.clearUserPref(pathPref("claude-code"));
     Services.prefs.clearUserPref(VIMMA_CTL_PREF);
     Services.env.set("FAKE_CLI_REPORT", "");
@@ -1010,7 +1020,11 @@ addTidyTask(async function test_enter_grant_covers_cli_steps_and_checkpoints_ask
       "vimma_show asks under the conversation grant",
     ),
   );
-  Assert.ok(q.label.client.startsWith("built-in"), `asked as the conversation: ${q.label.client}`);
+  Assert.equal(
+    q.label.client,
+    `claude-code · ${AgentChat.get(c.id).title}`,
+    "asked as the conversation, named after the CLI that asks (builtin-agent-cli decision 1)",
+  );
   AgentGate.answer(q.id, { kind: "deny" });
   const result = await AgentChat.done(c.id);
   Assert.equal(result.outcome, "done", `done: ${result.error}`);
@@ -1028,17 +1042,76 @@ addTidyTask(async function test_enter_grant_covers_cli_steps_and_checkpoints_ask
   Assert.equal(agentTabs().length, 1, "its tab is in the agent workspace");
 });
 
+addTidyTask(async function test_the_label_follows_the_conversations_provider() {
+  /** @type {AgentProviderConfig} */
+  const model = {
+    name: "m",
+    kind: "openai",
+    endpoint: "http://127.0.0.1:9/v1",
+    model: "fake",
+    vision: false,
+  };
+  const labelled = (/** @type {string} */ client) =>
+    AgentGate.connections.filter((l) => l.client === client).length;
+  const c = AgentChat.create({ provider: model });
+  Assert.equal(labelled("built-in · New conversation"), 1, "a model provider's is built-in");
+  Assert.equal(AgentChat.setProvider(c.id, CLI), null, "the picker moves it to the CLI");
+  Assert.equal(labelled("claude-code · New conversation"), 1, "and it is named after the CLI");
+  Assert.equal(labelled("built-in · New conversation"), 0, "no longer built-in");
+  Assert.equal(AgentChat.setProvider(c.id, model), null, "and back");
+  Assert.equal(labelled("built-in · New conversation"), 1, "built-in again");
+  AgentChat.create({ provider: CLI });
+  Assert.equal(labelled("claude-code · New conversation"), 1, "a new CLI conversation too");
+});
+
 addTidyTask(async function test_own_tool_lines_are_marked() {
   if (!(await needCtl())) return;
   const c = conversation();
   await run(c.id, "[[own Bash ls ~/Downloads]]");
   const own = entries(c.id).find((e) => e.kind === "own");
   Assert.equal(own?.text, 'claude-code ran its own tool: Bash "ls ~/Downloads"');
+  Assert.ok(own?.detail?.includes('"command": "ls ~/Downloads"'), "its whole input is its detail");
   Assert.ok(!entries(c.id).some((e) => e.kind === "step"), "it is not a step in the browser");
+  Assert.equal(own?.outcome, undefined, "a step its settings allowed has no outcome");
   Assert.ok(
     entries(c.id).some((e) => e.kind === "agent" && e.text === "fake reply: done"),
     "and the reply is the agent's",
   );
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 42 (#1728): a call no rule allowed names the rule.
+addTidyTask(async function test_refused_own_tool_names_the_settings_line() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  await run(c.id, "[[own-denied Bash rm -f notes.txt]]");
+  const own = entries(c.id).find((e) => e.kind === "own");
+  Assert.equal(own?.text, 'claude-code ran its own tool: Bash "rm -f notes.txt"');
+  Assert.equal(
+    own?.outcome,
+    'refused by its settings; to allow it, add "Bash(rm -f notes.txt)" to permissions.allow ' +
+      "in ~/.claude/settings.json",
+    "the line names the rule and the file it goes in",
+  );
+  // A path rule covers a folder's whole tree, so a folder's refusal names none (V30).
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-1728");
+  const file = PathUtils.join(dir, "notes.txt");
+  await IOUtils.writeUTF8(file, "x");
+  try {
+    const d = conversation();
+    await run(d.id, `[[own-denied Read ${dir}]] [[own-denied Read ${file}]]`);
+    const own = () => entries(d.id).filter((e) => e.kind === "own");
+    const rule =
+      `refused by its settings; to allow it, add "Read(/${file})" to permissions.allow ` +
+      "in ~/.claude/settings.json";
+    // The rule joins the line once the browser has looked at the file.
+    await TestUtils.waitForCondition(
+      () => own()[1]?.outcome === rule,
+      "a file's line names its rule",
+    );
+    Assert.equal(own()[0]?.outcome, "refused by its settings", "a folder's line names no rule");
+  } finally {
+    await IOUtils.remove(dir, { recursive: true });
+  }
 });
 
 addTidyTask(async function test_first_task_notice_says_the_clis_own_tools_are_not_confined() {
@@ -1083,11 +1156,15 @@ addTidyTask(async function test_header_lists_the_clis_own_tools_from_its_init() 
   Assert.ok(lines[1].endsWith("its own tools: Bash, Read, Write, WebFetch +3"), lines[1]);
   Assert.ok(
     texts(c.id).some(
-      (l) =>
-        l ===
-        "notice: run started: claude-code 2.1.303 · fake-model-1 · its own tools: Bash, Read, Write, WebFetch, Edit, Glob, Grep",
+      (l) => l === "notice: run started: claude-code 2.1.303 · fake-model-1 · its own tools: 7",
     ),
-    `the run-started line lists them all: ${texts(c.id).join(" | ")}`,
+    `the run-started line counts them (#1696): ${texts(c.id).join(" | ")}`,
+  );
+  Assert.ok(
+    entries(c.id).some(
+      (e) => e.detail === "its own tools: Bash, Read, Write, WebFetch, Edit, Glob, Grep",
+    ),
+    "and lists them all in its detail, for Enter",
   );
 });
 
@@ -1338,10 +1415,13 @@ addTidyTask(async function test_max_minutes_stops_the_task() {
   Assert.equal(result.outcome, "budget", `stopped by time: ${JSON.stringify(result)}`);
   Assert.equal(found(result.exceeded).limit, "minutes");
   Assert.less(Date.now() - started, 15000, "well before the CLI would have ended");
+  // docs/specs/agent-chat-v2.md Behaviour 15: a stop Vimma made names its reason, not the
+  // exit code its signal left; Behaviour 12: the hint under it says how to go on.
   Assert.ok(
-    texts(c.id).at(-1)?.startsWith("end: stopped: 0.02 minutes, the limit of max_minutes"),
-    texts(c.id).at(-1),
+    texts(c.id).at(-2)?.startsWith("end: stopped: 0.02 minutes, the limit of max_minutes"),
+    texts(c.id).at(-2),
   );
+  Assert.equal(texts(c.id).at(-1), 'hint: send "continue" to go on from here');
 });
 
 addTidyTask(async function test_stop_closes_the_connection_before_the_signal() {
@@ -1359,7 +1439,11 @@ addTidyTask(async function test_stop_closes_the_connection_before_the_signal() {
     atStop + 1,
     "no step after the stop but one already past the gate",
   );
-  Assert.equal(texts(c.id).at(-1), "end: stopped");
+  // docs/specs/agent-chat-v2.md Behaviour 15: the user's stop is named as theirs.
+  Assert.deepEqual(texts(c.id).slice(-2), [
+    "end: stopped by you",
+    "hint: r brings the task back to the input",
+  ]);
 });
 
 addTidyTask(async function test_cli_that_ignores_sigterm_is_killed_and_takes_no_step() {
@@ -1387,6 +1471,18 @@ addTidyTask(async function test_cli_that_ignores_sigterm_is_killed_and_takes_no_
   );
 });
 
+// docs/specs/agent-chat-v2.md Behaviour 15, V8: Vimma names every stop it makes, so an exit by
+// a signal it did not send says so.
+addTidyTask(async function test_an_exit_by_a_signal_vimma_did_not_send_says_so() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  const result = await run(c.id, "[[fail 143 Terminated]]");
+  Assert.equal(
+    result.error,
+    `claude-code at ${fake.bin} exited (143): ended by a signal Vimma did not send; Terminated`,
+  );
+});
+
 addTidyTask(async function test_missing_or_failing_cli_reports_its_error() {
   if (!(await needCtl())) return;
   const c = conversation();
@@ -1395,7 +1491,8 @@ addTidyTask(async function test_missing_or_failing_cli_reports_its_error() {
   // It printed nothing before it failed: the line names the program that ran.
   const failed = `claude-code at ${fake.bin} exited (1): Invalid API key · Please run /login`;
   Assert.equal(result.error, failed);
-  Assert.equal(texts(c.id).at(-1), `end: stopped: ${failed}`);
+  // docs/specs/agent-chat-v2.md Behaviour 12: the CLI's own login command under the end line.
+  Assert.deepEqual(texts(c.id).slice(-2), [`end: stopped: ${failed}`, "hint: run claude /login"]);
   Services.prefs.clearUserPref(pathPref("claude-code"));
   const missing = await run(c.id, "again");
   Assert.equal(missing.error, "claude-code is not set up: m in the window finds it");
@@ -1437,4 +1534,134 @@ addTidyTask(async function test_a_later_task_is_a_new_run_given_the_conversation
   Assert.ok(prompt.includes("first message"), "the stored conversation comes first");
   Assert.ok(prompt.includes("fake reply: done"), "with the reply");
   Assert.ok(prompt.endsWith("second message"), "then the new message");
+});
+
+// Issue #1758: a run's stop can reach a CLI that has just exited on its own (its connection
+// closed first, C9). Subprocess's worker forgets a process once it has exited and its pipes have
+// closed, but this thread hears of the exit only when it handles the worker's answer to its wait,
+// which may still be queued; a kill sent in between makes the worker throw "Invalid process ID", which ChildProcess.kill leaves uncaught.
+// Holding this thread until the worker has reaped the process makes that window certain.
+add_task(async function test_ending_a_process_the_worker_has_forgotten_rejects_nothing() {
+  if (AppConstants.platform !== "linux") {
+    info("skipped: /proc tells when the process has been reaped");
+    return;
+  }
+  const proc = await Subprocess.call({
+    command: "/bin/sh",
+    arguments: ["-c", "exit 0"],
+    stderr: "pipe",
+  });
+  await proc.stdin.close();
+  const out = proc.stdout.readString();
+  const err = proc.stderr.readString();
+  const entry = new FileUtils.File(`/proc/${proc.pid}`);
+  const until = Date.now() + 10_000;
+  // Busy, not awaited: a turn of the event loop would deliver the exit to this thread.
+  while (entry.exists() && Date.now() < until);
+  // Reaped; the worker drops the process in the same poll pass, once the pipes' ends are read.
+  const settle = Date.now() + 200;
+  while (Date.now() < settle);
+  Assert.ok(!entry.exists(), "the worker reaped the process");
+  Assert.equal(proc.exitCode, null, "while this thread had not yet heard of the exit");
+  endProcess(proc, 100);
+  // Sent in the same turn, so it reaches the worker right after endProcess's SIGTERM: proof that
+  // the worker had already forgotten the process, and that the window was hit.
+  const { worker, id } = /** @type {ChildProcessInternals} */ (/** @type {unknown} */ (proc));
+  await Assert.rejects(worker.call("kill", [id, false]), /Invalid process ID/, "in the window");
+  Assert.deepEqual(await proc.wait(), { exitCode: 0 }, "it had exited by itself");
+  await Promise.all([out, err]);
+  // The worker answers in order: a later process's exit comes after the kill's reply.
+  const after = await Subprocess.call({
+    command: "/bin/sh",
+    arguments: ["-c", "exit 0"],
+    stderr: "pipe",
+  });
+  await after.stdin.close();
+  await Promise.all([after.stdout.readString(), after.stderr.readString(), after.wait()]);
+  // The SIGKILL's timer, past its 100 ms, sends nothing to a process this thread knows ended.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 24-25 (V16): the next run's task text carries the last
+// task's page reads, kept in memory only, until C, a change of model or the tab's close.
+const READ_DIRECTIVES = `[[open-loaded ${PAGE}]] [[read]]`;
+const PAGE_TEXT = "Serde is a framework for serializing";
+
+/** The first line on the fake's input in its last run: the task text Vimma wrote. */
+async function lastTaskText() {
+  return (await readReport(fake.report)).lines[0].message.content;
+}
+
+/** A conversation whose first task read the fixture page. */
+async function afterARead() {
+  const c = conversation();
+  const first = await run(c.id, `read it ${READ_DIRECTIVES}`);
+  Assert.equal(first.outcome, "done", `the reading task is done: ${first.error}`);
+  const report = await readReport(fake.report);
+  const call = found(report.calls.find((k) => k.name === "vimma_read_page"));
+  Assert.ok(!call.isError && call.text.includes(PAGE_TEXT), `the page was read: ${call.text}`);
+  return c;
+}
+
+addTidyTask(async function test_a_follow_up_is_given_the_last_tasks_page_reads() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  await run(c.id, "make the table shorter");
+  const text = await lastTaskText();
+  const kept = text.indexOf("Pages read earlier in this conversation");
+  Assert.ok(kept > text.indexOf("fake reply: done"), "the reads come after the conversation");
+  Assert.ok(text.indexOf(PAGE_TEXT, kept) > kept, "and hold the page's text");
+  Assert.ok(text.includes("untrusted web content"), "marked as untrusted web content");
+  Assert.ok(/<<<vimma-read [0-9a-f]{32} tab \d+>>>/.test(text), "between the run's markers");
+  Assert.ok(
+    text.endsWith("The user's new message:\n\nmake the table shorter"),
+    "the new message comes last",
+  );
+  // A follow-up that read nothing still has them: the reads it was given count as its own.
+  await run(c.id, "and in French");
+  Assert.ok((await lastTaskText()).includes(PAGE_TEXT), "the third run has them too");
+  await AgentChat.flush();
+  const uid = AgentChat.get(c.id).uid;
+  const cipher = await IOUtils.readUTF8(PathUtils.join(AgentStore.dir, `${uid}.conv`));
+  const bytes = await OSKeyStore.decrypt(cipher, "test");
+  const plain = new TextDecoder().decode(Uint8Array.from(bytes, (ch) => ch.charCodeAt(0)));
+  Assert.ok(plain.includes("make the table shorter"), "the stored file holds the messages");
+  Assert.ok(!plain.includes(PAGE_TEXT), "but never the page text");
+});
+
+addTidyTask(async function test_clear_drops_the_kept_reads() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  Assert.equal(AgentChat.clear(c.id), null, "C clears");
+  await run(c.id, "make the table shorter");
+  const text = await lastTaskText();
+  Assert.ok(!text.includes(PAGE_TEXT), "the next run is not given the read");
+  Assert.ok(!text.includes("Pages read earlier"), "nor the block that would hold it");
+});
+
+addTidyTask(async function test_a_change_of_model_drops_the_kept_reads() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  Assert.equal(AgentChat.setProvider(c.id, { ...CLI, model: "opus" }), null, "the model changed");
+  Assert.equal(AgentChat.setProvider(c.id, CLI), null, "and changed back");
+  await run(c.id, "make the table shorter");
+  Assert.ok(!(await lastTaskText()).includes(PAGE_TEXT), "the read is not sent again");
+});
+
+addTidyTask(async function test_closing_the_read_tab_drops_its_read() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
+  await run(c.id, "make the table shorter");
+  Assert.ok(!(await lastTaskText()).includes(PAGE_TEXT), "a closed tab's read is not sent");
+});
+
+addTidyTask(async function test_another_conversation_is_not_given_the_reads() {
+  if (!(await needCtl())) return;
+  await afterARead();
+  const other = conversation();
+  await run(other.id, "what did you read?");
+  const text = await lastTaskText();
+  Assert.ok(!text.includes(PAGE_TEXT), "a second conversation's run has none of the first's reads");
+  Assert.ok(!text.includes("Pages read earlier"), "nor the block");
 });

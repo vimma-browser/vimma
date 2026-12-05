@@ -7,8 +7,10 @@
 // covers every tool but those that always ask (docs/specs/mcp-grants.md G1, G2), among them the
 // checkpoints, sending a form and paying, which are one yes or no that leaves the grant as it was
 // (docs/specs/mcp-checkpoints.md C1). Core's AgentQueue holds the rules (the queue and its caps, the mute, the grants); this
-// adds the clock: the ask timeout (50 s, `[mcp] ask_timeout`) and the grants' expiry. One per
-// app, in memory only: nothing here is written to disk (decision 22), and a restart ends it all.
+// adds the clock: the ask timeout (50 s, `[mcp] ask_timeout`) and the grants' expiry. A
+// checkpoint asked by a conversation of the chat has no timer: it waits until it is answered,
+// withdrawn by a stop, or ended by a restart (docs/specs/agent-chat-v2.md V1). One per app, in
+// memory only: nothing here is written to disk (decision 22), and a restart ends it all.
 //
 // The question itself (ui/agent-prompt.mjs, host/agent-ui.mjs: the line, the status bar's
 // `◇ agent 1?`, `ctrl+b shift+a`) watches the gate through `addListener` and answers through
@@ -32,7 +34,13 @@ import {
   PAGE_CLIENT,
   SHOW_TOOL,
   isCheckpoint,
+  isRecordAsk,
+  isProposal,
+  logPlace,
+  offersMore,
+  offersReads,
 } from "../core/agent-prompt.mjs";
+import { siteKey } from "../core/task-sites.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 
@@ -55,19 +63,33 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  */
 
 /**
- * @typedef {{ allow: true, grant?: { until: number } }
- *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "cancelled" }} Outcome
+ * @typedef {{ allow: true, grant?: { until: number }, choice?: "try" | "keep" | "reads",
+ *   answered?: true }
+ *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled" }}
+ *   Outcome  `choice`: `t` or `k` on a proposal's question (docs/specs/agent-apis.md behaviour
+ *   30), or `r` on a recorded one that offers it (docs/specs/recorded-apis.md behaviour 68); `answered`: the user answered this request's own question yes, so its site joins the
+ *   task's sites (docs/specs/agent-task-sites.md T3)
  * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
  * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
- *   asked: number, deadline: number }} Question
+ *   asked: number, deadline: number | null }} Question  `deadline`: null for a conversation's
+ *   checkpoint, which waits until it is answered (agent-chat-v2 V1)
  * @typedef {{ kind: "asked", question: Question }
  *   | { kind: "answered", question: Question, answer: string,
- *       length: { minutes: number, capped: boolean } | null, released?: number }
+ *       length: { minutes: number, capped: boolean } | null, released?: number,
+ *       choice?: "try" | "keep" | "reads" }
  *   | { kind: "timeout", question: Question }
  *   | { kind: "ran", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       until: number }
- *   | { kind: "notice", text: string, hold?: boolean }} GateEvent  what listeners hear, for the notices
- *   (decisions 16, 20, 23; `notice`: an agent download's, decision 31)
+ *   | { kind: "notice", text: string, hold?: boolean }
+ *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null,
+ *       sent: boolean }
+ *   | { kind: "allowed", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
+ *       text: string }}
+ *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
+ *   download's, decision 31); `wrote`: how an API write a conversation allowed ended, for its
+ *   stored record (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its
+ *   `status` null when no reply came; `allowed`: an API write a standing allowance covered, run
+ *   without a question, with its notice's text (docs/specs/agent-apis.md behaviour 42)
  */
 
 const queue = new AgentQueue();
@@ -75,7 +97,7 @@ const queue = new AgentQueue();
 /** @type {Map<ConnId, AgentLabel>} */
 const labels = new Map();
 /** Waiting requests: what is asked, and how to answer the agent. */
-/** @type {Map<number, Question & { resolve: (o: Outcome) => void, timer: number }>} */
+/** @type {Map<number, Question & { resolve: (o: Outcome) => void, timer: number | null }>} */
 const pending = new Map();
 /** @type {Set<(event?: GateEvent) => void>} */
 const listeners = new Set();
@@ -122,6 +144,8 @@ function record(conn, tool, what, outcome, why) {
     detail: w.elements === true ? `${detail}, then vimma_elements` : detail,
     outcome,
     ...(why ? { why } : {}),
+    // What `:mcp log <text>` filters by (agent-apis behaviour 62).
+    ...logPlace(w),
   });
 }
 
@@ -182,6 +206,18 @@ const questionOf = (id) => {
   return Object.freeze({ id, conn, tool, what, label, asked, deadline });
 };
 
+/**
+ * Question `id` is denied as `timeout` after `ms`.
+ * @param {number} id @param {number} ms
+ */
+function expireAfter(id, ms) {
+  return lazy.setTimeout(() => {
+    const question = questionOf(id);
+    settle(queue.expire(id, Date.now()).resolved);
+    changed(question ? { kind: "timeout", question } : undefined);
+  }, ms);
+}
+
 function askTimeoutMs() {
   const override = Services.prefs.getIntPref(ASK_TIMEOUT_PREF, 0);
   if (override > 0) return override;
@@ -197,9 +233,12 @@ function askTimeoutMs() {
  *   them (mcp-grants behaviour 1)
  * @param {boolean} [here]  the answer was `a` on a form checkpoint, whose allowance released the
  *   others, which ran under the grant unseen (docs/specs/mcp-consequence.md K5)
+ * @param {"try" | "keep" | "reads"} [choice]  `t` or `k` on the answered proposal (agent-apis
+ *   behaviour 30), or `r` (recorded-apis behaviour 68)
+ * @param {boolean} [more]  the answer was `m` on an API write's question (agent-apis behaviour 50)
  * @returns {number} how many waiting calls the grant released
  */
-function settle(resolved, grant, answered, here = false) {
+function settle(resolved, grant, answered, here = false, choice = undefined, more = false) {
   let released = 0;
   for (const r of resolved) {
     const p = pending.get(r.id);
@@ -217,20 +256,27 @@ function settle(resolved, grant, answered, here = false) {
       p.what,
       unseen
         ? "grant"
-        : r.allow
-          ? checkpoint
-            ? here
-              ? "checkpoint-here"
-              : "checkpoint-yes"
-            : "yes"
-          : r.reason === "user" && checkpoint
-            ? "checkpoint-no"
-            : r.reason,
+        : r.allow && more && r.id === answered
+          ? "more"
+          : r.allow
+            ? checkpoint
+              ? here
+                ? "checkpoint-here"
+                : "checkpoint-yes"
+              : "yes"
+            : r.reason === "user" && checkpoint
+              ? "checkpoint-no"
+              : r.reason,
     );
     if (r.allow) ranAt = Date.now();
     p.resolve(
       r.allow
-        ? { allow: true, ...(grant ? { grant: { until: grant.until } } : {}) }
+        ? {
+            allow: true,
+            ...(grant ? { grant: { until: grant.until } } : {}),
+            ...(choice && r.id === answered ? { choice } : {}),
+            ...(r.id === answered ? { answered: /** @type {true} */ (true) } : {}),
+          }
         : /** @type {Outcome} */ ({ allow: false, reason: r.reason }),
     );
   }
@@ -311,13 +357,9 @@ export const AgentGate = {
       return Promise.resolve({ allow: false, reason: admission.reason });
     }
     const { id } = admission;
-    const timeout = askTimeoutMs();
+    const timeout = admission.untimed ? null : askTimeoutMs();
     return new Promise((resolve) => {
-      const timer = lazy.setTimeout(() => {
-        const question = questionOf(id);
-        settle(queue.expire(id, Date.now()).resolved);
-        changed(question ? { kind: "timeout", question } : undefined);
-      }, timeout);
+      const timer = timeout === null ? null : expireAfter(id, timeout);
       pending.set(id, {
         id,
         conn,
@@ -325,7 +367,7 @@ export const AgentGate = {
         what,
         label,
         asked: now,
-        deadline: now + timeout,
+        deadline: timeout === null ? null : now + timeout,
         resolve,
         timer,
       });
@@ -398,14 +440,49 @@ export const AgentGate = {
    * The user's answer to question `id` (the prompt line): `once`, `deny`, `mute`
    * (`x`), or `grant` for `minutes` (capped at `[mcp] grant_max_minutes`).
    * @param {number} id
-   * @param {Answer | { kind: "grant", minutes: number | null } | { kind: "here" }} answer
+   * @param {Answer | { kind: "grant", minutes: number | null } | { kind: "here" }
+   *   | { kind: "more" }} answer  `choice` on `once`: `t` or `k`, which only a proposal's
+   *   question takes (agent-apis behaviour 30); `more`: `m` on an API write's question that
+   *   offers a standing allowance (agent-apis behaviour 50), which the gate fills in from what
+   *   the question showed
    * @returns {{ minutes: number, capped: boolean } | null} the grant's length, for a grant
    */
   answer(id, answer) {
     const question = questionOf(id);
     let length = null;
+    const choice = answer.kind === "once" ? answer.choice : undefined;
+    // A proposal is tried or kept, each with its own key (agent-apis behaviour 30, decision 28):
+    // a yes without `t` or `k` (`y`, `a`, a count) is no answer, so a key pressed by habit picks
+    // no lifetime; and `t` or `k` answers nothing else.
+    // Decision 31: the question before a proposal's description is read asks as any command.
+    const proposal = !!question && isProposal(question);
+    if (
+      proposal &&
+      answer.kind === "once" &&
+      choice !== "try" &&
+      choice !== "keep" &&
+      choice !== "reads"
+    ) {
+      return null;
+    }
+    // Decision 48: a widening is only tried; `:api keep`, which the user types, writes it.
+    if (proposal && choice === "keep" && question?.what?.widen === true) return null;
+    // recorded-apis behaviour 68: `r` answers only a recorded proposal whose question, as the
+    // gate froze it, offers it, never a widening's: what it labels is what the user was shown.
+    if (choice === "reads" && !(question && offersReads(question))) return null;
+    if (choice !== undefined && !proposal) return null;
+    // docs/specs/recorded-apis.md behaviour 48: a recording's start takes `y` and a no only, so
+    // a grant, a count, `m` or `x` answers nothing there, whatever the window sent.
+    if (
+      question &&
+      isRecordAsk(question) &&
+      !(answer.kind === "once" && choice === undefined) &&
+      answer.kind !== "deny"
+    ) {
+      return null;
+    }
     /** @type {Answer} */
-    let final = /** @type {Answer} */ (answer);
+    let final = choice ? { kind: "once" } : /** @type {Answer} */ (answer);
     // Full control, a page's download, a show (mcp-drive D4) and a bookmarklet (bookmarklets
     // B14) are one yes or no: no grant covers them, and `x` is a plain no.
     if (
@@ -417,9 +494,30 @@ export const AgentGate = {
       if (answer.kind === "grant") return null;
       if (answer.kind === "mute") final = { kind: "deny" };
     }
+    // A proposal's `k` writes an entry that outlasts the connection (agent-apis behaviour 24):
+    // `a` or a count, pressed by habit to grant a busy agent, is no answer.
+    if (proposal && (answer.kind === "grant" || answer.kind === "here")) return null;
+    // docs/specs/agent-apis.md behaviour 50, decision 43: `m` answers only an API write's
+    // question that offers a standing allowance; anywhere else it is no answer.
+    if (answer.kind === "more" && !(question && offersMore(question))) return null;
+    // A save leaves a file that outlasts the grant (docs/specs/agent-export.md behaviour 7):
+    // only `y` writes it.
+    if (question?.tool === "vimma_save" && answer.kind === "grant") return null;
     // A dangerous download is allowed for that one file only (decision 31 d): no grant.
     const asked = fieldsOf(question?.what);
     if (answer.kind === "grant" && (asked.danger || asked.unscanned)) return null;
+    // docs/specs/agent-task-sites.md T5: under a grant, an address on a site the task has not
+    // used is one yes or no, and its `y` allows that site for the rest of the grant, as `a`
+    // allows a form's button (K5). The grant ended while it waited: a yes to this call alone.
+    const newSite = fieldsOf(asked.newSite).key;
+    if (question && typeof newSite === "string" && !isCheckpoint(question)) {
+      if (answer.kind === "grant" || answer.kind === "here") return null;
+      if (answer.kind === "mute") final = { kind: "deny" };
+      if (answer.kind === "once") {
+        const granted = queue.grants(Date.now()).some((g) => g.conn === question.conn);
+        final = granted ? { kind: "here", key: newSite } : { kind: "once" };
+      }
+    }
     // A checkpoint is one yes or no (mcp-checkpoints Behaviour 1, 2): a grant answer allows that
     // step once and makes no grant, and its `x` is a plain no, so the agent goes on under the
     // grant it had.
@@ -438,6 +536,12 @@ export const AgentGate = {
     } else if (answer.kind === "here") {
       return null;
     }
+    if (answer.kind === "more") {
+      // The allowance is what the question showed, the gate's frozen copy (M62): its key, and
+      // the shape a later write must have (decision 42).
+      const more = fieldsOf(fieldsOf(question?.what).more);
+      final = { kind: "more", key: String(more.key), data: more };
+    }
     if (final.kind === "grant") {
       length = grantLength(
         /** @type {{ minutes: number | null }} */ (answer).minutes,
@@ -446,13 +550,27 @@ export const AgentGate = {
       final = { kind: "grant", minutes: length.minutes };
     }
     const { resolved, grant } = queue.answer(id, final, Date.now());
-    const released = settle(resolved, grant, id, final.kind === "here");
+    const released = settle(
+      resolved,
+      grant,
+      id,
+      final.kind === "here",
+      choice,
+      final.kind === "more",
+    );
     // Only a grant the answer made has a length to tell: `a` on a token service's read under a
     // grant in force adds the service and keeps the grant's end (agent-apis behaviour 16).
     const granted = resolved.length && length && grant ? length : null;
     changed(
       question && resolved.length
-        ? { kind: "answered", question, answer: final.kind, length: granted, released }
+        ? {
+            kind: "answered",
+            question,
+            answer: final.kind,
+            length: granted,
+            released,
+            ...(choice ? { choice } : {}),
+          }
         : undefined,
     );
     return granted;
@@ -473,6 +591,55 @@ export const AgentGate = {
   },
 
   /**
+   * Whether `conn`'s grant in force holds `site` among its task's sites (agent-task-sites T4).
+   * @param {ConnId} conn @param {string} site
+   */
+  hasTaskSite(conn, site) {
+    return queue.allows(conn, siteKey(site), Date.now());
+  },
+
+  /**
+   * A built-in conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it
+   * runs, its checkpoints wait without a time limit; at its end those still waiting (a
+   * download's) get the ask timeout from now. Only AgentChat calls it, for its own connections.
+   * @param {ConnId} conn @param {boolean} running
+   */
+  task(conn, running) {
+    if (!isBuiltinConn(conn)) return;
+    const timed = queue.task(conn, running);
+    if (!timed.length) return;
+    const now = Date.now();
+    const timeout = askTimeoutMs();
+    for (const id of timed) {
+      const p = pending.get(id);
+      if (!p) continue;
+      p.timer = expireAfter(id, timeout);
+      p.deadline = now + timeout;
+    }
+    changed();
+  },
+
+  /**
+   * The number of the task a built-in conversation runs or ran last (0 before its first), so
+   * that a question that ended unanswered is not asked again in that task
+   * (docs/specs/recorded-apis.md behaviour 41).
+   * @param {ConnId} conn
+   */
+  taskNumber(conn) {
+    return queue.taskNumber(conn);
+  },
+
+  /**
+   * Withdraw every question `conn` waits on, unanswered, its connection staying open: a stop of
+   * a conversation (builtin-agent Behaviour 16), whose downloads ask after the step that
+   * started them and so are not among its running calls (agent-chat-v2 Behaviour 2).
+   * @param {ConnId} conn
+   */
+  withdraw(conn) {
+    for (const p of [...pending.values()]) if (p.conn === conn) cancel(p.id);
+  },
+
+  /**
    * End one connection's grant (`ctrl+Enter`, a task's end: builtin-agent B18).
    * @param {ConnId} conn
    * @returns {boolean} whether it had one
@@ -481,6 +648,85 @@ export const AgentGate = {
     const ended = queue.endGrant(conn);
     if (ended) changed();
     return ended;
+  },
+
+  /**
+   * Ends every connection's allowance for a service the user removed (docs/specs/agent-apis.md
+   * decision 59).
+   * @param {string} name
+   */
+  endApiAllowances(name) {
+    if (queue.endApiAllowances(name)) changed();
+  },
+
+  /**
+   * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42), or
+   * null when none does: `conn`'s grant ended, it holds none under `key`, or its 10 are spent.
+   * The caller has checked the write's shape and its service's file and token first.
+   * @param {ConnId} conn @param {string} key
+   * @returns {{ used: number, of: number, data: unknown, gen: number } | null}
+   */
+  takeWrite(conn, key) {
+    const taken = queue.takeWrite(conn, key, Date.now());
+    if (taken) changed();
+    return taken;
+  },
+
+  /**
+   * Whether a write takeWrite covered is still covered when its turn comes, after the pace's wait
+   * (docs/specs/recorded-apis.md behaviours 28 and 39): the same allowance, the grant in force,
+   * the connection not muted.
+   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
+   */
+  holdsWrite(conn, key, gen) {
+    return queue.holdsWrite(conn, key, gen, Date.now());
+  },
+
+  /**
+   * A covered write runs (behaviour 42): its `:mcp log` row says which of the allowance's writes
+   * it is, and the notice, the chat's transcript line and the status bar's count are told.
+   * @param {ConnId} conn @param {string} tool @param {GateWhat} asked  as its question would show
+   * @param {string} why  `writes of <operation>, 3 of 10` @param {string} text  the notice
+   */
+  allowed(conn, tool, asked, why, text) {
+    const what = frozenCopy(asked);
+    record(conn, tool, what, "allowance", why);
+    ranAt = Date.now();
+    const label = labels.get(conn);
+    changed(label ? { kind: "allowed", conn, tool, what, label, text } : undefined);
+  },
+
+  /**
+   * Gives back the count of a covered write a pause stopped before it was sent (behaviour 50).
+   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
+   */
+  returnWrite(conn, key, gen) {
+    if (queue.returnWrite(conn, key, gen)) changed();
+  },
+
+  /**
+   * Ends `conn`'s write allowance under `key`: a covered write failed (behaviour 41).
+   * @param {ConnId} conn @param {string} key
+   */
+  endWrite(conn, key) {
+    if (queue.endWrite(conn, key)) changed();
+  },
+
+  /**
+   * Ends every connection's write allowances for the service `name`: its file changed or went,
+   * or its token was entered again or forgotten (behaviour 41).
+   * @param {string} name
+   */
+  endWriteAllowances(name) {
+    if (queue.endWriteAllowances(name)) changed();
+  },
+
+  /**
+   * The standing write allowances in force, for the status bar and `:mcp` (behaviour 42): frozen.
+   * @returns {readonly { conn: ConnId, key: string, left: number, data: unknown }[]}
+   */
+  writeAllowances() {
+    return Object.freeze(queue.writeAllowances(Date.now()).map((a) => Object.freeze(a)));
   },
 
   /**
@@ -505,7 +751,8 @@ export const AgentGate = {
   },
 
   /**
-   * The waiting questions, oldest first: the one to ask now is the first.
+   * The waiting questions, those with a deadline first, each kind oldest first: the one to ask
+   * now is the first (agent-chat-v2 V2).
    * @returns {readonly Readonly<Question>[]}
    */
   get waiting() {
@@ -530,6 +777,20 @@ export const AgentGate = {
     const grant = queue.grants(Date.now()).find((g) => g.conn === conn);
     if (!label || !grant) return;
     changed({ kind: "ran", conn, tool, what: kept, label, until: Math.min(until, grant.until) });
+  },
+
+  /**
+   * How an API write a built-in conversation allowed ended (agent-chat-v2 Behaviour 21, V13):
+   * its method and address as asked, whether it reached the network and its reply's status,
+   * which AgentChat turns into the record line of the task that asked it. It comes after the
+   * call, since the question's answer does not say how the write went. Only a conversation
+   * keeps a record, so no other connection's writes are told.
+   * @param {ConnId} conn
+   * @param {{ method: string, url: string, status: number | null, sent: boolean }} write
+   */
+  wrote(conn, { method, url, status, sent }) {
+    if (!isBuiltinConn(conn)) return;
+    changed({ kind: "wrote", conn, method, url, status, sent });
   },
 
   /** `:mcp log`'s rows, newest first (mcp-drive D14): frozen, the log's own (M62). */

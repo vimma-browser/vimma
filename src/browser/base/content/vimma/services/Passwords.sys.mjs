@@ -3,12 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // `[passwords]` in config.toml (docs/specs/password-storage.md): Firefox's own password saving
-// and fill on page load, one pref each. Set on the default branch (decision 2), as
-// `[tabs] sleep_on_low_memory` is (TabSleep.sys.mjs): nothing is written to the signon prefs'
-// user values, removing the key brings back Firefox's default, and a value set in Settings or
-// about:config is a user value that wins. LoginHelper adds an observer for the whole `signon.`
-// branch in its init (LoginHelper.sys.mjs:434), so the next form follows without a restart
-// (decision 3).
+// and fill on page load, one pref each, and the login key's manager and fill command
+// (docs/specs/keyboard-logins.md), kept in memory. The prefs are set on the default branch
+// (decision 2), as `[tabs] sleep_on_low_memory` is (TabSleep.sys.mjs): nothing is written to the
+// signon prefs' user values, removing the key brings back Firefox's default, and a value set in
+// Settings or about:config is a user value that wins. LoginHelper adds an observer for the whole
+// `signon.` branch in its init (LoginHelper.sys.mjs:434), so the next form follows without a
+// restart (decision 3).
 //
 // The default branch is not saved between starts and config.toml is read asynchronously, so a
 // restored tab could show a login form under Firefox's defaults before the file applies. The
@@ -27,6 +28,14 @@ export const LAST_SAVE_PREF = "vimma.passwords.lastSave";
 export const LAST_FILL_PREF = "vimma.passwords.lastFillOnLoad";
 
 let started = false;
+
+/**
+ * `[passwords] manager` and `fill_command` (docs/specs/keyboard-logins.md behaviours 2 and 7):
+ * held in memory only, since the login key reads them at each press; the defaults until the
+ * first read of config.toml.
+ * @type {Readonly<{ manager: string, fillCommand: string }>}
+ */
+let loginManager = Object.freeze({ manager: "auto", fillCommand: "" });
 
 /** @param {string} name @param {boolean} value */
 function setDefault(name, value) {
@@ -59,15 +68,25 @@ export const Passwords = {
   /**
    * Applies the resolved `[passwords]`, at startup and after each read of config.toml
    * (ConfigHost's apply), and remembers it for the next start.
-   * @param {{ save: boolean, fillOnLoad: boolean } | null} passwords  null when the built-in
-   *   defaults stand in for a file with errors or one that cannot be read: the values in force
-   *   stay
+   * @param {{ save: boolean, fillOnLoad: boolean, manager: string, fillCommand: string } | null}
+   *   passwords  null when the built-in defaults stand in for a file with errors or one that
+   *   cannot be read: the values in force stay
    */
   configure(passwords) {
     if (!passwords) return;
-    const { save, fillOnLoad } = passwords;
+    const { save, fillOnLoad, manager, fillCommand } = passwords;
     set(save, fillOnLoad);
     Services.prefs.setBoolPref(LAST_SAVE_PREF, save);
     Services.prefs.setBoolPref(LAST_FILL_PREF, fillOnLoad);
+    loginManager = Object.freeze({ manager, fillCommand });
+  },
+
+  /**
+   * The password manager the login key uses and the command it runs there, as config.toml last
+   * set them.
+   * @returns {{ manager: string, fillCommand: string }}
+   */
+  loginManager() {
+    return { ...loginManager };
   },
 };

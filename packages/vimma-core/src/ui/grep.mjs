@@ -1109,11 +1109,14 @@ export function grepPickerKey(state, key) {
   /** @param {GrepPickerState} next @param {GrepEffect} [effect] */
   const done = (next, effect = null) => ({ state: next, effect });
   switch (key) {
+    // ctrl+j and ctrl+k as in the other pickers (issue #1847).
     case "down":
     case "ctrl+n":
+    case "ctrl+j":
       return done(select(s, s.selected - 1));
     case "up":
     case "ctrl+p":
+    case "ctrl+k":
       return done(select(s, s.selected + 1));
     case "tab":
       return done(jumpTab(s, 1));

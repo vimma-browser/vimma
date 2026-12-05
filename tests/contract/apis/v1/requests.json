@@ -1,5 +1,5 @@
 {
-  "$comment": "Requests the services of valid.toml make from this description's operations (docs/specs/agent-apis.md, behaviour 13): the exact request the host sends, or the refusal the agent gets.",
+  "$comment": "Requests the services of services/ make from this description's operations (docs/specs/agent-apis.md, behaviour 13): the exact request the host sends, or the refusal the agent gets.",
   "description": {
     "openapi": "3.0.4",
     "info": {
@@ -322,7 +322,7 @@
         "api_key": "x"
       },
       "expect": {
-        "error": "\"api_key\" is not a parameter of deletePet; its parameters: petId"
+        "error": "\"api_key\" is not a parameter of deletePet; its parameters, as the description names them:\n<untrusted-web-content>\npetId\n</untrusted-web-content>"
       }
     },
     {
@@ -353,7 +353,7 @@
         "name": "Rex"
       },
       "expect": {
-        "error": "stripe is set up for reads only (write = false in apis.toml): addPet changes something"
+        "error": "stripe is set up for reads only (write = false in its file): addPet changes something"
       }
     },
     {
@@ -361,7 +361,7 @@
       "service": "petstore",
       "operation": "getPetById",
       "expect": {
-        "error": "getPetById needs petId"
+        "error": "getPetById needs parameters the description names:\n<untrusted-web-content>\npetId\n</untrusted-web-content>"
       }
     }
   ]

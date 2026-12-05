@@ -4,8 +4,11 @@
    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
 <!-- Fixture for browser_vimma_mcp_activate_changes.js: buttons that change the page in place
    - without loading one, as a shop's do. One counts itself and updates the basket total, one disables
-   - another button, one opens a dialog of the page, one updates the total a moment later, and
-   - one changes only a style sheet, which shows no text. Everything fits the test window. -->
+   - another button, one opens a dialog of the page, one updates the total a moment later, one
+   - changes only a style sheet, which shows no text, one only the title (#1791), one only the
+   - address's fragment and one only the address by history.pushState. Two more change the address
+   - and render their new view a moment later, as a single-page app's router does (#1805): one by
+   - history.pushState, one by the fragment. Everything fits the test window. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -24,6 +27,11 @@
       <button id="deliver" type="button">Delivery</button>
       <button id="later" type="button">Later</button>
       <button id="nothing" type="button">Nothing</button>
+      <button id="rename" type="button">Rename</button>
+      <button id="hash" type="button">Hash</button>
+      <button id="push" type="button">Push</button>
+      <button id="route" type="button">Route</button>
+      <button id="section" type="button">Section</button>
     </p>
     <p id="total">Total 0 items</p>
     <dialog id="options">
@@ -49,6 +57,28 @@
         const style = document.createElement("style");
         style.textContent = "#total { letter-spacing: 0; }";
         document.body.append(style);
+      });
+      document.getElementById("rename").addEventListener("click", () => {
+        document.title = "Basket renamed";
+      });
+      document.getElementById("hash").addEventListener("click", () => {
+        location.hash = "#done";
+      });
+      document.getElementById("push").addEventListener("click", () => {
+        history.pushState(null, "", "?step=2");
+      });
+      // A router pushes the address first and renders the view once its data is in.
+      document.getElementById("route").addEventListener("click", () => {
+        history.pushState(null, "", "?view=reviews");
+        setTimeout(() => {
+          total.textContent = "Reviews view";
+        }, 300);
+      });
+      document.getElementById("section").addEventListener("click", () => {
+        location.hash = "#questions";
+        setTimeout(() => {
+          total.textContent = "Questions view";
+        }, 300);
       });
       document.getElementById("later").addEventListener("click", () => {
         setTimeout(() => {

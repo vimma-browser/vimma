@@ -130,6 +130,10 @@ describe("bounded values", () => {
       cfg("[mcp]", "api_per_minute = 601"),
       [[3, "mcp.api_per_minute", "must be an integer between 1 and 600 (per minute)"]],
     ],
+    // docs/specs/agent-apis.md behaviour 22: proposals asked, or turned off.
+    [cfg("[mcp]", 'api_propose = "ask"'), "ok"],
+    [cfg("[mcp]", 'api_propose = "off"'), "ok"],
+    [cfg("[mcp]", 'api_propose = "on"'), [[3, "mcp.api_propose", 'must be "ask" or "off"', "off"]]],
     [cfg("[mcp]", "load_per_minute = 1"), "ok"],
     [cfg("[mcp]", "load_per_minute = 600"), "ok"],
     [
@@ -547,7 +551,13 @@ describe("config edges", () => {
       "icon",
       "name",
     ]);
-    expect(Object.keys(c?.theme ?? {}).sort()).toEqual(["colors", "font", "name", "source"]);
+    expect(Object.keys(c?.theme ?? {}).sort()).toEqual([
+      "colors",
+      "font",
+      "fontSize",
+      "name",
+      "source",
+    ]);
   });
 
   test("a file that does not parse has no warnings", () => {

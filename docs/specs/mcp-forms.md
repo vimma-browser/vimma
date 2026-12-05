@@ -374,7 +374,11 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
    its card, the nearest enclosing element that holds exactly one heading (`h1`-`h6` or
    `role=heading`, at most 8 levels up), so a heading of another card is never borrowed. Both
    are page strings, checked, normalised and cut at 80 as every caption is; the text stays the
-   visible text, which the checkpoint question shows the user.)
+   visible text, which the checkpoint question shows the user.) (Since changed: `vimma-ctl mcp`
+   and the built-in agent ask for a list without the links' `href`, which writes a `site` for a
+   link that leaves the page's site instead, and `hrefs: true` gives them; the socket's
+   `agent-elements` keeps them unless asked with `hrefs: false`, because `href` was the largest
+   part of a list; [lean-page-reading](lean-page-reading.md) Design 12.)
 6. **Sensitive fields.** A field is sensitive when any of these holds: it `hasBeenTypePassword`
    or is `type=password`; the page draws it as dots with `-webkit-text-security`, as PIN and
    card-code widgets do without `type=password`;
@@ -475,7 +479,18 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     The submission allowance of F16 still ends with the call, and a second after the click ran
     when the click has started no load, as before, so a page that keeps the wait going does
     not keep it open; a submission the page makes after the call is cancelled as the page's
-    own; security.md M28.)
+    own; security.md M28.) (Since changed: `changed` also names `title` and `url`, the top
+    document's title or address set in place (`document.title`, a fragment,
+    `history.pushState`), compared in the parent alone, because the result shows the new title
+    and address under words that said nothing changed, and the agent took the click for a
+    failure; issue [#1791](https://github.com/vimma-browser/vimma/issues/1791). A focus move
+    alone stays no change: no tool shows focus, and a second click after one is harmless.)
+    (Since changed: a click that changes the address in place and starts no load within 100 ms
+    waits for its frame to settle before `changed` is read, as any other click that loaded no
+    page does, because a single-page app renders the view of the address it pushed a moment
+    later and the result named only `url`. The F16 allowance closes at those 100 ms, before the
+    settle, and the settle counts from the click, so the 2 s bound holds; issue
+    [#1805](https://github.com/vimma-browser/vimma/issues/1805), security.md M28.)
     Agents
     cannot answer dialogs: no tool does, because a `confirm` is often the page asking "are you
     sure", which is the user's to answer. The dialog waits in the tab until the user shows it.
@@ -659,7 +674,10 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     fails counts as showing such a value; one that has no Vimma actor (a data: or blob:
     document) or does not answer in 5 s refuses with
     `Vimma could not check every frame of this page for payment fields`, so that a doubt
-    refuses and says why. It costs nothing on pages without such
+    refuses and says why. (Since changed: a frame of an extension embedded in the page is
+    refused before any frame is asked, with a notice of its own; see
+    [keyboard-logins](keyboard-logins.md) behaviour 15 and decision 21.) It costs nothing on
+    pages without such
     values, and the agent can scroll past the field or ask the user. Rejected: capturing what
     the tab shows, because it would break F6's promise for images; asking every screenshot with
     no grant, because questions asked that often stop being read.
@@ -688,7 +706,35 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
       (`NS_BINDING_RETARGETED`) are left out, because none of them failed. The log is the tab's,
       not only its current page's, because a top-level load that fails (an unknown host, a
       refused connection) leaves an error page whose document is newer than the failure the
-      agent needs to see.
+      agent needs to see. (Since changed: a request Firefox made as a preload has
+      `"preload": true`, set from its load info's internal content policy type
+      (`TYPE_INTERNAL_*_PRELOAD`, as `nsContentUtils::IsPreloadType` lists them): a
+      `<link rel=preload>`, or the HTML parser's speculative load of a resource the markup
+      names. When such a preload fails before its element asks for it, Firefox drops it and the
+      element requests the URL again, so one missing script can show as two entries. Both stay,
+      because each is a request the server received, and folding a preload into a later load of
+      the same URL would need a guess about which load used it, a wrong one hiding a real retry;
+      the mark lets an agent tell Firefox's early request from the page's own. An element that
+      asks while its preload is still loading takes it, so a marked entry with no later one is
+      still a resource the page used. Not every early request carries a preload type: an image
+      picked from `srcset` or `<picture>` is preloaded as `TYPE_IMAGESET`, the element's own type
+      (`Document::PreLoadImage`), and an HTTP 103 Early Hints preload uses the external type of
+      what it loads, except a fetch preload; neither is marked.
+      [#1798](https://github.com/vimma-browser/vimma/issues/1798).)
+      (Since changed: both lists hold only the page's own entries, because what an add-on does in
+      the agent's tab is the add-on's, not the page's. An add-on's content script and the code it
+      injects log and throw under the page's window id, so their console calls and script errors
+      are told apart by their script's file: an add-on's `moz-extension:` file, or a name that is
+      no URL, which Firefox gives code an add-on injects as a string or runs in the page's world,
+      while a page's script has a URL. A script error that names no file and holds no thrown
+      value is a content script's too, because Firefox hands the page's window only its own
+      errors' values. A frame of an add-on's in the page, and any frame inside it, is not read. A
+      request whose principal is an add-on's, or a content script's expanded one, or that such a
+      frame made, is not logged. What an add-on runs as the page's own script, and a request a
+      content script makes through the page's own `fetch` or `XMLHttpRequest` (as a Manifest V3
+      content script's `fetch` is), carry the page's URL, principal and frame, and Firefox records
+      nothing that tells them from the page's own, so they are listed; security.md M30 lists these
+      limits.)
       `since` (ms since the epoch) returns only newer entries, so an agent can check what a click
       caused; the `time` of a result is the `since` of the next (an entry logged while a read
       was being made may come again in the next).
@@ -724,6 +770,8 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     a log row (F17, F28). Rejected: `vimma_activate` asking every time, because a task with ten
     clicks would ask ten times and invite answering by reflex; neither tool grantable, for the
     same reason. (Since changed: one grant now covers every agent tool of its connection; [mcp-grants](mcp-grants.md) G1.)
+    (Since changed: a click on a script-only button after the agent typed text or personal
+    details into the page asks as such a form does; [agent-typed-sends](agent-typed-sends.md).)
 26. **Rates.** `vimma_activate` and `vimma_fill` share one rate of 30 requests per connection a
     minute, `vimma_elements` and `vimma_console` 30 each, `vimma_screenshot` 12 (F21), all
     counted when asked, with `busy` beyond, as mcp-drive D15's rate is, so that a refused call
