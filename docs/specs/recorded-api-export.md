@@ -176,7 +176,13 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
 15. Nothing else of the service is in the document: not its name, `purpose`, `only`, `write`,
     `read_ops`, `write_allowance` or `shared_sign_in`, not the number of times an operation
     was seen, not the numbers of requests that were not recorded or of operations dropped,
-    and not the host of the page an operation was recorded from.
+    and not the host of the page an operation was recorded from. A value that a recording
+    kept (recorded-apis behaviours 57 to 59) is not in it either: the values are in the
+    service's file, in `[headers]` and `[defaults]`, which the converter does not read, and a
+    parameter that takes one is an ordinary parameter of the document. Of what the
+    description gains with them, an operation's kept `Accept` and the kept `Content-Type`
+    of its JSON body, the count of telemetry writes, and the counts and host names of what a
+    recording did not cover (recorded-apis behaviours 56, 66 and 69) are not written.
 
 ## Research
 
@@ -297,7 +303,12 @@ conversation export uses.
 8. **What is the user's setting stays out.** The service's name, `purpose`, `only`,
    `read_ops`, the switches and the counts of behaviour 15 say how one user uses the site
    and Vimma, not what the site's API is, so the converter does not take them as input: its
-   only argument is the description.
+   only argument is the description. The values a recording kept stay out for a second
+   reason: they are the one part of a recorded service that is a value of the traffic, kept
+   under a filter that can miss, so a file meant to be passed on must not hold them
+   (recorded-apis decision 40). A kept media type stays out because behaviour 12 writes no
+   `Accept` or `Content-Type` parameter and a request body is exported as `application/json`,
+   and the counts and host names because they describe one recording, not the site's API.
 9. **No new pref and no new store.** The export is behind `vimma.feature.api_record` while
    that pref exists, because it reads only what that feature writes, and it keeps nothing of
    its own: the file is the user's once written.
