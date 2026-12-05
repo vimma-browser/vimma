@@ -3785,6 +3785,33 @@ const COMMANDS = {
       if (key) here = { site: wf(site), key };
       covered = isConsequential(step) ? (key ?? undefined) : true;
     }
+    // docs/specs/agent-typed-sends.md Y1-Y3: a click that sends no form and follows no link, in a
+    // document where the agent typed text or personal details, may be a script sending them: it
+    // asks as such a form does, and `a` allows that button on this site for the rest of the grant.
+    /** @type {(import("../core/agent-checkpoint.mjs").SentFields & { text: string, site: string }) | null} */
+    let typed = null;
+    if (!element.submit && !element.href && !pay) {
+      const left = await AgentAct.typed(found.target);
+      const step = { pay: false, sent: left };
+      if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
+        const site = siteOfTab(asked.tab);
+        const key = mayAllowHere(step)
+          ? allowanceKey({
+              site,
+              method: "script",
+              action: tabUrl(asked.tab),
+              text: element.text ?? "",
+            })
+          : null;
+        if (key) here = { site: wf(site), key };
+        covered = key ?? undefined;
+        typed = {
+          ...(left ?? { fields: [], hidden: 0, more: 0, unread: /** @type {true} */ (true) }),
+          text: wf(element.text ?? ""),
+          site: wf(site),
+        };
+      }
+    }
     const grantedNow = granted(conn);
     const what = {
       ...base,
@@ -3796,11 +3823,23 @@ const COMMANDS = {
       ...(sent ? { sent: unmarked(sent) } : {}),
       ...(pay ? { pay } : {}),
       ...(pay ? await pageFacts(conn, asked.tab) : {}),
+      ...(typed ? { typed } : {}),
       ...(here && grantedNow ? { here } : {}),
     };
     // F15, mcp-checkpoints C1: a submission or a payment asks every time, also under a grant,
     // and its yes neither makes nor ends a grant, but for a form the grant covers (above).
-    await ask(conn, "agent-activate", what, state, rid, undefined, !!submit || !!pay, covered);
+    await ask(
+      conn,
+      "agent-activate",
+      what,
+      state,
+      rid,
+      undefined,
+      !!submit || !!pay || !!typed,
+      covered,
+    );
+    // Y4: what was typed is the user's to judge once; the next fill starts anew.
+    if (typed) await AgentAct.typedSent(found.target);
     let found2;
     try {
       found2 = stillAsAsked(agent, id, what.url, conn);

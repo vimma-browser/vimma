@@ -605,6 +605,9 @@ support-files = ["file_vimma_agent_coop.sjs", "head_vimma_control.js"]
 ["browser_vimma_agent_load_error.js"]
 support-files = ["head_vimma_control.js"]
 
+["browser_vimma_agent_typed_sends.js"]
+support-files = ["file_vimma_agent_script_send.html", "head_vimma_control.js"]
+
 ["browser_vimma_agent_task_sites.js"]
 support-files = [
   "file_vimma_agent_page.html",

@@ -3794,8 +3794,9 @@ with the rest of your computer.
   besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a form
   whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
   card field on screen and a button worded otherwise, such as `Continue` or an icon) runs under the
-  grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)),
-  and so does a button whose script sends data without a form.
+  grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
+  A button whose script sends data without a form asks as a form does once the agent has typed
+  text or personal details into the page.
   Every call under a grant shows a notice and a row in
   `:mcp log`, so you can see where it went. A bare `a` lasts until the agent quits, which can be
   hours: give a grant for a task you are watching, a count (`15a`) when you want it to lapse by
@@ -4010,9 +4011,13 @@ inside an embedded frame that updates the page around it reads as no change.
   `the page tried to submit a form to example.com; Vimma stopped it`, and asks you properly by
   clicking the form's submit button. Your own submissions in an agent tab, and those of a page
   the agent has not touched, go through. A button whose script sends data without a form (with
-  `fetch`) cannot be told apart from any other button by what it sends: under a grant the agent
-  can press it unasked, with a notice and a row in `:mcp log`, unless its words or the page's
-  card fields say it may pay.
+  `fetch`) cannot be told apart from any other button by what it sends, so Vimma looks at what
+  the agent typed into the page: after the agent typed text or personal details there, a click
+  on a button that is neither a form's nor a link asks as such a form would, showing what was
+  typed (`▲ … wants to send what it typed: "Save" on shop.example  street "…"`), with
+  `a always here` for that button on that site. A search box (`type=search`) and a small
+  quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
+  as soon as it changes is not covered.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
   tab for you; the agent only learns its text, as untrusted content.
 - **A grant covers clicks** (not submissions or payments): each shows
@@ -5003,10 +5008,10 @@ ending the one in force:
   ([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)): a payment
   spends your money, and a form that sends a message, a name, an address, a password or a file
   is where sign-ups and messages happen. A form that sends only the page's own values, such as a
-  basket's product and quantity, runs under the grant like any other click. Three gaps:
+  basket's product and quantity, runs under the grant like any other click; so does a button whose
+  script sends what the agent typed without a form, judged by the same rule. Two gaps:
   `a always here` on a form's question lets that button on that site send its later forms without
-  asking until the grant ends; a button whose script sends data without a form is an ordinary
-  click, whatever it sends; and a checkout Vimma does not recognise as one runs under the grant
+  asking until the grant ends; and a checkout Vimma does not recognise as one runs under the grant
   ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
 - **An address on a site the task has not used**: the first time the agent opens an address it
   wrote itself, types into a page, or names a service's description on a site outside its task,

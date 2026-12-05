@@ -25,6 +25,7 @@ import {
   actTargetOf,
   cardFieldShown,
   passwordFieldShown,
+  typedEntriesOf,
   defaultSubmitOf,
   fillField,
   fillTargetOf,
@@ -110,6 +111,12 @@ export class AgentPage {
    * @type {AgentStep<"kept" | "reset"> | null}
    */
   #agentFill = null;
+  /**
+   * The fields an agent's fills set in this document since what they hold was last asked about
+   * (docs/specs/agent-typed-sends.md Y1): a later click a script may send them from asks.
+   * @type {Set<Element>}
+   */
+  #typed = new Set();
   /**
    * How to skip each agent step that is still to run after its reply here (#afterReply): the
    * page's trusted `pagehide` skips them all.
@@ -346,6 +353,13 @@ export class AgentPage {
       case "pay":
         // docs/specs/mcp-checkpoints.md C6, C7: what the pressed control says, the total before it.
         return payInfoOf(el, data.by === "form" ? "form" : "click");
+      case "typed":
+        // docs/specs/agent-typed-sends.md Y1: what the agent's fills left in this document.
+        return typedEntriesOf([...this.#typed]);
+      case "typed-sent":
+        // Y4: asked about and allowed, or let through by an allowance: what follows starts anew.
+        this.#typed.clear();
+        return true;
       case "sent": {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
         /** @type {Set<Element>} */
@@ -385,7 +399,10 @@ export class AgentPage {
       if (Date.now() > until || !this.#hooks.onPage(el) || !this.#fillAsAsked(el, asked)) {
         return "skipped";
       }
-      return this.#hooks.asAgent(() => fillField(el, value)) ? "kept" : "reset";
+      const kept = this.#hooks.asAgent(() => fillField(el, value));
+      // Remembered whatever the page did with it: what the field holds is judged at the click.
+      this.#typed.add(el);
+      return kept ? "kept" : "reset";
     });
     return "ok";
   }

@@ -709,6 +709,43 @@ export const AgentActors = {
   },
 
   /**
+   * What the agent's fills left in the document of `target` (docs/specs/agent-typed-sends.md
+   * Y1), checked like any reply from a content process; null when the frame does not say.
+   * @param {HintTarget} target
+   * @returns {Promise<import("../core/agent-checkpoint.mjs").SentFields | null>}
+   */
+  async agentTyped(target) {
+    if (target.bc.currentWindowGlobal !== target.wg) return null;
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "typed",
+        gen: target.gen,
+        id: target.id,
+      });
+      return parseSentFields(raw);
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * The agent's fills in the document of `target` were asked about and allowed (docs/specs/
+   * agent-typed-sends.md Y4): the child forgets them.
+   * @param {HintTarget} target
+   */
+  async agentTypedSent(target) {
+    try {
+      await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "typed-sent",
+        gen: target.gen,
+        id: target.id,
+      });
+    } catch {
+      // the frame navigated: what was typed there went with it
+    }
+  },
+
+  /**
    * What a submission by the control an agent's step presses sends (docs/specs/
    * mcp-checkpoints.md Behaviour 4): the form's fields by name and value, no sensitive value,
    * hidden ones counted, but for `skip`, the fields of that frame's list the same call fills.
