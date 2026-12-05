@@ -233,9 +233,12 @@ function checkPathArgs(service, op, host, index, args) {
     const forms = valueForms(String(value));
     sent[place] = forms;
     if (write && forms.some((f) => readsAsPaying(f))) {
+      // Behaviour 68: a write the user labelled a read is a search sent by POST, so the agent
+      // is sent to the site's own search.
+      const labelled = isObj(op.recorded) && op.recorded.read === true;
       fail(
         `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
-          "path; nothing was sent. Use the site's pages",
+          `path; nothing was sent. ${labelled ? "Search on" : "Use"} the site's pages`,
       );
     }
     const routed = new Set(forms.map(routedAs));

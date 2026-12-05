@@ -130,6 +130,13 @@
           0: { json: { product: productId, quantity } },
         });
       }
+      /** The search sent by POST, its words in the path, as some shops send theirs. */
+      function searchPost(words) {
+        return send("POST", `/api/product-search/${encodeURIComponent(words)}`, {
+          storeId: "N106",
+          limit: 5,
+        });
+      }
       /** The search as a JSON:API shop names it: a version in the path, bracketed names. */
       function searchV2(q, size) {
         return send("GET", `/api/v2/search?filter[q]=${encodeURIComponent(q)}&page[size]=${size}`);

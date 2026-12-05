@@ -16,8 +16,8 @@ pref: the tool for MCP agents, agent CLIs and the built-in agent with a model, a
 observation of every agent container (decision 36),
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
-of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6) and behaviour 66
-(Delivery 7.7), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
+of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6), behaviour 66
+(Delivery 7.7) and behaviour 68 (Delivery 7.10), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
 of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
 behaviour 62, implemented behind the same pref; the diff's values, the sending of behaviour 61
 and the rest not built:
@@ -1415,6 +1415,10 @@ value is kept.
       every level the shape holds, hold none of the account words and no method-override
       name of behaviour 37.
 
+    The description marks an operation of which a request got a reply other than 2xx with
+    `"failed": true`, and leaves the key out otherwise, so that a description kept before the
+    key reads as it did; the diff of behaviour 30 compares it as any other key.
+
     When a proposal lists a candidate, its question names the candidates apart from the
     other writes, each with its method and path template, and has a fourth key:
 
@@ -1430,7 +1434,8 @@ value is kept.
     offers no `r`; the picker labels an operation that is kept that way. `r` is the user's
     key on Vimma's own question: no agent command, agent key or page reaches it, and a
     proposal that lists no candidate has no `r`. The notice after `r` names what it
-    labelled (`kept shop: 3 reads, 2 of them searches sent by POST (:api shows them)`).
+    labelled (`kept shop: 3 reads, 2 of them searches sent by POST (:api shows them)`, and
+    `, 1 write` after it when a write stays one).
 
     A labelled `POST` is still checked by its method where behaviour 23 checks a call's path
     arguments, so a search whose words are a path argument is a tool error when they hold a

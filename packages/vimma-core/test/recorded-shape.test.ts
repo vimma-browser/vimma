@@ -677,6 +677,34 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     });
   });
 
+  // Behaviour 68: only an operation whose every request got a 2xx reply may be offered as a
+  // search to keep as a read, so the description says when one did not.
+  test("an operation with a reply that was not 2xx says so; one with only 2xx replies does not", () => {
+    const post = (status: number) =>
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/search",
+        requestContentType: "application/json",
+        requestBody: '{"q":"oat"}',
+        status,
+      });
+    const mixed = record(post(200), post(500), post(200));
+    expect(byId(mixed, "post-api-search").failed).toBe(true);
+    const ok = record(post(200), post(204));
+    expect(byId(ok, "post-api-search")).not.toHaveProperty("failed");
+    // It survives the file, and a value other than true is refused.
+    const description = mixed.description(DAY);
+    const text = descriptionText(description);
+    expect(text).toContain('"failed": true');
+    const back = readDescription(text);
+    expect("description" in back && back.description.operations[0]?.failed).toBe(true);
+    const bad = JSON.parse(text);
+    bad.operations[0].failed = false;
+    expect(readDescription(JSON.stringify(bad))).toEqual({
+      error: "operation post-api-search failed is not true",
+    });
+  });
+
   test("a request from a subdomain page keeps the page's host as from", () => {
     const shapes = record(
       obs({ url: "https://api.shop.example/v1/me", pageHost: "www.shop.example" }),

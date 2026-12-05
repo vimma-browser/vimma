@@ -507,6 +507,22 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     }
   });
 
+  // Behaviour 68: a search sent by POST that `r` labelled a read is still checked by its method,
+  // and a word of behaviour 8 among its words sends the agent to the site's own search.
+  test("a labelled POST search refuses such words and says to search on the site's pages", () => {
+    const search: RecordedOperation = {
+      ...CART,
+      id: "post-api-product-search-p1",
+      path: "/api/product-search/{p1}",
+    };
+    const labelled = recordedIndex({ ...SHOP, operations: [search] }, { readOps: [search.id] });
+    expect(refusal(() => build(search.id, { args: { p1: "maksa" } }, {}, labelled))).toBe(
+      "p1 holds an order or payment word, which a recorded POST never sends in its path; " +
+        "nothing was sent. Search on the site's pages",
+    );
+    expect(build(search.id, { args: { p1: "oat drink" } }, {}, labelled).method).toBe("POST");
+  });
+
   test("a GET's path argument may hold one", () => {
     for (const p1 of ["checkout", "order-771", "payment"]) {
       expect(build("get-api-products-p1", { args: { p1 } }).url).toBe(

@@ -76,6 +76,18 @@ const FIELD_NAMES = 2000;
 const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "bought"]);
 
 /**
+ * Whether `text` holds a word of behaviour 50's list or a payment phrase of mcp-checkpoints C6,
+ * as whole words with their endings, or one of their irregular forms. recorded-propose.mjs reads
+ * a search's id and path by it too (recorded-apis behaviour 68).
+ * @param {string} text
+ */
+export function lastingText(text) {
+  const words = wordsOf(text);
+  if (words.some((w) => IRREGULAR.includes(w))) return true;
+  return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
+}
+
+/**
  * Whether an operation reads as a write that is least often undone, reaches other people, or
  * pays (behaviours 40 and 50): its id, path or summary holds a word of the list or a payment
  * phrase of mcp-checkpoints C6, as whole words with their endings. Like those phrases the list is
@@ -92,11 +104,7 @@ const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "b
  * @param {Readonly<ApiRequest>} [request]
  */
 export function readsAsLasting(op, request) {
-  const lasting = (/** @type {string} */ text) => {
-    const words = wordsOf(text);
-    if (words.some((w) => IRREGULAR.includes(w))) return true;
-    return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
-  };
+  const lasting = lastingText;
   const account = (/** @type {string} */ text) => {
     const words = wordsOf(text);
     return ACCOUNT_RAW.test(text) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
