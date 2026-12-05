@@ -37,9 +37,11 @@
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/notice               text/plain
 //   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
-//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutations
-//                                    PlaceOrder and AddToList (the list's, with `errors` and a
-//                                    200 for an unknown product); an unknown hash sent without
+//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and Category (a
+//                                    listing sorted by its `order` variable), and the mutations
+//                                    PlaceOrder, AddToList (the list's, with `errors` and a 200
+//                                    for an unknown product) and SortList (the list's lines by
+//                                    its `order` variable); an unknown hash sent without
 //                                    its document answers 200 with PERSISTED_QUERY_NOT_FOUND, as
 //                                    Apollo does
 // Each logged request has `at`, the server's clock when it came in.
@@ -74,6 +76,11 @@ const PERSISTED = {
   "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0":
     "mutation AddToList($product: Int!, $quantity: Int!) { addToList(product: $product, " +
     "quantity: $quantity) { count } }",
+  "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d":
+    "query Category($slug: String!, $order: String, $orderBy: String) { category(slug: $slug, " +
+    "order: $order, orderBy: $orderBy) { total items { id name } } }",
+  d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327:
+    "mutation SortList($order: String!) { sortList(order: $order) { count } }",
 };
 
 /** The log's length cap: a test reads a few requests. */
@@ -276,6 +283,21 @@ function runGraphql(state, user, document, variables) {
       },
     });
   }
+  if (name === "Category") {
+    // The products whose tags hold the slug, by price; `order` is `asc` or `desc`.
+    const slug = String(variables.slug ?? "");
+    const hits = PRODUCTS.filter((p) => p.tags.includes(slug)).sort(
+      (a, b) => (a.price.amount - b.price.amount) * (variables.order === "desc" ? -1 : 1),
+    );
+    return reply(200, {
+      data: {
+        category: {
+          items: hits.map((p) => ({ id: String(p.id), name: p.name })),
+          total: hits.length,
+        },
+      },
+    });
+  }
   if (!user)
     return reply(200, {
       errors: [{ message: "sign in", extensions: { code: "UNAUTHENTICATED" } }],
@@ -290,6 +312,11 @@ function runGraphql(state, user, document, variables) {
     const list = listOf(state, user);
     addLine(list.lines, Number(variables.product), Number(variables.quantity));
     return reply(200, { data: { addToList: { count: list.view().count } } });
+  }
+  if (name === "SortList") {
+    const list = listOf(state, user);
+    list.lines.sort((a, b) => (a.product - b.product) * (variables.order === "desc" ? -1 : 1));
+    return reply(200, { data: { sortList: { count: list.view().count } } });
   }
   return reply(200, { errors: [{ message: `Unknown operation "${name}"` }] });
 }

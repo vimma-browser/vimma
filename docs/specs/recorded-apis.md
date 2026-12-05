@@ -146,7 +146,10 @@ agent-apis to be in force.
    billing or card, or a phrase of `PAY_PHRASES`, matched as agent-apis behaviour 50 matches
    words; or when the tab's page shows a payment signal of M33 (a payment card field in any
    frame) at the time of the request. Such a request leaves no shape. The seen list gives only
-   their number, `3 requests not recorded (order or payment)`.
+   their number, `3 requests not recorded (order or payment)`. (Since changed: a GraphQL
+   write's variable names are read as body field names, and a GraphQL read's are not: an
+   operation whose document says `query`, or one sent by `GET` with no document that defines
+   another kind; decision 37.)
 
 ### What is kept
 
@@ -1103,7 +1106,8 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
    the words (`/cart/submit`) can still be named by an argument, and then asks as a single
    write that shows its whole address.
    Rejected: recording such operations and refusing them at call time, because a description
-   that holds them invites a later change that lets them through.
+   that holds them invites a later change that lets them through. (Since changed: a GraphQL
+   read's variable names are not read for the words; decision 37.)
 7. **The agent picks the operations its task needs, and Vimma asks one question.** After the
    recording the agent names seen operations and states a purpose, and the user answers `t`,
    `k` or `n` once (behaviours 16 to 18), because the agent knows what its task needs while a
@@ -1825,6 +1829,29 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
     only, and the mark shows it. Rejected: the caller's own container only, decision 31 as
     first written, because of the missed tabs above. Rejected: every container of every
     workspace, because the user's own sign-ins are there (decision 2).
+
+### A GraphQL read's variables
+
+37. **A GraphQL read is not judged by its variable names; a write still is.** Behaviour 8
+    reads a GraphQL write's variable names as it reads a body's top-level field names, and
+    leaves a read's unread, because a read's variables choose what it reads: a category
+    listing sorted with `order: "desc"` and `orderBy: "score"` was left out as an order while
+    it pays for nothing, as a REST read's query parameter names (`?order=desc`) never were. A
+    read here is an operation whose document says `query`, or one sent by `GET` with no
+    document that defines another kind, because GraphQL over HTTP runs only queries from a
+    `GET` (a server answers a mutation sent that way with 405) and a persisted query that a
+    client sends by `GET` carries no document to say so. A `GET` that repeats one of its
+    GraphQL parameters, and a document with two operations of the requested name, are not
+    reads, because a server may take the other one. Every other GraphQL operation is a write
+    here: a mutation, a subscription, a persisted query posted by its hash alone, and any
+    other whose kind cannot be told, because a write's variable (`paymentId`) can be what
+    places the order. A read's operation name and path are still read, so `OrderHistory`
+    stays out, and so is the payment signal. The accepted cost: a read of payment data whose
+    only sign is a variable name (`payment(id: $paymentId)`) is recorded, as a query that
+    selects `savedCards` always was; it pays for nothing. Leaving a read's variables unread
+    changes no label: a hash-only operation stays of unknown type, a write that asks
+    (decision 9). Rejected: reading every variable name, because the filter then leaves out
+    ordinary sorted listings and the agent loses the reads it most needs.
 
 ## Security and privacy
 

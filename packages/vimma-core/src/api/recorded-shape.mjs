@@ -424,6 +424,7 @@ function graphqlParts(url, method, body) {
   /** @type {unknown} */ let variables;
   /** @type {unknown} */ let extensions;
   /** @type {"post" | "get"} */ let transport;
+  let repeated = false;
   if (isRecord(body)) {
     const b = /** @type {Record<string, unknown>} */ (body);
     ({ operationName, query, variables, extensions } = b);
@@ -431,6 +432,10 @@ function graphqlParts(url, method, body) {
   } else if (method === "GET" && body === undefined) {
     const p = url.searchParams;
     if (!p.has("query") && !p.has("extensions")) return null;
+    // Only the first of a repeated parameter is read here, while a server may take the last.
+    repeated = ["query", "operationName", "variables", "extensions"].some(
+      (k) => p.getAll(k).length > 1,
+    );
     operationName = p.get("operationName") ?? undefined;
     query = p.get("query") ?? undefined;
     const vars = p.get("variables");
@@ -450,7 +455,7 @@ function graphqlParts(url, method, body) {
   const scan = typeof query === "string" ? scanDocument(query) : null;
   const defined = scan !== null && scan.defs.some((d) => d.type !== "other");
   if (typeof hashValue !== "string" && !defined) return null;
-  return { operationName, query, scan, variables, hashValue, transport };
+  return { operationName, query, scan, variables, hashValue, transport, repeated };
 }
 
 /**
@@ -512,6 +517,18 @@ function readGraphql(parts) {
     // name (`mutation Go { submitOrder }`), while a query's words only select what to read.
     ...(type === "query" ? [] : scan.names),
   ];
+  // A read for behaviour 8 (decision 6): its document says query, or it came by GET with no
+  // document that defines another kind, since GraphQL over HTTP runs only queries from a GET (a
+  // server answers a mutation sent that way with 405), and a persisted query sent by GET has no
+  // document to say so. Only a write's variable names are read for the words.
+  // Two operations of the requested name: graphql-js runs the last, while the type above is
+  // the first's, so neither is vouched for.
+  const ambiguous = name !== null && ops.filter((d) => d.name === name).length > 1;
+  const read =
+    !parts.repeated &&
+    !ambiguous &&
+    (type === "query" ||
+      (parts.transport === "get" && type === "unknown" && ops.every((d) => d.type === "query")));
   return {
     name: name !== null && GRAPHQL_NAME.test(name) ? name : null,
     type,
@@ -520,6 +537,7 @@ function readGraphql(parts) {
     variables,
     variableNames,
     words,
+    read,
     transport: parts.transport,
   };
 }
@@ -566,6 +584,7 @@ function readObservation(observation, site) {
         variables: undefined,
         hashValue: undefined,
         transport: "post",
+        repeated: false,
       }),
     );
   }
@@ -609,7 +628,9 @@ function exclusion(r) {
   /** @type {string[]} */
   const fields = [];
   for (const b of r.sent) if (isRecord(b)) fields.push(...Object.keys(/** @type {object} */ (b)));
-  for (const g of graphqls) fields.push(...g.variableNames);
+  // A read's variables choose what to read (`order: "desc"` sorts a listing); a write's may
+  // place the order (`paymentId`).
+  for (const g of graphqls) if (!g.read) fields.push(...g.variableNames);
   const type = mediaType(r.contentType);
   if (r.bodyText !== null && type === "application/x-www-form-urlencoded") {
     fields.push(...new URLSearchParams(r.bodyText).keys());
