@@ -366,6 +366,29 @@ addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its
   });
 });
 
+// Decision 37: a covered write keeps the kind of each value of the one asked; a quantity far
+// above the one asked asks as any write does, and the allowance stays for those within it.
+addShopTask(async function a_quantity_far_above_the_one_asked_asks() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    const conn = agent.conn();
+    await answered(conn, agent.call(add(1, 2)), "more");
+    await unasked(agent, add(2, 4));
+    const far = await answered(conn, agent.call(add(3, 50)), "once");
+    Assert.ok(far.q, "a quantity of 50 after one of 2 asks");
+    const flipped = await answered(
+      conn,
+      agent.call({ operation: ADD, body: { product: 4, quantity: "two" } }),
+      "once",
+    );
+    Assert.ok(flipped.q, "a number that became text asks");
+    Assert.deepEqual(allowances(), ["shop post-api-list-items 49 left"], "it stayed as it was");
+    await unasked(agent, add(5, 1));
+    agent.c.close();
+  });
+});
+
 // Behaviour 38: a write of another operation, or with another body field, asks and the allowance
 // stays; a second conversation's and an MCP agent's writes of the same operation ask.
 addShopTask(async function another_operation_shape_or_caller_asks() {

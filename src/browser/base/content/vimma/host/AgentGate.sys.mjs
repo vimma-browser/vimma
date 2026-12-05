@@ -114,8 +114,8 @@ const PAGE_CONN = "page";
 const log = new AgentLog();
 /**
  * The writes standing allowances ran for each connection under its grant, by site (recorded-apis
- * decision 38), for the pay question: `until`, the grant's end when last counted, so that a count
- * from a grant that has since ended is not carried into the next.
+ * decision 38), for the pay question: `until`, the end of the grant they ran under, so that a
+ * count from a grant that has since ended or been replaced is not carried into the next.
  * @type {Map<ConnId, { until: number, sites: Map<string, number> }>}
  */
 const coveredWrites = new Map();
@@ -136,6 +136,9 @@ function siteOfHost(host) {
   }
 }
 
+/** The end of `conn`'s grant in force, 0 for none. @param {ConnId} conn */
+const grantUntil = (conn) => queue.grants(Date.now()).find((g) => g.conn === conn)?.until ?? 0;
+
 /**
  * How many covered writes `conn` sent under its grant in force on the sites of `hosts`: a
  * payment frame's and its tab's, which differ for a payment provider's frame.
@@ -143,7 +146,7 @@ function siteOfHost(host) {
  */
 function coveredOn(conn, hosts) {
   const c = coveredWrites.get(conn);
-  if (!c || c.until <= Date.now()) return 0;
+  if (!c || c.until !== grantUntil(conn)) return 0;
   const sites = new Set(hosts.map(siteOfHost).filter(Boolean));
   return [...sites].reduce((n, site) => n + (c.sites.get(site) ?? 0), 0);
 }
@@ -340,6 +343,7 @@ export const AgentGate = {
    */
   disconnect(conn) {
     const had = labels.delete(conn);
+    coveredWrites.delete(conn);
     for (const id of queue.disconnect(conn, Date.now())) {
       const p = pending.get(id);
       if (!p) continue;
@@ -737,11 +741,10 @@ export const AgentGate = {
    * @param {ConnId} conn @param {string} host
    */
   coveredSent(conn, host) {
-    const grant = queue.grants(Date.now()).find((g) => g.conn === conn);
-    if (!grant) return;
+    const until = grantUntil(conn);
+    if (!until) return;
     const had = coveredWrites.get(conn);
-    const c = had && had.until > Date.now() ? had : { until: 0, sites: new Map() };
-    c.until = grant.until;
+    const c = had?.until === until ? had : { until, sites: new Map() };
     const site = siteOfHost(host);
     if (site) c.sites.set(site, (c.sites.get(site) ?? 0) + 1);
     coveredWrites.set(conn, c);

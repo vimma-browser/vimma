@@ -274,11 +274,11 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
     expect(fits({ locked: true })).toBe(false);
     expect(fits({ milestone: 4 })).toBe(false);
     expect(fits({ weight: 11 })).toBe(false);
-    // A held value never becomes a list or an object, empty or not (review).
+    // A held value never becomes a list or an object, empty or not.
     for (const v of [[], {}, [true], { v: false }])
       expect(fits({ locked: v }), String(v)).toBe(false);
     for (const v of [[999999], { v: 999999 }]) expect(fits({ weight: v })).toBe(false);
-    // A body past the leaves Vimma reads offers no m and is never covered (review).
+    // A body past the leaves Vimma reads offers no m and is never covered.
     const many = Array.from({ length: 2001 }, () => 0);
     expect(fits({ title: many })).toBe(false);
     expect(offerFor(create({ ...asked, title: many }))).toBeNull();
@@ -1630,7 +1630,7 @@ describe("a recorded service", () => {
     expect(with_({ quantity: -1 })).toBe(false);
     expect(with_({ quantity: "3" })).toBe(false);
     expect(with_({ lines: [{ sku: "a1", count: 11 }] })).toBe(false);
-    // A held value never becomes a list or an object (review).
+    // A held value never becomes a list or an object.
     expect(with_({ express: [] })).toBe(false);
     expect(with_({ express: {} })).toBe(false);
     expect(with_({ quantity: [999999] })).toBe(false);

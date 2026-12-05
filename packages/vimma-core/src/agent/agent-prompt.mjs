@@ -1327,7 +1327,7 @@ function checkpointLine(q, who, slot) {
       parts.push({ text: ' · the page says "' }, { text: total, isolate: "auto" }, { text: '"' });
     }
     // recorded-apis decision 38: Vimma's count of the writes a standing allowance ran on this
-    // site under the grant, so that more than the user asked for shows before the yes.
+    // site under the grant, so that more writes than the task needed show before the yes.
     const underM = pay.underM;
     if (Number.isSafeInteger(underM) && /** @type {number} */ (underM) > 0) {
       parts.push({ text: ` · ${underM} write${underM === 1 ? "" : "s"} ran under m` });

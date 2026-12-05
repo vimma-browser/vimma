@@ -3358,7 +3358,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     path, beside M86's booleans and small numbers, so that no sentence goes into a field that
     held an id (recorded-apis decision 37).
     [`a covered write keeps the kind of each value of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
-    [`a covered write keeps the booleans and small numbers of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts)
+    [`a covered write keeps the booleans and small numbers of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
+    [`a_quantity_far_above_the_one_asked_asks`](../../tests/browser/browser_vimma_api_record_allowance.js)
     A covered write's own question **must** still
     offer `m`, read from its own path arguments and field names.
   - **The caller.** An allowance belongs to the connection that was asked, under its grant,
