@@ -294,7 +294,10 @@ fn open_tool() -> Value {
                 ("url", url),
                 (
                     "tab",
-                    tab_property("Load the URL in this agent tab instead of a new one."),
+                    tab_property(
+                        "Load the URL in this agent tab instead of a new one: pass the tab you \
+                         already use, rather than opening a new tab for each page.",
+                    ),
                 ),
                 ("elements", elements_property("once the page is ready")),
                 ("query", step_filter_property("query", "string")),
@@ -1160,6 +1163,26 @@ mod tests {
         assert!(
             text.contains("With only a tab, the result is the page's overview"),
             "{text}"
+        );
+    }
+
+    /// vimma-mcp decision 47 (issue #2028): an agent works in one tab, so vimma_open's tab
+    /// says to pass the tab the agent already uses rather than open a new one for each page.
+    #[test]
+    fn the_open_tools_tab_says_to_load_into_the_tab_in_use() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let open = list
+            .iter()
+            .find(|t| t.get("name") == Some(&s("vimma_open")))
+            .unwrap();
+        assert_eq!(
+            at(open, &["inputSchema", "properties", "tab", "description"]),
+            &s(
+                "Load the URL in this agent tab instead of a new one: pass the tab you already \
+                use, rather than opening a new tab for each page."
+            )
         );
     }
 

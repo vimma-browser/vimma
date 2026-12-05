@@ -69,6 +69,28 @@ describe("agent tools", () => {
     expect(AGENT_INSTRUCTIONS).toContain("read: true to get its overview");
   });
 
+  // vimma-mcp decision 47 (issue #2028): the built-in agent works in one tab, as MCP agents
+  // do: it loads each next page into the tab it uses, opens another only to see two pages, and
+  // closes every tab it opened before it ends the task.
+  test("agent-tools-data: the system text and vimma_open's tab say to work in one tab", () => {
+    expect(AGENT_INSTRUCTIONS).toContain(
+      "Work in one tab: load each next page into the tab you already use, by passing its id as " +
+        "tab to vimma_open, rather than opening a new tab for each step.",
+    );
+    expect(AGENT_INSTRUCTIONS).toContain(
+      "Close each tab you opened with vimma_close_tab once you are done with it, and close " +
+        "every tab you opened before you end the task.",
+    );
+    expect(AGENT_INSTRUCTIONS).not.toContain("in its own tab");
+    const open = AGENT_TOOL_LIST.find((t) => t.name === "vimma_open")!;
+    const props = (open.inputSchema as { properties: Record<string, { description: string }> })
+      .properties;
+    expect(props.tab!.description).toBe(
+      "Load the URL in this agent tab instead of a new one: pass the tab you already use, " +
+        "rather than opening a new tab for each page.",
+    );
+  });
+
   test("the system text equals vimma-ctl's INSTRUCTIONS", () => {
     expect(AGENT_INSTRUCTIONS, regen).toBe(rustStringConst(mcpRs, "INSTRUCTIONS"));
     expect(AGENT_INSTRUCTIONS).toMatch(/^Vimma is the user's web browser\. These tools reach/);

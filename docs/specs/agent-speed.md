@@ -86,6 +86,10 @@ the page-text rules, the checkpoints or the confinement.
    the conversation's prefix between blocks.
 6. A conversation's model turn may carry several tool calls; the instructions say that steps
    that do not depend on each other (opening each item's search in its own tab) go in one turn.
+   (Since changed: the instructions' example is several API calls, and an agent loads each next
+   page into the tab it already uses rather than opening a tab per step, and closes the tabs it
+   opened before it ends the task; vimma-mcp decision 47,
+   issue #2028.)
 7. Setup and the guide say how to run a local model on the GPU, and the bench's results state
    where each model ran. A local model's thinking stays at the model's own default (S8).
 
@@ -292,6 +296,9 @@ enable, set OLLAMA_IGPU_ENABLE=1` for the device `AMD Radeon 860M Graphics (RADV
    in the next takes four turns for a whole list. The calls of a turn still run one after
    another through the gate, so every rule and rate applies to each; running them at once
    would save only the tools' time, which is under 2 % of a run.
+   (Since changed: a tab per search left the user a tab per item to clean up, so the instructions
+   now tell an agent to work in one tab and give several API calls as the example of independent
+   calls; a list's searches go one turn each. vimma-mcp decision 47, issue #2028.)
 7. **Rates stay as they are** (S7), because the open rate bounds what a steered model can send
    out in URLs (builtin-agent, "Prompt injection"). At 10 loads a minute a ten-item list needs
    at least a minute of loads, which fits the goal. (Since changed: the rates are 15 new tabs

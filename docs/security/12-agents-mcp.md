@@ -213,6 +213,15 @@ a checkpoint in the middle of a turn holds back every later call of it until the
 an MCP client that sends a turn's calls at once has them queued, asked and rated one by one as
 any other calls (M3's queue and rates).
 
+Under [vimma-mcp](../specs/vimma-mcp.md) decision 47, the instructions tell an agent to work in one
+tab: to load each next page into the tab it already uses (`vimma_open` with `tab`), to open
+another tab only when it needs two pages at once, and to close every tab it opened with
+`vimma_close_tab` once done with it and before it ends the task; the same
+decision moved S6's example from opening each item's search in its own tab to several API calls.
+This is advice to the model and changes no rule of the gate: a load into an existing agent tab
+and a new tab are each asked, rated (M3's load and new-tab rates) and logged as before, and an
+agent that ignores the advice is held by the same limits.
+
 Under [agent-apis](../specs/agent-apis.md) decision 23 (since changed), the same instructions
 tell an agent to propose a service with `vimma_api_propose` when the user points it to the
 service's OpenAPI description or the task needs a service that has no API set up, and to save a

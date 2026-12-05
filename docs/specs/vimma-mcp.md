@@ -1089,6 +1089,42 @@ at risk, and the number could not be changed.
       An `agent-open` is refused for its rate before its question as well as after it, as before
       (M3).
 
+### M. One tab by default
+
+Issue [#2028](https://github.com/vimma-browser/vimma/issues/2028). agent-speed S6 put steps that
+do not depend on each other in one model turn and gave as its example opening each item's search
+in its own tab. The built-in agent, asked to shop for five items, opened five tabs in its
+conversation and left them all open; in another run the same task opened eleven tabs and went
+on. A tab per item is a bug: the instructions asked for it and never said to close a tab.
+
+47. **An agent works in one tab.** `INSTRUCTIONS` tell an agent to load each next page into the
+    tab it already uses, by passing that tab's id as `tab` to `vimma_open`, rather than opening a
+    new tab for each step; to open another tab only when it needs two pages at once, such as to
+    compare them; to close each tab it opened with `vimma_close_tab` once it is done with it;
+    and to close every tab it opened before it ends the task.
+    `vimma_open`'s `tab` says the same in its description. S6's advice to put independent calls
+    in one turn stays, with several API calls as its example, since those need no tab.
+    - **Closing is said outright.** The instructions name `vimma_close_tab` and say to close
+      every tab the agent opened before it ends the task, because a model told only to work in
+      one tab still leaves its last tab and any compared page open. What the agent did stays in
+      the site's own state (a basket stays in the agent workspace's cookies), so closing its tabs
+      loses nothing the user cannot open again.
+    - **Why.** A tab per step leaves the user tabs to clean up after every task, and one tab is
+      one place to watch an agent work, in the agent workspace and when a page is shown. It also
+      sends a site one page at a time from the agent rather than a burst of searches, which sites'
+      rate limits and bot protection meet more kindly. Vimma's own rates point the same way: a
+      load into an existing tab takes a slot of 60 a minute, a new tab one of 15 (decision 46).
+    - **What it costs.** A list's searches now go one after another in the tab, where S6 put
+      them all in one turn: a shopping list takes about two model turns an item (the search,
+      opened by URL with `elements: true` as S2 says, then the basket button) rather than about
+      four for the whole list. One tab is worth those turns, because the turns cost the
+      model's time while the user is away, and the tabs cost the user's own time afterwards.
+    - **Advice, not a rule.** No limit changes: a model that opens a tab per step is held by the
+      same rates and questions as before, and the gate does not refuse a new tab while one is
+      open, because comparing two pages is a real need.
+    - **No new argument.** `vimma_open` already loads into an agent tab with `tab` (decision 46
+      counts it as a load), so the change is to the instructions and the description only.
+
 ## Security and privacy
 
 ### Threat model
