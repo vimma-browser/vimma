@@ -96,7 +96,7 @@ export const AGENT_TOOL_LIST = [
       properties: {
         url: {
           type: "string",
-          maxLength: 65536,
+          maxLength: 2048,
           pattern: "^[Hh][Tt][Tt][Pp][Ss]?:",
           description: "An http or https URL.",
         },

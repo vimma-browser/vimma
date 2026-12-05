@@ -301,7 +301,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      uuid instead until it loads, #1332.) `url` is http or
      https, at most 65,536 characters, with no spaces or control characters. `file:`,
      `about:`, `javascript:` and `data:` are `invalid-args`: an agent has no reason to load
-     local files or privileged pages through the browser.
+     local files or privileged pages through the browser. (Since changed: an agent's `url` is
+     at most 2,048 characters, decision 47.)
    - `agent-open` without `tab` opens a new background tab in the agent workspace; with `tab` it
      loads the URL in that agent tab. (Since changed: with `elements: true` it waits for the page
      to be ready and returns its `url`, `title` and element list too, because an agent's next
@@ -850,7 +851,8 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     (`isError`, "Invalid arguments for <tool>: <why>.") the model can correct, and nothing is
     asked: `tab` is 1 to 20 digits, as a string or a non-negative integer; `url` is http or https
     (any case), with no spaces or control characters, at most 65,536 UTF-16 code units (as the
-    browser counts); `format` is `markdown` or `text`; `max_chars` an integer from 1 to 500,000;
+    browser counts; since changed: 2,048, decision 47); `format` is `markdown` or `text`;
+    `max_chars` an integer from 1 to 500,000;
     an unknown argument is refused. (Since changed: `vimma_read_page` also takes `section`, a
     number from 1 to 50 as a string; `find`, 1 to 200 characters of one line; `offset`, an
     integer from 0 to 500,000; and `links`, a boolean, only with one of the other three; at most
@@ -1088,6 +1090,25 @@ at risk, and the number could not be changed.
       for loads, `too many loads from this agent in the last minute (at most 60, [mcp] load_per_minute)`.
       An `agent-open` is refused for its rate before its question as well as after it, as before
       (M3).
+
+### M. An address an agent writes
+
+Decision 4 held an agent's `url` to the 65,536 characters of the user's own `open`. An address
+an agent writes is the agent's own text sent to a site, and under a grant it loads without a
+question, so its length bounds what one load can carry to any site.
+
+47. **An address an agent writes is at most 2,048 characters**, in UTF-16 code units as the
+    browser counts: `agent-open`'s `url` (core `MAX_AGENT_URL`), checked first by `vimma_open`
+    in vimma-ctl (`MAX_URL`, the tool's `maxLength`) and again by the browser, for MCP agents
+    and Vimma's own agent alike. The user's own `open` keeps 65,536.
+    - **Why 2,048.** No shop, search or article address comes near it, and it is the length a
+      link's href already gets in `f`'s link list (mcp-drive), so every address the agent
+      saw in a list still fits.
+    - **A longer link still works.** The refusal is a plain invalid argument that says what to
+      do instead: `url must be at most 2048 characters; follow a longer link by its label on the
+page`. Following a link by its label (`vimma_keys` with `f`, or `vimma_activate`) loads
+      the address the page holds, whatever its length, because that address is the page's,
+      not the agent's.
 
 ## Security and privacy
 

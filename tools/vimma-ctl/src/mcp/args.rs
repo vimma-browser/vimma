@@ -969,7 +969,9 @@ pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
         return Err("url must be a string".into());
     };
     if url.encode_utf16().count() > MAX_URL {
-        return Err(format!("url must be at most {MAX_URL} characters"));
+        return Err(format!(
+            "url must be at most {MAX_URL} characters; follow a longer link by its label on the page"
+        ));
     }
     if url.chars().any(|c| c <= ' ' || c == '\u{7f}') {
         return Err("url must not contain spaces or control characters".into());
@@ -1137,7 +1139,7 @@ mod tests {
             ),
             ("vimma_open", r#"{"url":"https://a.example/ x"}"#, "spaces"),
             ("vimma_open", r#"{"url":"https://a.example/\n"}"#, "spaces"),
-            ("vimma_open", &long, "65536"),
+            ("vimma_open", &long, "at most 2048 characters; follow a longer link by its label"),
             (
                 "vimma_open",
                 r#"{"url":"https://a.example/","tab":"x"}"#,
