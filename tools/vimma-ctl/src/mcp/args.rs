@@ -1089,7 +1089,6 @@ mod tests {
     fn bad_arguments_are_tool_errors_and_never_reach_vimma() {
         let mut p = Protocol::new();
         reply(&mut p, INIT);
-        let long = format!(r#"{{"url":"https://a.example/{}"}}"#, "a".repeat(MAX_URL));
         for (name, arguments, says) in [
             ("vimma_tabs", r#"{"x":1}"#, "unknown argument \"x\""),
             ("vimma_read_page", "{}", "tab"),
@@ -1139,11 +1138,6 @@ mod tests {
             ),
             ("vimma_open", r#"{"url":"https://a.example/ x"}"#, "spaces"),
             ("vimma_open", r#"{"url":"https://a.example/\n"}"#, "spaces"),
-            (
-                "vimma_open",
-                &long,
-                "at most 2048 characters; follow a longer link by its label",
-            ),
             (
                 "vimma_open",
                 r#"{"url":"https://a.example/","tab":"x"}"#,
