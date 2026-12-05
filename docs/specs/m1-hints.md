@@ -110,9 +110,9 @@ reverted.
   fixed header, a cookie banner or a modal covers what is under it. The area hit test cannot
   replace this: with `onlyVisible` it drops an item only when one opaque item covers the whole
   queried area (`nsDisplayList.cpp`, `mHitOccludingItem`), so for the viewport it drops nothing.
-  (Since changed: the area hit test checks a `clip-path` only at the area's centre, so controls
-  inside an element with a `clip-path` are found by a second hit test over that element's box;
-  see "Follow-up: controls under a clip-path".)
+  (Since changed: the area hit test checks a `clip-path` only at the area's centre, so the
+  elements on screen inside an element with a `clip-path` that it left out are found by a walk
+  and left to the occlusion check; see "Follow-up: controls under a clip-path".)
 - **Frames.** The child reports its visible `<iframe>`/`<frame>` elements as
   `{ browsingContext id, content-box rect }`. The parent queries those frames' children (in
   their own processes for cross-origin frames), offsets their rects by the frame's origin and
@@ -299,45 +299,68 @@ returned it; the whole-viewport hit test (`onScreenElements`) did not.
 
 After the viewport's hit test, the child walks the children of every element it found (and
 those of their shadow roots) that it did not find. A child with no part of its box in the
-viewport is skipped. One with a `clip-path` is hit-tested again over the part of its box in
-the viewport, and what that finds is added and walked the same way. Any other child on screen
-is walked too, since a clipped element can sit inside an element that takes no pointer events,
-or one with no box of its own (`display: contents`, whose box reads as empty).
+viewport is skipped. One with a `clip-path`, and every element on screen inside it, is added to
+what is on screen; the occlusion check that every target already passes (`elementFromPoint` at
+its centre and four inner corners, whose point hit tests check the clip at each point) then
+drops what the clip hides, what is hidden and what takes no pointer events. A subframe, which
+gets no occlusion check later, is checked so before it is added. Any other child on
+screen is walked too, since a clipped element can sit inside an element that takes no pointer
+events, or one with no box of its own (`display: contents`, whose box reads as empty). The walk
+reads at most 10,000 boxes per frame.
 
 ### Decisions
 
-1. **A second hit test per clipped element, not a test per element,** because the hit test
-   keeps what made it the right tool (it skips what is hidden, takes no pointer events or is
-   scrolled away) and the centre of an element's own box is inside its clip for the rounded
-   corners and one-pixel insets that pages use. Rejected: a grid of smaller hit tests over the
-   viewport, because a small clipped button holds no grid centre unless the grid is finer than
-   the button, at hundreds of hit tests. Rejected: a style sheet that turns `clip-path` off for
-   the hit test, because restyling the whole page twice for each `f` costs more than the
-   collection, and the page could see the change through its own observers.
+1. **A walk and the occlusion check, not a second hit test per clipped element,** because the
+   cost of a hit test grows with what overlaps its area: a page with 3,000 boxes over the
+   viewport, each clipped to leave out its own centre, took 620 ms to collect with a second hit
+   test for each of the first 256 of them, and its controls still lost their labels; with the
+   walk it takes about 40 ms. The occlusion check already decides for every target whether a
+   click at it lands on it, which is what the hit test's filtering stood in for. Rejected: a
+   grid of smaller hit tests over the viewport, because a small clipped button holds no grid
+   centre unless the grid is finer than the button, at hundreds of hit tests. Rejected: a style
+   sheet that turns `clip-path` off for the hit test, because restyling the whole page twice for
+   each `f` costs more than the collection, and the page could see the change through its own
+   observers.
 2. **The box before the style,** because most children the viewport's hit test leaves out are
    off screen (a long list under a container on screen), and a box is read faster than a
-   computed style. A clip whose shape leaves out its box's centre (a ring, a star) is still
-   missed; no such control was found on the pages tested.
+   computed style; inside a clipped element no style is read.
+3. **A cap of 10,000 boxes,** as the scroll keys' search has
+   ([docs/security/13-page-modes.md](../security/13-page-modes.md), K8), because a page decides
+   how many elements the walk meets: past it, a page loses the labels of its remaining clipped
+   controls, never the time of a collection.
 
 ### Performance
 
 The fixture's long page (91 of 2,000 links on screen, all in one container) gets a box read for
-each of the 1,909 links off screen: the child's time went from 2.4 ms to 5.2 ms idle, against the
-50 ms target. With all 2,000 on screen nothing is read, as every link is found by the first hit
-test (43 ms before, 35 ms after, within the noise of the machine).
+each of the 1,909 links off screen: the child's time went from 2.4 ms to about 5 ms idle,
+against the 50 ms target. With all 2,000 on screen nothing is read, as every link is found by
+the hit test (40 ms before and after). The page of 3,000 clipped boxes over the viewport
+collects in about 40 ms.
 
 ### Tests
 
-`tests/browser/browser_vimma_hints.js`, `controls_under_a_clip_path_or_a_mask_get_labels`, with
-`file_vimma_hints_clipped.html` (a button with `clip-path: inset(-1px)`, a link with rounded
-corners, a masked button, a plain button, a link in a rounded card, and a clipped button in a
-clipped box, all away from the viewport's centre): each of the six gets a label, and labels on
-two buttons and the link click and follow. It failed before the change (`own-clip has a label`,
-and `2 == 6` labels).
+`tests/browser/browser_vimma_hints.js`, with `file_vimma_hints_clipped.html` (a button with
+`clip-path: inset(-1px)`, a link with rounded corners, a masked button, a plain button, a link in
+a rounded card, a clipped button in a clipped box, a box clipped to its right half with a
+button in each half, and one with a frame in its hidden half, all away from the viewport's
+centre):
+
+- `controls_under_a_clip_path_or_a_mask_get_labels`: each of the seven controls on show gets a
+  label, the button the clip hides gets none, nor does the link in the hidden frame (it got one
+  with the walk's frame check removed), and labels on two buttons and the link click and
+  follow. It failed before the change (`own-clip has a label`, and `2 == 6` labels, before the
+  half-clipped box was added).
+- `many_clipped_boxes_keep_the_collection_within_budget`: with `?many` (3,000 boxes over the
+  viewport, each clipped to leave out its own centre) the seven controls keep their labels and a
+  collection takes under 1,000 ms. With a second hit test per clipped element, capped at 256, it
+  took 620 ms and found 3 targets.
 
 ### Security and privacy
 
-The child reads boxes and styles of its own document, as it already did for every target, and
-sends nothing new: more targets, under the caps and checks of `parseHintReply`. A page can make
-the walk longer only by holding more elements on screen, which it can do to the hit test
-already.
+The child reads boxes and styles of its own document, through the same wrappers as before, so
+no page script runs during the walk; it sends nothing new: more targets, under the caps and
+checks of `parseHintReply`, each having passed the occlusion check, so a control the clip hides
+gets no label, and an agent's element list (which uses the same collection) does not list it.
+The walk is bounded by its cap of 10,000 box reads per frame. Subframes, which get no occlusion
+check later (Limits), are added by the walk only when a click at them would land on them, so a
+frame in the part a clip hides gets no labels from this change.

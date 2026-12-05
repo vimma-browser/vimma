@@ -1004,7 +1004,9 @@ for (const shape of ["region", "shadow"]) {
 
 /** The controls of file_vimma_hints_clipped.html, each clipped by its own or an ancestor's
  * clip-path or mask, and one plain button. */
-const CLIPPED_TARGETS = ["own-clip", "round-link", "masked", "plain", "in-card", "nested"];
+const CLIPPED_TARGETS = [
+  ...["own-clip", "round-link", "masked", "plain", "in-card", "nested", "shown-half"],
+];
 
 // A clip-path or mask is checked at the centre of an area hit test only
 // (nsDisplayEffectsBase::HitTest), so the whole-viewport test left out every control that such a
@@ -1014,6 +1016,10 @@ add_task(async function controls_under_a_clip_path_or_a_mask_get_labels() {
     const hints = await startHints();
     const at = await pageCentres(browser, CLIPPED_TARGETS);
     for (const id of CLIPPED_TARGETS) Assert.ok(labelAt(hints, at[id]), `${id} has a label`);
+    // A second hit test over a clipped box finds what the clip hides in it too: the occlusion
+    // check's point hit tests leave that out.
+    const hidden = (await pageCentres(browser, ["hidden-half"]))["hidden-half"];
+    Assert.equal(labelAt(hints, hidden), undefined, "what the clip hides has no label");
     Assert.equal(hints.hints.length, CLIPPED_TARGETS.length, "one label per control");
     EventUtils.synthesizeKey("KEY_Escape");
     await waitForMode(browser, "normal");
@@ -1041,5 +1047,25 @@ add_task(async function controls_under_a_clip_path_or_a_mask_get_labels() {
       () => SpecialPowers.spawn(browser, [], () => content.location.hash === "#round"),
       "the clipped link was followed",
     );
+  });
+});
+
+// A page cannot make the walk for clipped elements slow: thousands of boxes over the viewport,
+// each clipped to leave out its own centre, are hit-tested again a bounded number of times.
+add_task(async function many_clipped_boxes_keep_the_collection_within_budget() {
+  await withPage(CLIPPED + "?many", async (browser) => {
+    const times = [];
+    let count = 0;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      count = (await VimmaActors.collectHints(browser, "hint.follow")).length;
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    info(
+      `3000 clipped boxes: ${count} targets, child ${VimmaActors._lastCollectMs.toFixed(1)} ms; all: ${times.map((t) => t.toFixed(1)).join(", ")}`,
+    );
+    Assert.equal(count, CLIPPED_TARGETS.length, "the controls still have their labels");
+    Assert.less(times[1], 1000, "collection under 1000 ms");
   });
 });

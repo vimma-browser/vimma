@@ -47,7 +47,27 @@
         <button id="nested" style="clip-path: inset(0 round 4px)">nested</button>
       </div>
     </div>
+    <div class="row" id="half" style="clip-path: inset(0 0 0 45%); width: 400px">
+      <button id="hidden-half" style="width: 150px">hidden by the clip</button>
+      <button id="shown-half" style="width: 150px; margin-left: 80px">shown</button>
+    </div>
+    <div class="row" style="clip-path: inset(0 0 0 45%); width: 400px">
+      <iframe
+        id="hidden-frame"
+        style="width: 150px; height: 40px; border: 0"
+        srcdoc="<a href='#framed'>framed link</a>"
+      ></iframe>
+    </div>
     <script>
+      // `?many`: thousands of boxes over the whole viewport, each clipped to leave out its own
+      // centre, so that no hit test ever finds them.
+      if (location.search.includes("many")) {
+        for (let i = 0; i < 3000; i++) {
+          const d = document.createElement("div");
+          d.style = "position: fixed; inset: 0; clip-path: inset(0 0 0 51%); pointer-events: auto";
+          document.body.append(d);
+        }
+      }
       for (const b of document.querySelectorAll("button")) {
         b.dataset.clicks = "0";
         b.addEventListener(

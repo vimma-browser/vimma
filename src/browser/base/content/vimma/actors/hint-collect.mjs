@@ -40,6 +40,13 @@ const MAX_TARGETS = HINT_REPLY_MAX_TARGETS;
 const MAX_FRAMES = HINT_REPLY_MAX_FRAMES;
 
 /**
+ * The walk for elements an area hit test leaves out under a `clip-path` (onScreenElements)
+ * reads at most this many boxes, so that a page cannot make a collection slow: a page with more
+ * loses the rest of its clipped controls' labels, not its time.
+ */
+const CLIP_WALK_MAX_READS = 10000;
+
+/**
  * Hintable by what they are: the HTML and ARIA vocabulary Vimium (`LocalHints.isClickable`) and
  * Tridactyl (`DOM.HINTTAGS_selectors`) both use. `[contenteditable]` is filtered to roots below.
  */
@@ -201,39 +208,39 @@ export function parentOf(node) {
  * @returns {Set<Element>}
  */
 function onScreenElements(win, vw, vh) {
-  const utils = win.windowUtils;
   /** @type {Set<Element>} */
   const out = new Set();
-  /** @type {Element[]} */
-  const queue = [];
-  /** @param {NodeList} hit */
-  const add = (hit) => {
-    for (const node of hit) {
-      if (node.nodeType !== 1 || out.has(/** @type {Element} */ (node))) continue;
-      out.add(/** @type {Element} */ (node));
-      queue.push(/** @type {Element} */ (node));
-    }
-  };
-  add(utils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false));
+  const hit = win.windowUtils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false);
+  for (const node of hit) if (node.nodeType === 1) out.add(/** @type {Element} */ (node));
   // An area hit test checks a `clip-path` at the area's centre alone
   // (nsDisplayEffectsBase::HitTest, layout/painting/nsDisplayList.cpp): an element clipped so,
   // and all it holds, is left out unless its clip holds the viewport's centre (#2020: rounded
-  // buttons, pills and cards). So the children it left out that are on screen are looked at:
-  // one with a `clip-path` is hit-tested again over its own box, whose centre its clip nearly
-  // always holds, and the others are walked in turn, since a clipped element may sit inside one
-  // that takes no pointer events or has no box (`display: contents`).
-  for (let el = queue.pop(); el; el = queue.pop()) {
+  // buttons, pills and cards). So the children it left out that are on screen are walked: one
+  // with a `clip-path`, and all on screen inside it, are added, and the occlusion check
+  // (`unoccluded`), whose point hit tests do check the clip, decides which of them show. Others
+  // are walked too, since a clipped element may sit inside one that takes no pointer events or
+  // has no box (`display: contents`). The walk reads at most CLIP_WALK_MAX_READS boxes
+  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path").
+  /** @type {[Element, boolean][]} element, and whether a left-out clip holds it */
+  const queue = [...out].map((el) => /** @type {[Element, boolean]} */ ([el, false]));
+  let reads = 0;
+  for (let next = queue.pop(); next && reads < CLIP_WALK_MAX_READS; next = queue.pop()) {
+    const [el, clipped] = next;
     const shadow = /** @type {{ openOrClosedShadowRoot?: ShadowRoot | null }} */ (el)
       .openOrClosedShadowRoot;
     for (const list of shadow ? [el.children, shadow.children] : [el.children]) {
       for (const child of list) {
         if (out.has(child)) continue;
+        reads++;
         const box = boxOnScreen(win, child, vw, vh);
         if (box === undefined) continue;
-        if (box && win.getComputedStyle(child)?.clipPath !== "none") {
-          add(utils.nodesFromRect(box.x, box.y, 0, box.width, box.height, 0, false, false, false));
+        const inClip = clipped || (!!box && win.getComputedStyle(child)?.clipPath !== "none");
+        // A subframe gets no occlusion check later (visibleFrames): one the walk finds must
+        // take a click now, or it would be labelled in the part a clip hides.
+        if (inClip && box && (!FRAMES_SET.has(child.localName) || unoccluded(child, box))) {
+          out.add(child);
         }
-        if (!out.has(child)) queue.push(child);
+        queue.push([child, inClip]);
       }
     }
   }
