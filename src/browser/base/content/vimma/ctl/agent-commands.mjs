@@ -150,7 +150,8 @@ import { AgentDownloads } from "./AgentDownloads.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
-import { AgentError, denied } from "./agent-errors.mjs";
+import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
+import { LoginGuard } from "../host/login-guard.mjs";
 import {
   agentPrincipal,
   agentTabs,
@@ -422,6 +423,13 @@ async function ask(
       // `muted`, as before `ignored` was told apart.
       const older = outcome.reason === "ignored" && !currentCtl.has(conn) && !isBuiltinConn(conn);
       throw denied(older ? "muted" : outcome.reason);
+    }
+    // The user pressed the login key on the tab while the question waited (M93): the yes runs
+    // nothing there.
+    const asked = agentTab(conn, /** @type {{ tab?: unknown }} */ (what)?.tab);
+    if (asked && LoginGuard.isOn(asked.linkedBrowser)) {
+      AgentGate.note(conn, /** @type {string} */ (tool), what, "in-use");
+      throw loginWaits();
     }
     return outcome;
   } finally {
@@ -4358,6 +4366,51 @@ function start(request, conn, state, rid) {
 }
 
 /**
+ * The agent tab `id` that `conn` may name, or null: a tab of another workspace or window is no
+ * business of the login wait, and gets the handler's own refusal.
+ * @param {ConnId} conn @param {unknown} id
+ * @returns {Tab | null}
+ */
+function agentTab(conn, id) {
+  if (typeof id !== "string") return null;
+  try {
+    return agentTabs(agentWorkspace(conn), conn).find(({ tab }) => tabId(tab) === id)?.tab ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The login wait (docs/specs/keyboard-logins.md behaviour 16, security M93) for a command of
+ * `conn`'s that names agent tab `id`: refused, and logged as `in-use`, before anything is asked
+ * while the user fills a login there. The returned check withholds the command's outcome, its
+ * result or its error, when the user's login key came while it ran, on that tab or on the tab
+ * its result names. MCP agents and Vimma's own agent both run here.
+ * @param {ConnId} conn @param {string} command @param {unknown} id
+ * @returns {(result: unknown) => void}  throws the refusal in place of the outcome
+ */
+function loginHold(conn, command, id) {
+  const tool = /** @type {Record<string, string>} */ (AGENT_TOOLS)[command] ?? command;
+  const named = agentTab(conn, id);
+  if (named && LoginGuard.isOn(named.linkedBrowser)) {
+    AgentGate.note(conn, tool, describeTab(named), "in-use");
+    throw loginWaits();
+  }
+  const since = LoginGuard.armings();
+  // The tab is found again at the end: it may have moved to another window meanwhile.
+  return (result) => {
+    const shown = /** @type {{ tab?: unknown } | null} */ (result)?.tab;
+    for (const tab of [agentTab(conn, id), agentTab(conn, shown)]) {
+      const browser = tab?.linkedBrowser;
+      if (browser && (LoginGuard.isOn(browser) || LoginGuard.armedSince(browser, since))) {
+        AgentGate.note(conn, tool, describeTab(/** @type {Tab} */ (tab)), "stopped", "in-use");
+        throw loginWaits();
+      }
+    }
+  };
+}
+
+/**
  * Run an agent command, validated already. Its arguments are parsed again (core
  * parseAgentRequest), so whatever reaches a handler has the shape it reads, and the result is
  * that command's handler's. `state` is the connection's: `agent` once its hello is in. Rejects
@@ -4400,10 +4453,21 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   // function first awaits, as any other command: questions keep the order their requests came
   // in.
   const tab = "tab" in request.args ? request.args.tab : undefined;
+  const hold = request.command === "agent-hello" ? null : loginHold(conn, request.command, tab);
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
   if (rid !== undefined) (state.running ??= new Set()).add(rid);
   try {
-    return withApiHint(conn, request, await start(request, conn, state, rid));
+    let result;
+    try {
+      result = await start(request, conn, state, rid);
+    } catch (e) {
+      // An error is withheld as a result is, since its text may come from the page; one that is
+      // already `in-use` (the check after the yes) was logged as such.
+      if (/** @type {{ reason?: unknown }} */ (e)?.reason !== "in-use") hold?.(null);
+      throw e;
+    }
+    hold?.(result);
+    return withApiHint(conn, request, result);
   } finally {
     release?.();
     if (rid !== undefined) {

@@ -43,3 +43,15 @@ const DENIED = /** @type {Record<string, string>} */ ({
 
 /** @param {string} reason */
 export const denied = (reason) => new AgentError("denied", DENIED[reason] ?? reason, reason);
+
+/**
+ * The refusal of a command on a tab where the user is filling a login (docs/specs/keyboard-logins.md
+ * behaviour 16, security M93): `in-use`, which every agent client already words, with its own
+ * text for the socket and the built-in agent.
+ */
+export const loginWaits = () =>
+  new AgentError(
+    "denied",
+    "the user is filling a login in this tab in Vimma; try again shortly",
+    "in-use",
+  );
