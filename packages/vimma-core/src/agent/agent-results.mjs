@@ -768,6 +768,7 @@ function success(name, args, result) {
         "requests",
         "operations",
         "excluded",
+        "telemetry",
         "reason",
         "replace_asked",
       ];
@@ -807,6 +808,7 @@ function success(name, args, result) {
             ...r,
             operations: count(result, "operations"),
             excluded: count(result, "excluded"),
+            ...(result?.telemetry !== undefined ? { telemetry: count(result, "telemetry") } : {}),
             ...(typeof reason === "string" ? { reason } : {}),
             ...(result?.replace_asked === true ? { replace_asked: true } : {}),
           }),

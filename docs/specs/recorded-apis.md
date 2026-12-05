@@ -16,7 +16,7 @@ the first pull request built the tool for MCP agents and agent CLIs and the obse
 agent container (decision 36); the built-in agent with a model is not offered it yet:
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7, not built but
-for behaviour 65 (Delivery 7.6), built behind the same pref:
+for behaviours 65 and 66 (Delivery 7.6 and 7.7), built behind the same pref:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,

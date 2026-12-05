@@ -92,6 +92,24 @@ const CARD_BESIDE = Object.freeze(["credit", "debit", "payment", "bank", "save"]
 const ACCOUNT_STEMS = Object.freeze(["account", "profile", "user", "customer", "member", "wallet"]);
 const ACCOUNT_SELF = Object.freeze(["me", "my"]);
 
+/**
+ * Behaviour 66's words of telemetry, matched whole, alone or with a final `s` (not behaviour 8's
+ * endings: `/collections/` is a shop's word and `collect` a tracker's).
+ */
+const TELEMETRY_WORDS = Object.freeze([
+  "otlp",
+  "trace",
+  "telemetry",
+  "metric",
+  "beacon",
+  "rum",
+  "sentry",
+  "analytics",
+  "collect",
+  "pixel",
+  "impression",
+]);
+
 /** The methods a recorded operation may have; a request of any other is ignored. */
 const METHODS = Object.freeze(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 /**
@@ -766,6 +784,32 @@ function readObservation(observation, site) {
   };
 }
 
+/**
+ * Whether behaviour 66 leaves a request out as telemetry: a write, not read as GraphQL, whose
+ * path has more segments that are not literal than literal ones (an anti-bot sensor's
+ * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), or whose path or host label left of the site holds a telemetry word
+ * and whose reply holds no named field. A reply that was too long to read is not judged empty.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ */
+function isTelemetry(r) {
+  if (r.method === "GET" || r.method === "HEAD" || r.graphql || r.sentGraphql.length > 0) {
+    return false;
+  }
+  const segments = r.url.pathname.split("/").filter((seg) => seg !== "");
+  const literal = segments.filter(isLiteral).length;
+  if (segments.length - literal > literal) return true;
+  const words = [
+    ...wordsOf(r.sub(r.url.hostname)),
+    ...segments.flatMap((seg) => wordsOf(decodeSegment(decodeSegment(seg)))),
+  ];
+  if (!words.some((w) => TELEMETRY_WORDS.some((t) => w === t || w === `${t}s`))) return false;
+  if (typeof r.o.replyBody !== "string") return false;
+  const reply = parseJson(r.o.replyBody);
+  const named = (/** @type {unknown} */ v) =>
+    isRecord(v) && Object.keys(/** @type {object} */ (v)).length > 0;
+  return !(named(reply) || (Array.isArray(reply) && reply.some(isRecord)));
+}
+
 /** @param {NonNullable<ReturnType<typeof readObservation>>} r */
 function exclusion(r) {
   // A host's labels are read whole: behaviour 65 narrows the words of the path alone.
@@ -1248,6 +1292,7 @@ export class RecordingShapes {
   /** @type {Map<string, Held>} */ #held = new Map();
   /** @type {Set<string>} */ #dropped = new Set();
   #excluded = 0;
+  #telemetry = 0;
   #observed = 0;
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
@@ -1263,7 +1308,8 @@ export class RecordingShapes {
    * Takes one observation. "ignored": not https, not an own host of the site, or a reply that is
    * not JSON (behaviour 7's part that needs no browser); "excluded": behaviour 8, counted and
    * nothing else kept; "seen": merged into its operation. Never throws, whatever the page sent.
-   * @param {Observation} observation @returns {"seen" | "excluded" | "ignored"}
+   * "telemetry": behaviour 66, counted as "excluded" is.
+   * @param {Observation} observation @returns {"seen" | "excluded" | "telemetry" | "ignored"}
    */
   observe(observation) {
     try {
@@ -1273,6 +1319,11 @@ export class RecordingShapes {
         this.#excluded++;
         this.#observed++;
         return "excluded";
+      }
+      if (isTelemetry(r)) {
+        this.#telemetry++;
+        this.#observed++;
+        return "telemetry";
       }
       const h = heldOf(r);
       this.#observed++;
@@ -1354,6 +1405,11 @@ export class RecordingShapes {
     return this.#excluded;
   }
 
+  /** Writes left out as telemetry (behaviour 66). */
+  get telemetry() {
+    return this.#telemetry;
+  }
+
   /** Observations taken that were not "ignored" (the cap of behaviour 33 counts these). */
   get observed() {
     return this.#observed;
@@ -1392,6 +1448,7 @@ export class RecordingShapes {
       site: this.#site,
       recorded: day,
       excluded: this.#excluded,
+      ...(this.#telemetry > 0 && { telemetry: this.#telemetry }),
       dropped,
       operations: list,
     });
@@ -1438,6 +1495,7 @@ export class RecordingShapes {
     this.#merged = null;
     this.#derive.clear();
     this.#excluded = 0;
+    this.#telemetry = 0;
     this.#observed = 0;
   }
 }

@@ -55,7 +55,7 @@ import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
  *   last good index staying in force, until one succeeds (behaviour 65)
  * @property {number} [unseen]  the operations a refresh added under `only` since the user last
  *   approved (behaviour 56)
- * @property {{ site: string, day: string, excluded: number, stale?: number,
+ * @property {{ site: string, day: string, excluded: number, telemetry?: number, stale?: number,
  *   age?: string | null } | null} [recorded]  a recorded service's or a seen list's site, the day
  *   its recording stopped and the requests it left out (docs/specs/recorded-apis.md behaviours 8
  *   and 14); a kept one's stale operations (behaviour 29) and the age warning of a description 30
@@ -108,6 +108,9 @@ const SEEN_STATE = "recorded, not kept";
 /** The requests a recording left out (recorded-apis behaviour 8), or "". @param {number} n */
 const excludedText = (n) =>
   n ? `${n} request${n === 1 ? "" : "s"} not recorded (order or payment)` : "";
+/** The writes a recording left out as telemetry (recorded-apis behaviour 66), or "". */
+const telemetryText = (/** @type {number | undefined} */ n) =>
+  n ? `${n} request${n === 1 ? "" : "s"} not recorded (telemetry)` : "";
 
 /**
  * What a seen list is for and how it goes (recorded-apis behaviours 14, 16 and 20): an agent's
@@ -188,7 +191,7 @@ export function apiItems(rows, today = "") {
           shownName(rec.site),
           `recorded ${rec.day}`,
           r.operations ?? "",
-          ...(excludedText(rec.excluded) ? [excludedText(rec.excluded)] : []),
+          ...[excludedText(rec.excluded), telemetryText(rec.telemetry)].filter(Boolean),
           seenUse(shownName(r.name)),
         ];
       } else if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
@@ -625,7 +628,8 @@ export function baseQuestion(b) {
  * a seen list), and every seen operation, `approved` false for one outside a kept `only`.
  * A kept one's stale operations (`stale`, behaviour 29) and an old description's age warning
  * (`age`, behaviour 31) are problems of the view.
- * @typedef {{ site: string, day: string, excluded: number, signIn: boolean | null,
+ * @typedef {{ site: string, day: string, excluded: number, telemetry?: number,
+ *   signIn: boolean | null,
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
  *   read: boolean, seen: number, approved: boolean }[] }} RecordedView
@@ -846,7 +850,12 @@ function recordedHead(rec, line) {
   line("site", shownName(rec.site));
   line(
     "recorded",
-    [rec.day, `${grouped(n)} operation${n === 1 ? "" : "s"} seen`, excludedText(rec.excluded)]
+    [
+      rec.day,
+      `${grouped(n)} operation${n === 1 ? "" : "s"} seen`,
+      excludedText(rec.excluded),
+      telemetryText(rec.telemetry),
+    ]
       .filter(Boolean)
       .join(" · "),
   );

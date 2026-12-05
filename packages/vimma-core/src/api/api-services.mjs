@@ -981,9 +981,18 @@ const STOP_REASONS = {
  * user stopped it, the operations seen, and the requests left out as ordering or paying, by
  * number only.
  * @param {{ name: string, reason: string, operations: number, excluded: number,
- *   minutes: number, requests: number }} stop  `minutes` and `requests`: the caps it ran with
+ *   telemetry?: number, minutes: number, requests: number }} stop  `minutes` and `requests`: the
+ *   caps it ran with; `telemetry`: the writes left out as telemetry (behaviour 66)
  */
-export function recordStopText({ name, reason, operations, excluded, minutes, requests }) {
+export function recordStopText({
+  name,
+  reason,
+  operations,
+  excluded,
+  telemetry = 0,
+  minutes,
+  requests,
+}) {
   const why = STOP_REASONS[reason];
   const head = `recording ${name} stopped${why ? `, ${why({ minutes, requests })}` : ""}`;
   const parts = [
@@ -993,7 +1002,10 @@ export function recordStopText({ name, reason, operations, excluded, minutes, re
     ...(excluded > 0
       ? [`${excluded} request${excluded === 1 ? "" : "s"} not recorded (order or payment)`]
       : []),
+    ...(telemetry > 0
+      ? [`${telemetry} request${telemetry === 1 ? "" : "s"} not recorded (telemetry)`]
+      : []),
   ];
-  const listed = operations > 0 || excluded > 0 ? " (:api lists them)" : "";
+  const listed = operations > 0 || excluded > 0 || telemetry > 0 ? " (:api lists them)" : "";
   return `${head}: ${parts.join(", ")}${listed}`;
 }

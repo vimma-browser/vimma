@@ -245,10 +245,11 @@ fn grouped(n: u64) -> String {
 
 /// `vimma_api_record`'s result (docs/specs/recorded-apis.md behaviours 48 and 52), in the words
 /// of vimma-core's api/record-ask.mjs: a start says that the recording runs with its caps, a
-/// stop gives the counts, why it had ended already, and whether the user is asked to replace a
-/// kept description. A name, a site and counts only: no value of the traffic.
+/// stop gives the counts (with behaviour 66's writes left out as telemetry), why it had ended
+/// already, and whether the user is asked to replace a kept description. A name, a site and
+/// counts only: no value of the traffic.
 fn api_record_text(result: &Value) -> Result<String, String> {
-    const KEYS: [&str; 9] = [
+    const KEYS: [&str; 10] = [
         "recording",
         "site",
         "state",
@@ -256,6 +257,7 @@ fn api_record_text(result: &Value) -> Result<String, String> {
         "requests",
         "operations",
         "excluded",
+        "telemetry",
         "reason",
         "replace_asked",
     ];
@@ -284,19 +286,22 @@ fn api_record_text(result: &Value) -> Result<String, String> {
     }
     let n = count(result, "operations")?;
     let out = count(result, "excluded")?;
+    let noise = match result.get("telemetry") {
+        None => 0,
+        Some(_) => count(result, "telemetry")?,
+    };
     let seen = if n == 0 {
         "no operation seen".to_string()
     } else {
         format!("{n} operation{} seen", if n == 1 { "" } else { "s" })
     };
-    let left = if out > 0 {
-        format!(
-            ", {out} request{} not recorded (order or payment)",
-            if out == 1 { "" } else { "s" }
-        )
-    } else {
-        String::new()
-    };
+    let plural = |k: u64| if k == 1 { "" } else { "s" };
+    let left = [(out, "order or payment"), (noise, "telemetry")]
+        .iter()
+        .filter(|(k, _)| *k > 0)
+        .map(|(k, why)| format!(", {k} request{} not recorded ({why})", plural(*k)))
+        .collect::<Vec<_>>()
+        .concat();
     let next = if n == 0 {
         "Do the task on the site's pages.".to_string()
     } else {

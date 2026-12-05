@@ -1619,6 +1619,8 @@ function stopRecordingOf(conn) {
     state: /** @type {const} */ ("stopped"),
     operations: last.operations,
     excluded: last.excluded,
+    // Behaviour 66: present only when some were, so a result without any reads as before.
+    ...(last.telemetry > 0 ? { telemetry: last.telemetry } : {}),
     ...(now ? {} : { reason: last.reason }),
     ...(kept && last.operations > 0 ? { replace_asked: true } : {}),
   };
