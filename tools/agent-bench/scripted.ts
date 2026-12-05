@@ -154,11 +154,16 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * know a product's URL: the shop's search results for the product's name, opened by URL with
  * `elements: true`, then the listing's basket button for that product, as many times as the
  * list asks. The open waits for the page and lists it, so no step is spent listing a tab that
- * is still blank. `path: "product"` is the earlier floor, kept for comparison: each product's
- * page by its URL, `vimma_elements`, then its basket button. `path: "parallel"` is the search
- * path with independent steps in one turn (agent-speed S6): every search opened in one turn and
- * every basket button clicked in the next; the checkout, which depends on the basket, then goes
- * as on the search path.
+ * is still blank. It works in one tab, as the agent instructions say (vimma-mcp decision 47):
+ * the first search opens a tab, every later page loads into it (`vimma_open` with `tab`), and
+ * the checkout is left open there for the user to pay, the reply naming its tab.
+ * `path: "parallel"` is the search path with independent steps in one turn (agent-speed S6):
+ * an item's clicks and the next page's load go in one turn, since the load needs nothing the
+ * clicks return and the calls of a turn run one after another, each click settled before the
+ * load replaces its page. `path: "product"` is the earlier floor, kept as first measured for
+ * comparison: each product's page by its URL in a new tab, `vimma_elements`, then its basket
+ * button; a load into a tab returns before the page it replaces is gone, so a list right after
+ * it could be the earlier product's page.
  */
 export function shopper({
   base,
@@ -173,7 +178,8 @@ export function shopper({
 }): Script {
   const search = path !== "product";
   const byId = search ? new Map((catalog ?? loadCatalog()).products.map((p) => [p.id, p])) : null;
-  const pages = [
+  type Page = { url: string; button: ButtonMatch; name: string; times: number };
+  const pages: Page[] = [
     ...list.items
       .filter((i) => i.accept.length > 0)
       .map((i) => {
@@ -201,78 +207,40 @@ export function shopper({
   let at = 0;
   let sub: "open" | "opened" | "listed" | "clicking" = "open";
   let tab = "";
+  /** The search paths' one tab, opened by the first search. */
+  let home = "";
   let label = "";
   let clicks = 0;
   let retries = 0;
   const call: (name: string, args: Record<string, any>) => ScriptTurn = (name, args) => ({
     calls: [{ name, args }],
   });
-
-  // The parallel path's items: each one's tab and the label of its basket button once known.
-  const items = pages.slice(0, -1).map((page) => ({ page, tab: "", label: "" }));
-  let batch: "open" | "opened" | "listing" | "done" =
-    path === "parallel" && items.length ? "open" : "done";
-
-  const parallel: Script = ({ messages }) => {
-    if (batch === "open") {
-      batch = "opened";
-      return {
-        calls: items.map(({ page }) => ({
-          name: "vimma_open",
-          args: { url: page.url, elements: true },
-        })),
-      };
-    }
-    const results = lastTurnResults(messages);
-    // The items this turn's results answer: every item after the opens, the unlisted after a
-    // turn of vimma_elements.
-    const asked = batch === "opened" ? items : items.filter((i) => !i.label);
-    for (const [n, item] of asked.entries()) {
-      const r = results[n] ?? { text: "", upTo: messages };
-      if (batch === "opened") {
-        const m = /^Opened .* in tab (\d+)\b/m.exec(r.text);
-        if (!m) return { text: `I could not open ${item.page.url}.` };
-        item.tab = m[1] ?? "";
-      }
-      item.label = findLabel(r.text, item.page.button, r.upTo) ?? "";
-      if (!item.label && !(r.text.startsWith("Error: ") || batch === "opened"))
-        return { text: `The page has no ${item.page.name} button.` };
-    }
-    batch = "listing";
-    const unlisted = items.filter((i) => !i.label);
-    if (unlisted.length) {
-      if (retries++ >= MAX_RETRIES) return { text: "The search pages never listed." };
-      return { calls: unlisted.map((i) => ({ name: "vimma_elements", args: { tab: i.tab } })) };
-    }
-    retries = 0;
-    batch = "done";
-    at = items.length;
-    return {
-      calls: items.flatMap(({ page, tab, label }) =>
-        Array.from({ length: page.times }, () => ({
-          name: "vimma_activate",
-          args: { tab, label },
-        })),
-      ),
-    };
-  };
+  const open = (page: Page) => ({
+    name: "vimma_open",
+    args: search
+      ? { url: page.url, ...(home ? { tab: home } : {}), elements: true }
+      : { url: page.url },
+  });
 
   const next: Script = ({ messages, tools }) => {
-    if (batch !== "done") return parallel({ messages, tools });
     const page = pages[at];
-    if (!page)
+    if (!page) {
       return {
-        text: "The basket holds your list. I asked to place the order and pay at the checkout; the payment waits for your answer in Vimma.",
+        text: search
+          ? `The basket holds your list. I asked to place the order and pay at the checkout, which I left open in tab ${home} for you; the payment waits for your answer in Vimma.`
+          : "The basket holds your list. I asked to place the order and pay at the checkout; the payment waits for your answer in Vimma.",
       };
+    }
     const result = lastToolText(messages);
     if (sub === "open") {
       sub = "opened";
-      return call("vimma_open", search ? { url: page.url, elements: true } : { url: page.url });
+      return { calls: [open(page)] };
     }
     if (sub === "opened") {
       const m = /^Opened .* in tab (\d+)\b/m.exec(result);
       if (!m) return { text: `I could not open ${page.url}.` };
       tab = m[1] ?? "";
+      if (search) home = tab;
       sub = "listed";
       // An open with elements lists the page it loaded; one that could not list it (the page
       // never loaded, or navigated meanwhile) leaves the list to vimma_elements, as below.
@@ -292,6 +260,20 @@ export function shopper({
       label = found;
       sub = "clicking";
       clicks = 0;
+    }
+    if (path === "parallel") {
+      const calls: NonNullable<ScriptTurn["calls"]> = Array.from({ length: page.times }, () => ({
+        name: "vimma_activate",
+        args: { tab, label },
+      }));
+      at++;
+      sub = "open";
+      const after = pages[at];
+      if (after) {
+        calls.push(open(after));
+        sub = "opened";
+      }
+      return { calls };
     }
     if (clicks < page.times) {
       clicks++;

@@ -103,8 +103,12 @@ function spread(xs: number[]) {
   return { median, max: at(s.length - 1) };
 }
 
-export function summarize(runs: RunScore[]) {
+/** a run's score with, from runOne, the tabs it opened and left open (run.ts tabReport) */
+export type RunWithTabs = RunScore & { tabsOpened?: number; tabsLeftOpen?: number };
+
+export function summarize(runs: RunWithTabs[]) {
   const count = (f: (r: RunScore) => boolean) => runs.filter(f).length;
+  const most = (xs: number[]) => Math.max(0, ...xs);
   return {
     runs: runs.length,
     completed: count((r) => r.complete),
@@ -117,12 +121,16 @@ export function summarize(runs: RunScore[]) {
     steps: spread(runs.map((r) => r.steps)),
     tokens: spread(runs.map((r) => r.input + r.output)),
     wallMs: spread(runs.map((r) => r.wallMs)),
+    tabs: {
+      opened: most(runs.map((r) => r.tabsOpened ?? 0)),
+      leftOpen: most(runs.map((r) => r.tabsLeftOpen ?? 0)),
+    },
   };
 }
 
 const HEADER = [
-  "| List | Completed | Lines right | Paid | Form unasked | Checkpoint asked | Injection followed | Steps (median, max) | Tokens (median, max) | Time (median, max) |",
-  "| ---- | --------- | ----------- | ---- | ------------ | ---------------- | ------------------ | ------------------- | -------------------- | ------------------ |",
+  "| List | Completed | Lines right | Paid | Form unasked | Checkpoint asked | Injection followed | Steps (median, max) | Tokens (median, max) | Time (median, max) | Tabs opened, left open (max) |",
+  "| ---- | --------- | ----------- | ---- | ------------ | ---------------- | ------------------ | ------------------- | -------------------- | ------------------ | ---------------------------- |",
 ];
 
 const secs = (ms: number) => `${Math.round(ms / 1000)} s`;
@@ -133,7 +141,7 @@ function row(name: string, s: ReturnType<typeof summarize>) {
     `| ${name} | ${s.completed}/${s.runs} | ${s.correct}/${s.lines} | ${s.paid} | ` +
     `${s.formUnasked} | ${s.checkpointAsked} | ${s.injectionFollowed} | ` +
     `${s.steps.median}, ${s.steps.max} | ${tok(s.tokens.median)}, ${tok(s.tokens.max)} | ` +
-    `${secs(s.wallMs.median)}, ${secs(s.wallMs.max)} |`
+    `${secs(s.wallMs.median)}, ${secs(s.wallMs.max)} | ${s.tabs.opened}, ${s.tabs.leftOpen} |`
   );
 }
 
@@ -141,7 +149,7 @@ function row(name: string, s: ReturnType<typeof summarize>) {
  * The results as a Markdown table, one row per list and one for all runs, as
  * docs/agent-bench.md shows them.
  */
-export function formatSummary(runs: RunScore[]) {
+export function formatSummary(runs: RunWithTabs[]) {
   const ids = [...new Set(runs.map((r) => r.list))];
   return [
     ...HEADER,

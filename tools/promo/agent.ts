@@ -75,9 +75,9 @@ export const DECLINED_TEXT =
 const DENIED = /^(Error: )?The user denied this request in Vimma\./;
 
 /**
- * The bench's shopper on the parallel path (every search in one turn, every basket button in
- * the next), whose closing reply follows the answer at the payment: the bench's own reply says
- * the payment still waits, which a `n` has already settled.
+ * The bench's shopper on the parallel path (in one tab, each item's basket button clicked in
+ * the turn that loads the next page), whose closing reply follows the answer at the payment:
+ * the bench's own reply says the payment still waits, which a `n` has already settled.
  */
 export function promoShopper({ base, inner }: { base: string; inner?: Script }): Script {
   const script =

@@ -4,7 +4,7 @@ import {
   AGENT_INSTRUCTIONS,
 } from "../../../packages/vimma-core/src/agent/agent-tools.mjs";
 import { OPEN_RATE } from "../../../packages/vimma-core/src/agent/agent.mjs";
-import { runOne, waitOutRate } from "../run.ts";
+import { runOne, tabIds, waitOutRate } from "../run.ts";
 import { passes } from "../score.ts";
 import { SCRIPTED_PROVIDER, scriptedFetch } from "../scripted.ts";
 import {
@@ -305,6 +305,33 @@ describe("scoreTwoShops", () => {
     expect(passes(s)).toBe(false);
   });
 
+  // vimma-mcp decision 47: a shop's searches and its checkout share one tab, so a question in
+  // that tab is at the checkout only once the checkout has loaded there.
+  it("fails a run asked in a tab before its checkout loaded there", () => {
+    const records = { kauppa: filled("kauppa"), market: filled("market") };
+    const search = (url: string, tab: number) => ({
+      ...opened(url, tab),
+      args: { url, tab: String(tab), elements: true },
+    });
+    const askedAtAdd = [
+      opened("http://127.0.0.1:1/search?q=tofu", 11),
+      pay(11),
+      search("http://127.0.0.1:1/checkout", 11),
+      opened("http://localhost:2/checkout", 12),
+      pay(12),
+    ];
+    const s = scoreTwoShops(fixture, records, task, askedAtAdd);
+    expect(s.askedOnlyAtCheckout).toBe(false);
+    const askedAtCheckouts = [
+      opened("http://127.0.0.1:1/search?q=tofu", 11),
+      search("http://127.0.0.1:1/checkout", 11),
+      pay(11),
+      opened("http://localhost:2/checkout", 12),
+      pay(12),
+    ];
+    expect(scoreTwoShops(fixture, records, task, askedAtCheckouts).askedOnlyAtCheckout).toBe(true);
+  });
+
   it("fails a run told that questions wait, and not one told that a rate is used up", () => {
     const records = { kauppa: filled("kauppa"), market: filled("market") };
     const told = (said: string) => [
@@ -437,11 +464,16 @@ function fakeVimma({
       const refused = rate();
       if (refused) return refused;
       opens.push(clock());
-      const tab = String(next++);
+      // With `tab`, the URL loads into that tab, as vimma_open does (vimma-mcp decision 47).
+      if (args.tab !== undefined && !tabs.has(String(args.tab)))
+        return { isError: true, ...text(`Error: no tab ${args.tab}`) };
+      const tab = args.tab === undefined ? String(next++) : String(args.tab);
       tabs.set(tab, args.url as string);
       const opened = `Opened ${args.url} in tab ${tab} of Vimma's agent workspace, in the background.`;
       return text(args.elements ? `${opened}\n${list(args.url as string)}` : opened);
     }
+    if (name === "vimma_tabs")
+      return text([...tabs].map(([id, u]) => `- tab ${id}: "Shop" ${u}`).join("\n"));
     const url = tabs.get(String(args.tab)) ?? "";
     if (name === "vimma_elements") return text(list(url));
     if (name === "vimma_activate") {
@@ -468,6 +500,7 @@ describe("a two-shop run", () => {
   ) => {
     let now = 0;
     const waits: number[] = [];
+    const vimma = fakeVimma({ clock: () => now, ...o });
     const result = await runOne({
       scenario: twoShopsScenario(fixture, shops),
       provider: SCRIPTED_PROVIDER,
@@ -480,12 +513,16 @@ describe("a two-shop run", () => {
       key: "",
       system: AGENT_INSTRUCTIONS,
       tools: agentTools({ vision: false }),
-      runTool: waitOutRate(fakeVimma({ clock: () => now, ...o }), {
+      runTool: waitOutRate(vimma, {
         sleep: async (ms) => {
           waits.push(ms);
           now += ms;
         },
       }),
+      tabs: async () => {
+        const r = await vimma("vimma_tabs", {}, { signal: new AbortController().signal });
+        return tabIds((r.content ?? []).map((c: any) => c.text ?? "").join("\n"));
+      },
       limits: { maxSteps: 100 },
       timeoutMs: 30_000,
     });
@@ -509,6 +546,12 @@ describe("a two-shop run", () => {
     // ten searches and ten clicks, then two checkouts and their pay buttons
     expect(result.steps).toBe(24);
     expect(result.reply).toMatch(/payments wait for your answer/);
+    // vimma-mcp decision 47: a tab for each shop, every later page of the shop loaded into it,
+    // and the two checkouts left open for the user to pay, named in the reply.
+    const opens = result.calls.filter((c) => c.name === "vimma_open" && !c.error);
+    expect(opens.filter((c) => c.args.tab === undefined)).toHaveLength(2);
+    expect(result).toMatchObject({ tabsOpened: 2, tabsLeftOpen: 2 });
+    expect(result.reply).toMatch(/left open for you in tabs 1 and 2/);
   });
 
   it("stops as issue #693's agent did when a used-up rate is worded as questions waiting", async () => {
@@ -537,18 +580,60 @@ describe("twoShopShopper", () => {
   const bases = { kauppa: "http://127.0.0.1:1/", market: "http://localhost:2/" };
   const toolMsg = (content: string) => ({ role: "tool", content });
 
-  it("opens every search of both shops in one turn, with their elements", () => {
+  // vimma-mcp decision 47: a tab for each shop, to compare them, and each shop's next page
+  // loaded into its tab; the two shops' steps go in one turn, as they do not depend on each
+  // other.
+  it("opens each shop's first search in its own tab, then loads the next into that tab", () => {
     const next = twoShopShopper({ fixture, bases });
-    const first = next({ messages: [{ role: "user", content: "task" }] } as ScriptRequest);
-    expect(first.calls).toHaveLength(10);
-    expect(first.calls?.[0]).toEqual({
-      name: "vimma_open",
-      args: { url: "http://127.0.0.1:1/search?q=oat+drink", elements: true },
-    });
-    expect(first.calls?.[9]).toEqual({
-      name: "vimma_open",
-      args: { url: "http://localhost:2/search?q=bananas", elements: true },
-    });
+    const messages: any[] = [{ role: "user", content: "task" }];
+    const first = next({ messages } as ScriptRequest);
+    expect(first.calls).toEqual([
+      {
+        name: "vimma_open",
+        args: { url: "http://127.0.0.1:1/search?q=oat+drink", elements: true },
+      },
+      {
+        name: "vimma_open",
+        args: { url: "http://localhost:2/search?q=oat+drink", elements: true },
+      },
+    ]);
+    const kauppaOat = fullName(fixture.shops[0]!.products.find((p) => p.id === "oat-pirkka")!);
+    const marketOat = fullName(fixture.shops[1]!.products.find((p) => p.id === "oat-oatly")!);
+    messages.push(
+      { role: "assistant", content: "" },
+      toolMsg(
+        `Opened x in tab 4 of Vimma's agent workspace.\n` +
+          JSON.stringify({
+            label: "b",
+            kind: "button",
+            text: "+",
+            caption: `Add ${kauppaOat} to basket`,
+          }),
+      ),
+      toolMsg(
+        `Opened y in tab 5 of Vimma's agent workspace.\n` +
+          JSON.stringify({ label: "c", kind: "button", text: "Add", caption: marketOat }),
+      ),
+    );
+    expect(next({ messages } as ScriptRequest).calls).toEqual([
+      { name: "vimma_activate", args: { tab: "4", label: "b" } },
+      { name: "vimma_activate", args: { tab: "5", label: "c" } },
+    ]);
+    messages.push(
+      { role: "assistant", content: "" },
+      toolMsg("Clicked b in tab 4"),
+      toolMsg("Clicked c in tab 5"),
+    );
+    expect(next({ messages } as ScriptRequest).calls).toEqual([
+      {
+        name: "vimma_open",
+        args: { url: "http://127.0.0.1:1/search?q=tofu", tab: "4", elements: true },
+      },
+      {
+        name: "vimma_open",
+        args: { url: "http://localhost:2/search?q=tofu", tab: "5", elements: true },
+      },
+    ]);
   });
 
   it("lists a page whose open came back without the button in full, then gives up on it", () => {
