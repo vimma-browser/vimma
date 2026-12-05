@@ -9,7 +9,8 @@ Issues: [#165](https://github.com/vimma-browser/vimma/issues/165),
 [#850](https://github.com/vimma-browser/vimma/issues/850) (the second follow-up),
 [#1522](https://github.com/vimma-browser/vimma/issues/1522) (the third follow-up),
 [#1873](https://github.com/vimma-browser/vimma/issues/1873) (the fourth follow-up),
-[#2060](https://github.com/vimma-browser/vimma/issues/2060) (the fifth follow-up)
+[#2060](https://github.com/vimma-browser/vimma/issues/2060) (the fifth follow-up),
+[#2020](https://github.com/vimma-browser/vimma/issues/2020) (the sixth follow-up)
 
 ## Summary
 
@@ -806,6 +807,70 @@ focus entered before the reply still ends. Rule K4 in
 
 - `docs/guide.md`, "Normal and insert mode": keys typed in quick succession keep their order.
 - `docs/security/13-page-modes.md`: rule K4 names the tests.
+- `CHANGELOG.md`: from the commit.
+
+## Follow-up: chat-style pages
+
+Keyboard use of chat-style pages (a composer that is a `contenteditable` editor, dialogs that
+close on `Esc`, search boxes that are roles rather than fields) found several cases where the
+mode and the focus disagreed ([#2020](https://github.com/vimma-browser/vimma/issues/2020)). Each
+lands as its own pull request; this section grows with them.
+
+### Problem
+
+- **`gi` with a search box that is not a field.** A `div` with `role="searchbox"`,
+  `contenteditable="false"` and no `tabindex` (Zulip's left sidebar has one) counts as a text
+  field by its role, and was the first field `gi` and `i` picked. It cannot take focus, but the
+  child answered that a field had taken focus: the tab entered insert with the document's body
+  focused, and every key went to the page's own shortcuts until `Esc`.
+
+### Behaviour
+
+12. **`gi` and `i` pick only fields that can take focus.** A field that Firefox would not focus
+    (an element with no `tabindex` that is neither a form control nor an editor) is skipped and
+    not counted: on such a page `gi` focuses the first real field and `2gi` the second. `gi` enters
+    insert only when the field it picked has focus afterwards; with no such field it says so and
+    stays in normal mode, as on a page with no field. `i` with no such field is still the
+    pass-through insert of behaviour 3.
+
+### Research
+
+- **Firefox.** `nsIFocusManager.elementIsFocusable` checks "if given element (or potentially a
+  descendant, see setFocus) is focusable" (`dom/interfaces/base/nsIFocusManager.idl`, Firefox
+  161.0.1), after building the document's frames (`nsFocusManager::FlushAndCheckIfFocusable`,
+  `dom/base/nsFocusManager.cpp`). A `div` with `contenteditable="false"` and no `tabindex` is
+  not; an editor (`contenteditable`) is.
+- **Vimma.** `#focusInput` (`actors/VimmaChild.sys.mjs`) answered `true` whenever it found a
+  candidate, although `#focusAtEnd` reported that the element had not taken focus.
+
+### Decisions
+
+29. **Skip what cannot take focus, before counting,** because a field nobody can type into is not
+    one a count should land on: `2gi` on Zulip would otherwise reach the first real field, and
+    `gi` nothing. Rejected: trying candidates in order until one takes focus, because a focus
+    has side effects on the page (its `focus` handlers, a scroll), and a count must name the
+    same field each time.
+30. **The answer is whether the field has focus,** not whether one was found, because the parent
+    enters explicit insert on that answer, and explicit insert with nothing focused is the state
+    behaviour 1 cannot get out of without `Esc`.
+
+### Security and privacy
+
+Nothing new crosses between processes: the child asks its own document's focus manager, and
+the answer it sends is the same boolean as before, now false in one more case. A page cannot use
+this to enter insert; it can only make `gi` skip an element of its own.
+
+### Tests
+
+`tests/browser/browser_vimma_normal_extras.js`, a page with that search box before two inputs:
+
+- `gi_and_i_skip_a_field_that_cannot_take_focus`: `i`, `gi` and `2gi` focus the first and second
+  input and enter insert. It failed before the change (`i` left the body focused).
+- `gi_with_only_a_field_that_cannot_take_focus_stays_normal`: `gi` says there is no text field and
+  stays in normal mode. It failed before the change (the tab entered insert).
+
+### Docs and changelog
+
 - `CHANGELOG.md`: from the commit.
 
 ## Open questions
