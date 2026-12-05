@@ -101,6 +101,10 @@
           xhr.send();
         });
       }
+      /** The search as a JSON:API shop names it: a version in the path, bracketed names. */
+      function searchV2(q, size) {
+        return send("GET", `/api/v2/search?filter[q]=${encodeURIComponent(q)}&page[size]=${size}`);
+      }
       function session() {
         return send("GET", "/api/session");
       }

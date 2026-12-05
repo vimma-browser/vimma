@@ -2283,17 +2283,19 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
  * class, since none is followed (RA9). `fits` says whether the reply fits the description
  * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
- * does.
+ * does. The stale error of a write answered below 400 says first that the change was made (a
+ * JSON 2xx) or may have been (a redirect, or a page where JSON was expected), so that the agent
+ * does not make it again through the pages; a persisted-query error says nothing of it.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
- * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {boolean} read
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded) {
+function recordedReply(outcome, net, asked, recorded, read) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
     /** @type {{ status: number, replyTop: "object" | "array" | "other",
-     *   replyAlways: string[], graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
+     *   replyAlways: string[], seen: number, graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
       operation.recorded
     );
   const drift =
@@ -2327,7 +2329,26 @@ function recordedReply(outcome, net, asked, recorded) {
     if (m && m.description === described) m.ids.add(operation.id);
     else staleMarks.set(asked.name, { description: described, ids: new Set([operation.id]) });
     saveRecorded();
-    return { net: "stale", error: staleError(asked.name, operation.id), sent: true, ...kept };
+    const stale = staleError(asked.name, operation.id);
+    // A JSON reply of 2xx answers a write that was carried out. A redirect, which is not
+    // followed (RA9), and a page where JSON was expected (a challenge may stand in front of the
+    // site) say less; a persisted-query error says the site ran nothing.
+    const made =
+      read || net.status >= 400 || drift?.signal === "persisted-query"
+        ? ""
+        : net.status < 300 && drift?.signal !== "not-json"
+          ? "was"
+          : "may have been";
+    return {
+      net: "stale",
+      error: made
+        ? `the service answered ${net.status}, so the change ${made} made` +
+          (made === "was" ? "" : " (check on the site's pages before you make it again)") +
+          `, but ${stale}`
+        : stale,
+      sent: true,
+      ...kept,
+    };
   }
   if (net.status === 401 || net.status === 403) {
     return {
@@ -3830,7 +3851,8 @@ export const ApiHost = {
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
    *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string,
-   *   saveAs?: string, follow?: SaveFollow, pace?: () => Promise<string | null>,
+   *   saveAs?: string, follow?: SaveFollow,
+   *   pace?: (last?: () => Promise<boolean>) => Promise<string | null | false>,
    *   recorded?: RecordedCallOptions }} options
    *   `asked`: the entry the request and its question were built from; `owner`: the connection
    *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
@@ -3840,7 +3862,9 @@ export const ApiHost = {
    *   docs/specs/agent-export.md behaviour 16, with the service's next pages in it (savePages),
    *   each counted and told through `follow`; `pace`: a batch's turn of decision 44, taken after
    *   every other wait, so that the second it counts starts when the request goes out; it
-   *   answers why nothing is to be sent after all, or null)
+   *   answers why nothing is to be sent after all, or null; given `last`, the recorded call's
+   *   second name lookup, it runs it after its wait and before its turn, and answers false when
+   *   that refused the name)
    * @returns {Promise<CallOutcome>}
    *   `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch sends
    *   the request once more (behaviour 51);
@@ -3965,8 +3989,9 @@ export const ApiHost = {
     }
     if (pace && !recorded) {
       // Last of the waits: from here to the channel's open there is no await (ApiNet.send).
+      // Without a lookup to run, the pace never answers false.
       const stop = await pace();
-      if (stop !== null) return { net: "off", error: stop };
+      if (typeof stop === "string") return { net: "off", error: stop };
       if (!still()) return { net: "changed", error: changed(service) };
     }
     /** The derived values this recorded call sends, withheld from its reply (RA12). */
@@ -4029,16 +4054,22 @@ export const ApiHost = {
        * cap and the container's cookie again (step 5), the call counted as it passes the cap
        * with no wait between, so that calls made at the same time cannot all fit (RA10), and
        * the pace's second counts from the channel's open; it is taken back below when nothing
-       * was sent.
+       * was sent. The name's second lookup (`lookAgain`) is made after the pace's wait and before
+       * its turn, so that nothing waits between the turn and the open.
+       * @param {() => Promise<boolean>} lookAgain
        */
-      const ready = async () => {
+      const ready = async (lookAgain) => {
         if (!recorded) return true;
         if (pace) {
-          const stop = await pace();
+          const stop = await pace(lookAgain);
+          // The name was refused at its second lookup: ApiNet.send says why.
+          if (stop === false) return false;
           if (stop !== null) {
             hold.why = { net: "off", error: stop };
             return false;
           }
+        } else if (!(await lookAgain())) {
+          return false;
         }
         // The feature turned off, or the service's file changed, during the lookup or the pace.
         if (!recordedOn()) {
@@ -4144,7 +4175,7 @@ export const ApiHost = {
     };
     const startedAt = Date.now();
     const first = await once(request, url);
-    if (recorded) return recordedReply(first, lastNet, asked, recorded);
+    if (recorded) return recordedReply(first, lastNet, asked, recorded, request.read);
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {
       request,
