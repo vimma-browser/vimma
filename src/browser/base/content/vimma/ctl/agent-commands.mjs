@@ -57,6 +57,7 @@ import {
   writeRecord,
 } from "../core/api-agent.mjs";
 import { buildRecordedRequest } from "../core/recorded-request.mjs";
+import { notCoveredText } from "../core/recorded-uncovered.mjs";
 import { derivedReads } from "../core/recorded-derive.mjs";
 import { staleError } from "../core/recorded-drift.mjs";
 import { recordedProposeWhat } from "../core/recorded-propose.mjs";
@@ -1741,6 +1742,8 @@ function stopRecordingOf(conn) {
     excluded: last.excluded,
     // Behaviour 66: present only when some were, so a result without any reads as before.
     ...(last.telemetry > 0 ? { telemetry: last.telemetry } : {}),
+    // Behaviour 69: one line inside the delimiters, since it names hosts a page chose.
+    ...(last.notCovered ? { not_covered: wrapUntrusted(notCoveredText(last.notCovered)) } : {}),
     ...(now ? {} : { reason: last.reason }),
     ...(kept && last.operations > 0 ? { replace_asked: true } : {}),
   };
@@ -2645,6 +2648,7 @@ const COMMANDS = {
         return recordedFindResult(args.service, found.index, args, {
           only: found.only,
           readOps: found.readOps,
+          notCovered: found.notCovered,
         });
       } catch (e) {
         if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);

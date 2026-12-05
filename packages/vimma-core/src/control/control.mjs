@@ -1986,6 +1986,7 @@ function checkApiRecordResult(result, errors) {
       "telemetry",
       "reason",
       "replace_asked",
+      "not_covered",
     ],
     errors,
     "result.",
@@ -2004,6 +2005,18 @@ function checkApiRecordResult(result, errors) {
   }
   if ("replace_asked" in result && typeof result.replace_asked !== "boolean") {
     errors.push("result.replace_asked must be a boolean");
+  }
+  // recorded-apis behaviour 69: one line as Vimma wrapped it, since it names hosts a page chose.
+  if (
+    "not_covered" in result &&
+    !(
+      insideDelimiters(result.not_covered) &&
+      /^[^\r\n\u2028\u2029]+$/.test(
+        String(result.not_covered).slice(UNTRUSTED_OPEN.length + 1, -(UNTRUSTED_CLOSE.length + 1)),
+      )
+    )
+  ) {
+    errors.push("result.not_covered must be one line inside the untrusted-content delimiters");
   }
 }
 
