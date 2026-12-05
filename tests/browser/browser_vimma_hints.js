@@ -1069,3 +1069,21 @@ add_task(async function many_clipped_boxes_keep_the_collection_within_budget() {
     Assert.less(times[1], 1000, "collection under 1000 ms");
   });
 });
+
+// The walk's cap holds within one element's children too: a container with 200,000 children
+// that are not displayed costs at most the cap's reads.
+add_task(async function a_container_with_many_children_keeps_the_collection_within_budget() {
+  await withPage(CLIPPED + "?wide", async (browser) => {
+    const times = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      await VimmaActors.collectHints(browser, "hint.follow");
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    info(
+      `200,000 children: child ${VimmaActors._lastCollectMs.toFixed(1)} ms; all: ${times.map((t) => t.toFixed(1)).join(", ")}`,
+    );
+    Assert.less(times[1], 250, "collection under 250 ms");
+  });
+});

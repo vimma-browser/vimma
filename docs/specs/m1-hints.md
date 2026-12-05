@@ -302,7 +302,8 @@ those of their shadow roots) that it did not find. A child with no part of its b
 viewport is skipped. One with a `clip-path`, and every element on screen inside it, is added to
 what is on screen; the occlusion check that every target already passes (`elementFromPoint` at
 its centre and four inner corners, whose point hit tests check the clip at each point) then
-drops what the clip hides, what is hidden and what takes no pointer events. A subframe, which
+drops what the clip hides, and what neither shows nor takes a click itself or through anything
+it holds. A subframe, which
 gets no occlusion check later, is checked so before it is added. Any other child on
 screen is walked too, since a clipped element can sit inside an element that takes no pointer
 events, or one with no box of its own (`display: contents`, whose box reads as empty). The walk
@@ -354,6 +355,10 @@ centre):
   viewport, each clipped to leave out its own centre) the seven controls keep their labels and a
   collection takes under 1,000 ms. With a second hit test per clipped element, capped at 256, it
   took 620 ms and found 3 targets.
+- `a_container_with_many_children_keeps_the_collection_within_budget`: with `?wide` (a container
+  on screen with 200,000 children that are not displayed) a collection takes under 250 ms. It
+  took about 500 ms while the cap was checked only between one element's children and the
+  next's.
 
 ### Security and privacy
 
@@ -363,4 +368,5 @@ checks of `parseHintReply`, each having passed the occlusion check, so a control
 gets no label, and an agent's element list (which uses the same collection) does not list it.
 The walk is bounded by its cap of 10,000 box reads per frame. Subframes, which get no occlusion
 check later (Limits), are added by the walk only when a click at them would land on them, so a
-frame in the part a clip hides gets no labels from this change.
+frame wholly in the part a clip hides gets no labels from this change; one with any part shown
+gets labels over its whole viewport, as any frame does.

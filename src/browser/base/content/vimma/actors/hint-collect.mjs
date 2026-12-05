@@ -224,14 +224,14 @@ function onScreenElements(win, vw, vh) {
   /** @type {[Element, boolean][]} element, and whether a left-out clip holds it */
   const queue = [...out].map((el) => /** @type {[Element, boolean]} */ ([el, false]));
   let reads = 0;
-  for (let next = queue.pop(); next && reads < CLIP_WALK_MAX_READS; next = queue.pop()) {
+  walk: for (let next = queue.pop(); next; next = queue.pop()) {
     const [el, clipped] = next;
     const shadow = /** @type {{ openOrClosedShadowRoot?: ShadowRoot | null }} */ (el)
       .openOrClosedShadowRoot;
     for (const list of shadow ? [el.children, shadow.children] : [el.children]) {
       for (const child of list) {
         if (out.has(child)) continue;
-        reads++;
+        if (++reads > CLIP_WALK_MAX_READS) break walk;
         const box = boxOnScreen(win, child, vw, vh);
         if (box === undefined) continue;
         const inClip = clipped || (!!box && win.getComputedStyle(child)?.clipPath !== "none");

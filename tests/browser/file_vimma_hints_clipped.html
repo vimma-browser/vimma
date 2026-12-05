@@ -61,6 +61,14 @@
     <script>
       // `?many`: thousands of boxes over the whole viewport, each clipped to leave out its own
       // centre, so that no hit test ever finds them.
+      // `?wide`: one container on screen with 200,000 children that are not displayed, which the
+      // walk reads past the viewport's hit test.
+      if (location.search.includes("wide")) {
+        const wide = document.createElement("div");
+        wide.style = "height: 10px";
+        wide.innerHTML = '<p style="display: none"></p>'.repeat(200000);
+        document.body.prepend(wide);
+      }
       if (location.search.includes("many")) {
         for (let i = 0; i < 3000; i++) {
           const d = document.createElement("div");
