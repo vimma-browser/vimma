@@ -828,8 +828,9 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8); `omit`: the
  *   fields a recorded description's derived values come from (recorded-derive.mjs
  *   derivedSourceFields), left out before `fields` applies (recorded-apis behaviour 27);
- *   `recorded`: a recorded service's call, whose failed reply that is not JSON keeps its status
- *   and problem without its body (recorded-apis behaviour 29)
+ *   `recorded`: a recorded service's call, whose reply that is not JSON is never shown: a failed
+ *   one keeps its status and problem without its body, a 2xx one is a tool error (recorded-apis
+ *   behaviour 29)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
  *   problem?: string, save?: undefined, page?: undefined }}
  * @throws {ApiAgentError}
@@ -896,14 +897,16 @@ export function callResult(
       request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
     );
   }
-  // A recorded site's error page is no reply of its API, and holds what its pages show a
-  // signed-in user (a name, a token in a form), so it is not shown (recorded-apis behaviour 29).
-  const errorPage = recorded && net.status >= 300 && !isJson(mediaType(net.contentType ?? ""));
+  // A recorded site's page (an error page, or a 200 page where an operation recorded as a
+  // redirect or an error used to answer) is no reply of its API, and holds what its pages show a
+  // signed-in user (a name, a token in a form), so it is not shown, whatever its status
+  // (recorded-apis behaviour 29). A 2xx one becomes the tool error below.
+  const errorPage = recorded && !isJson(mediaType(net.contentType ?? ""));
   const trimmed = errorPage
     ? {
         withheld:
-          "the reply is not JSON (an error page of the site), so it is not shown: use the " +
-          "service's pages if the status does not say what was wrong",
+          "the reply is not JSON (a page of the site, such as an error page), so it is not " +
+          "shown: use the service's pages if the status does not say what was wrong",
       }
     : leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;

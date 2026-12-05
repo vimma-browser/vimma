@@ -413,9 +413,10 @@ agent-apis to be in force.
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
     with its status and its body as untrusted content, as agent-apis behaviour 14 returns a 4xx
-    reply; one that is not JSON goes back with its status and without its body, because a
-    site's error page is no reply of its API and may hold what the site's pages show a
-    signed-in user. A reply that asks for back-off is handled as behaviour 28 says, and
+    reply. A reply that is not JSON never reaches the agent, whatever its status: a failed one
+    goes back with its status and without its body, and a 2xx one (where an operation
+    recorded as a redirect or an error now gets a page) is a tool error, because a page of the
+    site is no reply of its API and may hold what the site's pages show a signed-in user. A reply that asks for back-off is handled as behaviour 28 says, and
     any other reply with status 401 or 403 is a tool error that says to sign in on the site's
     pages: `in this conversation` when the call's container is a conversation's own,
     `in the agent workspace` when it is the agent workspace's own. These two mark nothing,
@@ -1025,8 +1026,9 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     included, with the connection's own DNS cache key (the container and the partition key of
     its cookie jar settings), and refuses it before its channel opens when an address is local.
     An answer that changes after the lookup with the entry gone, and a proxy, stay outside, as
-    for agent-apis' writes; so does a TLS client certificate, which Firefox withholds only from
-    an anonymous request: docs/security/12-agents-mcp.md M87.) A TLS client certificate that the
+    for agent-apis' writes. A TLS client certificate, which Firefox withholds only from an
+    anonymous request, is not refused either, by the decision that follows:
+    docs/security/12-agents-mcp.md M87.) A TLS client certificate that the
     site asks for is accepted on a recorded call as on the site's own pages: the call presents
     the certificate the call's container would present (one picked earlier for that host in that
     container, or Firefox's automatic choice or picker), because the site's own pages in that

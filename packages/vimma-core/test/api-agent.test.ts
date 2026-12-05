@@ -1227,7 +1227,7 @@ describe("a derived value's source field is left out of the reply the agent gets
   // recorded-apis behaviour 29: a site's error page is no reply of its API, and may carry what
   // a page shows a signed-in user (a name, a token in a form), so a recorded call's failed
   // reply that is not JSON comes back with its status alone; a JSON one keeps its body.
-  test("a recorded call's failed reply that is not JSON keeps its status, without its body", () => {
+  test("a recorded call's reply that is not JSON is never shown: a failed one keeps its status", () => {
     const page = {
       ...net(`<p>Hello Ada</p><input name=csrf value=${TOKEN}>`, "text/html"),
       status: 404,
@@ -1241,6 +1241,17 @@ describe("a derived value's source field is left out of the reply the agent gets
     expect(r.body).toContain("the reply is not JSON");
     const json = { ...net(JSON.stringify({ error: "no product 15" })), status: 404 };
     expect(callResult(request, json, { recorded: true }).body).toContain("no product 15");
+    // Whatever the status: an operation recorded as a redirect or a 404 that now answers a 200
+    // page counts towards the three in a row and is not marked at once, so its page is withheld
+    // here too.
+    const ok = { ...net(`<p>Hello Ada</p><input name=csrf value=${TOKEN}>`, "text/html") };
+    expect(() => callResult(request, ok, { recorded: true })).toThrow(ApiAgentError);
+    expect(() => callResult(request, ok, { recorded: true })).toThrow(
+      new ApiAgentError(
+        "the reply is not JSON (a page of the site, such as an error page), so it is not " +
+          "shown: use the service's pages if the status does not say what was wrong",
+      ),
+    );
     // A published service's error page is shown as before (agent-apis behaviour 14).
     expect(callResult(request, page, {}).body).toContain("Hello Ada");
   });
