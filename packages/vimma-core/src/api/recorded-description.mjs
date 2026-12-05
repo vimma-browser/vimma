@@ -25,6 +25,8 @@ export const SHAPE_LEVELS = 3;
 export const MAX_SHAPE_FIELDS = 64;
 /** A name outside it is not kept, since a map keyed by data would keep values as names. */
 export const FIELD_NAME = /^[A-Za-z_$][\w$.-]{0,63}$/;
+/** A request body's top-level name: FIELD_NAME, or a batch's index (`{"0": …}`, tRPC's). */
+export const BODY_NAME = /^(?:[A-Za-z_$][\w$.-]{0,63}|0|[1-9]\d?)$/;
 /** apis-file's OPERATION_ID, so that the file's `only` and `read_ops` can name every id. */
 export const RECORDED_ID = /^[\w./:-]{1,100}$/;
 export const MIN_PROPOSED_IDS = 1;
@@ -66,8 +68,12 @@ export const AGE_WARNING_DAYS = 30;
  * @property {"post" | "get"} transport  a JSON body, or the query string
  */
 /**
- * @typedef {{ type: "json", fields: Record<string, FieldShape> }
+ * @typedef {{ type: "json", fields: Record<string, FieldShape>, contentType?: "text/plain" }
+ *   | { type: "form", fields: Record<string, FieldShape> }
  *   | { type: "other", contentType: string }} RecordedBody
+ *   `json`: a JSON object sent as application/json, or as text/plain with `contentType`; its
+ *   top-level names may be a batch's indexes (BODY_NAME); `form`:
+ *   application/x-www-form-urlencoded, every field "string"
  */
 /**
  * @typedef {object} RecordedOperation
@@ -224,11 +230,19 @@ function operationOut(op) {
           ? ordered([
               ["type", "json"],
               ["fields", fieldsOut(op.body.fields)],
+              ...(op.body.contentType
+                ? [/** @type {[string, unknown]} */ (["contentType", op.body.contentType])]
+                : []),
             ])
-          : ordered([
-              ["type", "other"],
-              ["contentType", op.body.contentType],
-            ]),
+          : op.body.type === "form"
+            ? ordered([
+                ["type", "form"],
+                ["fields", fieldsOut(op.body.fields)],
+              ])
+            : ordered([
+                ["type", "other"],
+                ["contentType", op.body.contentType],
+              ]),
     ],
   ];
   if (op.graphql) {
@@ -386,8 +400,9 @@ function isTypeText(value) {
  * @param {unknown} value
  * @param {string} where
  * @param {number} level
+ * @param {RegExp} [names]  what a name at this level may be
  */
-function fields(value, where, level) {
+function fields(value, where, level, names = FIELD_NAME) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     refuse(`${where} is not a map of field names`);
   }
@@ -395,7 +410,7 @@ function fields(value, where, level) {
   if (keys.length > MAX_SHAPE_FIELDS) refuse(`${where} has more than ${MAX_SHAPE_FIELDS} names`);
   for (const key of keys) {
     // A map that a consumer copies with plain assignment would lose `__proto__` to its prototype.
-    if (!FIELD_NAME.test(key) || key === "__proto__") {
+    if (!names.test(key) || key === "__proto__") {
       refuse(`${where} has a field name it cannot hold`);
     }
     shape(/** @type {Record<string, unknown>} */ (value)[key], where, level);
@@ -526,8 +541,17 @@ function checkBody(value, where) {
   if (value === null) return;
   const type = /** @type {Record<string, unknown>} */ (value)?.type;
   if (type === "json") {
+    const body = record(value, `${where} body`, ["type", "fields"], ["contentType"]);
+    fields(body.fields, `${where} body`, 1, BODY_NAME);
+    if (Object.hasOwn(body, "contentType") && body.contentType !== "text/plain") {
+      refuse(`${where} body has a contentType a JSON body is not sent with`);
+    }
+  } else if (type === "form") {
     const body = record(value, `${where} body`, ["type", "fields"]);
     fields(body.fields, `${where} body`, 1);
+    if (!Object.values(/** @type {object} */ (body.fields)).every((t) => t === "string")) {
+      refuse(`${where} body is a form with a field that is not a string`);
+    }
   } else if (type === "other") {
     const body = record(value, `${where} body`, ["type", "contentType"]);
     const ct = body.contentType;
@@ -535,7 +559,7 @@ function checkBody(value, where) {
       refuse(`${where} body has a contentType that is not a media type`);
     }
   } else {
-    refuse(`${where} body is neither null nor a json or other body`);
+    refuse(`${where} body is neither null nor a json, form or other body`);
   }
 }
 

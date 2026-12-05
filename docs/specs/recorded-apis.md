@@ -156,7 +156,14 @@ agent-apis to be in force.
      (`/api/products/{p1}`), and a literal segment seen with several values at the same place
      becomes one too;
    - the names of its query parameters and, for a JSON body, the names and JSON types of its
-     fields to three levels;
+     fields to three levels, in the shape the page's script sent it: a JSON object, whose
+     top-level names may be a batch's indexes (`0` to `99`, as tRPC's `{"0": …}`); JSON sent
+     as `text/plain` (a string body, as `fetch` types it) is kept as JSON with that type, and
+     a form
+     (`application/x-www-form-urlencoded`) by the names of its fields, each once and each a
+     string. A `GET` or `HEAD` that carries a `Content-Type` and no body, as axios and many
+     `fetch` wrappers send one, has no body. Any other body is kept by its media type alone,
+     and the operation is not callable;
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
      and types of its variables, the persisted-query hash when the request carried one, and the
      query document when it holds no string literal;
@@ -291,8 +298,12 @@ agent-apis to be in force.
     with `fields`, `max_chars` and the untrusted-content delimiters.
 23. A call of a recorded operation is built from its shape and the agent's arguments: the
     recorded host and path template with each path argument encoded as one segment, the
-    declared query parameters, and a JSON body whose top-level fields are among the recorded
-    ones. A request **must** go only to an `https` address on one of the site's own hosts; an
+    declared query parameters, and a body in the recorded shape whose top-level fields are among
+    the recorded ones: a JSON object, sent as `application/json` or as
+    `text/plain;charset=UTF-8` as recorded, or a form whose values are strings, numbers or
+    booleans, because a site's server reads only the shape its own pages send. A write with a
+    form body is never covered by a standing allowance (behaviour 36): each one asks, because the
+    allowance compares a JSON object's field paths, which a form does not have. A request **must** go only to an `https` address on one of the site's own hosts; an
     operation outside `only`, an argument the shape does not hold and a redirect are handled
     as agent-apis behaviour 13 handles them. Two checks are made on path arguments before anything is asked, because a segment
     recorded as a parameter takes any value the agent passes: a call **must** be refused
@@ -2035,7 +2046,9 @@ Written first and seen to fail, in the phase that builds each part.
 - `recorded-shape.test.ts`: path templates (literal and parameter segments, a literal seen with
   two values), field names and types to three levels, no value in any output (a property test
   that plants marker strings in every value position and finds none in the shape), GraphQL
-  name, type, variables and hash, a document with a string literal not kept.
+  name, type, variables and hash, a document with a string literal not kept; the body shapes
+  of behaviour 9 (a GET with a type and no body, JSON as text/plain, a form, a batch's indexes)
+  and the ones not callable.
 - `recorded-shape-exclude.test.ts`: order, checkout and payment words in a path, an operation
   name and field names; `PAY_PHRASES`; the payment-signal flag.
 - `recorded-index.test.ts`: a recorded description compiles to the operation index; reads and
@@ -2051,7 +2064,10 @@ Written first and seen to fail, in the phase that builds each part.
   `write = false` beside writes already kept as it is.
 - `recorded-request.test.ts`: a `POST` whose path argument holds a word of behaviour 8 is refused, also when it is
   labelled a read, and a `GET`'s is not; a path argument equal to another operation's
-  literal segment at that place, in any case of letters, is refused.
+  literal segment at that place, in any case of letters, is refused; each body shape of
+  behaviour 9 is sent as recorded, with its type, and another shape is refused.
+- `browser_vimma_api_record_bodies.js`: the fixture shop's page sends each body shape of
+  behaviour 9; the recording keeps it, and an agent's call sends the same shape and type.
 - `api-allowance.test.ts`, for a recorded service: `m` is offered with a count of 50, also
   with a derived value and a GraphQL operation of unknown type; never for `DELETE`, a word
   of the list in an id, a path, a GraphQL name or a path argument's value, an account word there, in a short value or in a field or variable name at any depth, a

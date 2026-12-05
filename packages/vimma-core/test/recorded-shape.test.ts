@@ -343,19 +343,129 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     });
   });
 
-  test("a body that is not JSON is kept by its type alone and is not callable", () => {
+  test("a body that is neither JSON nor a form is kept by its type alone and is not callable", () => {
     const shapes = record(
       obs({
         method: "POST",
         url: "https://shop.example/api/note",
-        requestContentType: "application/x-www-form-urlencoded; charset=UTF-8",
-        requestBody: "text=hello",
+        requestContentType: "text/csv",
+        requestBody: "a,b",
       }),
     );
     expect(byId(shapes, "post-api-note")).toMatchObject({
       callable: false,
-      body: { type: "other", contentType: "application/x-www-form-urlencoded" },
+      body: { type: "other", contentType: "text/csv" },
     });
+  });
+
+  // Request shapes the shops' own scripts send (recorded-apis behaviour 9): each is kept as sent,
+  // so that a call sends the same shape again.
+  test("a GET with a Content-Type and no body has no body", () => {
+    // axios and fetch wrappers set the type on every request.
+    const shapes = record(obs({ requestContentType: "application/json" }));
+    expect(byId(shapes, "get-api-products-p1")).toMatchObject({ callable: true, body: null });
+  });
+
+  test("a POST with a Content-Type and a body too long to keep stays other", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/note",
+        requestContentType: "application/json",
+      }),
+    );
+    expect(byId(shapes, "post-api-note")).toMatchObject({
+      callable: false,
+      body: { type: "other", contentType: "application/json" },
+    });
+  });
+
+  test("a JSON array body is not callable", () => {
+    for (const sent of [[{ ean: "1", quantity: 1 }], [1, 2], [{ a: 1 }, 2], [], [[{ a: 1 }]]]) {
+      const shapes = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/api/batch",
+          requestContentType: "application/json",
+          requestBody: JSON.stringify(sent),
+        }),
+      );
+      expect(byId(shapes, "post-api-batch"), JSON.stringify(sent)).toMatchObject({
+        callable: false,
+      });
+    }
+  });
+
+  test("JSON sent as text/plain is JSON with that type", () => {
+    // fetch sends a string body as text/plain;charset=UTF-8.
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/urgency",
+        requestContentType: "text/plain;charset=UTF-8",
+        requestBody: JSON.stringify({ sku: "x1" }),
+      }),
+    );
+    expect(byId(shapes, "post-api-urgency")).toMatchObject({
+      callable: true,
+      body: { type: "json", contentType: "text/plain", fields: { sku: "string" } },
+    });
+  });
+
+  test("a form-urlencoded body is kept by its names, every value a string", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/cart/update",
+        requestContentType: "application/x-www-form-urlencoded; charset=UTF-8",
+        requestBody: "product=78163&qty=2",
+      }),
+    );
+    expect(byId(shapes, "post-api-cart-update")).toMatchObject({
+      callable: true,
+      body: { type: "form", fields: { product: "string", qty: "string" } },
+    });
+    // A repeated name or one with brackets is no plain field: not callable.
+    for (const sent of ["items[0][qty]=2", "qty=2&qty=3"]) {
+      const nested = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/api/cart/update",
+          requestContentType: "application/x-www-form-urlencoded",
+          requestBody: sent,
+        }),
+      );
+      expect(byId(nested, "post-api-cart-update").callable, sent).toBe(false);
+    }
+  });
+
+  test("a body whose top-level names are batch indexes keeps them", () => {
+    // tRPC's batch: {"0": {"json": {...}}, "1": ...}.
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/trpc/cart.add",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({ "0": { json: { productId: 1, quantity: 1 } } }),
+      }),
+    );
+    expect(byId(shapes, "post-api-trpc-p1")).toMatchObject({
+      callable: true,
+      body: {
+        type: "json",
+        fields: { "0": { json: { productId: "number", quantity: "number" } } },
+      },
+    });
+    // A long number is a value, not an index: the body is not kept by its names.
+    const ids = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/basket",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({ "953417": 2 }),
+      }),
+    );
+    expect(byId(ids, "post-api-basket").callable).toBe(false);
   });
 
   test("replyAlways holds the names every reply held; replyTop of a list", () => {

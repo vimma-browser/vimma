@@ -406,7 +406,8 @@ function recordedParts(op, request) {
       !!m &&
       !guessed &&
       !overflow &&
-      // A recorded REST body is a JSON object (recorded-request.mjs); any other is not compared.
+      // A recorded REST body compared is a JSON object; a form body is not, so each such write
+      // asks (recorded-apis behaviour 23).
       (!!op.recorded?.graphql || request.body === null || sent !== null),
     args,
     query,

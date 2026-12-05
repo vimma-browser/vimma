@@ -13,7 +13,9 @@
  * - built by `buildRequest` with that address as `base`, so a path argument is one encoded
  *   segment and the address is confined exactly as a published service's is; a GraphQL call is
  *   built through it too, as a fixed operation whose only parameters are Vimma's;
- * - with a JSON body (GraphQL: variables) whose top-level names are among the recorded ones;
+ * - with a body of the recorded kind (a JSON object, sent as application/json or text/plain as
+ *   recorded, or a form of plain values; GraphQL: variables) whose top-level names are among
+ *   the recorded ones;
  * - with no path argument that names another operation's literal segment at its place, and, for
  *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
  *   recorded as a parameter takes any value the agent passes and may hold the action;
@@ -305,6 +307,16 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
             )
           : `${who} is not a field Vimma recorded for ${op.id}; it has none`,
       );
+    }
+    // A form's value that is an object or a list would be sent as names the page never sent.
+    if (op.body?.media === "form") {
+      for (const [k, v] of Object.entries(body)) {
+        if (v !== null && typeof v === "object") {
+          fail(
+            `${SHOWN.test(k) ? `body.${k}` : "a body field"} is a string, a number or a boolean in a form`,
+          );
+        }
+      }
     }
   }
 

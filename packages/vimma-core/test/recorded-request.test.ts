@@ -174,6 +174,42 @@ describe("buildRecordedRequest: REST", () => {
   });
 });
 
+// Behaviour 23: a body is sent in the shape the page's script sent it, no other.
+describe("buildRecordedRequest: body shapes as recorded", () => {
+  const BASKET = byId("post-api-basket-items");
+  const withBody = (body: RecordedOperation["body"]) =>
+    indexOf({ ...BASKET, id: "op", derived: [], headers: [], body });
+
+  test("JSON recorded as text/plain is sent as text/plain", () => {
+    const index = withBody({ type: "json", contentType: "text/plain", fields: { sku: "string" } });
+    const req = build("op", { body: { sku: "x1" } }, {}, index);
+    expect([req.contentType, req.body]).toEqual(["text/plain;charset=UTF-8", '{"sku":"x1"}']);
+  });
+
+  test("a form body is sent form-encoded, each value plain", () => {
+    const index = withBody({ type: "form", fields: { product: "string", qty: "string" } });
+    const req = build("op", { body: { product: "78163", qty: 2 } }, {}, index);
+    expect([req.contentType, req.body]).toEqual([
+      "application/x-www-form-urlencoded",
+      "product=78163&qty=2",
+    ]);
+    // A nested value would send a name the page never sent (`qty[a]`).
+    expect(refusal(() => build("op", { body: { qty: { a: 1 } } }, {}, index))).toBe(
+      "body.qty is a string, a number or a boolean in a form",
+    );
+  });
+
+  test("a batch's index is a top-level body field", () => {
+    const index = withBody({ type: "json", fields: { "0": { json: { productId: "number" } } } });
+    const req = build("op", { body: { "0": { json: { productId: 1 } } } }, {}, index);
+    expect(req.body).toBe('{"0":{"json":{"productId":1}}}');
+  });
+
+  test("a GET recorded without a body sends none", () => {
+    expect(build("get-api-products-p1", { args: { p1: 1 } }).contentType).toBeNull();
+  });
+});
+
 describe("buildRecordedRequest: only the site's own hosts (RA9)", () => {
   const offSite = [
     "evilshop.example",

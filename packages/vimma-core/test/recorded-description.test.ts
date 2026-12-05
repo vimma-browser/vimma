@@ -307,6 +307,30 @@ describe("readDescription refuses", () => {
     expect(refusal(edited((d) => (op(d, GET).query = ["a=b"])))).toMatch(/query/);
   });
 
+  test("the bodies a page's scripts send: JSON as text/plain, a form, batch indexes", () => {
+    const body = (b: unknown) => (d: any) => (op(d, POST).body = b);
+    const ok = [
+      { type: "json", contentType: "text/plain", fields: { sku: "string" } },
+      { type: "form", fields: { product: "string", qty: "string" } },
+      { type: "json", fields: { "0": { json: "object" }, "12": "number" } },
+    ];
+    for (const b of ok) expect(refusal(edited(body(b))), JSON.stringify(b)).toBeNull();
+    const bad = [
+      { type: "json", list: true, fields: {} },
+      { type: "json", contentType: "application/xml", fields: {} },
+      { type: "form", fields: { qty: "number" } },
+      { type: "form", fields: { "0": "string" } },
+      { type: "json", fields: { "123": "number" } },
+      { type: "json", fields: { "01": "number" } },
+    ];
+    for (const b of bad) expect(refusal(edited(body(b))), JSON.stringify(b)).toMatch(/body/);
+    // Kept in the description's text as read.
+    const read = readDescription(descriptionText(edited(body(ok[0]))));
+    expect(
+      "description" in read && read.description.operations.find((o) => o.id === POST)?.body,
+    ).toEqual(ok[0]);
+  });
+
   test("a refusal stays short whatever the file holds", () => {
     const long = "a".repeat(100000);
     for (const d of [

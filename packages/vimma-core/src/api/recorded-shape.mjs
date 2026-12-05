@@ -676,8 +676,7 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {(string | null)[]} segments  a literal, or null for a parameter
  * @property {Set<string>} query
  * @property {Map<string, string>} headers  lower case to the name first seen
- * @property {{ type: "json", fields: Record<string, FieldShape> }
- *   | { type: "other", contentType: string } | null} body
+ * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
  *   transport: "post" | "get" } | null} graphql
@@ -712,6 +711,62 @@ function otherType(contentType) {
   return /^[a-z0-9][\w.!#$&^+-]{0,63}\/[a-z0-9][\w.!#$&^+-]{0,63}$/.test(type)
     ? type
     : "application/octet-stream";
+}
+
+/** A top-level name of a batch's body, its index (tRPC's `{"0": …}`): too short to be data. */
+const INDEX_NAME = /^(?:0|[1-9]\d?)$/;
+const FORM_TYPE = "application/x-www-form-urlencoded";
+
+/**
+ * A request body's fields as its script sent them (behaviour 9), so that a call sends the same
+ * shape: a JSON object, whose top-level names may be a batch's indexes; JSON sent as text/plain,
+ * as fetch sends a string; a form's names, each value a string. `fields` is null when the body has a shape Vimma does not
+ * send again (the operation is not callable); a GET or HEAD with a Content-Type and no body, as
+ * axios and fetch wrappers send one, has none. Null: no body.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ * @returns {{ body: import("./recorded-description.mjs").RecordedBody,
+ *   fields: Record<string, FieldShape> | null } | null}
+ */
+function bodyOf(r) {
+  const type = mediaType(r.contentType);
+  const plain = r.jsonBody === undefined && r.bodyText !== null && type === "text/plain";
+  const json = plain ? parseJson(/** @type {string} */ (r.bodyText)) : r.jsonBody;
+  if (isRecord(json)) {
+    const fields = bodyFields(/** @type {object} */ (json));
+    return {
+      body: { type: "json", fields: fields ?? {}, ...(plain ? { contentType: "text/plain" } : {}) },
+      fields,
+    };
+  }
+  if (r.bodyText !== null && type === FORM_TYPE) {
+    const fields = formFields(r.bodyText);
+    return { body: { type: "form", fields: fields ?? {} }, fields };
+  }
+  if (r.bodyText === null && (r.contentType === "" || r.method === "GET" || r.method === "HEAD")) {
+    return null;
+  }
+  return { body: { type: "other", contentType: otherType(r.contentType) }, fields: null };
+}
+
+/** A JSON object body's fields, a batch's indexes allowed at the top. @param {object} value */
+function bodyFields(value) {
+  const names = Object.keys(value);
+  if (names.length > MAX_SHAPE_FIELDS) return null;
+  if (!names.every((n) => isFieldName(n) || INDEX_NAME.test(n))) return null;
+  const record = /** @type {Record<string, unknown>} */ (value);
+  const shape = limit(
+    Object.fromEntries(names.map((n) => [n, shapeAt(record[n], SHAPE_LEVELS - 1)])),
+  );
+  return isRecord(shape) ? /** @type {Record<string, FieldShape>} */ (shape) : null;
+}
+
+/** A form body's names, each once and a plain field name. @param {string} text */
+function formFields(text) {
+  const names = [...new URLSearchParams(text).keys()];
+  const unique = new Set(names);
+  if (unique.size !== names.length || unique.size > MAX_SHAPE_FIELDS) return null;
+  if (![...unique].every(isFieldName)) return null;
+  return Object.fromEntries([...unique].map((n) => [n, /** @type {FieldShape} */ ("string")]));
 }
 
 /**
@@ -751,16 +806,10 @@ function heldOf(r) {
     // Gap G3: GraphQL without a name stays the endpoint's write, never callable, so that no
     // relabel can turn a generic operation that sends any mutation into a read.
     if (graphql) write = uncallable = true;
-    if (r.jsonBody !== undefined && isRecord(r.jsonBody)) {
-      const fields = fieldsOf(r.jsonBody);
-      if (fields) body = { type: "json", fields };
-      else {
-        body = { type: "json", fields: {} };
-        uncallable = true;
-      }
-    } else if (r.bodyText !== null || r.contentType !== "") {
-      body = { type: "other", contentType: otherType(r.contentType) };
-      uncallable = true;
+    const kept = bodyOf(r);
+    if (kept) {
+      body = kept.body;
+      if (!kept.fields) uncallable = true;
     }
   }
   /** @type {Set<string>} */
@@ -817,6 +866,16 @@ function mergeFields(a, b) {
 }
 
 /**
+ * Whether two JSON or form bodies are sent alike: with the same type.
+ * @param {import("./recorded-description.mjs").RecordedBody} a
+ * @param {import("./recorded-description.mjs").RecordedBody} b
+ */
+function sameSending(a, b) {
+  if (a.type !== "json" || b.type !== "json") return true;
+  return a.contentType === b.contentType;
+}
+
+/**
  * `a` and `b` as one operation, `b` the later; neither is changed.
  * @param {Held} a @param {Held} b @returns {Held}
  */
@@ -825,11 +884,16 @@ function combine(a, b) {
   /** @type {Held["body"]} */
   let body = a.body ?? b.body;
   if (a.body && b.body) {
-    if (a.body.type === "json" && b.body.type === "json") {
-      const fields = mergeFields(a.body.fields, b.body.fields);
+    const [x, y] = [a.body, b.body];
+    if (x.type !== "other" && x.type === y.type && sameSending(x, y)) {
+      const fields = mergeFields(x.fields, y.fields);
       if (!fields) uncallable = true;
-      body = { type: "json", fields: fields ?? {} };
-    } else body = b.body.type === "other" ? b.body : a.body;
+      body = { ...y, fields: fields ?? {} };
+    } else {
+      // Requests that sent another kind of body are not one shape to send again.
+      if (x.type !== y.type || x.type !== "other") uncallable = true;
+      body = y.type === "other" ? y : x;
+    }
   }
   /** @type {Held["graphql"]} */
   let graphql = null;
