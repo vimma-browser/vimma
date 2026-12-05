@@ -36,7 +36,10 @@ embed.
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
-  generation and do not undo normal mode. This holds for an uncompromised content process: a report's `user` and
+  generation and do not undo normal mode. `Esc` in normal mode, which the page has first, also
+  ends an insert that a key pressed before it (`gi`) entered before the page's reply, and leaves
+  only the insert and focus of `i` or `gi` pressed after it; both are decided from the parent's
+  own key order. This holds for an uncompromised content process: a report's `user` and
   `gen` fields and `Vimma:Click` come from the content process, so a compromised one can do what
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
@@ -48,7 +51,10 @@ embed.
   [`tab_right_after_esc_on_a_busy_page_keeps_its_focus`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_before_esc_on_a_busy_page_is_blurred`](../../tests/browser/browser_vimma_insert_focus.js),
   [`a_key_right_after_esc_on_a_busy_page_still_blurs`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`keys_right_before_esc_on_a_busy_page_reach_the_field`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`keys_right_before_esc_on_a_busy_page_reach_the_field`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`gi_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_and_i_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js)
 - K5. Vim's text-field keys ([key-handling-batch](../specs/key-handling-batch.md) § 2) **must**
   act only on a key the user pressed, in insert mode or in a focused chrome field, and in a page
   only after the page left the key alone. `ctrl+j` and `ctrl+m` press a trusted `Enter` from the
