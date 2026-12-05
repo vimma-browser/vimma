@@ -274,6 +274,10 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
     expect(fits({ title: "a title of several words", weight: 6, id: 99 })).toBe(true);
     expect(fits({ locked: true })).toBe(false);
     expect(fits({ milestone: 4 })).toBe(false);
+    expect(fits({ milestone: true })).toBe(false);
+    // A longer number stays a value, and never becomes a yes/no or null the user did not see.
+    expect(fits({ id: true })).toBe(false);
+    expect(fits({ id: null })).toBe(false);
     expect(fits({ weight: 11 })).toBe(false);
     // A held value never becomes a list or an object, empty or not.
     for (const v of [[], {}, [true], { v: false }])
@@ -310,6 +314,12 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
     expect(fits({ items: 5000 })).toBe(false);
     expect(fits({ items: ["text here"] })).toBe(false);
     expect(fits({ order: [{ qty: 1 }] })).toBe(false);
+    // No number of any size where the write asked had none; text there stays free.
+    expect(fits({ order: { qty: 1, tip: 5000 } })).toBe(false);
+    expect(fits({ order: { qty: 1, discount: -1 } })).toBe(false);
+    expect(fits({ order: { qty: 1, extra: 1000.5 } })).toBe(false);
+    expect(fits({ order: { qty: 1, extra: "5000" } })).toBe(false);
+    expect(fits({ order: { qty: 1, note: "leave it at the door" } })).toBe(true);
     const line = (qty: number) => ({ sku: "a", qty });
     expect(fits({ items: Array.from({ length: 10 }, () => line(1)) })).toBe(true);
     expect(fits({ items: Array.from({ length: 11 }, () => line(0)) })).toBe(false);
@@ -1664,6 +1674,7 @@ describe("a recorded service", () => {
           coupon: "string",
           note: "string",
           storeId: "number",
+          weight: "string",
           lines: [{ sku: "string", count: "number" }],
         },
       },
@@ -1676,6 +1687,7 @@ describe("a recorded service", () => {
       coupon: null,
       note: "leave it at the door",
       storeId: 40213,
+      weight: "0.5",
       lines: [{ sku: "a1", count: 1 }],
     };
     const asked = send(KINDS.id, { body }, own);
@@ -1715,6 +1727,15 @@ describe("a recorded service", () => {
     expect(with_({ productId: "これは贈り物です。カードに必ず書いてください。" })).toBe(false);
     expect(with_({ productId: "please\u200bsend\u200bthe\u200bgift" })).toBe(false);
     expect(with_({ productId: "Ship_to_42_Other_Street,_Springfield" })).toBe(false);
+    // Only the punctuation the ids asked had: no words joined by another mark.
+    expect(with_({ productId: "PLEASE_ADD_10_MORE_OF_EACH_ITEM" })).toBe(false);
+    expect(with_({ productId: "p.2002" })).toBe(false);
+    // An id of digits alone is still an id, short or long.
+    expect(with_({ productId: "77" })).toBe(true);
+    // A decimal sent as text is a small number.
+    expect(with_({ weight: "0.8" })).toBe(true);
+    expect(with_({ weight: "999.0" })).toBe(false);
+    expect(with_({ weight: "99999" })).toBe(false);
     expect(with_({ productId: `p-${"1".repeat(31)}` })).toBe(false);
     expect(with_({ productId: `p-${"1".repeat(30)}` })).toBe(true);
     // A list stays a list: no sentence or large number in its place.

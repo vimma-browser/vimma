@@ -1802,14 +1802,17 @@ the page's own and can carry tokens it put there; they come only from the agent'
   parentheses when that frame is of another site (a payment provider's hosted frame; a key step
   that presses nothing, and a frame with no host of its own, such as about:srcdoc, data: or
   blob:, name the tab's host), and the total the page states, quoted after "the page says" and
-  cut at 40 columns, then, when standing allowances sent writes for that connection under the
-  grant in force, their count as the gate kept it when each reached the network: those on the
+  cut at 40 columns, then, when standing allowances let writes go for that connection under
+  its grant, their count as the gate kept it when it let each go to the network: those on the
   frame's site or the tab's (registrable domains, a trailing dot dropped),
   `· 43 writes ran under m`, or, when none ran there, all of them and the site they ran on,
-  `· 43 writes ran under m on shop.example` (`on 2 sites` for more); a count in the caller's
-  data is dropped, the count is kept with the grant, across a reconnect of the same
-  `vimma-ctl mcp` session, and while the question waits a write an allowance would cover asks
-  instead (recorded-apis decision 50); a card field's value is **never** read, and the desktop notification names
+  `· 43 writes ran under m on shop.example` (`on 2 sites` for more). A count in the caller's
+  data is dropped. The count is kept with the grant, across a reconnect of the same
+  `vimma-ctl mcp` session and after the grant ends, until another grant is made or the
+  connection closes. While the question waits, a write an allowance would cover asks instead,
+  and one already covered that waits for its turn of the pace is refused as `busy` with its
+  count given back (recorded-apis decision 50). A card field's value is **never** read, and
+  the desktop notification names
   no site, amount or URL. Not covered: a load of another site is not stopped, so a hosted
   payment page reached through a button whose words are not on the list stops the agent only at that page's own card
   fields or pay button; a page that hides its checkout (no card field shown, a button worded
@@ -1833,6 +1836,8 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`a payment checkpoint names the writes a standing allowance ran on its site`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the_pay_question_counts_the_writes_run_under_m_on_its_site`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a_write_while_the_pay_question_waits_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_waiting_at_the_pace_is_held_by_a_pay_question`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`the_count_outlasts_the_grant_until_the_next`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`the_count_is_kept_when_the_session_reconnects`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a checkpoint offers y and n only, and x is a plain no`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a checkpoint asks under a grant, its yes leaves the grant as it was`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -3003,11 +3008,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   most twice the length of the one asked or 2,000 characters when that is more, and when each
   value of its body (a JSON body's or a form's fields) and its query keeps the kind the write
   asked had at that field path: a boolean, null, or `true` or `false` as text, its value; a
-  number from 0 to 999, or up to three digits as text, such a number sent the same way, the
-  numbers at one path adding up to at most the larger of 10 and twice their sum asked; a list a
-  list of at most the larger of 10 and twice the most elements asked; an object an object; a
-  longer number or text a single value; and when it holds no boolean, null or small number at
-  a path where the write asked held none. A write asked whose path mixes a number, a list or an
+  number from 0 to 999, or up to three digits as text with or without a decimal part, such a
+  number sent the same way, the numbers at one path adding up to at most the larger of 10 and
+  twice their sum asked; a list a list of at most the larger of 10 and twice the most elements
+  asked; an object an object; a longer number or text a single value, never a boolean, and
+  null only where the write asked held one; and when it holds no boolean, null, number or
+  text that reads as a number at a path where the write asked held none. A write asked whose path
+  mixes a number, a list or an
   object with another kind, or a boolean with text, and a body of more than 2,000 values or
   eight levels, offer no `m`
   ([recorded-apis](../specs/recorded-apis.md) decision 49; M89 binds a recorded service's
@@ -3366,10 +3373,12 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     digit is fixed like the others, since on a site whose paths name the action (`/cart/add.js`)
     it chooses what is done, and the hint then shows its value. A body, variable or query
     value that was one token of at most 128 characters, or empty, **must** stay one token or
-    empty at its field path, beside M86's kinds, no longer than the larger of 32 and twice the
-    longest asked there, with no format or control character, and in letters, digits and
-    `._:~/+=-` alone when every value asked there was, so that no sentence goes into a field
-    that held an id (recorded-apis decision 49).
+    empty at its field path, beside M86's kinds (a value of digits alone counts as a token
+    there), no longer than the larger of 32 and twice the longest asked there, with no format
+    or control character, and, when every value asked there was in letters, digits and
+    `._:~/+=-` alone, in letters, digits and the marks those values held, so that no text
+    with spaces or other marks goes into a field that held an id (recorded-apis decision 49).
+    Not covered: words joined by the id's own marks (`p-ship-to-42`) fit.
     [`a covered write keeps its lists and objects, their lengths and its numbers' sums`](../../packages/vimma-core/test/api-allowance.test.ts),
     [`a body whose field path mixes numbers or yes/no values with other kinds offers no m`](../../packages/vimma-core/test/api-allowance.test.ts),
     [`a covered write keeps the kind of each value of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),

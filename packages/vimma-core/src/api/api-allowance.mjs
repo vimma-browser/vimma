@@ -213,17 +213,19 @@ export const allowancePath = (service, op) =>
  * `same`, a boolean, null, or `true` or `false` sent as text, which keeps its value (a `public`,
  * `express` or `recurring` that the user did not see flip); `token`, one token of at most 128
  * characters, which stays one, no longer than the larger of 32 and twice the longest asked, and,
- * when every value asked was of `ID_CHARS`, of them too (no sentence or copied data in a field
- * that showed an id); `small`, numbers from 0 to 999, or up to three digits sent as text, which
- * stay so, sent as the write asked sent them, adding up to at most the larger of 10 and twice
- * their sum asked; `list`, which stays a list of at most the larger of 10 and twice the most
- * elements asked; `object`, which stays an object; `free`, a longer number or free text, which
- * stays a single value. A published service's tokens are free.
+ * when every value asked was of `ID_CHARS`, of them too with no mark but those the values asked
+ * had (`punct`), so that no sentence or copied data goes into a field that showed an id;
+ * `small`, numbers from 0 to 999, or up to three digits sent as text with or without a decimal
+ * part, which stay so, sent as the write asked sent them, adding up to at most the larger of 10
+ * and twice their sum asked; `list`, which stays a list of at most the larger of 10 and twice
+ * the most elements asked; `object`, which stays an object; `free`, a longer number or free
+ * text, which stays a single value, never a boolean, and null only where one was asked
+ * (`nulls`). A published service's tokens are free.
  * @typedef {{ path: string, kind: "same", values: (boolean | string | null)[] }
- *   | { path: string, kind: "token", ascii: boolean, max: number }
+ *   | { path: string, kind: "token", ascii: boolean, max: number, punct: string }
  *   | { path: string, kind: "small", sum: number, types: string[] }
  *   | { path: string, kind: "list", max: number } | { path: string, kind: "object" }
- *   | { path: string, kind: "free" }} ValueKind
+ *   | { path: string, kind: "free", nulls: boolean }} ValueKind
  */
 
 /** The largest number that stays bounded in a covered write (recorded-apis decision 49). */
@@ -236,8 +238,12 @@ const TOKEN_MIN = 32;
 const ID_CHARS = /^[A-Za-z0-9._:~/+=-]*$/;
 /** Format and control characters, which no token keeps: they hide words in one. */
 const HIDDEN = /[\p{Cf}\p{Cc}]/u;
-/** A small number sent as text. */
-const DIGITS = /^\d{1,3}$/;
+/** A small number sent as text: up to three digits, and a decimal part. */
+const DIGITS = /^\d{1,3}(?:\.\d+)?$/;
+/** Text that reads as a number of any size. */
+const NUMBER_TEXT = /^[-+]?\d+(?:\.\d+)?$/;
+/** What is not a letter or a digit, of an id's characters. */
+const ID_PUNCT = /[^A-Za-z0-9]/g;
 
 /**
  * Every value of a JSON value by the JSON of its field path, a list element as 0, as
@@ -332,6 +338,7 @@ function valueKinds(leaves, tokens) {
         kind,
         ascii: texts.every((t) => ID_CHARS.test(t)),
         max: Math.min(128, Math.max(TOKEN_MIN, 2 * Math.max(...texts.map((t) => t.length)))),
+        punct: [...new Set(texts.join("").match(ID_PUNCT) ?? [])].sort().join(""),
       });
     } else if (
       kinds.has("small") ||
@@ -341,7 +348,7 @@ function valueKinds(leaves, tokens) {
     ) {
       return null;
     } else {
-      out.push({ path, kind: "free" });
+      out.push({ path, kind: "free", nulls: values.includes(null) });
     }
   }
   return out;
@@ -366,14 +373,19 @@ function keepsKind(k, values) {
     const asked = k.values;
     return Array.isArray(asked) && values.every((v) => asked.includes(v));
   }
-  if (k.kind === "token" && typeof k.max === "number") {
-    return values.every(
-      (v) =>
-        kindOf(v) === "token" &&
-        /** @type {string} */ (v).trim().length <= /** @type {number} */ (k.max) &&
-        !HIDDEN.test(/** @type {string} */ (v)) &&
-        (!k.ascii || ID_CHARS.test(/** @type {string} */ (v).trim())),
-    );
+  if (k.kind === "token" && typeof k.max === "number" && typeof k.punct === "string") {
+    const punct = k.punct;
+    return values.every((v) => {
+      // An id of digits alone reads as a small number, and is an id all the same.
+      if (typeof v !== "string" || (kindOf(v) !== "token" && kindOf(v) !== "small")) return false;
+      const t = v.trim();
+      return (
+        t.length <= /** @type {number} */ (k.max) &&
+        !HIDDEN.test(v) &&
+        (!k.ascii ||
+          (ID_CHARS.test(t) && (t.match(ID_PUNCT) ?? []).every((c) => punct.includes(c))))
+      );
+    });
   }
   if (k.kind === "small" && typeof k.sum === "number" && Array.isArray(k.types)) {
     const types = k.types;
@@ -389,14 +401,32 @@ function keepsKind(k, values) {
     return values.every((v) => Array.isArray(v) && v.length <= bound);
   }
   if (k.kind === "object") return values.every(isObj);
-  if (k.kind === "free") return values.every((v) => !Array.isArray(v) && !isObj(v));
+  if (k.kind === "free") {
+    return values.every(
+      (v) =>
+        !Array.isArray(v) &&
+        !isObj(v) &&
+        typeof v !== "boolean" &&
+        (v !== null || k.nulls === true),
+    );
+  }
   return false;
 }
 
 /**
+ * Whether a value at a path the write asked had none of is one the user did not see the like
+ * of there: a boolean, null, a number of any size, or such a value sent as text.
+ * @param {unknown} v
+ */
+const unseen = (v) =>
+  kindOf(v) === "same" ||
+  typeof v === "number" ||
+  (typeof v === "string" && NUMBER_TEXT.test(v.trim()));
+
+/**
  * Whether a covered write keeps the kind the write asked had at each of its paths, and holds
- * no boolean, null or small number at a path the write asked had none (recorded-apis decision
- * 49), since the user saw none there.
+ * no boolean, null or number at a path the write asked had none (recorded-apis decision 49),
+ * since the user saw none there.
  * @param {unknown} kinds  as the allowance holds them
  * @param {Map<string, unknown[]> | null} leaves  the covered write's
  */
@@ -414,7 +444,7 @@ function keepsKinds(kinds, leaves) {
   }
   for (const [path, values] of leaves) {
     if (asked.has(path)) continue;
-    if (values.some((v) => kindOf(v) === "same" || kindOf(v) === "small")) return false;
+    if (values.some(unseen)) return false;
   }
   return true;
 }

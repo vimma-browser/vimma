@@ -162,7 +162,10 @@ const grantUntil = (conn) => queue.grants(Date.now()).find((g) => g.conn === con
  */
 function coveredOn(conn, hosts) {
   const c = coveredWrites.get(countKey(conn));
-  if (!c || c.until !== grantUntil(conn)) return { n: 0 };
+  // Kept after its grant ends, for the pay question that asks all the same, until another
+  // grant starts a count of its own.
+  const until = grantUntil(conn);
+  if (!c || (until && c.until !== until)) return { n: 0 };
   const sites = new Set(hosts.map(siteOfHost).filter(Boolean));
   const here = [...sites].reduce((n, site) => n + (c.sites.get(site) ?? 0), 0);
   if (here) return { n: here };
@@ -356,7 +359,9 @@ export const AgentGate = {
     const kept = frozenCopy({ ...label, since: Date.now() });
     queue.connect(conn, { ...(session ? { session } : {}), now: Date.now() });
     labels.set(conn, kept);
-    if (session) sessions.set(conn, session);
+    // Only a session the queue took: a second claim while the first is open gets none (S3).
+    const taken = queue.conns.get(conn)?.session;
+    if (taken !== undefined) sessions.set(conn, taken);
     changed();
   },
 
@@ -627,6 +632,9 @@ export const AgentGate = {
       final = { kind: "grant", minutes: length.minutes };
     }
     const { resolved, grant } = queue.answer(id, final, Date.now());
+    // recorded-apis decision 50: a grant the answer made starts a count of its own, even when
+    // it ends when the one before did (a grant for the whole connection).
+    if (grant) coveredWrites.delete(countKey(grant.conn));
     const released = settle(
       resolved,
       grant,
@@ -663,6 +671,7 @@ export const AgentGate = {
   grantConnection(conn) {
     if (!isBuiltinConn(conn) || !labels.has(conn)) return false;
     const made = queue.grantConnection(conn);
+    if (made) coveredWrites.delete(countKey(conn));
     if (made) changed();
     return made;
   },
@@ -722,7 +731,6 @@ export const AgentGate = {
    * @returns {boolean} whether it had one
    */
   endGrant(conn) {
-    coveredWrites.delete(countKey(conn));
     const ended = queue.endGrant(conn);
     if (ended) changed();
     return ended;
@@ -747,13 +755,22 @@ export const AgentGate = {
   takeWrite(conn, key) {
     // recorded-apis decision 50: while a pay question of this connection waits, its writes ask,
     // so that none is added to what the question counts before the user answers it.
-    for (const p of pending.values()) {
-      const pay = /** @type {Record<string, unknown> | undefined} */ (p.what)?.pay;
-      if (p.conn === conn && pay && typeof pay === "object") return null;
-    }
+    if (this.payWaiting(conn)) return null;
     const taken = queue.takeWrite(conn, key, Date.now());
     if (taken) changed();
     return taken;
+  },
+
+  /**
+   * Whether a pay question of `conn` waits (recorded-apis decision 50): its covered writes are
+   * held until it is answered. @param {ConnId} conn
+   */
+  payWaiting(conn) {
+    for (const p of pending.values()) {
+      const pay = /** @type {Record<string, unknown> | undefined} */ (p.what)?.pay;
+      if (p.conn === conn && pay && typeof pay === "object") return true;
+    }
+    return false;
   },
 
   /**
@@ -781,15 +798,17 @@ export const AgentGate = {
   },
 
   /**
-   * A covered write reached the network (recorded-apis decision 50): counted by its host's site
-   * for the pay question, under the grant in force, which the count ends with.
+   * A covered write is let go to the network (recorded-apis decision 50): counted by its host's
+   * site for the pay question, under the grant in force, and kept after it ends until another
+   * grant starts a count of its own.
    * @param {ConnId} conn @param {string} host
    */
   coveredSent(conn, host) {
     const until = grantUntil(conn);
-    if (!until) return;
     const had = coveredWrites.get(countKey(conn));
-    const c = had?.until === until ? had : { until, sites: new Map() };
+    if (!until && !had) return;
+    // A write let go as its grant ended joins that grant's count.
+    const c = had && (!until || had.until === until) ? had : { until, sites: new Map() };
     const site = siteOfHost(host);
     if (site) c.sites.set(site, (c.sites.get(site) ?? 0) + 1);
     coveredWrites.set(countKey(conn), c);

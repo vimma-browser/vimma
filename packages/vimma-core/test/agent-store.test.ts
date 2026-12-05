@@ -728,6 +728,15 @@ describe("addCoveredWrite", () => {
     status,
   });
 
+  test("an operation's path is shown with each character outside the plain ones as UTF-8", () => {
+    const record: string[] = [];
+    addCoveredWrite(record, new Map(), "k", { ...write(200), path: "/あ/\u202e/x" });
+    expect(record).toEqual(["POST shop.example/%E3%81%82/%E2%80%AE/x: 1 write under m, → 200"]);
+    const long: string[] = [];
+    addCoveredWrite(long, new Map(), "k", { ...write(200), path: `/${"a".repeat(76)}ああ` });
+    expect(long).toEqual([`POST shop.example/${"a".repeat(76)}…: 1 write under m, → 200`]);
+  });
+
   test("the covered writes to a host Vimma does not show are one line that says so", () => {
     const record: string[] = [];
     const tallies = new Map();

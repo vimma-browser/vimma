@@ -2854,21 +2854,27 @@ Facts of other tools:
     keep each:
     - a boolean or null, and `true` or `false` sent as text, keeps its value, because a flip
       is a different order and the user saw only the one asked;
-    - a number from 0 to 999, or up to three digits sent as text, stays such a number, sent
-      as the write asked sent it, and the numbers at one path add up to at most the larger of
+    - a number from 0 to 999, or up to three digits sent as text with or without a decimal
+      part, stays such a number, sent as the write asked sent it, and the numbers at one path add up
+      to at most the larger of
       10 and twice their sum asked, so a basket line of 1 allows up to 10 and one of 6 up to
       12, and a list of lines cannot multiply a quantity line by line;
     - a list stays a list of at most the larger of 10 and twice the most elements asked, and
       an object stays an object, so that no value takes a list's place and no list grows
       without bound;
     - on a recorded site, a value that was one token of at most 128 characters, or empty,
-      stays one token no longer than the larger of 32 and twice the longest asked, with no
-      format or control character; one asked in letters, digits and `._:~/+=-` alone stays in
-      them, so that no message or copied text goes into a field that held an id;
-    - a longer number (an id) and free text stay a single value, never a list or an object.
+      stays one token (digits alone count as one) no longer than the larger of 32 and twice
+      the longest asked, with no format or control character; one asked in letters, digits
+      and `._:~/+=-` alone stays in letters, digits and the marks the values asked held, so
+      that no message or copied text with spaces or other marks goes into a field that held
+      an id; words joined by the id's own marks still fit, since an id's form is all a browser
+      can check;
+    - a longer number (an id) and free text stay a single value, never a list, an object or a
+      boolean, and null only where the write asked held one.
 
-    A covered write also holds no boolean, null or small number at a path where the write
-    asked held none, since the user saw none there. A write asked whose path mixes a number,
+    A covered write also holds no boolean, null, number or text that reads as a number at a
+    path where the write asked held none, since the user saw none there. A write asked whose path
+    mixes a number,
     a list or an object with another kind, or a boolean with text, offers no `m`, because the
     bound of either kind would leave the other free; text and ids together, and null beside
     text, stay free. A body with more values than Vimma reads (2,000) or deeper than eight
@@ -2880,7 +2886,9 @@ Facts of other tools:
     names with spaces (a label `help wanted`), and binding them would ask on ordinary writes.
     Cost: no question in the usual weekly shop, where each line is a product id and a
     quantity near the first; one more in the rare shop that asks for 12 of something after a
-    first line of 1, or whose product ids are small numbers far apart. Which products the
+    first line of 1, or whose product ids are small numbers far apart, and one more each time
+    a basket write carries a value the rules bind that moves further: a price in cents, a
+    line's position past 10, a field asked as null that now holds an id. Which products the
     agent adds stays its choice, within the shape: no rule a browser can check tells a wanted
     product from a steered one, so the pay question's count (decision 50) and the basket are
     where the user sees it. Rejected: a burst limit per minute, because the pace of one write
@@ -2889,8 +2897,8 @@ Facts of other tools:
 50. **The covered writes are counted where they matter.** Every payment question
     (mcp-checkpoints C6) names how many writes standing allowances sent under the grant in
     force on the payment's site (its registrable domain, a trailing dot dropped; for a payment
-    provider's frame, the frame's site and its tab's), as Vimma counted them when each reached
-    the network:
+    provider's frame, the frame's site and its tab's), as Vimma counted them when it let each
+    go to the network:
     `▲ … wants to pay: "Maksa" on shop.example · the page says "84,20 €" · 43 writes ran under m`.
     A user who asked for 25 things sees 43 before the yes. When none ran on that site but some
     ran elsewhere under the grant, the question names them and where they ran
@@ -2898,10 +2906,12 @@ Facts of other tools:
     another site than the basket. The count is Vimma's, from the gate's own record of each
     covered write; a count in the caller's data is dropped. It is held in memory with the
     grant, for an MCP agent's `vimma-ctl mcp` session across a reconnect that gets the grant
-    back (mcp-session-grants S3), and ends with the grant. While a payment question of the
-    connection waits, a write an allowance would cover asks instead, so that the count shown
-    is the count when the user answers; writes already at their turn of the pace when the
-    question came still go, at most one a second. A conversation's record (agent-chat-v2
+    back (mcp-session-grants S3), and after the grant ends, since a payment question asks
+    all the same, until another grant is made or the connection closes. While a payment
+    question of the connection waits, a write an allowance would cover asks instead, and one
+    already covered that waits for its turn of the pace is refused as `busy` with its count
+    given back, so that the count shown is the count when the user answers. A conversation's record
+    (agent-chat-v2
     Behaviour 21) keeps one line for the writes an allowance covered in a task,
     `POST shop.example/api/basket/lines: 43 writes under m, all → 200`, rewritten as each one
     ends, in place of one line each (agent-chat-v2 V32): a task keeps its first 50 record

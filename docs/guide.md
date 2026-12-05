@@ -4725,7 +4725,8 @@ without a question, as long as each is shaped like the one you saw:
   an object;
 - no new yes/no value or number appears where the one you saw had none;
 - for an API recorded from a site's own requests, a value of one word stays one word of about
-  its length, so an id field never gets a sentence;
+  its length, with no other marks than the ones it had, so an id field never gets text with
+  spaces or new punctuation;
 - a body may be at most twice as long, or 2,000 characters.
 
 **What you are allowing.** Those requests are ones you do not see before they are sent, chosen by

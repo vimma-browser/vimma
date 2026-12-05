@@ -517,9 +517,11 @@ for the user.
   allowance covered in a running task **must** be one line for that allowance, rewritten with
   their count and statuses as each ends
   (`POST shop.example/api/basket/lines: 43 writes under m, all → 200`; the operation's path
-  template from the host, a published service's base path first, cut at 80 characters, every
-  character but letters, digits, `._~%/{}-` percent-encoded), so that they never push a
-  checkpoint's line out of the 50 (agent-chat-v2 V32). A task keeps at most 50 lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
+  template from the host, a published service's base path first, cut at 80 characters between
+  characters, every character but letters, digits, `._~%/{}-` percent-encoded as its UTF-8
+  bytes; a host Vimma does not show is said as `POST to a host not shown`), so that they never
+  push a checkpoint's line out of the 50 (agent-chat-v2 V32). A task keeps at most 50 lines,
+  then `and N more`; a line is stored when the user answers, so it survives a crash,
   goes to the task the question was asked in even when answered after it ended, and a reopened
   conversation shows it under the task's summary and sends it to the model in the summary's
   note.

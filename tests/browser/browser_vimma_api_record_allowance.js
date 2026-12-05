@@ -403,6 +403,82 @@ addShopTask(async function a_write_while_the_pay_question_waits_asks() {
   });
 });
 
+// Decision 50: a covered write already taken that waits for its turn of the pace when a pay
+// question comes is not sent while the question waits: it is refused as busy and gives its
+// count back, so that the question's count stays the count when the user answers.
+addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_question() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    const conn = agent.conn();
+    await answered(conn, agent.call(add(1)), "more");
+    // Two covered writes at once: both take their count, and wait for the pace's turn.
+    const two = agent.call(add(2)).then(
+      () => "sent",
+      (e) => e.reason ?? e.message,
+    );
+    const three = agent.call(add(3)).then(
+      () => "sent",
+      (e) => e.reason ?? e.message,
+    );
+    await until(() => allowances()[0] === "shop post-api-list-items 48 left", "both taken");
+    const pay = { text: "Pay", site: "www.example.com" };
+    const paying = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
+    const q = await questionOf(conn);
+    const outcomes = await Promise.all([two, three]);
+    Assert.ok(outcomes.includes("busy"), `a write waiting at the pace was held: ${outcomes}`);
+    const held = outcomes.filter((o) => o === "busy").length;
+    Assert.equal(
+      /** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM,
+      outcomes.length - held || undefined,
+      "the question counts only what went out",
+    );
+    Assert.equal((await shopLog()).length, 1 + outcomes.length - held, "nothing more was sent");
+    Assert.deepEqual(allowances(), [`shop post-api-list-items ${48 + held} left`], "given back");
+    AgentGate.answer(q.id, { kind: "once" });
+    await paying;
+    await unasked(agent, add(4));
+    agent.c.close();
+  });
+});
+
+// Decision 50: the count outlasts the end of the grant, for the pay question that always asks,
+// until another grant is made.
+addShopTask(async function the_count_outlasts_the_grant_until_the_next() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    const conn = agent.conn();
+    await answered(conn, agent.call(add(1)), "more");
+    await unasked(agent, add(2));
+    AgentGate.endGrant(conn);
+    /** @param {string} answer */
+    const payAsked = async (answer) => {
+      const pending = AgentGate.request(
+        conn,
+        "vimma_activate",
+        { pay: { text: "Pay", site: "www.example.com" } },
+        { always: true },
+      );
+      const q = await questionOf(conn);
+      AgentGate.answer(
+        q.id,
+        answer === "grant" ? { kind: "grant", minutes: null } : { kind: "once" },
+      );
+      await pending;
+      return /** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM;
+    };
+    Assert.equal(await payAsked("once"), 1, "after the grant ended");
+    // A new grant starts a count of its own.
+    const id = agent.c.request("agent-api-find", {});
+    const fq = await questionOf(conn);
+    AgentGate.answer(fq.id, { kind: "grant", minutes: null });
+    await agent.c.response(id);
+    Assert.equal(await payAsked("once"), undefined, "under the next grant");
+    agent.c.close();
+  });
+});
+
 /** A `vimma-ctl mcp` process's session id, as control.mjs takes it. */
 const SESSION = "0123456789abcdef".repeat(2);
 

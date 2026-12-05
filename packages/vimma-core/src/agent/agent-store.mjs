@@ -293,20 +293,25 @@ export function addCoveredWrite(record, tallies, key, write) {
     }
     const host = apiTarget(write.method, `${origin}/`);
     if (!host) return;
-    // Encoded as apiTarget encodes a path, braces kept for the template's arguments.
-    const path = [
-      ...String(write.path).replace(
-        /[^A-Za-z0-9._~%/{}-]/g,
-        (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
-      ),
-    ];
-    const shown =
-      path.length > COVERED_PATH
-        ? `${path
-            .slice(0, COVERED_PATH - 1)
-            .join("")
-            .replace(/%[0-9A-F]?$/, "")}…`
-        : path.join("");
+    // Each character but the plain ones as its UTF-8 bytes, braces kept for the template's
+    // arguments, and cut between characters, never inside one's bytes.
+    const utf8 = new TextEncoder();
+    const pieces = [...String(write.path)].map((c) =>
+      /^[A-Za-z0-9._~%/{}-]$/.test(c)
+        ? c
+        : [...utf8.encode(c)]
+            .map((b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`)
+            .join(""),
+    );
+    let shown = pieces.join("");
+    if (shown.length > COVERED_PATH) {
+      shown = "";
+      for (const p of pieces) {
+        if (shown.length + p.length > COVERED_PATH - 1) break;
+        shown += p;
+      }
+      shown += "…";
+    }
     // A host Vimma does not show (apiTarget's `POST to a host not shown`) names no path either.
     const target = host.endsWith("/") ? `${host.slice(0, -1)}${shown}` : host;
     t = { at: record.length, line: "", target, statuses: [] };
