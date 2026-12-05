@@ -170,9 +170,17 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`the payment signal of the page`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts).
   The recorder's part, the payment signal of the tab's page at the time of the request: each
   observed request asks every frame of its tab, as it starts, whether it shows a card field,
-  and a frame that does not answer within 3 seconds, or a check that fails, counts as one, so
-  that a doubt leaves the request out. The requests a tab makes while its check runs share it.
-  [`order_and_payment_requests_leave_no_shape`](../../tests/browser/browser_vimma_api_record_payment.js).
+  and a frame that has not answered within 3 seconds is waited for 3 seconds more. A frame's
+  answer within the 6 seconds counts as it says, a card field or none; a frame that has still
+  not answered then, one that goes away (navigates, or its process ends) or whose check throws
+  at any time, a tab with no frame to ask, and a check that fails as a whole each count as a
+  card field, so that a doubt leaves the request out. The requests a tab makes in the first
+  3 seconds of its check share it; a later one starts a check of its own, so that no request is
+  judged by answers older than that.
+  [`order_and_payment_requests_leave_no_shape`](../../tests/browser/browser_vimma_api_record_payment.js),
+  [`a_frame_that_answers_late_is_waited_for_once`](../../tests/browser/browser_vimma_api_record_payment.js),
+  [`a_request_after_the_first_wait_starts_its_own_check`](../../tests/browser/browser_vimma_api_record_payment.js),
+  [`agent_cards_waits_once_more_for_a_late_frame`](../../tests/browser/browser_vimma_api_record_payment.js).
   RA18 reads `card` and `checkout` more narrowly in a path, and, not built yet, leaves
   telemetry writes out.
 - RA8. A proposal **must** name only operations Vimma recorded, on the site's own hosts. An agent
