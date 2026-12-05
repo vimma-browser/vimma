@@ -1,6 +1,6 @@
 # Spec: recorded-api-export
 
-Status: accepted · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded
+Status: accepted (Delivery 1, the converter, built; Delivery 2, the command, not yet) · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded
 description in, an OpenAPI document and the operations left out of it, out; `api-services.mjs`
 for `:api export <name>`); `src/browser/base/content/vimma/` (`host/api-ops.mjs` for the verb
 and its notice; the file writer of `agent/AgentExport.sys.mjs`, shared with it);
@@ -118,9 +118,16 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
    - a header parameter for each header name the page's script set: not required, a string
      (behaviours 11 and 12 give the exceptions);
    - `requestBody` for a recorded body: `application/json` with the schema of its fields, or,
-     for a body that was not JSON, its media type with no schema;
-   - one entry of `responses`, under the status last seen, with the schema of the reply's
-     fields. The names every seen reply held (`replyAlways`) are the schema's `required`.
+     for a body that was not JSON, its media type with no schema. A form body is
+     `application/x-www-form-urlencoded` with the schema of its names, each a string, since
+     the description holds them as it holds a JSON body's fields. A media type is written
+     without its parameters, as the recorder keeps it, because a parameter such as a
+     multipart `boundary` is a value of one request; one that is not a bare media type is
+     `application/octet-stream`;
+   - one entry of `responses`, under the status last seen, with the fixed description
+     `The reply the site gave when last seen.` (OpenAPI requires one, §4.8.17.1) and, for a
+     JSON reply, the schema of its fields. The names every seen reply held (`replyAlways`)
+     are the schema's `required`.
 10. A shape becomes a schema by a fixed mapping, to the three levels a shape has:
 
     | Recorded shape                              | Schema                                        |
@@ -167,7 +174,11 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
     - a GraphQL operation (`graphql`; decision 12);
     - an operation whose method is not one of OpenAPI's eight (`method`);
     - an operation whose method and path template another exported operation has on another
-      host: the first by id is exported (`same path on another host`).
+      host: the first by id is exported (`same path on another host`); on the same host, which
+      only a description edited by hand holds, the reason is `same path`.
+
+    The list is written also when it is empty, so that a reader sees that nothing was left
+    out.
 
     ```json
     "x-vimma-left-out": [{ "id": "query-SearchProducts", "reason": "graphql" }]
@@ -430,6 +441,8 @@ Written first and seen to fail.
     property test over generated descriptions);
   - `no schema holds a keyword that states a value`;
   - `the document indexes: buildIndex gives the same ids, methods and paths`;
+  - `the document is OpenAPI 3.1, and each schema in it is JSON Schema 2020-12` (a property
+    test against the OpenAPI Initiative's schema of 3.1 documents, kept as a fixture);
   - `any description readDescription accepts exports without throwing` (a fuzz test).
 - `api-services.test.ts`: `:api export <name>` parses; `:api export` without a name, and with
   more than a name, is refused.
