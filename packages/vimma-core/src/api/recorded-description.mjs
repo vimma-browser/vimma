@@ -14,6 +14,7 @@
 
 import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
 import { keptMediaType } from "./recorded-constants.mjs";
+import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.mjs";
 
 export const DESCRIPTION_FORMAT = 1;
 /** `apis/<name>.recorded.json`, written with mode 0600 (behaviour 21). */
@@ -122,6 +123,8 @@ export const AGE_WARNING_DAYS = 30;
  * @property {string} recorded  the local day the recording stopped, "2026-12-03"
  * @property {number} excluded  requests not recorded (order or payment), behaviour 8
  * @property {number} [telemetry]  writes left out as telemetry, behaviour 66; absent for none
+ * @property {import("./recorded-uncovered.mjs").NotCovered} [notCovered]  what the recording did
+ *   not cover, behaviour 69: counts and at most NAMED_HOSTS host names; absent for nothing
  * @property {number} dropped  operations past MAX_RECORDED_OPERATIONS
  * @property {RecordedOperation[]} operations  sorted by id
  */
@@ -219,7 +222,7 @@ function fieldsOut(fields) {
   );
 }
 
-/** @param {Record<string, string>} map */
+/** @param {Record<string, unknown>} map */
 function sortedMap(map) {
   return ordered(
     Object.keys(map)
@@ -329,6 +332,18 @@ export function descriptionText(description) {
     ...(description.telemetry
       ? [/** @type {[string, unknown]} */ (["telemetry", description.telemetry])]
       : []),
+    ...(description.notCovered
+      ? [
+          /** @type {[string, unknown]} */ ([
+            "notCovered",
+            ordered([
+              ["pageData", description.notCovered.pageData],
+              ["hosts", sortedMap(description.notCovered.hosts)],
+              ["elsewhere", description.notCovered.elsewhere],
+            ]),
+          ]),
+        ]
+      : []),
     ["dropped", description.dropped],
     ["operations", operations],
   ]);
@@ -377,6 +392,26 @@ function record(value, where, required, optional = []) {
 function count(value, where) {
   if (!Number.isSafeInteger(value) || /** @type {number} */ (value) < 0) {
     refuse(`${where} is not a whole number of 0 or more`);
+  }
+}
+
+/**
+ * What a recording did not cover (behaviour 69): three counts and at most NAMED_HOSTS hosts, each
+ * held to a host name's characters, since a hand-edited file reaches the stop's notice, `:api`
+ * and an agent's find.
+ * @param {unknown} value
+ */
+function checkNotCovered(value) {
+  const nc = record(value, "notCovered", ["pageData", "hosts", "elsewhere"]);
+  count(nc.pageData, "notCovered.pageData");
+  count(nc.elsewhere, "notCovered.elsewhere");
+  const hosts = record(nc.hosts, "notCovered.hosts", Object.keys(nc.hosts ?? {}));
+  const names = Object.keys(hosts);
+  if (names.length > NAMED_HOSTS) refuse(`notCovered.hosts names more than ${NAMED_HOSTS}`);
+  for (const host of names) {
+    if (!isHostName(host)) refuse("notCovered.hosts has a name that is not a host name");
+    count(hosts[host], "notCovered.hosts");
+    if (hosts[host] === 0) refuse("notCovered.hosts has a host with no request");
   }
 }
 
@@ -784,7 +819,7 @@ export function readDescription(text) {
     } catch {
       refuse("the description is not JSON");
     }
-    const d = record(value, "the description", TOP_KEYS, ["telemetry"]);
+    const d = record(value, "the description", TOP_KEYS, ["telemetry", "notCovered"]);
     if (d.format !== DESCRIPTION_FORMAT) refuse(`format is not ${DESCRIPTION_FORMAT}`);
     const problem = siteProblem(d.site);
     if (problem !== null) refuse(problem);
@@ -792,6 +827,7 @@ export function readDescription(text) {
     if (dayNumber(d.recorded) === null) refuse("recorded is not a day written YYYY-MM-DD");
     count(d.excluded, "excluded");
     if (Object.hasOwn(d, "telemetry")) count(d.telemetry, "telemetry");
+    if (Object.hasOwn(d, "notCovered")) checkNotCovered(d.notCovered);
     count(d.dropped, "dropped");
     if (!Array.isArray(d.operations)) refuse("operations is not a list");
     if (d.operations.length > MAX_RECORDED_OPERATIONS) {

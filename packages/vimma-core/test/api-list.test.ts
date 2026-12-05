@@ -1428,6 +1428,55 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     ]);
   });
 
+  // Behaviour 69: what the recording did not cover, under the counts, with the hosts it names.
+  test("a seen list's view says what the recording did not cover", () => {
+    const view = serviceView(
+      {
+        name: "shop",
+        state: "recorded, not kept",
+        proposed: false,
+        base: "https://example.com",
+        spec: undefined,
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: undefined,
+        only: undefined,
+        operations: null,
+        write: false,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "",
+        description: null,
+        error: null,
+        recorded: {
+          site: "example.com",
+          day: "2026-12-05",
+          excluded: 0,
+          notCovered: {
+            pageData: 7,
+            hosts: { "a81f-dsn.search.example": 9, "cdn.other.example": 1 },
+            elsewhere: 3,
+          },
+          signIn: null,
+          operations: [],
+        },
+      },
+      "2026-12-05",
+    );
+    expect(view.lines.slice(1, 4)).toEqual([
+      { label: "site", text: "example.com" },
+      { label: "recorded", text: "2026-12-05 · 0 operations seen" },
+      {
+        label: "not covered",
+        text:
+          "7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, " +
+          "1 to cdn.other.example and 3 elsewhere, which a recording does not cover",
+      },
+    ]);
+  });
+
   test("a kept recorded service's view: site, description, sign-in and its seen operations", () => {
     const view = serviceView(
       {

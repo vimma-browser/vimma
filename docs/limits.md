@@ -231,6 +231,10 @@ the [user guide](guide.md); planned work is on the
   task of a conversation; after your `n`, it is not asked about that site again until that task
   or connection ends. One recording runs at a time, and it records every agent tab on the site,
   so a second agent at work on the same site meanwhile is recorded too (shapes only).
+- A recording cannot reach data that a site's pages get as HTML or React Server Components, nor
+  a search that runs on another company's host (Algolia, Klevu and the like): it counts those
+  requests, names the three other hosts with the most of them, and the agent uses the site's
+  pages for that part. It cannot tell a search host from a tracker's by its name.
 - `:mcp log` keeps the last 500 requests of the API tools (finding, calls and proposals) and the
   last 100 other agent requests, in memory only; older rows are gone.
 - The rates of API calls, a service's pause after it asks Vimma to wait (at most 5 minutes) and

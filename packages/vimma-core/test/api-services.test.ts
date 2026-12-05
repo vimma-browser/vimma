@@ -1127,6 +1127,34 @@ describe("the recording's question and stop notices", () => {
       "recording shop stopped: no operation seen, 1 request not recorded (telemetry) " +
         "(:api lists them)",
     );
+    // Behaviour 69: what the recording did not cover, after the counts.
+    expect(
+      recordStopText({
+        ...base,
+        operations: 1,
+        reason: "command",
+        notCovered: { pageData: 7, hosts: { "a81f-dsn.search.example": 9 }, elsewhere: 0 },
+      }),
+    ).toBe(
+      "recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, " +
+        "not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover",
+    );
+    expect(
+      recordStopText({
+        ...base,
+        operations: 0,
+        reason: "time",
+        notCovered: {
+          pageData: 0,
+          hosts: { "a.example": 4, "b.example": 3, "c.example": 2 },
+          elsewhere: 1,
+        },
+      }),
+    ).toBe(
+      "recording shop stopped, it ran 30 minutes ([mcp] record_max_minutes): no operation seen " +
+        "(:api lists them) · 4 requests went to a.example, 3 to b.example, 2 to c.example and " +
+        "1 elsewhere, which a recording does not cover",
+    );
     const why = {
       "tab-closed": "the tab it started on closed",
       "workspace-closed": "the agent workspace was closed",

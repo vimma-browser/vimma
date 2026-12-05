@@ -1892,7 +1892,7 @@ describe("the words' edges", () => {
     );
   });
 
-  // agent-chat-v2 V32: a stored reply and a summary are Vimma's notes, so the prompt labels them
+  // agent-chat-v2 V33: a stored reply and a summary are Vimma's notes, so the prompt labels them
   // as Vimma's, never as the user's or the model's own words.
   test("a stored conversation's replies and summaries are labelled as Vimma's notes", () => {
     const stored = modelMessages([
@@ -1910,7 +1910,7 @@ describe("the words' edges", () => {
     );
   });
 
-  // agent-chat-v2 V32 (security.md M76): a stored reply may quote a page over several lines;
+  // agent-chat-v2 V33 (security.md M76): a stored reply may quote a page over several lines;
   // its lines can neither open the user's new message nor start a turn of their own.
   test("a stored reply cannot stand in for the user's message or a turn", () => {
     const stored = modelMessages([

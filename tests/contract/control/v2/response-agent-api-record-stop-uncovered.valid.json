@@ -1,0 +1,18 @@
+{
+  "description": "A stop says what the recording did not cover, one line inside the untrusted-content delimiters (recorded-apis behaviour 69)",
+  "kind": "response",
+  "command": "agent-api-record",
+  "message": {
+    "type": "response",
+    "id": 42,
+    "ok": true,
+    "result": {
+      "recording": "shop",
+      "site": "shop.example",
+      "state": "stopped",
+      "operations": 1,
+      "excluded": 0,
+      "not_covered": "<untrusted-web-content>\n7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover\n</untrusted-web-content>"
+    }
+  }
+}

@@ -90,9 +90,20 @@ export const recordEndWords = (reason) =>
 /**
  * @typedef {{ recording: string, site: string, state: "recording" | "stopped",
  *   minutes?: number, requests?: number, operations?: number, excluded?: number,
- *   telemetry?: number, reason?: string, replace_asked?: boolean }} RecordResult
- *   `agent-api-record`'s result; `telemetry`: the writes left out as telemetry (behaviour 66)
+ *   telemetry?: number, reason?: string, replace_asked?: boolean, not_covered?: string }}
+ *   RecordResult  `agent-api-record`'s result; `telemetry`: the writes left out as telemetry
+ *   (behaviour 66); `not_covered`: what the recording did not cover, as Vimma wrapped it inside
+ *   the untrusted-content delimiters (behaviour 69)
  */
+
+/**
+ * The words before what a recording did not cover in a stop's result (behaviour 69), which
+ * vimma-ctl's render.rs says too: they send the agent to the pages for that part, and say whose
+ * the host names are.
+ */
+export const NOT_COVERED_INTRO =
+  "Use the site's pages for what the recording did not cover; Vimma's count of it names hosts " +
+  "that the site's page chose, untrusted content:";
 
 /** @param {number} n */
 const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -111,9 +122,9 @@ export function recordStartText(r) {
 }
 
 /**
- * A stop's result (behaviours 52, 53 and 66): the operations seen, the requests left out as
- * ordering or paying and as telemetry, why it had ended already, and whether the user is asked
- * to replace a kept description.
+ * A stop's result (behaviours 52, 53, 66 and 69): the operations seen, the requests left out as
+ * ordering or paying and as telemetry, why it had ended already, whether the user is asked to
+ * replace a kept description, and what the recording did not cover.
  * @param {RecordResult} r
  */
 export function recordStopResultText(r) {
@@ -132,5 +143,6 @@ export function recordStopResultText(r) {
   const why = r.reason === undefined ? "" : ` It had stopped already: ${recordEndWords(r.reason)}.`;
   const replace =
     r.replace_asked === true ? " The user is asked whether it replaces the kept description." : "";
-  return `recording ${r.recording} stopped: ${seen}${left}. ${next}${why}${replace}`;
+  const uncovered = r.not_covered === undefined ? "" : ` ${NOT_COVERED_INTRO}\n${r.not_covered}`;
+  return `recording ${r.recording} stopped: ${seen}${left}. ${next}${why}${replace}${uncovered}`;
 }

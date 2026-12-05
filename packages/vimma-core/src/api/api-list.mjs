@@ -22,9 +22,11 @@ import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
 import { MAX_ONLY_IDS, isOwnHost } from "./recorded-description.mjs";
 import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
+import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { NotCovered } from "./recorded-uncovered.mjs" */
 
 /**
  * One service file, or one tried service (behaviour 34), as ApiHost lists it.
@@ -640,13 +642,14 @@ export function baseQuestion(b) {
  * A kept one's stale operations (`stale`, behaviour 29) and an old description's age warning
  * (`age`, behaviour 31) are problems of the view.
  * @typedef {{ site: string, day: string, excluded: number, telemetry?: number,
- *   signIn: boolean | null,
+ *   notCovered?: NotCovered | null, signIn: boolean | null,
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
  *   read: boolean, seen: number, approved: boolean, accept?: string }[],
  *   values?: readonly { name: string, value: string, used: boolean }[], more?: number }}
  *   RecordedView  `values`: the kept values (behaviours 58 and 59), the seen list's or the
- *   file's, `used` false for one no operation's shape takes; `more`: those past the caps
+ *   file's, `used` false for one no operation's shape takes; `more`: those past the caps;
+ *   `notCovered`: what the recording did not cover (behaviour 69)
  */
 
 /** One line of the view: a word that says what it is, and its value. */
@@ -861,7 +864,7 @@ export function serviceView(v, today) {
 
 /**
  * The site and the recording's day and counts at the head of a recorded view (recorded-apis
- * behaviours 8 and 14).
+ * behaviours 8 and 14), and what the recording did not cover (behaviour 69).
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedHead(rec, line) {
@@ -878,6 +881,9 @@ function recordedHead(rec, line) {
       .filter(Boolean)
       .join(" · "),
   );
+  // Behaviour 69: the hosts in it are held to a host name's characters; escaped all the same.
+  const uncovered = notCoveredText(rec.notCovered);
+  if (uncovered) line("not covered", shownName(uncovered));
 }
 
 /**

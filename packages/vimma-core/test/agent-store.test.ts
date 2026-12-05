@@ -13,6 +13,7 @@ import {
   modelMessages,
   readRecord,
   addRecordLine,
+  addCoveredWrite,
   recordEntries,
   recordLine,
   restoredEntries,
@@ -274,7 +275,7 @@ describe("readRecord", () => {
 });
 
 describe("modelMessages", () => {
-  // agent-chat-v2 V32: a stored reply may quote the pages its task read, so it goes back as
+  // agent-chat-v2 V33: a stored reply may quote the pages its task read, so it goes back as
   // Vimma's note, never as the model's own words.
   test("a reopened conversation sends messages, replies and summaries, each reply as a note", () => {
     expect(modelMessages(conversation.stored)).toEqual([
@@ -719,6 +720,90 @@ describe("recordLine", () => {
       recordLine({ kind: "ran", tool: "vimma_download", what: { host: "a.example" } }),
     ).toBeNull();
     expect(recordLine({ kind: "timeout", tool: "vimma_activate", what: pay })).toBeNull();
+  });
+});
+
+// agent-chat-v2 V32: the writes a standing allowance covered keep one line in a task's record,
+// counted, so that a task of many covered writes keeps the lines after them, a payment's above
+// all, within its 50.
+describe("addCoveredWrite", () => {
+  const URL = "https://shop.example/api/list/items";
+  const write = (status: number | null) => ({
+    method: "POST",
+    url: URL,
+    path: "/api/list/items",
+    status,
+  });
+
+  test("an operation's path is shown with each character outside the plain ones as UTF-8", () => {
+    const record: string[] = [];
+    addCoveredWrite(record, new Map(), "k", { ...write(200), path: "/あ/\u202e/x" });
+    expect(record).toEqual(["POST shop.example/%E3%81%82/%E2%80%AE/x: 1 write under m, → 200"]);
+    const long: string[] = [];
+    addCoveredWrite(long, new Map(), "k", { ...write(200), path: `/${"a".repeat(76)}ああ` });
+    expect(long).toEqual([`POST shop.example/${"a".repeat(76)}…: 1 write under m, → 200`]);
+    const escaped: string[] = [];
+    addCoveredWrite(escaped, new Map(), "k", { ...write(200), path: `/${"a".repeat(77)}%41` });
+    expect(escaped).toEqual([`POST shop.example/${"a".repeat(77)}…: 1 write under m, → 200`]);
+  });
+
+  test("the covered writes to a host Vimma does not show are one line that says so", () => {
+    const record: string[] = [];
+    const tallies = new Map();
+    const odd = { ...write(200), url: "https://a_b.example/api/list/items" };
+    addCoveredWrite(record, tallies, "k", odd);
+    addCoveredWrite(record, tallies, "k", odd);
+    expect(record).toEqual(["POST to a host not shown: 2 writes under m, all → 200"]);
+  });
+
+  test("the covered writes of one allowance are one line with their count and statuses", () => {
+    const record: string[] = ["send a form on shop.example: yes"];
+    const tallies = new Map();
+    addCoveredWrite(record, tallies, "k", write(200));
+    expect(record).toEqual([
+      "send a form on shop.example: yes",
+      "POST shop.example/api/list/items: 1 write under m, → 200",
+    ]);
+    for (let i = 0; i < 41; i++) addCoveredWrite(record, tallies, "k", write(200));
+    addCoveredWrite(record, tallies, "k", write(500));
+    addCoveredWrite(record, tallies, "k", write(null));
+    expect(record).toEqual([
+      "send a form on shop.example: yes",
+      "POST shop.example/api/list/items: 44 writes under m, → 200 ×42, → 500 ×1, no reply ×1",
+    ]);
+    // Another allowance has its own line; a path is shown as Vimma writes paths.
+    addCoveredWrite(record, tallies, "other", {
+      method: "PATCH",
+      url: "https://shop.example/api/list/items/1",
+      path: "/api/list/items/{p1} (x)",
+      status: 200,
+    });
+    expect(record.at(-1)).toBe(
+      "PATCH shop.example/api/list/items/{p1}%20%28x%29: 1 write under m, → 200",
+    );
+  });
+
+  test("a payment after 60 covered writes is kept in the task's 50 lines", () => {
+    const record: string[] = [];
+    const tallies = new Map();
+    for (let i = 0; i < 60; i++) addCoveredWrite(record, tallies, "k", write(200));
+    record.push("pay on shop.example: yes");
+    expect(recordEntries(record).map((e) => e.text)).toEqual([
+      "POST shop.example/api/list/items: 60 writes under m, all → 200",
+      "pay on shop.example: yes",
+    ]);
+  });
+
+  test("a line another hand changed starts a new count rather than overwrite it", () => {
+    const record: string[] = [];
+    const tallies = new Map();
+    addCoveredWrite(record, tallies, "k", write(200));
+    record[0] = "something else";
+    addCoveredWrite(record, tallies, "k", write(200));
+    expect(record).toEqual([
+      "something else",
+      "POST shop.example/api/list/items: 1 write under m, → 200",
+    ]);
   });
 });
 
