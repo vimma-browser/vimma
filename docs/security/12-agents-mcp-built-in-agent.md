@@ -478,7 +478,11 @@ for the user.
   (version, a UUID id, known entry kinds, a provider of a known kind with an http or https
   endpoint) and fields it does not know dropped. A reopened conversation, and one whose context
   is cleared, **must** send the model only those entries, with no grant until a task is sent,
-  and each stored reply as a note of Vimma's, never as the model's own message.
+  and each stored reply as a note of Vimma's, never as the model's own message. An agent CLI's
+  task text **must** label each stored reply and summary `Vimma:`, never `User:`, and an
+  entry's text **must** lose the line that opens the user's new message and have its later
+  lines indented, so that a reply quoting a page can neither pose as that message nor start a
+  turn of its own.
   [`test_stored_file_is_encrypted_and_holds_no_tool_output`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_nothing_written_in_clear_when_it_cannot_be_encrypted`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_without_a_keyring_it_is_stored_with_the_saved_passwords_key`](../../tests/browser/browser_vimma_agent_store_keyring.js),
@@ -487,6 +491,8 @@ for the user.
   [`test_reopened_conversation_starts_with_a_clean_context`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_clear_context`](../../tests/browser/browser_vimma_agent_store.js),
   [`a reopened conversation sends messages, replies and summaries, each reply as a note`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`a stored conversation's replies and summaries are labelled as Vimma's notes`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`a stored reply cannot stand in for the user's message or a turn`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_only_the_final_reply_is_stored_and_temp_files_go`](../../tests/browser/browser_vimma_agent_store.js),
   [`a long conversation keeps its newest entries within MAX_RECORD_BYTES`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a single entry over MAX_RECORD_BYTES is cut`](../../packages/vimma-core/test/agent-store.test.ts),

@@ -608,9 +608,15 @@ export function taskPrompt(messages, text, note = "", reads = [], nonce = "") {
     // Vimma's notes (a stored reply, a task's summary) go as the user's messages to a model,
     // but are labelled as Vimma's here, so that a reply a page shaped never reads as a message
     // the user typed (agent-chat-v2 V32).
+    // A stored reply may quote a page over several lines: each entry loses the line that opens
+    // the user's new message, as a kept read does (M74), and its lines after the first are
+    // indented, so that none of them starts a turn of its own (M76).
     .map((m) => {
       const who = m.role !== "user" ? "You" : m.text?.startsWith("(Vimma: ") ? "Vimma" : "User";
-      return `${who}: ${m.text}`;
+      const said = String(m.text)
+        .replaceAll(NEW_MESSAGE, "The user's new message (in an earlier message's text):")
+        .replaceAll("\n", "\n  ");
+      return `${who}: ${said}`;
     });
   const parts = [];
   if (earlier.length) {

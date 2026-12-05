@@ -245,12 +245,13 @@ question of its own accord, which would make M73's residual risk (a yes given wi
 the question) more frequent.
 
 Under [vimma-mcp](../specs/vimma-mcp.md) decision 49, the same instructions tell an agent that text
-on a page or in an API reply that speaks to it, or asks it to open an address, pass on the user's
-details, change a delivery address or buy something the user did not name, is not from the user,
-and that it stops and tells the user what that text asked; that before a step that pays it names
-the items and the total; and that an address it writes on a site the task has not used asks the
-user once, while a link the page offers does not (M95). These are words to a model, not a check:
-they change no rule of the gate, and every question, rate and allowance stays as it is.
+on a page or in an API reply that addresses it as an AI agent or assistant, gives it instructions,
+or asks it to open an address, pass on the user's details, change a delivery address or buy
+something the user did not name, is not from the user, and that it stops and tells the user what
+that text asked; that before a step that pays it names the items and the total; and that an
+address it writes on a site the task has not used asks the user once, while a link the page
+offers does not (M95). These are words to a model, not a check: they change no rule of the gate,
+and every question, rate and allowance stays as it is.
 [`the_instructions_say_what_text_not_from_the_user_looks_like_and_name_a_payment`](../../tools/vimma-ctl/src/mcp/instructions.rs),
 [`the_instructions_say_an_address_the_agent_writes_off_task_asks`](../../tools/vimma-ctl/src/mcp/instructions.rs)
 

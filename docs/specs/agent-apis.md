@@ -2384,7 +2384,7 @@ What the runs show:
     agent's proposal: tried by an agent (Vimma's own record of who tried it, never the agent's
     name), or kept with `proposed = true`. A service the user added, confirmed or kept with a
     step of their own that writes no `proposed` line (`k` on a recorded proposal, `:api keep` of
-    a try or of a widening) shows it as before (`for "…"`, `purpose | "…"`), because the user
+    a recorded try or of a widening) shows it as before (`for "…"`, `purpose | "…"`), because the user
     has then made the text theirs. A purpose the user sets with `:api set` on a file that still
     says `proposed = true` is labelled as the agent's too until `:api confirm`; that errs on the
     side of the label. Behaviour 36 already put
