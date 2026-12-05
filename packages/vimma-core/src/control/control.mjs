@@ -149,6 +149,12 @@ export const ERROR_CODES = Object.freeze([
 const MAX_ID = 2 ** 53 - 1;
 const MAX_CHORDS = 256;
 const MAX_URL = 65536;
+/**
+ * An address an agent writes itself is held to the length a link on a page gets in its element
+ * list (vimma-mcp decision 48): no shop or search address comes near it, and a longer link the
+ * page offers is still followed by its label.
+ */
+export const MAX_AGENT_URL = 2048;
 const URL_SCHEMES = ["http", "https", "file", "about"];
 /** `agent-read`'s most text, whatever `[mcp] max_read_chars` says (vimma-mcp decision 26). */
 export const MAX_READ_CHARS = 500000;
@@ -468,8 +474,11 @@ function checkAgentOpenArgs(args, errors) {
   checkReadFlag(args, errors);
   const { url } = args;
   if (typeof url !== "string") errors.push("url must be a string");
-  else if (url.length > MAX_URL) errors.push(`url must be at most ${MAX_URL} characters`);
-  else if ([...url].some((c) => c <= " " || c === "\u007f")) {
+  else if (url.length > MAX_AGENT_URL) {
+    errors.push(
+      `url must be at most ${MAX_AGENT_URL} characters; follow a longer link by its label on the page`,
+    );
+  } else if ([...url].some((c) => c <= " " || c === "\u007f")) {
     errors.push("url must not contain control characters or spaces");
   } else if (!/^https?:/i.test(url)) errors.push("url scheme must be http or https");
   if ("tab" in args) checkTabArg(args, errors);

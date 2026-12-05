@@ -5,7 +5,7 @@
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
 use super::args::{ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_SINCE, exact_f64};
-use super::{object, text};
+use super::{MAX_URL, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 
@@ -274,7 +274,7 @@ fn read_tool() -> Value {
 fn open_tool() -> Value {
     let url = object([
         ("type", text("string")),
-        ("maxLength", Value::Number(65_536.0)),
+        ("maxLength", Value::Number(exact_f64(MAX_URL as u64))),
         ("pattern", text("^[Hh][Tt][Tt][Pp][Ss]?:")),
         ("description", text("An http or https URL.")),
     ]);
