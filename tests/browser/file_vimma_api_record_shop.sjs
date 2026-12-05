@@ -14,8 +14,9 @@
 //   SameSite=Lax) and the anti-forgery cookie `shop_csrf` (`<u>-csrf`, readable by the page's
 //   script, SameSite=Strict), both for every host of example.com;
 // - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
-// - `drift&drift=status|field|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`: how the API
-//   answers from now on, as a site that changed does (spec behaviour 29).
+// - `drift&drift=status|field|fewer|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`:
+//   how the API answers from now on, as a site that changed does (spec behaviour 29), or as one
+//   that sends fewer fields than its pages got (`fewer`).
 //
 // The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
 // `X-CSRF-Token` equal to the `shop_csrf` cookie, an Origin of an https host of example.com and
@@ -471,6 +472,11 @@ function drifted(r, state, path) {
     };
   }
   if (mode === "field" && r.json !== undefined) return reply(r.status, { result: r.json });
+  // A reply without its last top-level field, as a site sends one when an argument selects
+  // fewer fields (`include`, `sections`) or answers a write with less than its pages got.
+  if (mode === "fewer" && r.json && typeof r.json === "object" && !Array.isArray(r.json)) {
+    return reply(r.status, Object.fromEntries(Object.entries(r.json).slice(0, -1)));
+  }
   return r;
 }
 

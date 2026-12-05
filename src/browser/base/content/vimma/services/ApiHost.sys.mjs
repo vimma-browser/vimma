@@ -2285,20 +2285,22 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * nothing `keep` withholds (siteMessage), and marks nothing. A redirect counts as a reply of another
  * class, since none is followed (RA9). `fits` says whether the reply fits the description
  * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
- * does.
+ * does. The stale error of a write answered below 400 says first that the change was made (a
+ * JSON 2xx) or may have been (a redirect, or a page where JSON was expected), so that the agent
+ * does not make it again through the pages; a persisted-query error says nothing of it.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
- * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {boolean} read
  * @param {{ secrets: import("../core/api-reply.mjs").Secrets | undefined,
  *   omit: readonly string[] }} keep  the values the call sent and the derived values' source
  *   fields, which reach no agent (RA12)
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded, keep) {
+function recordedReply(outcome, net, asked, recorded, read, keep) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
     /** @type {{ status: number, replyTop: "object" | "array" | "other",
-     *   replyAlways: string[], graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
+     *   replyAlways: string[], seen: number, graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
       operation.recorded
     );
   const drift =
@@ -2332,7 +2334,26 @@ function recordedReply(outcome, net, asked, recorded, keep) {
     if (m && m.description === described) m.ids.add(operation.id);
     else staleMarks.set(asked.name, { description: described, ids: new Set([operation.id]) });
     saveRecorded();
-    return { net: "stale", error: staleError(asked.name, operation.id), sent: true, ...kept };
+    const stale = staleError(asked.name, operation.id);
+    // A JSON reply of 2xx answers a write that was carried out. A redirect, which is not
+    // followed (RA9), and a page where JSON was expected (a challenge may stand in front of the
+    // site) say less; a persisted-query error says the site ran nothing.
+    const made =
+      read || net.status >= 400 || drift?.signal === "persisted-query"
+        ? ""
+        : net.status < 300 && drift?.signal !== "not-json"
+          ? "was"
+          : "may have been";
+    return {
+      net: "stale",
+      error: made
+        ? `the service answered ${net.status}, so the change ${made} made` +
+          (made === "was" ? "" : " (check on the site's pages before you make it again)") +
+          `, but ${stale}`
+        : stale,
+      sent: true,
+      ...kept,
+    };
   }
   if (net.status === 401 || net.status === 403) {
     return {
@@ -4157,7 +4178,7 @@ export const ApiHost = {
     const startedAt = Date.now();
     const first = await once(request, url);
     if (recorded) {
-      return recordedReply(first, lastNet, asked, recorded, {
+      return recordedReply(first, lastNet, asked, recorded, request.read, {
         secrets: shape.token,
         omit: shape.omit ?? [],
       });

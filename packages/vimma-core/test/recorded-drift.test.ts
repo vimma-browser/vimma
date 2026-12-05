@@ -184,6 +184,22 @@ describe("field (behaviour 29: a top-level field of the shape is missing)", () =
   });
 });
 
+describe("seen (behaviour 29: fields count only for an operation seen three times or more)", () => {
+  const fewer = reply(200, JSON.stringify({ id: 1, name: "x" }));
+  test("a missing field of an operation seen once or twice is no drift; three times, it is", () => {
+    expect(driftOf({ ...PRODUCT, seen: 1 }, fewer)).toBeNull();
+    expect(driftOf({ ...PRODUCT, seen: 2 }, fewer)).toBeNull();
+    expect(driftOf({ ...PRODUCT, seen: 3 }, fewer)?.signal).toBe("field");
+    // A reply of another kind is drift whatever the count.
+    expect(driftOf({ ...PRODUCT, seen: 1 }, reply(200, "[]"))?.signal).toBe("field");
+  });
+
+  test("a covered write's reply without a field does not fit, whatever the count", () => {
+    expect(replyFits({ ...PRODUCT, seen: 1 }, fewer)).toBe(false);
+    expect(replyFits({ ...PRODUCT, seen: 1 }, reply(200, GOOD))).toBe(true);
+  });
+});
+
 describe("persisted-query (behaviour 29, phase 0 finding 4)", () => {
   const notFound = JSON.stringify({
     errors: [
@@ -248,10 +264,10 @@ describe("the texts", () => {
 });
 
 // Behaviour 29, decision 14 (gap G2 decided): what one reply does to the operation's mark. A
-// reply of the recorded status class that is not JSON, a missing field and an unknown persisted
-// query mark it at once; three replies of another status class in a row mark it, JSON or not; a
-// 401, a 403 and a back-off leave the count as it is; a reply of the recorded class starts the
-// count again.
+// reply of the recorded status class that is not JSON and an unknown persisted query mark it at
+// once; three replies in a row of another status class, JSON or not, or that lack a field or are
+// of another kind, mark it; a 401, a 403 and a back-off leave the count as it is; a reply of the
+// recorded class that fits starts the count again.
 describe("driftStep (behaviour 29: when a signal marks the operation stale)", () => {
   const json = (status: number) => reply(status, JSON.stringify({ error: "x" }));
   const step = (run: number, status: number, text?: string, type?: string, retry?: string) => {
@@ -259,9 +275,8 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
     return driftStep(run, driftOf(PRODUCT, r), r.status, PRODUCT.status);
   };
 
-  test("not JSON of the recorded class, a missing field, an unknown persisted query: at once", () => {
+  test("not JSON of the recorded class and an unknown persisted query: at once", () => {
     expect(step(0, 200, "<!doctype html>", "text/html")).toEqual({ stale: true, run: 0 });
-    expect(step(0, 200, JSON.stringify({ result: {} }))).toEqual({ stale: true, run: 0 });
     const pq = reply(
       200,
       JSON.stringify({ errors: [{ extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } }] }),
@@ -285,6 +300,18 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
     expect(step(1, 500, "", "text/plain")).toEqual({ stale: false, run: 2 });
     // Of the recorded class, at once, whatever the count.
     expect(step(1, 204, html, "text/html")).toEqual({ stale: true, run: 1 });
+  });
+
+  test("a missing field or a reply of another kind counts towards the three in a row", () => {
+    // An argument that selects fewer fields (`include`, `sections`) leaves a field out of one
+    // reply without any change of the site.
+    const fewer = JSON.stringify({ id: 1, name: "Oat drink" });
+    expect(step(0, 200, fewer)).toEqual({ stale: false, run: 1 });
+    expect(step(1, 200, "[1]")).toEqual({ stale: false, run: 2 });
+    expect(step(2, 200, fewer)).toEqual({ stale: true, run: 3 });
+    // Counted together with replies of another status class.
+    expect(step(1, 404)).toEqual({ stale: false, run: 2 });
+    expect(step(2, 200, JSON.stringify({ result: {} }))).toEqual({ stale: true, run: 3 });
   });
 
   test("a reply of the recorded class starts the count again", () => {

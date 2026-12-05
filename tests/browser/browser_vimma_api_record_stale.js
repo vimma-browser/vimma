@@ -3,9 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/recorded-apis.md, behaviour 29, decision 14 (security RA11). A read of the
-// kept fixture shop (head_vimma_api_record.js) whose reply is not JSON, lacks a field the shape
-// holds or reports an unknown persisted query marks its operation stale at once; three replies
-// of another status class in a row mark it, HTML error pages included; one JSON 404 goes back to
+// kept fixture shop (head_vimma_api_record.js) whose reply is not JSON or reports an unknown
+// persisted query marks its operation stale at once; three replies in a row of another status
+// class, HTML error pages included, or that lack a field the shape holds mark it, the fields
+// only of an operation seen three times or more; one JSON 404 goes back to
 // the agent and marks nothing; a 401 says where to sign in, by the call's container, and marks nothing. A stale
 // operation is refused before anything is sent, and `:api` says `stale` with the count.
 // Behaviour 30 (security RA13): recording the kept shop again shows the diff at the stop, on
@@ -140,9 +141,9 @@ async function shopRow() {
   return items.find((i) => i.display === "shop")?.detail ?? "";
 }
 
-// Behaviour 29: a reply that is not JSON, a missing field and an unknown persisted query each
-// mark the operation stale at once; the call that found it is the stale tool error, the next is
-// refused before anything is sent, and `:api` says so with the count.
+// Behaviour 29: a reply that is not JSON and an unknown persisted query each mark the operation
+// stale at once, a missing field at the third reply in a row; the call that found it is the stale
+// tool error, the next is refused before anything is sent, and `:api` says so with the count.
 addShopTask(async function each_drift_signal_marks_the_operation_stale() {
   await withStaleShop(async (c) => {
     await setShopDrift("html", { path: "/api/products" });
@@ -156,7 +157,13 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     // Another operation still goes.
     Assert.equal((await read(c, "get-api-search", { q: "oat" })).result?.status, 200);
 
-    await setShopDrift("field", { path: "/api/basket" });
+    // An argument may select fewer fields: two replies without one mark nothing.
+    await setShopDrift("fewer", { path: "/api/basket" });
+    for (const n of [1, 2]) {
+      r = await read(c, "get-api-basket");
+      Assert.equal(r.result?.status, 200, `${n}: returned to the agent`);
+    }
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "two without a field: no mark");
     r = await read(c, "get-api-basket");
     Assert.stringContains(r.error?.message ?? "", "get-api-basket of shop no longer matches");
 
@@ -179,6 +186,19 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     }, "the marks are written");
     Assert.deepEqual(kept.shop?.ids, ids);
     Assert.equal(typeof kept.shop?.description, "string");
+  });
+});
+
+// Behaviour 29: the fields every reply of an operation seen fewer than three times held say too
+// little of what the site always sends, so a reply without them is no drift (the search was seen
+// twice).
+addShopTask(async function a_field_missing_from_an_operation_seen_twice_marks_nothing() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("field", { path: "/api/search" });
+    for (const q of ["oat", "rye", "tea", "jam"]) {
+      Assert.equal((await read(c, "get-api-search", { q })).result?.status, 200, q);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
   });
 });
 

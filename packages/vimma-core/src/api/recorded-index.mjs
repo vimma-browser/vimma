@@ -38,6 +38,7 @@ import { callShape } from "./recorded-diff.mjs";
  * @property {number} status
  * @property {"object" | "array" | "other"} replyTop
  * @property {string[]} replyAlways
+ * @property {number} seen  how many requests the recording saw (recorded-drift.mjs FIELDS_SEEN)
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
  * @property {readonly DerivedValue[]} derived
@@ -342,6 +343,7 @@ function entryOf(op, readOps, byId) {
     status: op.status,
     replyTop: op.replyTop,
     replyAlways: [...op.replyAlways],
+    seen: op.seen,
     bodyFields,
     ...(op.kind === "graphql" && op.graphql
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
