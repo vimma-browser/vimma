@@ -362,6 +362,41 @@ add_task(async function a_session_request_follows_no_redirect() {
   );
 });
 
+add_task(async function the_channel_opens_with_no_wait_after_readys_last_step() {
+  // A recorded write takes its turn of the pace (one request a second) in `ready`, after the
+  // name's second lookup: the second it counts must start at the channel's open, so nothing may
+  // wait between ready's last step and the open. A runnable queued at that step must not have
+  // run when the channel opens.
+  const url = probeUrl("echo");
+  /** @type {{ ran: boolean, ranAtOpen: boolean | null }} */
+  const seen = { ran: false, ranAtOpen: null };
+  const observe = (/** @type {nsISupports} */ subject) => {
+    if (/** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI.spec === url) {
+      seen.ranAtOpen = seen.ran;
+    }
+  };
+  Services.obs.addObserver(observe, "http-on-opening-request");
+  try {
+    const r = await ApiNet.send({
+      url,
+      method: "GET",
+      maxBytes: 1024 * 1024,
+      timeoutMs: 10_000,
+      userContextId: agent,
+      session: SESSION,
+      ready: async (/** @type {() => Promise<boolean>} */ lookAgain) => {
+        if (!(await lookAgain())) return false;
+        Services.tm.dispatchToMainThread(() => (seen.ran = true));
+        return true;
+      },
+    });
+    Assert.equal(r.kind, "reply", "the request was answered");
+    Assert.equal(seen.ranAtOpen, false, "nothing ran between ready's last step and the open");
+  } finally {
+    Services.obs.removeObserver(observe, "http-on-opening-request");
+  }
+});
+
 // The loopback cases connect directly (the test profile's proxy carries example.com, and
 // Firefox's local network check does not see through a proxy) to a name that resolves to
 // 127.0.0.1, and count the bytes a plain TCP listener there receives: the request is https, so
@@ -580,6 +615,56 @@ add_task(async function a_loopback_peer_is_refused_before_a_byte_is_written() {
     }
   } finally {
     server.stop();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function a_name_that_turns_local_during_ready_is_refused_before_the_open() {
+  // The pace of a recorded write may wait in `ready` for longer than the address stays cached,
+  // and the connection would then look the name up anew (DNS rebinding): the name is looked up
+  // again after ready's wait, by ready itself or, when it does not, after it, and a local
+  // answer is refused before the channel opens.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["network.proxy.type", 0],
+      ["network.http.speculative-parallel-limit", 20],
+    ],
+  });
+  const server = listen();
+  const origin = `https://${NAME}:${server.port}`;
+  try {
+    for (const [how, looksAgain] of [
+      ["ready looks it up again", true],
+      ["ready does not look it up again", false],
+    ]) {
+      Services.dns.clearCache(true);
+      answer(NAME, "93.184.215.14");
+      let readied = false;
+      const r = await ApiNet.send({
+        url: `${origin}/api/basket`,
+        method: "GET",
+        maxBytes: 1024,
+        timeoutMs: 10_000,
+        userContextId: agent,
+        session: { origin, referrer: `${origin}/` },
+        ready: async (/** @type {() => Promise<boolean>} */ lookAgain) => {
+          readied = true;
+          answer(NAME, "127.0.0.1");
+          Services.dns.clearCache(true);
+          return looksAgain ? lookAgain() : true;
+        },
+      });
+      Assert.ok(readied, `${how}: the first lookup found a public address`);
+      Assert.deepEqual(r, { kind: "local", unsent: true }, `${how}: refused before the open`);
+    }
+    await until(
+      () => server.seen.closed === server.seen.accepted,
+      "every connection the listener accepted has ended",
+    );
+    Assert.equal(server.seen.accepted, 0, "no connection was made");
+  } finally {
+    server.stop();
+    Services.dns.clearCache(true);
     await SpecialPowers.popPrefEnv();
   }
 });

@@ -286,9 +286,16 @@ container's origin attributes carries that container's cookies and no other's (M
   [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.js).
   A write's turn of the pace is taken after the name lookup that a call with a session makes,
   so that a slow lookup of one request cannot bring the next closer than a second; the cap is
-  checked and the call counted in the same step, and the name is looked up again after it, from
-  the cache while the address is still there, so that an answer that changed during the wait (a
-  rebinding to a local address) is refused before the channel opens as the first is.
+  checked and the call counted in the same step. The name is looked up again after the pace's
+  wait and before the turn, from the cache while the address is still there, so that an answer
+  that changed during the wait (a rebinding to a local address) is refused before the channel
+  opens as the first is
+  ([`a_name_that_turns_local_during_ready_is_refused_before_the_open`](../../tests/browser/browser_vimma_api_record_net.js)),
+  and nothing waits between the turn and the open, so that the second counts from the channel's
+  open
+  ([`the_channel_opens_with_no_wait_after_readys_last_step`](../../tests/browser/browser_vimma_api_record_net.js)).
+  When another request took the turn during that lookup, the wait and the lookup run again
+  before the turn is taken.
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge) with the recorded status class, lacks a top-level field the shape holds, or reports
