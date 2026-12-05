@@ -148,7 +148,9 @@ let recording = null;
  * The last recording each agent asked for, as it stopped (behaviour 52): a stop that comes after
  * a cap or the user's command answers with it. Forgotten with the connection.
  * @type {Map<string | number, { name: string, site: string, reason: StopReason, operations: number,
- *   excluded: number, telemetry: number }>}
+ *   excluded: number, telemetry: number, list: WeakRef<SeenRecording> | null }>}  `list`: the
+ *   seen list it left, which a later recording of the name replaces (behaviour 54); weak, so that
+ *   `:api remove` and a replacement free its values here too
  */
 const lastBy = new Map();
 
@@ -834,21 +836,21 @@ export const ApiRecorder = {
     const read = description
       ? readDescription(JSON.stringify(description))
       : { error: "no description" };
+    /** @type {SeenRecording | null} */
+    let list = null;
     if ("error" in read) {
       // Not the error's text: it may quote a name the site sent.
       console.error("vimma: a recording's shapes did not make a description");
     } else {
-      seenLists.set(
-        r.name,
-        deepFreeze({
-          name: r.name,
-          site: r.site,
-          description: read.description,
-          stoppedAt: Date.now(),
-          reason,
-          constants,
-        }),
-      );
+      list = deepFreeze({
+        name: r.name,
+        site: r.site,
+        description: read.description,
+        stoppedAt: Date.now(),
+        reason,
+        constants,
+      });
+      seenLists.set(r.name, list);
     }
     const operations = "error" in read ? 0 : read.description.operations.length;
     // Behaviour 52: the agent that asked for it is told the counts by its stop, also after a
@@ -861,6 +863,7 @@ export const ApiRecorder = {
         operations,
         excluded: description?.excluded ?? 0,
         telemetry: description?.telemetry ?? 0,
+        list: list && new WeakRef(list),
       });
     }
     const win = /** @type {BrowserWindow | null} */ (
