@@ -41,12 +41,21 @@
 //                                    guarded (as a site that guards only its checkout); 422 on
 //                                    a bad body, 401 signed out
 //   PATCH  /api/list/items/{id}      { quantity }; 404 without that line
+//   POST   /api/list/form            a form of product and quantity, added to the list
+//   POST   /api/list/note            JSON sent as text/plain (fetch's type for a string):
+//                                    { product }, which it marks on the list
+//   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
+//                                    a list of results
+//                                    These three answer 415 to a body of another type, as a
+//                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/notice               text/plain
 //   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
-//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutations
-//                                    PlaceOrder and AddToList (the list's, with `errors` and a
-//                                    200 for an unknown product); an unknown hash sent without
+//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and Category (a
+//                                    listing sorted by its `order` variable), and the mutations
+//                                    PlaceOrder, AddToList (the list's, with `errors` and a 200
+//                                    for an unknown product) and SortList (the list's lines by
+//                                    its `order` variable); an unknown hash sent without
 //                                    its document answers 200 with PERSISTED_QUERY_NOT_FOUND, as
 //                                    Apollo does
 // Each logged request has `at`, the server's clock when it came in.
@@ -84,6 +93,11 @@ const PERSISTED = {
   "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0":
     "mutation AddToList($product: Int!, $quantity: Int!) { addToList(product: $product, " +
     "quantity: $quantity) { count } }",
+  "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d":
+    "query Category($slug: String!, $order: String, $orderBy: String) { category(slug: $slug, " +
+    "order: $order, orderBy: $orderBy) { total items { id name } } }",
+  d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327:
+    "mutation SortList($order: String!) { sortList(order: $order) { count } }",
 };
 
 /** The log's length cap: a test reads a few requests. */
@@ -286,6 +300,21 @@ function runGraphql(state, user, document, variables) {
       },
     });
   }
+  if (name === "Category") {
+    // The products whose tags hold the slug, by price; `order` is `asc` or `desc`.
+    const slug = String(variables.slug ?? "");
+    const hits = PRODUCTS.filter((p) => p.tags.includes(slug)).sort(
+      (a, b) => (a.price.amount - b.price.amount) * (variables.order === "desc" ? -1 : 1),
+    );
+    return reply(200, {
+      data: {
+        category: {
+          items: hits.map((p) => ({ id: String(p.id), name: p.name })),
+          total: hits.length,
+        },
+      },
+    });
+  }
   if (!user)
     return reply(200, {
       errors: [{ message: "sign in", extensions: { code: "UNAUTHENTICATED" } }],
@@ -300,6 +329,11 @@ function runGraphql(state, user, document, variables) {
     const list = listOf(state, user);
     addLine(list.lines, Number(variables.product), Number(variables.quantity));
     return reply(200, { data: { addToList: { count: list.view().count } } });
+  }
+  if (name === "SortList") {
+    const list = listOf(state, user);
+    list.lines.sort((a, b) => (a.product - b.product) * (variables.order === "desc" ? -1 : 1));
+    return reply(200, { data: { sortList: { count: list.view().count } } });
   }
   return reply(200, { errors: [{ message: `Unknown operation "${name}"` }] });
 }
@@ -434,6 +468,8 @@ function api(request, state, body) {
     }
     return reply(200, { order: place(state, user) });
   }
+  const shaped = shapedList(request, state, user, body);
+  if (shaped) return shaped;
   const listed = /^\/api\/list\/items(?:\/(\d+))?$/.exec(path);
   if (listed) {
     const list = listOf(state, user);
@@ -478,6 +514,58 @@ function api(request, state, body) {
     }
   }
   return reply(404, { error: "not found" });
+}
+
+/**
+ * The list's writes in the request shapes real shops' scripts send (recorded-apis behaviour 9),
+ * or null for another path.
+ * @param {nsIHttpRequest} request @param {ShopState} state @param {string} user
+ * @param {string} body
+ * @returns {Reply | null}
+ */
+function shapedList(request, state, user, body) {
+  const type = header(request, "Content-Type").split(";")[0].trim().toLowerCase();
+  const list = listOf(state, user);
+  /** @type {unknown} */
+  let sent;
+  try {
+    sent = JSON.parse(body);
+  } catch {
+    sent = undefined;
+  }
+  const known = (/** @type {unknown} */ p) => PRODUCTS.some((x) => x.id === p);
+  const key = `${request.method} ${request.path}`;
+  if (key === "POST /api/list/form") {
+    if (type !== "application/x-www-form-urlencoded") return reply(415, { error: "a form" });
+    const form = new URLSearchParams(body);
+    const product = Number(form.get("product"));
+    const quantity = Number(form.get("quantity"));
+    if (!known(product) || !positive(quantity)) return reply(422, { error: "invalid" });
+    return reply(200, {
+      count: list.view().count,
+      line: line(addLine(list.lines, product, quantity)),
+    });
+  }
+  if (key === "POST /api/list/note") {
+    if (type !== "text/plain" || !parsed(body)) return reply(415, { error: "text" });
+    const product = /** @type {{ product?: unknown }} */ (sent).product;
+    if (!known(product)) return reply(422, { error: "invalid" });
+    return reply(200, { product, noted: true });
+  }
+  if (key === "POST /api/trpc/list.add") {
+    const call = /** @type {{ "0"?: { json?: { product?: unknown, quantity?: unknown } } }} */ (
+      parsed(body) ?? {}
+    )["0"]?.json;
+    if (type !== "application/json" || !call) return reply(415, { error: "a batch" });
+    if (!known(call.product) || !positive(call.quantity)) return reply(422, { error: "invalid" });
+    addLine(
+      list.lines,
+      /** @type {number} */ (call.product),
+      /** @type {number} */ (call.quantity),
+    );
+    return reply(200, [{ result: { data: { json: { count: list.view().count } } } }]);
+  }
+  return null;
 }
 
 /**
@@ -586,6 +674,9 @@ function apiPaths() {
     "/api/basket/items",
     "/api/favourites",
     "/api/list/items",
+    "/api/list/form",
+    "/api/list/note",
+    "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
     "/api/notice",

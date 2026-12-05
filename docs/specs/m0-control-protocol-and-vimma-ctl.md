@@ -447,7 +447,8 @@ Spec: [vimma-mcp](vimma-mcp.md) (decisions 2-4), ADR-019. Fixtures:
 
   `name` and `version` are 1 to 64 printable characters and `via` 1 to 32 (no control
   characters, no bidirectional marks or overrides). `tab` is a tab id as `state` gives it
-  (digits). `url` is http or https only, at most 65536 characters. `max_chars` is 1 to 500000,
+  (digits). `url` is http or https only, at most 65536 characters (since changed: 2048 for
+  `agent-open`, vimma-mcp decision 48). `max_chars` is 1 to 500000,
   and the server caps it at `[mcp] max_read_chars`. `text` is the page text between
   `<untrusted-web-content>` and `</untrusted-web-content>` lines; a delimiter inside the page
   text is broken with a zero-width space. `selection` and `language` may be `null`.

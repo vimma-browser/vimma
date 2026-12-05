@@ -43,6 +43,8 @@
         SearchProducts: "f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9",
         Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467",
         PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85",
+        Category: "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d",
+        SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327",
       };
 
       /** The anti-forgery cookie, which the shop wants back in X-CSRF-Token. */
@@ -98,6 +100,33 @@
             });
           xhr.onerror = () => reject(new Error("xhr failed"));
           xhr.send();
+        });
+      }
+      /** The search with a Content-Type and no body, as axios and fetch wrappers send one. */
+      function searchTyped(q) {
+        const query = new URLSearchParams({ q });
+        return send("GET", `/api/search?${query}`, undefined, {
+          "Content-Type": "application/json",
+        });
+      }
+      /** The list's line as a form, as a Magento shop posts one. */
+      async function formAdd(productId, quantity) {
+        const body = new URLSearchParams({
+          product: String(productId),
+          quantity: String(quantity),
+        });
+        const init = { method: "POST", body, credentials: "include" };
+        return result(await fetch(`${API}/api/list/form`, init));
+      }
+      /** JSON as a string, which fetch sends as text/plain. */
+      async function note(productId) {
+        const init = { method: "POST", body: JSON.stringify({ product: productId }) };
+        return result(await fetch(`${API}/api/list/note`, { ...init, credentials: "include" }));
+      }
+      /** A tRPC batch of one call. */
+      function trpcAdd(productId, quantity) {
+        return send("POST", "/api/trpc/list.add?batch=1", {
+          0: { json: { product: productId, quantity } },
         });
       }
       /** The search as a JSON:API shop names it: a version in the path, bracketed names. */
@@ -180,6 +209,21 @@
       }
       function placeOrder(payment) {
         return persisted("PlaceOrder", HASHES.PlaceOrder, { payment });
+      }
+      /** A category listing sorted by `order`, by GET with its hash, as Apollo Client sends one. */
+      function categoryGraphqlGet(slug, order) {
+        const query = new URLSearchParams({
+          operationName: "Category",
+          variables: JSON.stringify({ slug, order, orderBy: "price" }),
+          extensions: JSON.stringify({
+            persistedQuery: { version: 1, sha256Hash: HASHES.Category },
+          }),
+        });
+        return send("GET", `/graphql?${query}`);
+      }
+      /** Sorts the shopping list: a mutation with an `order` variable. */
+      function sortList(order) {
+        return persisted("SortList", HASHES.SortList, { order });
       }
 
       /** Adds a payment card field to the page, as a checkout step does. */

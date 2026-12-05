@@ -147,13 +147,21 @@ are written.
   RA16 and RA20, not built yet, add to the seen list in memory the kept values and the
   counts and host names of what a recording did not cover.
 - RA7. Order, checkout and payment requests leave no shape: a request whose path, GraphQL
-  operation name or top-level body field names hold one of the words order, checkout, pay,
-  payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
+  operation name, top-level body field names or GraphQL write's variable names hold one of the
+  words order, checkout, pay, payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
   proposal, picker or call can name it; the seen list gives only the number of such requests
   (behaviours 8 and 16, decision 6). A body is read for these names whatever its content type,
   each request of a GraphQL batch is read, a write's whole GraphQL document is read, the host's
   labels left of the site count as part of the path, and GraphQL whose kind cannot be told (a
-  persisted query with no name) is left out too.
+  persisted query with no name) is left out too. A GraphQL read's variable names are not read,
+  since they choose what to read (`order: "desc"`): a read is an operation whose document says
+  `query`, or one sent by `GET` with no document that defines another kind, which GraphQL over
+  HTTP keeps to queries, and neither a `GET` that repeats a GraphQL parameter nor a document
+  with two operations of the requested name is one. The variable names of a mutation, a
+  subscription, a persisted query posted by its hash alone and any other GraphQL whose kind
+  cannot be told are read (decision 37).
+  [`a GraphQL read's variable names are not read: they choose what to read`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`a mutation's variable names are read as before, and so is a GraphQL kind not told`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`it is counted, and nothing of it is in the description`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`every phrase of PAY_PHRASES in a path or a field name`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`a JSON body sent with another type is read for names`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
@@ -254,7 +262,17 @@ are written.
   nothing else of them.
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
   the recorded host and path template with each path argument encoded as one segment, the
-  declared query parameters, and top-level body fields among the recorded ones. An operation outside `only` and an argument the shape does not hold are tool errors before anything is asked,
+  declared query parameters, and top-level body fields among the recorded ones, in the body shape
+  recorded (a JSON object, sent as JSON or as `text/plain` as recorded, or a form of plain
+  values): the agent cannot pick another shape or content type, and a form value that is an
+  object, a list or null, which would send names the page never sent, is refused. A write with a
+  form body offers no standing allowance and asks every time. A GET or HEAD with a body, which a
+  tampered file could hold, is refused when the file is read and again when the call is built.
+  GraphQL sent as `text/plain` is never kept as a JSON body, so that the agent cannot write its
+  document (gap G3). A tRPC endpoint is recorded as `/trpc/{p1}`, since a procedure name with a
+  dot is not a literal segment: every procedure of that path is one write operation, which asks
+  every time and shows the address, and the path argument is held to RA7's words.
+  An operation outside `only` and an argument the shape does not hold are tool errors before anything is asked,
   and a redirect is **never** followed (behaviour 23, decision 11).
   `buildRecordedRequest` builds the request through `buildRequest`, with `https://` and the
   recorded host as its base, and checks each index entry again as if it were tampered with: the
@@ -267,6 +285,9 @@ are written.
   [`whatever the agent passes, every request is https on an own host`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a path argument is one encoded segment`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an argument the shape does not hold is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a form body is sent form-encoded, each value plain`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a form body offers no m: each such write asks; JSON sent as text/plain does`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`each_request_shape_is_recorded_and_called_as_sent`](../../tests/browser/browser_vimma_api_record_bodies.js),
   [`a body key outside the recorded fields is refused before anything is built`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an operation outside only is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`the operation's servers in the index are not where the request goes`](../../packages/vimma-core/test/recorded-request.test.ts),

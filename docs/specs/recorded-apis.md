@@ -157,7 +157,10 @@ agent-apis to be in force.
    billing or card, or a phrase of `PAY_PHRASES`, matched as agent-apis behaviour 50 matches
    words; or when the tab's page shows a payment signal of M33 (a payment card field in any
    frame) at the time of the request. Such a request leaves no shape. The seen list gives only
-   their number, `3 requests not recorded (order or payment)`.
+   their number, `3 requests not recorded (order or payment)`. (Since changed: a GraphQL
+   write's variable names are read as body field names, and a GraphQL read's are not: an
+   operation whose document says `query`, or one sent by `GET` with no document that defines
+   another kind; decision 37.)
 
    (Since changed: `card` alone in a read's path and a basket under `checkout` are recorded,
    and telemetry writes are left out and counted apart; behaviours 65 and 66.)
@@ -181,6 +184,16 @@ agent-apis to be in force.
      `If-None-Match` and `If-Modified-Since`, are not listed as the script's, nor are the
      headers a call never sends (`Range`, the method-override and `X-Forwarded-` ones), so
      that one such request cannot leave a recording the description format refuses.)
+     (Since changed: a body is kept in the shape the page's script sent it: a JSON object,
+     whose top-level names may be a batch's indexes, kept only when they are every top-level
+     name and run from `0` to at most `99` with none left out, as tRPC's `{"0": …}`, so that a
+     map keyed by small ids keeps no value; JSON sent as `text/plain` (a string body, as
+     `fetch` types it) is kept as JSON with that type; a form
+     (`application/x-www-form-urlencoded`) by the names of its fields, each once, each a
+     string and with no `.` in its name. GraphQL sent as `text/plain` is not kept as a JSON
+     body (gap G3). A `GET` or `HEAD`, which a browser sends without a body, has none, also
+     when it carries a `Content-Type` as axios and many `fetch` wrappers send one. Any other
+     body is kept by its media type alone, and the operation is not callable.)
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
      and types of its variables, the persisted-query hash when the request carried one, and the
      query document when it holds no string literal;
@@ -330,8 +343,12 @@ agent-apis to be in force.
     with `fields`, `max_chars` and the untrusted-content delimiters.
 23. A call of a recorded operation is built from its shape and the agent's arguments: the
     recorded host and path template with each path argument encoded as one segment, the
-    declared query parameters, and a JSON body whose top-level fields are among the recorded
-    ones. A request **must** go only to an `https` address on one of the site's own hosts; an
+    declared query parameters, and a body in the recorded shape whose top-level fields are among
+    the recorded ones: a JSON object, sent as `application/json` or as
+    `text/plain;charset=UTF-8` as recorded, or a form whose values are strings, numbers or
+    booleans, because a site's server reads only the shape its own pages send. A write with a
+    form body is never covered by a standing allowance (behaviour 36): each one asks, because the
+    allowance compares a JSON object's field paths, which a form does not have. A request **must** go only to an `https` address on one of the site's own hosts; an
     operation outside `only`, an argument the shape does not hold and a redirect are handled
     as agent-apis behaviour 13 handles them. Two checks are made on path arguments before anything is asked, because a segment
     recorded as a parameter takes any value the agent passes: a call **must** be refused
@@ -554,6 +571,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     notices, the status bar and the log.
 
 37. `m` is offered only when all of these hold:
+    - the body is a JSON object (GraphQL: its variables), or there is none (behaviour 23);
     - the connection has a grant in force; without one the question has `y` and `n` only;
     - the question is a single write's, never a batch's;
     - the service's file does not set `write_allowance = false`. The key is the one of
@@ -1684,7 +1702,8 @@ Facts of other tools:
    the words (`/cart/submit`) can still be named by an argument, and then asks as a single
    write that shows its whole address.
    Rejected: recording such operations and refusing them at call time, because a description
-   that holds them invites a later change that lets them through.
+   that holds them invites a later change that lets them through. (Since changed: a GraphQL
+   read's variable names are not read for the words; decision 37.)
 7. **The agent picks the operations its task needs, and Vimma asks one question.** After the
    recording the agent names seen operations and states a purpose, and the user answers `t`,
    `k` or `n` once (behaviours 16 to 18), because the agent knows what its task needs while a
@@ -2420,6 +2439,29 @@ Facts of other tools:
     first written, because of the missed tabs above. Rejected: every container of every
     workspace, because the user's own sign-ins are there (decision 2).
 
+### A GraphQL read's variables
+
+37. **A GraphQL read is not judged by its variable names; a write still is.** Behaviour 8
+    reads a GraphQL write's variable names as it reads a body's top-level field names, and
+    leaves a read's unread, because a read's variables choose what it reads: a category
+    listing sorted with `order: "desc"` and `orderBy: "score"` was left out as an order while
+    it pays for nothing, as a REST read's query parameter names (`?order=desc`) never were. A
+    read here is an operation whose document says `query`, or one sent by `GET` with no
+    document that defines another kind, because GraphQL over HTTP runs only queries from a
+    `GET` (a server answers a mutation sent that way with 405) and a persisted query that a
+    client sends by `GET` carries no document to say so. A `GET` that repeats one of its
+    GraphQL parameters, and a document with two operations of the requested name, are not
+    reads, because a server may take the other one. Every other GraphQL operation is a write
+    here: a mutation, a subscription, a persisted query posted by its hash alone, and any
+    other whose kind cannot be told, because a write's variable (`paymentId`) can be what
+    places the order. A read's operation name and path are still read, so `OrderHistory`
+    stays out, and so is the payment signal. The accepted cost: a read of payment data whose
+    only sign is a variable name (`payment(id: $paymentId)`) is recorded, as a query that
+    selects `savedCards` always was; it pays for nothing. Leaving a read's variables unread
+    changes no label: whether an operation is labelled a read stays with decisions 9 and 45.
+    Rejected: reading every variable name, because the filter then leaves out
+    ordinary sorted listings and the agent loses the reads it most needs.
+
 ### Values a site sends every time, and other rules for real sites
 
 38. **A script-set `Accept`, and a JSON body's `Content-Type`, are kept as media types.**
@@ -3000,7 +3042,9 @@ Written first and seen to fail, in the phase that builds each part.
 - `recorded-shape.test.ts`: path templates (literal and parameter segments, a literal seen with
   two values), field names and types to three levels, no value in any output (a property test
   that plants marker strings in every value position and finds none in the shape), GraphQL
-  name, type, variables and hash, a document with a string literal not kept.
+  name, type, variables and hash, a document with a string literal not kept; the body shapes
+  of behaviour 9 (a GET with a type and no body, JSON as text/plain, a form, a batch's indexes)
+  and the ones not callable.
 - `recorded-shape-exclude.test.ts`: order, checkout and payment words in a path, an operation
   name and field names; `PAY_PHRASES`; the payment-signal flag.
 - `recorded-index.test.ts`: a recorded description compiles to the operation index; reads and
@@ -3016,7 +3060,10 @@ Written first and seen to fail, in the phase that builds each part.
   `write = false` beside writes already kept as it is.
 - `recorded-request.test.ts`: a `POST` whose path argument holds a word of behaviour 8 is refused, also when it is
   labelled a read, and a `GET`'s is not; a path argument equal to another operation's
-  literal segment at that place, in any case of letters, is refused.
+  literal segment at that place, in any case of letters, is refused; each body shape of
+  behaviour 9 is sent as recorded, with its type, and another shape is refused.
+- `browser_vimma_api_record_bodies.js`: the fixture shop's page sends each body shape of
+  behaviour 9; the recording keeps it, and an agent's call sends the same shape and type.
 - `api-allowance.test.ts`, for a recorded service: `m` is offered with a count of 50, also
   with a derived value and a GraphQL operation of unknown type; never for `DELETE`, a word
   of the list in an id, a path, a GraphQL name or a path argument's value, an account word there, in a short value or in a field or variable name at any depth, a
