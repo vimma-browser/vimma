@@ -5230,13 +5230,20 @@ site answers 401 or 403, and the agent is told to have you sign in on the site's
 A site changes its pages when it likes, and its requests with them. Vimma notices when a
 recorded operation no longer fits:
 
-- **Stale.** An operation is marked stale when its reply is not JSON (an HTML page where data
-  was), lacks a top-level field that every recorded reply had, names a GraphQL query the site
-  no longer knows, or when three replies in a row have another kind of status than recorded. A
-  stale operation is refused before anything is sent, the agent goes back to the site's pages,
-  and `:api` shows `stale (2 operations)`. One JSON reply with an error status, such as a 404
-  for a product that is gone, marks nothing and goes back to the agent, and a 401 or 403 never
-  marks anything: it says to sign in.
+- **Stale.** An operation is marked stale when a reply with the kind of status it was recorded
+  with is not JSON (an HTML page where data was) or lacks a top-level field that every recorded
+  reply had, when the site no longer knows the GraphQL query it sends, or when three replies in
+  a row have another kind of status than recorded. A stale operation is refused before anything
+  is sent, the agent goes back to the site's pages, and `:api` shows `stale (2 operations)`.
+- **One error is not enough.** A single reply with an error status, such as a 404 for a product
+  that is gone or a 502 page while the site is down, marks nothing: it counts towards the three
+  in a row, and a reply with the recorded kind of status starts the count again. A 401 or 403
+  never counts: it tells the agent to have you sign in.
+- **What the agent sees of a failed call.** A JSON error goes back to the agent with its status
+  and its body. A reply that is not JSON never reaches the agent, because a page of the site
+  can hold what the site shows you when you are signed in: a failed one comes back as its
+  status alone, and a successful one as an error. For a write, that error says that the change
+  was made, so that the agent does not send it again.
 - **Recording again** is the remedy. Run `:api record shop` on the same site, do everything
   there that you did the first time, and stop. Vimma then shows what changed and asks:
 
@@ -5247,7 +5254,11 @@ recorded operation no longer fits:
   `y` replaces the description, clears the stale marks and ends every allowance of `m` for the
   service. An operation the new recording did not see counts as gone, and `y` removes it from
   `only` (the question lists them after `removed from only:`), so a recording that only
-  searched leaves an agent the search alone. Nothing is ever added to `only`. `n` keeps the old
+  searched leaves an agent the search alone. Nothing is ever added to `only`. A write you
+  labelled a read with `r` loses that label when its operation changed, went away or is new
+  in this recording, because a changed request may no longer only read: the question lists
+  them after `no longer labelled reads:`, `y` removes them from `read_ops`, and they ask as
+  writes again until you add them back to `read_ops` in the service file. `n` keeps the old
   description.
 
 - **Older than 30 days.** `:api` and every question of the service's calls then say
