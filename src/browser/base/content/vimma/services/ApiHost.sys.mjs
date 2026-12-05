@@ -70,6 +70,7 @@ import {
   callSave,
   noSiteCookie,
   signInAgain,
+  siteMessage,
 } from "../core/api-agent.mjs";
 import {
   derivedHeaders,
@@ -2332,7 +2333,14 @@ function recordedReply(outcome, net, asked, recorded) {
   if (net.status === 401 || net.status === 403) {
     return {
       net: "sign-in",
-      error: signInAgain(asked.name, net.status, recorded.signIn),
+      error: signInAgain(
+        asked.name,
+        net.status,
+        recorded.signIn,
+        net.kind === "reply"
+          ? siteMessage(net.contentType, new TextDecoder("utf-8").decode(net.bytes))
+          : null,
+      ),
       sent: true,
       ...kept,
     };

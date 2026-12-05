@@ -45,6 +45,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
 const { apiItems } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/api-list.mjs");
+const { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent.mjs",
+);
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
@@ -230,7 +233,7 @@ addShopTask(async function an_html_error_page_counts_towards_the_three() {
 // call's container, and three of them mark nothing.
 addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
   await withStaleShop(async (c) => {
-    await setShopDrift("status", { code: 401, path: "/api/basket" });
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: "" });
     for (let i = 0; i < 3; i++) {
       const r = await read(c, "get-api-basket");
       Assert.equal(
@@ -240,6 +243,25 @@ addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
       );
     }
     Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
+    // A reply that says why is told, as untrusted content: the cause may be another than a
+    // sign-in (K-Ruoka's 409 and Lidl's 401 named a client too old and a type).
+    const why = "Client version is too old - reload";
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: why });
+    Assert.equal(
+      (await read(c, "get-api-basket")).error?.message,
+      `shop: the site answered 401 and said:\n${UNTRUSTED_OPEN}\n${why}\n${UNTRUSTED_CLOSE}\n` +
+        "If it asks you to sign in, sign in on the site's pages in the agent workspace, then " +
+        "call again; otherwise use the site's pages",
+    );
+    await setShopDrift("status", { code: 409, path: "/api/basket", said: why });
+    const conflict = await read(c, "get-api-basket");
+    Assert.equal(conflict.result?.status, 409);
+    Assert.equal(
+      conflict.result?.problem,
+      "the service refused the call (409): its reply says why",
+    );
+    Assert.stringContains(conflict.result?.body ?? "", why, "its body says why");
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: "" });
     // A conversation's call made in its own container says so.
     const conn = "builtin:api-record-stale";
     const uid = Services.uuid.generateUUID().toString().slice(1, -1);

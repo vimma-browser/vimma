@@ -466,10 +466,62 @@ export const noSiteCookie = (signIn) => `sign in on the site's page ${signInPlac
  * The tool error of a recorded call answered 401 or 403 (behaviour 29): a sign-in matter, not a
  * change of the site, so it marks nothing and says where to sign in, by the call's container.
  * @param {string} name @param {number} status @param {"conversation" | "workspace"} signIn
+ * @param {string | null} [said]  siteMessage's of the reply
  */
-export const signInAgain = (name, status, signIn) =>
-  `${name}: the site answered ${status}: sign in on the site's pages ${signInPlace(signIn)}, ` +
-  "then call again";
+export const signInAgain = (name, status, signIn, said = null) =>
+  said === null
+    ? `${name}: the site answered ${status}: sign in on the site's pages ${signInPlace(signIn)}, ` +
+      "then call again"
+    : // What the site said may name another cause (a client too old, a type it wants): it is
+      // told, as untrusted content, and sign in stays the advice only when it is about that.
+      `${name}: the site answered ${status} and said:\n${wrapUntrusted(said)}\n` +
+      `If it asks you to sign in, sign in on the site's pages ${signInPlace(signIn)}, then call ` +
+      "again; otherwise use the site's pages";
+
+/** The most characters of a site's message that a tool error holds (siteMessage). */
+const SAID_CHARS = 200;
+
+/**
+ * The message a JSON error reply holds, as APIs commonly put it (`error.message`, `message`,
+ * `error`, `errors[0].message`, `detail`, `title`): one line of at most SAID_CHARS, or null for a
+ * reply that is not JSON, holds none, or holds what reads as a token. Site text, so the caller
+ * wraps it as untrusted.
+ * @param {string} contentType @param {string} text
+ * @returns {string | null}
+ */
+export function siteMessage(contentType, text) {
+  if (!isJson(mediaType(contentType))) return null;
+  /** @type {unknown} */
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  /** @param {unknown} x @param {string} key @returns {unknown} */
+  const at = (x, key) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? /** @type {Record<string, unknown>} */ (x)[key]
+      : undefined;
+  const errors = at(v, "errors");
+  const found = [
+    at(at(v, "error"), "message"),
+    at(v, "message"),
+    at(v, "error"),
+    Array.isArray(errors) ? at(errors[0], "message") : undefined,
+    at(v, "detail"),
+    at(v, "title"),
+  ].find((m) => typeof m === "string" && m.trim() !== "");
+  if (found === undefined) return null;
+  const said = /** @type {string} */ (found).replace(/\s+/g, " ").trim().slice(0, SAID_CHARS);
+  // A message that echoes a token (an anti-forgery value Vimma sent, a session id) is not told:
+  // a refusal's reply skips the scrubbing a result gets.
+  return TOKEN_LIKE.test(said) ? null : said;
+}
+
+/** A run of 16 or more letters, digits, `_` and `-` with a digit in it: a token, not a word. */
+const TOKEN_LIKE = /(?=[\w-]{16})[\w-]*\d[\w-]*/;
 
 /**
  * Whether behaviour 41's question is due, in the place of the no-cookie refusal (step 3 of
@@ -806,9 +858,20 @@ function problemOf(status, retryAfter, service, token) {
   }
   if (status >= 500)
     return `the service failed (${status}): try again later, or use the service's pages`;
-  if (status >= 400) return `the service refused the arguments (${status}): its reply says why`;
+  // A 400, 404 or 422 is most often a wrong argument or id; another 4xx (a 403, a 409 conflict,
+  // a 415) refuses the call for a reason its reply gives.
+  if ([400, 404, 422].includes(status)) {
+    return `the service refused the arguments (${status}): its reply says why`;
+  }
+  if (status >= 400) return `the service refused the call (${status}): its reply says why`;
   return "";
 }
+
+/**
+ * The problem line of a reply of `status` without a token or a Retry-After (problemOf).
+ * @param {number} status
+ */
+export const problemText = (status) => problemOf(status, "", "", false);
 
 /** @param {number} bytes */
 const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;

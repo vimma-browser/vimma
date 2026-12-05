@@ -137,16 +137,18 @@ async function shopLog() {
  * `field`: every JSON reply wrapped in `{ "result": … }`, so that each recorded top-level field
  * is missing; `html`: a 200 HTML challenge page; `html-error`: that page with `code` (default
  * 404), as a site's or a proxy's error page; `pq`: an unknown persisted query for every hash sent
- * without its document; `off`: as recorded. `path` limits it to paths that start with it.
+ * without its document; `off`: as recorded. `path` limits it to paths that start with it; `said`
+ * makes `status`'s reply `{ "error": { "message": said } }`, or `{}` for "".
  * @param {"status" | "field" | "html" | "html-error" | "pq" | "off"} mode
- * @param {{ code?: number, retry?: number, path?: string }} [options]
+ * @param {{ code?: number, retry?: number, path?: string, said?: string }} [options]
  */
-async function setShopDrift(mode, { code, retry, path } = {}) {
+async function setShopDrift(mode, { code, retry, path, said } = {}) {
   /** @type {Record<string, string>} */
   const params = { drift: mode };
   if (code !== undefined) params.code = String(code);
   if (retry !== undefined) params.retry = String(retry);
   if (path !== undefined) params.path = path;
+  if (said !== undefined) params.said = said;
   await shopCase("drift", params);
 }
 

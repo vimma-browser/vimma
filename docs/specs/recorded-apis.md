@@ -434,7 +434,16 @@ agent-apis to be in force.
     site is no reply of its API and may hold what the site's pages show a signed-in user. A reply that asks for back-off is handled as behaviour 28 says, and
     any other reply with status 401 or 403 is a tool error that says to sign in on the site's
     pages: `in this conversation` when the call's container is a conversation's own,
-    `in the agent workspace` when it is the agent workspace's own. These two mark nothing,
+    `in the agent workspace` when it is the agent workspace's own. When its JSON reply holds a
+    message (`error.message`, `message`, `error`, `errors[0].message`, `detail` or `title`), the
+    tool error first says what the site said, one line of at most 200 characters inside the
+    untrusted-content delimiters, and says to sign in only if the message asks for it, because
+    a site also answers 401 or 403 for a client it holds too old or a type it does not take,
+    and "sign in" would then send the agent and the user after the wrong cause; a message that
+    holds what reads as a token (16 or more letters, digits, `_` and `-` with a digit) is not
+    told, since this reply is not scrubbed as a result is. A 4xx other than 400, 404 and 422 (a
+    409 conflict, a 415) is returned as `the service refused the call`, not as refused
+    arguments. These two mark nothing,
     JSON or not, and leave the count of three as it is; a reply of the recorded status class
     starts the count again.
 
