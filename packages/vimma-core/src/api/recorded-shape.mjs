@@ -205,6 +205,8 @@ const MAX_REPLY_NODES = 20_000;
 const MAX_REPLY_DEPTH = 16;
 /** The query and header names one operation keeps. */
 const MAX_NAMES = 64;
+/** The GraphQL names sent in bodies that a recording remembers for behaviour 67. */
+const MAX_NOT_BY_GET = 4096;
 /** A host name as the URL parser writes one we can send to (WHATWG allows `!$&'()*+,;=~` too). */
 const HOST_NAME = /^[a-z0-9.-]+$/;
 const ID_CHARS = 100;
@@ -722,28 +724,37 @@ function readGraphql(parts) {
     words,
     read,
     transport: parts.transport,
-    // Behaviour 67: sent by GET as a hash alone, with no document to say what it is.
-    hashGet: parts.transport === "get" && typeof parts.query !== "string" && hash !== null,
+    // Behaviour 67: sent by GET as a hash alone, with no document to say what it is; a repeated
+    // parameter may make the server run another hash than the one read here.
+    hashGet:
+      parts.transport === "get" &&
+      typeof parts.query !== "string" &&
+      hash !== null &&
+      !parts.repeated,
   };
 }
+
+/** A `query` that can hold a document: an empty or blank one, or null, is none. @param {unknown} v */
+const hasQuery = (v) => typeof v === "string" && v.trim() !== "";
 
 /**
  * Behaviour 70: GraphQL sent by a bare id, `variables` with no `query` and no persisted-query
  * hash, whatever the id beside it is called, since that id chooses what runs.
- * @param {URL} url @param {string} method @param {unknown[]} sent  the body, or its list's elements
+ * @param {URL} url @param {string} method
+ * @param {unknown[]} sent  the body, its list's elements, or a form's fields as an object
  */
 function sentByBareId(url, method, sent) {
   const bare = (/** @type {unknown} */ b) =>
     isRecord(b) &&
     Object.hasOwn(/** @type {object} */ (b), "variables") &&
-    !Object.hasOwn(/** @type {object} */ (b), "query") &&
+    !hasQuery(/** @type {Record<string, unknown>} */ (b).query) &&
     graphqlParts(url, "POST", b) === null;
   if (sent.some(bare)) return true;
   const p = url.searchParams;
   return (
     method === "GET" &&
     p.has("variables") &&
-    !p.has("query") &&
+    !hasQuery(p.get("query")) &&
     graphqlParts(url, method, undefined) === null
   );
 }
@@ -803,7 +814,12 @@ function readObservation(observation, site) {
   }
   const sub = (/** @type {string} */ host) =>
     site && isOwnHost(site, host) && host !== site ? host.slice(0, -(site.length + 1)) : "";
-  const bareId = graphql === null && sentByBareId(url, method, sent);
+  // Facebook's form posts carry their id as `doc_id` beside `variables`.
+  const form =
+    bodyText !== null && mediaType(contentType) === "application/x-www-form-urlencoded"
+      ? [Object.fromEntries(new URLSearchParams(bodyText))]
+      : [];
+  const bareId = graphql === null && sentByBareId(url, method, [...sent, ...form]);
   return {
     o,
     url,
@@ -1374,17 +1390,29 @@ function mergeLiterals(held) {
  * operation of unknown type that every request sent by GET as a hash alone, since GraphQL over
  * HTTP runs only queries from a GET (decision 45).
  * @param {Held} h
+ * @param {ReadonlySet<string>} notByGet  `<host> <name>` of each GraphQL operation that a request
+ *   sent another way than its own (a batch, a text or GraphQL body), which counts against it
  */
-function heldRead(h) {
+function heldRead(h, notByGet) {
   if (h.write) return false;
   if (!h.graphql) return h.method === "GET" || h.method === "HEAD";
   const type = graphqlType(h);
-  return type === "query" || (type === "unknown" && h.graphql.hashGet && h.method === "GET");
+  if (type === "query") return true;
+  return (
+    type === "unknown" &&
+    h.graphql.hashGet &&
+    h.method === "GET" &&
+    !notByGet.has(`${h.host} ${h.graphql.name}`) &&
+    !notByGet.has("*")
+  );
 }
 
-/** @param {Held} h @param {string} id @returns {RecordedOperation} */
-function operationOf(h, id) {
-  const read = heldRead(h);
+/**
+ * @param {Held} h @param {string} id @param {ReadonlySet<string>} notByGet  as heldRead's
+ * @returns {RecordedOperation}
+ */
+function operationOf(h, id, notByGet) {
+  const read = heldRead(h, notByGet);
   const g = h.graphql;
   return {
     id,
@@ -1430,6 +1458,7 @@ export class RecordingShapes {
   /** @type {string} */ #site;
   /** @type {number} */ #max;
   /** @type {Map<string, Held>} */ #held = new Map();
+  /** heldRead's `notByGet`. @type {Set<string>} */ #notByGet = new Set();
   /** @type {Set<string>} */ #dropped = new Set();
   #excluded = 0;
   #telemetry = 0;
@@ -1468,6 +1497,15 @@ export class RecordingShapes {
       const r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
       if (!r) return "ignored";
+      // Behaviour 67: a name sent in a body, also one left out or in a batch, was not only ever
+      // sent by GET as its hash, so it is no read by that rule.
+      for (const g of r.sentGraphql) {
+        if (g.name === null) continue;
+        // Past the cap, "*" stands for every name: none is then a read by this rule.
+        this.#notByGet.add(
+          this.#notByGet.size < MAX_NOT_BY_GET ? `${r.url.hostname} ${g.name}` : "*",
+        );
+      }
       if (!this.#takes(r)) {
         // An own host's request that left no shape (a reply that is not JSON) still carried its
         // values: one that differs refuses the name, and none adds to test 1's count.
@@ -1547,7 +1585,7 @@ export class RecordingShapes {
         }
       }
     }
-    const read = h.ok && heldRead(h);
+    const read = h.ok && heldRead(h, this.#notByGet);
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
     // This request's own values are judged against earlier replies only.
     this.#constantsOf(r, h, true);
@@ -1706,7 +1744,7 @@ export class RecordingShapes {
       }
       ids.add(id);
       for (const key of h.keys) idOf.set(key, id);
-      return operationOf(h, id);
+      return operationOf(h, id, this.#notByGet);
     });
     const derived = this.#derive.sources(operations, idOf);
     operations = operations.map((op) => {
@@ -1766,6 +1804,7 @@ export class RecordingShapes {
   /** Drops every raw value the instance compared (paths, header and reply values). */
   clear() {
     this.#held.clear();
+    this.#notByGet.clear();
     this.#dropped.clear();
     this.#merged = null;
     this.#derive.clear();

@@ -209,7 +209,8 @@ and RA12 hold as they are written.
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
   to read, so nobody can see what it does): each stays a write and asks as a write does (M89),
-  but for one that the recording only ever saw sent by `GET`, which is a read already (RA18).
+  but for one that the recording wrote as a read because it only ever saw it sent by `GET`
+  as its hash (RA18).
   An agent without a grant learns nothing of your recordings before your yes: a proposal or a
   find that a check of a recording refuses (no recording of that name, one that still runs, an
   id it does not hold, a name a published service holds) is said only after the question every
@@ -797,23 +798,33 @@ and RA12 hold as they are written.
     agree.
   - A GraphQL operation of unknown type (RA8) is a read when no request of it carried a
     document, each carried a persisted-query hash and every one was a `GET`, and is then
-    called by `GET` alone; any other stays a write that cannot be labelled. A description, an
-    index or a request that calls a read of unknown type is refused unless it is sent by
-    `GET` as its hash alone.
+    called by `GET` alone; any other stays a write that cannot be labelled. A request that
+    names it in any body (a batch, a text or GraphQL body) counts as a `POST`, and a `GET`
+    that repeats a GraphQL parameter does not count. A description, an index or a request
+    that calls a read of unknown type is refused unless it is sent by `GET` as its hash
+    alone. The description cannot say whether every request was a `GET`, so its `read` is
+    trusted as the recorder wrote it: a hand edit of the file can make such an operation a
+    read, as an edit of its type to `query` always could (F10).
     [`a GraphQL operation of unknown type is a read when every request was a GET with a hash and no document`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a GraphQL operation of unknown type is a write when one request was a POST`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a GraphQL operation of unknown type is a write when one request carried a document`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a document or a POST of the name in a batch, a text body or a GraphQL body keeps it a write`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`past the names a recording remembers, no hash sent by GET is a read`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a GET that repeats one of its GraphQL parameters is not a read by its hash`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`graphql that is callable without hash or document, or a read that is not a query`](../../packages/vimma-core/test/recorded-description.test.ts),
     [`an operation of unknown type sent only by GET is a read, and one sent by POST is never one, also under read_ops`](../../packages/vimma-core/test/recorded-index.test.ts),
     [`a read of unknown type is sent by GET only, and an index that calls one sent by POST a read is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
     [`graphql_sent_by_get_with_its_hash_reads_and_a_posted_one_asks`](../../tests/browser/browser_vimma_api_record_call.js).
-  - GraphQL that is sent by a bare id (`variables` with no `query` and no persisted-query
-    hash, in an object body, in each element of a list body or in the query string, whatever
-    the id beside it is called) **must** be recorded as an operation that is not sent and
-    that no proposal can name, since that id would choose what runs.
+  - GraphQL that is sent by a bare id (`variables` with no `query`, or an empty or null one,
+    and no persisted-query hash, in an object body, in any element of a list body, in a form
+    body or in the query string, whatever the id beside it is called) **must** be recorded as
+    an operation that is not sent and that no proposal can name, since that id would choose
+    what runs.
     [`GraphQL by a bare id in %s is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`GraphQL by a bare id under %s in a query string is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
-    [`a bare id seen once keeps the operation one Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts).
+    [`a bare id seen once keeps the operation one Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a bare id beside %s is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a bare id beside a query of null or an empty string in a body, or in a form, is not sent`](../../packages/vimma-core/test/recorded-shape.test.ts).
 
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the fourth bullet,
   on literal segments, is not built. Until it is, RA5 holds as it is written.

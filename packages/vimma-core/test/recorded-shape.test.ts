@@ -1006,6 +1006,93 @@ describe("RecordingShapes: GraphQL by GET and by a bare id (behaviours 67 and 70
     }
   });
 
+  test("a document or a POST of the name in a batch, a text body or a GraphQL body keeps it a write", () => {
+    const post = (requestContentType: string, body: string) =>
+      obs({
+        method: "POST",
+        url: "https://api.shop.example/graphql",
+        requestContentType,
+        requestBody: body,
+      });
+    for (const other of [
+      post(
+        "text/plain;charset=UTF-8",
+        '{"operationName":"Search","query":"mutation Search { x }"}',
+      ),
+      post("application/json", '[{"operationName":"Search","query":"mutation Search { x }"}]'),
+      post(
+        "text/plain;charset=UTF-8",
+        JSON.stringify({
+          operationName: "Search",
+          extensions: { persistedQuery: { version: 1, sha256Hash: HASH } },
+        }),
+      ),
+      post("application/graphql", "mutation Search { x }"),
+    ]) {
+      for (const shapes of [record(hashGet(), other), record(other, hashGet())]) {
+        expect(byId(shapes, "api:graphql-Search").read, String(other.requestBody)).toBe(false);
+      }
+    }
+  });
+
+  test("past the names a recording remembers, no hash sent by GET is a read", () => {
+    const batch = (n: number) =>
+      obs({
+        method: "POST",
+        url: "https://api.shop.example/graphql",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify(
+          Array.from({ length: 100 }, (_, i) => ({ operationName: `Op${n}x${i}`, query: "{ a }" })),
+        ),
+      });
+    const shapes = record(...Array.from({ length: 42 }, (_, n) => batch(n)), hashGet());
+    expect(byId(shapes, "api:graphql-Search").read).toBe(false);
+  });
+
+  test("a GET that repeats one of its GraphQL parameters is not a read by its hash", () => {
+    const other = encodeURIComponent(
+      JSON.stringify({ persistedQuery: { version: 1, sha256Hash: "b".repeat(64) } }),
+    );
+    const shapes = record(hashGet(`&extensions=${other}`));
+    expect(byId(shapes, "api:graphql-Search").read).toBe(false);
+  });
+
+  test.each([
+    [
+      "an empty query parameter",
+      `https://api.shop.example/graphql?query=&id=4f1c9a&variables=${vars}`,
+    ],
+    [
+      "a blank query parameter",
+      `https://api.shop.example/graphql?query=%20&id=4f1c9a&variables=${vars}`,
+    ],
+  ])("a bare id beside %s is an operation Vimma does not send", (_, url) => {
+    expect(byId(record(obs({ url })), "api:get-graphql")).toMatchObject({
+      read: false,
+      callable: false,
+    });
+  });
+
+  test("a bare id beside a query of null or an empty string in a body, or in a form, is not sent", () => {
+    const post = (requestContentType: string, requestBody: string) =>
+      obs({
+        method: "POST",
+        url: "https://api.shop.example/graphql",
+        requestContentType,
+        requestBody,
+      });
+    for (const o of [
+      post("application/json", JSON.stringify({ query: null, id: "4f1c9a", variables: {} })),
+      post("application/json", JSON.stringify({ query: "", id: "4f1c9a", variables: {} })),
+      post("application/x-www-form-urlencoded", `doc_id=981234&variables=${vars}`),
+    ]) {
+      expect(byId(record(o), "api:post-graphql"), o.requestBody!).toMatchObject({
+        read: false,
+        callable: false,
+      });
+    }
+  });
+
   test("a body field named variables beside a query is not a bare id", () => {
     const shapes = record(
       obs({

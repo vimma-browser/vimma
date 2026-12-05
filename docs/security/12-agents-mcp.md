@@ -3422,8 +3422,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   The question of a proposal of a recording is to gain one key, `r`, which keeps the
   proposed searches that are sent by `POST` as reads; Vimma picks them, the agent's proposal
   carries no label, and no agent command, agent key or page reaches the key (RA19). A
-  GraphQL operation of unknown type that was only ever sent by `GET` is a read, which runs
-  under a grant as M88 says, and one sent by `POST` stays a write (RA18). A change of
+  GraphQL operation of unknown type that was only ever sent by `GET`, with a hash and no
+  document in any request, is a read, which runs under a grant as M88 says, and one sent by
+  `POST` stays a write (RA18). A change of
   a kept value in the service's file ends an allowance as any change of the file does
   (RA16), and a JSON list body stays outside every allowance
   ([recorded-apis](../specs/recorded-apis.md) behaviours 67, 68 and 70, decisions 45, 46
