@@ -36,6 +36,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -278,7 +279,20 @@ export function ensureVimmaCtl(
   const bin = join(root, VIMMA_CTL_BINARY);
   if (!vimmaCtlStale(root)) return bin;
   say(`start: building vimma-ctl (${CARGO_BUILD})`);
-  if (build(join(root, CTL_CRATE))) return bin;
+  if (build(join(root, CTL_CRATE))) {
+    if (mtime(bin) === null) {
+      say(
+        `start: cargo built vimma-ctl, but not at ${bin} ` +
+          "(CARGO_TARGET_DIR or a cargo build.target-dir moves it); the agent CLI cannot run",
+      );
+      return null;
+    }
+    // A changed input cargo compiles nothing new from (a stray file in src/, a folder's date)
+    // leaves the binary's date alone, and every later start would run cargo again.
+    const now = new Date();
+    utimesSync(bin, now, now);
+    return bin;
+  }
   if (mtime(bin) !== null) {
     say(`start: building vimma-ctl failed; the agent CLI uses the older ${bin}`);
     return bin;

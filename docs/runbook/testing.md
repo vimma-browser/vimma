@@ -159,7 +159,10 @@ one that pref names; a local objdir has none beside its binary, so without the p
 "vimma-ctl is not next to Vimma". The pref points into the checkout rather than at a copy in
 `dist/bin`: the binary stays the one cargo keeps current, and the engine, which lanes copy, is
 left as built. A failed build does not stop the browser: an older `vimma-ctl` is still named, and
-without one the pref is left unset. The e2e harness sets the same pref.
+without one the pref is not written (a value an earlier start wrote stays). The agent CLI refuses
+a `vimma-ctl` in a folder that group or others may write, so a checkout made under umask 002
+fails with "a folder it is in can be written by other users": `chmod g-w` its folders. The e2e
+harness sets the same pref.
 
 On macOS the artifact build's `Vimma.app` has its own bundle id (`dev.vimma.browser.artifact`)
 and no `http` or `https` URL types, so a link clicked in another app always goes to the installed

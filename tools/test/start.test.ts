@@ -339,6 +339,27 @@ describe("ensureVimmaCtl", () => {
     expect(said).toEqual(["start: building vimma-ctl (cargo build --release --locked)"]);
   });
 
+  it("dates a vimma-ctl cargo left as it was, so the next start does not build again", () => {
+    // A changed input cargo compiles nothing new from (a stray file in src/, a folder's date)
+    // leaves the binary's date alone; without this every start would run cargo again.
+    const root = fakeCheckout(2000);
+    const bin = built(root, 1000);
+    const { say } = quiet();
+    expect(ensureVimmaCtl(root, { build: () => true, say })).toBe(bin);
+    expect(vimmaCtlStale(root)).toBe(false);
+  });
+
+  it("names none when cargo reports success but put the binary elsewhere", () => {
+    // CARGO_TARGET_DIR or a build.target-dir in ~/.cargo/config.toml moves cargo's output.
+    const root = fakeCheckout(1000);
+    const { said, say } = quiet();
+    expect(ensureVimmaCtl(root, { build: () => true, say })).toBeNull();
+    expect(said.at(-1)).toBe(
+      `start: cargo built vimma-ctl, but not at ${join(root, VIMMA_CTL_BINARY)} ` +
+        "(CARGO_TARGET_DIR or a cargo build.target-dir moves it); the agent CLI cannot run",
+    );
+  });
+
   it("keeps an older vimma-ctl when the build fails, and says so", () => {
     const root = fakeCheckout(2000);
     const bin = built(root, 1000);
