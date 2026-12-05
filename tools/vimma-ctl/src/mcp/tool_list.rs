@@ -1166,7 +1166,7 @@ mod tests {
         );
     }
 
-    /// vimma-mcp decision 47 (issue #2028): an agent works in one tab, so vimma_open's tab
+    /// vimma-mcp decision 47 (issue #2028): an agent works in one tab, so `vimma_open`'s `tab`
     /// says to pass the tab the agent already uses rather than open a new one for each page.
     #[test]
     fn the_open_tools_tab_says_to_load_into_the_tab_in_use() {
