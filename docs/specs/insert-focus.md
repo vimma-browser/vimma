@@ -856,9 +856,11 @@ lands as its own pull request; this section grows with them.
 
 ### Security and privacy
 
-Nothing new crosses between processes: the child asks its own document's focus manager, and
-the answer it sends is the same boolean as before, now false in one more case. A page cannot use
-this to enter insert; it can only make `gi` skip an element of its own.
+Nothing new crosses between processes: the child asks the content process's focus manager about
+an element of its own document, and the answer it sends is the same boolean as before, now false
+in more cases. A page cannot use this to enter insert. It can make `gi` skip an element of its
+own, or, by moving focus away in its field's `focus` handler, leave the tab in normal mode with
+the notice; a false answer is the safe direction, since no field has focus then.
 
 ### Tests
 
