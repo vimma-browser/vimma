@@ -495,8 +495,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     with `;name=value` parameters, in which every part is an RFC 9110 token and none a
     quoted string; each type, subtype and parameter value passes test 4 below and each
     parameter name test 3, so that no part can carry a credential; it was the same in every
-    request of the operation that carried one (for an `Accept`, one a script set); and it
-    passes test 2;
+    request of the operation that carried one (for an `Accept`, one a script set), one such
+    request being enough, since test 1's count across the host does not apply to a media
+    type; and it passes test 2;
   - the value of a header a page's script set, or the plain value (a string, an integer or a
     boolean) of a query parameter, of a top-level field of a JSON object body or of a GraphQL
     variable, and only when it passes **all four** tests:
@@ -511,11 +512,19 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     3. **Not a credential or a person by name.** The header, parameter or field name, split
        into words as the agent APIs split an id (M86), holds none of: auth, authorization,
        bearer, token, jwt, key, secret, credential, session, sid, cookie, csrf, xsrf, nonce,
-       sig, signature, hmac, otp, code, ticket; the account words of M89 (password, email,
+       sig, signature, hmac, otp, ticket; the account words of M89 (password, email,
        phone, login, username and their short forms); user, customer, member, account,
        profile, visitor, device, fingerprint, ip, address, street, zip, postal, lat, lon,
-       birth, ssn, iban; human, bot, captcha, challenge, sensor; and the method-override
-       names of M89.
+       birth, ssn, iban; cart, basket, guest, client, anonymous; human, bot, captcha,
+       challenge, sensor; and the method-override names of M89. A code is refused only where it is a
+       sign-in's, one worth money or an address's: a name whose letters and digits, in lower case,
+       are `code` alone, and a name whose letters and digits, in lower case and without breaks, hold
+       `code` and one of auth, otp, mfa, 2fa, twofactor, verif, confirm, access, secur, reset,
+       recover, activat, invit, sms, signin, onetime, backup, unlock, pair, grant, pincode, voucher,
+       gift, coupon, promo, redeem, redem, discount, referral, reward, post or zip (`authCode`,
+       `otpCode`, `verificationCode`, `pinCode`, `discountCode`, `postcode`, `zipcode`). `code`
+       beside another word is not refused for `code` (`storeCode`, `countryCode`, `langCode`), and
+       test 4 judges its value.
     4. **Not a credential by form.** 1 to 32 printable ASCII characters without a space; no
        `@`; not a UUID; no run of 16 or more hex characters; not three dot-joined base64url
        parts (a JWT); no run of 20 or more base64 characters that mixes cases and digits;
@@ -525,14 +534,14 @@ tests, RA5 to RA8 and RA12 hold as they are written.
        up to 12 digits pass.
 
   The form of a JWT is three parts joined by two dots, each of 8 or more letters, digits,
-  `-` and `_`. Test 3 is read strictly: a name **must** also pass the rule the file's reader holds its
-  table to (F11), which finds a credential's word anywhere in a name, so that a keep
-  **never** writes a line its reader refuses; and a word of five letters or more is matched
-  anywhere in a name, a shorter one as a word only. Test 2 compares whole values and parts
-  of 8 characters or more, the shortest value RA12 matches: a value that long fails when it
-  equals or sits inside one of those values, and any value fails when it contains one of
-  them that is 8 characters or longer. A shorter value is not compared, since `1` is part of
-  some cookie by chance and a value under 8 characters could not be derived either; tests 3
+  `-` and `_`. Test 3 is read strictly: a name **must** also pass the rule the file's reader holds
+  its table to (F11), which finds a credential's word anywhere in a name, so that a keep **never**
+  writes a line its reader refuses; and a word of five letters or more, and `user`, are matched
+  anywhere in a name, a shorter one as a word only (`cartId` is refused, `cartid` is not). Test 2
+  compares whole values and parts of 8 characters or more, the shortest value RA12 matches: a value
+  that long fails when it equals or sits inside one of those values, and any value fails when it
+  contains one of them that is 8 characters or longer. A shorter value is not compared, since `1` is
+  part of some cookie by chance and a value under 8 characters could not be derived either; tests 3
   and 4 judge it. A cookie's value is one a request sent or a reply set.
   **Never** kept: a path segment's value, a field below a body's top level, a list, an
   object, a number that is not an integer, any value of a reply, and any value of a request
@@ -732,20 +741,21 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   the agent's task or connection ends, a cap is reached or you stop it. Such a recording also
   observes a page of the site that you opened by hand in that agent's container, and it
   replaces a seen list of the same name that was not kept, as your own command does.
-- Once RA15 and RA16 are built: the filter's lists are English and never complete, so a
-  credential or a personal id under a name and a form it does not know is kept, written to
-  the service's file and sent back to the site that issued it; Vimma sends it to no other
-  host and to no model. The plainest case is a short id without the look of a token under
-  a name the lists do not hold (a basket's id of ten letters under `cartId`, a value under
-  `userid`): a call then sends it from every container that calls the service, which lets
-  the site link them, and a kept basket id points every caller's write at the recorded
-  basket. You see such a value in the question of the keep, and a line you delete from the
-  file is not sent. A word you typed that every request of a recording carried (the one
-  search word of a recording that searched three times for it) passes as a constant in the
-  same way. A line you write into `[headers]` or `[defaults]` by hand is not held to the
-  filter. A page that a recording observes can plant a kept value by sending three requests
-  with it; the value is shown to you and goes back only to that site. A site's reply may
-  echo a kept value, which the agent then reads.
+- Once RA15 and RA16 are built: the filter's lists are English and never complete, so a credential
+  or a personal id under a name and a form it does not know is kept, written to the service's file
+  and sent back to the site that issued it; Vimma sends it to no other host and to no model. The
+  plainest case is a short id without the look of a token under a name the lists do not hold (a
+  list's id of ten letters under `listId`, a basket's under `cartid` written without a break): a
+  call then sends it from every container that calls the service, which lets the site link them, and
+  a kept basket id points every caller's write at the recorded basket. You see such a value in the
+  question of the keep, and a line you delete from the file is not sent. A word you typed that every
+  request of a recording carried (the one search word of a recording that searched three times for
+  it) passes as a constant in the same way. A line you write into `[headers]` or `[defaults]` by
+  hand is not held to the filter. A page that a recording observes can plant a kept value by sending
+  three requests with it, and a media type with one; the value is shown to you and goes back only to
+  that site. A code under a word the filter's list does not hold (a discount code of a few letters
+  that a checkout repeated) is judged by its form alone, and you see it at the keep. A site's reply
+  may echo a kept value, which the agent then reads.
 - Once RA17 is built: an identity value that a page keeps in its own storage, which no
   cookie and no reply supplies, is neither kept nor derived; such an operation fails and
   the agent uses the pages. Under a grant, a call that leaves a derived parameter out makes
