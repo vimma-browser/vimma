@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_insert_focus.js: a chat page in the shape the Lexical playground
+   - and Element render (#2020). A scrollable message list above a composer, a
+   - `div contenteditable role=textbox` whose `blur` handler focuses it again: at once with
+   - `?now`, after 400 ms with `?late`, else in a task (`setTimeout 0`). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma insert chat</title>
+    <style>
+      body {
+        margin: 0;
+        font: 16px/1.5 sans-serif;
+      }
+      #messages {
+        height: 200px;
+        overflow-y: auto;
+        border-bottom: 1px solid #888;
+      }
+      #messages p {
+        margin: 0;
+        padding: 8px;
+      }
+      #composer {
+        min-height: 2em;
+        padding: 8px;
+        border: 1px solid #888;
+        margin: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="messages"></div>
+    <div id="composer" contenteditable="true" role="textbox" aria-label="Message"></div>
+    <script>
+      const list = document.getElementById("messages");
+      for (let i = 1; i <= 60; i++) {
+        const p = document.createElement("p");
+        p.textContent = `message ${i}`;
+        list.append(p);
+      }
+      const composer = document.getElementById("composer");
+      const query = location.search;
+      composer.addEventListener("blur", () => {
+        if (query.includes("now")) composer.focus();
+        else setTimeout(() => composer.focus(), query.includes("late") ? 400 : 0);
+      });
+    </script>
+  </body>
+</html>

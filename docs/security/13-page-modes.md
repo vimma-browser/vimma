@@ -32,7 +32,10 @@ embed.
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
   it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, the login
   key when it focuses a login field or runs a manager, a run of an extension's command or button
-  through `runAddonTarget`) or another top document ends this. A key the user pressed after `Esc`, that a page in a content process handled before the blur
+  through `runAddonTarget`) or another top document ends this. When a key the page gets (not
+  `Esc`) ends it after the hold set aside a focus report, the parent asks the focused frame for
+  its focus again, and that report decides the mode as any focus report does, so a field the
+  page focused meanwhile takes the keys after that key. A key the user pressed after `Esc`, that a page in a content process handled before the blur
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
@@ -54,7 +57,8 @@ embed.
   [`keys_right_before_esc_on_a_busy_page_reach_the_field`](../../tests/browser/browser_vimma_insert_focus.js),
   [`gi_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_i_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`](../../tests/browser/browser_vimma_insert_focus.js)
 - K5. Vim's text-field keys ([key-handling-batch](../specs/key-handling-batch.md) § 2) **must**
   act only on a key the user pressed, in insert mode or in a focused chrome field, and in a page
   only after the page left the key alone. `ctrl+j` and `ctrl+m` press a trusted `Enter` from the

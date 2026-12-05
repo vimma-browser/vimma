@@ -198,7 +198,10 @@ both against the principle that `Esc` always gets the user out
    a timer, a field focused after a network reply) leaves the tab in normal mode, even when it
    lands in a text field. The user's next action on the page ends this: a click anywhere in it
    (also into the field the page already focused, or on an element that takes no focus), `Tab`
-   or any other key the page gets, `i`, `gi`, a hint on a field. A new top document ends it too. A second `Esc`, in normal mode, reaches the page first
+   or any other key the page gets, `i`, `gi`, a hint on a field. A new top document ends it too.
+   (Since changed: a key the page gets also lets a field the page focused meanwhile take the
+   keys after it; see "Follow-up: chat-style pages", behaviour 13.) A second `Esc`, in normal
+   mode, reaches the page first
    ([firefox-keys](firefox-keys.md) decision 6), so a dialog that closes on `Esc` closes.
    (Since changed: when the page leaves that `Esc` alone, Vimma also blurs the page's focused
    element and holds the tab in normal as after the first `Esc`; [m1-core-logic](m1-core-logic.md),
@@ -823,6 +826,12 @@ lands as its own pull request; this section grows with them.
   field by its role, and was the first field `gi` and `i` picked. It cannot take focus, but the
   child answered that a field had taken focus: the tab entered insert with the document's body
   focused, and every key went to the page's own shortcuts until `Esc`.
+- **A composer that focuses itself again.** The Lexical playground's and Element's composers
+  are a `div contenteditable role=textbox` whose `blur` handler focuses it again, at once, in a
+  task or later. After `Esc` the hold kept the tab in normal mode, as behaviour 6 says. The
+  user's next key that the page got ended the hold and was typed into the composer, but nothing
+  read the focus again, so the tab stayed in normal: typing `hello did` scrolled with `h` and
+  `l`, typed `e`, `o` and the space, and scrolled the message list with `d`.
 
 ### Behaviour
 
@@ -832,6 +841,12 @@ lands as its own pull request; this section grows with them.
     insert only when the field it picked has focus afterwards; with no such field it says so and
     stays in normal mode, as on a page with no field. `i` with no such field is still the
     pass-through insert of behaviour 3.
+13. **A key the page gets types on in the field the page focused.** After `Esc`, when the page
+    has focused a field on its own (behaviour 6) and the user then presses a key that the page
+    gets (one Vimma has no binding for, such as a letter typed into that field), the tab enters
+    insert if a field has focus once the key is in, and the keys after it are typed there. Keys
+    Vimma has bindings for stay Vimma's until then, as behaviour 6 says, and `Esc` never asks
+    for it, so a second `Esc` still reaches a dialog that closes on it.
 
 ### Research
 
@@ -843,6 +858,15 @@ lands as its own pull request; this section grows with them.
 - **Vimma.** `#focusInput` (`actors/VimmaChild.sys.mjs`) answered `true` whenever it found a
   candidate, although `#focusAtEnd` reported that the element had not taken focus.
 
+### Design
+
+For behaviour 13: when the hold drops a `focusin` report, the host marks the tab (`heldFocus`). A keydown the host
+lets through to the page in that tab (the place that already ends the hold, decision 8), other
+than `Esc`, asks the focused frame to report its focused element again
+(`Vimma:ReportFocus`, no data); the child answers with an ordinary `focusin` report, which the
+parent handles by the usual rules, now that the hold is gone. Any other end of the hold (the
+user's focus report, a click, entering insert, a new `Esc`, a new document) clears the mark.
+
 ### Decisions
 
 29. **Skip what cannot take focus, before counting,** because a field nobody can type into is not
@@ -853,6 +877,15 @@ lands as its own pull request; this section grows with them.
 30. **The answer is whether the field has focus,** not whether one was found, because the parent
     enters explicit insert on that answer, and explicit insert with nothing focused is the state
     behaviour 1 cannot get out of without `Esc`.
+31. **Ask the frame again rather than replay the report the hold dropped,** because focus may
+    have moved since that report (the page's own script, a `Tab` the key itself made), and only
+    the frame knows what has focus now. A report that follows the key's own focus change comes
+    after it from the same frame, so the last one decides.
+32. **Only after a report was dropped,** because otherwise every key the page gets in normal
+    mode would cost a message, and with no dropped report the focus reports already in hand
+    describe the page.
+33. **Not on `Esc`,** because `Esc` in normal mode reaches the page first and is the user's way
+    out: a field the page focused must not put the tab in insert on it.
 
 ### Security and privacy
 
@@ -861,6 +894,15 @@ an element of its own document, and the answer it sends is the same boolean as b
 in more cases. A page cannot use this to enter insert. It can make `gi` skip an element of its
 own, or, by moving focus away in its field's `focus` handler, leave the tab in normal mode with
 the notice; a false answer is the safe direction, since no field has focus then.
+
+The parent sends a message with no data to the frame the tab's focus is in, which a page cannot
+cause: only a key the user pressed, that the parent let through to the page, sends it, and only
+once after the hold dropped a report. The child's answer is an ordinary focus report under rule
+K1 (only the focused frame may report). A page can now have its field take the user's typing
+after the user's first unbound key, where before it took only that key; the hold still keeps
+the user's bound keys Vimma's until then, and the status bar shows the change to insert. Rule
+K4 in [docs/security/13-page-modes.md](../security/13-page-modes.md) states it and names the
+test.
 
 ### Tests
 
@@ -871,8 +913,20 @@ the notice; a false answer is the safe direction, since no field has focus then.
 - `gi_with_only_a_field_that_cannot_take_focus_stays_normal`: `gi` says there is no text field and
   stays in normal mode. It failed before the change (the tab entered insert).
 
+`tests/browser/browser_vimma_insert_focus.js`,
+`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`, with
+`file_vimma_insert_chat.html` (a message list above a composer that focuses itself again on
+`blur`: at once, in a task, or 400 ms later): `i`, `ab`, `Esc`, the page's refocus, then `z`
+(unbound) enters insert and `jd` is typed into the composer, and the list does not scroll. It
+failed before the change (the tab stayed in normal after `z`).
+`after_esc_a_page_refocusing_its_field_stays_in_normal` guards decision 33: it failed while `Esc`
+asked for the focus (the second `Esc` entered insert).
+
 ### Docs and changelog
 
+- `docs/guide.md`, "Normal and insert mode": after `Esc`, a key typed into a field the page put
+  focus back to carries on typing there.
+- `docs/security/13-page-modes.md`: rule K4.
 - `CHANGELOG.md`: from the commit.
 
 ## Open questions
