@@ -35,7 +35,7 @@ import {
   wrapUntrusted,
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
-import { needsWords } from "../core/apis-file.mjs";
+import { needsWords, serviceFileName } from "../core/apis-file.mjs";
 import {
   ApiAgentError,
   callAsk,
@@ -92,7 +92,8 @@ import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { BATCH_WAIT_MAX_MS, pauseNotice } from "../core/api-rate.mjs";
-import { tokenRefusedNotice } from "../core/api-services.mjs";
+import { recordStartedNotice, tokenRefusedNotice } from "../core/api-services.mjs";
+import { RECORD_RATE, RECORD_STARTS, RecordAsks } from "../core/record-ask.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -102,6 +103,7 @@ import {
   shownKeys,
 } from "../core/agent-keys.mjs";
 import {
+  clientName,
   fillFits,
   notSignedInNotice,
   sharedSignInNotice,
@@ -293,6 +295,14 @@ function apiBusy(conn, { message, retryAfter, loop }) {
 const proposals = new CallRate(PROPOSE_RATE);
 /** @type {Map<ConnId, number>} each connection's proposals so far */
 const proposalCounts = new Map();
+/**
+ * Each caller's `agent-api-record` starts, at most RECORD_RATE a minute and RECORD_STARTS in a
+ * conversation's task or on an MCP connection, counted before anything is checked or asked, and
+ * the sites whose start the user answered no in that task or connection
+ * (docs/specs/recorded-apis.md behaviour 49, decision 33).
+ */
+const recordStarts = new CallRate(RECORD_RATE);
+const recordAsks = new RecordAsks();
 /**
  * Each connection's `agent-save`, at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all,
  * counted before anything is checked or asked, whether then answered yes or no
@@ -1392,8 +1402,8 @@ async function recordedSend(conn, state, args, rid, call) {
       ...(request.read
         ? {}
         : {
-            pace: async () => {
-              await batchTurn(service);
+            pace: async (last) => {
+              if (!(await batchTurn(service, last))) return false;
               if (
                 withdrawn ||
                 !AgentGate.isConnected(conn) ||
@@ -1543,6 +1553,198 @@ async function proposeRecorded(conn, state, args, rid, named) {
   return trying ? { tried: args.name, ...marks } : { added: args.name, ...marks };
 }
 
+const RECORD_TOOL = "vimma_api_record";
+
+/** The refusal of a start while Vimma records nothing (recorded-apis behaviours 32 and 47). */
+const RECORD_UNAVAILABLE =
+  "Vimma records no site's API now (MCP or recorded APIs are off): do the task on the site's " +
+  "pages";
+
+/** The refusal of a start while `[mcp] api_propose` is "off" (recorded-apis behaviour 47). */
+const RECORD_OFF =
+  'proposals are off ([mcp] api_propose = "off" in config.toml), so Vimma records no site\'s ' +
+  "API for an agent: do the task on the site's pages";
+
+/**
+ * The refusal of a conversation's start for a kept service whose calls from a conversation use
+ * the agent workspace's sign-in (`shared_sign_in = true`, recorded-apis behaviours 42 and 47):
+ * its recording would come from the conversation's own signed-out pages (decision 31). Null
+ * otherwise.
+ * @param {ConnId} conn @param {string} name
+ */
+function sharedRefusal(conn, name) {
+  if (!isBuiltinConn(conn)) return null;
+  const row = ApiHost.rows.find((r) => r.fileName === serviceFileName(name));
+  if (row?.service?.sharedSignIn !== true) return null;
+  return new AgentError(
+    "invalid-args",
+    `${name} is kept with the agent workspace's sign-in for every conversation, which this ` +
+      "conversation's pages do not have: the user records it again in the agent workspace " +
+      `with :api record ${name}`,
+  );
+}
+
+/**
+ * A start (recorded-apis behaviours 47 to 49): counted, checked, asked, checked again, started.
+ * @param {ConnId} conn @param {AgentConn} state @param {string} name @param {string} id
+ * @param {number | undefined} rid
+ */
+async function startRecording(conn, state, name, id, rid) {
+  const task = AgentGate.taskNumber(conn);
+  /** @type {Record<string, unknown>} */
+  const named = { name, detail: name };
+  // Behaviour 49: counted before anything is checked or asked, whatever becomes of the start.
+  if (!recordStarts.take(conn, Date.now())) {
+    AgentGate.note(conn, RECORD_TOOL, named, "busy");
+    throw rateDenied(recordStarts, conn, "vimma_api_record starts");
+  }
+  if (!recordAsks.take(conn, task)) {
+    AgentGate.note(conn, RECORD_TOOL, named, "busy");
+    throw new AgentError(
+      "denied",
+      `this agent has asked for ${RECORD_STARTS} recordings` +
+        `${isBuiltinConn(conn) ? " in this task" : ""}, the most it may`,
+      "busy",
+    );
+  }
+  if (!ApiRecorder.enabled) throw new AgentError("failed", RECORD_UNAVAILABLE);
+  // Behaviour 47: `[mcp] api_propose = "off"` refuses a start, as it refuses a proposal, since an
+  // agent's recording leads to one (decision 35).
+  const refusal = proposeRefusal();
+  if (refusal) throw new AgentError("failed", refusal === PROPOSE_OFF ? RECORD_OFF : refusal);
+  const agent = agentWorkspace(conn);
+  const { tab } = findAgentTab(agent, id, conn);
+  const checked = ApiRecorder.checkTab(tab, name);
+  const site = "site" in checked ? checked.site : siteOfTab(tab);
+  // `tab`: the login wait (M93) holds the yes back while the user fills a login there.
+  const what = { name, site, host: site, tab: id, detail: `${name} on ${site}` };
+  // Behaviour 49: after a no, nothing more is asked about the site, the question every command
+  // asks included, so that a second start tells an agent without a grant nothing either.
+  if (recordAsks.refused(conn, site, task)) throw saidNo(conn, site);
+  if ("error" in checked && !("busy" in checked)) {
+    throw new AgentError("invalid-args", checked.error);
+  }
+  const shared = sharedRefusal(conn, name);
+  if (shared) throw shared;
+  if ("busy" in checked) {
+    // RA8, RA14: an agent without a grant learns that a recording runs only after the question
+    // every command asks it (M1), whose no holds for the site as a start's own does; under a
+    // grant this asks nothing. Every other refusal comes first, so which one an agent gets
+    // never depends on whether something records. The text names neither its name nor its site.
+    await askNoting(conn, state, rid, what, task, false);
+    throw new AgentError("failed", checked.error);
+  }
+  if (!AgentGate.isConnected(conn)) {
+    throw new AgentError("failed", "the connection closed; nothing was asked");
+  }
+  // Behaviour 48, decision 30: every time, under any grant; a checkpoint, so its yes makes no
+  // grant, and only `y` or a no answers it.
+  await askNoting(conn, state, rid, { ...what, record: true }, task, true);
+  // M8: the yes is for this tab on this site, as the question named them; behaviour 48: every
+  // check is made again.
+  const fail = (/** @type {string} */ why) => {
+    AgentGate.note(conn, RECORD_TOOL, what, "stopped", "changed");
+    // The yes showed no notice of its own (agent-ui.mjs), so the user learns nothing runs.
+    AgentGate.notify(`recording ${name} did not start: ${why}`);
+    return new AgentError("failed", `${why}; nothing was recorded`);
+  };
+  if (!AgentGate.isConnected(conn)) throw fail("the connection closed");
+  const refusedNow = proposeRefusal();
+  if (refusedNow) throw fail(refusedNow === PROPOSE_OFF ? "proposals were turned off" : refusedNow);
+  if (sharedRefusal(conn, name))
+    throw fail(`${name} is now kept with the agent workspace's sign-in`);
+  if (!sameAgentWorkspace(agent, conn)) throw fail("the agent workspace changed");
+  let now;
+  try {
+    now = findAgentTab(agentWorkspace(conn), id, conn).tab;
+  } catch {
+    throw fail(`tab ${id} is no longer one of yours`);
+  }
+  if (now !== tab) throw fail(`tab ${id} is no longer the tab asked about`);
+  const who = clientName(state.agent ?? { client: "" });
+  const started = ApiRecorder.startFor({ tab, name, site, by: { conn, who } });
+  if ("error" in started) throw fail(started.error);
+  AgentGate.notify(recordStartedNotice(name, site, who));
+  const caps = ApiRecorder.caps;
+  return {
+    recording: name,
+    site,
+    state: /** @type {const} */ ("recording"),
+    minutes: caps?.minutes ?? 0,
+    requests: caps?.requests ?? 0,
+  };
+}
+
+/**
+ * Asks, and holds the user's no for the site (behaviour 49): a start's own question
+ * (`always`), or the question every command asks an agent without a grant (M1).
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {Record<string, unknown>} what @param {number} task @param {boolean} always
+ */
+async function askNoting(conn, state, rid, what, task, always) {
+  try {
+    await ask(conn, "agent-api-record", what, state, rid, undefined, always);
+  } catch (e) {
+    const reason = /** @type {{ reason?: unknown }} */ (e)?.reason;
+    if (reason !== "user") throw e;
+    recordAsks.sayNo(conn, String(what.site), task);
+    throw saidNo(conn, String(what.site));
+  }
+}
+
+/**
+ * The error after the user's no to a start of `site` (behaviour 49): an MCP agent is told that
+ * the user can record with `:api record`.
+ * @param {ConnId} conn @param {string} site
+ */
+const saidNo = (conn, site) =>
+  new AgentError(
+    "denied",
+    `the user said no to recording ${site}: do the task without a recording` +
+      (isBuiltinConn(conn) ? "" : "; the user can start one with :api record <name>"),
+    "user",
+  );
+
+/**
+ * A stop (recorded-apis behaviour 52): no question; only the caller's own recording, and the
+ * counts of its last one when that had ended already. An agent that asked for none learns
+ * nothing of another recording.
+ * @param {ConnId} conn
+ */
+function stopRecordingOf(conn) {
+  const now = ApiRecorder.running?.by === conn;
+  if (now) ApiRecorder.stop("agent");
+  const last = ApiRecorder.lastOf(conn);
+  if (!last) throw new AgentError("failed", "no recording that you started runs");
+  // Logged when it ended a recording: a stop asks nothing, so a row for each call would let an
+  // agent push other rows out of the bounded log.
+  if (now) {
+    AgentGate.note(conn, RECORD_TOOL, { stop: true, name: last.name, detail: last.name }, "yes");
+  }
+  // Behaviour 53: a kept recorded service of that name gets the diff's question after the stop.
+  const kept =
+    ApiHost.rows.find((r) => r.fileName === serviceFileName(last.name))?.service?.source ===
+    "recorded";
+  return {
+    recording: last.name,
+    site: last.site,
+    state: /** @type {const} */ ("stopped"),
+    operations: last.operations,
+    excluded: last.excluded,
+    ...(now ? {} : { reason: last.reason }),
+    ...(kept && last.operations > 0 ? { replace_asked: true } : {}),
+  };
+}
+
+/**
+ * The recording that `conn` asked for ends (recorded-apis behaviour 51): its conversation's
+ * task ended (`task-ended`), by its reply, its budget or the user's stop.
+ * @param {ConnId} conn @param {"task-ended" | "agent-gone"} reason
+ */
+export function endRecordingOf(conn, reason) {
+  ApiRecorder.endFor(conn, reason);
+}
+
 /** The refusal of a proposal without spec and base while Vimma records nothing (I13). */
 const RECORDED_UNAVAILABLE =
   "a proposal without spec and base names operations of a recording, and this Vimma has no " +
@@ -1636,14 +1838,20 @@ const batchLast = new Map();
 const batchKey = (service) => `${service.name} ${service.origin}`;
 
 /**
+ * How long until a second has passed since the service's last request of a batch.
+ * @param {{ name: string, origin: string }} service
+ */
+const batchLeft = (service) =>
+  (batchLast.get(batchKey(service)) ?? -Infinity) + BATCH_PACE_MS - ChromeUtils.now();
+
+/**
  * Waits until a second has passed since the service's last request of a batch. A timer may fire
  * a little early, so the wait is checked again on waking.
  * @param {{ name: string, origin: string }} service
  */
 async function batchWait(service) {
   for (;;) {
-    const wait =
-      (batchLast.get(batchKey(service)) ?? -Infinity) + BATCH_PACE_MS - ChromeUtils.now();
+    const wait = batchLeft(service);
     if (wait <= 0) return;
     await sleep(wait);
   }
@@ -1653,16 +1861,27 @@ async function batchWait(service) {
  * Takes the service's turn, after batchWait, as ApiHost.call's last step before the request goes
  * out. The second counts from there, not from a slot each second: a timer that fires late (a busy
  * main thread; macOS coalesces timers) or a first request slowed by the token store or the name
- * lookup would otherwise leave the next request less than a second after it.
+ * lookup would otherwise leave the next request less than a second after it. `last`, a recorded
+ * call's second name lookup (api-net.mjs, `ready`), runs after the wait and before the turn, so
+ * that no lookup sits between the turn and the channel's open; another request may take the
+ * turn while it runs, and then the wait and `last` run again.
  * @param {{ name: string, origin: string }} service
+ * @param {() => Promise<boolean>} [last]
+ * @returns {Promise<boolean>} false when `last` did
  */
-async function batchTurn(service) {
-  await batchWait(service);
+async function batchTurn(service, last) {
+  for (;;) {
+    await batchWait(service);
+    if (!last) break;
+    if (!(await last())) return false;
+    if (batchLeft(service) <= 0) break;
+  }
   // Taken before any await, so a second batch woken at the same moment waits again.
   const now = ChromeUtils.now();
   batchLast.set(batchKey(service), now);
   // Entries of services idle for longer than the pace go, so the map holds only busy ones.
   for (const [k, t] of batchLast) if (t + BATCH_PACE_MS < now) batchLast.delete(k);
+  return true;
 }
 
 /** A batch's item after the agent withdrew the call or went away. */
@@ -2199,8 +2418,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
           : {}),
         // The turn may wait again for another batch to the service: a withdrawal or a loop
         // pause (behaviour 49) that began meanwhile still stops this request.
-        pace: async () => {
-          await batchTurn(service);
+        pace: async (last) => {
+          if (!(await batchTurn(service, last))) return false;
           if (gone()) return WITHDRAWN;
           return apiRates.paused(conn, service, Date.now())?.message ?? null;
         },
@@ -2862,6 +3081,21 @@ const COMMANDS = {
     return trying
       ? { tried: proposal.name, operations: done.operations }
       : { added: proposal.name, operations: done.operations };
+  },
+
+  /**
+   * A recording an agent asks for (docs/specs/recorded-apis.md behaviours 46 to 53, security
+   * M94 and RA14). A start is counted first (behaviour 49), then refused before anything is asked
+   * when a check fails (behaviour 47), and then asked every time, under any grant, with `y` and
+   * `n` only (behaviour 48); after the `y` its checks are made again, with the tab's site (M8),
+   * and only then does the recording start. A stop asks nothing and ends only the recording this
+   * caller asked for (behaviour 52).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-record"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-record"(conn, state, args, rid) {
+    if (args.action === "stop") return stopRecordingOf(conn);
+    return startRecording(conn, state, args.name, args.tab, rid);
   },
 
   /**
@@ -4366,6 +4600,11 @@ export function forgetAgentConnection(conn) {
   idempotency.forget(conn);
   proposals.forget(conn);
   proposalCounts.delete(conn);
+  // recorded-apis behaviour 51: an agent's recording ends with its connection.
+  ApiRecorder.endFor(conn, "agent-gone");
+  ApiRecorder.forgetAgent(conn);
+  recordStarts.forget(conn);
+  recordAsks.forget(conn);
   proposedHere.delete(conn);
   // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
   ApiHost.endTriesOf(conn);

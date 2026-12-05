@@ -427,6 +427,9 @@ declare const ChromeUtils: {
 // engine/dom/webidl/Window.webidl: never null. A chrome window's, in the parent, is canonical.
 interface Window {
   readonly browsingContext: BrowsingContext;
+  /** engine/dom/webidl/Window.webidl (chrome-only): runs `callback` once no style or layout
+   * flush is pending, and resolves with what it returns. */
+  promiseDocumentFlushed<T>(callback: () => T): Promise<T>;
 }
 
 // engine/dom/chrome-webidl/JSWindowActor.webidl
@@ -830,6 +833,10 @@ interface LazyModules {
   Downloads: DownloadsModule;
   DownloadsCommon: DownloadsCommonApi;
   ExtensionPermissions: ExtensionPermissionsApi;
+  ViewPopup: {
+    for(extension: Extension, window: Window): ExtensionViewPopup | undefined;
+    readonly prototype: object;
+  };
   // engine/toolkit/components/formautofill/shared/FormAutofillHeuristics.sys.mjs: undefined
   // when the form has no field it reads.
   FormAutofillHeuristics: {
@@ -2108,11 +2115,23 @@ interface WebExtensionPolicy {
   /** Whether the extension is running (WebExtensionPolicy.webidl). */
   readonly active: boolean;
   readonly privateBrowsingAllowed: boolean;
-  readonly extension: {
-    promiseBackgroundStarted(): Promise<void>;
-    readonly backgroundContext: { readonly xulBrowser: MozBrowser | undefined } | undefined;
-    readonly shortcuts?: ExtensionShortcuts;
-  };
+  readonly extension: Extension;
+}
+interface Extension {
+  promiseBackgroundStarted(): Promise<void>;
+  readonly backgroundContext: { readonly xulBrowser: MozBrowser | undefined } | undefined;
+  readonly shortcuts?: ExtensionShortcuts;
+}
+// engine/browser/components/extensions/ExtensionPopups.sys.mjs: an extension's popup in a
+// toolbar or Unified Extensions panel. `for` gives the window's popup of the extension, also
+// while it preloads; `shown` is set once ViewPopup.attach has shown it, `destroyed` once it is
+// torn down, when `browserLoaded` (its page's DOMContentLoaded) rejects if still pending.
+interface ExtensionViewPopup {
+  readonly browser: MozBrowser;
+  readonly panel: XULPopupElement | null;
+  readonly browserLoaded: Promise<void>;
+  readonly shown: boolean;
+  readonly destroyed: boolean;
 }
 interface ExtensionShortcuts {
   allCommands(): Promise<
@@ -2136,6 +2155,8 @@ interface ExtensionBrowserAction {
   readonly action: { getPopupUrl(tab: MozTabbrowserTab | null, strict?: boolean): string | null };
   /** As the button's click or its `_execute_action` shortcut. */
   triggerAction(window: BrowserWindow): void;
+  /** A popup preloaded on hover or mousedown, not yet shown; null without one. */
+  readonly pendingPopup?: object | null;
 }
 // engine/toolkit/mozapps/extensions/AddonManager.sys.mjs: the members the add-on picker uses
 // (setup/'s are declared further down).

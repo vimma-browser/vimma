@@ -195,6 +195,47 @@ describe("RecordingShapes: what is observed (behaviour 7)", () => {
     expect(shapes.operations).toBe(0);
   });
 
+  test("a JSON object or array under a text or script type is read as JSON", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const replyContentType of [
+      "text/plain; charset=utf-8",
+      "application/javascript",
+      "text/javascript",
+      "application/x-javascript",
+      "text/json",
+    ]) {
+      expect(shapes.observe(obs({ replyContentType })), replyContentType).toBe("seen");
+    }
+    const list = obs({
+      url: "https://shop.example/api/suggest?q=oat",
+      replyContentType: "text/plain",
+      replyBody: ' \n[{"name":"Oat drink"}]',
+    });
+    expect(shapes.observe(list)).toBe("seen");
+    expect(byId(shapes, "get-api-suggest")).toMatchObject({
+      replyTop: "array",
+      reply: {},
+      query: ["q"],
+    });
+    expect(byId(shapes, "get-api-products-p1").replyAlways).toEqual(["id", "name", "price"]);
+  });
+
+  test.each([
+    ["HTML holding JSON", "text/html", '{"a":1}'],
+    ["an image", "image/png", '{"a":1}'],
+    ["no type", "", '{"a":1}'],
+    ["XML", "application/xml", '{"a":1}'],
+    ["text that is not JSON", "text/plain", "Deliveries resume on Monday."],
+    ["a JSON string", "text/plain", '"oat"'],
+    ["a JSON number", "application/javascript", "42"],
+    ["script", "application/javascript", 'callback({"a":1})'],
+    ["a body over the limit", "text/plain", null],
+    ["a body past the bound", "text/plain", `[${"1,".repeat(300_000)}1]`],
+  ])("%s under a text type is ignored", (_, replyContentType, replyBody) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(obs({ replyContentType, replyBody }))).toBe("ignored");
+  });
+
   test("whatever the page sent, observe never throws", () => {
     const shapes = new RecordingShapes({ site: SITE });
     fc.assert(
@@ -220,7 +261,7 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
   test("letters, - and _ stay literal; everything else is a parameter", () => {
     const shapes = record(
       obs({ url: "https://shop.example/api/products/17" }),
-      obs({ url: "https://shop.example/api/v2/item-list/ab12cd" }),
+      obs({ url: "https://shop.example/api/x2/item-list/ab12cd" }),
       obs({ url: "https://shop.example/api/x/" + "a".repeat(33) }),
       obs({ url: "https://shop.example/api/a%20b/name" }),
     );
@@ -229,6 +270,42 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
         .map((o) => o.path)
         .sort(),
     ).toEqual(["/api/products/{p1}", "/api/x/{p1}", "/api/{p1}/item-list/{p2}", "/api/{p1}/name"]);
+  });
+
+  test("an API version stays literal: v and a number, with up to two dotted parts", () => {
+    const shapes = record(
+      obs({ url: "https://shop.example/api/v5/product/953417" }),
+      obs({ url: "https://shop.example/api/v1.3/stores/N106", replyBody: '{"stores":[]}' }),
+      obs({ url: "https://shop.example/V2/cart/ab12", replyBody: '{"lines":[]}' }),
+      obs({ url: "https://shop.example/api/v1234/x", replyBody: '{"x":1}' }),
+      obs({ url: "https://shop.example/api/v1.2.3.4/y", replyBody: '{"y":1}' }),
+      obs({ url: "https://shop.example/api/v/z", replyBody: '{"z":1}' }),
+    );
+    expect(
+      ops(shapes)
+        .map((o) => o.path)
+        .sort(),
+    ).toEqual([
+      "/V2/cart/{p1}",
+      "/api/v/z",
+      "/api/v1.3/stores/{p1}",
+      "/api/v5/product/{p1}",
+      "/api/{p1}/x",
+      "/api/{p1}/y",
+    ]);
+    expect(byId(shapes, "get-api-v5-product-p1").path).toBe("/api/v5/product/{p1}");
+    expect(byId(shapes, "get-api-v1.3-stores-p1").path).toBe("/api/v1.3/stores/{p1}");
+  });
+
+  test("versions are literals like the others: three at one place become a parameter (G1)", () => {
+    const at = (v: string) => obs({ url: `https://shop.example/api/${v}/products/1` });
+    expect(ops(record(at("v1"), at("v2"))).map((o) => o.path)).toEqual([
+      "/api/v1/products/{p1}",
+      "/api/v2/products/{p1}",
+    ]);
+    expect(ops(record(at("v1"), at("v2"), at("v3"))).map((o) => o.path)).toEqual([
+      "/api/{p1}/products/{p2}",
+    ]);
   });
 
   test("the fixture's product read, whole", () => {
@@ -322,6 +399,79 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     expect(op.headers).toEqual(["Authorization", "X-CSRF-Token"]);
   });
 
+  test("bracketed query names are kept as names; data inside the brackets is not", () => {
+    const shapes = record(
+      obs({
+        url:
+          "https://shop.example/api/products/1?filter[q]=oat&page[size]=20&page%5Bnumber%5D=2" +
+          "&filter[price][gte]=1&ids[]=4&sort[a3f1c2e4-1b2c]=x&filter[order12345]=1&a[b=1" +
+          "&q]=1&[x]=1&f[x]y=1&f[]=1&lang=fi",
+      }),
+    );
+    expect(byId(shapes, "get-api-products-p1").query).toEqual([
+      "filter[price][gte]",
+      "filter[q]",
+      "lang",
+      "page[number]",
+      "page[size]",
+    ]);
+  });
+
+  test("a bracketed name is held to a plain name's rules as a whole: length, data, parts", () => {
+    const long = `filter[${"a".repeat(60)}]`;
+    const shapes = record(
+      obs({
+        url:
+          `https://shop.example/api/products/1?${long}=1&p[ab12][cd34][ef56]=1` +
+          "&a[b1][c2][d3]=1&a[b][c][d][e]=1&a[b][c][d]=1&lang=fi",
+      }),
+    );
+    expect(byId(shapes, "get-api-products-p1").query).toEqual(["a[b][c][d]", "lang"]);
+  });
+
+  test("a query name the description cannot hold is not kept ($ of OData)", () => {
+    const shapes = record(obs({ url: "https://shop.example/api/products/1?$top=5&lang=fi" }));
+    expect(byId(shapes, "get-api-products-p1").query).toEqual(["lang"]);
+    expect(() => readDescription(descriptionText(shapes.description(DAY)))).not.toThrow();
+  });
+
+  test("headers the browser sets itself are not the script's", () => {
+    const shapes = record(
+      obs({
+        requestHeaders: [
+          ["Alt-Used", "shop.example"],
+          ["If-None-Match", 'W/"abc"'],
+          ["If-Modified-Since", "Tue, 01 Dec 2026 10:00:00 GMT"],
+          ["Upgrade-Insecure-Requests", "1"],
+          ["Accept-Charset", "utf-8"],
+          ["Keep-Alive", "timeout=5"],
+          ["Proxy-Authorization", "Basic eA=="],
+          ["Via", "1.1 proxy"],
+          ["X-Requested-With", "XMLHttpRequest"],
+          ["If-Match", '"v7"'],
+        ],
+      }),
+    );
+    expect(byId(shapes, "get-api-products-p1").headers).toEqual(["If-Match", "X-Requested-With"]);
+  });
+
+  test("a header a call may never send is not kept, so the recording still reads back", () => {
+    const shapes = record(
+      obs({
+        requestHeaders: [
+          ["Range", "bytes=0-99"],
+          ["X-HTTP-Method-Override", "GET"],
+          ["X-Forwarded-For", "10.0.0.1"],
+          ["X-Original-URL", "/admin"],
+          ["Content-Encoding", "gzip"],
+          ["X-Client-App", "web"],
+        ],
+      }),
+    );
+    expect(byId(shapes, "get-api-products-p1").headers).toEqual(["X-Client-App"]);
+    expect(() => readDescription(descriptionText(shapes.description(DAY)))).not.toThrow();
+  });
+
   test("a JSON body's fields to three levels; status and reply", () => {
     const shapes = record(
       obs({
@@ -343,19 +493,160 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     });
   });
 
-  test("a body that is not JSON is kept by its type alone and is not callable", () => {
+  test("a body that is neither JSON nor a form is kept by its type alone and is not callable", () => {
     const shapes = record(
       obs({
         method: "POST",
         url: "https://shop.example/api/note",
-        requestContentType: "application/x-www-form-urlencoded; charset=UTF-8",
-        requestBody: "text=hello",
+        requestContentType: "text/csv",
+        requestBody: "a,b",
       }),
     );
     expect(byId(shapes, "post-api-note")).toMatchObject({
       callable: false,
-      body: { type: "other", contentType: "application/x-www-form-urlencoded" },
+      body: { type: "other", contentType: "text/csv" },
     });
+  });
+
+  // Request shapes the shops' own scripts send (recorded-apis behaviour 9): each is kept as sent,
+  // so that a call sends the same shape again.
+  test("a GET with a Content-Type and no body has no body", () => {
+    // axios and fetch wrappers set the type on every request.
+    const shapes = record(obs({ requestContentType: "application/json" }));
+    expect(byId(shapes, "get-api-products-p1")).toMatchObject({ callable: true, body: null });
+  });
+
+  test("a POST with a Content-Type and a body too long to keep stays other", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/note",
+        requestContentType: "application/json",
+      }),
+    );
+    expect(byId(shapes, "post-api-note")).toMatchObject({
+      callable: false,
+      body: { type: "other", contentType: "application/json" },
+    });
+  });
+
+  test("a JSON array body is not callable", () => {
+    for (const sent of [[{ ean: "1", quantity: 1 }], [1, 2], [{ a: 1 }, 2], [], [[{ a: 1 }]]]) {
+      const shapes = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/api/batch",
+          requestContentType: "application/json",
+          requestBody: JSON.stringify(sent),
+        }),
+      );
+      expect(byId(shapes, "post-api-batch"), JSON.stringify(sent)).toMatchObject({
+        callable: false,
+      });
+    }
+  });
+
+  test("JSON sent as text/plain is JSON with that type", () => {
+    // fetch sends a string body as text/plain;charset=UTF-8.
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/urgency",
+        requestContentType: "text/plain;charset=UTF-8",
+        requestBody: JSON.stringify({ sku: "x1" }),
+      }),
+    );
+    expect(byId(shapes, "post-api-urgency")).toMatchObject({
+      callable: true,
+      body: { type: "json", contentType: "text/plain", fields: { sku: "string" } },
+    });
+  });
+
+  test("GraphQL sent as text/plain is no callable JSON body (gap G3)", () => {
+    const hash = "a".repeat(64);
+    for (const sent of [
+      { operationName: "AddToCart", query: "mutation AddToCart($id: ID!) { add(id: $id) { id } }" },
+      { operationName: "Cart", extensions: { persistedQuery: { version: 1, sha256Hash: hash } } },
+    ]) {
+      const shapes = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/graphql",
+          requestContentType: "text/plain;charset=UTF-8",
+          requestBody: JSON.stringify(sent),
+        }),
+      );
+      for (const op of ops(shapes)) {
+        expect(op.callable && op.body?.type === "json", `${op.id} ${JSON.stringify(sent)}`).toBe(
+          false,
+        );
+      }
+    }
+  });
+
+  test("a form-urlencoded body is kept by its names, every value a string", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/cart/update",
+        requestContentType: "application/x-www-form-urlencoded; charset=UTF-8",
+        requestBody: "product=78163&qty=2",
+      }),
+    );
+    expect(byId(shapes, "post-api-cart-update")).toMatchObject({
+      callable: true,
+      body: { type: "form", fields: { product: "string", qty: "string" } },
+    });
+    // A repeated name or one with brackets is no plain field: not callable.
+    for (const sent of ["items[0][qty]=2", "qty=2&qty=3", "a.b=1"]) {
+      const nested = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/api/cart/update",
+          requestContentType: "application/x-www-form-urlencoded",
+          requestBody: sent,
+        }),
+      );
+      expect(byId(nested, "post-api-cart-update").callable, sent).toBe(false);
+    }
+  });
+
+  test("a body whose top-level names are batch indexes keeps them", () => {
+    // tRPC's batch: {"0": {"json": {...}}, "1": ...}.
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/trpc/cart.add",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({ "0": { json: { productId: 1, quantity: 1 } } }),
+      }),
+    );
+    expect(byId(shapes, "post-api-trpc-p1")).toMatchObject({
+      callable: true,
+      body: {
+        type: "json",
+        fields: { "0": { json: { productId: "number", quantity: "number" } } },
+      },
+    });
+    // Numbers that are not a batch's indexes from 0, or beside other names, are values: the body
+    // is not kept by its names.
+    for (const sent of [
+      { "953417": 2 },
+      { "42": 1 },
+      { "1": 1 },
+      { "0": 1, "2": 1 },
+      { "0": 1, foo: 1 },
+    ]) {
+      const ids = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/api/basket",
+          requestContentType: "application/json",
+          requestBody: JSON.stringify(sent),
+        }),
+      );
+      expect(byId(ids, "post-api-basket").callable, JSON.stringify(sent)).toBe(false);
+    }
   });
 
   test("replyAlways holds the names every reply held; replyTop of a list", () => {
@@ -388,7 +679,7 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     const shapes = record(
       obs({ url: "https://api.shop.example/v1/me", pageHost: "www.shop.example" }),
     );
-    expect(byId(shapes, "api:get-p1-me")).toMatchObject({
+    expect(byId(shapes, "api:get-v1-me")).toMatchObject({
       host: "api.shop.example",
       from: "www.shop.example",
     });

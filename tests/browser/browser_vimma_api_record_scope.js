@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 7 and 32, decision 2, and docs/security/
-// 23-recorded-apis.md RA4. A recording observes only the script-made JSON requests of the agent
-// workspace's own container whose top-level page and address are on the site: requests of
+// Spec: docs/specs/recorded-apis.md, behaviours 7, 32 and 50, decisions 2 and 36, and
+// docs/security/23-recorded-apis.md RA4 and RA14. A recording observes only the script-made JSON
+// requests of the agent containers (the agent workspace's own and each conversation's own) whose
+// top-level page and address are on the site: requests of
 // another workspace, of another site, of a private window, a document load, a reply that is not
 // JSON, a page of another site calling the site, and Vimma's own requests from the parent are
 // not observed. A request a service worker passes on is kept once.
@@ -25,6 +26,9 @@ const { NetUtil: RecordNetUtil } = ChromeUtils.importESModule(
 );
 const { ApiNet } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 
 const PROBE_PAGE = SHOP_PAGE.replace(
@@ -229,5 +233,47 @@ addShopTask(async function a_request_a_service_worker_passes_on_is_kept_once() {
     Assert.equal(ops[0].seen, 1, "seen once, not twice");
     await shopCall(probe, "removeWorkers");
     BrowserTestUtils.removeTab(probe);
+  });
+});
+
+/**
+ * A conversation's own container (M80), deleted after the task.
+ * @returns {number}
+ */
+function conversationContainer() {
+  const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+  const id = WorkspaceStore.createConversationContainer(uid);
+  registerCleanupFunction(() => WorkspaceStore.deleteConversationContainer(uid));
+  Assert.ok(WorkspaceStore.isConversationContainer(id), "a conversation's container");
+  return id;
+}
+
+// Decision 36, behaviour 50, RA14: agents open tabs in the agent workspace's own container and in
+// each conversation's, so every recording observes all of them, whoever started it; another
+// workspace of the user's stays out. `:api record` starts on a conversation's tab too.
+addShopTask(async function every_agent_container_is_observed_and_no_other() {
+  await installShop();
+  const one = conversationContainer();
+  const two = conversationContainer();
+  const other = shopOtherContainer("record-scope-mine");
+  await withShopRecording("", async () => {
+    const own = await openShop();
+    const first = await openShop({ userContextId: one });
+    const second = await openShop({ userContextId: two });
+    const mine = await openShop({ userContextId: other });
+    // The user records from a conversation's tab, which is an agent's.
+    await startShopRecording(first);
+    Assert.equal(ApiRecorder.running?.site, "example.com", "recording from a conversation's tab");
+
+    await shopCall(first, "product", [1]);
+    await shopCall(own, "search", ["oat"]);
+    await shopCall(second, "basket");
+    Assert.greater((await shopCall(mine, "session")).status, 0, "the user's own tab was answered");
+    await until(() => ApiRecorder.status()?.count === 3, "three agent containers' requests seen");
+    Assert.deepEqual(
+      stoppedIds(),
+      ["get-api-basket", "get-api-products-p1", "get-api-search"],
+      "the agent workspace's and both conversations' requests, and not the user's workspace's",
+    );
   });
 });

@@ -5,7 +5,7 @@
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
 use super::args::{ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_SINCE, exact_f64};
-use super::{object, text};
+use super::{MAX_URL, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 
@@ -29,6 +29,7 @@ pub fn tools() -> Value {
         api_find_tool(),
         api_call_tool(),
         api_propose_tool(),
+        api_record_tool(),
     ])
 }
 
@@ -274,7 +275,7 @@ fn read_tool() -> Value {
 fn open_tool() -> Value {
     let url = object([
         ("type", text("string")),
-        ("maxLength", Value::Number(65_536.0)),
+        ("maxLength", Value::Number(exact_f64(MAX_URL as u64))),
         ("pattern", text("^[Hh][Tt][Tt][Pp][Ss]?:")),
         ("description", text("An http or https URL.")),
     ]);
@@ -997,6 +998,51 @@ fn api_propose_tool() -> Value {
     )
 }
 
+/// docs/specs/recorded-apis.md behaviours 46 and 54: an agent asks the user to record a site's
+/// requests in its tabs, and stops the recording it asked for. The site is the tab's, read by
+/// Vimma; nothing here sets a host, a cap or a shape. Kept under 1,200 characters of JSON, since
+/// the built-in agent sends it with every request (decision 35).
+fn api_record_tool() -> Value {
+    tool(
+        "vimma_api_record",
+        "Vimma: record a site's API",
+        "Start or stop a recording of the JSON requests a site's pages make in your tabs, when \
+         the user asked for one. Vimma asks the user at every start. It keeps request shapes, \
+         never values, and leaves order and payment requests out. After a stop, vimma_api_find \
+         with the name lists what was seen and vimma_api_propose asks to use it.",
+        schema(
+            object([
+                (
+                    "action",
+                    object([
+                        ("type", text("string")),
+                        ("enum", Value::Array(vec![text("start"), text("stop")])),
+                    ]),
+                ),
+                (
+                    "name",
+                    string_property(
+                        "For a start: 1 to 32 of a-z, 0-9 and -, starting with a letter.",
+                    ),
+                ),
+                (
+                    "tab",
+                    tab_property(
+                        "For a start: a tab on the site, by its id from vimma_tabs or vimma_open.",
+                    ),
+                ),
+            ]),
+            &["action"],
+        ),
+        hints([
+            ("readOnlyHint", false),
+            ("destructiveHint", false),
+            ("idempotentHint", false),
+            ("openWorldHint", true),
+        ]),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1030,6 +1076,7 @@ mod tests {
                 "vimma_open",
                 "vimma_bookmarklet",
                 "vimma_api_propose",
+                "vimma_api_record",
             ]
             .contains(&name.as_str())
             {
@@ -1041,11 +1088,11 @@ mod tests {
         }
     }
 
-    /// docs/specs/recorded-apis.md behaviours 5 and 16, I13: a proposal requires only a name and
-    /// a purpose, since a recording's takes no address; no tool and no argument starts a
-    /// recording, which only the user does.
+    /// docs/specs/recorded-apis.md behaviours 16, 46 and 55: a proposal requires only a name and
+    /// a purpose, since a recording's takes no address, and takes no argument that asks for a
+    /// recording; only `vimma_api_record` starts one, which the user's `y` allows.
     #[test]
-    fn a_proposal_needs_no_address_and_no_tool_starts_a_recording() {
+    fn only_the_record_tool_starts_a_recording_and_a_proposal_needs_no_address() {
         let Value::Array(list) = tools() else {
             panic!("no tools")
         };
@@ -1061,17 +1108,79 @@ mod tests {
         for says in ["recording", "vimma_api_find", "OpenAPI"] {
             assert!(text.contains(says), "{says}: {text}");
         }
+        let named: Vec<_> = list
+            .iter()
+            .filter_map(|t| match t.get("name") {
+                Some(Value::String(n)) if n.contains("record") => Some(n.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(named, ["vimma_api_record"]);
         for tool in &list {
             let name = match tool.get("name") {
                 Some(Value::String(n)) => n.clone(),
                 _ => panic!("{tool}"),
             };
-            assert!(!name.contains("record"), "{name}");
             let Value::Object(props) = at(tool, &["inputSchema", "properties"]) else {
                 panic!("{name}: no properties")
             };
             assert!(props.keys().all(|k| !k.contains("record")), "{name}");
         }
+    }
+
+    /// docs/specs/recorded-apis.md behaviour 46: an action, and for a start a name and a tab;
+    /// nothing that sets a site, a host or a cap.
+    #[test]
+    fn the_record_tool_takes_an_action_a_name_and_a_tab() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let record = list
+            .iter()
+            .find(|t| t.get("name") == Some(&s("vimma_api_record")))
+            .unwrap();
+        let Value::Object(props) = at(record, &["inputSchema", "properties"]) else {
+            panic!("no properties")
+        };
+        assert_eq!(
+            props.keys().cloned().collect::<Vec<_>>(),
+            ["action", "name", "tab"]
+        );
+        assert_eq!(
+            at(record, &["inputSchema", "properties", "action", "enum"]),
+            &Value::Array(vec![s("start"), s("stop")])
+        );
+        assert_eq!(
+            at(record, &["inputSchema", "required"]),
+            &Value::Array(vec![s("action")])
+        );
+        assert_eq!(
+            at(record, &["inputSchema", "additionalProperties"]),
+            &Value::Bool(false)
+        );
+        let text = description_of("vimma_api_record");
+        for says in [
+            "asks the user at every start",
+            "never values",
+            "order and payment",
+        ] {
+            assert!(text.contains(says), "{says}: {text}");
+        }
+    }
+
+    /// docs/specs/recorded-apis.md behaviour 46, decision 35: the definition stays under 1,200
+    /// characters of JSON, since the built-in agent sends it with every request.
+    #[test]
+    fn the_record_tool_stays_under_1200_characters() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let record = list
+            .iter()
+            .find(|t| t.get("name") == Some(&s("vimma_api_record")))
+            .unwrap();
+        let chars = record.to_string().chars().count();
+        assert!(chars < 1_200, "{chars} characters");
     }
 
     /// lean-page-reading Design 12: every tool that returns an element list takes `hrefs`, and
@@ -1234,7 +1343,8 @@ mod tests {
                 "vimma_hover",
                 "vimma_api_find",
                 "vimma_api_call",
-                "vimma_api_propose"
+                "vimma_api_propose",
+                "vimma_api_record"
             ]
         );
     }
@@ -1249,9 +1359,10 @@ mod tests {
         };
         let api: Vec<&Value> = list
             .iter()
-            .filter(
-                |t| matches!(t.get("name"), Some(Value::String(n)) if n.starts_with("vimma_api_")),
-            )
+            .filter(|t| {
+                matches!(t.get("name"), Some(Value::String(n))
+                    if ["vimma_api_find", "vimma_api_call", "vimma_api_propose"].contains(&n.as_str()))
+            })
             .collect();
         assert_eq!(api.len(), 3);
         let chars: usize = api.iter().map(|t| t.to_string().chars().count()).sum();

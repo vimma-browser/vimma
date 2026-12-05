@@ -34,6 +34,7 @@ import {
   PAGE_CLIENT,
   SHOW_TOOL,
   isCheckpoint,
+  isRecordAsk,
   isProposal,
   logPlace,
   offersMore,
@@ -457,6 +458,16 @@ export const AgentGate = {
     // Decision 48: a widening is only tried; `:api keep`, which the user types, writes it.
     if (proposal && choice === "keep" && question?.what?.widen === true) return null;
     if (choice !== undefined && !proposal) return null;
+    // docs/specs/recorded-apis.md behaviour 48: a recording's start takes `y` and a no only, so
+    // a grant, a count, `m` or `x` answers nothing there, whatever the window sent.
+    if (
+      question &&
+      isRecordAsk(question) &&
+      !(answer.kind === "once" && choice === undefined) &&
+      answer.kind !== "deny"
+    ) {
+      return null;
+    }
     /** @type {Answer} */
     let final = choice ? { kind: "once" } : /** @type {Answer} */ (answer);
     // Full control, a page's download, a show (mcp-drive D4) and a bookmarklet (bookmarklets

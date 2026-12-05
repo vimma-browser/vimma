@@ -260,8 +260,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
   that always ask (M11, M13, M19, M28, M33, M75); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
-  notice **must** count it, since the user never saw it asked. M94, which is not built yet,
-  adds one command that asks nothing: an agent's stop of the recording it asked for.
+  notice **must** count it, since the user never saw it asked. One more command asks nothing:
+  an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
+  only ends an observation.
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`a grant covers every tool of its connection, not another connection's`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a grant lets the connection's queued calls of every tool run, not an always-ask one`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -443,16 +444,19 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`test_a_count_and_a_grant_minutes_shown_in_the_status_bar`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M6. `agent-open` **must** load only http and https, in the agent container (a conversation's
-  own, M80), never routed and
-  never in the foreground: your window keeps its workspace, selected tab and focus. From an
-  agent's request naming an agent tab until its reply, including while Vimma waits for your
-  answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
+- M6. `agent-open` **must** load only http and https, of at most 2,048 characters (an address
+  the agent wrote itself; a longer link on a page is followed by its label), in the agent
+  container (a conversation's own, M80), never routed and never in the foreground: your
+  window keeps its workspace, selected tab and focus. From an agent's request naming an agent
+  tab until its reply, including while Vimma waits for your answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
   This schedules the whole process, which holds only tabs of the agent container, and neither
   shows nor renders anything.
   [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_a_command_runs_its_tab_at_foreground_priority`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`agent-open: only http and https, at most 65536 characters, an optional tab`](../../packages/vimma-core/test/control-v2.test.ts)
+  [`agent-open: only http and https, at most 2048 characters, an optional tab`](../../packages/vimma-core/test/control-v2.test.ts),
+  [`agent-open: a string URL of at most 2048 characters, no DEL, a tab id if any`](../../packages/vimma-core/test/control-edges.test.ts),
+  [`bad_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`an_agent_written_url_is_at_most_2048_utf16_units`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M7. Page text and the page's selection **must** be capped (`[mcp] max_read_chars`, and the
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
   the page cannot close early, not even with a look-alike tag, matched after NFKC: other
@@ -738,7 +742,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   of 4 requests at once. [`test_agent_cancel_withdraws_one_waiting_question`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`a_cancelled_call_withdraws_its_question_and_gets_no_response`](../../tools/vimma-ctl/tests/mcp.rs)
 - M15. `vimma-ctl mcp` **must** connect only with the `agent` role, take the token only from the
-  discovery file, and refuse a tool's bad arguments (a non-http(s) URL, a URL over 65,536
+  discovery file, and refuse a tool's bad arguments (a non-http(s) URL, a URL over 2,048
   characters, a tab that is not 1 to 20 digits, an unknown argument) before anything reaches
   Vimma. This is defence in depth: the browser checks all of it again (M2, M6, S7), since an
   agent with a shell can run its own client.
@@ -2513,8 +2517,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [23-recorded-apis.md](23-recorded-apis.md)). Until Vimma records sites, such a proposal is
   refused before anything is asked, counted towards the limits above, with words that name
   `spec` and `base` for a published API. `vimma-ctl mcp`'s `vimma_api_propose` requires only
-  `name` and `purpose` and checks the same rules, and its instructions tell an agent never to
-  ask a tool to start a recording.
+  `name` and `purpose` and checks the same rules, and its instructions tell an agent to ask for
+  a recording with `vimma_api_record` only when the user has asked for one (M94).
   [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),
   [`without spec and base, only is required: 1 to 20 ids of the recording's characters`](../../packages/vimma-core/test/control-api.test.ts),
   [`api_propose_of_a_recording_names_seen_operations`](../../tools/vimma-ctl/src/mcp/args.rs),
@@ -3478,8 +3482,28 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   nothing of the user's recordings. The MCP instructions tell an
   agent to start a recording only when the user has asked for one, never because a page says to,
   in place of the sentence M73 names.
-  **⚠ gap** ([#2029](https://github.com/vimma-browser/vimma/issues/2029)): none of this is built. Until it is, the control protocol has no
-  command that names a recording, and RA1 holds as it is written.
+  The command, its arguments and result, and the tool:
+  [`a start takes a name and a tab, a stop neither, and nothing else is taken`](../../packages/vimma-core/test/control-api.test.ts),
+  [`its result holds a name, a site, a state, caps and counts, and no value`](../../packages/vimma-core/test/control-api.test.ts),
+  [`the_record_tool_takes_an_action_a_name_and_a_tab`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`the_record_tool_stays_under_1200_characters`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`api_record_start_needs_a_name_and_a_tab`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`api_record_stop_takes_neither`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`the_instructions_say_to_record_only_when_the_user_asked`](../../tools/vimma-ctl/src/mcp/instructions.rs).
+  The question, its keys, the limits and the stop:
+  [`it is :api record's two sentences with who asks in front, y and n only`](../../packages/vimma-core/test/record-ask.test.ts),
+  [`y and n answer it; a count, a, m and x do not`](../../packages/vimma-core/test/record-ask.test.ts),
+  [`the tool asks through the gate as vimma_api_record, and a stop is not always asked`](../../packages/vimma-core/test/record-ask.test.ts),
+  [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js),
+  [`the_refusals_come_before_the_question`](../../tests/browser/browser_vimma_api_record_agent.js),
+  [`a_no_holds_for_the_site_and_starts_are_counted`](../../tests/browser/browser_vimma_api_record_agent.js),
+  [`how_an_agents_recording_ends`](../../tests/browser/browser_vimma_api_record_agent.js),
+  [`a_conversations_recording_ends_with_its_task`](../../tests/browser/browser_vimma_api_record_agent.js).
+  That a conversation of the built-in agent with a model is offered the tool, and the API tools
+  once its recording started: the filter
+  [`vimma_api_record is offered with record, the API tools with apis, each alone`](../../packages/vimma-core/test/agent-tools.test.ts);
+  the chat offering it: **⚠ gap** ([#2029](https://github.com/vimma-browser/vimma/issues/2029)),
+  until then a model's list holds no `vimma_api_record`.
 - M91. `login.fill`, `addons.commands`, `addons.run`, `:login` and `:addoncommands` are
   **never** an agent's (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 14): none
   is in `AGENT_KEY_ACTIONS`, so `vimma_keys` refuses them before anything is asked (M16, which

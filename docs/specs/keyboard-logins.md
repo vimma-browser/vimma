@@ -445,6 +445,12 @@ decisions 3 and 4 are about passwords.
    would come back to Vimma. Rejected: rewriting the extension's shortcut
    (`shortcuts.updateCommand`), because Firefox accepts only modifier chords there, and the
    change would outlive the `config.toml` that asked for it.
+   A popup opened this way takes the keys once its page has loaded and its panel has stopped
+   resizing: Vimma focuses the popup's `<browser>` then, if focus in the window is on nothing.
+   Firefox asks for focus only once, after the page's load (`ExtensionPopups.sys.mjs`,
+   `Extension:GrabFocus`), and from the keyboard the panel opens small and grows and moves
+   around that time; on Hyprland such a popup was seen to open without the keys, while a click
+   on the button worked. Focus the user moved elsewhere in the meantime stays there.
 6. **Vimma checks what Firefox's key set would have checked.** Before running a command or
    popup Vimma looks the add-on up again by id through the add-on picker's filter (enabled, not
    system, built-in or hidden) and refuses a private window for an add-on not allowed there,

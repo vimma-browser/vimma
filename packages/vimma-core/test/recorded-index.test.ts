@@ -271,6 +271,16 @@ describe("recordedIndex", () => {
       }
     });
 
+    test("read_ops never relabels a basket under checkout, whatever its method", () => {
+      for (const method of ["POST", "GET"]) {
+        const basket = rest({ id: "x", method, read: false, path: "/checkout/cart/add" });
+        expect(readOf(basket, ["x"]), method).toBe(false);
+      }
+      // Nor does a description's read flag, which a hand edit could set.
+      expect(readOf(rest({ method: "GET", read: true, path: "/checkout/cart/items" }))).toBe(false);
+      expect(readOf(rest({ id: "x", method: "POST", path: "/api/cart/add" }), ["x"])).toBe(true);
+    });
+
     test("isRead takes the recorded answer over the method and read_ops", () => {
       const [op] = recordedIndex(shop(rest({ id: "x", method: "POST", read: false }))).operations;
       // The relabel is applied when the index is made, not by a later read_ops.

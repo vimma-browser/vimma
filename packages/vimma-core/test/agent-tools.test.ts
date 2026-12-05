@@ -99,7 +99,8 @@ describe("agent tools", () => {
   });
 
   test("screenshot is left out for a provider without vision", () => {
-    const names = (vision: boolean) => agentTools({ vision, apis: true }).map((t) => t.name);
+    const names = (vision: boolean) =>
+      agentTools({ vision, apis: true, record: true }).map((t) => t.name);
     // vimma_save is the built-in agent's own (docs/specs/agent-export.md decision 13).
     expect(names(true)).toEqual([...fixture.tools.map((t: any) => t.name), "vimma_save"]);
     expect(names(true)).toContain("vimma_screenshot");
@@ -109,10 +110,24 @@ describe("agent tools", () => {
   // docs/specs/agent-apis.md decision 11: the built-in agent reads the configuration, so it
   // lists the API tools only while apis/ holds a service; vimma-ctl always lists them.
   test("the API tools are listed only while a service is in force", () => {
-    const names = (apis: boolean) => agentTools({ vision: true, apis }).map((t) => t.name);
+    const names = (apis: boolean) =>
+      agentTools({ vision: true, apis, record: true }).map((t) => t.name);
     const api = ["vimma_api_find", "vimma_api_call", "vimma_api_propose"];
     for (const n of api) expect(names(true)).toContain(n);
     expect(names(false)).toEqual(names(true).filter((n) => !api.includes(n)));
+  });
+
+  // docs/specs/recorded-apis.md behaviour 54, decision 35: vimma_api_record is offered with
+  // `record`, the three API tools with `apis`, each without the other; vimma-ctl always lists it.
+  test("vimma_api_record is offered with record, the API tools with apis, each alone", () => {
+    const names = (apis: boolean, record: boolean) =>
+      agentTools({ vision: true, apis, record }).map((t) => t.name);
+    expect(fixture.tools.map((t: any) => t.name)).toContain("vimma_api_record");
+    expect(names(false, true)).toContain("vimma_api_record");
+    expect(names(false, true)).not.toContain("vimma_api_find");
+    expect(names(true, false)).not.toContain("vimma_api_record");
+    expect(names(true, false)).toContain("vimma_api_propose");
+    expect(agentTools({ vision: true }).map((t) => t.name)).not.toContain("vimma_api_record");
   });
 
   test("each tool carries only what a provider takes: name, description, input schema", () => {

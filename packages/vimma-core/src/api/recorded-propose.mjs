@@ -79,15 +79,19 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
     };
   }
   const { description } = state;
-  // Behaviour 5: only the user starts a recording, so the agent is told who does, not to start one.
+  // Behaviours 5 and 54: a recording comes first, through vimma_api_record or `:api record`.
   if (description === null) {
     return {
-      error: `Vimma has no recording named ${name}: only the user starts one, with :api record ${name}`,
+      error:
+        `Vimma has no recording named ${name}: a recording comes first, with vimma_api_record ` +
+        `when the user asked for one, or by the user's :api record ${name}`,
     };
   }
   if (state.running) {
     return {
-      error: `the recording of ${name} still runs: propose its operations once the user has stopped it`,
+      error:
+        `the recording of ${name} still runs: propose its operations once it has stopped ` +
+        "(vimma_api_record with action stop ends one you asked for)",
     };
   }
   if (

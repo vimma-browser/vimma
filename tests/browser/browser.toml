@@ -809,6 +809,8 @@ support-files = ["head_vimma_extensions.js"]
 ["browser_vimma_addon_commands.js"]
 support-files = ["head_vimma_extensions.js"]
 
+["browser_vimma_addon_popup_focus.js"]
+
 ["browser_vimma_dialog_keys.js"]
 support-files = ["file_vimma_leave_page.html"]
 
@@ -1029,7 +1031,24 @@ support-files = [
   "head_vimma_api_record.js",
 ]
 
+["browser_vimma_api_record_agent.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_api_record_allowance.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_bodies.js"]
 support-files = [
   "file_vimma_api_record_shop.html",
   "file_vimma_api_record_shop.sjs",

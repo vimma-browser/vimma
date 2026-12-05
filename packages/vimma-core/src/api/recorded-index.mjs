@@ -23,6 +23,7 @@
  */
 
 import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
+import { FORM_TYPE, PLAIN_JSON } from "./api-request.mjs";
 import { callShape } from "./recorded-diff.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
@@ -54,6 +55,26 @@ import { callShape } from "./recorded-diff.mjs";
  */
 const NEVER_READ = ["DELETE", "PUT", "PATCH"];
 const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
+/**
+ * A recorded template that holds a basket under `checkout` (behaviour 65): a segment holding
+ * `checkout` right before one holding cart, basket, sidebar or minicart, matched inside the
+ * segment. recorded-shape.mjs reads the same rule by words and records a basket only when both
+ * segments stay literal and unmerged in its template, so this one finds every basket it records
+ * and only ever finds more; it cannot be shared, since recorded-shape.mjs imports
+ * agent-checkpoint.mjs, whose own imports reach this module.
+ */
+const CHECKOUT_BASKET = /(?:^|\/)[^/{}]*checkout[^/{}]*\/[^/{}]*(?:cart|basket|sidebar)/i;
+
+/**
+ * Whether a recorded operation's path holds a basket under `checkout`: such an operation is a
+ * write whatever its method, is never labelled a read, and its path arguments are checked as a
+ * write's (recorded-request.mjs).
+ * @param {string} path
+ */
+export function isCheckoutBasket(path) {
+  return CHECKOUT_BASKET.test(path);
+}
+
 /** The longest content type shown for a body Vimma does not send. */
 const MAX_CONTENT_TYPE = 100;
 
@@ -129,6 +150,8 @@ export function graphqlSendable(g) {
  */
 function readOf(op, readOps) {
   if (op.kind === "graphql" && !graphqlSendable(op.graphql)) return false;
+  // Behaviour 65: the nearest path to an order that a recording keeps is never a read.
+  if (op.kind === "rest" && isCheckoutBasket(op.path)) return false;
   const type = op.kind === "graphql" ? op.graphql?.type : undefined;
   const read =
     op.kind === "graphql" ? type === "query" : op.method === "GET" || op.method === "HEAD";
@@ -147,6 +170,9 @@ function readOf(op, readOps) {
 export function relabelRefusal(op) {
   if (readOf(op, [])) return "it is a read already";
   if (readOf(op, [op.id])) return null;
+  if (op.kind === "rest" && isCheckoutBasket(op.path)) {
+    return "a basket under checkout stays a write: it is the nearest path to an order";
+  }
   /** As recorded, a read by its method or type, but not a read in the description. */
   const asWrite = "it was recorded as a write, and a label does not change that";
   if (op.kind === "graphql") {
@@ -242,7 +268,10 @@ function signatureOf(op, params) {
       for (const [name, type] of variables) lines.push(`  ${name} ${type}`);
     }
   } else if (op.body?.type === "json") {
-    lines.push("Body (application/json):");
+    lines.push(`Body (${op.body.contentType ? "JSON sent as text/plain" : "application/json"}):`);
+    renderFields(op.body.fields, 1, lines);
+  } else if (op.body?.type === "form") {
+    lines.push("Body (a form, each value a string, a number or a boolean):");
     renderFields(op.body.fields, 1, lines);
   } else if (op.body) {
     lines.push(`Body: ${shown(op.body.contentType, MAX_CONTENT_TYPE)}, not supported`);
@@ -261,11 +290,14 @@ function signatureOf(op, params) {
  * @param {RecordedOperation} op @returns {{ body: Body | null, bodyFields: string[] }}
  */
 function bodyOf(op) {
-  /** @param {string[]} names @returns {{ body: Body, bodyFields: string[] }} */
-  const json = (names) => ({
+  /**
+   * @param {string[]} names @param {"json" | "form"} [media] @param {string} [contentType]
+   * @returns {{ body: Body, bodyFields: string[] }}
+   */
+  const json = (names, media = "json", contentType = "application/json") => ({
     body: {
-      media: "json",
-      contentType: "application/json",
+      media,
+      contentType,
       required: false,
       fields: names.map((name) => ({ name, required: false })),
       moreFields: 0,
@@ -273,7 +305,12 @@ function bodyOf(op) {
     bodyFields: names,
   });
   if (op.kind === "graphql" && op.graphql) return json(Object.keys(op.graphql.variables));
-  if (op.body?.type === "json") return json(Object.keys(op.body.fields));
+  // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string.
+  if (op.body?.type === "json") {
+    const type = op.body.contentType ? PLAIN_JSON : "application/json";
+    return json(Object.keys(op.body.fields), "json", type);
+  }
+  if (op.body?.type === "form") return json(Object.keys(op.body.fields), "form", FORM_TYPE);
   if (op.body) {
     return {
       body: {
