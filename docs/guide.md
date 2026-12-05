@@ -930,7 +930,9 @@ and you return to typing with `i`, a click into the field or `Tab`.
 
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
-or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus.
+or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. `i`,
+`gi` and `Esc` typed in quick succession, or sent by a script, keep their order: `gi` then `Esc`
+ends in normal mode with no field focused, and `Esc` then `i` ends in the field, ready to type.
 
 While one of Firefox's menus is open (a context menu, a toolbar button's menu, a `<select>`
 list), every key is the menu's, as in Firefox: an underlined letter runs its item (`p` on a

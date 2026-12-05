@@ -427,6 +427,90 @@ add_task(async function esc_before_gi_s_answer_stays_in_normal() {
   }
 });
 
+/**
+ * Waits until the page has had Esc and Esc's blur has run there: nothing is focused, and the
+ * blur's own focus report has reached the parent, since it was sent before the last answer.
+ * @param {XULBrowserElement} browser
+ */
+async function escapeBlurred(browser) {
+  await TestUtils.waitForCondition(
+    async () => (await pageKeys(browser)).includes("Escape"),
+    "the page had the Esc",
+  );
+  await waitForActive(browser, "");
+  // Every message the parent sent after the page's reply has reached the page.
+  await SpecialPowers.spawn(browser, [], () => {});
+}
+
+// Behaviour 11: `gi` and Esc sent together (a script's keys, a very fast typist). The page focuses
+// gi's field and answers before it gets the Esc, which went to it in normal mode, so the field's
+// focus and gi's insert come in before the Esc's blur. Esc, the last key, wins: normal mode,
+// nothing focused, and j is Vimma's (#2060).
+add_task(async function gi_and_esc_sent_together_end_in_normal() {
+  await withPage(async (browser) => {
+    EventUtils.synthesizeKey("g");
+    EventUtils.synthesizeKey("i");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await escapeBlurred(browser);
+    Assert.equal(VimmaHost._browserMode(browser), "normal", "Esc, the last key, leaves insert");
+    EventUtils.synthesizeKey("j");
+    await TestUtils.waitForCondition(
+      async () => (await pageScrollY(browser)) === STEP,
+      "j scrolls",
+    );
+    Assert.ok(!(await pageKeys(browser)).includes("j"), "the page did not get j");
+  });
+});
+
+/**
+ * Presses Esc in normal mode and then `keys` before the page's reply to the Esc, and waits until
+ * every message the parent sent after that reply has reached the page.
+ * @param {XULBrowserElement} browser
+ * @param {string[]} keys
+ */
+async function escThen(browser, keys) {
+  EventUtils.synthesizeKey("KEY_Escape");
+  for (const key of keys) EventUtils.synthesizeKey(key);
+  await TestUtils.waitForCondition(
+    async () => (await pageKeys(browser)).includes("Escape"),
+    "the page had the Esc",
+  );
+  await SpecialPowers.spawn(browser, [], () => {});
+  await SpecialPowers.spawn(browser, [], () => {});
+}
+
+/**
+ * The tab is in insert with `#id` focused, and typed text goes into it.
+ * @param {XULBrowserElement} browser
+ * @param {string} id
+ */
+async function typesInto(browser, id) {
+  Assert.equal(VimmaHost._browserMode(browser), "insert", "the last key, i or gi, enters insert");
+  Assert.equal(await activeId(browser), id, "its field keeps its focus");
+  EventUtils.sendString("ab");
+  Assert.ok(await waitForPageKey(browser, ["b"]), "the page got the keys");
+  Assert.equal(await fieldValue(browser, id), "ab", "they went into its field");
+}
+
+// Behaviour 11, the other order: Esc in normal mode, then `i` or `gi` before the page's reply to
+// the Esc. The last key asks for insert, so its insert and its field's focus stay; the Esc's blur
+// does not take them (#2060).
+add_task(async function esc_and_i_sent_together_end_in_insert() {
+  await withPage(async (browser) => {
+    await escThen(browser, ["i"]);
+    await typesInto(browser, "first");
+  });
+});
+
+add_task(async function esc_and_gi_sent_together_end_in_insert() {
+  await withPage(async (browser) => {
+    await escThen(browser, ["2", "g", "i"]);
+    // gi's answer, which comes after its field's focus report.
+    await waitForMode(browser, "insert");
+    await typesInto(browser, "second");
+  });
+});
+
 add_task(async function after_esc_on_a_trapping_page_i_click_and_tab_enter_insert() {
   await withPage(
     async (browser) => {

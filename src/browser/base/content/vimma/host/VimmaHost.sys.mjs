@@ -410,11 +410,38 @@ const explicitInsert = new WeakMap();
 const escapeHold = new WeakMap();
 
 /**
- * How many times the user pressed Esc in each tab (holdAfterEscape): a key that enters insert
+ * How many times the user pressed Esc in each tab (countEscape): a key that enters insert
  * only once the page answers (`gi`) does not enter it after an Esc that came before the answer.
  * @type {WeakMap<MozBrowser, number>}
  */
 const escapes = new WeakMap();
+
+/**
+ * Counts the user's Esc in `browser`'s tab (explicitInsertLater).
+ * @param {MozBrowser} browser
+ */
+function countEscape(browser) {
+  escapes.set(browser, (escapes.get(browser) ?? 0) + 1);
+}
+
+/**
+ * How many times the user pressed `i` or `gi` in each tab, counted at the key: Esc pressed in
+ * normal mode leaves alone the insert of such a key pressed after it (`_blurAfterPage`).
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const insertKeys = new WeakMap();
+
+/** @param {MozBrowser} browser */
+function countInsertKey(browser) {
+  insertKeys.set(browser, (insertKeys.get(browser) ?? 0) + 1);
+}
+
+/**
+ * Tabs whose user pressed Esc in normal mode, which goes to the page first and blurs once the page
+ * left it alone (`_blurAfterPage`): `insertKeys` at its keydown.
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const normalEscape = new WeakMap();
 
 /**
  * The user's Esc in `browser`'s tab: holds it in normal mode against the page's own focus.
@@ -422,7 +449,7 @@ const escapes = new WeakMap();
  */
 function holdAfterEscape(browser) {
   escapeHold.set(browser, topWindowId(browser));
-  escapes.set(browser, (escapes.get(browser) ?? 0) + 1);
+  countEscape(browser);
 }
 
 /**
@@ -464,6 +491,7 @@ const lastUserInput = new WeakMap();
  * @returns {() => void}
  */
 function explicitInsertLater(browser) {
+  countInsertKey(browser);
   const before = escapes.get(browser) ?? 0;
   return () => {
     if ((escapes.get(browser) ?? 0) === before) enterExplicitInsert(browser);
@@ -612,6 +640,15 @@ function enterExplicitInsert(browser) {
 }
 
 /**
+ * `i`: explicit insert at once, counted as a key asking for insert (`insertKeys`).
+ * @param {MozBrowser} browser
+ */
+function insertByKey(browser) {
+  countInsertKey(browser);
+  enterExplicitInsert(browser);
+}
+
+/**
  * The frame of each tab whose text field last took focus, and its document's inner window ID,
  * so `i` can go back to that field.
  * @type {WeakMap<MozBrowser, { frame: CanonicalBrowsingContext, windowId: number }>}  browser → BrowsingContext and ID
@@ -673,6 +710,7 @@ const HOST_STATE = {
   setBrowserMode: setBrowserModeByUser,
   blurPage,
   enterExplicitInsert,
+  insertByKey,
   explicitInsertLater,
   lastFieldFrame: (browser) => lastFieldFrame.get(browser),
   elementOf,
@@ -2066,6 +2104,7 @@ export const VimmaHost = {
         // The keydown goes on; the keypress after the page runs the action (_onKeyPress).
         if (first && !modal && this._pageFirstAction(state, chord, mode, run.action.id)) {
           state.pageFirst.defer(formatKey(chord), run, mode);
+          if (mode === "normal" && formatKey(chord) === "esc") this._normalEscape(win);
           return;
         }
         consume(e);
@@ -2366,7 +2405,7 @@ export const VimmaHost = {
     const escape = key === "esc" ? resolveEscape({ mode: pending.mode, hovering }) : null;
     if (escape?.kind === "action" && escape.blur) {
       const browser = this._focusedBrowser(state.win);
-      if (browser) blurPage(browser);
+      if (browser) this._blurAfterPage(browser);
     }
     // A held hover ends before the page stops: the next Esc stops it (hover.md decision 5).
     if (
@@ -2388,6 +2427,39 @@ export const VimmaHost = {
       return;
     }
     this._run(state, pending.result);
+  },
+
+  /**
+   * The keydown of Esc in normal mode, which goes to the page first: counted at once, so that a
+   * `gi` pressed before it does not enter explicit insert on its late answer (explicitInsertLater),
+   * also when the page then takes the Esc, and the keys asking for insert so far noted for its blur
+   * (insert-focus behaviour 11). Its blur counts it again (holdAfterEscape): harmless, since the
+   * count is only compared for a change.
+   * @param {BrowserWindow} win
+   */
+  _normalEscape(win) {
+    const browser = this._focusedBrowser(win);
+    if (!browser) return;
+    countEscape(browser);
+    normalEscape.set(browser, insertKeys.get(browser) ?? 0);
+  },
+
+  /**
+   * The blur of Esc pressed in normal mode, once the page left the key alone (insert-focus
+   * behaviour 11). The page's reply comes after it handled what it had before the Esc, such as the
+   * field `gi` focused and its focus report, which entered insert: the Esc, pressed last, leaves
+   * that insert with the focus. A key asking for insert pressed after the Esc (`i`, `gi`) is the
+   * last word: its insert and its field's focus, which the page gave after the Esc, stay.
+   * @param {MozBrowser} browser
+   */
+  _blurAfterPage(browser) {
+    const before = normalEscape.get(browser);
+    normalEscape.delete(browser);
+    if (before !== undefined) {
+      if ((insertKeys.get(browser) ?? 0) !== before) return;
+      if (browserModes.get(browser) === "insert") setBrowserModeByUser(browser, "normal");
+    }
+    blurPage(browser);
   },
 
   /**
