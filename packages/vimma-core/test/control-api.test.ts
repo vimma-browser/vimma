@@ -473,6 +473,11 @@ describe("only agent-api-record names a recording (recorded-apis behaviours 46 a
     expect(result("agent-api-record", { ...stopped, operations: -1 })).toEqual([
       "result.operations must be a non-negative integer",
     ]);
+    // Behaviour 66: the writes left out as telemetry, a count like the others.
+    expect(result("agent-api-record", { ...stopped, telemetry: 4 })).toEqual([]);
+    expect(result("agent-api-record", { ...stopped, telemetry: "4" })).toEqual([
+      "result.telemetry must be a non-negative integer",
+    ]);
     expect(result("agent-api-record", { ...stopped, replace_asked: 1 })).toEqual([
       "result.replace_asked must be a boolean",
     ]);

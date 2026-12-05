@@ -1825,6 +1825,7 @@ function recordedView(description, index, only, signIn, values = null) {
     site: description.site,
     day: description.recorded,
     excluded: description.excluded,
+    telemetry: description.telemetry ?? 0,
     signIn,
     operations: description.operations.map((op) => ({
       id: op.id,
@@ -1848,6 +1849,7 @@ const recordedRowOf = (d, name) => ({
   site: d.site,
   day: d.recorded,
   excluded: d.excluded,
+  telemetry: d.telemetry ?? 0,
   ...(name === undefined
     ? {}
     : { stale: staleCount(name, d), age: ageWarning(name, d.recorded, today()) }),

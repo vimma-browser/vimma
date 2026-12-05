@@ -1972,6 +1972,7 @@ function checkApiRecordResult(result, errors) {
       "requests",
       "operations",
       "excluded",
+      "telemetry",
       "reason",
       "replace_asked",
     ],
@@ -1982,7 +1983,7 @@ function checkApiRecordResult(result, errors) {
   if (result.state !== "recording" && result.state !== "stopped") {
     errors.push('result.state must be "recording" or "stopped"');
   }
-  for (const key of ["minutes", "requests", "operations", "excluded"]) {
+  for (const key of ["minutes", "requests", "operations", "excluded", "telemetry"]) {
     if (key in result && !isCount(result[key])) {
       errors.push(`result.${key} must be a non-negative integer`);
     }
