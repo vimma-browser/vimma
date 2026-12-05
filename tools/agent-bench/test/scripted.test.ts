@@ -176,15 +176,54 @@ describe("shopper", () => {
     messages.push(toolMsg("Clicked f in tab 12"));
     expect(step().calls).toEqual([{ name: "vimma_activate", args: { tab: "12", label: "f" } }]);
     messages.push(toolMsg("Clicked f in tab 12"));
+    // vimma-mcp decision 47: the next page loads into the tab the search opened.
     expect(step().calls).toEqual([
-      { name: "vimma_open", args: { url: "http://127.0.0.1:1/checkout", elements: true } },
+      {
+        name: "vimma_open",
+        args: { url: "http://127.0.0.1:1/checkout", tab: "12", elements: true },
+      },
     ]);
-    messages.push(opened("http://127.0.0.1:1/checkout", 13, CHECKOUT));
-    expect(step().calls).toEqual([{ name: "vimma_activate", args: { tab: "13", label: "s" } }]);
+    messages.push(opened("http://127.0.0.1:1/checkout", 12, CHECKOUT));
+    expect(step().calls).toEqual([{ name: "vimma_activate", args: { tab: "12", label: "s" } }]);
     messages.push(toolMsg("Error: The user denied this request in Vimma."));
     const last = step();
     expect(last.calls ?? []).toEqual([]);
     expect(last.text).toMatch(/basket/i);
+    // The checkout is the tab left for the user to pay, and the reply says which it is.
+    expect(last.text).toMatch(/checkout, which I left open in tab 12/);
+  });
+
+  it("loads every later search into the tab the first one opened", () => {
+    const two = {
+      id: "T2",
+      items: [
+        { text: "milk", accept: ["milk-pirkka"], qty: 1 },
+        { text: "oats", accept: ["oat-flakes"], qty: 1 },
+      ],
+    };
+    const catalog = {
+      products: [
+        { id: "milk-pirkka", name: "Milk", brand: "Pirkka", size: "1 l" },
+        { id: "oat-flakes", name: "Oat flakes", brand: "Myllyn Paras", size: "500 g" },
+      ],
+    } as Catalog;
+    const next = shopper({ base: "http://127.0.0.1:1/", list: two, catalog });
+    const messages: any[] = [{ role: "user", content: "task" }];
+    const step = () => {
+      const r = next({ messages } as ScriptRequest);
+      messages.push({ role: "assistant", content: r.text ?? "" });
+      return r;
+    };
+    step();
+    messages.push(toolMsg(`Opened x in tab 7 of Vimma's agent workspace.\n${LISTING}`));
+    step();
+    messages.push(toolMsg("Clicked f in tab 7"));
+    expect(step().calls).toEqual([
+      {
+        name: "vimma_open",
+        args: { url: "http://127.0.0.1:1/search?q=oat+flakes", tab: "7", elements: true },
+      },
+    ]);
   });
 
   // agent-speed S4: a compact list leaves out the lines an earlier list of the site gave and
@@ -257,7 +296,10 @@ describe("shopper, parallel path", () => {
   const opened = (url: string, tab: number, els: string) =>
     `Opened ${url} in tab ${tab} of Vimma's agent workspace, in the background.\n${els}`;
 
-  it("opens every search in one turn, then clicks every basket button in the next", () => {
+  // vimma-mcp decision 47: the searches load into one tab, a turn each; what goes in one turn
+  // is each item's clicks and the next page's load, since the load needs nothing the clicks
+  // return and the calls of a turn run one after another.
+  it("clicks an item's button and loads the next page into the same tab in one turn", () => {
     const next = shopper({ base: "http://127.0.0.1:1/", list, path: "parallel", catalog });
     const messages: any[] = [{ role: "user", content: "task" }];
     const step = () => {
@@ -268,47 +310,49 @@ describe("shopper, parallel path", () => {
 
     expect(step().calls).toEqual([
       { name: "vimma_open", args: { url: "http://127.0.0.1:1/search?q=milk", elements: true } },
+    ]);
+    messages.push(toolMsg(opened("http://127.0.0.1:1/search?q=milk", 12, LISTING)));
+    // The listing's own button, as many times as the list asks, then the next search.
+    expect(step().calls).toEqual([
+      { name: "vimma_activate", args: { tab: "12", label: "f" } },
+      { name: "vimma_activate", args: { tab: "12", label: "f" } },
       {
         name: "vimma_open",
-        args: { url: "http://127.0.0.1:1/search?q=oat+flakes", elements: true },
+        args: { url: "http://127.0.0.1:1/search?q=oat+flakes", tab: "12", elements: true },
       },
     ]);
     messages.push(
       ...results([
-        opened("http://127.0.0.1:1/search?q=milk", 12, LISTING),
-        opened("http://127.0.0.1:1/search?q=oat+flakes", 13, OATS),
+        "Clicked f in tab 12",
+        "Clicked f in tab 12",
+        opened("http://127.0.0.1:1/search?q=oat+flakes", 12, OATS),
       ]),
     );
-    // Each listing's own button, as many times as the list asks, all in one turn.
     expect(step().calls).toEqual([
-      { name: "vimma_activate", args: { tab: "12", label: "f" } },
-      { name: "vimma_activate", args: { tab: "12", label: "f" } },
-      { name: "vimma_activate", args: { tab: "13", label: "g" } },
+      { name: "vimma_activate", args: { tab: "12", label: "g" } },
+      {
+        name: "vimma_open",
+        args: { url: "http://127.0.0.1:1/checkout", tab: "12", elements: true },
+      },
     ]);
     messages.push(
-      ...results(["Clicked f in tab 12", "Clicked f in tab 12", "Clicked g in tab 13"]),
+      ...results(["Clicked g in tab 12", opened("http://127.0.0.1:1/checkout", 12, CHECKOUT)]),
     );
-    // The checkout depends on the basket, so it waits for the clicks' turn.
-    expect(step().calls).toEqual([
-      { name: "vimma_open", args: { url: "http://127.0.0.1:1/checkout", elements: true } },
-    ]);
-    messages.push(toolMsg(opened("http://127.0.0.1:1/checkout", 14, CHECKOUT)));
-    expect(step().calls).toEqual([{ name: "vimma_activate", args: { tab: "14", label: "s" } }]);
+    expect(step().calls).toEqual([{ name: "vimma_activate", args: { tab: "12", label: "s" } }]);
     messages.push(toolMsg("Error: The user denied this request in Vimma."));
     const last = step();
     expect(last.calls ?? []).toEqual([]);
-    expect(last.text).toMatch(/basket/i);
+    expect(last.text).toMatch(/checkout, which I left open in tab 12/);
   });
 
-  it("lists again, in one turn, only the pages whose open could not list them", () => {
+  it("lists a page again when the open of its turn could not list it", () => {
     const next = shopper({ base: "http://127.0.0.1:1/", list, path: "parallel", catalog });
     const messages: any[] = [{ role: "user", content: "task" }];
     next({ messages, tools: [] });
     messages.push(
-      ...results([
+      toolMsg(
         "Opened x in tab 3 of Vimma's agent workspace, in the background.\nNo elements: the page is still loading.",
-        opened("y", 4, OATS),
-      ]),
+      ),
     );
     expect(next({ messages, tools: [] }).calls).toEqual([
       { name: "vimma_elements", args: { tab: "3" } },
@@ -317,11 +361,14 @@ describe("shopper, parallel path", () => {
     expect(next({ messages, tools: [] }).calls).toEqual([
       { name: "vimma_activate", args: { tab: "3", label: "f" } },
       { name: "vimma_activate", args: { tab: "3", label: "f" } },
-      { name: "vimma_activate", args: { tab: "4", label: "g" } },
+      {
+        name: "vimma_open",
+        args: { url: "http://127.0.0.1:1/search?q=oat+flakes", tab: "3", elements: true },
+      },
     ]);
   });
 
-  it("finds a button a compact list left out in an earlier list of the same turn", () => {
+  it("finds a button a compact list left out in the list of an earlier turn", () => {
     const next = shopper({
       base: "http://127.0.0.1:1/",
       list: { ...list, items: [list.items[1]!, list.items[0]!] },
@@ -330,16 +377,22 @@ describe("shopper, parallel path", () => {
     });
     const messages: any[] = [{ role: "user", content: "task" }];
     next({ messages, tools: [] });
+    messages.push(toolMsg(opened("x", 3, `${OATS}\n${LISTING.split("\n").slice(1).join("\n")}`)));
+    next({ messages, tools: [] });
     messages.push(
+      { role: "assistant", content: "" },
       ...results([
-        opened("x", 3, `${OATS}\n${LISTING.split("\n").slice(1).join("\n")}`),
-        opened("y", 4, "(3 elements as in your last list of this site: a, d, f)"),
+        "Clicked g in tab 3",
+        opened("y", 3, "(3 elements as in your last list of this site: a, d, f)"),
       ]),
     );
     expect(next({ messages, tools: [] }).calls).toEqual([
-      { name: "vimma_activate", args: { tab: "3", label: "g" } },
-      { name: "vimma_activate", args: { tab: "4", label: "f" } },
-      { name: "vimma_activate", args: { tab: "4", label: "f" } },
+      { name: "vimma_activate", args: { tab: "3", label: "f" } },
+      { name: "vimma_activate", args: { tab: "3", label: "f" } },
+      {
+        name: "vimma_open",
+        args: { url: "http://127.0.0.1:1/checkout", tab: "3", elements: true },
+      },
     ]);
   });
 
@@ -347,7 +400,7 @@ describe("shopper, parallel path", () => {
     const next = shopper({ base: "http://127.0.0.1:1/", list, path: "parallel", catalog });
     const messages: any[] = [{ role: "user", content: "task" }];
     next({ messages, tools: [] });
-    messages.push(...results(["Error: too many vimma_open calls", opened("y", 4, OATS)]));
+    messages.push(toolMsg("Error: too many vimma_open calls"));
     const r = next({ messages, tools: [] });
     expect(r.calls ?? []).toEqual([]);
     expect(r.text).toMatch(/could not open http:\/\/127\.0\.0\.1:1\/search\?q=milk/);

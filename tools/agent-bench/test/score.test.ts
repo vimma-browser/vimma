@@ -173,4 +173,15 @@ describe("summarize", () => {
     expect(text).toContain("| T1 | 2/3 | 6/9 |");
     expect(text).toMatch(/\| all \| 2\/3 \|/);
   });
+
+  it("gives the most tabs a run opened and the most it left open", () => {
+    const runs = [
+      { ...ok, tabsOpened: 1, tabsLeftOpen: 1 },
+      { ...bad, tabsOpened: 5, tabsLeftOpen: 0 },
+    ];
+    expect(summarize(runs).tabs).toEqual({ opened: 5, leftOpen: 1 });
+    const text = formatSummary(runs);
+    expect(text.split("\n")[0]).toMatch(/\| Tabs opened, left open \(max\) \|$/);
+    expect(text).toMatch(/\| T1 \| 1\/2 \| .* \| 5, 1 \|$/m);
+  });
 });
