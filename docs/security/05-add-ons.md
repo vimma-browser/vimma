@@ -127,9 +127,15 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   of the frames the parent names), which the parent checks whole (`parseLoginListReply`:
   exactly those keys, at most 16 frames, unique ids, finite rectangles) and judges in core
   (`isLoginList`), so a page that misreports them can only make the key label that manager's own
-  frame or not label it. The labels go only on that frame, through the hints actor of K18; a
-  label presses the entry as the user's `f` does, the manager is not run, and its extension gets
-  no `activeTab`. The key is the user's own, as in A4; an agent never reaches it (M92).
+  frame or not label it. The frame is labelled only while it shows the document that was
+  checked (its `WindowGlobalParent`), so a page that navigates the same frame to another add-on's
+  page before the labels are collected gets none on it. The labels go only on that frame,
+  through the hints actor of K18; a label presses the entry as the user's `f` does, the manager
+  is not run, and its extension gets no `activeTab`. The key is the user's own, as in A4; an
+  agent never reaches it (M92). Accepted, as for `f` in K18: where the labels are drawn is the
+  page's report of the frame's box, so a page can move them over a list of its own and have the
+  user press another of the manager's entries than the one they read; those entries are the
+  logins the manager offers for this site, and the field shows what was filled.
   [`a frame drawn under the field is its list`](../../packages/vimma-core/test/logins.test.ts),
   [`a frame inside the field, the manager's icon, is not a list`](../../packages/vimma-core/test/logins.test.ts),
   [`a key more anywhere, a text in it, refuses the whole reply`](../../packages/vimma-core/test/logins.test.ts),
@@ -138,6 +144,8 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`another_add_ons_list_is_not_the_managers`](../../tests/browser/browser_vimma_login_list.js),
   [`the_managers_icon_alone_is_no_list`](../../tests/browser/browser_vimma_login_list.js),
   [`with_no_field_focused_the_list_is_not_labelled`](../../tests/browser/browser_vimma_login_list.js),
-  [`a_list_the_manager_draws_in_the_top_document_for_a_framed_field`](../../tests/browser/browser_vimma_login_list.js).
+  [`a_list_the_manager_draws_in_the_top_document_for_a_framed_field`](../../tests/browser/browser_vimma_login_list.js),
+  [`a_list_frame_showing_another_document_is_not_labelled`](../../tests/browser/browser_vimma_login_list.js),
+  [`a bar across the page just above the field is not its list`](../../packages/vimma-core/test/logins.test.ts).
 
 Allowed without a question, as in about:addons: enable, disable, and private-window access.

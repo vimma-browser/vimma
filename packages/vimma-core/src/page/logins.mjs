@@ -204,6 +204,11 @@ export const LOGIN_LIST_MIN_WIDTH = 96;
  * field's wrapper, which a page may pad).
  */
 export const LOGIN_LIST_GAP = 48;
+/**
+ * A list is at most this wide, in CSS pixels: a bar across the page (a manager's save prompt or
+ * notification bar) is wider, and the widest list read is far narrower.
+ */
+export const LOGIN_LIST_MAX_WIDTH = 640;
 /** A list may overlap the field's edge by this much, in CSS pixels, and still be under it. */
 const LOGIN_LIST_OVERLAP = 4;
 /** Most frames one document reports for the login key: far past the managers' one or two. */
@@ -211,9 +216,10 @@ export const LOGIN_LIST_MAX_FRAMES = 16;
 
 /**
  * Whether a manager's frame at `frame` is the list it draws for the focused field at `field`,
- * both in the same document's CSS pixels (decision 24): at least LOGIN_LIST_MIN_WIDTH wide,
- * sharing some of the field's width, and under or over the field, overlapping its edge by at
- * most LOGIN_LIST_OVERLAP and at most LOGIN_LIST_GAP away. A frame over the field, such as the
+ * both in the same document's CSS pixels (decision 24): from LOGIN_LIST_MIN_WIDTH to
+ * LOGIN_LIST_MAX_WIDTH wide, starting at most LOGIN_LIST_GAP left of the field and sharing some
+ * of its width, and under or over the field, overlapping its edge by at most LOGIN_LIST_OVERLAP
+ * and at most LOGIN_LIST_GAP away. A frame over the field, such as the
  * manager's icon in it, is not a list: labelling it would leave the user a button to open the
  * list rather than its logins.
  * @param {LoginListRect} field
@@ -221,7 +227,8 @@ export const LOGIN_LIST_MAX_FRAMES = 16;
  * @returns {boolean}
  */
 export function isLoginList(field, frame) {
-  if (frame.width < LOGIN_LIST_MIN_WIDTH) return false;
+  if (frame.width < LOGIN_LIST_MIN_WIDTH || frame.width > LOGIN_LIST_MAX_WIDTH) return false;
+  if (frame.x < field.x - LOGIN_LIST_GAP) return false;
   if (frame.x >= field.x + field.width || frame.x + frame.width <= field.x) return false;
   const bottom = field.y + field.height;
   const below = frame.y >= bottom - LOGIN_LIST_OVERLAP && frame.y - bottom <= LOGIN_LIST_GAP;

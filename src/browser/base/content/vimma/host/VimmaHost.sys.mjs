@@ -143,9 +143,9 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
  *   whether the wheel moved their targets (#1337)
  * @property {HintWheel} [wheelAt]  a wheel came while collecting: the labels are looked at
  *   for it before they are shown
- * @property {ReadonlySet<number>} [frames]  the login key's labels on a password manager's list
- *   (docs/specs/keyboard-logins.md, decision 24): the extension frames, by browsing context id,
- *   whose targets alone are labelled
+ * @property {ReadonlyMap<number, WindowGlobalParent>} [frames]  the login key's labels on a
+ *   password manager's list (docs/specs/keyboard-logins.md, decision 24): the extension frames,
+ *   by browsing context id with the document checked, whose targets alone are labelled
  */
 
 /**
@@ -2670,16 +2670,22 @@ export const VimmaHost = {
    * the tab stays in normal (the status bar will say so, M2).
    * @param {MozBrowser} browser
    * @param {Pick<Action, "id">} action
-   * @param {{ restart?: boolean, buffered?: Chord[], frames?: ReadonlySet<number>,
+   * @param {{ restart?: boolean, buffered?: Chord[],
+   *   frames?: ReadonlyMap<number, WindowGlobalParent>,
    *   settled?: (labelled: boolean) => void }} [options]  `restart`: a wheel moved the targets
    *   under the labels, which are collected again; `buffered`: keys for the new labels;
    *   `frames`: label only these extension frames (the login key's list, keyboard-logins
-   *   decision 24); `settled`: told false when there was nothing to label, which then says
-   *   nothing, and true once hint mode is on or was left
+   *   decision 24); `settled`: told false when no label was drawn (nothing to label, or the
+   *   collection failed), which then says nothing, so the caller does what it would without a
+   *   list; and true once the labels are up or the user left hint mode first. Keys typed while
+   *   collecting are for the labels, and are dropped with them when there are none.
    */
   _startHints(browser, action, { restart = false, buffered = [], frames, settled } = {}) {
     const state = stateOfBrowser(browser);
-    if (!state) return;
+    if (!state) {
+      settled?.(false);
+      return;
+    }
     // A restart after a wheel stays in hint mode: the status bar never shows normal between.
     this._cancelHints(state, { emit: !restart });
     state.element.leave();
@@ -2687,6 +2693,7 @@ export const VimmaHost = {
     // pdf.js draws lines, not paragraphs: copy mode is the way to copy there (decision 14).
     if (id === "hint.element" && browser.documentContentType === "application/pdf") {
       state.notice.show(NO_BLOCKS_PDF);
+      settled?.(false);
       return;
     }
     /** @type {HintSession} */
@@ -2728,8 +2735,11 @@ export const VimmaHost = {
       })
       .catch((e) => {
         console.error("vimma: hints failed", e);
-        if (state.hint === session) this._cancelHints(state);
-        settled?.(true);
+        const current = state.hint === session;
+        if (current) this._cancelHints(state);
+        // A collection that failed drew no label: the login key then runs the manager, unless
+        // the user left hint mode first.
+        settled?.(!!session.hs || !current);
       })
       .finally(() => this._hintRuns++);
   },

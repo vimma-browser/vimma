@@ -757,9 +757,14 @@ export function hostRunners(host, page) {
           enterInsert: page.enterExplicitInsert,
           // The manager's list under the field (keyboard-logins decision 24): its entries alone.
           labelList: (b, frames) =>
-            new Promise((settled) =>
-              host._startHints(b, { id: "hint.follow" }, { frames, settled }),
-            ),
+            new Promise((settled) => {
+              try {
+                host._startHints(b, { id: "hint.follow" }, { frames, settled });
+              } catch (e) {
+                console.error("vimma: the login key's labels failed", e);
+                settled(false);
+              }
+            }),
         }),
       );
     },

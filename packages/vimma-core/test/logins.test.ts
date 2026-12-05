@@ -6,6 +6,7 @@ import {
   SAVED_LOGINS_OFF,
   LOGIN_LIST_GAP,
   LOGIN_LIST_MAX_FRAMES,
+  LOGIN_LIST_MAX_WIDTH,
   LOGIN_LIST_MIN_WIDTH,
   SEVERAL_MANAGERS,
   isLoginList,
@@ -376,9 +377,29 @@ describe("isLoginList (decision 24)", () => {
     ).toBe(false);
   });
 
+  test("a bar across the page just above the field is not its list", () => {
+    // A manager's save prompt or notification bar at the top of the page.
+    expect(isLoginList(field, { x: 0, y: 150, width: 1200, height: 48 })).toBe(false);
+    expect(isLoginList(field, { x: 100, y: 244, width: LOGIN_LIST_MAX_WIDTH, height: 100 })).toBe(
+      true,
+    );
+    expect(
+      isLoginList(field, { x: 100, y: 244, width: LOGIN_LIST_MAX_WIDTH + 1, height: 100 }),
+    ).toBe(false);
+  });
+
+  test("a list starts at most the gap left of the field", () => {
+    expect(isLoginList(field, { x: 100 - LOGIN_LIST_GAP, y: 244, width: 250, height: 100 })).toBe(
+      true,
+    );
+    expect(
+      isLoginList(field, { x: 100 - LOGIN_LIST_GAP - 1, y: 244, width: 250, height: 100 }),
+    ).toBe(false);
+  });
+
   test("a frame beside the field, not under or over it, is not its list", () => {
     expect(isLoginList(field, { x: 400, y: 244, width: 250, height: 100 })).toBe(false);
-    expect(isLoginList(field, { x: -150, y: 244, width: 250, height: 100 })).toBe(false);
+    expect(isLoginList(field, { x: -200, y: 244, width: 250, height: 100 })).toBe(false);
     expect(isLoginList(field, { x: 399, y: 244, width: 250, height: 100 })).toBe(true);
   });
 });

@@ -44,6 +44,7 @@ import { Passwords, SAVE_PREF } from "../services/Passwords.sys.mjs";
 import { enabledAddonIds, keyboardLoginsOn, runAddonTarget } from "./addon-ops.mjs";
 
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
+/** @import { LoginListRect } from "../core/logins.mjs" */
 
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
@@ -76,10 +77,10 @@ const LOGIN_ROW = "loginWithOrigin";
  * `login.fill`. Resolves to the notice's text, or null.
  * @param {WindowState} s
  * @param {{ enterInsert: (browser: MozBrowser) => void,
- *   labelList: (browser: MozBrowser, frames: ReadonlySet<number>) => Promise<boolean> }} options
+ *   labelList: (browser: MozBrowser, frames: LoginListFrames) => Promise<boolean> }} options
  *   `enterInsert` puts the tab in insert mode once the login field has focus, as `gi` does;
- *   `labelList` labels the targets of these extension frames only, and resolves false when
- *   there was nothing to label
+ *   `labelList` labels the targets of these extension frames only, each while it still shows
+ *   the document that was checked, and resolves false when it labelled nothing
  * @returns {Promise<string | null>}
  */
 export async function fillLogin(s, { enterInsert, labelList }) {
@@ -102,12 +103,8 @@ export async function fillLogin(s, { enterInsert, labelList }) {
     // than the command would fill.
     const browser = win.gBrowser.selectedBrowser;
     const frames =
-      win.gBrowser.selectedTab === tab ? await findLoginList(browser, choice.target.id) : [];
-    if (
-      frames.length &&
-      win.gBrowser.selectedTab === tab &&
-      (await labelList(browser, new Set(frames)))
-    ) {
+      win.gBrowser.selectedTab === tab ? await findLoginList(browser, choice.target.id) : null;
+    if (frames?.size && win.gBrowser.selectedTab === tab && (await labelList(browser, frames))) {
       return null;
     }
     return runAddonTarget(win, choice.target, { missing: "popup", label: choice.label, tab });
@@ -169,6 +166,13 @@ async function fillSavedLogin(win, enterInsert) {
 }
 
 /**
+ * The frames of a manager's list, by browsing context id, each with the document that was
+ * checked: a frame that shows another document by the time it is asked for its targets (the
+ * page pointed the same frame elsewhere) is not labelled.
+ * @typedef {ReadonlyMap<number, WindowGlobalParent>} LoginListFrames
+ */
+
+/**
  * `Vimma:LoginList` to `bc`'s document, checked: null when it does not answer in
  * LOGIN_FRAME_WAIT_MS, navigates, or sends anything but rectangles.
  * @param {CanonicalBrowsingContext} bc
@@ -210,15 +214,19 @@ async function askLoginList(bc, data) {
  * top document), drawn, and under or over the field (core isLoginList). Empty when focus is on
  * no text field of the page, or no such frame is drawn. The field's rectangle is carried up
  * from its document to each document around it by the rectangle of the frame it is in, as
- * those documents report it.
+ * those documents report it. CSS transforms and zoom on the frames between are not applied:
+ * a list misjudged that way is either not labelled, and the key runs the manager, or labelled
+ * though it is the manager's own frame elsewhere in the page.
  * @param {MozBrowser} browser
  * @param {string} addonId
- * @returns {Promise<number[]>}
+ * @returns {Promise<Map<number, WindowGlobalParent>>}
  */
 export async function findLoginList(browser, addonId) {
   const top = browser.browsingContext;
   const focused = Services.focus.focusedContentBrowsingContext;
-  if (!top || !focused || focused.top !== top || isEmbeddedExtensionFrame(focused)) return [];
+  /** @type {Map<number, WindowGlobalParent>} */
+  const found = new Map();
+  if (!top || !focused || focused.top !== top || isEmbeddedExtensionFrame(focused)) return found;
   /** @type {CanonicalBrowsingContext[]} the field's document, then each one around it */
   const chain = [];
   for (let c = /** @type {CanonicalBrowsingContext | null} */ (focused); c; c = c.parent) {
@@ -237,15 +245,18 @@ export async function findLoginList(browser, addonId) {
         addonOf(c) === addonId &&
         chain.includes(/** @type {CanonicalBrowsingContext} */ (c.parent)),
     );
-  if (!ours.length) return [];
+  if (!ours.length) return found;
   /** @param {CanonicalBrowsingContext} doc */
   const framesOf = (doc) => ours.filter((c) => c.parent === doc).map((c) => c.id);
   const first = await askLoginList(focused, { field: true, frames: framesOf(focused) });
   let field = first?.field;
-  if (!first || !field) return [];
-  /** @type {number[]} */
-  const found = [];
-  for (const f of first.frames) if (isLoginList(field, f.rect)) found.push(f.id);
+  if (!first || !field) return found;
+  /** @param {{ id: number, rect: LoginListRect }} f @param {LoginListRect} at */
+  const take = (f, at) => {
+    const wg = ours.find((c) => c.id === f.id)?.currentWindowGlobal;
+    if (wg && isLoginList(at, f.rect)) found.set(f.id, wg);
+  };
+  for (const f of first.frames) take(f, field);
   // Up from the field's document while a frame of the add-on is in a document further up.
   const highest = Math.max(
     ...ours.map((c) => chain.indexOf(/** @type {CanonicalBrowsingContext} */ (c.parent))),
@@ -256,9 +267,7 @@ export async function findLoginList(browser, addonId) {
     const at = reply?.frames.find((f) => f.id === below.id);
     if (!reply || !at) break;
     field = { ...field, x: field.x + at.rect.x, y: field.y + at.rect.y };
-    for (const f of reply.frames) {
-      if (f.id !== below.id && isLoginList(field, f.rect)) found.push(f.id);
-    }
+    for (const f of reply.frames) if (f.id !== below.id) take(f, field);
     below = doc;
   }
   return found;

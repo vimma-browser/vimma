@@ -24,6 +24,9 @@ const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/Addo
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
+const { VimmaActors } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs",
+);
 const { compileKeymap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/keymap.mjs",
 );
@@ -68,13 +71,14 @@ function setManager(manager) {
 /**
  * The fixture manager's content script, in every frame of the fixture pages: every option is
  * JSON, so nothing a test writes runs as code. `list`: the list under the field, with entries
- * (`list.html`) or with a line of text only (`empty.html`); `icon`: a small frame of its own
+ * (`list.html`), with one entry that fills the frame (`one`, as Proton Pass's list with one
+ * entry), or with a line of text only (`empty.html`); `icon`: a small frame of its own
  * inside the field, as Bitwarden's menu-button; `where`: the list in the field's own document,
  * or, for a field in a frame, in the top document over that frame, as Proton Pass draws it for a
  * field in a frame; `stay`: the list stays drawn when the field loses focus or has an Escape.
  * The field's document says whether the list is drawn (`data-list`) and why it
  * last closed (`data-closed`).
- * @param {{ list: "entries" | "text" | "none", icon: boolean, where: "field" | "top",
+ * @param {{ list: "entries" | "one" | "text" | "none", icon: boolean, where: "field" | "top",
  *   stay: boolean }} o
  */
 function contentScript(o) {
@@ -98,7 +102,8 @@ const draw = (x, y, w, h) => {
   const shadow = host.attachShadow({ mode: "closed" });
   if (o.icon) frame(shadow, "icon.html", x + w - 26, y + (h - 20) / 2, 20, 20);
   if (o.list !== "none") {
-    frame(shadow, o.list === "entries" ? "list.html" : "empty.html", x, y + h + 4, 250, 100);
+    frame(shadow, o.list === "text" ? "empty.html" : "list.html", x, y + h + 4, 250,
+      o.list === "one" ? 50 : 100);
   }
   document.body.append(host);
 };
@@ -156,19 +161,25 @@ window.addEventListener("message", (e) => {
 `;
 }
 
-/** The list's entries: each, clicked, asks the page's script to fill the field with it. */
-const LIST_HTML = `<!doctype html><meta charset=utf-8><title>list</title>
-<style>body { margin: 0 } button { display: block; width: 100%; height: 40px }</style>
-${USERS.map((u) => `<button>${u}</button>`).join("")}
+/**
+ * The list's entries: each, clicked, asks the page's script to fill the field with it. As in
+ * Proton Pass's dropdown.html, built with React, the entries are buttons in a root element that
+ * holds the one click listener, which reads the button from the event's target.
+ * @param {string[]} users
+ */
+const listHtml = (users) => `<!doctype html><meta charset=utf-8><title>list</title>
+<style>body { margin: 0 } button { display: block; width: 100%; height: 50px }</style>
+<div id="root">${users.map((u) => `<button>${u}</button>`).join("")}</div>
 <script src="list.js"></script>`;
-const LIST_JS = `for (const b of document.querySelectorAll("button")) {
-  b.addEventListener("click", () => parent.postMessage("pick:" + b.textContent, "*"));
-}`;
+const LIST_JS = `document.getElementById("root").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) parent.postMessage("pick:" + b.textContent, "*");
+});`;
 
 /**
  * Installs the fixture manager under `who`'s id.
  * @param {{ id: string, name: string }} who
- * @param {{ list?: "entries" | "text" | "none", icon?: boolean, where?: "field" | "top",
+ * @param {{ list?: "entries" | "one" | "text" | "none", icon?: boolean, where?: "field" | "top",
  *   stay?: boolean, commands?: string[], popup?: boolean }} [o]
  */
 async function installManager(
@@ -195,7 +206,7 @@ async function installManager(
     },
     files: {
       "content.js": contentScript({ list, icon, where, stay }),
-      "list.html": LIST_HTML,
+      "list.html": listHtml(list === "one" ? USERS.slice(0, 1) : USERS),
       "list.js": LIST_JS,
       "empty.html": `<!doctype html><meta charset=utf-8><p>Sign in to see your logins</p>`,
       "icon.html": `<!doctype html><meta charset=utf-8><button>P</button>`,
@@ -368,6 +379,52 @@ add_task(async function esc_takes_the_labels_away_and_leaves_the_list() {
   Assert.equal(state.list, "open", "the page had no Escape: the list stays");
   Assert.ok(state.focused, "and focus stays in the field");
   Assert.equal(mode(), "insert", "the tab is in insert mode again, in the field");
+  BrowserTestUtils.removeTab(tab);
+  await removeAddon(proton);
+});
+
+add_task(async function a_list_of_one_entry_in_its_root_gets_one_label_on_the_entry() {
+  // The root that listens has the entry's box: its label would press the root, which no
+  // entry's handler answers. The entry has the one label, and a press reaches the root's
+  // listener as the click bubbles.
+  setManager("proton-pass");
+  const proton = await installManager(PROTON, { list: "one" });
+  const tab = await openFormInField();
+  const browser = tab.linkedBrowser;
+  await managerFrame(browser, "list.html");
+  const session = await pressForLabels();
+  Assert.equal(session.hints.length, 1, "one label, on the entry");
+  for (const c of session.hints[0].label) EventUtils.synthesizeKey(c);
+  await until(async () => (await pageState(browser)).value === USERS[0], "the entry was pressed");
+  Assert.equal((await pageState(browser)).closed, "picked", "the manager filled the field");
+  BrowserTestUtils.removeTab(tab);
+  await removeAddon(proton);
+});
+
+add_task(async function a_list_frame_showing_another_document_is_not_labelled() {
+  // The key checks whose document the frame shows; a page could point the same frame at another
+  // add-on's page before the labels are collected. Only the document checked is labelled.
+  setManager("proton-pass");
+  const proton = await installManager(PROTON);
+  const tab = await openFormInField();
+  const browser = tab.linkedBrowser;
+  const list = await managerFrame(browser, "list.html");
+  const checked = /** @type {WindowGlobalParent} */ (list.currentWindowGlobal);
+  const frames = new Map([[list.id, checked]]);
+  const before = await VimmaActors.collectHints(browser, "hint.follow", {
+    extensionFrames: frames,
+  });
+  Assert.equal(before.length, USERS.length, "sanity: the checked document is labelled");
+  await SpecialPowers.spawn(list, [], () => content.location.reload());
+  await until(
+    () => list.currentWindowGlobal && list.currentWindowGlobal !== checked,
+    "the frame shows another document",
+  );
+  await managerFrame(browser, "list.html");
+  const after = await VimmaActors.collectHints(browser, "hint.follow", {
+    extensionFrames: frames,
+  });
+  Assert.equal(after.length, 0, "a frame that shows another document gets no label");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(proton);
 });

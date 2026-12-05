@@ -610,7 +610,7 @@ export const VimmaActors = {
    *   (links only) or "hint.element"
    *   (text blocks, docs/specs/element-focus.md)
    * @param {{ agent?: boolean, elements?: boolean, hoverToo?: boolean,
-   *   extensionFrames?: ReadonlySet<number> }} [options]  `agent`: an
+   *   extensionFrames?: ReadonlyMap<number, WindowGlobalParent> }} [options]  `agent`: an
    *   agent's `f` in its tab (docs/specs/mcp-drive.md D12): links only, each with its text, live
    *   per tab, not per window; `hint.hover` collects what can be hovered (docs/specs/hover.md);
    *   with `elements`, an agent's `vimma_elements`
@@ -618,7 +618,8 @@ export const VimmaActors = {
    *   described, kept apart from the user's; with `hoverToo` also what only hovering does
    *   something with (docs/specs/hover.md decision 10); `extensionFrames`: the user's login key
    *   on a password manager's list (docs/specs/keyboard-logins.md, behaviour 18, decision 24):
-   *   the targets of these extension frames only (browsing context ids), none of the page's
+   *   the targets of these extension frames only (by browsing context id), each while it shows
+   *   the document that was checked, none of the page's
    * @returns {Promise<HintTarget[]>}
    */
   async collectHints(
@@ -710,7 +711,9 @@ export const VimmaActors = {
       const actor = actorFor(bc);
       const queried = !!actor;
       if (!actor && depth > 0 && frameHints && isEmbeddedExtensionFrame(bc)) {
-        if (!extensionFrames || extensionFrames.has(bc.id)) {
+        // The document the login key checked is the manager's: one the page navigated the
+        // frame to since is anyone's.
+        if (!extensionFrames || extensionFrames.get(bc.id) === wg) {
           await visitExtensionFrame(bc, wg, frame, origin);
         }
         return;

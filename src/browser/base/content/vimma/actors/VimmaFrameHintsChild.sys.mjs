@@ -10,7 +10,8 @@
 // with each target's rectangle and kind and an index, and nothing else: no text, link address or
 // field value ever leaves the frame, and the parent checks the reply's shape
 // (core frame-hints.mjs, parseFrameHintsReply). `Press` presses one target of the last
-// collection, as the user's own hint does in a page (VimmaChild's Vimma:ActivateHint). A
+// collection, as the user's own hint does in a page (VimmaChild's Vimma:ActivateHint). A box
+// found only by its listeners that holds other targets gets no label of its own (isContainer). A
 // top-level extension page (an options page in a tab, a popup) is no frame in a page, and gets
 // null.
 
@@ -30,6 +31,24 @@ const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0
  * @type {Collected}
  */
 const NONE = Object.freeze({ gen: -1, els: [], kinds: [] });
+
+/** What a page names as a control or a place to click, rather than finding it by its listeners. */
+const NAMED = "a, button, input, select, textarea, summary, label, [role], [tabindex]";
+
+/**
+ * Whether `el` is a box found only by its listeners that holds another target: a menu built
+ * with a framework that listens once at its root (React's root element, in Proton Pass's
+ * dropdown.html) has that root as a target with the same box as an entry, and its label would
+ * press the root, which none of the entries' handlers answers (docs/specs/keyboard-logins.md,
+ * Research, "A manager's list in a frame"). The entry inside is labelled instead, and a click on
+ * it reaches the root's listener as it bubbles.
+ * @param {Element} el
+ * @param {{ el: Element }[]} found
+ */
+function isContainer(el, found) {
+  if (el.matches(NAMED)) return false;
+  return found.some((o) => o.el !== el && el.contains(o.el));
+}
 
 export class VimmaFrameHintsChild extends JSWindowActorChild {
   /**
@@ -75,8 +94,10 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
     const els = [];
     /** @type {FrameHintTarget["kind"][]} */
     const kinds = [];
-    for (const t of collectTargets(win, { linksOnly: false }).targets) {
+    const found = collectTargets(win, { linksOnly: false }).targets;
+    for (const t of found) {
       if (targets.length >= FRAME_HINTS_MAX_TARGETS) break;
+      if (isContainer(t.el, found)) continue;
       const x = Math.max(0, t.rect.x);
       const y = Math.max(0, t.rect.y);
       const width = Math.min(vw, t.rect.x + t.rect.width) - x;

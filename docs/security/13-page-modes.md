@@ -274,7 +274,9 @@ embed.
   collection (M92) or for a hint action that needs an address or text; no other module names
   the actor. The main content actor still never
   attaches to `moz-extension:` documents (K7). Frame targets carry no text, so a filter of hints
-  by their text never reaches them. Accepted, as for a pointer: a page that hides the
+  by their text never reaches them. An element of the frame found only by its listeners that
+  holds another target gets no label of its own (`isContainer`), so a label presses the entry
+  and not the root a framework listens on. Accepted, as for a pointer: a page that hides the
   extension's frame (`opacity: 0` on its own element, or a cover over it) does not hide it from
   the labels, because the frame's place is the page's report of its box and the frame cannot
   see the page's styles; a label over nothing the user can see is the sign of it.
