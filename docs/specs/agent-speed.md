@@ -88,8 +88,7 @@ the page-text rules, the checkpoints or the confinement.
    that do not depend on each other (opening each item's search in its own tab) go in one turn.
    (Since changed: the instructions' example is several API calls, and an agent loads each next
    page into the tab it already uses rather than opening a tab per step, and closes the tabs it
-   opened before it ends the task; vimma-mcp decision 47,
-   issue #2028.)
+   opened before it ends the task; vimma-mcp decision 47, issue #2028.)
 7. Setup and the guide say how to run a local model on the GPU, and the bench's results state
    where each model ran. A local model's thinking stays at the model's own default (S8).
 

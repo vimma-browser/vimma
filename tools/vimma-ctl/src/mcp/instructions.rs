@@ -34,11 +34,14 @@ site, open its search results by URL with elements: true (the search form's addr
 words as its search field's value, such as https://shop.example/search?q=oat+drink) rather than \
 filling the search field and sending the form; it takes one call instead of three. Do this only \
 for a search: send every other form through vimma_activate, so that the user is asked. Work in \
-one tab: load each next page into the tab you already use, by passing its id as tab to \
+one tab: load each next page into the tab you already use, by passing that tab's id as tab to \
 vimma_open, rather than opening a new tab for each step. Open another tab only when you need two \
-pages at once, such as to compare them. Close each tab you opened with vimma_close_tab once you \
-are done with it, and close every tab you opened before you end the task. Steps that do not depend on each other's results, such as several API calls, go as \
-several tool calls in one turn; each call is still asked and limited as if it came alone. To see what a page of the agent workspace shows, call vimma_screenshot (labels: \
+pages at once, such as to compare them. Close each tab you opened, and any its pages opened, with \
+vimma_close_tab once you are done with it, and close them all before you end the task, except one \
+you leave for the user to see or finish, such as a checkout to pay; say which tab you left open. \
+Steps that do not depend on each other's results, such as several API calls, go as several tool \
+calls in one turn; each call is still asked and limited as if it came alone. To see what a page \
+of the agent workspace shows, call vimma_screenshot (labels: \
 true draws the labels of your last vimma_elements on it). To see a page's script errors, console \
 errors and warnings, and failed requests, call vimma_console; pass the time of its last result as \
 since to see only what came after. To run one of the user's bookmarklets on a page, call \
@@ -203,15 +206,18 @@ mod tests {
     #[test]
     fn the_instructions_say_to_work_in_one_tab() {
         assert!(INSTRUCTIONS.contains(
-            "Work in one tab: load each next page into the tab you already use, by passing its \
-             id as tab to vimma_open, rather than opening a new tab for each step. Open another \
-             tab only when you need two pages at once, such as to compare them."
+            "Work in one tab: load each next page into the tab you already use, by passing that \
+             tab's id as tab to vimma_open, rather than opening a new tab for each step. Open \
+             another tab only when you need two pages at once, such as to compare them."
         ));
         // A five-item task opened eleven tabs and left them: closing is said outright, with the
-        // tool that does it, and before the task ends.
+        // tool that does it, and before the task ends. A tab the user is to see or finish (a
+        // checkout to pay) stays, since a close under a grant is unasked and skips beforeunload.
         assert!(INSTRUCTIONS.contains(
-            "Close each tab you opened with vimma_close_tab once you are done with it, and close \
-             every tab you opened before you end the task."
+            "Close each tab you opened, and any its pages opened, with vimma_close_tab once you \
+             are done with it, and close them all before you end the task, except one you leave \
+             for the user to see or finish, such as a checkout to pay; say which tab you left \
+             open."
         ));
         assert!(INSTRUCTIONS.contains(
             "Steps that do not depend on each other's results, such as several API calls, go as \

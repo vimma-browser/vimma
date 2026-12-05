@@ -74,12 +74,13 @@ describe("agent tools", () => {
   // closes every tab it opened before it ends the task.
   test("agent-tools-data: the system text and vimma_open's tab say to work in one tab", () => {
     expect(AGENT_INSTRUCTIONS).toContain(
-      "Work in one tab: load each next page into the tab you already use, by passing its id as " +
-        "tab to vimma_open, rather than opening a new tab for each step.",
+      "Work in one tab: load each next page into the tab you already use, by passing that tab's " +
+        "id as tab to vimma_open, rather than opening a new tab for each step.",
     );
     expect(AGENT_INSTRUCTIONS).toContain(
-      "Close each tab you opened with vimma_close_tab once you are done with it, and close " +
-        "every tab you opened before you end the task.",
+      "Close each tab you opened, and any its pages opened, with vimma_close_tab once you are " +
+        "done with it, and close them all before you end the task, except one you leave for the " +
+        "user to see or finish, such as a checkout to pay; say which tab you left open.",
     );
     expect(AGENT_INSTRUCTIONS).not.toContain("in its own tab");
     const open = AGENT_TOOL_LIST.find((t) => t.name === "vimma_open")!;

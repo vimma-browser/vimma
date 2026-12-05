@@ -215,12 +215,20 @@ any other calls (M3's queue and rates).
 
 Under [vimma-mcp](../specs/vimma-mcp.md) decision 47, the instructions tell an agent to work in one
 tab: to load each next page into the tab it already uses (`vimma_open` with `tab`), to open
-another tab only when it needs two pages at once, and to close every tab it opened with
-`vimma_close_tab` once done with it and before it ends the task; the same
-decision moved S6's example from opening each item's search in its own tab to several API calls.
-This is advice to the model and changes no rule of the gate: a load into an existing agent tab
-and a new tab are each asked, rated (M3's load and new-tab rates) and logged as before, and an
-agent that ignores the advice is held by the same limits.
+another tab only when it needs two pages at once, and to close the tabs it opened, and any its
+pages opened, with `vimma_close_tab` once done with them and before it ends the task, except one
+it leaves for the user to see or finish, such as a checkout to pay; the same decision moved S6's
+example from opening each item's search in its own tab to several API calls. This is advice to
+the model and changes no rule of the gate: a load into an existing agent tab and a new tab are
+each asked, rated (M3's load and new-tab rates) and logged as before, and an agent that ignores
+the advice is held by the same limits. Closing adds no reach either. `vimma_close_tab` was
+already a tool: it is asked unless a grant covers it, and under a grant it runs unasked and
+removes the tab without the page's `beforeunload` prompt, which is why the instructions keep a
+tab the user is to finish. For an MCP agent the gate does not record which connection opened a
+tab, so a close reaches any agent-workspace tab no conversation owns (one another MCP session
+opened, or one the user put there), as before; "the tabs it opened"
+narrows what a model is told to close, not what it can close. A built-in agent's conversation
+closes only its own tabs.
 
 Under [agent-apis](../specs/agent-apis.md) decision 23 (since changed), the same instructions
 tell an agent to propose a service with `vimma_api_propose` when the user points it to the
