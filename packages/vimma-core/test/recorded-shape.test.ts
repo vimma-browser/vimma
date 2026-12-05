@@ -292,6 +292,8 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
           path: "/api/products/{p1}",
           query: ["lang"],
           headers: [],
+          // The fixture's script sets Accept: application/json (behaviour 56).
+          accept: "application/json",
           body: null,
           status: 200,
           replyTop: "object",
@@ -1068,5 +1070,132 @@ describe("review findings", () => {
       obs({ url: "https://shop.example/api/x?" + names.map((n) => `${n}=1`).join("&") }),
     );
     expect(ops(shapes)[0]?.query.length).toBeLessThanOrEqual(64);
+  });
+});
+
+describe("a script-set Accept is kept with its operation (behaviour 56, decision 38)", () => {
+  const search = (accept: string | null, over: Partial<Observation> = {}) =>
+    obs({
+      url: "https://shop.example/api/search?q=oat",
+      requestHeaders: [
+        ...(accept === null ? [] : [["Accept", accept] as [string, string]]),
+        ["Cookie", "sid=kx81secretvalue; store=K204"],
+      ],
+      ...over,
+    });
+  const accept = (shapes: RecordingShapes) => byId(shapes, "get-api-search").accept;
+
+  test("a site's own media type is kept from one request, its spaces dropped", () => {
+    expect(accept(record(search("application/x.shop.search+json; version=2")))).toBe(
+      "application/x.shop.search+json;version=2",
+    );
+  });
+
+  test("a list of ranges is kept as the page sent it", () => {
+    expect(accept(record(search("application/json, text/plain, */*")))).toBe(
+      "application/json,text/plain,*/*",
+    );
+  });
+
+  test("the browser's */*, or none, keeps nothing, and leaves a script's value alone", () => {
+    expect(accept(record(search("*/*")))).toBeUndefined();
+    expect(accept(record(search(null)))).toBeUndefined();
+    expect(
+      accept(
+        record(search("*/*"), search("application/x.shop.search+json;version=2"), search(null)),
+      ),
+    ).toBe("application/x.shop.search+json;version=2");
+  });
+
+  test("two values in one operation keep neither", () => {
+    expect(
+      accept(record(search("application/x.shop+json;version=2"), search("application/json"))),
+    ).toBeUndefined();
+  });
+
+  test("a value against the grammar or the filter keeps nothing, and its operation still works", () => {
+    for (const bad of [
+      'application/json;profile="x"',
+      "application/json;session=1",
+      "application/json;v=aB3dE6gH9jK2mN5pQ8sT",
+      "application/json;v=12345",
+      "application/json ",
+      "x".repeat(129),
+    ]) {
+      const shapes = record(search(bad));
+      expect(accept(shapes)).toBeUndefined();
+      expect(byId(shapes, "get-api-search").callable).toBe(true);
+    }
+  });
+
+  test("test 2: a value that holds a cookie's or a sign-in header's is not kept", () => {
+    expect(accept(record(search("application/x.kx81secretvalue+json")))).toBeUndefined();
+    // The cookie of another request of the recording counts as well, seen before or after.
+    expect(
+      accept(
+        record(
+          search("application/x.tokqaxcembz+json", {
+            requestHeaders: [["Accept", "application/x.tokqaxcembz+json"]],
+          }),
+          obs({ requestHeaders: [["Cookie", "t=tokqaxcembz"]] }),
+        ),
+      ),
+    ).toBeUndefined();
+    expect(
+      accept(
+        record(
+          search("application/x.abcdefgh12+json", {
+            requestHeaders: [
+              ["Accept", "application/x.abcdefgh12+json"],
+              ["Authorization", "Bearer abcdefgh12"],
+            ],
+          }),
+        ),
+      ),
+    ).toBeUndefined();
+    // A script-set header whose name reads as a credential's, and a Digest parameter.
+    for (const header of [
+      ["X-Auth-Token", "abcdefghij"],
+      ["Authorization", 'Digest nonce="abcdefghij", realm="shop"'],
+    ] as [string, string][]) {
+      expect(
+        accept(
+          record(
+            search("application/x.abcdefghij+json", {
+              requestHeaders: [["Accept", "application/x.abcdefghij+json"], header],
+            }),
+          ),
+        ),
+      ).toBeUndefined();
+    }
+    // A part under 8 characters is not compared: `K204` is the store cookie's value.
+    expect(accept(record(search("application/x.k204+json")))).toBe("application/x.k204+json");
+  });
+
+  test("literals merged into one operation keep their Accept when it agrees", () => {
+    const at = (word: string, a: string) =>
+      obs({ url: `https://shop.example/api/${word}`, requestHeaders: [["Accept", a]] });
+    const one = "application/x.list+json";
+    const merged = record(at("alpha", one), at("beta", one), at("gamma", one));
+    expect(byId(merged, "get-api-p1").accept).toBe(one);
+    const split = record(at("alpha", one), at("beta", one), at("gamma", "application/json"));
+    expect(byId(split, "get-api-p1").accept).toBeUndefined();
+  });
+
+  test("the description reads it back, and refuses one that breaks the rule", () => {
+    const shapes = record(search("application/x.shop.search+json;version=2"));
+    const text = descriptionText(shapes.description(DAY));
+    const read = readDescription(text);
+    expect(read).not.toHaveProperty("error");
+    expect(descriptionText((read as { description: never }).description)).toBe(text);
+    for (const bad of ['application/json;a="b"', "application/json;token=1", 7, "", null]) {
+      const parsed = JSON.parse(text);
+      parsed.operations[0].accept = bad;
+      expect(readDescription(JSON.stringify(parsed))).toHaveProperty("error");
+    }
+    // A description kept before the key still loads.
+    const old = JSON.parse(text);
+    delete old.operations[0].accept;
+    expect(readDescription(JSON.stringify(old))).not.toHaveProperty("error");
   });
 });

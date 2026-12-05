@@ -28,6 +28,7 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { graphqlSendable } from "./recorded-index.mjs";
+import { keptMediaType } from "./recorded-constants.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readsAsPaying } from "./recorded-shape.mjs";
 
@@ -274,6 +275,9 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   if (!isObj(rec) || !Array.isArray(rec.bodyFields) || !Array.isArray(rec.derived)) {
     return unusable();
   }
+  if (rec.accept !== undefined && keptMediaType(rec.accept, { list: true }) !== rec.accept) {
+    return unusable();
+  }
   if (rec.callable !== true) {
     fail(
       `${op.id} cannot be called: Vimma recorded too little of it to send it again; use the ` +
@@ -414,6 +418,8 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
       site,
       from: /** @type {string} */ (rec.from),
       derived,
+      // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
+      ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
       // What a GraphQL write's question names (behaviour 26): its name, and whether its type
       // is known; the variables are read back from the request itself.
       ...(rec.graphql === undefined

@@ -13,6 +13,7 @@
  */
 
 import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
+import { keptMediaType } from "./recorded-constants.mjs";
 
 export const DESCRIPTION_FORMAT = 1;
 /** `apis/<name>.recorded.json`, written with mode 0600 (behaviour 21). */
@@ -83,6 +84,8 @@ export const AGE_WARNING_DAYS = 30;
  * @property {string} path  "/api/products/{p1}"; parameters are p1, p2, … in path order
  * @property {string[]} query  parameter names, sorted, unique
  * @property {string[]} headers  names of the request headers the page's script set, sorted
+ * @property {string} [accept]  the `Accept` the page's script set, as keptMediaType keeps it
+ *   (behaviour 56): a call sends it in place of Vimma's own; absent when none was kept
  * @property {RecordedBody | null} body  null: no body was sent
  * @property {GraphqlShape} [graphql]  with kind "graphql" only
  * @property {number} status  the status last seen; drift compares its class
@@ -116,6 +119,7 @@ const OPERATION_KEYS = [
   "path",
   "query",
   "headers",
+  "accept",
   "body",
   "graphql",
   "status",
@@ -216,6 +220,7 @@ function operationOut(op) {
     ["path", op.path],
     ["query", [...op.query].sort(byCode)],
     ["headers", [...op.headers].sort(byCode)],
+    ...(op.accept === undefined ? [] : [/** @type {[string, unknown]} */ (["accept", op.accept])]),
     [
       "body",
       op.body === null
@@ -621,8 +626,8 @@ function checkOperation(value, site, index) {
   const op = record(
     value,
     `operation ${index + 1}`,
-    OPERATION_KEYS.filter((k) => k !== "graphql"),
-    ["graphql"],
+    OPERATION_KEYS.filter((k) => k !== "graphql" && k !== "accept"),
+    ["graphql", "accept"],
   );
   if (typeof op.id !== "string" || !RECORDED_ID.test(op.id)) {
     refuse(`operation ${index + 1} has an id that is not 1 to 100 of A-Z a-z 0-9 _ . / : -`);
@@ -646,6 +651,14 @@ function checkOperation(value, site, index) {
   checkPath(op.path, where);
   names(op.query, `${where} query`, (s) => QUERY_NAME.test(s));
   names(op.headers, `${where} headers`, (s) => tokenHeaderProblem(s) === null, true);
+  // Held to behaviour 56's rule again, as the recorder kept it: a description is a file of the
+  // user's folder, and what it names is sent.
+  if (
+    Object.hasOwn(op, "accept") &&
+    (typeof op.accept !== "string" || keptMediaType(op.accept, { list: true }) !== op.accept)
+  ) {
+    refuse(`${where} accept is not a media type Vimma keeps`);
+  }
   checkBody(op.body, where);
   if (op.kind === "graphql") {
     if (!Object.hasOwn(op, "graphql")) refuse(`${where} is graphql without its graphql shape`);

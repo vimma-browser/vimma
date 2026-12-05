@@ -71,6 +71,7 @@ describe("checkRecordedProposal (behaviour 16)", () => {
       writes: [WRITE],
       total: 3,
       recorded: "2026-12-03",
+      media: [],
     });
     expect(adds).toEqual([GQL, READ, WRITE]);
   });
@@ -227,12 +228,40 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       writes: [WRITE],
       total: 3,
       only: [GQL, READ, WRITE],
+      media: [],
       lifetime: "connection",
       detail:
         "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
         "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · " +
         'for "weekly groceries"',
     });
+  });
+
+  test("the what names each kept media type, and a widening those of what it adds", () => {
+    // Behaviour 60: a proposed operation's kept Accept is named in the question.
+    const d = shop();
+    for (const op of d.operations) {
+      if (op.id === READ) op.accept = "application/x.shop+json;version=2";
+      if (op.id === WRITE) op.accept = "application/json";
+    }
+    const { proposal } = accepted({}, { description: d });
+    expect(proposal.media).toEqual([
+      [READ, "application/x.shop+json;version=2"],
+      [WRITE, "application/json"],
+    ]);
+    const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
+    expect(what.media).toEqual(proposal.media);
+    expect(what.detail).toBe(
+      "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
+        "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · sends Accept " +
+        "application/x.shop+json;version=2 with get-api-products-p1 · sends Accept " +
+        'application/json with post-api-basket-items · for "weekly groceries"',
+    );
+    const widen = recordedProposeWhat(proposal, { adds: [WRITE], signIn: "conversation" as const });
+    // The what holds every id's, for `:mcp request`; the detail names only what is added.
+    expect(widen.media).toEqual(proposal.media);
+    expect(widen.detail).toContain("· sends Accept application/json with post-api-basket-items ·");
+    expect(widen.detail).not.toContain("x.shop");
   });
 
   test("a conversation's proposal says how long its try lasts", () => {

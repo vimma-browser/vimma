@@ -13,12 +13,13 @@ write on`; phase 4 in part, behind the same pref: derived values fetched fresh f
 seen operations (behaviour 20) and the guide's section of "Docs and changelog" not built yet; a
 recording an agent asks for, behaviours 46 to 55 and Delivery 6, not built:
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
-time and the other rules for real sites, behaviours 56 to 70 and Delivery 7, not built:
-[#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
+time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
+of behaviour 56 implemented behind the same pref (Delivery 7.1's first half), the rest not
+built: [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
 `shared_sign_in`, `[headers]` and `[defaults]`; new `recorded-constants.mjs`: the filter of
-behaviour 57;
+behaviour 57, with `api-words.mjs`, the word reading it shares with `api-allowance.mjs`;
 `api/api-allowance.mjs` and
 `agent/agent-prompt.mjs` for a recorded write's allowance); `src/browser/base/content/vimma/`
 (new `services/ApiRecorder.sys.mjs`: the recording, its observer and its caps;
@@ -991,9 +992,12 @@ value is kept.
       is a token of RFC 9110 (section 5.6.2), and none is a quoted string. A space after a
       comma or beside a `;` is allowed and is not kept;
     - no part of it can carry a credential: each type, each subtype and each parameter's
-      value passes test 4 of behaviour 57 as a value, and each parameter's name passes test
-      3 as a name. So `application/x.shop.search+json;version=2` is kept, and a type with a
-      parameter that holds a long random value is not;
+      value passes test 4 of behaviour 57 as a value without a name (so with three digits
+      at most), and each parameter's name passes test 3 as a name. A media type names a
+      format in words, so each word of a type or a subtype (between `.`, `+` and `-`) is
+      at most 20 characters, a parameter's value at most 16, and no part mixes cases past a
+      leading capital. So `application/x.shop.search+json;version=2` is kept, and a type
+      with a parameter that holds a long random value is not;
     - every request of the operation whose script set an `Accept` set this one, and every
       request of the operation with a JSON body carried this `Content-Type`. One request is
       enough;
@@ -2434,7 +2438,13 @@ Facts of other tools:
     is a value of the traffic that the user did not choose. It is left out of what a model
     reads, because an agent sets no header and has no use for it. Rejected: no change,
     because such a search then never answers. Rejected: keeping a media type of any form,
-    because a header's value can hold anything a script puts there. Rejected: holding a
+    because a header's value can hold anything a script puts there. Its parts are held to a
+    form tighter than test 4's, words of at most 20 characters, values of at most 16 and no
+    mixed case, because test 4 alone lets a random run of 32 letters through, which could
+    carry an id from every container that calls the service, while the names of formats are
+    short words. The limits narrow that and do not close it: a lower-case run of up to 16
+    letters in a value, or of 20 in a word of a subtype, still passes, and the question
+    that names the type is the second line. Rejected: holding a
     media type to test 1, three requests across the host, because a search seen once in a
     recording would then be called with a type its site refuses. The cost: a page can plant
     a media type with a single request, whose parts tests 2 to 4 still hold, and which goes

@@ -32,9 +32,10 @@ container's origin attributes carries that container's cookies and no other's (M
 [`each_container_sends_only_its_own`](../../tests/browser/browser_vimma_api_record_probe_cookies.js)
 
 **Not built yet.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
-it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70).
-Each carries a gap mark, and until the pull request that builds it replaces the mark with its
-tests, RA5 to RA8 and RA12 hold as they are written.
+it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70). Of
+them, only the kept `Accept` of RA15 and RA16 is built. Each carries a gap mark, and until the
+pull request that builds it replaces the mark with its tests, RA5 to RA8 and RA12 hold as they
+are written.
 
 - RA1. Only you start, stop and approve a recording. `:api record <name>` and
   `:api record stop` are commands of the command line, which agent keys do not have, and a
@@ -105,8 +106,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   segment stays literal only when it is 1 to 32 characters of letters, `-` and `_`, or an API
   version (`v2`, `v1.3`: `v` or `V`, one to three digits, up to two dotted parts), and was seen with
   one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
-  or reply value, a cookie, or the value of any header; of the headers a page's script set it
-  keeps the names (behaviours 9 and 10, decision 5). A literal seen with three or more values
+  or reply value, a cookie, or the value of any header but a script-set `Accept`, which it
+  keeps as a media type by RA15's first case; of the headers a page's script set it keeps the
+  names (behaviours 9 and 10, decision 5). A literal seen with three or more values
   at one place becomes a parameter. A field, query or variable name that reads as data (a dot,
   digits at two places or more than two, a run of hex with a digit, a mixed case no program
   name has, or more than 64 names in one object) is not kept: the object is the plain `object`
@@ -490,14 +492,17 @@ tests, RA5 to RA8 and RA12 hold as they are written.
 - RA15. Beside shapes (RA5), a recording **must** keep a value of the traffic only in these
   two cases, and **never** any other (spec behaviours 56 to 58, decisions 38 and 39):
   - two media types with their operation, as part of its shape: the `Accept` that a page's
-    script set (any value but `*/*`) and the `Content-Type` of a JSON body. Each is at most
-    128 characters, one to eight media ranges (one, for a `Content-Type`) of `type/subtype`
-    with `;name=value` parameters, in which every part is an RFC 9110 token and none a
-    quoted string; each type, subtype and parameter value passes test 4 below and each
-    parameter name test 3, so that no part can carry a credential; it was the same in every
-    request of the operation that carried one (for an `Accept`, one a script set), one such
-    request being enough, since test 1's count across the host does not apply to a media
-    type; and it passes test 2;
+    script set (any value but `*/*`) and the `Content-Type` of a JSON body. Each is at most 128
+    characters, one to eight media ranges (one, for a `Content-Type`) of `type/subtype` with
+    `;name=value` parameters, in which every part is an RFC 9110 token and none a quoted string;
+    each type, subtype and parameter value passes test 4 below as a value without a name (three
+    digits at most) and each parameter name test 3, each word of a type or subtype (between `.`,
+    `+` and `-`) is at most 20 characters, each parameter value at most 16, and no part mixes
+    cases past a leading capital, so that no part has the form of a credential (a lower-case run
+    of up to 16 letters in a value, or 20 in a word of a subtype, still passes, and the question
+    that names the type is the second line); it was the same in every request of the operation
+    that carried one (for an `Accept`, one a script set), one such request being enough, since
+    test 1's count across the host does not apply to a media type; and it passes test 2;
   - the value of a header a page's script set, or the plain value (a string, an integer or a
     boolean) of a query parameter, of a top-level field of a JSON object body or of a GraphQL
     variable, and only when it passes **all four** tests:
@@ -551,8 +556,24 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   the recording runs, as RA12's are, and the raw traffic is dropped at the stop as RA6
   says.
 
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, RA5 holds as it is written: no value is kept.
+  The kept `Accept` of the first case is built:
+  [`a site's own media type is kept from one request, its spaces dropped`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`the browser's */*, or none, keeps nothing, and leaves a script's value alone`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`two values in one operation keep neither`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value against the grammar or the filter keeps nothing, and its operation still works`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`test 2: a value that holds a cookie's or a sign-in header's is not kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`the description reads it back, and refuses one that breaks the rule`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`whatever a script sets, what is kept is tokens joined by , ; = and /`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a_search_in_the_sites_own_media_type_is_kept_and_called`](../../tests/browser/browser_vimma_api_record_keep.js).
+  Test 2 compares it with the cookies the recording's requests sent, the values of
+  `Authorization` and `Proxy-Authorization` and of each part of them, the values of the
+  headers the browser sets and of script-set headers whose names test 3 refuses, and every
+  script-set header's value that matched a cookie or an earlier reply, which is more than the
+  values described as derived.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the rest is not
+  built: the `Content-Type` of the first case, the second case, and the cookies a reply sets
+  (`Set-Cookie`), which test 2 does not see yet. Until they are, a JSON body is sent under the
+  content type RA9 gives it, and RA5 holds for every other value: none is kept.
 
 - RA16. A kept value (RA15) **must** be written only to the service's own file, shown to you
   before it is written, sent only to the site it came from, and **never** sent to a model by
@@ -599,9 +620,24 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   A change of either table is a change of the service's file, so it ends every standing
   allowance of the service and denies a waiting question of it (M89).
 
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, a recorded service's file holds no `[headers]` table (F11) and a call
-  sends no header's value but a derived one (RA12).
+  The kept `Accept` of RA15 is built: a call sends it in place of Vimma's own, also the read
+  that fetches a derived value; the proposal's question names it, as do `:mcp request`, the
+  view of a write's request, the operation's row in `:api`, the picker and the diff of a new
+  recording (`get-x sends Accept <type>`, `no longer sends Accept`); and `vimma_api_find` does
+  not.
+  [`the request carries the operation's media type for the call to send`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`an index entry whose media type breaks the rule is not used`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a proposal names each media type the recording kept, before the agent's words`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the what names each kept media type, and a widening those of what it adds`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`names each operation whose media type a y would change, the new one or none`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a kept media type is never in what an agent reads (recorded-apis behaviour 56)`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a recorded call's kept Accept is shown first, as it is sent (recorded-apis behaviour 56)`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a_search_in_the_sites_own_media_type_is_kept_and_called`](../../tests/browser/browser_vimma_api_record_keep.js).
+  A try already holds the description its question showed.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the rest is not
+  built, the try's copy of the kept values included. Until it is, a recorded service's file
+  holds no `[headers]` table (F11) and a call sends no header's value but a derived one (RA12)
+  and a kept `Accept`.
 
 - RA17. A query parameter, a path parameter or a top-level field of a JSON object body may
   be derived as RA12 derives a header: described by its source, a cookie's name or a field

@@ -174,6 +174,27 @@ describe("buildRecordedRequest: REST", () => {
   });
 });
 
+describe("buildRecordedRequest: a kept Accept (behaviour 56)", () => {
+  test("the request carries the operation's media type for the call to send", () => {
+    const accept = "application/x.shop+json;version=2";
+    const index = indexOf({ ...PRODUCT, accept });
+    expect(build(PRODUCT.id, { args: { p1: "17" } }, {}, index).recorded?.accept).toBe(accept);
+    expect(build(PRODUCT.id, { args: { p1: "17" } }).recorded).not.toHaveProperty("accept");
+  });
+
+  test("an index entry whose media type breaks the rule is not used", () => {
+    for (const accept of ['application/json;a="b"', "application/json;token=x", 7]) {
+      const index = tampered(PRODUCT.id, (op) => ({
+        ...op,
+        recorded: { ...(op.recorded as object), accept } as Operation["recorded"],
+      }));
+      expect(refusal(() => build(PRODUCT.id, { args: { p1: "17" } }, {}, index))).toContain(
+        "is not usable; nothing was sent",
+      );
+    }
+  });
+});
+
 describe("buildRecordedRequest: only the site's own hosts (RA9)", () => {
   const offSite = [
     "evilshop.example",

@@ -322,3 +322,94 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
     }
   });
 });
+
+// Behaviours 56 and 60, decision 38: a shop whose search answers only its own media type, as a
+// real one answered 401 naming the type it wanted. The page's script asks for it by Accept; the
+// recording keeps it with the operation, the proposal's question names it, and the agent's call
+// sends it in place of Vimma's own, so that the site answers.
+addShopTask(async function a_search_in_the_sites_own_media_type_is_kept_and_called() {
+  const TYPE = "application/x.shop.search+json;version=2";
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await showShopTab(shop);
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye"]) {
+      Assert.equal((await shopCall(shop, "searchMedia", [q])).status, 200, `the page's ${q}`);
+    }
+    Assert.equal(
+      (await shopLog()).at(-1)?.accept,
+      "application/x.shop.search+json; version=2",
+      "the page's script asked for the shop's type",
+    );
+    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    const [op] = seen.description.operations;
+    Assert.deepEqual(
+      { id: op?.id, headers: op?.headers, accept: op?.accept },
+      { id: "get-api-catalog-search", headers: [], accept: TYPE },
+      "the media type is kept with its operation, its space dropped",
+    );
+
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    await c.handshake({ protocol: 2, role: "agent" });
+    await c.call("agent-hello", { client: { name: "shop-agent" } });
+    try {
+      const listId = c.request("agent-api-find", {});
+      await until(() => AgentGate.waiting.length > 0, "the first call asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+        kind: "grant",
+        minutes: null,
+      });
+      const found = JSON.stringify((await c.response(listId)).result);
+      Assert.ok(!found.includes("x.shop.search"), "the agent is not told the media type");
+
+      const proposed = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: PURPOSE,
+        only: ["get-api-catalog-search"],
+      });
+      await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+      AgentUi.answer(window);
+      await until(() => agentLineText() !== "", "the question line opens");
+      Assert.stringContains(
+        agentLineText(),
+        "1 of 1 operation: get-api-catalog-search (reads) · sends Accept " +
+          `${TYPE} with get-api-catalog-search · for "${PURPOSE}"`,
+        "the question names the media type before the agent's purpose",
+      );
+      await until(() => {
+        const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+      }, "the line is armed");
+      EventUtils.synthesizeKey("k", {});
+      Assert.equal((await c.response(proposed)).result?.added, "shop", "k keeps it");
+
+      const r = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-catalog-search",
+        args: { q: "bread" },
+      });
+      Assert.equal(r.error, undefined, "the call went through");
+      Assert.equal(r.result?.status, 200, "the shop answers its own type");
+      Assert.stringContains(JSON.stringify(r.result), "Rye bread", "with the search's hits");
+      const sent = (await shopLog()).at(-1);
+      Assert.equal(sent?.path, "/api/catalog/search");
+      Assert.equal(sent?.accept, TYPE, "the call sent the kept type in place of Vimma's own");
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      for (const p of Services.perms.all) {
+        if (
+          ["loopback-network", "local-network"].includes(p.type) &&
+          p.principal.originNoSuffix === "https://example.com"
+        ) {
+          Services.perms.removePermission(p);
+        }
+      }
+    }
+  });
+});
