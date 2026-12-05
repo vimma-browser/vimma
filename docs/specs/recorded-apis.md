@@ -167,19 +167,29 @@ agent-apis to be in force.
    - the method, the host and a **path template**: each path segment stays literal only when
      it is 1 to 32 characters of letters, `-` and `_`; every other segment becomes a parameter
      (`/api/products/{p1}`), and a literal segment seen with several values at the same place
-     becomes one too;
+     becomes one too; (Since changed: an API version, `v` or `V` and one to three digits with up
+     to two dotted parts such as `v2` or `v1.3`, stays literal too, because as a parameter the
+     agent has to guess a value the site's program chose and the call fails; an id rarely
+     reads as one. See decision 5.)
    - the names of its query parameters and, for a JSON body, the names and JSON types of its
-     fields to three levels, in the shape the page's script sent it: a JSON object, whose
-     top-level names may be a batch's indexes (`0` to `99`, as tRPC's `{"0": …}`); JSON sent
-     as `text/plain` (a string body, as `fetch` types it) is kept as JSON with that type, and
-     a form
-     (`application/x-www-form-urlencoded`) by the names of its fields, each once and each a
-     string, with no `.` in its names. GraphQL sent as `text/plain` is not kept as a JSON body
-     (gap G3). A batch's indexes are kept only when they are every top-level name and run
-     from `0` with none left out, so that a map keyed by small ids keeps no value. A `GET` or
-     `HEAD` that carries a `Content-Type` and no body, as axios and many
-     `fetch` wrappers send one, has no body. Any other body is kept by its media type alone,
-     and the operation is not callable;
+     fields to three levels; (Since changed: a query name may carry up to three bracketed
+     parts, such as `filter[q]` or `page[size]` of JSON:API and Rails sites, within 64
+     characters, each part held to the rule of field names and the whole name too, because
+     without them such a site's search has no parameter for its words. The headers the browser
+     sets itself, the Fetch standard's forbidden request headers and `Alt-Used`,
+     `If-None-Match` and `If-Modified-Since`, are not listed as the script's, nor are the
+     headers a call never sends (`Range`, the method-override and `X-Forwarded-` ones), so
+     that one such request cannot leave a recording the description format refuses.)
+     (Since changed: a body is kept in the shape the page's script sent it: a JSON object,
+     whose top-level names may be a batch's indexes, kept only when they are every top-level
+     name and run from `0` to at most `99` with none left out, as tRPC's `{"0": …}`, so that a
+     map keyed by small ids keeps no value; JSON sent as `text/plain` (a string body, as
+     `fetch` types it) is kept as JSON with that type; a form
+     (`application/x-www-form-urlencoded`) by the names of its fields, each once, each a
+     string and with no `.` in its name. GraphQL sent as `text/plain` is not kept as a JSON
+     body (gap G3). A `GET` or `HEAD`, which a browser sends without a body, has none, also
+     when it carries a `Content-Type` as axios and many `fetch` wrappers send one. Any other
+     body is kept by its media type alone, and the operation is not callable.)
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
      and types of its variables, the persisted-query hash when the request carried one, and the
      query document when it holds no string literal;
@@ -1645,7 +1655,8 @@ Facts of other tools:
    Raw traffic stays in memory and is discarded at the stop (behaviour 13), so that a crash
    report, the log or the profile never holds it. A path segment stays literal only when it
    is short and made of letters, because identifiers are mostly numbers, hashes or mixed
-   strings; the rule errs towards a parameter. A GraphQL document is kept only without string
+   strings; the rule errs towards a parameter. (Since changed: an API version such as `v2`
+   stays literal too, behaviour 9.) A GraphQL document is kept only without string
    literals, because the document is the site's program text while a string literal in it may
    be the user's data. Rejected: keeping sample values to make calls easier to build, because
    one sample is one leaked value; keeping reply bodies as examples, for the same reason.
