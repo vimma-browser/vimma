@@ -123,3 +123,10 @@ export function holds(words, phrase) {
   }
   return false;
 }
+
+/**
+ * A name a recorded service's `[defaults]` may hold (recorded-apis behaviour 59), and so the only
+ * parameter names the filter of behaviour 57 keeps: one a shape could hold as a query parameter,
+ * a field or a variable, with up to three bracketed parts (`filter[q]`).
+ */
+export const DEFAULT_NAME = /^[A-Za-z_$][\w$-]{0,63}(?:\[[\w$-]{0,32}\]){0,3}$/;

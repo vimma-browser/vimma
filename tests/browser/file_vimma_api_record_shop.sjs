@@ -31,6 +31,9 @@
 //                                    answers only its own type: 401 naming the type unless
 //                                    Accept is application/x.shop.search+json;version=2
 //                                    (spaces aside), and its reply under that type
+//   POST   /api/ref                  { ref }, a reference the shop also sets as the cookie
+//                                    `shop_ref` on a path no page has, so that only the
+//                                    reply's Set-Cookie carries it to the browser
 //   GET    /api/basket               the session's basket (401 signed out)
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
@@ -67,6 +70,9 @@
 //                                    its document answers 200 with PERSISTED_QUERY_NOT_FOUND, as
 //                                    Apollo does
 // Each logged request has `at`, the server's clock when it came in.
+
+/** The reference `/api/ref` hands out and sets as a cookie: letters only, as an opaque id is. */
+const SHOP_REF = "kqwnxzpltrab";
 
 /** The only type `/api/catalog/search` answers, as a site's own search API does. */
 const SEARCH_TYPE = "application/x.shop.search+json;version=2";
@@ -212,7 +218,7 @@ function text(response, type, text) {
 
 /**
  * A reply an API handler answers with: its status and JSON, or a text of another type.
- * @typedef {{ status: number, json?: unknown, type?: string, text?: string }} Reply
+ * @typedef {{ status: number, json?: unknown, type?: string, text?: string, cookie?: string }} Reply
  */
 
 /** @param {number} status @param {unknown} value @returns {Reply} */
@@ -432,6 +438,12 @@ function api(request, state, body) {
       data: hits.slice(0, size).map((p) => ({ type: "product", id: String(p.id), name: p.name })),
       meta: { total: hits.length },
     });
+  }
+  if (path === "/api/ref" && method === "POST") {
+    return {
+      ...reply(200, { ref: SHOP_REF }),
+      cookie: `shop_ref=${SHOP_REF}; Path=/nowhere; Secure`,
+    };
   }
   if (path === "/api/catalog/search" && method === "GET") {
     if (header(request, "Accept").replace(/ /g, "") !== SEARCH_TYPE) {
@@ -696,6 +708,7 @@ function handleApi(request, response) {
   if (r.status === 429 && state.drift.retry) {
     response.setHeader("Retry-After", String(state.drift.retry), false);
   }
+  if (r.cookie) response.setHeader("Set-Cookie", r.cookie, true);
   if (r.json !== undefined) json(response, r.status, r.json);
   else {
     statusLine(response, r.status);
@@ -711,6 +724,7 @@ function apiPaths() {
     "/api/search",
     "/api/v2/search",
     "/api/catalog/search",
+    "/api/ref",
     "/api/basket",
     "/api/basket/items",
     "/api/favourites",

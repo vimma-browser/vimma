@@ -51,9 +51,12 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  *   | "time" | "requests" | "agent" | "task-ended" | "agent-gone"} StopReason
  */
 /**
- * A stopped recording's seen list (behaviour 14): shapes only, frozen.
+ * A stopped recording's seen list (behaviour 14): shapes, and beside them the values the filter
+ * of behaviours 57 and 58 kept (`constants`, never in the description), frozen.
  * @typedef {{ name: string, site: string, description: RecordedDescription, stoppedAt: number,
- *   reason: StopReason }} SeenRecording
+ *   reason: StopReason, constants: ConstantValues }} SeenRecording
+ * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} ConstantValues
  */
 /**
  * What the recorder needs of higher folders, handed to `init` by vimma.js: whether MCP is on and
@@ -360,6 +363,20 @@ class PendingRequest {
 }
 
 /**
+ * The values of the cookies `userContextId` holds for `site` and its hosts.
+ * @param {string} site @param {number} userContextId @returns {string[]}
+ */
+function jarValues(site, userContextId) {
+  try {
+    // Any partition key: a cookie set as Partitioned (CHIPS) is the container's too.
+    const pattern = JSON.stringify({ userContextId, privateBrowsingId: 0 });
+    return Services.cookies.getCookiesWithOriginAttributes(pattern, site).map((c) => c.value);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The reply of `p` ended: its observation goes to the shapes, unless the recording stopped
  * meanwhile, and the caps are checked.
  * @param {PendingRequest} p @param {boolean} cut  the reply was truncated or blocked
@@ -377,6 +394,8 @@ async function finish(p, cut) {
   const channel = p.channel;
   /** @type {[string, string][]} */
   const requestHeaders = [];
+  /** @type {string[]} */
+  const replyCookies = [];
   let status;
   let replyContentType;
   let requestContentType = "";
@@ -390,6 +409,29 @@ async function finish(p, cut) {
     replyContentType = channel.contentType ?? "";
   } catch {
     return; // no reply: a failed or cancelled request
+  }
+  try {
+    // The values the reply's Set-Cookie set, for test 2 of behaviour 57 alone: a value a site
+    // sets as a cookie is a credential's origin even when the page never sends it back as one.
+    // Necko joins several Set-Cookie headers with a line break.
+    channel.visitOriginalResponseHeaders({
+      visitHeader: (name, value) => {
+        if (name.toLowerCase() !== "set-cookie") return;
+        for (const line of value.split("\n")) {
+          const pair = line.split(";")[0] ?? "";
+          const at = pair.indexOf("=");
+          // A cookie without a name is all value (RFC 6265bis, section 5.6).
+          replyCookies.push(
+            pair
+              .slice(at + 1)
+              .trim()
+              .replace(/^"(.*)"$/, "$1"),
+          );
+        }
+      },
+    });
+  } catch {
+    // no headers to read
   }
   try {
     requestContentType = channel.getRequestHeader("Content-Type");
@@ -409,6 +451,7 @@ async function finish(p, cut) {
     // A redirect hands the reply of its target, maybe on another host, to the first request.
     replyBody: cut || (status >= 300 && status < 400) ? null : replyBody,
     paymentSignal,
+    replyCookies,
   };
   const before = r.shapes.operations;
   const outcome = r.shapes.observe(observation);
@@ -771,8 +814,15 @@ export const ApiRecorder = {
     r.pending.clear();
     /** @type {RecordedDescription | null} */
     let description = null;
+    /** @type {ConstantValues} */
+    let constants = { headers: [], defaults: [], more: 0 };
     try {
       description = r.shapes.description(today());
+      // Test 2 (behaviour 57) also refuses the container's cookies for the site: those set by
+      // a page's script, a navigation or a redirect, which no observed reply carried.
+      r.shapes.addOrigin(jarValues(r.site, r.userContextId));
+      // Behaviour 58: the values that passed stay with the seen list, the raw traffic goes.
+      constants = r.shapes.constants();
     } catch (e) {
       console.error(
         "vimma: a recording's shapes did not make a description",
@@ -796,6 +846,7 @@ export const ApiRecorder = {
           description: read.description,
           stoppedAt: Date.now(),
           reason,
+          constants,
         }),
       );
     }
@@ -957,6 +1008,7 @@ export const ApiRecorder = {
         description: read.description,
         stoppedAt: Date.now(),
         reason: /** @type {StopReason} */ ("command"),
+        constants: { headers: [], defaults: [], more: 0 },
       }),
     );
     changed(name);

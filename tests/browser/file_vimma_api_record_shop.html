@@ -140,6 +140,22 @@
           Accept: "application/x.shop.search+json; version=2",
         });
       }
+      /**
+       * A search that carries the reference `/api/ref` gave, a pick the page's script keeps as a
+       * cookie of a path no request has, and the shop's own source name.
+       */
+      async function refSearch(q) {
+        // A write's reply, which a recording never remembers as a read's.
+        const { ref } = JSON.parse((await send("POST", "/api/ref")).text);
+        const pick = "zpqmwkrtnvbx";
+        document.cookie = `shop_pick=${pick}; path=/nowhere; secure`;
+        const query = new URLSearchParams({ q, ref, pick, source: "webshop" });
+        const r = await send("GET", `/api/search?${query}`);
+        // The reference's cookie goes before the stop, so that only the reply's Set-Cookie,
+        // which the recording observed, tells it as a cookie's value.
+        document.cookie = "shop_ref=; path=/nowhere; max-age=0; secure";
+        return r;
+      }
       function session() {
         return send("GET", "/api/session");
       }
