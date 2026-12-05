@@ -114,7 +114,9 @@ import {
  * @property {(browser: MozBrowser) => PageMode | undefined} browserMode  absent: normal
  * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
  * @property {(browser: MozBrowser) => void} blurPage  Esc: focus out of the page, held in normal
- * @property {(browser: MozBrowser) => void} enterExplicitInsert  `i`, `gi` (docs/specs/insert-focus.md)
+ * @property {(browser: MozBrowser) => void} enterExplicitInsert  `i`, the login key (docs/specs/insert-focus.md)
+ * @property {(browser: MozBrowser) => () => void} explicitInsertLater  `gi`: enters it once a field
+ *   took focus, unless Esc came first
  * @property {(browser: MozBrowser) => { frame: CanonicalBrowsingContext, windowId: number } | undefined} lastFieldFrame
  *   the frame whose text field last took focus
  * @property {(browser: MozBrowser) => ElementFocus | null} elementOf  while in ELEMENT mode
@@ -923,7 +925,7 @@ export function contentRunners(host, page) {
     // Copy mode: caret, selection and yank in the focused frame (m1-copy-mode).
     ...copyModeRunners(page.setBrowserMode, page.noticeFor),
     // yy, p / P, gi, gu / gU, gf (m1-actor-insert-scroll, follow-up: normal-mode extras).
-    ...pageRunners(page.enterExplicitInsert, page.noticeFor),
+    ...pageRunners(page.explicitInsertLater, page.noticeFor),
     // The PDF viewer's page, zoom and layout keys (docs/specs/pdf-mode.md).
     ...pdfRunners(page.noticeFor),
   });
