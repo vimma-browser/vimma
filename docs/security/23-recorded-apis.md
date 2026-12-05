@@ -32,10 +32,10 @@ container's origin attributes carries that container's cookies and no other's (M
 [`each_container_sends_only_its_own`](../../tests/browser/browser_vimma_api_record_probe_cookies.js)
 
 **Not built yet.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
-it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70). Of
-them, RA18 is built, RA15 and RA16 are built but for what their gap marks name, and RA17, RA19
-and RA20 are not. Until the pull request that builds a part replaces its mark with its tests, RA5 to RA8
-and RA12 hold as they are written.
+it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70).
+Of them, RA18 is built, RA15 and RA16 are built but for what their gap marks name, and RA17,
+RA19 and RA20 are not. Until the pull request that builds a part replaces its mark with its
+tests, RA5 to RA8 and RA12 hold as they are written.
 
 - RA1. Only you start and approve a recording. `:api record <name>` and `:api record stop` are
   commands of the command line, which agent keys do not have, and a recording starts only after
@@ -107,15 +107,15 @@ and RA12 hold as they are written.
   persisted-query hash, and the query document only when it holds no string literal. A path
   segment stays literal only when it is 1 to 32 characters of letters, `-` and `_`, or an API
   version (`v2`, `v1.3`: `v` or `V`, one to three digits, up to two dotted parts), and was seen with
-  one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
-  or reply value, a cookie, or the value of any header, but the values RA15 keeps (a script-set
-  `Accept` as a media type, and the values that pass its filter, beside the shapes and never in
-  the description); of the headers a page's script set it keeps the names (behaviours 9 and
-  10, decision 5). A literal seen with three or more values
-  at one place becomes a parameter when their replies hold the same names (RA18). A field, query or variable name that reads as data (a dot,
-  digits at two places or more than two, a run of hex with a digit, a mixed case no program
-  name has, or more than 64 names in one object) is not kept: the object is the plain `object`
-  and the query name is dropped. A query name may carry up to three bracketed parts
+  one value in its operation; every other segment becomes a parameter. Vimma **never** keeps a
+  query, body or reply value, a cookie, or the value of any header, but the values RA15 keeps (a
+  script-set `Accept` as a media type, and the values that pass its filter, beside the shapes and
+  never in the description); of the headers a page's script set it keeps the names (behaviours 9 and
+  10, decision 5). A literal seen with three or more values at one place becomes a parameter when
+  their replies hold the same names (RA18). A field, query or variable name that reads as data (a
+  dot, digits at two places or more than two, a run of hex with a digit, a mixed case no program
+  name has, or more than 64 names in one object) is not kept: the object is the plain `object` and
+  the query name is dropped. A query name may carry up to three bracketed parts
   (`filter[q]`) within 64 characters, each part and the whole name held to the same rule, so
   that a part that reads as an id (`sort[<id>]`), or digits spread over parts, are dropped too.
   Of the headers a page's script set, those a call never sends (`browserSetsHeader`: `Range`,
@@ -806,11 +806,13 @@ and RA12 hold as they are written.
     [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js).
   - Literal segments seen with three values at one place (RA5) become a parameter only when
     the replies have the same top-level names, or, for replies that are lists, the same
-    names in their elements; an operation whose lists were always empty joins siblings that
-    agree, and stays apart when they do not. The names must be the same, not alike. The
-    merge reads only names, never a value, and its element names stay in the recording: the
-    description gains no key. Three values of data at one place whose replies differ in a
-    name stay literal in the description, as one or two such values always did (decision 42).
+    names that every element of every request held, kept by RA5's rules for field names
+    (elements with none in common compare as alike); an operation whose lists were always
+    empty joins its list siblings when they agree, and stays apart when they do not. The
+    names must be the same, not alike. The merge reads only names, never a value, and its
+    element names stay in the recording: the description gains no key. Three values of data
+    at one place whose replies differ in a name every element held stay literal in the
+    description, as one or two such values always did (decision 42).
     [`siblings whose list replies hold other names stay apart with their literal segments`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`siblings whose list replies hold the same names merge into a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`an operation whose lists were empty joins siblings that agree, and only those`](../../packages/vimma-core/test/recorded-shape.test.ts),

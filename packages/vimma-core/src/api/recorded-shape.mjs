@@ -481,14 +481,25 @@ function limit(shape) {
 }
 
 /**
- * A list's elements to one level, or null when the value is not a list or holds no element.
- * @param {unknown} value @returns {FieldShape | null}
+ * The names every element of a list holds, kept by the rules of field names (behaviour 9), or
+ * null when the value is not a list or holds no element. An element that is not a map, or whose
+ * names are not kept, holds none.
+ * @param {unknown} value @returns {string[] | null}
  */
-function itemOf(value) {
+function itemNamesOf(value) {
   if (!Array.isArray(value) || value.length === 0) return null;
-  const shape = shapeOf(value, 2);
-  return Array.isArray(shape) ? /** @type {FieldShape} */ (shape[0]) : null;
+  /** @type {string[] | null} */
+  let names = null;
+  for (const item of value.slice(0, MAX_ARRAY_ELEMENTS)) {
+    const shape = shapeOf(item, 1);
+    const own = isRecord(shape) ? Object.keys(shape) : [];
+    names = names === null ? own : names.filter((n) => own.includes(n));
+  }
+  return names;
 }
+
+/** The names both lists hold; null says nothing. @param {string[] | null} a @param {string[] | null} b */
+const commonNames = (a, b) => (a && b ? a.filter((n) => b.includes(n)) : (a ?? b));
 
 /** A top-level map's shape, or null when it is not one. @param {unknown} value */
 function fieldsOf(value) {
@@ -982,8 +993,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {"object" | "array" | "other"} replyTop
  * @property {Record<string, FieldShape>} reply
  * @property {string[]} replyAlways
- * @property {FieldShape | null} replyItem  a list reply's elements to one level, which the merge
- *   of literals compares (behaviour 64); null when no list reply held an element
+ * @property {string[] | null} replyItem  the names every element of every list reply held,
+ *   which the merge of literals compares (behaviour 64); null when no list reply held an element
  * @property {number} seen
  * @property {boolean} uncallable
  * @property {boolean} write  a write whatever its method (GraphQL without a name or by a bare
@@ -1167,7 +1178,7 @@ function heldOf(r) {
     replyTop: replyFields ? "object" : Array.isArray(reply) ? "array" : "other",
     reply: replyFields ?? {},
     replyAlways: replyFields ? Object.keys(replyFields) : [],
-    replyItem: itemOf(reply),
+    replyItem: itemNamesOf(reply),
     seen: 1,
     uncallable,
     write,
@@ -1341,10 +1352,7 @@ function combine(a, b) {
       replyTop: a.replyTop,
       reply: fields ?? {},
       replyAlways: fields ? a.replyAlways.filter((n) => b.replyAlways.includes(n)) : [],
-      replyItem:
-        a.replyItem && b.replyItem
-          ? mergeShapes(a.replyItem, b.replyItem)
-          : (a.replyItem ?? b.replyItem),
+      replyItem: commonNames(a.replyItem, b.replyItem),
     };
   }
   /** @type {Map<string, string>} */
@@ -1378,14 +1386,14 @@ function combine(a, b) {
 
 /**
  * The names the merge of literals compares (behaviour 64): an object reply's top-level names, or
- * a list's element names, one level in; null for a list that never held an element.
+ * the names every element of a list held; null for a list that never held an element.
  * @param {Held} h @returns {string | null}
  */
 function replyNames(h) {
   if (h.replyTop !== "array") return `${h.replyTop} ${Object.keys(h.reply).sort().join(",")}`;
-  if (h.replyItem === null) return null;
-  // Elements without a named field (strings, numbers) compare as alike, whatever their type.
-  return `array ${isRecord(h.replyItem) ? Object.keys(h.replyItem).sort().join(",") : ""}`;
+  // The names every element held, not any element's: a field a site leaves out when it has no
+  // value (an image on some posts) must not keep three user names literal (decision 42).
+  return h.replyItem === null ? null : `array ${[...h.replyItem].sort().join(",")}`;
 }
 
 /**

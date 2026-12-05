@@ -1337,13 +1337,14 @@ value is kept.
 64. A literal path segment seen with three or more values at one place (behaviour 9)
     becomes a parameter only across requests whose replies have the same shape at the top:
     the same top-level names for replies that are objects, as before, and for replies that
-    are lists the same names in their elements, read one level into the list. Siblings
-    whose replies differ stay separate operations with their literal segments
+    are lists the same names in their elements, read one level into the list: the names
+    that every element of every request held, kept by behaviour 9's rules for field names.
+    Siblings whose replies differ stay separate operations with their literal segments
     (`get-api-products-prices`, `get-api-products-stock`), each with its own shape. Lists
-    whose elements hold no named field (strings or numbers) compare as alike. An operation
-    whose list replies never held an element says nothing of its shape: it joins the merge
-    of its siblings when all of their replies have the same names, and stays separate
-    otherwise.
+    whose elements hold no such name in common (strings or numbers, names that read as
+    data, maps beside strings) compare as alike. An operation whose list replies never held
+    an element says nothing of its shape: it joins the merge of its siblings whose replies
+    are lists when all of those have the same names, and stays separate otherwise.
 
 65. Two of behaviour 8's words are read more narrowly in a path. Every other word and
     phrase, an operation's name, the field names and the payment signal leave a request out
@@ -2700,7 +2701,10 @@ Facts of other tools:
     categories, user data) had become one operation whose parameter no agent can fill: the
     merge compared top-level names, and a list has none (Research). The names must be the
     same, not alike by some measure, because that is the comparison the merge already makes
-    for objects and a measure would need a threshold that nothing measured supports; a list
+    for objects and a measure would need a threshold that nothing measured supports. They
+    are the names every element held, not any element's, because a site often leaves a
+    field out of an element that has no value for it (an image on some posts), and such a
+    field would otherwise keep three user names literal that the merge used to join; a list
     that never held an element is the one case that is let through, because it says nothing
     of a shape and would otherwise keep three user names literal for one empty reply. The
     merge itself stays, because three literals at one place are usually data, such as user

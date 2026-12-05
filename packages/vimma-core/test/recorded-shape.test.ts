@@ -406,17 +406,33 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
     expect(ops(same).map((o) => [o.path, o.replyTop, o.seen])).toEqual([
       ["/api/v1/products/{p1}", "array", 3],
     ]);
+    // The comparison adds no key to the description: a list reply's operation has an object's.
+    const object = record(obs());
+    expect(Object.keys(byId(same, "get-api-v1-products-p1")).sort()).toEqual(
+      Object.keys(byId(object, "get-api-products-p1")).sort(),
+    );
     // Elements without a named field compare as alike, whatever their type.
     const plain = record(listAt("alice", ["x"]), listAt("bob", [1, 2]), listAt("carol", [null]));
     expect(ops(plain).map((o) => o.path)).toEqual(["/api/v1/products/{p1}"]);
-    // An element's names are those of all the requests of one literal together.
-    const varied = record(
-      listAt("alice", [{ id: 1 }]),
-      listAt("alice", [{ id: 1, name: "x" }]),
-      listAt("bob", [{ id: 2, name: "y" }]),
-      listAt("carol", [{ id: 3 }, { name: "z" }]),
+    // So do elements whose names read as data and are not kept, and a mix of maps and strings.
+    const unkept = record(
+      listAt("alice", [{ a1b2c3d4e5: 1 }]),
+      listAt("bob", ["x"]),
+      listAt("carol", [{ id: 1 }, "y"]),
     );
-    expect(ops(varied).map((o) => [o.path, o.seen])).toEqual([["/api/v1/products/{p1}", 4]]);
+    expect(ops(unkept).map((o) => o.path)).toEqual(["/api/v1/products/{p1}"]);
+    // The names compared are those every element of every request held, so a field that some
+    // elements leave out (a post's image) keeps no user name literal.
+    const optional = record(
+      listAt("alice", [
+        { id: 1, text: "x", image: "a.png" },
+        { id: 2, text: "y" },
+      ]),
+      listAt("bob", [{ id: 3, text: "z" }]),
+      listAt("carol", [{ id: 4, text: "w", image: "b.png" }]),
+      listAt("carol", [{ id: 5, text: "v" }]),
+    );
+    expect(ops(optional).map((o) => [o.path, o.seen])).toEqual([["/api/v1/products/{p1}", 4]]);
   });
 
   test("an operation whose lists were empty joins siblings that agree, and only those", () => {
