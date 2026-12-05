@@ -493,7 +493,8 @@ const SAID_CHARS = 200;
  * @returns {string | null}
  */
 export function siteMessage(contentType, text, { secrets, omit = [] } = {}) {
-  if (!isJson(mediaType(contentType))) return null;
+  // As a recorded call's reply is read (readsAsJson): JSON under a text or script type too.
+  if (!readsAsJson(contentType, text, MAX_REPLY_BYTES)) return null;
   /** @type {unknown} */
   let v;
   try {
