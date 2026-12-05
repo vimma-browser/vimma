@@ -128,6 +128,14 @@ describe("relabelRefusal (decision 20)", () => {
     }
   });
 
+  test("a basket under checkout stays a write, said so", () => {
+    for (const method of ["POST", "GET"]) {
+      expect(relabelRefusal(rest({ method, read: false, path: "/checkout/cart/add" }))).toBe(
+        "a basket under checkout stays a write: it is the nearest path to an order",
+      );
+    }
+  });
+
   test("a GraphQL shape Vimma cannot send stays a write, said so", () => {
     const op = gql(
       { read: false },

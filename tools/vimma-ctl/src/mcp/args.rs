@@ -5,7 +5,8 @@
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
 use super::types::{
-    ApiItem, FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ReadPart, ToolCall,
+    ApiItem, FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ReadPart,
+    RecordAction, ToolCall,
 };
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
@@ -788,6 +789,35 @@ pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<To
         purpose,
         only: only_list,
     })
+}
+
+/// `vimma_api_record`'s arguments (docs/specs/recorded-apis.md behaviour 46): an `action`, and
+/// for a start a service name and a tab; a stop takes neither, and nothing else is taken.
+pub(super) fn api_record_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["action", "name", "tab"])?;
+    match arguments.get("action") {
+        Some(Value::String(a)) if a == "start" => {
+            let name = match arguments.get("name") {
+                Some(Value::String(s)) if is_api_service(s) => s.clone(),
+                _ => {
+                    return Err("name must be a service name: 1 to 32 of a-z, 0-9 and -, \
+                                starting with a letter"
+                        .into());
+                }
+            };
+            let tab = tab_arg(arguments.get("tab"))?;
+            Ok(ToolCall::ApiRecord(RecordAction::Start { name, tab }))
+        }
+        Some(Value::String(a)) if a == "stop" => {
+            if arguments.contains_key("name") || arguments.contains_key("tab") {
+                return Err(
+                    "a stop takes no name and no tab: it ends the recording you started".into(),
+                );
+            }
+            Ok(ToolCall::ApiRecord(RecordAction::Stop))
+        }
+        _ => Err("action must be \"start\" or \"stop\"".into()),
+    }
 }
 
 /// A proposal's `purpose` (agent-apis behaviour 35): one printable line of at most 120
@@ -2307,6 +2337,88 @@ mod tests {
     /// docs/specs/agent-apis.md behaviour 35: a proposal says what the agent means to do with the
     /// service, in one printable line of at most 120 characters, and may cut it to at most 16
     /// tags or paths; the browser checks both again before it asks.
+    /// docs/specs/recorded-apis.md behaviour 46: a start needs a name and a tab, a stop takes
+    /// neither, and nothing else is taken.
+    #[test]
+    fn api_record_start_needs_a_name_and_a_tab() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(
+                5,
+                "vimma_api_record",
+                r#"{"action":"start","name":"shop","tab":"12"}"#,
+            ),
+        ) else {
+            panic!("not a call")
+        };
+        assert_eq!(
+            call.tool,
+            ToolCall::ApiRecord(RecordAction::Start {
+                name: "shop".into(),
+                tab: "12".into()
+            })
+        );
+        for (arguments, says) in [
+            (
+                r#"{"action":"start","tab":"12"}"#,
+                "name must be a service name",
+            ),
+            (
+                r#"{"action":"start","name":"Shop","tab":"12"}"#,
+                "name must be a service name",
+            ),
+            (
+                r#"{"action":"start","name":"shop"}"#,
+                "tab must be a tab id",
+            ),
+            (
+                r#"{"action":"start","name":"shop","tab":"x"}"#,
+                "tab must be a tab id",
+            ),
+            (
+                r#"{"action":"start","name":"shop","tab":"1","site":"a.example"}"#,
+                "site",
+            ),
+            (r#"{"name":"shop","tab":"1"}"#, "action must be"),
+            (r#"{"action":"pause"}"#, "action must be"),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, "vimma_api_record", arguments))
+            else {
+                panic!("{arguments}: reached Vimma")
+            };
+            assert!(r.to_string().contains(says), "{arguments}: {r}");
+        }
+    }
+
+    #[test]
+    fn api_record_stop_takes_neither() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(5, "vimma_api_record", r#"{"action":"stop"}"#),
+        ) else {
+            panic!("not a call")
+        };
+        assert_eq!(call.tool, ToolCall::ApiRecord(RecordAction::Stop));
+        for arguments in [
+            r#"{"action":"stop","name":"shop"}"#,
+            r#"{"action":"stop","tab":"12"}"#,
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, "vimma_api_record", arguments))
+            else {
+                panic!("{arguments}: reached Vimma")
+            };
+            assert!(
+                r.to_string()
+                    .contains("a stop takes no name and no tab: it ends the recording you started"),
+                "{arguments}: {r}"
+            );
+        }
+    }
+
     #[test]
     fn api_propose_takes_a_purpose_and_an_optional_only() {
         let mut p = Protocol::new();

@@ -1,0 +1,13 @@
+{
+  "description": "A stop takes no name: it ends only the recording the same connection asked for",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 41,
+    "command": "agent-api-record",
+    "args": {
+      "action": "stop",
+      "name": "shop"
+    }
+  }
+}

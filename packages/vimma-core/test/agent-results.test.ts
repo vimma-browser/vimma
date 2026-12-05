@@ -1596,3 +1596,69 @@ describe("the same words as vimma-ctl", () => {
     expect(MCP_RS).toContain(sentence);
   });
 });
+
+// docs/specs/recorded-apis.md behaviours 48 and 52: a recording's start and stop, in the words
+// vimma-ctl gives an MCP agent (mcp/render.rs, `api_record_text`).
+describe("vimma_api_record's results", () => {
+  test("a start and a stop are the agent command with the same arguments", () => {
+    expect(toolCommand("vimma_api_record", { action: "start", name: "shop", tab: "3" })).toEqual({
+      command: "agent-api-record",
+      args: { action: "start", name: "shop", tab: "3" },
+    });
+    expect(toolCommand("vimma_api_record", { action: "stop" })).toEqual({
+      command: "agent-api-record",
+      args: { action: "stop" },
+    });
+  });
+
+  test("the start says that it runs; the stop gives the counts", () => {
+    const start = toolResult(
+      "vimma_api_record",
+      { action: "start", name: "shop", tab: "3" },
+      { recording: "shop", site: "shop.example", state: "recording", minutes: 30, requests: 1000 },
+    );
+    expect(texts(start)).toEqual([
+      "recording shop on shop.example in your tabs, for at most 30 minutes or 1,000 requests. " +
+        "Use the site's pages for the task, then call vimma_api_record with action stop; " +
+        "vimma_api_find with service shop then lists what was seen.",
+    ]);
+    const stop = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      { recording: "shop", site: "shop.example", state: "stopped", operations: 2, excluded: 0 },
+    );
+    expect(texts(stop)).toEqual([
+      "recording shop stopped: 2 operations seen. vimma_api_find with service shop lists them; " +
+        "propose the ones the task needs with vimma_api_propose.",
+    ]);
+  });
+
+  test("a bad state or reason is refused", () => {
+    const base = { recording: "shop", site: "shop.example", operations: 1, excluded: 0 };
+    for (const bad of [
+      { ...base, state: "paused" },
+      { ...base, state: "stopped", reason: "the page said so" },
+    ]) {
+      expect(
+        toolResult("vimma_api_record", { action: "stop" }, bad).isError,
+        JSON.stringify(bad),
+      ).toBe(true);
+    }
+  });
+
+  test("a result with more than names and counts is refused", () => {
+    const r = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "stopped",
+        operations: 2,
+        excluded: 0,
+        body: "x",
+      },
+    );
+    expect(r.isError).toBe(true);
+  });
+});

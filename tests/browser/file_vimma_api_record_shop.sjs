@@ -45,6 +45,10 @@
 //                                    These three answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
+//   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
+//                                    them (public)
+//   POST   /checkout/cart/add        { product, qty } into the session's basket, as some shop
+//                                    software puts its basket under `checkout`; 422 on a bad body
 //   GET    /api/notice               text/plain
 //   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
 //   GET    /api/stores               the shop's stores, JSON sent as application/javascript
@@ -122,7 +126,7 @@ const REASONS = {
  * @property {number} minted  session tokens made so far
  * @property {Record<string, { id: string, lines: number }[]>} orders  by user
  * @property {number} placed  orders made so far
- * @property {{ mode: string, code: number, retry: number, path: string }} drift
+ * @property {{ mode: string, code: number, retry: number, path: string, said?: string }} drift
  */
 
 /** @returns {ShopState} */
@@ -387,6 +391,13 @@ function api(request, state, body) {
     return runGraphql(state, user, document, sent.variables ?? {});
   }
 
+  if (path === "/api/products/card" && method === "GET") {
+    const ids = params.getAll("products").map(Number);
+    return reply(
+      200,
+      PRODUCTS.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name })),
+    );
+  }
   const product = /^\/api\/products\/(\d+)$/.exec(path);
   if (product && method === "GET") {
     const p = PRODUCTS.find((x) => x.id === Number(product[1]));
@@ -454,6 +465,15 @@ function api(request, state, body) {
     return reply(200, { favourites: list });
   }
 
+  if (path === "/checkout/cart/add" && method === "POST") {
+    const sent = parsed(body);
+    if (!sent || !PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.qty)) {
+      return reply(422, { error: "invalid", fields: ["product", "qty"] });
+    }
+    const basket = basketOf(state, user);
+    const l = addLine(basket.lines, sent.product, sent.qty);
+    return reply(200, { count: basket.view().count, line: line(l) });
+  }
   if (path === "/api/checkout" && method === "POST") {
     const sent = parsed(body);
     if (typeof sent?.paymentMethod !== "string") {
@@ -569,7 +589,12 @@ function shapedList(request, state, user, body) {
 function drifted(r, state, path) {
   const { mode, code, path: only } = state.drift;
   if (only && !path.startsWith(only)) return r;
-  if (mode === "status") return reply(code, { error: "this API has changed" });
+  if (mode === "status") {
+    // `said`: a reply that holds that message, as an API's error says why; "": none.
+    const { said } = state.drift;
+    if (said === undefined) return reply(code, { error: "this API has changed" });
+    return reply(code, said === "" ? {} : { error: { message: said } });
+  }
   if (mode === "html" || mode === "html-error") {
     return {
       status: mode === "html" ? 200 : code,
@@ -670,6 +695,8 @@ function apiPaths() {
     "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
+    "/api/products/card",
+    "/checkout/cart/add",
     "/api/notice",
     "/api/suggest",
     "/api/stores",
@@ -727,6 +754,7 @@ function handleRequest(request, response) {
       code: Number(params.get("code")) || 404,
       retry: Number(params.get("retry")) || 0,
       path: params.get("path") ?? "",
+      ...(params.has("said") ? { said: params.get("said") ?? "" } : {}),
     };
     save(state);
     json(response, 200, { drift: state.drift });

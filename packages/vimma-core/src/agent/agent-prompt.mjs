@@ -17,6 +17,7 @@ import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
 import { escaped, tokenFromText } from "../api/api-agent.mjs";
+import { RECORD_SENTENCES } from "../api/api-services.mjs";
 import { textWidth } from "../text/textwidth.mjs";
 
 /** No key for this long before the question may open by itself (decision 14). */
@@ -61,7 +62,7 @@ const MAX_COUNT_DIGITS = 4;
  *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
- *   shareSignIn?: unknown }} What
+ *   shareSignIn?: unknown, record?: unknown, stop?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -231,6 +232,8 @@ export const SHOW_TOOL = "vimma_show";
 const API_CALL = "vimma_api_call";
 /** The tool that proposes a service for apis/ (docs/specs/agent-apis.md behaviour 22). */
 const API_PROPOSE = "vimma_api_propose";
+/** The tool that asks for a recording of a site (docs/specs/recorded-apis.md behaviour 46). */
+const API_RECORD = "vimma_api_record";
 
 /** The tool that runs one of the user's bookmarklets (docs/specs/bookmarklets.md B12). */
 export const BOOKMARKLET_TOOL = "vimma_bookmarklet";
@@ -262,7 +265,16 @@ export const isCheckpoint = (q) =>
   (q.tool === API_CALL && !!q.what?.write) ||
   isSignInAsk(q) ||
   isProposal(q) ||
+  isRecordAsk(q) ||
   q.tool === SAVE_TOOL;
+
+/**
+ * Whether the question is a recording's start (docs/specs/recorded-apis.md behaviour 48), asked
+ * under any grant with `y` and `n` only, and not the one an agent without a grant is asked
+ * before a refusal (behaviour 47, M1), which asks as any command does.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const isRecordAsk = (q) => q.tool === API_RECORD && q.what?.record === true;
 
 /**
  * Whether the question is docs/specs/recorded-apis.md behaviour 41's: whether a service's calls
@@ -1089,6 +1101,21 @@ function checkpointLine(q, who, slot) {
         `${w.widen === true ? "" : " · k keep"} · n no${w.cut === true ? ` · ${show}` : ""}`,
     };
   }
+  if (isRecordAsk(q)) {
+    // recorded-apis behaviour 48, decision 30: `:api record`'s two sentences, who asks in front;
+    // the site is Vimma's reading of the tab, and the name a service name.
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        ...who,
+        { text: " wants to record ", warn: true },
+        { text: clean(w.site), strong: true, isolate: "ltr" },
+        { text: ` as ${JSON.stringify(clean(w.name))}. ${RECORD_SENTENCES}` },
+      ],
+      hint: "y record · n no",
+    };
+  }
   if (isSignInAsk(q)) {
     const name = clean(w.service);
     return {
@@ -1440,8 +1467,10 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
  * `tryOnly`: a widening's question, where `k` answers nothing (agent-apis decision 48).
  * `more`: an API write's question that offers `m`, a standing allowance (agent-apis behaviour 50,
  * decision 43); a count before it means nothing there, and `m` answers no other question.
+ * `yesNo`: a recording's start (docs/specs/recorded-apis.md behaviour 48), which only `y` and a
+ * no answer: a count, `a`, `m` and `x` are no answer to it.
  * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean,
- *   propose?: boolean, tryOnly?: boolean, more?: boolean }} [options]
+ *   propose?: boolean, tryOnly?: boolean, more?: boolean, yesNo?: boolean }} [options]
  * @returns {{ kind: "answer", answer: PromptAnswer } | { kind: "count", count: string }
  *   | { kind: "ignore" }}
  */
@@ -1456,12 +1485,18 @@ export function promptKey(
     propose = false,
     tryOnly = false,
     more = false,
+    yesNo = false,
   } = {},
 ) {
   /** @param {PromptAnswer} answer */
   const say = (answer) => ({ kind: /** @type {const} */ ("answer"), answer });
   const plain = full || noGrant;
   if (key === "n" || key === "N" || key === "esc" || key === "enter") return say({ kind: "deny" });
+  if (yesNo) {
+    return key === "y" || key === "Y" || key === "shift+y"
+      ? say({ kind: "once" })
+      : { kind: "ignore" };
+  }
   if (propose) {
     if (key === "t") return say({ kind: "once", choice: "try" });
     if (key === "k" && !tryOnly) return say({ kind: "once", choice: "keep" });
@@ -1589,17 +1624,23 @@ export function stepText(q) {
                                     ? `proposed to widen the API "${clean(w.name)}"`
                                     : `proposed the API "${clean(w.name)}"`
                                   : `read the description of the API "${clean(w.name)}"`
-                                : q.tool === SAVE_TOOL
-                                  ? `saved "${cutTitle(w.name)}"`
-                                  : q.tool === "vimma_api_find"
-                                    ? w.service === undefined
-                                      ? "listed the APIs"
-                                      : `searched the ${clean(w.service)} API`
-                                    : q.tool === DOWNLOAD_TOOL
-                                      ? `downloads "${cutTitle(w.name)}"`
-                                      : q.tool === BOOKMARKLET_TOOL
-                                        ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                        : `used ${q.tool}`;
+                                : q.tool === API_RECORD
+                                  ? w.record === true
+                                    ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
+                                    : w.stop === true
+                                      ? `stopped the recording ${JSON.stringify(clean(w.name))}`
+                                      : "asked about a recording"
+                                  : q.tool === SAVE_TOOL
+                                    ? `saved "${cutTitle(w.name)}"`
+                                    : q.tool === "vimma_api_find"
+                                      ? w.service === undefined
+                                        ? "listed the APIs"
+                                        : `searched the ${clean(w.service)} API`
+                                      : q.tool === DOWNLOAD_TOOL
+                                        ? `downloads "${cutTitle(w.name)}"`
+                                        : q.tool === BOOKMARKLET_TOOL
+                                          ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                          : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -1627,6 +1668,9 @@ export function checkpointAction(q) {
   }
   if (q.tool === SAVE_TOOL)
     return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
+  if (q.tool && isRecordAsk({ tool: q.tool, what: w })) {
+    return `record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`;
+  }
   if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
   if (w.write && Array.isArray(w.batch)) {
     return `send ${w.batch.length} requests to ${clean(w.host)}`;
@@ -1692,6 +1736,7 @@ export function deniedNotice(q, why) {
   if (q.tool === API_CALL && w.write) return `stopped a request to ${clean(w.host)} by ${who}`;
   if (isProposal(q)) return `stopped a proposal of "${clean(w.name)}" by ${who}`;
   if (q.tool === SAVE_TOOL) return `stopped a save of "${cutTitle(w.name)}" by ${who}`;
+  if (isRecordAsk(q)) return `stopped a recording of ${clean(w.site)} by ${who}`;
   const muted = why === "mute" ? "; muted until it reconnects" : "";
   return `denied ${q.tool} to ${who}${muted}`;
 }
@@ -1734,6 +1779,8 @@ export function checkpointNotice(q, here = false, choice = "keep") {
       : `allowed keeping "${clean(w.name)}" in apis/`;
   }
   if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
+  if (isRecordAsk(q))
+    return `allowed recording ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`;
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `allowed sending the form to ${to}`;
 }
@@ -1760,6 +1807,8 @@ const ASKS = Object.freeze({
   [API_PROPOSE]: "read an API's description",
   [DOWNLOAD_TOOL]: "download a file",
   [SAVE_TOOL]: "save a file",
+  // The start's own question has its own words (askedText); this one is M1's before a refusal.
+  [API_RECORD]: "ask about a recording",
 });
 
 /**
@@ -1772,6 +1821,7 @@ export function askedText(q) {
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
   if (isSignInAsk(q)) return "asks to use the agent workspace's sign-in for a service";
+  if (isRecordAsk(q)) return "asks to record a site's API";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
   if (isProposal(q)) {
     return q.what?.widen === true
