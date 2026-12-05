@@ -114,7 +114,9 @@ import {
  * @property {(browser: MozBrowser) => PageMode | undefined} browserMode  absent: normal
  * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
  * @property {(browser: MozBrowser) => void} blurPage  Esc: focus out of the page, held in normal
- * @property {(browser: MozBrowser) => void} enterExplicitInsert  `i`, the login key (docs/specs/insert-focus.md)
+ * @property {(browser: MozBrowser) => void} enterExplicitInsert  the login key (docs/specs/insert-focus.md)
+ * @property {(browser: MozBrowser) => void} insertByKey  `i`: explicit insert, ordered against a
+ *   normal-mode Esc pressed before it (insert-focus behaviour 11)
  * @property {(browser: MozBrowser) => () => void} explicitInsertLater  `gi`: enters it once a field
  *   took focus, unless Esc came first
  * @property {(browser: MozBrowser) => { frame: CanonicalBrowsingContext, windowId: number } | undefined} lastFieldFrame
@@ -929,7 +931,7 @@ export function contentRunners(host, page) {
     // Explicit insert, even with no text field to focus (pass-through for pages that take keys).
     // The field the user was last in comes first, then the page's first one (insert-focus).
     "mode.insert": (b) => {
-      page.enterExplicitInsert(b);
+      page.insertByKey(b);
       VimmaActors.focusInput(b, page.lastFieldFrame(b));
     },
     // Find in page over Firefox's find bar (m1-find).
