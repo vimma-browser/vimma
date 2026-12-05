@@ -274,6 +274,14 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
     expect(fits({ locked: true })).toBe(false);
     expect(fits({ milestone: 4 })).toBe(false);
     expect(fits({ weight: 11 })).toBe(false);
+    // A held value never becomes a list or an object, empty or not (review).
+    for (const v of [[], {}, [true], { v: false }])
+      expect(fits({ locked: v }), String(v)).toBe(false);
+    for (const v of [[999999], { v: 999999 }]) expect(fits({ weight: v })).toBe(false);
+    // A body past the leaves Vimma reads offers no m and is never covered (review).
+    const many = Array.from({ length: 2001 }, () => 0);
+    expect(fits({ title: many })).toBe(false);
+    expect(offerFor(create({ ...asked, title: many }))).toBeNull();
   });
 
   test("a covered write's body is at most twice the one asked, or 2,000 characters", () => {
@@ -1622,6 +1630,23 @@ describe("a recorded service", () => {
     expect(with_({ quantity: -1 })).toBe(false);
     expect(with_({ quantity: "3" })).toBe(false);
     expect(with_({ lines: [{ sku: "a1", count: 11 }] })).toBe(false);
+    // A held value never becomes a list or an object (review).
+    expect(with_({ express: [] })).toBe(false);
+    expect(with_({ express: {} })).toBe(false);
+    expect(with_({ quantity: [999999] })).toBe(false);
+    // An empty value asked is a token: a sentence does not take its place.
+    const blank = {
+      ...offer(send(KINDS.id, { body: { ...body, coupon: "" } }, own), {}, SHOP, own),
+      rev: 1,
+    };
+    expect(
+      covers(blank, send(KINDS.id, { body: { ...body, coupon: "free gift please" } }, own), {
+        index: own,
+      }),
+    ).toBe(false);
+    expect(
+      covers(blank, send(KINDS.id, { body: { ...body, coupon: "SAVE10" } }, own), { index: own }),
+    ).toBe(true);
     // Twice a larger quantity asked is within the bound.
     const six = {
       ...offer(send(KINDS.id, { body: { ...body, quantity: 6 } }, own), {}, SHOP, own),

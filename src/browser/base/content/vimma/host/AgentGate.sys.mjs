@@ -122,9 +122,11 @@ const coveredWrites = new Map();
 
 /** A host's site, as the count and the pay question compare them. @param {unknown} host */
 function siteOfHost(host) {
-  const h = String(host ?? "")
-    .replace(/:\d+$/, "")
-    .toLowerCase();
+  let h = String(host ?? "").toLowerCase();
+  // An IPv6 literal, bracketed with its port or bare, is its own site.
+  const bracketed = /^\[([^\]]*)\](?::\d+)?$/.exec(h);
+  if (bracketed) return bracketed[1] ?? "";
+  if ((h.match(/:/g) ?? []).length === 1) h = h.replace(/:\d+$/, "");
   if (!h) return "";
   try {
     return Services.eTLD.getBaseDomainFromHost(h);
@@ -134,11 +136,16 @@ function siteOfHost(host) {
   }
 }
 
-/** How many covered writes `conn` ran on `site`'s site under its grant in force. */
-function coveredOn(/** @type {ConnId} */ conn, /** @type {unknown} */ site) {
+/**
+ * How many covered writes `conn` sent under its grant in force on the sites of `hosts`: a
+ * payment frame's and its tab's, which differ for a payment provider's frame.
+ * @param {ConnId} conn @param {unknown[]} hosts
+ */
+function coveredOn(conn, hosts) {
   const c = coveredWrites.get(conn);
   if (!c || c.until <= Date.now()) return 0;
-  return c.sites.get(siteOfHost(site)) ?? 0;
+  const sites = new Set(hosts.map(siteOfHost).filter(Boolean));
+  return [...sites].reduce((n, site) => n + (c.sites.get(site) ?? 0), 0);
 }
 
 /**
@@ -332,7 +339,6 @@ export const AgentGate = {
    * @param {ConnId} conn
    */
   disconnect(conn) {
-    coveredWrites.delete(conn);
     const had = labels.delete(conn);
     for (const id of queue.disconnect(conn, Date.now())) {
       const p = pending.get(id);
@@ -375,7 +381,7 @@ export const AgentGate = {
     if (pay && typeof pay === "object") {
       const rest = { .../** @type {Record<string, unknown>} */ (pay) };
       delete rest.underM;
-      const n = coveredOn(conn, rest.site);
+      const n = coveredOn(conn, [rest.site, rest.top]);
       shown = /** @type {GateWhat} */ ({ ...fields, pay: n ? { ...rest, underM: n } : rest });
     }
     const what = frozenCopy(shown);
@@ -719,20 +725,26 @@ export const AgentGate = {
    */
   allowed(conn, tool, asked, why, text) {
     const what = frozenCopy(asked);
-    // recorded-apis decision 38: counted by site for the pay question, under the grant in force.
-    const grant = queue.grants(Date.now()).find((g) => g.conn === conn);
-    if (grant) {
-      const had = coveredWrites.get(conn);
-      const c = had && had.until > Date.now() ? had : { until: 0, sites: new Map() };
-      c.until = grant.until;
-      const site = siteOfHost(/** @type {{ host?: unknown }} */ (what)?.host);
-      if (site) c.sites.set(site, (c.sites.get(site) ?? 0) + 1);
-      coveredWrites.set(conn, c);
-    }
     record(conn, tool, what, "allowance", why);
     ranAt = Date.now();
     const label = labels.get(conn);
     changed(label ? { kind: "allowed", conn, tool, what, label, text } : undefined);
+  },
+
+  /**
+   * A covered write reached the network (recorded-apis decision 38): counted by its host's site
+   * for the pay question, under the grant in force, which the count ends with.
+   * @param {ConnId} conn @param {string} host
+   */
+  coveredSent(conn, host) {
+    const grant = queue.grants(Date.now()).find((g) => g.conn === conn);
+    if (!grant) return;
+    const had = coveredWrites.get(conn);
+    const c = had && had.until > Date.now() ? had : { until: 0, sites: new Map() };
+    c.until = grant.until;
+    const site = siteOfHost(host);
+    if (site) c.sites.set(site, (c.sites.get(site) ?? 0) + 1);
+    coveredWrites.set(conn, c);
   },
 
   /**

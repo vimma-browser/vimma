@@ -1802,9 +1802,10 @@ the page's own and can carry tokens it put there; they come only from the agent'
   parentheses when that frame is of another site (a payment provider's hosted frame; a key step
   that presses nothing, and a frame with no host of its own, such as about:srcdoc, data: or
   blob:, name the tab's host), and the total the page states, quoted after "the page says" and
-  cut at 40 columns, then, when standing allowances ran writes for that connection on the
-  frame's site (its registrable domain) under the grant in force, their count as the gate kept
-  it (`· 43 writes ran under m`; a count in the caller's data is dropped; recorded-apis
+  cut at 40 columns, then, when standing allowances sent writes for that connection on the
+  frame's site or the tab's (registrable domains) under the grant in force, their count as the
+  gate kept it when each reached the network (`· 43 writes ran under m`; a count in the
+  caller's data is dropped; recorded-apis
   decision 38); a card field's value is **never** read, and the desktop notification names
   no site, amount or URL. Not covered: a load of another site is not stopped, so a hosted
   payment page reached through a button whose words are not on the list stops the agent only at that page's own card
@@ -2996,7 +2997,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   the write asked, every path argument but the last with the value it had, and a body of at
   most twice the length of the one asked or 2,000 characters when that is more, and when each
   boolean and null of a JSON body has the value it had and each number from 0 to 999 stays a
-  number from 0 to the larger of 10 and twice the largest asked at its field path
+  number from 0 to the larger of 10 and twice the largest asked at its field path, each a single
+  value there, never a list or an object (a body of more than 2,000 values or eight levels offers
+  no `m`)
   ([recorded-apis](../specs/recorded-apis.md) decision 37; M89 binds a recorded service's
   one-token values too); any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
@@ -3351,7 +3354,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     covered write; one without a
     digit is fixed like the others, since on a site whose paths name the action (`/cart/add.js`)
     it chooses what is done, and the hint then shows its value. A body or variable value that
-    was one token of at most 128 characters **must** stay one token (or empty) at its field
+    was one token of at most 128 characters, or empty, **must** stay one token or empty at its field
     path, beside M86's booleans and small numbers, so that no sentence goes into a field that
     held an id (recorded-apis decision 37).
     [`a covered write keeps the kind of each value of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),

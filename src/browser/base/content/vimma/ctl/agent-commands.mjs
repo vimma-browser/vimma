@@ -1330,6 +1330,8 @@ async function recordedSend(conn, state, args, rid, call) {
     // agent-chat-v2 V33: a covered write names its allowance, whose writes are one record line.
     const under = covered && key ? { under: { key, path: shownPath(entry) } } : {};
     if (wrote) AgentGate.wrote(conn, { ...wrote, ...under });
+    // recorded-apis decision 38: the pay question counts the covered writes that went out.
+    if (covered && outcome?.sent) AgentGate.coveredSent(conn, new URL(request.url).host);
   };
   /** A pause that held a write at its turn of the pace (behaviour 28), said as `busy`. */
   const paceHeld = {
@@ -2851,6 +2853,8 @@ const COMMANDS = {
       // agent-chat-v2 V33: a covered write names its allowance, whose writes are one line.
       const under = covered && key && op ? { under: { key, path: shownPath(op) } } : {};
       if (wrote) AgentGate.wrote(conn, { ...wrote, ...under });
+      // recorded-apis decision 38: the pay question counts the covered writes that went out.
+      if (covered && outcome?.sent) AgentGate.coveredSent(conn, new URL(request.url).host);
     };
     try {
       if (covered && op) {

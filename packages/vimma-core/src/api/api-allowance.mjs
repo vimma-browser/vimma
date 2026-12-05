@@ -149,7 +149,7 @@ export const writeKey = (service, op) => `api:${service.name}:${service.origin}:
  * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
  *   path: string, args: { name: string, value: string }[], query: string[],
  *   body: string[] | null, chars: number, inner?: string[], queryFixed?: string[],
- *   shape?: string, leaves: Map<string, unknown[]> }} WriteShape
+ *   shape?: string, leaves: Map<string, unknown[]> | null }} WriteShape
  */
 
 /**
@@ -170,51 +170,63 @@ const SMALL_NUMBER = 999;
 const SMALL_BOUND = 10;
 
 /**
- * The leaf values of a JSON value by the JSON of their field path, a list element as 0, as
- * recordedParts names its field paths; values below FIELD_DEPTH are not read.
+ * Every value of a JSON value by the JSON of its field path, a list element as 0, as
+ * recordedParts names its field paths: the leaves and the lists and objects that hold them, so
+ * that a value asked as a leaf is never covered by a list or an object in its place. `null` when
+ * the value holds more than FIELD_NAMES values or is deeper than FIELD_DEPTH, which offers no `m`
+ * and covers nothing, since a value past them would not be checked.
  * @param {unknown} value
- * @returns {Map<string, unknown[]>}
+ * @returns {Map<string, unknown[]> | null}
  */
 function leavesOf(value) {
   /** @type {Map<string, unknown[]>} */
   const out = new Map();
   let count = 0;
+  let overflow = false;
   /** @param {unknown} v @param {(string | number)[]} path */
   const walk = (v, path) => {
-    if (count > FIELD_NAMES || path.length > FIELD_DEPTH) return;
+    if (overflow) return;
+    if (path.length > FIELD_DEPTH || ++count > FIELD_NAMES) {
+      overflow = true;
+      return;
+    }
+    if (path.length) {
+      const key = JSON.stringify(path);
+      out.set(key, [...(out.get(key) ?? []), v]);
+    }
     if (Array.isArray(v)) {
       for (const item of v) walk(item, [...path, 0]);
     } else if (isObj(v)) {
       for (const [name, inner] of Object.entries(v)) walk(inner, [...path, name]);
-    } else if (path.length) {
-      count++;
-      const key = JSON.stringify(path);
-      out.set(key, [...(out.get(key) ?? []), v]);
     }
   };
   walk(value, []);
-  return out;
+  return overflow ? null : out;
 }
 
-/** One value's kind (recorded-apis decision 37), or null for a free one. @param {unknown} v */
+/**
+ * One value's kind (recorded-apis decision 37), or null for a free one: a list or an object, a
+ * longer number, or text with spaces. An empty value is a token. @param {unknown} v
+ */
 const kindOf = (v) =>
   v === null || typeof v === "boolean"
     ? "same"
     : typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= SMALL_NUMBER
       ? "small"
-      : typeof v === "string" && ACTION_VALUE.test(v.trim())
+      : typeof v === "string" && (v.trim() === "" || ACTION_VALUE.test(v.trim()))
         ? "token"
         : null;
 
 /**
  * The kinds the write asked holds, by field path (recorded-apis decision 37): the entries an
  * allowance keeps.
- * @param {Map<string, unknown[]>} leaves
+ * @param {Map<string, unknown[]> | null} leaves
  * @returns {ValueKind[]}
  */
 function valueKinds(leaves) {
   /** @type {ValueKind[]} */
   const out = [];
+  if (!leaves) return out;
   for (const [path, values] of leaves) {
     const kinds = new Set(values.map(kindOf));
     if (kinds.size !== 1 || kinds.has(null)) continue;
@@ -230,23 +242,30 @@ function valueKinds(leaves) {
 /**
  * Whether every value of a covered write keeps the kind the write asked had at its path.
  * @param {unknown} kinds  as the allowance holds them
- * @param {Map<string, unknown[]>} leaves  the covered write's
+ * @param {Map<string, unknown[]> | null} leaves  the covered write's
  */
 function keepsKinds(kinds, leaves) {
-  if (!Array.isArray(kinds)) return false;
+  /** @param {string} path */
+  const inList = (path) => {
+    try {
+      const parts = JSON.parse(path);
+      return Array.isArray(parts) && parts.includes(0);
+    } catch {
+      return false;
+    }
+  };
+  if (!Array.isArray(kinds) || !leaves) return false;
   return kinds.every((k) => {
     if (!isObj(k) || typeof k.path !== "string") return false;
     const values = leaves.get(k.path) ?? [];
+    // A value asked must still be there, unless a list holds it, which may now be empty; one
+    // that became a list or an object fails its kind below.
+    if (!values.length && !inList(k.path)) return false;
     if (k.kind === "same") {
       const asked = k.values;
       return Array.isArray(asked) && values.every((v) => asked.includes(v));
     }
-    if (k.kind === "token") {
-      // An empty value carries nothing, so it may stand for a token.
-      return values.every(
-        (v) => typeof v === "string" && (v.trim() === "" || ACTION_VALUE.test(v.trim())),
-      );
-    }
+    if (k.kind === "token") return values.every((v) => kindOf(v) === "token");
     if (k.kind === "small" && typeof k.max === "number") {
       const bound = Math.max(SMALL_BOUND, 2 * k.max);
       return values.every(
@@ -482,6 +501,8 @@ export function writeShape(op, request, service) {
       queryFixed: r.queryFixed,
       shape: op.recorded.shape,
       leaves: r.leaves,
+      // recorded-apis decision 37: a body whose values are not all read is never covered.
+      ...(r.leaves === null ? { matched: false } : {}),
     };
   }
   const url = new URL(request.url);
@@ -490,7 +511,7 @@ export function writeShape(op, request, service) {
   // 13). Two arguments in one segment (`/{a}.{b}`) split where the pattern guesses, so which
   // value is fixed would be a guess too (second review of Delivery 13): never covered either.
   const { m, args, guessed } = pathMatch(op.path, url.pathname, basePath);
-  return {
+  const published = {
     ...head,
     matched: !!m && !guessed,
     args,
@@ -499,6 +520,9 @@ export function writeShape(op, request, service) {
     chars: (request.body ?? "").length,
     leaves: leavesOf(jsonObject(request.body) ?? {}),
   };
+  // recorded-apis decision 37: a body whose values are not all read is never covered.
+  if (published.leaves === null) published.matched = false;
+  return published;
 }
 
 /**

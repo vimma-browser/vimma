@@ -2502,11 +2502,13 @@ Facts of other tools:
     `express`, `public` or `recurring`, a quantity of 99 where the one asked was 2, a sentence
     in a field that showed a product id. So the allowance now records the kind of each value
     of the body (a GraphQL operation's variables) at its field path, list elements under one
-    path, and a covered write must keep it:
+    path, and a covered write must keep it there, as a single value and never a list or an
+    object in its place; a body with more values than Vimma reads (2,000) or deeper than eight
+    levels offers no `m` and is never covered:
     - a boolean or null keeps its value, because a flip is a different order and the user saw
       only the one asked;
-    - a value that was one token of at most 128 characters stays one token (an empty value
-      too), so that no message or copied text goes into a field that held an id;
+    - a value that was one token of at most 128 characters, or empty, stays one token or
+      empty, so that no message or copied text goes into a field that held an id or nothing;
     - a number from 0 to 999 stays a number from 0 to the larger of 10 and twice the largest
       asked at that path, so a basket line of 1 allows up to 10 and one of 6 up to 12;
     - a longer number (an id), free text and a path whose values were of mixed kinds stay
@@ -2526,8 +2528,9 @@ Facts of other tools:
 
 38. **The covered writes are counted where they matter.** Every payment question
     (mcp-checkpoints C6) names how many writes
-    standing allowances ran for that connection on the payment's site (its registrable
-    domain) under the grant in force, as Vimma counted them: `▲ … wants to pay: "Maksa" on
+    standing allowances sent for that connection on the payment's site (its registrable
+    domain; for a payment provider's frame, the frame's site and its tab's) under the grant in
+    force, as Vimma counted them when each reached the network: `▲ … wants to pay: "Maksa" on
 shop.example · the page says "84,20 €" · 43 writes ran under m`. A user who asked for 25
     things sees 43 before the yes. The count is Vimma's, from the gate's own record of each
     covered write; a count in the caller's data is dropped. It is held in memory with the

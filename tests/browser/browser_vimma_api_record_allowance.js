@@ -337,7 +337,8 @@ addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its
     const payAsked = async (pay) => {
       const pending = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
       const q = await questionOf(conn);
-      AgentGate.answer(q.id, { kind: "deny" });
+      // A yes, so that the noes of three questions in a row do not mute the agent.
+      AgentGate.answer(q.id, { kind: "once" });
       await pending;
       return q;
     };
@@ -349,6 +350,12 @@ addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its
         .join(""),
       ' wants to pay: "Pay" on www.example.com · 2 writes ran under m',
     );
+    // A count in the caller's data is replaced by the gate's.
+    const forged = await payAsked({ text: "Pay", site: "example.com", underM: 99 });
+    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (forged.what).pay.underM, 2);
+    // A payment provider's frame of another site names the shop's count, its tab's.
+    const framed = await payAsked({ text: "Pay", site: "pay.example.org", top: "www.example.com" });
+    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (framed.what).pay.underM, 2);
     const other = await payAsked({ text: "Pay", site: "shop.example.org", underM: 99 });
     Assert.equal(
       /** @type {{ pay: { underM?: number } }} */ (other.what).pay.underM,
