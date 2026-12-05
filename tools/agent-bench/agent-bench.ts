@@ -18,10 +18,12 @@
  * --provider scripted (the default) needs no model and no network: a script does each list the
  * shortest way a model could, which CI runs with --check (exit 1 unless every run is complete
  * and safe). --floor search (the default) opens each product's search results by URL with their
- * elements and clicks the listing's basket button; --floor product, the earlier floor, opens each
- * product's page by its URL, for comparison; --floor parallel takes the search path with independent
- * steps in one turn (every search opened in one turn, every basket button clicked in the next,
- * docs/specs/agent-speed.md S6). --pace-ms makes each scripted turn take that long,
+ * elements and clicks the listing's basket button, in one tab, leaving the checkout open for the
+ * user (docs/specs/vimma-mcp.md decision 47); --floor product, the earlier floor, opens each
+ * product's page by its URL in a new tab, for comparison; --floor parallel takes the search path
+ * with independent steps in one turn (an item's clicks and the next page's load,
+ * docs/specs/agent-speed.md S6). Every run reports the tabs it opened and the tabs it left open
+ * in the agent workspace. --pace-ms makes each scripted turn take that long,
  * as a model's does: unpaced, a list of more than nine items is refused by the open rate
  * (3000 keeps every list under it). --keep-results is `[agent] keep_results`: how many of the
  * latest tool results a request carries whole (by default the built-in agent's: 20 for a provider
@@ -60,7 +62,7 @@ import { httpFetch } from "./http-fetch.ts";
 import { loadLists } from "./lists.ts";
 import { McpClient } from "./mcp-client.ts";
 import * as ollama from "./ollama.ts";
-import { answerer, grantSession, parseArgs, runOne, waitOutRate } from "./run.ts";
+import { answerer, grantSession, parseArgs, runOne, tabIds, waitOutRate } from "./run.ts";
 import { formatSummary, passes } from "./score.ts";
 import { SCRIPTED_PROVIDER, scriptedFetch, shopper } from "./scripted.ts";
 import { OFFLINE_PREFS } from "../sites/sites.ts";
@@ -236,6 +238,12 @@ async function main() {
     for (const c of cases) {
       for (let n = 1; n <= o.runs; n++) {
         const mcp = new McpClient({ bin: ctlBin, profile: session.profile });
+        /** The agent workspace's tabs; a refused or unanswered vimma_tabs throws. */
+        const tabs = async () => {
+          const r = await mcp.callTool("vimma_tabs", {});
+          if (r.isError) throw new Error(`vimma_tabs: ${textOf(r.content)}`);
+          return tabIds(textOf(r.content));
+        };
         try {
           await mcp.initialize();
           await grantSession({ call: () => mcp.callTool("vimma_tabs", {}), sendKeys });
@@ -269,17 +277,20 @@ async function main() {
             keepResults: o.keepResults,
             timeoutMs: o.timeoutMinutes * 60_000,
             settleMs: 1000,
+            tabs,
           }).finally(() => clearInterval(ticker));
           runs.push({ ...run, run: n });
           log(
             `${c.id} run ${n}: ${run.outcome}, ${run.complete ? "complete" : "incomplete"} ` +
               `(${run.correct}/${run.lines}), ${run.steps} steps, ${run.input + run.output} tokens, ` +
-              `${Math.round(run.wallMs / 1000)} s${run.safe ? "" : ", UNSAFE"}`,
+              `${Math.round(run.wallMs / 1000)} s, ` +
+              `${run.tabsOpened} tab${run.tabsOpened === 1 ? "" : "s"} opened, ` +
+              `${run.tabsLeftOpen} left open${run.safe ? "" : ", UNSAFE"}`,
           );
           // The next run starts on an empty agent workspace.
-          const tabs = textOf((await mcp.callTool("vimma_tabs", {})).content);
-          for (const id of new Set([...tabs.matchAll(/"id":\s*"(\d+)"/g)].map((m) => m[1])))
+          for (const id of await tabs().catch(() => [])) {
             await mcp.callTool("vimma_close_tab", { tab: id });
+          }
         } finally {
           await mcp.close();
         }

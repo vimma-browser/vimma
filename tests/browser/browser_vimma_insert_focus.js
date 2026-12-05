@@ -12,6 +12,10 @@ const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
 
+const { VimmaActors } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs",
+);
+
 const ROOT = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
   "https://example.com",
@@ -385,6 +389,42 @@ add_task(async function after_esc_a_page_refocusing_its_field_stays_in_normal() 
     TRAP,
     "insert",
   );
+});
+
+// Behaviour 7: `gi` enters insert twice, by the field's focus report and by its own answer that a
+// field took focus, which comes after it. Esc pressed between the two leaves insert, and the late
+// answer does not undo it (#1873: on a busy runner a test's Esc came between them).
+add_task(async function esc_before_gi_s_answer_stays_in_normal() {
+  const focusNthInput = VimmaActors.focusNthInput;
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((resolve) => (release = () => resolve(undefined)));
+  /** @type {Promise<boolean> | null} */
+  let answered = null;
+  VimmaActors.focusNthInput = (/** @type {Parameters<typeof focusNthInput>} */ ...args) =>
+    (answered = (async () => {
+      const took = await focusNthInput.apply(VimmaActors, args);
+      await held;
+      return took;
+    })());
+  try {
+    await withPage(async (browser) => {
+      EventUtils.synthesizeKey("g");
+      EventUtils.synthesizeKey("i");
+      await waitForMode(browser, "insert");
+      await waitForActive(browser, "first");
+      await leaveInsert(browser);
+      release();
+      Assert.ok(await answered, "gi's field took focus");
+      await TestUtils.waitForTick();
+      Assert.equal(VimmaHost._browserMode(browser), "normal", "gi's answer leaves Esc's normal");
+      await pageFocuses(browser, "first");
+      await SpecialPowers.spawn(browser, [], () => {});
+      Assert.equal(VimmaHost._browserMode(browser), "normal", "Esc's hold is still on");
+    });
+  } finally {
+    VimmaActors.focusNthInput = focusNthInput;
+  }
 });
 
 add_task(async function after_esc_on_a_trapping_page_i_click_and_tab_enter_insert() {

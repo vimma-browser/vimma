@@ -3807,8 +3807,9 @@ with the rest of your computer.
   besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a form
   whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
   card field on screen and a button worded otherwise, such as `Continue` or an icon) runs under the
-  grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)),
-  and so does a button whose script sends data without a form.
+  grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
+  A button whose script sends data without a form asks as a form does once the agent has typed
+  text or personal details into the page.
   Every call under a grant shows a notice and a row in
   `:mcp log`, so you can see where it went. A bare `a` lasts until the agent quits, which can be
   hours: give a grant for a task you are watching, a count (`15a`) when you want it to lapse by
@@ -4029,9 +4030,14 @@ inside an embedded frame that updates the page around it reads as no change.
   `the page tried to submit a form to example.com; Vimma stopped it`, and asks you properly by
   clicking the form's submit button. Your own submissions in an agent tab, and those of a page
   the agent has not touched, go through. A button whose script sends data without a form (with
-  `fetch`) cannot be told apart from any other button by what it sends: under a grant the agent
-  can press it unasked, with a notice and a row in `:mcp log`, unless its words or the page's
-  card fields say it may pay.
+  `fetch`) cannot be told apart from any other button by what it sends, so Vimma looks at what
+  the agent typed into the page: after the agent typed text or personal details there, a click
+  on a button that is not a form's, or on a link that leads nowhere but runs the page's script,
+  asks as such a form would, showing what was typed
+  (`▲ … wants to send what it typed: "Save" on shop.example  street "…"`), with
+  `a always here` for that button on that site; once you allow it, those values do not ask again. A search box (`type=search`) and a small
+  quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
+  as soon as it changes is not covered.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
   tab for you; the agent only learns its text, as untrusted content.
 - **A grant covers clicks** (not submissions or payments): each shows
@@ -4223,7 +4229,9 @@ The agent gets three tools: `vimma_api_find` finds an operation, `vimma_api_call
 first uses it.
 
 With no service in force (none kept and on, and none being tried), the tools find nothing, and
-Vimma's own agent is not offered them. An MCP agent can still propose a service, whose
+Vimma's own agent is not offered them, unless its conversation is
+[recording a site](#telling-an-agent-to-record-a-sites-api) or has a recording waiting to be
+proposed. An MCP agent can still propose a service, whose
 description Vimma reads before it asks you. `[mcp] api_propose = "off"` in `config.toml` refuses
 every proposal before anything is read or asked; with that and no service file, agents have no
 API and Vimma downloads no description.
@@ -4907,8 +4915,10 @@ them lets an agent later call the few it needs instead of driving pages. This is
 built and is off unless `vimma.feature.api_record` is on in `about:config`.
 
 Tell the agent in words, for example "search the shop for oat drink and record the site's API
-while you do it". The agent opens the site and asks for the recording with `vimma_api_record`;
-Vimma asks you every time, also under a grant:
+while you do it": an agent connected over MCP, or a conversation of
+[Vimma's own agent](#vimmas-own-agent). The agent opens the site and asks for the recording with
+`vimma_api_record`; Vimma asks you every time, also under a grant. For Vimma's own agent the
+question waits in its conversation for as long as the task runs:
 
 ```text
 ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
@@ -4925,7 +4935,10 @@ Vimma asks you every time, also under a grant:
   type `:api record stop`, and at its caps. It does not end when a tab closes or with
   `:mcp revoke`.
 - The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
-  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing.
+  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
+  own agent is given the API tools from the step after its recording starts, and in the
+  conversation's later tasks while that recording waits to be proposed, so "propose what you
+  recorded" in a new message works too.
 - **What it did not cover.** Some sites send their results as pages (HTML, or a framework's
   React Server Components) or search on another company's server. A recording cannot use
   those, and its stop says so, as the agent's result and `:api`'s view of it do:
@@ -5064,10 +5077,10 @@ ending the one in force:
   ([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)): a payment
   spends your money, and a form that sends a message, a name, an address, a password or a file
   is where sign-ups and messages happen. A form that sends only the page's own values, such as a
-  basket's product and quantity, runs under the grant like any other click. Three gaps:
+  basket's product and quantity, runs under the grant like any other click; so does a button whose
+  script sends what the agent typed without a form, judged by the same rule. Two gaps:
   `a always here` on a form's question lets that button on that site send its later forms without
-  asking until the grant ends; a button whose script sends data without a form is an ordinary
-  click, whatever it sends; and a checkout Vimma does not recognise as one runs under the grant
+  asking until the grant ends; and a checkout Vimma does not recognise as one runs under the grant
   ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
 - **An address on a site the task has not used**: the first time the agent opens an address it
   wrote itself, types into a page, or names a service's description on a site outside its task,

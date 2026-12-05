@@ -27,6 +27,8 @@ import {
   actTargetOf,
   cardFieldShown,
   passwordFieldShown,
+  typedEntriesOf,
+  typedValueOf,
   defaultSubmitOf,
   fillField,
   fillTargetOf,
@@ -112,6 +114,23 @@ export class AgentPage {
    * @type {AgentStep<"kept" | "reset"> | null}
    */
   #agentFill = null;
+  /**
+   * The fields an agent's fills set in this document (docs/specs/agent-typed-sends.md Y1): a
+   * later click a script may send them from asks, unless the user allowed that button with them.
+   * @type {Set<Element>}
+   */
+  #typed = new Set();
+  /**
+   * The number of the agent's last fill here: a click asked about what was typed names it, and
+   * runs, and forgets the fields, only while no fill came after the question (Y4).
+   */
+  #typedGen = 0;
+  /**
+   * The value each typed field had when a click the user allowed with it ran (Y4): a field that
+   * still holds it is not asked about again.
+   * @type {WeakMap<Element, string>}
+   */
+  #typedSent = new WeakMap();
   /**
    * How to skip each agent step that is still to run after its reply here (#afterReply): the
    * page's trusted `pagehide` skips them all.
@@ -295,7 +314,7 @@ export class AgentPage {
    * replaced since.
    * @param {{ op: string, gen: number, id: number, submit?: unknown, href?: unknown,
    *   until?: unknown, value?: unknown, expect?: unknown, by?: unknown, skip?: unknown,
-   *   step?: unknown }} data
+   *   step?: unknown, typed?: unknown }} data
    */
   element(data) {
     const known = isIndex(data?.gen) && isIndex(data?.id) && data.gen === this.#agentEls.gen;
@@ -348,6 +367,10 @@ export class AgentPage {
       case "pay":
         // docs/specs/mcp-checkpoints.md C6, C7: what the pressed control says, the total before it.
         return payInfoOf(el, data.by === "form" ? "form" : "click");
+      case "typed":
+        // docs/specs/agent-typed-sends.md Y1: what the agent's fills left in this document, and
+        // their generation, which the click the question allows names (Y4).
+        return { ...typedEntriesOf([...this.#typed], this.#typedSent), gen: this.#typedGen };
       case "sent": {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
         /** @type {Set<Element>} */
@@ -387,6 +410,10 @@ export class AgentPage {
       if (Date.now() > until || !this.#hooks.onPage(el) || !this.#fillAsAsked(el, asked)) {
         return "skipped";
       }
+      // Remembered before it is set, whatever the page then does with it: what the field holds
+      // is judged at the click.
+      this.#typed.add(el);
+      this.#typedGen++;
       return this.#hooks.asAgent(() => fillField(el, value)) ? "kept" : "reset";
     });
     return "ok";
@@ -473,14 +500,20 @@ export class AgentPage {
    * whose time is up (`until`, ms since the epoch) clicks nothing: the parent stopped waiting.
    * @param {Element | undefined} el
    * @param {{ gen: number, id: number, submit?: unknown, href?: unknown, until?: unknown,
-   *   step?: unknown }} asked  `submit`: the method and destination the question named, or
-   *   null; `step`: the parent's number for this step, said back if it is skipped
+   *   step?: unknown, typed?: unknown }} asked  `submit`: the method and destination the
+   *   question named, or null; `step`: the parent's number for this step, said back if it is
+   *   skipped; `typed`: the generation of the typed fields the click was judged with
    * @returns {"ok" | "gone" | "changed"}
    */
   #agentActivate(el, asked) {
     if (!el || !actTargetOf(el).alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     if (!this.#asAsked(el, asked)) return "changed";
+    // docs/specs/agent-typed-sends.md Y4: a click asked about what was typed runs only while no
+    // fill came after the question, checked here and again just before the press.
+    const typed = typeof asked.typed === "number" ? asked.typed : null;
+    if (typed !== null && typed !== this.#typedGen) return "changed";
+    const typedStill = () => typed === null || typed === this.#typedGen;
     /** @type {AgentStep<"clicked">} */
     const click = { gen: asked.gen, id: asked.id, step: stepOf(asked), outcome: "pending" };
     this.#agentClick = click;
@@ -496,10 +529,13 @@ export class AgentPage {
       }
       this.#startStepWatch();
       // A busy page can delay this past the parent's wait: then nothing is clicked.
-      const press = () =>
-        Date.now() <= until &&
-        this.#hooks.onPage(el) &&
-        this.#hooks.press(el, () => this.#asAsked(el, asked));
+      const press = () => {
+        if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
+        // Y4: the values the question showed are sent now; a field that keeps its value is not
+        // asked about again, and a new value is.
+        if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
+        return this.#hooks.press(el, () => this.#asAsked(el, asked));
+      };
       // Only a click the question named as a submission has one to name (M28).
       const ran = asked.submit ? this.#claimSubmission(click.step, press) : press();
       return ran ? "clicked" : "skipped";

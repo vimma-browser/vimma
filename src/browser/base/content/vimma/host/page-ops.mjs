@@ -53,13 +53,13 @@ function load(browser, url) {
 }
 
 /**
- * The runners, given how the host enters explicit insert in a tab and shows a notice in its
- * window.
- * @param {(browser: MozBrowser) => void} enterInsert
+ * The runners, given how the host enters explicit insert in a tab once a field took focus, unless
+ * the user pressed Esc meanwhile, and shows a notice in its window.
+ * @param {(browser: MozBrowser) => () => void} insertLater
  * @param {(browser: MozBrowser, text: string) => void} notify
  * @returns {Record<string, (browser: MozBrowser, action: Action) => void>}
  */
-export function pageRunners(enterInsert, notify) {
+export function pageRunners(insertLater, notify) {
   /** `p` / `P`: the clipboard as a URL or a search, through `:open`'s path; never a script. */
   const openClipboard = (/** @type {MozBrowser} */ b, /** @type {"current" | "tab"} */ where) => {
     const win = browserWindowOf(b);
@@ -89,7 +89,8 @@ export function pageRunners(enterInsert, notify) {
     "page.open_clipboard_new_tab": (b) => openClipboard(b, "tab"),
     // Insert only once a field has focus: with none, the page stays in normal (unlike `i`).
     "page.focus_input": async (b, a) => {
-      if (await VimmaActors.focusNthInput(b, a.count)) enterInsert(b);
+      const enterInsert = insertLater(b);
+      if (await VimmaActors.focusNthInput(b, a.count)) enterInsert();
       else notify(b, NO_FIELD);
     },
     "page.url_up": (b, a) => goTo(b, urlUp(pageUrl(b.currentURI?.spec ?? ""), a.count)),

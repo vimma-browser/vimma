@@ -438,6 +438,25 @@ export const AgentAct = {
   },
 
   /**
+   * What the agent's fills left in the document of `target`, for the question of a click a
+   * script may send them from (docs/specs/agent-typed-sends.md Y1, Y2), or null when the page
+   * did not say in time.
+   * @param {HintTarget} target
+   */
+  async typed(target) {
+    const typed = await bounded(AgentActors.agentTyped(target), null, COLLECT_TIMEOUT_MS);
+    if (!typed) return null;
+    return {
+      ...typed,
+      fields: typed.fields.map((f) => ({
+        ...f,
+        name: wf(f.name),
+        ...(f.value !== undefined ? { value: wf(f.value) } : {}),
+      })),
+    };
+  },
+
+  /**
    * The password and payment card fields `browser`'s page shows, for a show's or a payment's
    * question (docs/specs/agent-task-sites.md T7).
    * @param {MozBrowser} browser
@@ -551,14 +570,20 @@ export const AgentAct = {
    * `activate`, once no other click runs on the tab.
    * @param {MozTabBrowser} browser @param {HintTarget} target
    * @param {{ submit: { method: string, action: string } | null, href: string | null,
-   *   inUse: () => boolean, hover?: boolean, still?: () => boolean }} asked  `hover`: an
+   *   inUse: () => boolean, hover?: boolean, still?: () => boolean, typed?: number }} asked
+   *   `typed`: the generation of the document's typed fields the question showed
+   *   (docs/specs/agent-typed-sends.md Y4); `hover`: an
    *   agent's hover of the element (docs/specs/hover.md decision 9) in place of the click, waited
    *   for and reported the same way; `still`: whether it may still run, checked just before
    * @returns {Promise<{ refused: string, blocked?: string } | { navigated: boolean,
    *   loading: boolean, dialog?: { type: string, text: string }, blocked?: string,
    *   stopped?: "in-use", changed?: string[] }>}
    */
-  async activateNow(browser, target, { submit, href, inUse, hover = false, still = () => true }) {
+  async activateNow(
+    browser,
+    target,
+    { submit, href, inUse, hover = false, still = () => true, typed },
+  ) {
     const before = { ...pageOf(browser), title: titleOf(browser) };
     // A hover is marked too, with no submission allowed: one its handlers try is stopped (M67).
     const marked = await bounded(AgentActors.agentMark(browser, submit), false, COLLECT_TIMEOUT_MS);
@@ -573,7 +598,7 @@ export const AgentAct = {
       const reply = await bounded(
         hover
           ? AgentActors.agentHover(target, { until })
-          : AgentActors.agentActivate(target, { submit, href, until }),
+          : AgentActors.agentActivate(target, { submit, href, until, typed }),
         "gone",
         COLLECT_TIMEOUT_MS,
       );

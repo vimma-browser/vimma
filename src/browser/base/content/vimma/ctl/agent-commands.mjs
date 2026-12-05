@@ -1750,6 +1750,30 @@ export function endRecordingOf(conn, reason) {
   ApiRecorder.endFor(conn, reason);
 }
 
+/**
+ * What a conversation's next request to its model offers of the recording's tools
+ * (recorded-apis behaviour 54, decision 35), read for each request. `record`: a start could
+ * pass, with MCP and recorded APIs on and `[mcp] api_propose` read and not "off"; whether a
+ * recording runs, the user's or another agent's, changes nothing, so the list tells the model
+ * nothing of the user's recordings (RA8). `apis`: a recording that `conn` itself asked for runs,
+ * or the seen list it left still waits with no service file of its name, so that the task that
+ * recorded, or a later one, can propose from it. A later list of the name, whoever recorded it,
+ * is not the conversation's, and the user's own seen lists never count (M94).
+ * @param {ConnId} conn
+ */
+export function recordToolsOf(conn) {
+  const record = ApiRecorder.enabled && proposeRefusal() === null;
+  if (ApiRecorder.running?.by === conn) return { record, apis: true };
+  const last = ApiRecorder.lastOf(conn);
+  const list = last?.list?.deref();
+  const waits =
+    !!last &&
+    !!list &&
+    ApiRecorder.seen(last.name) === list &&
+    !ApiHost.rows.some((r) => r.fileName === serviceFileName(last.name));
+  return { record, apis: waits };
+}
+
 /** The refusal of a proposal without spec and base while Vimma records nothing (I13). */
 const RECORDED_UNAVAILABLE =
   "a proposal without spec and base names operations of a recording, and this Vimma has no " +
@@ -4037,6 +4061,45 @@ const COMMANDS = {
       if (key) here = { site: wf(site), key };
       covered = isConsequential(step) ? (key ?? undefined) : true;
     }
+    // docs/specs/agent-typed-sends.md Y1-Y3: a click that sends no form and follows no link, in a
+    // document where the agent typed text or personal details, may be a script sending them: it
+    // asks as such a form does, and `a` allows that button on this site for the rest of the grant.
+    /** @type {(import("../core/agent-checkpoint.mjs").SentFields & { text: string, site: string }) | null} */
+    let typed = null;
+    /** The generation of the typed fields the question shows, which the click names (Y4). */
+    let typedGen = /** @type {number | undefined} */ (undefined);
+    // Y5: a button, or a link that leads to no other document (`javascript:`, or this page with
+    // another fragment), as a page's script sends from; not an option, tab or other clickable.
+    const scriptLink =
+      !!element.href &&
+      (/^javascript:/i.test(element.href) ||
+        element.href.replace(/#.*$/s, "") === tabUrl(asked.tab).replace(/#.*$/s, ""));
+    const sends = element.kind === "button" ? !element.href : scriptLink;
+    if (!element.submit && !pay && sends) {
+      const left = await AgentAct.typed(found.target);
+      typedGen = left?.gen;
+      const step = { pay: false, sent: left };
+      if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
+        const site = siteOfTab(asked.tab);
+        const key = mayAllowHere(step)
+          ? allowanceKey({
+              site,
+              method: "script",
+              action: tabUrl(asked.tab),
+              text: element.text ?? "",
+            })
+          : null;
+        if (key) here = { site: wf(site), key };
+        covered = key ?? undefined;
+        typed = {
+          ...(left
+            ? { fields: left.fields, hidden: left.hidden, more: left.more }
+            : { fields: [], hidden: 0, more: 0, unread: /** @type {true} */ (true) }),
+          text: wf(element.text ?? ""),
+          site: wf(site),
+        };
+      }
+    }
     const grantedNow = granted(conn);
     const what = {
       ...base,
@@ -4048,11 +4111,21 @@ const COMMANDS = {
       ...(sent ? { sent: unmarked(sent) } : {}),
       ...(pay ? { pay } : {}),
       ...(pay ? await pageFacts(conn, asked.tab) : {}),
+      ...(typed ? { typed } : {}),
       ...(here && grantedNow ? { here } : {}),
     };
     // F15, mcp-checkpoints C1: a submission or a payment asks every time, also under a grant,
     // and its yes neither makes nor ends a grant, but for a form the grant covers (above).
-    await ask(conn, "agent-activate", what, state, rid, undefined, !!submit || !!pay, covered);
+    await ask(
+      conn,
+      "agent-activate",
+      what,
+      state,
+      rid,
+      undefined,
+      !!submit || !!pay || !!typed,
+      covered,
+    );
     let found2;
     try {
       found2 = stillAsAsked(agent, id, what.url, conn);
@@ -4063,6 +4136,8 @@ const COMMANDS = {
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
+        // agent-typed-sends Y4: the child clicks only while no fill came after the question.
+        ...(typedGen !== undefined ? { typed: typedGen } : {}),
         // The child clicks only if the element still submits there, and lets only that through.
         submit: element.submit
           ? {
@@ -4881,7 +4956,16 @@ export async function runAgentCommand(conn, state, command, args, rid) {
       if (/** @type {{ reason?: unknown }} */ (e)?.reason !== "in-use") hold?.(null);
       throw e;
     }
-    hold?.(result);
+    try {
+      hold?.(result);
+    } catch (e) {
+      // A start whose result the login wait withholds records nothing (M93, RA14): its agent is
+      // told it failed, so the recording must not run on unknown to it.
+      if (request.command === "agent-api-record" && ApiRecorder.running?.by === conn) {
+        ApiRecorder.stop("agent");
+      }
+      throw e;
+    }
     return withApiHint(conn, request, result);
   } finally {
     release?.();
