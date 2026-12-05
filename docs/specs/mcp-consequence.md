@@ -120,6 +120,8 @@ two-shop scenario.
    Rejected: free text of any value, because a quantity box written as a text input would make
    every basket form ask again; the field's name (`message`, `comment`), because names are the
    page's choice in any language, the same weakness as the pay words.
+   (Since changed: the same rule judges what an agent typed into a page before a click on a
+   button that sends no form; [agent-typed-sends](agent-typed-sends.md) Y1.)
 3. **A doubt asks (K3).** When the child does not say in time what the form sends, says
    something malformed, the form sends more fields than the question can list, or a value is
    longer than the child reads of it, the submission asks, because a missed question can send a message or an order while a wrong one

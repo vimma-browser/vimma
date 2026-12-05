@@ -65,7 +65,8 @@ const MAX_COUNT_DIGITS = 4;
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
  *   shareSignIn?: unknown, record?: unknown, stop?: unknown, media?: unknown, values?: unknown,
  *   newSite?: { site?: unknown, key?: unknown } | null,
- *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null }} What
+ *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null,
+ *   typed?: (SentWhat & { text?: unknown, site?: unknown }) | null }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   `newSite`: under a grant, an address the agent wrote to a site the task has not used, whose
@@ -276,7 +277,8 @@ export const noGrant = (q) =>
 
 /**
  * Whether the question is a checkpoint (docs/specs/mcp-checkpoints.md C1): a step that pays
- * (`pay`) or sends a form (`submit`), a write through a service's API (`write`,
+ * (`pay`) or sends a form (`submit`), a click a script may send what the agent typed from
+ * (`typed`, docs/specs/agent-typed-sends.md Y2), a write through a service's API (`write`,
  * docs/specs/agent-apis.md behaviour 17), a proposal of a service for apis/ (behaviour
  * 23), or a file the agent saves (docs/specs/agent-export.md behaviour 7), asked under any
  * grant with `y` and `n` only.
@@ -285,6 +287,7 @@ export const noGrant = (q) =>
 export const isCheckpoint = (q) =>
   !!q.what?.pay ||
   !!q.what?.submit ||
+  !!q.what?.typed ||
   (q.tool === API_CALL && !!q.what?.write) ||
   isSignInAsk(q) ||
   isProposal(q) ||
@@ -1282,15 +1285,28 @@ function checkpointLine(q, who, slot) {
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
+  // docs/specs/agent-typed-sends.md Y2: a click a script sends from, after the agent typed text
+  // or personal details into the page, shows the button, the site and what was typed.
+  const typed = !pay && w.typed && typeof w.typed === "object" ? w.typed : null;
   /** @type {Part[]} */
   const parts = [
     { text: CHECKPOINT_GLYPH, warn: true },
     { text: " " },
     ...who,
     { text: " " },
-    { text: pay ? "wants to pay" : "wants to send a form", warn: true },
+    {
+      text: pay ? "wants to pay" : typed ? "wants to send what it typed" : "wants to send a form",
+      warn: true,
+    },
     { text: ": " },
   ];
+  if (typed) {
+    parts.push({ text: '"' }, { text: cutTitle(pageText(typed.text)), isolate: "auto" });
+    parts.push({ text: '" on ' }, { text: clean(typed.site), strong: true, isolate: "ltr" });
+    parts.push(...sentParts(typed, "  "));
+    if (w.elements === true) parts.push({ text: ", then vimma_elements" });
+    return { parts, hint: w.here ? "y send it · a always here · n stop" : "y send it · n stop" };
+  }
   if (pay) {
     const keys = clean(pay.keys);
     if (keys) parts.push({ text: "keys " }, { text: keys, isolate: "ltr" });
@@ -1916,6 +1932,10 @@ export function checkpointNotice(q, here = false, choice = "keep") {
   if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
   if (isRecordAsk(q))
     return `allowed recording ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`;
+  // docs/specs/agent-typed-sends.md Y2.
+  if (w.typed && typeof w.typed === "object") {
+    return `allowed "${cutTitle(pageText(w.typed.text))}" on ${clean(w.typed.site)} to send what was typed`;
+  }
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `allowed sending the form to ${to}`;
 }

@@ -4033,6 +4033,45 @@ const COMMANDS = {
       if (key) here = { site: wf(site), key };
       covered = isConsequential(step) ? (key ?? undefined) : true;
     }
+    // docs/specs/agent-typed-sends.md Y1-Y3: a click that sends no form and follows no link, in a
+    // document where the agent typed text or personal details, may be a script sending them: it
+    // asks as such a form does, and `a` allows that button on this site for the rest of the grant.
+    /** @type {(import("../core/agent-checkpoint.mjs").SentFields & { text: string, site: string }) | null} */
+    let typed = null;
+    /** The generation of the typed fields the question shows, which the click names (Y4). */
+    let typedGen = /** @type {number | undefined} */ (undefined);
+    // Y5: a button, or a link that leads to no other document (`javascript:`, or this page with
+    // another fragment), as a page's script sends from; not an option, tab or other clickable.
+    const scriptLink =
+      !!element.href &&
+      (/^javascript:/i.test(element.href) ||
+        element.href.replace(/#.*$/s, "") === tabUrl(asked.tab).replace(/#.*$/s, ""));
+    const sends = element.kind === "button" ? !element.href : scriptLink;
+    if (!element.submit && !pay && sends) {
+      const left = await AgentAct.typed(found.target);
+      typedGen = left?.gen;
+      const step = { pay: false, sent: left };
+      if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
+        const site = siteOfTab(asked.tab);
+        const key = mayAllowHere(step)
+          ? allowanceKey({
+              site,
+              method: "script",
+              action: tabUrl(asked.tab),
+              text: element.text ?? "",
+            })
+          : null;
+        if (key) here = { site: wf(site), key };
+        covered = key ?? undefined;
+        typed = {
+          ...(left
+            ? { fields: left.fields, hidden: left.hidden, more: left.more }
+            : { fields: [], hidden: 0, more: 0, unread: /** @type {true} */ (true) }),
+          text: wf(element.text ?? ""),
+          site: wf(site),
+        };
+      }
+    }
     const grantedNow = granted(conn);
     const what = {
       ...base,
@@ -4044,11 +4083,21 @@ const COMMANDS = {
       ...(sent ? { sent: unmarked(sent) } : {}),
       ...(pay ? { pay } : {}),
       ...(pay ? await pageFacts(conn, asked.tab) : {}),
+      ...(typed ? { typed } : {}),
       ...(here && grantedNow ? { here } : {}),
     };
     // F15, mcp-checkpoints C1: a submission or a payment asks every time, also under a grant,
     // and its yes neither makes nor ends a grant, but for a form the grant covers (above).
-    await ask(conn, "agent-activate", what, state, rid, undefined, !!submit || !!pay, covered);
+    await ask(
+      conn,
+      "agent-activate",
+      what,
+      state,
+      rid,
+      undefined,
+      !!submit || !!pay || !!typed,
+      covered,
+    );
     let found2;
     try {
       found2 = stillAsAsked(agent, id, what.url, conn);
@@ -4059,6 +4108,8 @@ const COMMANDS = {
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
+        // agent-typed-sends Y4: the child clicks only while no fill came after the question.
+        ...(typedGen !== undefined ? { typed: typedGen } : {}),
         // The child clicks only if the element still submits there, and lets only that through.
         submit: element.submit
           ? {

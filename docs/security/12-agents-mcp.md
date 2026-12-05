@@ -1280,7 +1280,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   on a payment's question, or without a grant, allows nothing beyond that step. An allowance covers
   later submissions whatever text or personal details they send, which no question shows. Not
   covered: a page's own script that copies typed text into hidden fields before a harmless-looking
-  submission, as a page's own `fetch` is not (mcp-forms F17), and of the same class a page that
+  submission, as a page's own `fetch` is not (mcp-forms F17; a click after a fill that a script
+  sends from asks under M97), and of the same class a page that
   adds a `formdata` listener, or sets a custom element's value (a component that calls
   `setFormValue` only then), in its own listeners of the press (`pointerdown`, `mousedown`,
   `click` or `submit`), after the check just before the press;
@@ -3631,6 +3632,30 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   does not answer in time adds nothing: the words warn, and both questions ask every time anyway.
   [`the show and pay questions' words about the page (T7)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`test_the_show_question_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.js)
+- M97. An agent's click (`agent-activate`) on a button that submits no form, or on a link that
+  leads to no other document (`javascript:`, or the same page with another fragment), that is not
+  a payment step **must** ask as a checkpoint, also under a grant
+  ([agent-typed-sends](../specs/agent-typed-sends.md) Y1 to Y5), when the element's document holds
+  a field the agent's fills set there whose value is not empty, is not the value a click the
+  user allowed sent, and holds free text or a person's identity, contact or address as M28
+  judges a form's fields (`type=search` and a quantity of at most three digits excepted; boxes
+  and options left out), or when the page does not say in time what they hold. The question
+  shows the button's text, the tab's site and each such field's name and value as M28's does,
+  takes `y` and `n`, and under a grant `a` when every value was read whole, which allows clicks
+  of the same connection on that site's page (its address without the query) and button text
+  until the grant ends (M28's allowance, method `script`). The click names the generation of
+  the fills its question showed, and the frame's child (`actors/agent-page.mjs`, which keeps the
+  fields for its document only) **must** skip the press when a fill came after it, checked when
+  the click arrives and just before the press; when it presses, the values shown count as sent.
+  A no allows nothing. Not covered: a page that sends a field as it changes or loses focus,
+  before any click; a script that sends from a link to another document, from a clickable that
+  is not a button (an option, a tab), or on a hover; another document of the same site; another
+  button that sends values a click the user allowed already sent; a choice among saved values,
+  which types nothing; text the user typed.
+  [`the question of a script-sent click after a fill (Y2, Y3)`](../../packages/vimma-core/test/typed-sends.test.ts),
+  [`which typed values are consequential (Y1): the form rule of K2`](../../packages/vimma-core/test/typed-sends.test.ts),
+  [`test_a_click_after_typing_asks_as_a_form_and_a_allows_it_here`](../../tests/browser/browser_vimma_agent_typed_sends.js),
+  [`test_vimma_s_own_agent_asks_the_same`](../../tests/browser/browser_vimma_agent_typed_sends.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
