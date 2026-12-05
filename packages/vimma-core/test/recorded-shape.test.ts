@@ -360,6 +360,111 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
     expect(three.operations).toBe(1);
   });
 
+  // Behaviour 64, decision 42: a list has no top-level names, so the merge reads its elements'.
+  const listAt = (slug: string, reply: unknown) =>
+    obs({
+      url: `https://shop.example/api/v1/products/${slug}?products=1`,
+      replyBody: JSON.stringify(reply),
+    });
+
+  test("siblings whose list replies hold other names stay apart with their literal segments", () => {
+    const shapes = record(
+      listAt("prices", [{ productId: 1, price: 1.5 }]),
+      listAt("stock", [{ productId: 1, inStock: true }]),
+      listAt("categories", [{ productId: 1, categories: [3] }]),
+      listAt("user-data", [{ productId: 1, favourite: false }]),
+      listAt("prices", [{ productId: 2, price: 2.5 }]),
+    );
+    expect(ops(shapes).map((o) => [o.id, o.path, o.seen])).toEqual([
+      ["get-api-v1-products-categories", "/api/v1/products/categories", 1],
+      ["get-api-v1-products-prices", "/api/v1/products/prices", 2],
+      ["get-api-v1-products-stock", "/api/v1/products/stock", 1],
+      ["get-api-v1-products-user-data", "/api/v1/products/user-data", 1],
+    ]);
+    // One name more or less is another shape: the names must be the same, not alike.
+    const near = record(
+      listAt("a", [{ id: 1, name: "x" }]),
+      listAt("b", [{ id: 1, name: "x" }]),
+      listAt("c", [{ id: 1, name: "x", extra: 1 }]),
+    );
+    expect(ops(near).map((o) => o.path)).toEqual([
+      "/api/v1/products/a",
+      "/api/v1/products/b",
+      "/api/v1/products/c",
+    ]);
+  });
+
+  test("siblings whose list replies hold the same names merge into a parameter", () => {
+    const same = record(
+      listAt("alice", [
+        { id: 1, name: "x" },
+        { name: "y", id: 2 },
+      ]),
+      listAt("bob", [{ name: "z", id: 3 }]),
+      listAt("carol", [{ id: 4, name: "w" }]),
+    );
+    expect(ops(same).map((o) => [o.path, o.replyTop, o.seen])).toEqual([
+      ["/api/v1/products/{p1}", "array", 3],
+    ]);
+    // Elements without a named field compare as alike, whatever their type.
+    const plain = record(listAt("alice", ["x"]), listAt("bob", [1, 2]), listAt("carol", [null]));
+    expect(ops(plain).map((o) => o.path)).toEqual(["/api/v1/products/{p1}"]);
+    // An element's names are those of all the requests of one literal together.
+    const varied = record(
+      listAt("alice", [{ id: 1 }]),
+      listAt("alice", [{ id: 1, name: "x" }]),
+      listAt("bob", [{ id: 2, name: "y" }]),
+      listAt("carol", [{ id: 3 }, { name: "z" }]),
+    );
+    expect(ops(varied).map((o) => [o.path, o.seen])).toEqual([["/api/v1/products/{p1}", 4]]);
+  });
+
+  test("an operation whose lists were empty joins siblings that agree, and only those", () => {
+    const joins = record(
+      listAt("alice", [{ id: 1, name: "x" }]),
+      listAt("bob", []),
+      listAt("carol", [{ id: 3, name: "z" }]),
+      listAt("dave", []),
+    );
+    expect(ops(joins).map((o) => [o.path, o.seen])).toEqual([["/api/v1/products/{p1}", 4]]);
+    // With two empty ones and one that held names, the three still make a parameter.
+    const one = record(listAt("alice", []), listAt("bob", [{ id: 2 }]), listAt("carol", []));
+    expect(ops(one).map((o) => o.path)).toEqual(["/api/v1/products/{p1}"]);
+    // Lists that never held an element say nothing of a shape, so they agree with each other.
+    const empty = record(listAt("alice", []), listAt("bob", []), listAt("carol", []));
+    expect(ops(empty).map((o) => o.path)).toEqual(["/api/v1/products/{p1}"]);
+    // Siblings that disagree keep the empty one apart too.
+    const apart = record(
+      listAt("prices", [{ productId: 1, price: 1.5 }]),
+      listAt("stock", [{ productId: 1, inStock: true }]),
+      listAt("labels", []),
+      listAt("prices", [{ productId: 2, price: 2 }]),
+      listAt("stock", [{ productId: 2, inStock: false }]),
+      listAt("tags", []),
+      listAt("badges", []),
+    );
+    expect(ops(apart).map((o) => o.path)).toEqual([
+      "/api/v1/products/badges",
+      "/api/v1/products/labels",
+      "/api/v1/products/prices",
+      "/api/v1/products/stock",
+      "/api/v1/products/tags",
+    ]);
+  });
+
+  test("a list and an object at one place stay apart, as replies of other types did", () => {
+    const shapes = record(
+      listAt("alice", [{ id: 1 }]),
+      listAt("bob", { id: 2 }),
+      listAt("carol", [{ id: 3 }]),
+    );
+    expect(ops(shapes).map((o) => o.path)).toEqual([
+      "/api/v1/products/alice",
+      "/api/v1/products/bob",
+      "/api/v1/products/carol",
+    ]);
+  });
+
   test("literals of different replies, methods or other segments stay apart (gap G1)", () => {
     const shapes = record(
       obs({ url: "https://shop.example/api/products", replyBody: '{"items":[]}' }),

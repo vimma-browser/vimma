@@ -188,6 +188,9 @@
       function productCards(...ids) {
         return send("GET", `/api/products/card?${ids.map((id) => `products=${id}`).join("&")}`);
       }
+      function productSibling(name, ...ids) {
+        return send("GET", `/api/products/${name}?${ids.map((id) => `products=${id}`).join("&")}`);
+      }
       function addToCheckoutCart(productId, qty) {
         return send("POST", "/checkout/cart/add", { product: productId, qty });
       }

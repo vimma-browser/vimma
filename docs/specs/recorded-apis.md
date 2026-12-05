@@ -16,8 +16,8 @@ pref: the tool for MCP agents, agent CLIs and the built-in agent with a model, a
 observation of every agent container (decision 36),
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
-of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6) and behaviour 66
-(Delivery 7.7), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
+of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behaviour 65
+(Delivery 7.6) and behaviour 66 (Delivery 7.7), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
 of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
 behaviour 62, and behaviour 67 with behaviour 70's rule for GraphQL by a bare id (Delivery 7.8),
 implemented behind the same pref; the diff's values, the sending of behaviour 61

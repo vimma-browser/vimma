@@ -33,8 +33,8 @@ container's origin attributes carries that container's cookies and no other's (M
 
 **Not built yet.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
 it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70). Of
-them, RA15, RA16 and RA18 are built but for what their gap marks name, and RA17, RA19 and RA20
-are not. Until the pull request that builds a part replaces its mark with its tests, RA5 to RA8
+them, RA18 is built, RA15 and RA16 are built but for what their gap marks name, and RA17, RA19
+and RA20 are not. Until the pull request that builds a part replaces its mark with its tests, RA5 to RA8
 and RA12 hold as they are written.
 
 - RA1. Only you start and approve a recording. `:api record <name>` and `:api record stop` are
@@ -112,7 +112,7 @@ and RA12 hold as they are written.
   `Accept` as a media type, and the values that pass its filter, beside the shapes and never in
   the description); of the headers a page's script set it keeps the names (behaviours 9 and
   10, decision 5). A literal seen with three or more values
-  at one place becomes a parameter. A field, query or variable name that reads as data (a dot,
+  at one place becomes a parameter when their replies hold the same names (RA18). A field, query or variable name that reads as data (a dot,
   digits at two places or more than two, a run of hex with a digit, a mixed case no program
   name has, or more than 64 names in one object) is not kept: the object is the plain `object`
   and the query name is dropped. A query name may carry up to three bracketed parts
@@ -807,7 +807,16 @@ and RA12 hold as they are written.
   - Literal segments seen with three values at one place (RA5) become a parameter only when
     the replies have the same top-level names, or, for replies that are lists, the same
     names in their elements; an operation whose lists were always empty joins siblings that
-    agree.
+    agree, and stays apart when they do not. The names must be the same, not alike. The
+    merge reads only names, never a value, and its element names stay in the recording: the
+    description gains no key. Three values of data at one place whose replies differ in a
+    name stay literal in the description, as one or two such values always did (decision 42).
+    [`siblings whose list replies hold other names stay apart with their literal segments`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`siblings whose list replies hold the same names merge into a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`an operation whose lists were empty joins siblings that agree, and only those`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a list and an object at one place stay apart, as replies of other types did`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`sibling_endpoints_with_list_replies_are_separate_operations`](../../tests/browser/browser_vimma_api_record_call.js).
   - A GraphQL operation of unknown type (RA8) is a read when no request of it carried a
     document, each carried a persisted-query hash and every one was a `GET`, and is then
     called by `GET` alone; any other stays a write that cannot be labelled. A request that
@@ -841,9 +850,6 @@ and RA12 hold as they are written.
     [`a bare id beside a query of null or an empty string in a body, or in a form, is not sent`](../../packages/vimma-core/test/recorded-shape.test.ts).
     A form that posts a GraphQL document is a body Vimma does not send, as a JSON one is:
     [`a form that sends a GraphQL document is a body Vimma does not send (gap G3)`](../../packages/vimma-core/test/recorded-shape.test.ts).
-
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the fourth bullet,
-  on literal segments, is not built. Until it is, RA5 holds as it is written.
 
 - RA19. Only you label a write as a read (RA8). The question of a proposal **may** offer the
   key `r`, which keeps as `k` does and writes to `read_ops` the ids of the proposed searches
