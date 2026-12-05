@@ -1802,18 +1802,18 @@ the page's own and can carry tokens it put there; they come only from the agent'
   parentheses when that frame is of another site (a payment provider's hosted frame; a key step
   that presses nothing, and a frame with no host of its own, such as about:srcdoc, data: or
   blob:, name the tab's host), and the total the page states, quoted after "the page says" and
-  cut at 40 columns, then, when standing allowances let writes go for that connection under
-  its grant, their count as the gate kept it when it let each go to the network: those on the
-  frame's site or the tab's (registrable domains, a trailing dot dropped),
+  cut at 40 columns, then, when standing allowances let writes go for that agent, their count
+  as the gate kept it when it let each go to the network, a write then not sent taken back:
+  those on the frame's site or the tab's (registrable domains, a trailing dot dropped),
   `· 43 writes ran under m`, or, when none ran there, all of them and the site they ran on,
   `· 43 writes ran under m on shop.example` (`on 2 sites` for more). A count in the caller's
-  data is dropped. The count is kept with the grant, across a reconnect of the same
-  `vimma-ctl mcp` session and after the grant ends, until another grant is made or the
-  connection closes. While the question waits, a write an allowance would cover asks instead,
-  and one already covered that waits for its turn of the pace is refused as `busy` with its
-  count given back (recorded-apis decision 50). A card field's value is **never** read, and
-  the desktop notification names
-  no site, amount or URL. Not covered: a load of another site is not stopped, so a hosted
+  data is dropped. An MCP agent's count lasts as long as its connection, and its
+  `vimma-ctl mcp` session across reconnects, through the end of a grant, a new grant and
+  `:mcp revoke`; a conversation's is its running task's. While the question waits, a write
+  an allowance would cover asks instead, and one already covered that waits for its turn of
+  the pace is refused as `busy` with its count given back (recorded-apis decision 50). A card
+  field's value is **never** read, and the desktop notification names no site, amount or
+  URL. Not covered: a load of another site is not stopped, so a hosted
   payment page reached through a button whose words are not on the list stops the agent only at that page's own card
   fields or pay button; a page that hides its checkout (no card field shown, a button worded
   otherwise) is not recognised; a frame Vimma's actor does not cover (a data: or blob: document)
@@ -1837,7 +1837,9 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`the_pay_question_counts_the_writes_run_under_m_on_its_site`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a_write_while_the_pay_question_waits_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a_covered_write_waiting_at_the_pace_is_held_by_a_pay_question`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`the_count_outlasts_the_grant_until_the_next`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`the_count_outlasts_the_grant_and_a_new_one`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_conversation_counts_the_writes_of_its_task`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_not_sent_is_not_counted`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`the_count_is_kept_when_the_session_reconnects`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a checkpoint offers y and n only, and x is a plain no`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a checkpoint asks under a grant, its yes leaves the grant as it was`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -3376,7 +3378,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     empty at its field path, beside M86's kinds (a value of digits alone counts as a token
     there), no longer than the larger of 32 and twice the longest asked there, with no format
     or control character, and, when every value asked there was in letters, digits and
-    `._:~/+=-` alone, in letters, digits and the marks those values held, so that no text
+    `._:~/+=-` alone, in letters, digits, `=` and the marks those values held, so that no text
     with spaces or other marks goes into a field that held an id (recorded-apis decision 49).
     Not covered: words joined by the id's own marks (`p-ship-to-42`) fit.
     [`a covered write keeps its lists and objects, their lengths and its numbers' sums`](../../packages/vimma-core/test/api-allowance.test.ts),

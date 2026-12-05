@@ -2865,12 +2865,13 @@ Facts of other tools:
     - on a recorded site, a value that was one token of at most 128 characters, or empty,
       stays one token (digits alone count as one) no longer than the larger of 32 and twice
       the longest asked, with no format or control character; one asked in letters, digits
-      and `._:~/+=-` alone stays in letters, digits and the marks the values asked held, so
+      and `._:~/+=-` alone stays in letters, digits, `=` (a base64 id's padding) and the marks the
+      values asked held, so
       that no message or copied text with spaces or other marks goes into a field that held
       an id; words joined by the id's own marks still fit, since an id's form is all a browser
       can check;
     - a longer number (an id) and free text stay a single value, never a list, an object or a
-      boolean, and null only where the write asked held one.
+      boolean (nor `true` or `false` as text), and null only where the write asked held one.
 
     A covered write also holds no boolean, null, number or text that reads as a number at a
     path where the write asked held none, since the user saw none there. A write asked whose path
@@ -2895,24 +2896,25 @@ Facts of other tools:
     a second already holds, and a task wants its 40 lines in under a minute.
 
 50. **The covered writes are counted where they matter.** Every payment question
-    (mcp-checkpoints C6) names how many writes standing allowances sent under the grant in
-    force on the payment's site (its registrable domain, a trailing dot dropped; for a payment
+    (mcp-checkpoints C6) names how many writes standing allowances let go for that agent on
+    the payment's site (its registrable domain, a trailing dot dropped; for a payment
     provider's frame, the frame's site and its tab's), as Vimma counted them when it let each
-    go to the network:
+    go to the network, a write then not sent taken back:
     `▲ … wants to pay: "Maksa" on shop.example · the page says "84,20 €" · 43 writes ran under m`.
     A user who asked for 25 things sees 43 before the yes. When none ran on that site but some
-    ran elsewhere under the grant, the question names them and where they ran
+    ran elsewhere, the question names them and where they ran
     (`· 43 writes ran under m on shop.example`, or `on 2 sites`), because a checkout can be on
     another site than the basket. The count is Vimma's, from the gate's own record of each
-    covered write; a count in the caller's data is dropped. It is held in memory with the
-    grant, for an MCP agent's `vimma-ctl mcp` session across a reconnect that gets the grant
-    back (mcp-session-grants S3), and after the grant ends, since a payment question asks
-    all the same, until another grant is made or the connection closes. While a payment
-    question of the connection waits, a write an allowance would cover asks instead, and one
-    already covered that waits for its turn of the pace is refused as `busy` with its count
-    given back, so that the count shown is the count when the user answers. A conversation's record
-    (agent-chat-v2
-    Behaviour 21) keeps one line for the writes an allowance covered in a task,
+    covered write; a count in the caller's data is dropped. It is held in memory for an MCP
+    agent's connection, and for its `vimma-ctl mcp` session across reconnects
+    (mcp-session-grants S3), through the end of a grant, a new grant and `:mcp revoke`, since
+    a payment question asks all the same and an allowance's writes stay in the basket; a
+    conversation's is its task's, from the task's start, kept through a message sent while it
+    runs. While a payment question of the connection waits, a write an allowance would cover
+    asks instead, and one already covered that waits for its turn of the pace is refused as
+    `busy` with its count given back, so that the count shown is the count when the user
+    answers. A conversation's record (agent-chat-v2 Behaviour 21) keeps one line for the writes an
+    allowance covered in a task,
     `POST shop.example/api/basket/lines: 43 writes under m, all → 200`, rewritten as each one
     ends, in place of one line each (agent-chat-v2 V32): a task keeps its first 50 record
     lines, and 43 lines of writes would leave a payment's line among the `and N more`, so that

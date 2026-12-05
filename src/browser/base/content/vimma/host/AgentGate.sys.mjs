@@ -114,10 +114,11 @@ const PAGE_CONN = "page";
 /** `:mcp log`: the agents' calls and what came of them. */
 const log = new AgentLog();
 /**
- * The writes standing allowances ran under each grant, by site (recorded-apis decision 50), for
- * the pay question, by countKey: `until`, the end of the grant they ran under, so that a count
- * from a grant that has since ended or been replaced is not carried into the next.
- * @type {Map<string, { until: number, sites: Map<string, number> }>}
+ * The writes standing allowances let go for each agent, by site (recorded-apis decision 50), for
+ * the pay question, by countKey: an MCP agent's for as long as its connection, or its
+ * `vimma-ctl mcp` session, lasts, through the ends of its grants, and a conversation's for its
+ * task.
+ * @type {Map<string, Map<string, number>>}
  */
 const coveredWrites = new Map();
 /** Each connection's `vimma-ctl mcp` session, whose grant a reconnect gets back (S3). */
@@ -125,8 +126,8 @@ const sessions = new Map();
 
 /**
  * Where a connection's covered writes are counted: by its session when it has one, since a
- * reconnect of that session gets the same grant back (mcp-session-grants S3), so the count goes
- * with the grant. @param {ConnId} conn
+ * reconnect of that session is the same agent, which gets its grant back (mcp-session-grants
+ * S3). @param {ConnId} conn
  */
 const countKey = (conn) => (sessions.has(conn) ? `session:${sessions.get(conn)}` : `conn:${conn}`);
 
@@ -149,11 +150,8 @@ function siteOfHost(host) {
   }
 }
 
-/** The end of `conn`'s grant in force, 0 for none. @param {ConnId} conn */
-const grantUntil = (conn) => queue.grants(Date.now()).find((g) => g.conn === conn)?.until ?? 0;
-
 /**
- * The covered writes `conn` sent under its grant in force for a pay question on the sites of
+ * The covered writes `conn` let go for a pay question on the sites of
  * `hosts` (a payment frame's and its tab's, which differ for a payment provider's frame):
  * those on them, or, when none ran there, all of them with the site they ran on (`on`, or how
  * many sites), so that a checkout on another site still shows them.
@@ -162,14 +160,11 @@ const grantUntil = (conn) => queue.grants(Date.now()).find((g) => g.conn === con
  */
 function coveredOn(conn, hosts) {
   const c = coveredWrites.get(countKey(conn));
-  // Kept after its grant ends, for the pay question that asks all the same, until another
-  // grant starts a count of its own.
-  const until = grantUntil(conn);
-  if (!c || (until && c.until !== until)) return { n: 0 };
+  if (!c) return { n: 0 };
   const sites = new Set(hosts.map(siteOfHost).filter(Boolean));
-  const here = [...sites].reduce((n, site) => n + (c.sites.get(site) ?? 0), 0);
+  const here = [...sites].reduce((n, site) => n + (c.get(site) ?? 0), 0);
   if (here) return { n: here };
-  const elsewhere = [...c.sites].filter(([, n]) => n > 0);
+  const elsewhere = [...c].filter(([, n]) => n > 0);
   const n = elsewhere.reduce((sum, [, k]) => sum + k, 0);
   if (!n) return { n: 0 };
   const [[only = ""] = []] = elsewhere;
@@ -632,9 +627,6 @@ export const AgentGate = {
       final = { kind: "grant", minutes: length.minutes };
     }
     const { resolved, grant } = queue.answer(id, final, Date.now());
-    // recorded-apis decision 50: a grant the answer made starts a count of its own, even when
-    // it ends when the one before did (a grant for the whole connection).
-    if (grant) coveredWrites.delete(countKey(grant.conn));
     const released = settle(
       resolved,
       grant,
@@ -671,7 +663,6 @@ export const AgentGate = {
   grantConnection(conn) {
     if (!isBuiltinConn(conn) || !labels.has(conn)) return false;
     const made = queue.grantConnection(conn);
-    if (made) coveredWrites.delete(countKey(conn));
     if (made) changed();
     return made;
   },
@@ -692,6 +683,8 @@ export const AgentGate = {
    */
   task(conn, running) {
     if (!isBuiltinConn(conn)) return;
+    // recorded-apis decision 50: a conversation's pay question counts its own task's writes.
+    if (running) coveredWrites.delete(countKey(conn));
     const timed = queue.task(conn, running);
     if (!timed.length) return;
     const now = Date.now();
@@ -799,19 +792,26 @@ export const AgentGate = {
 
   /**
    * A covered write is let go to the network (recorded-apis decision 50): counted by its host's
-   * site for the pay question, under the grant in force, and kept after it ends until another
-   * grant starts a count of its own.
+   * site for the pay question.
    * @param {ConnId} conn @param {string} host
    */
   coveredSent(conn, host) {
-    const until = grantUntil(conn);
-    const had = coveredWrites.get(countKey(conn));
-    if (!until && !had) return;
-    // A write let go as its grant ended joins that grant's count.
-    const c = had && (!until || had.until === until) ? had : { until, sites: new Map() };
     const site = siteOfHost(host);
-    if (site) c.sites.set(site, (c.sites.get(site) ?? 0) + 1);
+    if (!site) return;
+    const c = coveredWrites.get(countKey(conn)) ?? new Map();
+    c.set(site, (c.get(site) ?? 0) + 1);
     coveredWrites.set(countKey(conn), c);
+  },
+
+  /**
+   * A covered write coveredSent counted turned out not to be sent (refused at its last checks,
+   * or its channel never opened): its count is taken back. @param {ConnId} conn @param {string} host
+   */
+  coveredUnsent(conn, host) {
+    const c = coveredWrites.get(countKey(conn));
+    const site = siteOfHost(host);
+    const n = c?.get(site) ?? 0;
+    if (c && n > 0) c.set(site, n - 1);
   },
 
   /**
@@ -863,7 +863,6 @@ export const AgentGate = {
    * @returns {number} how many ended
    */
   revoke() {
-    coveredWrites.clear();
     const n = queue.revoke(Date.now());
     if (n) changed();
     return n;

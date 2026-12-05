@@ -735,6 +735,9 @@ describe("addCoveredWrite", () => {
     const long: string[] = [];
     addCoveredWrite(long, new Map(), "k", { ...write(200), path: `/${"a".repeat(76)}ああ` });
     expect(long).toEqual([`POST shop.example/${"a".repeat(76)}…: 1 write under m, → 200`]);
+    const escaped: string[] = [];
+    addCoveredWrite(escaped, new Map(), "k", { ...write(200), path: `/${"a".repeat(77)}%41` });
+    expect(escaped).toEqual([`POST shop.example/${"a".repeat(77)}…: 1 write under m, → 200`]);
   });
 
   test("the covered writes to a host Vimma does not show are one line that says so", () => {

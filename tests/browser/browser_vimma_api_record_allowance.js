@@ -442,9 +442,26 @@ addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_
   });
 });
 
-// Decision 50: the count outlasts the end of the grant, for the pay question that always asks,
-// until another grant is made.
-addShopTask(async function the_count_outlasts_the_grant_until_the_next() {
+/**
+ * A pay question of `conn` answered y, and the count it showed.
+ * @param {number | string} conn
+ */
+async function payCount(conn) {
+  const pending = AgentGate.request(
+    conn,
+    "vimma_activate",
+    { pay: { text: "Pay", site: "www.example.com" } },
+    { always: true },
+  );
+  const q = await questionOf(conn);
+  AgentGate.answer(q.id, { kind: "once" });
+  await pending;
+  return /** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM;
+}
+
+// Decision 50: an MCP agent's count lasts while its connection does, through the end of its
+// grant, a new grant and a revoke, since the pay question asks all the same.
+addShopTask(async function the_count_outlasts_the_grant_and_a_new_one() {
   await withListShop({}, async () => {
     await signInShop(shopAgentContainer(), "ann");
     const agent = await grantedAgent();
@@ -452,29 +469,51 @@ addShopTask(async function the_count_outlasts_the_grant_until_the_next() {
     await answered(conn, agent.call(add(1)), "more");
     await unasked(agent, add(2));
     AgentGate.endGrant(conn);
-    /** @param {string} answer */
-    const payAsked = async (answer) => {
-      const pending = AgentGate.request(
-        conn,
-        "vimma_activate",
-        { pay: { text: "Pay", site: "www.example.com" } },
-        { always: true },
-      );
-      const q = await questionOf(conn);
-      AgentGate.answer(
-        q.id,
-        answer === "grant" ? { kind: "grant", minutes: null } : { kind: "once" },
-      );
-      await pending;
-      return /** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM;
-    };
-    Assert.equal(await payAsked("once"), 1, "after the grant ended");
-    // A new grant starts a count of its own.
+    Assert.equal(await payCount(conn), 1, "after the grant ended");
     const id = agent.c.request("agent-api-find", {});
     const fq = await questionOf(conn);
     AgentGate.answer(fq.id, { kind: "grant", minutes: null });
     await agent.c.response(id);
-    Assert.equal(await payAsked("once"), undefined, "under the next grant");
+    Assert.equal(await payCount(conn), 1, "under the next grant");
+    AgentGate.revoke();
+    Assert.equal(await payCount(conn), 1, "after a revoke");
+    agent.c.close();
+  });
+});
+
+// Decision 50: a conversation's count is its task's: a message sent while the task runs keeps
+// it, and the next task starts a count of its own.
+addShopTask(async function a_conversation_counts_the_writes_of_its_task() {
+  await withListShop({}, async () => {
+    const one = await conversation("count", "bob");
+    try {
+      AgentGate.task(one.conn, true);
+      await answered(one.conn, one.call(add(1)), "more");
+      await unasked(one, add(2));
+      await unasked(one, add(3));
+      // A message sent while the task runs grants the conversation again (applyGrant).
+      AgentGate.grantConnection(one.conn);
+      Assert.equal(await payCount(one.conn), 2, "kept through the message");
+      AgentGate.task(one.conn, false);
+      AgentGate.task(one.conn, true);
+      Assert.equal(await payCount(one.conn), undefined, "the next task starts at none");
+      AgentGate.task(one.conn, false);
+    } finally {
+      await one.close();
+    }
+  });
+});
+
+// Decision 50: a covered write refused before it was sent is not counted.
+addShopTask(async function a_covered_write_not_sent_is_not_counted() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    const conn = agent.conn();
+    await answered(conn, agent.call(add(1)), "more");
+    signOutShop(shopAgentContainer());
+    await Assert.rejects(agent.call(add(2)), /sign in on the site's page/);
+    Assert.equal(await payCount(conn), undefined, "nothing went out under m");
     agent.c.close();
   });
 });

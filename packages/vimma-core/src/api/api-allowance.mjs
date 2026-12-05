@@ -241,7 +241,7 @@ const HIDDEN = /[\p{Cf}\p{Cc}]/u;
 /** A small number sent as text: up to three digits, and a decimal part. */
 const DIGITS = /^\d{1,3}(?:\.\d+)?$/;
 /** Text that reads as a number of any size. */
-const NUMBER_TEXT = /^[-+]?\d+(?:\.\d+)?$/;
+const NUMBER_TEXT = /^[-+]?(?:\d+(?:[.,]\d+)?(?:e[-+]?\d+)?|0x[0-9a-f]+)$/i;
 /** What is not a letter or a digit, of an id's characters. */
 const ID_PUNCT = /[^A-Za-z0-9]/g;
 
@@ -383,7 +383,9 @@ function keepsKind(k, values) {
         t.length <= /** @type {number} */ (k.max) &&
         !HIDDEN.test(v) &&
         (!k.ascii ||
-          (ID_CHARS.test(t) && (t.match(ID_PUNCT) ?? []).every((c) => punct.includes(c))))
+          // `=` pads a base64 id, whatever its length.
+          (ID_CHARS.test(t) &&
+            (t.match(ID_PUNCT) ?? []).every((c) => c === "=" || punct.includes(c))))
       );
     });
   }
@@ -406,8 +408,7 @@ function keepsKind(k, values) {
       (v) =>
         !Array.isArray(v) &&
         !isObj(v) &&
-        typeof v !== "boolean" &&
-        (v !== null || k.nulls === true),
+        (kindOf(v) !== "same" || (v === null && k.nulls === true)),
     );
   }
   return false;

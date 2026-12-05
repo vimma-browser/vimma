@@ -310,7 +310,8 @@ export function addCoveredWrite(record, tallies, key, write) {
         if (shown.length + p.length > COVERED_PATH - 1) break;
         shown += p;
       }
-      shown += "…";
+      // A `%` the template holds itself may end the cut with half an escape.
+      shown = `${shown.replace(/%[0-9A-F]?$/, "")}…`;
     }
     // A host Vimma does not show (apiTarget's `POST to a host not shown`) names no path either.
     const target = host.endsWith("/") ? `${host.slice(0, -1)}${shown}` : host;

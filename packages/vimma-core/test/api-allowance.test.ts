@@ -329,6 +329,7 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
     expect(fits({ order: { qty: 1, express: true } })).toBe(false);
     expect(fits({ lines: [{ qty: 900 }] })).toBe(false);
     expect(fits({ lines: [{ note: "text of the line" }] })).toBe(true);
+    for (const n of ["1e3", "1,5", "0x10"]) expect(fits({ lines: [{ note: n }] }), n).toBe(false);
     // A number or a yes/no sent as text binds as the value would.
     expect(fits({ qty: "2" })).toBe(true);
     expect(fits({ qty: "900" })).toBe(false);
@@ -1730,6 +1731,10 @@ describe("a recorded service", () => {
     // Only the punctuation the ids asked had: no words joined by another mark.
     expect(with_({ productId: "PLEASE_ADD_10_MORE_OF_EACH_ITEM" })).toBe(false);
     expect(with_({ productId: "p.2002" })).toBe(false);
+    // A base64 id's padding is no word joined by another mark.
+    expect(with_({ productId: "p-2002==" })).toBe(true);
+    // Free text never becomes a yes/no sent as text.
+    expect(with_({ note: "true" })).toBe(false);
     // An id of digits alone is still an id, short or long.
     expect(with_({ productId: "77" })).toBe(true);
     // A decimal sent as text is a small number.
