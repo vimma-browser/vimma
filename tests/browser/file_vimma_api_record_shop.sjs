@@ -45,6 +45,10 @@
 //                                    These three answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
+//   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
+//                                    them (public)
+//   POST   /checkout/cart/add        { product, qty } into the session's basket, as some shop
+//                                    software puts its basket under `checkout`; 422 on a bad body
 //   GET    /api/notice               text/plain
 //   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
 //   GET    /api/stores               the shop's stores, JSON sent as application/javascript
@@ -387,6 +391,13 @@ function api(request, state, body) {
     return runGraphql(state, user, document, sent.variables ?? {});
   }
 
+  if (path === "/api/products/card" && method === "GET") {
+    const ids = params.getAll("products").map(Number);
+    return reply(
+      200,
+      PRODUCTS.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name })),
+    );
+  }
   const product = /^\/api\/products\/(\d+)$/.exec(path);
   if (product && method === "GET") {
     const p = PRODUCTS.find((x) => x.id === Number(product[1]));
@@ -454,6 +465,15 @@ function api(request, state, body) {
     return reply(200, { favourites: list });
   }
 
+  if (path === "/checkout/cart/add" && method === "POST") {
+    const sent = parsed(body);
+    if (!sent || !PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.qty)) {
+      return reply(422, { error: "invalid", fields: ["product", "qty"] });
+    }
+    const basket = basketOf(state, user);
+    const l = addLine(basket.lines, sent.product, sent.qty);
+    return reply(200, { count: basket.view().count, line: line(l) });
+  }
   if (path === "/api/checkout" && method === "POST") {
     const sent = parsed(body);
     if (typeof sent?.paymentMethod !== "string") {
@@ -670,6 +690,8 @@ function apiPaths() {
     "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
+    "/api/products/card",
+    "/checkout/cart/add",
     "/api/notice",
     "/api/suggest",
     "/api/stores",
