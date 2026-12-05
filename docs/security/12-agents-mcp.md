@@ -1802,7 +1802,10 @@ the page's own and can carry tokens it put there; they come only from the agent'
   parentheses when that frame is of another site (a payment provider's hosted frame; a key step
   that presses nothing, and a frame with no host of its own, such as about:srcdoc, data: or
   blob:, name the tab's host), and the total the page states, quoted after "the page says" and
-  cut at 40 columns; a card field's value is **never** read, and the desktop notification names
+  cut at 40 columns, then, when standing allowances ran writes for that connection on the
+  frame's site (its registrable domain) under the grant in force, their count as the gate kept
+  it (`· 43 writes ran under m`; a count in the caller's data is dropped; recorded-apis
+  decision 38); a card field's value is **never** read, and the desktop notification names
   no site, amount or URL. Not covered: a load of another site is not stopped, so a hosted
   payment page reached through a button whose words are not on the list stops the agent only at that page's own card
   fields or pay button; a page that hides its checkout (no card field shown, a button worded
@@ -1823,6 +1826,8 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`a phrase inside another word is not one`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`property: a phrase of the list, with any text around it apart by a space, matches`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a payment checkpoint names the button, site and stated amount`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a payment checkpoint names the writes a standing allowance ran on its site`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the_pay_question_counts_the_writes_run_under_m_on_its_site`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a checkpoint offers y and n only, and x is a plain no`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a checkpoint asks under a grant, its yes leaves the grant as it was`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`property: no answer to a checkpoint makes, lengthens or ends a grant`](../../packages/vimma-core/test/agent-gate.test.ts)
@@ -2989,7 +2994,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service's revision, and when it has the same top-level body keys and the same query
   parameter names as
   the write asked, every path argument but the last with the value it had, and a body of at
-  most twice the length of the one asked or 2,000 characters when that is more; any other
+  most twice the length of the one asked or 2,000 characters when that is more, and when each
+  boolean and null of a JSON body has the value it had and each number from 0 to 999 stays a
+  number from 0 to the larger of 10 and twice the largest asked at its field path
+  ([recorded-apis](../specs/recorded-apis.md) decision 37; M89 binds a recorded service's
+  one-token values too); any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
   be built and checked as any write is (M69, M72), count towards the write rate of M70 before
   anything else (a `busy` refusal or a pause the service asked for sends nothing and leaves the
@@ -3331,7 +3340,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     value comes from. A covered write **must** find them unchanged in the description in
     force, since a new recording or a description edited by hand can give an id another
     method, host or path. The address **must** be on the operation's recorded host.
-  - **The shape.** M86's shape rules hold, with four differences. Field names are compared at
+  - **The shape.** M86's shape rules hold, with five differences. Field names are compared at
     every depth, in objects and in a list's elements. A query value without a digit is fixed,
     as the last path argument is, since `?action=add` may name the action. For a GraphQL operation the
     variables stand for the body wherever they are sent, in the body or, by `GET`, in the
@@ -3341,7 +3350,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     also once its escapes are decoded (so `1%2Fadd` is fixed), in the write asked and in each
     covered write; one without a
     digit is fixed like the others, since on a site whose paths name the action (`/cart/add.js`)
-    it chooses what is done, and the hint then shows its value. A covered write's own question **must** still
+    it chooses what is done, and the hint then shows its value. A body or variable value that
+    was one token of at most 128 characters **must** stay one token (or empty) at its field
+    path, beside M86's booleans and small numbers, so that no sentence goes into a field that
+    held an id (recorded-apis decision 37).
+    [`a covered write keeps the kind of each value of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
+    [`a covered write keeps the booleans and small numbers of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts)
+    A covered write's own question **must** still
     offer `m`, read from its own path arguments and field names.
   - **The caller.** An allowance belongs to the connection that was asked, under its grant,
     and records the container the asked write was sent in. A covered write **must** be sent

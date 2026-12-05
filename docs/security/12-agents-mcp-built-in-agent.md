@@ -513,7 +513,12 @@ for the user.
   download answered late does. A stopped task's lines stay in the file while it finishes. A
   write's line is stored when its call ends, so a crash while it is out leaves none. It
   **must not** hold page text, the page's total, a button's text, a field's name or value, a
-  download's or a save's name, a request body or text the model wrote. A task keeps at most 50
+  download's or a save's name, a request body or text the model wrote. The writes a standing
+  allowance covered in a running task **must** be one line for that allowance, rewritten with
+  their count and statuses as each ends (`POST shop.example/api/basket/lines: 43 writes under m,
+all → 200`; the operation's path as Vimma shows it, cut at 80 characters, every character but
+  letters, digits, `._~%/{}-` percent-encoded), so that they never push a checkpoint's line out
+  of the 50 (agent-chat-v2 V33). A task keeps at most 50
   lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
   goes to the task the question was asked in even when answered after it ended, and a reopened
   conversation shows it under the task's summary and sends it to the model in the summary's
@@ -524,6 +529,9 @@ for the user.
   [`an API write's path cannot close Vimma's note or carry spaces`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a line answered after its task ended joins that task's record, within the cap`](../../packages/vimma-core/test/agent-store.test.ts),
   [`at most 50 lines a task, then one that counts the rest`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`the covered writes of one allowance are one line with their count and statuses`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`a payment after 60 covered writes is kept in the task's 50 lines`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`test_covered_writes_are_one_line_and_leave_room_for_a_checkpoint`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js),
   [`a reply's status, also a redirect's and one whose body the result refused`](../../packages/vimma-core/test/api-agent.test.ts),

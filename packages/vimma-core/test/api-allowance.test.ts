@@ -258,6 +258,24 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
     expect(fitsAllowance(offer, writeShape(opOf("issues/add-labels"), there, other))).toBe(false);
   });
 
+  // recorded-apis decision 37 (security.md M86): a published service's covered write keeps the
+  // booleans and the small numbers of the one asked; its text stays free.
+  test("a covered write keeps the booleans and small numbers of the one asked", () => {
+    const create = (body: Record<string, unknown>) =>
+      buildRequest(gh, index, "issues/create", { args: { owner: "o", repo: "r" }, body });
+    const asked = { title: "t", locked: false, milestone: null, weight: 3, id: 123456 };
+    const made = offerFor(create(asked));
+    if (!made) throw new Error("no offer");
+    const fits = (over: Record<string, unknown>) => {
+      const r = create({ ...asked, ...over });
+      return fitsAllowance(made, writeShape(opOf(r.operation), r, gh));
+    };
+    expect(fits({ title: "a title of several words", weight: 6, id: 99 })).toBe(true);
+    expect(fits({ locked: true })).toBe(false);
+    expect(fits({ milestone: 4 })).toBe(false);
+    expect(fits({ weight: 11 })).toBe(false);
+  });
+
   test("a covered write's body is at most twice the one asked, or 2,000 characters", () => {
     expect(ALLOWANCE_MIN_BODY).toBe(2000);
     const small = offerFor(labels(31));
@@ -1541,6 +1559,84 @@ describe("a recorded service", () => {
     expect(allowanceNotice(lines("771"), 3, 50)).toBe(
       "shop POST https://shop.example/api/basket/lines (allowed, 3 of 50)",
     );
+  });
+
+  // recorded-apis decision 37 (security.md M86): a covered write keeps the kind of each value
+  // of the one asked. A boolean or null keeps its value, a value of one token stays one token, a
+  // number from 0 to 999 stays within 10 or twice the one asked; longer numbers and free text
+  // stay free.
+  test("a covered write keeps the kind of each value of the one asked", () => {
+    const KINDS = rest({
+      id: "post-api-basket-kinds",
+      path: "/api/basket/kinds",
+      body: {
+        type: "json",
+        fields: {
+          productId: "string",
+          quantity: "number",
+          express: "boolean",
+          coupon: "string",
+          note: "string",
+          storeId: "number",
+          lines: [{ sku: "string", count: "number" }],
+        },
+      },
+    });
+    const own = recordedIndex(describing([KINDS]));
+    const body = {
+      productId: "p-1001",
+      quantity: 2,
+      express: false,
+      coupon: null,
+      note: "leave it at the door",
+      storeId: 40213,
+      lines: [{ sku: "a1", count: 1 }],
+    };
+    const asked = send(KINDS.id, { body }, own);
+    const o = offer(asked, {}, SHOP, own);
+    expect(o).not.toBeNull();
+    const held = { ...o, rev: 1 };
+    const with_ = (over: Record<string, unknown>) =>
+      covers(held, send(KINDS.id, { body: { ...body, ...over } }, own), { index: own });
+    // Other ids, quantities within the bound, other free text and other long numbers: covered.
+    expect(
+      with_({ productId: "p-2002", quantity: 10, note: "ring twice, then wait", storeId: 7 }),
+    ).toBe(true);
+    expect(
+      with_({
+        lines: [
+          { sku: "b2", count: 3 },
+          { sku: "c3", count: 10 },
+        ],
+      }),
+    ).toBe(true);
+    // A boolean or null keeps its value.
+    expect(with_({ express: true })).toBe(false);
+    expect(with_({ coupon: "SAVE10" })).toBe(false);
+    // A value of one token stays one token: no sentence in a field that showed an id.
+    expect(with_({ productId: "see the note below" })).toBe(false);
+    expect(with_({ productId: "x".repeat(129) })).toBe(false);
+    expect(with_({ lines: [{ sku: "two words", count: 1 }] })).toBe(false);
+    // A number from 0 to 999 stays a number from 0 to 10, or to twice the one asked.
+    expect(with_({ quantity: 11 })).toBe(false);
+    expect(with_({ quantity: -1 })).toBe(false);
+    expect(with_({ quantity: "3" })).toBe(false);
+    expect(with_({ lines: [{ sku: "a1", count: 11 }] })).toBe(false);
+    // Twice a larger quantity asked is within the bound.
+    const six = {
+      ...offer(send(KINDS.id, { body: { ...body, quantity: 6 } }, own), {}, SHOP, own),
+      rev: 1,
+    };
+    expect(
+      covers(six, send(KINDS.id, { body: { ...body, quantity: 12 } }, own), { index: own }),
+    ).toBe(true);
+    expect(
+      covers(six, send(KINDS.id, { body: { ...body, quantity: 13 } }, own), { index: own }),
+    ).toBe(false);
+    // Held data without the kinds covers nothing.
+    const without: Record<string, unknown> = { ...held };
+    delete without.kinds;
+    expect(covers(without, send(KINDS.id, { body }, own), { index: own })).toBe(false);
   });
 
   test("the weekly shop: 40 adds ask once, 50 are covered after it, and the next asks again", () => {

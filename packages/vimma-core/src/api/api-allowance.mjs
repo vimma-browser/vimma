@@ -144,12 +144,132 @@ export const writeKey = (service, op) => `api:${service.name}:${service.origin}:
  * the top level at every depth, each as the JSON of its path (a list element as 0), so that a
  * name `a.b` never equals the field `b` of `a`; `queryFixed`, its query values without a digit;
  * and `shape`, its RecordedCall.shape. Its body is the variables for GraphQL, and `chars` their
- * length as JSON.
+ * length as JSON. `leaves`: the values of a JSON body (a GraphQL operation's variables) by the
+ * JSON of their field path, for the kinds a covered write keeps (valueKinds).
  * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
  *   path: string, args: { name: string, value: string }[], query: string[],
  *   body: string[] | null, chars: number, inner?: string[], queryFixed?: string[],
- *   shape?: string }} WriteShape
+ *   shape?: string, leaves: Map<string, unknown[]> }} WriteShape
  */
+
+/**
+ * What kind of value a covered write must keep at one field path (recorded-apis decision 37;
+ * a published service's allowance keeps only `same` and `small`):
+ * `same`, a boolean or null, which keeps its value (a `public`, `express` or `recurring` that
+ * the user did not see flip); `token`, one token of at most 128 characters, which stays one (no
+ * sentence or copied data in a field that showed an id); `small`, a number from 0 to 999, which
+ * stays a number from 0 to the larger of 10 and twice the largest asked. A path whose values
+ * were of mixed kinds, a longer number or free text is free, and has no entry.
+ * @typedef {{ path: string, kind: "same", values: (boolean | null)[] }
+ *   | { path: string, kind: "token" } | { path: string, kind: "small", max: number }} ValueKind
+ */
+
+/** The largest number that stays bounded in a covered write (recorded-apis decision 37). */
+const SMALL_NUMBER = 999;
+/** The least bound a small number gets (recorded-apis decision 37). */
+const SMALL_BOUND = 10;
+
+/**
+ * The leaf values of a JSON value by the JSON of their field path, a list element as 0, as
+ * recordedParts names its field paths; values below FIELD_DEPTH are not read.
+ * @param {unknown} value
+ * @returns {Map<string, unknown[]>}
+ */
+function leavesOf(value) {
+  /** @type {Map<string, unknown[]>} */
+  const out = new Map();
+  let count = 0;
+  /** @param {unknown} v @param {(string | number)[]} path */
+  const walk = (v, path) => {
+    if (count > FIELD_NAMES || path.length > FIELD_DEPTH) return;
+    if (Array.isArray(v)) {
+      for (const item of v) walk(item, [...path, 0]);
+    } else if (isObj(v)) {
+      for (const [name, inner] of Object.entries(v)) walk(inner, [...path, name]);
+    } else if (path.length) {
+      count++;
+      const key = JSON.stringify(path);
+      out.set(key, [...(out.get(key) ?? []), v]);
+    }
+  };
+  walk(value, []);
+  return out;
+}
+
+/** One value's kind (recorded-apis decision 37), or null for a free one. @param {unknown} v */
+const kindOf = (v) =>
+  v === null || typeof v === "boolean"
+    ? "same"
+    : typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= SMALL_NUMBER
+      ? "small"
+      : typeof v === "string" && ACTION_VALUE.test(v.trim())
+        ? "token"
+        : null;
+
+/**
+ * The kinds the write asked holds, by field path (recorded-apis decision 37): the entries an
+ * allowance keeps.
+ * @param {Map<string, unknown[]>} leaves
+ * @returns {ValueKind[]}
+ */
+function valueKinds(leaves) {
+  /** @type {ValueKind[]} */
+  const out = [];
+  for (const [path, values] of leaves) {
+    const kinds = new Set(values.map(kindOf));
+    if (kinds.size !== 1 || kinds.has(null)) continue;
+    const [kind] = kinds;
+    if (kind === "same")
+      out.push({ path, kind, values: /** @type {(boolean | null)[]} */ (values) });
+    else if (kind === "token") out.push({ path, kind });
+    else out.push({ path, kind: "small", max: Math.max(.../** @type {number[]} */ (values)) });
+  }
+  return out;
+}
+
+/**
+ * Whether every value of a covered write keeps the kind the write asked had at its path.
+ * @param {unknown} kinds  as the allowance holds them
+ * @param {Map<string, unknown[]>} leaves  the covered write's
+ */
+function keepsKinds(kinds, leaves) {
+  if (!Array.isArray(kinds)) return false;
+  return kinds.every((k) => {
+    if (!isObj(k) || typeof k.path !== "string") return false;
+    const values = leaves.get(k.path) ?? [];
+    if (k.kind === "same") {
+      const asked = k.values;
+      return Array.isArray(asked) && values.every((v) => asked.includes(v));
+    }
+    if (k.kind === "token") {
+      // An empty value carries nothing, so it may stand for a token.
+      return values.every(
+        (v) => typeof v === "string" && (v.trim() === "" || ACTION_VALUE.test(v.trim())),
+      );
+    }
+    if (k.kind === "small" && typeof k.max === "number") {
+      const bound = Math.max(SMALL_BOUND, 2 * k.max);
+      return values.every(
+        (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= bound,
+      );
+    }
+    return false;
+  });
+}
+
+/**
+ * A JSON body's object, for its leaves: null for none, a form or anything that is not an object.
+ * @param {string | null} body
+ */
+function jsonObject(body) {
+  if (body === null) return null;
+  try {
+    const v = JSON.parse(body);
+    return isObj(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 /** @param {string} s */
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -306,6 +426,7 @@ function recordedParts(op, request) {
     inner,
     chars,
     names: [...query, ...(body ?? []), ...below],
+    leaves: leavesOf(sent ?? {}),
     values,
     override: [...query, ...(body ?? [])].some((n) => METHOD_OVERRIDE.test(n)),
   };
@@ -360,6 +481,7 @@ export function writeShape(op, request, service) {
       inner: r.inner,
       queryFixed: r.queryFixed,
       shape: op.recorded.shape,
+      leaves: r.leaves,
     };
   }
   const url = new URL(request.url);
@@ -375,6 +497,7 @@ export function writeShape(op, request, service) {
     query: [...new Set([...url.searchParams.keys()])].sort(),
     body: bodyKeys(request.body),
     chars: (request.body ?? "").length,
+    leaves: leavesOf(jsonObject(request.body) ?? {}),
   };
 }
 
@@ -392,8 +515,8 @@ export function writeShape(op, request, service) {
  * @typedef {{ key: string, service: string, origin: string, op: string, method: string,
  *   path: string, count: number, fixed: { name: string, value: string }[], free: string | null,
  *   args: { name: string, value: string }[], query: string[], body: string[] | null,
- *   maxChars: number, shape?: string, container?: number, session?: string,
- *   inner?: string[], queryFixed?: string[] }} AllowanceOffer
+ *   maxChars: number, kinds: ValueKind[], shape?: string, container?: number,
+ *   session?: string, inner?: string[], queryFixed?: string[] }} AllowanceOffer
  */
 
 /** Whether a path argument's value, as the address holds it, holds a digit. @param {string} v */
@@ -462,6 +585,10 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
     query: shape.query,
     body: shape.body,
     maxChars: Math.max(2 * shape.chars, ALLOWANCE_MIN_BODY),
+    // recorded-apis decision 37: a published API's text fields often hold names with spaces
+    // (a label `help wanted`), so only a recorded site's keep the token kind; booleans and small
+    // numbers bind both.
+    kinds: valueKinds(shape.leaves).filter((k) => recorded || k.kind !== "token"),
     ...(recorded
       ? {
           shape: /** @type {string} */ (shape.shape),
@@ -489,7 +616,7 @@ const sameList = (a, b) =>
  * same query values where they hold no digit, and,
  * when its last argument was free, a digit in the covered write's; when it was fixed, its value.
  * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars"
- *   | "free" | "shape" | "container" | "inner" | "queryFixed">} allowance
+ *   | "free" | "shape" | "container" | "inner" | "queryFixed" | "kinds">} allowance
  * @param {WriteShape} shape
  * @param {number} [container]  the userContextId the covered write is about to be sent in
  */
@@ -529,7 +656,7 @@ export function fitsAllowance(allowance, shape, container) {
   if (recorded && free && shape.args.length && !freeValue(shape.args.at(-1)?.value ?? "")) {
     return false;
   }
-  return shape.chars <= allowance.maxChars;
+  return shape.chars <= allowance.maxChars && keepsKinds(allowance.kinds, shape.leaves);
 }
 
 /**

@@ -323,6 +323,42 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
   });
 });
 
+// Decision 38: a pay question says how many writes a standing allowance ran on its site under
+// the grant; one on another site says none, and a count the caller's data holds is not shown.
+addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its_site() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    const conn = agent.conn();
+    await answered(conn, agent.call(add(1)), "more");
+    await unasked(agent, add(2));
+    await unasked(agent, add(3));
+    /** @param {Record<string, unknown>} pay */
+    const payAsked = async (pay) => {
+      const pending = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
+      const q = await questionOf(conn);
+      AgentGate.answer(q.id, { kind: "deny" });
+      await pending;
+      return q;
+    };
+    const q = await payAsked({ text: "Pay", site: "www.example.com" });
+    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM, 2);
+    Assert.stringContains(
+      questionLine(q, { grantMinutes: 0 })
+        .parts.map((p) => p.text)
+        .join(""),
+      ' wants to pay: "Pay" on www.example.com · 2 writes ran under m',
+    );
+    const other = await payAsked({ text: "Pay", site: "shop.example.org", underM: 99 });
+    Assert.equal(
+      /** @type {{ pay: { underM?: number } }} */ (other.what).pay.underM,
+      undefined,
+      "another site's question has no count, whatever the caller's data said",
+    );
+    agent.c.close();
+  });
+});
+
 // Behaviour 38: a write of another operation, or with another body field, asks and the allowance
 // stays; a second conversation's and an MCP agent's writes of the same operation ask.
 addShopTask(async function another_operation_shape_or_caller_asks() {
@@ -390,11 +426,12 @@ addShopTask(async function a_covered_write_that_fails_ends_the_allowance() {
       Assert.equal(AgentGate.waiting.length, before, "without a question");
       Assert.deepEqual(allowances(), [], "its reply ended it");
     };
-    // A 422, and a GraphQL reply with `errors` and status 200.
-    await ends(add(1), add(99), 422);
+    // A 422, and a GraphQL reply with `errors` and status 200, for a product the shop does not
+    // have; 10 stays within the bound a small number keeps (decision 37), so it is covered.
+    await ends(add(1), add(10), 422);
     await ends(
       { operation: GRAPHQL, body: { product: 1, quantity: 1 } },
-      { operation: GRAPHQL, body: { product: 99, quantity: 1 } },
+      { operation: GRAPHQL, body: { product: 10, quantity: 1 } },
       200,
     );
     // The refusal of a container whose cookies went.

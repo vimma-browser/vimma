@@ -485,6 +485,38 @@ addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when
   );
 });
 
+// agent-chat-v2 V33: the writes a standing allowance covered are one line of the task's record,
+// so that a payment or a form after 60 of them is still among its 50 lines.
+addTidyTask(async function test_covered_writes_are_one_line_and_leave_room_for_a_checkpoint() {
+  const { c, q } = await formAsked();
+  const url = "https://example.com/api/list/items";
+  for (let i = 0; i < 60; i++) {
+    AgentGate.wrote(c.conn, {
+      method: "POST",
+      url,
+      status: 200,
+      sent: true,
+      under: { key: "api:shop:https://example.com:post-api-list-items", path: "/api/list/items" },
+    });
+  }
+  AgentGate.answer(q.id, { kind: "once" });
+  for (const release of held.values()) release();
+  held.clear();
+  await AgentChat.done(c.id);
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  /** @type {StoredRecord} */
+  const record = JSON.parse((await decrypted(uid)).plain);
+  Assert.deepEqual(
+    record.entries.filter((e) => e.kind === "record").map((e) => e.text),
+    [
+      "POST example.com/api/list/items: 60 writes under m, all → 200",
+      "send a form on example.com: yes",
+    ],
+    "one line for the covered writes, and the form's line after it",
+  );
+});
+
 addTidyTask(async function test_a_record_is_written_when_answered_and_kept_after_a_quit() {
   const { c, q, task } = await formAsked();
   AgentGate.answer(q.id, { kind: "deny" });

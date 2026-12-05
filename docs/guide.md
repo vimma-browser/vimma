@@ -4713,7 +4713,12 @@ without a question, as long as each is shaped like the one you saw:
 
 - the same body fields and query parameters;
 - every path argument but the last as it was (here `o/r`);
-- the last path argument (here `issue_number`) and the values are free;
+- the last path argument (here `issue_number`) and the text values are free;
+- a yes/no value (`true`, `false`) and an empty one (`null`) stay as they were, and a number up to
+  999 stays between 0 and 10, or twice the one you saw when that is more (a quantity of 6 allows
+  up to 12);
+- for an API recorded from a site's own requests, a value of one word stays one word, so an id
+  field never gets a sentence;
 - a body may be at most twice as long, or 2,000 characters.
 
 **What you are allowing.** Those requests are ones you do not see before they are sent, chosen by
@@ -4725,7 +4730,11 @@ other labels on other issues of that repository.
 - in a notice, `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`;
 - in a `:mcp log` row and a line of Vimma's chat;
 - in the status bar, which shows the writes left (`▲ github issues/add-labels 7 left`);
-- in `:mcp`, which lists each allowance.
+- in `:mcp`, which lists each allowance;
+- in the question before a payment, which counts them:
+  `… on shop.example · 43 writes ran under m`;
+- in a conversation's record, as one line with their count and replies:
+  `POST shop.example/api/basket/lines: 43 writes under m, all → 200`.
 
 A write that does not fit asks as any write does, and the allowance stays for those that do.
 Covered writes count towards the [write limit](#limits-on-api-calls), and one over it is refused

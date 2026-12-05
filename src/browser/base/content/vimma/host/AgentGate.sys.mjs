@@ -81,13 +81,14 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *       until: number }
  *   | { kind: "notice", text: string, hold?: boolean }
  *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null,
- *       sent: boolean }
+ *       sent: boolean, under?: { key: string, path: string } }
  *   | { kind: "allowed", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       text: string }}
  *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
  *   download's, decision 31); `wrote`: how an API write a conversation allowed ended, for its
  *   stored record (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its
- *   `status` null when no reply came; `allowed`: an API write a standing allowance covered, run
+ *   `status` null when no reply came, `under` the standing allowance that covered it (its key and
+ *   the operation's path, agent-chat-v2 V33); `allowed`: an API write a standing allowance covered, run
  *   without a question, with its notice's text (docs/specs/agent-apis.md behaviour 42)
  */
 
@@ -111,6 +112,34 @@ const FULL_CONN = "full";
 const PAGE_CONN = "page";
 /** `:mcp log`: the agents' calls and what came of them. */
 const log = new AgentLog();
+/**
+ * The writes standing allowances ran for each connection under its grant, by site (recorded-apis
+ * decision 38), for the pay question: `until`, the grant's end when last counted, so that a count
+ * from a grant that has since ended is not carried into the next.
+ * @type {Map<ConnId, { until: number, sites: Map<string, number> }>}
+ */
+const coveredWrites = new Map();
+
+/** A host's site, as the count and the pay question compare them. @param {unknown} host */
+function siteOfHost(host) {
+  const h = String(host ?? "")
+    .replace(/:\d+$/, "")
+    .toLowerCase();
+  if (!h) return "";
+  try {
+    return Services.eTLD.getBaseDomainFromHost(h);
+  } catch {
+    // An IP address or a single-label host is its own site.
+    return h;
+  }
+}
+
+/** How many covered writes `conn` ran on `site`'s site under its grant in force. */
+function coveredOn(/** @type {ConnId} */ conn, /** @type {unknown} */ site) {
+  const c = coveredWrites.get(conn);
+  if (!c || c.until <= Date.now()) return 0;
+  return c.sites.get(siteOfHost(site)) ?? 0;
+}
 
 /**
  * One call into the log: who, what it touched as its question showed it, and the outcome.
@@ -303,6 +332,7 @@ export const AgentGate = {
    * @param {ConnId} conn
    */
   disconnect(conn) {
+    coveredWrites.delete(conn);
     const had = labels.delete(conn);
     for (const id of queue.disconnect(conn, Date.now())) {
       const p = pending.get(id);
@@ -337,7 +367,18 @@ export const AgentGate = {
   request(conn, tool, asked, { always = false, covered, grants = false, onCancel } = {}) {
     const label = labels.get(conn);
     if (!label) return Promise.resolve({ allow: false, reason: "busy" });
-    const what = frozenCopy(asked);
+    // recorded-apis decision 38: a pay question says how many writes a standing allowance ran
+    // on its site under this grant: Vimma's count, never one the caller's data held.
+    const fields = /** @type {Record<string, unknown>} */ (asked);
+    const pay = fields?.pay;
+    let shown = asked;
+    if (pay && typeof pay === "object") {
+      const rest = { .../** @type {Record<string, unknown>} */ (pay) };
+      delete rest.underM;
+      const n = coveredOn(conn, rest.site);
+      shown = /** @type {GateWhat} */ ({ ...fields, pay: n ? { ...rest, underM: n } : rest });
+    }
+    const what = frozenCopy(shown);
     const now = Date.now();
     const admission = queue.ask(conn, tool, now, {
       always,
@@ -632,6 +673,7 @@ export const AgentGate = {
    * @returns {boolean} whether it had one
    */
   endGrant(conn) {
+    coveredWrites.delete(conn);
     const ended = queue.endGrant(conn);
     if (ended) changed();
     return ended;
@@ -677,6 +719,16 @@ export const AgentGate = {
    */
   allowed(conn, tool, asked, why, text) {
     const what = frozenCopy(asked);
+    // recorded-apis decision 38: counted by site for the pay question, under the grant in force.
+    const grant = queue.grants(Date.now()).find((g) => g.conn === conn);
+    if (grant) {
+      const had = coveredWrites.get(conn);
+      const c = had && had.until > Date.now() ? had : { until: 0, sites: new Map() };
+      c.until = grant.until;
+      const site = siteOfHost(/** @type {{ host?: unknown }} */ (what)?.host);
+      if (site) c.sites.set(site, (c.sites.get(site) ?? 0) + 1);
+      coveredWrites.set(conn, c);
+    }
     record(conn, tool, what, "allowance", why);
     ranAt = Date.now();
     const label = labels.get(conn);
@@ -732,6 +784,7 @@ export const AgentGate = {
    * @returns {number} how many ended
    */
   revoke() {
+    coveredWrites.clear();
     const n = queue.revoke(Date.now());
     if (n) changed();
     return n;
@@ -773,11 +826,17 @@ export const AgentGate = {
    * call, since the question's answer does not say how the write went. Only a conversation
    * keeps a record, so no other connection's writes are told.
    * @param {ConnId} conn
-   * @param {{ method: string, url: string, status: number | null, sent: boolean }} write
+   * @param {{ method: string, url: string, status: number | null, sent: boolean,
+   *   under?: { key: string, path: string } }} write  `under`: the standing allowance that
+   *   covered it, whose writes are one line of the record (agent-chat-v2 V33)
    */
-  wrote(conn, { method, url, status, sent }) {
+  wrote(conn, { method, url, status, sent, under }) {
     if (!isBuiltinConn(conn)) return;
-    changed({ kind: "wrote", conn, method, url, status, sent });
+    const covered =
+      under && typeof under.key === "string" && typeof under.path === "string"
+        ? { under: { key: under.key, path: under.path } }
+        : {};
+    changed({ kind: "wrote", conn, method, url, status, sent, ...covered });
   },
 
   /** `:mcp log`'s rows, newest first (mcp-drive D14): frozen, the log's own (M62). */

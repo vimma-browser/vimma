@@ -674,6 +674,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       one token of ASCII letters, digits, `.`, `_`, `~` and `-`, also once its escapes are
       decoded, twice over (so `1%2Fadd` and `1%252Fadd` are fixed); any other last argument is fixed like the others.
 
+    (Since changed: each value of the body or the variables also keeps its kind: a boolean or
+    null its value, a one-token value a token, a number from 0 to 999 a number from 0 to the
+    larger of 10 and twice the one asked; decision 37.)
+
 39. The allowance ends, and the next write of that operation asks again, when any of these
     happens:
     - 50 covered writes have been sent;
@@ -2492,6 +2496,47 @@ Facts of other tools:
     only, and the mark shows it. Rejected: the caller's own container only, decision 31 as
     first written, because of the missed tabs above. Rejected: every container of every
     workspace, because the user's own sign-ins are there (decision 2).
+37. **A covered write keeps the kind of each value.** Behaviour 38 fixed the shape of a
+    covered write, its field paths, query names, path arguments and length, and left its
+    values free. A value can change what a write does as much as a name: a boolean such as
+    `express`, `public` or `recurring`, a quantity of 99 where the one asked was 2, a sentence
+    in a field that showed a product id. So the allowance now records the kind of each value
+    of the body (a GraphQL operation's variables) at its field path, list elements under one
+    path, and a covered write must keep it:
+    - a boolean or null keeps its value, because a flip is a different order and the user saw
+      only the one asked;
+    - a value that was one token of at most 128 characters stays one token (an empty value
+      too), so that no message or copied text goes into a field that held an id;
+    - a number from 0 to 999 stays a number from 0 to the larger of 10 and twice the largest
+      asked at that path, so a basket line of 1 allows up to 10 and one of 6 up to 12;
+    - a longer number (an id), free text and a path whose values were of mixed kinds stay
+      free.
+
+    A write outside these asks as any write does, and its `m` starts a new allowance with its
+    own values. For a published service (agent-apis behaviour 50) the booleans, nulls and small
+    numbers bind the same way; its text values stay free, because a published API's text
+    fields often hold names with spaces (a label `help wanted`), and binding them would ask on
+    ordinary writes. Cost: no question in the usual weekly shop, where each line is a product
+    id and a quantity near the first; one more in the rare shop that asks for 12 of something
+    after a first line of 1, or whose product ids are small numbers far apart. Which products
+    the agent adds stays its choice, within the shape: no rule a browser can check tells a
+    wanted product from a steered one, so the pay question's count (decision 38) and the
+    basket are where the user sees it. Rejected: a burst limit per minute, because the pace of
+    one write a second already holds, and a task wants its 40 lines in under a minute.
+
+38. **The covered writes are counted where they matter.** Every payment question
+    (mcp-checkpoints C6) names how many writes
+    standing allowances ran for that connection on the payment's site (its registrable
+    domain) under the grant in force, as Vimma counted them: `▲ … wants to pay: "Maksa" on
+shop.example · the page says "84,20 €" · 43 writes ran under m`. A user who asked for 25
+    things sees 43 before the yes. The count is Vimma's, from the gate's own record of each
+    covered write; a count in the caller's data is dropped. It is held in memory with the
+    grant and ends with it. A conversation's record (agent-chat-v2 Behaviour 21) keeps one
+    line for the writes an allowance covered in a task,
+    `POST shop.example/api/basket/lines: 43 writes under m, all → 200`, rewritten as each one
+    ends, in place of one line each (agent-chat-v2 V33): a task keeps its first 50 record
+    lines, and 43 lines of writes would leave a payment's line among the `and N more`, so that
+    the model would not know next week that the order was paid.
 
 ### A GraphQL read's variables
 

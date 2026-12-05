@@ -613,7 +613,10 @@ left`, and `:mcp` lists each allowance in force with its count. The transcript l
     than twice the body that was asked, or 2,000 characters when that is more. A write that
     does not fit is asked as any write is, and the allowance stays for those that do. Covered
     writes count towards the write rate of behaviour 47, and a `busy` refusal sends nothing
-    and leaves the allowance as it was.
+    and leaves the allowance as it was. (Since changed: a covered write also keeps each
+    boolean, null and number from 0 to 999 of a JSON body as the write asked had it, and a
+    payment question names the writes that ran under `m` on its site; recorded-apis
+    decisions 37 and 38.)
 
 ### A batch as it is sent
 

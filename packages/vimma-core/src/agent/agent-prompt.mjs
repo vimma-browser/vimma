@@ -43,9 +43,11 @@ const MAX_COUNT_DIGITS = 4;
 
 /**
  * @typedef {{ client?: string, version?: string, via?: string } | null | undefined} Label
- * @typedef {{ site?: unknown, top?: unknown, total?: unknown, keys?: unknown, text?: unknown }} PayWhat
+ * @typedef {{ site?: unknown, top?: unknown, total?: unknown, keys?: unknown, text?: unknown,
+ *   underM?: unknown }} PayWhat
  *   a payment checkpoint's: the paying frame's host (`site`) and the tab's (`top`), the page's
- *   total, and the keys or the control's text that pay
+ *   total, the keys or the control's text that pay, and `underM`, how many writes a standing
+ *   allowance ran on the site under the grant (recorded-apis decision 38)
  * @typedef {{ method?: unknown, action?: unknown, host?: unknown, fields?: unknown }} SubmitWhat
  *   where a form goes, and how many fields it sends
  * @typedef {{ fields?: unknown, hidden?: unknown, more?: unknown, unread?: unknown }} SentWhat
@@ -1323,6 +1325,12 @@ function checkpointLine(q, who, slot) {
     const total = truncate(pageClean(pay.total), TOTAL_COLUMNS, "end");
     if (total) {
       parts.push({ text: ' · the page says "' }, { text: total, isolate: "auto" }, { text: '"' });
+    }
+    // recorded-apis decision 38: Vimma's count of the writes a standing allowance ran on this
+    // site under the grant, so that more than the user asked for shows before the yes.
+    const underM = pay.underM;
+    if (Number.isSafeInteger(underM) && /** @type {number} */ (underM) > 0) {
+      parts.push({ text: ` · ${underM} write${underM === 1 ? "" : "s"} ran under m` });
     }
     // A key call that follows a link shows its keys too (mcp-drive D14): none runs unseen.
     if (!keys && q.tool === "vimma_keys" && clean(w.keys)) {
