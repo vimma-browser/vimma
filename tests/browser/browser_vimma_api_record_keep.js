@@ -545,3 +545,146 @@ addShopTask(async function a_constant_is_kept_with_the_seen_list_and_a_set_cooki
     );
   });
 });
+
+// Behaviours 59, 60 and 62, Delivery 7.3: the question of a proposal shows the values the site
+// sent every time before the agent's purpose, `k` writes them as the service file's [defaults],
+// and the keep's notice counts them; the description holds none.
+addShopTask(async function k_writes_the_values_the_question_showed_and_the_description_none() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye", "tea"]) {
+      Assert.equal((await shopCall(shop, "refSearch", [q])).status, 200, `the page's ${q}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(seen.constants.defaults, [["source", "webshop"]], "one value kept");
+
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    await c.handshake({ protocol: 2, role: "agent" });
+    await c.call("agent-hello", { client: { name: "shop-agent" } });
+    try {
+      const listId = c.request("agent-api-find", {});
+      await until(() => AgentGate.waiting.length > 0, "the first call asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+        kind: "grant",
+        minutes: null,
+      });
+      await c.response(listId);
+      const proposed = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: PURPOSE,
+        only: ["get-api-search"],
+      });
+      await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+      AgentUi.answer(window);
+      await until(() => agentLineText() !== "", "the question line opens");
+      Assert.stringContains(
+        agentLineText(),
+        "get-api-search (reads) · keeps 1 value the site sent every time: source webshop · " +
+          `for "${PURPOSE}"`,
+        "the question shows the value before the agent's purpose",
+      );
+      await until(() => {
+        const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+      }, "the line is armed");
+      EventUtils.synthesizeKey("k", {});
+      Assert.equal((await c.response(proposed)).result?.added, "shop", "k keeps it");
+      const toml = PathUtils.join(apisFolder(dir), "shop.toml");
+      const text = await IOUtils.readUTF8(toml);
+      Assert.stringContains(
+        text,
+        '\n[defaults]\n"source" = "webshop"\n',
+        "the value is in the file",
+      );
+      Assert.equal(await modeOf(toml), "600");
+      const json = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.recorded.json"));
+      Assert.ok(!json.includes("webshop"), "and not in the description");
+      Assert.deepEqual(
+        ApiHost.service("shop")?.defaults,
+        [["source", "webshop"]],
+        "the service in force reads it",
+      );
+      await until(
+        () => shopNoticeText().includes("kept shop: 1 read · 1 value (:api shows them)"),
+        "the keep's notice counts it",
+      );
+      // A key the file lacks goes above its [defaults], so that the user's switches still work.
+      await typeShopCommand("api set shop off");
+      await until(() => ApiHost.service("shop")?.enabled === false, "the service is off");
+      Assert.deepEqual(
+        ApiHost.service("shop")?.defaults,
+        [["source", "webshop"]],
+        "its value stays",
+      );
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+    }
+  });
+});
+
+// Behaviour 60: a try holds the values its question showed, a widening of it keeps them, and
+// `:api keep` after it writes them.
+addShopTask(async function api_keep_after_a_try_writes_the_values_its_question_showed() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye", "tea"]) {
+      Assert.equal((await shopCall(shop, "refSearch", [q])).status, 200, `the page's ${q}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    await untilShopStopped();
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    await c.handshake({ protocol: 2, role: "agent" });
+    await c.call("agent-hello", { client: { name: "shop-agent" } });
+    try {
+      const listId = c.request("agent-api-find", {});
+      await until(() => AgentGate.waiting.length > 0, "the first call asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+        kind: "grant",
+        minutes: null,
+      });
+      await c.response(listId);
+      /** @param {string[]} only */
+      const tryIt = async (only) => {
+        const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only });
+        await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+        AgentUi.answer(window);
+        await until(() => agentLineText() !== "", "the question line opens");
+        const shown = agentLineText();
+        await until(() => {
+          const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+          return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+        }, "the line is armed");
+        EventUtils.synthesizeKey("t", {});
+        await c.response(id);
+        await until(() => agentLineText() === "", "the line closes");
+        return shown;
+      };
+      Assert.stringContains(await tryIt(["get-api-search"]), "keeps 1 value", "the try's question");
+      const widened = await tryIt(["get-api-search", "post-api-ref"]);
+      Assert.ok(!widened.includes("value"), `a widening's question shows none: ${widened}`);
+      await typeShopCommand("api keep shop");
+      await until(() => !!ApiHost.service("shop"), "kept");
+      const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
+      Assert.stringContains(
+        text,
+        '\n[defaults]\n"source" = "webshop"\n',
+        "the try's value is written",
+      );
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+    }
+  });
+});
