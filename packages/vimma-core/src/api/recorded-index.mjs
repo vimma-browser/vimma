@@ -275,7 +275,7 @@ function signatureOf(op, params) {
     }
   } else if (op.body?.type === "json") {
     const type = op.body.contentType ? "JSON sent as text/plain" : "application/json";
-    // Decision 49: the fields below are each element's, which the agent sends as a list.
+    // Decision 51: the fields below are each element's, which the agent sends as a list.
     lines.push(`Body (${type}${op.body.list ? ", an array of objects with these fields" : ""}):`);
     renderFields(op.body.fields, 1, lines);
   } else if (op.body?.type === "form") {
@@ -315,7 +315,7 @@ function bodyOf(op) {
   });
   if (op.kind === "graphql" && op.graphql) return json(Object.keys(op.graphql.variables));
   // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string, and a
-  // list of objects as a list, whose elements' names are `bodyFields` (decision 49).
+  // list of objects as a list, whose elements' names are `bodyFields` (decision 51).
   if (op.body?.type === "json") {
     const type = op.body.contentType ? PLAIN_JSON : "application/json";
     return json(Object.keys(op.body.fields), "json", type, op.body.list === true);
@@ -450,7 +450,7 @@ export function takesValue(description, name, header) {
     header
       ? op.headers.some((h) => h.toLowerCase() === name.toLowerCase())
       : op.query.includes(name) ||
-        // A list body has no top-level field to hold a default (decision 49).
+        // A list body has no top-level field to hold a default (decision 51).
         (op.body?.type === "json" && !op.body.list && Object.hasOwn(op.body.fields, name)) ||
         (!!op.graphql && Object.hasOwn(op.graphql.variables, name)),
   );

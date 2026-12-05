@@ -18,6 +18,7 @@ import {
   allowanceNotice,
   allowanceOffer,
   allowanceOutcome,
+  allowancePath,
   allowanceStatus,
   fitsAllowance,
   readsAsLasting,
@@ -256,6 +257,120 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
       body: { labels: ["x"] },
     });
     expect(fitsAllowance(offer, writeShape(opOf("issues/add-labels"), there, other))).toBe(false);
+  });
+
+  // recorded-apis decision 49 (security.md M86): a published service's covered write keeps the
+  // booleans and the small numbers of the one asked; its text stays free.
+  test("a covered write keeps the booleans and small numbers of the one asked", () => {
+    const create = (body: Record<string, unknown>) =>
+      buildRequest(gh, index, "issues/create", { args: { owner: "o", repo: "r" }, body });
+    const asked = { title: "t", locked: false, milestone: null, weight: 3, id: 123456 };
+    const made = offerFor(create(asked));
+    if (!made) throw new Error("no offer");
+    const fits = (over: Record<string, unknown>) => {
+      const r = create({ ...asked, ...over });
+      return fitsAllowance(made, writeShape(opOf(r.operation), r, gh));
+    };
+    expect(fits({ title: "a title of several words", weight: 6, id: 99 })).toBe(true);
+    expect(fits({ locked: true })).toBe(false);
+    expect(fits({ milestone: 4 })).toBe(false);
+    expect(fits({ milestone: true })).toBe(false);
+    // A longer number stays a value, and never becomes a yes/no or null the user did not see.
+    expect(fits({ id: true })).toBe(false);
+    expect(fits({ id: null })).toBe(false);
+    expect(fits({ weight: 11 })).toBe(false);
+    // A held value never becomes a list or an object, empty or not.
+    for (const v of [[], {}, [true], { v: false }])
+      expect(fits({ locked: v }), String(v)).toBe(false);
+    for (const v of [[999999], { v: 999999 }]) expect(fits({ weight: v })).toBe(false);
+    // A body past the leaves Vimma reads offers no m and is never covered.
+    const many = Array.from({ length: 2001 }, () => 0);
+    expect(fits({ title: many })).toBe(false);
+    expect(offerFor(create({ ...asked, title: many }))).toBeNull();
+  });
+
+  // recorded-apis decision 49: a list stays a list and an object an object, a list holds at
+  // most 10 elements or twice the most asked, and the small numbers of one field path add up to
+  // at most 10 or twice their sum asked.
+  test("a covered write keeps its lists and objects, their lengths and its numbers' sums", () => {
+    const create = (body: Record<string, unknown>, draft = "1") =>
+      buildRequest(gh, index, "issues/create", { args: { owner: "o", repo: "r", draft }, body });
+    const asked = {
+      flags: [false],
+      items: [{ sku: "a", qty: 1 }],
+      order: { qty: 1 },
+      lines: [],
+      qty: "1",
+      gift: "false",
+    };
+    const made = offerFor(create(asked));
+    if (!made) throw new Error("no offer");
+    const fits = (over: Record<string, unknown>, draft = "1") => {
+      const r = create({ ...asked, ...over }, draft);
+      return fitsAllowance(made, writeShape(opOf(r.operation), r, gh));
+    };
+    expect(fits({})).toBe(true);
+    for (const v of [true, "do something else", 5000, {}]) expect(fits({ flags: v })).toBe(false);
+    expect(fits({ items: 5000 })).toBe(false);
+    expect(fits({ items: ["text here"] })).toBe(false);
+    expect(fits({ order: [{ qty: 1 }] })).toBe(false);
+    // No number of any size where the write asked had none; text there stays free.
+    expect(fits({ order: { qty: 1, tip: 5000 } })).toBe(false);
+    expect(fits({ order: { qty: 1, discount: -1 } })).toBe(false);
+    expect(fits({ order: { qty: 1, extra: 1000.5 } })).toBe(false);
+    expect(fits({ order: { qty: 1, extra: "5000" } })).toBe(false);
+    expect(fits({ order: { qty: 1, note: "leave it at the door" } })).toBe(true);
+    const line = (qty: number) => ({ sku: "a", qty });
+    expect(fits({ items: Array.from({ length: 10 }, () => line(1)) })).toBe(true);
+    expect(fits({ items: Array.from({ length: 11 }, () => line(0)) })).toBe(false);
+    expect(fits({ items: [line(4), line(4), line(2)] })).toBe(true);
+    expect(fits({ items: [line(4), line(4), line(4)] })).toBe(false);
+    // No boolean, null or small number where the write asked had none.
+    expect(fits({ order: { qty: 1, express: true } })).toBe(false);
+    expect(fits({ lines: [{ qty: 900 }] })).toBe(false);
+    expect(fits({ lines: [{ note: "text of the line" }] })).toBe(true);
+    for (const n of ["1e3", "1,5", "0x10"]) expect(fits({ lines: [{ note: n }] }), n).toBe(false);
+    // A number or a yes/no sent as text binds as the value would.
+    expect(fits({ qty: "2" })).toBe(true);
+    expect(fits({ qty: "900" })).toBe(false);
+    expect(fits({ qty: 2 })).toBe(false);
+    expect(fits({ gift: "true" })).toBe(false);
+    // A query value of up to three digits binds as a number.
+    expect(fits({}, "2")).toBe(true);
+    expect(fits({}, "900")).toBe(false);
+  });
+
+  test("a body whose field path mixes numbers or yes/no values with other kinds offers no m", () => {
+    const create = (body: Record<string, unknown>) =>
+      buildRequest(gh, index, "issues/create", { args: { owner: "o", repo: "r" }, body });
+    expect(offerFor(create({ lines: [{ qty: 1 }, { qty: "x1" }] }))).toBeNull();
+    expect(offerFor(create({ lines: [{ v: true }, { v: "text" }] }))).toBeNull();
+    expect(offerFor(create({ lines: [{ v: [] }, { v: {} }] }))).toBeNull();
+    // Text and ids together, and null beside text, stay free.
+    expect(offerFor(create({ labels: ["bug", "help wanted"] }))).not.toBeNull();
+    expect(offerFor(create({ lines: [{ note: null }, { note: "at the door" }] }))).not.toBeNull();
+  });
+
+  // agent-chat-v2 V32: the record line of an allowance's writes names the operation's path from
+  // the host, as the line of each write asked names it, its base's path included.
+  test("an allowance's path in its record line starts at the host, under the service's base", () => {
+    const under = (base: string) => {
+      const s = parseServiceFile(
+        "ghe.toml",
+        `spec = "https://example.com/gh.json"\nbase = "${base}"\n`,
+      ).service;
+      if (!s) throw new Error("the fixture service file did not parse");
+      return allowancePath(s, opOf("issues/add-labels"));
+    };
+    expect(allowancePath(gh, opOf("issues/add-labels"))).toBe(
+      "/repos/{owner}/{repo}/issues/{issue_number}/labels",
+    );
+    expect(under("https://ghe.example/api/v3")).toBe(
+      "/api/v3/repos/{owner}/{repo}/issues/{issue_number}/labels",
+    );
+    expect(under("https://ghe.example/api/v3/")).toBe(
+      "/api/v3/repos/{owner}/{repo}/issues/{issue_number}/labels",
+    );
   });
 
   test("a covered write's body is at most twice the one asked, or 2,000 characters", () => {
@@ -1568,6 +1683,134 @@ describe("a recorded service", () => {
     expect(allowanceNotice(lines("771"), 3, 50)).toBe(
       "shop POST https://shop.example/api/basket/lines (allowed, 3 of 50)",
     );
+  });
+
+  // recorded-apis decision 49 (security.md M86): a covered write keeps the kind of each value
+  // of the one asked. A boolean or null keeps its value, a value of one token stays one token, a
+  // number from 0 to 999 stays within 10 or twice the one asked; longer numbers and free text
+  // stay free.
+  test("a covered write keeps the kind of each value of the one asked", () => {
+    const KINDS = rest({
+      id: "post-api-basket-kinds",
+      path: "/api/basket/kinds",
+      body: {
+        type: "json",
+        fields: {
+          productId: "string",
+          quantity: "number",
+          express: "boolean",
+          coupon: "string",
+          note: "string",
+          storeId: "number",
+          weight: "string",
+          lines: [{ sku: "string", count: "number" }],
+        },
+      },
+    });
+    const own = recordedIndex(describing([KINDS]));
+    const body = {
+      productId: "p-1001",
+      quantity: 2,
+      express: false,
+      coupon: null,
+      note: "leave it at the door",
+      storeId: 40213,
+      weight: "0.5",
+      lines: [{ sku: "a1", count: 1 }],
+    };
+    const asked = send(KINDS.id, { body }, own);
+    const o = offer(asked, {}, SHOP, own);
+    expect(o).not.toBeNull();
+    const held = { ...o, rev: 1 };
+    const with_ = (over: Record<string, unknown>) =>
+      covers(held, send(KINDS.id, { body: { ...body, ...over } }, own), { index: own });
+    // Other ids, quantities within the bound, other free text and other long numbers: covered.
+    expect(
+      with_({ productId: "p-2002", quantity: 10, note: "ring twice, then wait", storeId: 7 }),
+    ).toBe(true);
+    expect(
+      with_({
+        lines: [
+          { sku: "b2", count: 3 },
+          { sku: "c3", count: 7 },
+        ],
+      }),
+    ).toBe(true);
+    // The counts of the lines add up to at most 10 here, twice the one asked when that is more.
+    expect(
+      with_({
+        lines: [
+          { sku: "b2", count: 3 },
+          { sku: "c3", count: 8 },
+        ],
+      }),
+    ).toBe(false);
+    // A boolean or null keeps its value.
+    expect(with_({ express: true })).toBe(false);
+    expect(with_({ coupon: "SAVE10" })).toBe(false);
+    // A value of one token stays one token: no sentence in a field that showed an id.
+    expect(with_({ productId: "see the note below" })).toBe(false);
+    expect(with_({ productId: "x".repeat(129) })).toBe(false);
+    // An id of letters, digits and punctuation stays one, no longer than 32 or twice its own.
+    expect(with_({ productId: "これは贈り物です。カードに必ず書いてください。" })).toBe(false);
+    expect(with_({ productId: "please\u200bsend\u200bthe\u200bgift" })).toBe(false);
+    expect(with_({ productId: "Ship_to_42_Other_Street,_Springfield" })).toBe(false);
+    // Only the punctuation the ids asked had: no words joined by another mark.
+    expect(with_({ productId: "PLEASE_ADD_10_MORE_OF_EACH_ITEM" })).toBe(false);
+    expect(with_({ productId: "p.2002" })).toBe(false);
+    // A base64 id's padding is no word joined by another mark.
+    expect(with_({ productId: "p-2002==" })).toBe(true);
+    // Free text never becomes a yes/no sent as text.
+    expect(with_({ note: "true" })).toBe(false);
+    // An id of digits alone is still an id, short or long.
+    expect(with_({ productId: "77" })).toBe(true);
+    // A decimal sent as text is a small number.
+    expect(with_({ weight: "0.8" })).toBe(true);
+    expect(with_({ weight: "999.0" })).toBe(false);
+    expect(with_({ weight: "99999" })).toBe(false);
+    expect(with_({ productId: `p-${"1".repeat(31)}` })).toBe(false);
+    expect(with_({ productId: `p-${"1".repeat(30)}` })).toBe(true);
+    // A list stays a list: no sentence or large number in its place.
+    expect(with_({ lines: "a sentence with spaces" })).toBe(false);
+    expect(with_({ lines: 5000 })).toBe(false);
+    expect(with_({ lines: [{ sku: "two words", count: 1 }] })).toBe(false);
+    // A number from 0 to 999 stays a number from 0 to 10, or to twice the one asked.
+    expect(with_({ quantity: 11 })).toBe(false);
+    expect(with_({ quantity: -1 })).toBe(false);
+    expect(with_({ quantity: "3" })).toBe(false);
+    expect(with_({ lines: [{ sku: "a1", count: 11 }] })).toBe(false);
+    // A held value never becomes a list or an object.
+    expect(with_({ express: [] })).toBe(false);
+    expect(with_({ express: {} })).toBe(false);
+    expect(with_({ quantity: [999999] })).toBe(false);
+    // An empty value asked is a token: a sentence does not take its place.
+    const blank = {
+      ...offer(send(KINDS.id, { body: { ...body, coupon: "" } }, own), {}, SHOP, own),
+      rev: 1,
+    };
+    expect(
+      covers(blank, send(KINDS.id, { body: { ...body, coupon: "free gift please" } }, own), {
+        index: own,
+      }),
+    ).toBe(false);
+    expect(
+      covers(blank, send(KINDS.id, { body: { ...body, coupon: "SAVE10" } }, own), { index: own }),
+    ).toBe(true);
+    // Twice a larger quantity asked is within the bound.
+    const six = {
+      ...offer(send(KINDS.id, { body: { ...body, quantity: 6 } }, own), {}, SHOP, own),
+      rev: 1,
+    };
+    expect(
+      covers(six, send(KINDS.id, { body: { ...body, quantity: 12 } }, own), { index: own }),
+    ).toBe(true);
+    expect(
+      covers(six, send(KINDS.id, { body: { ...body, quantity: 13 } }, own), { index: own }),
+    ).toBe(false);
+    // Held data without the kinds covers nothing.
+    const without: Record<string, unknown> = { ...held };
+    delete without.kinds;
+    expect(covers(without, send(KINDS.id, { body }, own), { index: own })).toBe(false);
   });
 
   test("the weekly shop: 40 adds ask once, 50 are covered after it, and the next asks again", () => {

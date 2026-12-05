@@ -82,13 +82,14 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *       until: number }
  *   | { kind: "notice", text: string, hold?: boolean }
  *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null,
- *       sent: boolean }
+ *       sent: boolean, under?: { key: string, path: string } }
  *   | { kind: "allowed", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       text: string }}
  *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
  *   download's, decision 31); `wrote`: how an API write a conversation allowed ended, for its
  *   stored record (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its
- *   `status` null when no reply came; `allowed`: an API write a standing allowance covered, run
+ *   `status` null when no reply came, `under` the standing allowance that covered it (its key and
+ *   the operation's path, agent-chat-v2 V32); `allowed`: an API write a standing allowance covered, run
  *   without a question, with its notice's text (docs/specs/agent-apis.md behaviour 42)
  */
 
@@ -112,6 +113,63 @@ const FULL_CONN = "full";
 const PAGE_CONN = "page";
 /** `:mcp log`: the agents' calls and what came of them. */
 const log = new AgentLog();
+/**
+ * The writes standing allowances let go for each agent, by site (recorded-apis decision 50), for
+ * the pay question, by countKey: an MCP agent's for as long as its connection, or its
+ * `vimma-ctl mcp` session, lasts, through the ends of its grants, and a conversation's for its
+ * task.
+ * @type {Map<string, Map<string, number>>}
+ */
+const coveredWrites = new Map();
+/** Each connection's `vimma-ctl mcp` session, whose grant a reconnect gets back (S3). */
+const sessions = new Map();
+
+/**
+ * Where a connection's covered writes are counted: by its session when it has one, since a
+ * reconnect of that session is the same agent, which gets its grant back (mcp-session-grants
+ * S3). @param {ConnId} conn
+ */
+const countKey = (conn) => (sessions.has(conn) ? `session:${sessions.get(conn)}` : `conn:${conn}`);
+
+/** A host's site, as the count and the pay question compare them. @param {unknown} host */
+function siteOfHost(host) {
+  let h = String(host ?? "").toLowerCase();
+  // An IPv6 literal, bracketed with its port or bare, is its own site.
+  const bracketed = /^\[([^\]]*)\](?::\d+)?$/.exec(h);
+  if (bracketed) return bracketed[1] ?? "";
+  if ((h.match(/:/g) ?? []).length === 1) h = h.replace(/:\d+$/, "");
+  // A fully qualified name's trailing dot names the same site, and Firefox's base domain keeps
+  // it (nsEffectiveTLDService::GetBaseDomainInternal), so it goes first.
+  h = h.replace(/\.+$/, "");
+  if (!h) return "";
+  try {
+    return Services.eTLD.getBaseDomainFromHost(h);
+  } catch {
+    // An IP address or a single-label host is its own site.
+    return h;
+  }
+}
+
+/**
+ * The covered writes `conn` let go for a pay question on the sites of
+ * `hosts` (a payment frame's and its tab's, which differ for a payment provider's frame):
+ * those on them, or, when none ran there, all of them with the site they ran on (`on`, or how
+ * many sites), so that a checkout on another site still shows them.
+ * @param {ConnId} conn @param {unknown[]} hosts
+ * @returns {{ n: number, on?: string }}
+ */
+function coveredOn(conn, hosts) {
+  const c = coveredWrites.get(countKey(conn));
+  if (!c) return { n: 0 };
+  const sites = new Set(hosts.map(siteOfHost).filter(Boolean));
+  const here = [...sites].reduce((n, site) => n + (c.get(site) ?? 0), 0);
+  if (here) return { n: here };
+  const elsewhere = [...c].filter(([, n]) => n > 0);
+  const n = elsewhere.reduce((sum, [, k]) => sum + k, 0);
+  if (!n) return { n: 0 };
+  const [[only = ""] = []] = elsewhere;
+  return { n, on: elsewhere.length === 1 ? only : `${elsewhere.length} sites` };
+}
 
 /**
  * One call into the log: who, what it touched as its question showed it, and the outcome.
@@ -296,6 +354,9 @@ export const AgentGate = {
     const kept = frozenCopy({ ...label, since: Date.now() });
     queue.connect(conn, { ...(session ? { session } : {}), now: Date.now() });
     labels.set(conn, kept);
+    // Only a session the queue took: a second claim while the first is open gets none (S3).
+    const taken = queue.conns.get(conn)?.session;
+    if (taken !== undefined) sessions.set(conn, taken);
     changed();
   },
 
@@ -306,6 +367,8 @@ export const AgentGate = {
    */
   disconnect(conn) {
     const had = labels.delete(conn);
+    // A session's count waits for its reconnect, as its grant does; a later grant replaces it.
+    if (!sessions.delete(conn)) coveredWrites.delete(countKey(conn));
     for (const id of queue.disconnect(conn, Date.now())) {
       const p = pending.get(id);
       if (!p) continue;
@@ -339,7 +402,21 @@ export const AgentGate = {
   request(conn, tool, asked, { always = false, covered, grants = false, onCancel } = {}) {
     const label = labels.get(conn);
     if (!label) return Promise.resolve({ allow: false, reason: "busy" });
-    const what = frozenCopy(asked);
+    // recorded-apis decision 50: a pay question says how many writes a standing allowance ran
+    // under this grant, on its site or else on the site named: Vimma's count, never one the
+    // caller's data held.
+    const fields = /** @type {Record<string, unknown>} */ (asked);
+    const pay = fields?.pay;
+    let shown = asked;
+    if (pay && typeof pay === "object") {
+      const rest = { .../** @type {Record<string, unknown>} */ (pay) };
+      delete rest.underM;
+      delete rest.underMOn;
+      const { n, on } = coveredOn(conn, [rest.site, rest.top]);
+      const count = n ? { underM: n, ...(on ? { underMOn: on } : {}) } : {};
+      shown = /** @type {GateWhat} */ ({ ...fields, pay: { ...rest, ...count } });
+    }
+    const what = frozenCopy(shown);
     const now = Date.now();
     const admission = queue.ask(conn, tool, now, {
       always,
@@ -606,6 +683,8 @@ export const AgentGate = {
    */
   task(conn, running) {
     if (!isBuiltinConn(conn)) return;
+    // recorded-apis decision 50: a conversation's pay question counts its own task's writes.
+    if (running) coveredWrites.delete(countKey(conn));
     const timed = queue.task(conn, running);
     if (!timed.length) return;
     const now = Date.now();
@@ -667,9 +746,24 @@ export const AgentGate = {
    * @returns {{ used: number, of: number, data: unknown, gen: number } | null}
    */
   takeWrite(conn, key) {
+    // recorded-apis decision 50: while a pay question of this connection waits, its writes ask,
+    // so that none is added to what the question counts before the user answers it.
+    if (this.payWaiting(conn)) return null;
     const taken = queue.takeWrite(conn, key, Date.now());
     if (taken) changed();
     return taken;
+  },
+
+  /**
+   * Whether a pay question of `conn` waits (recorded-apis decision 50): its covered writes are
+   * held until it is answered. @param {ConnId} conn
+   */
+  payWaiting(conn) {
+    for (const p of pending.values()) {
+      const pay = /** @type {Record<string, unknown> | undefined} */ (p.what)?.pay;
+      if (p.conn === conn && pay && typeof pay === "object") return true;
+    }
+    return false;
   },
 
   /**
@@ -694,6 +788,30 @@ export const AgentGate = {
     ranAt = Date.now();
     const label = labels.get(conn);
     changed(label ? { kind: "allowed", conn, tool, what, label, text } : undefined);
+  },
+
+  /**
+   * A covered write is let go to the network (recorded-apis decision 50): counted by its host's
+   * site for the pay question.
+   * @param {ConnId} conn @param {string} host
+   */
+  coveredSent(conn, host) {
+    const site = siteOfHost(host);
+    if (!site) return;
+    const c = coveredWrites.get(countKey(conn)) ?? new Map();
+    c.set(site, (c.get(site) ?? 0) + 1);
+    coveredWrites.set(countKey(conn), c);
+  },
+
+  /**
+   * A covered write coveredSent counted turned out not to be sent (refused at its last checks,
+   * or its channel never opened): its count is taken back. @param {ConnId} conn @param {string} host
+   */
+  coveredUnsent(conn, host) {
+    const c = coveredWrites.get(countKey(conn));
+    const site = siteOfHost(host);
+    const n = c?.get(site) ?? 0;
+    if (c && n > 0) c.set(site, n - 1);
   },
 
   /**
@@ -786,11 +904,17 @@ export const AgentGate = {
    * call, since the question's answer does not say how the write went. Only a conversation
    * keeps a record, so no other connection's writes are told.
    * @param {ConnId} conn
-   * @param {{ method: string, url: string, status: number | null, sent: boolean }} write
+   * @param {{ method: string, url: string, status: number | null, sent: boolean,
+   *   under?: { key: string, path: string } }} write  `under`: the standing allowance that
+   *   covered it, whose writes are one line of the record (agent-chat-v2 V32)
    */
-  wrote(conn, { method, url, status, sent }) {
+  wrote(conn, { method, url, status, sent, under }) {
     if (!isBuiltinConn(conn)) return;
-    changed({ kind: "wrote", conn, method, url, status, sent });
+    const covered =
+      under && typeof under.key === "string" && typeof under.path === "string"
+        ? { under: { key: under.key, path: under.path } }
+        : {};
+    changed({ kind: "wrote", conn, method, url, status, sent, ...covered });
   },
 
   /** `:mcp log`'s rows, newest first (mcp-drive D14): frozen, the log's own (M62). */

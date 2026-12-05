@@ -20,7 +20,7 @@ of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6), behavi
 (Delivery 7.7), behaviour 68 (Delivery 7.10) and behaviour 69 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
 of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
 behaviour 62, and behaviour 67 with behaviour 70's rule for GraphQL by a bare id (Delivery 7.8),
-and decision 49's JSON list bodies, implemented behind the same pref; the diff's values, the sending of behaviour 61
+and decision 51's JSON list bodies, implemented behind the same pref; the diff's values, the sending of behaviour 61
 and the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -222,7 +222,7 @@ agent-apis to be in force.
      body is kept by its media type alone, and the operation is not callable.) (Since
      changed: a JSON list of 1 to 100 objects, each of plain field names and none a GraphQL
      request, is kept as a list by its elements' fields merged, as K-Ruoka's basket sends its
-     lines; a list and an object seen for one operation leave it not callable; decision 49.)
+     lines; a list and an object seen for one operation leave it not callable; decision 51.)
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
      and types of its variables, the persisted-query hash when the request carried one, and the
      query document when it holds no string literal;
@@ -397,7 +397,7 @@ agent-apis to be in force.
     operation's kept media types, behaviours 56 and 61, and a parameter may be fetched as a derived value
     is, behaviour 63.) (Since changed: a body recorded as a JSON list is sent as a list of 1
     to 32 objects, each element's top-level names among the recorded ones, and never where an
-    object was recorded, nor an object where a list was; decision 49.)
+    object was recorded, nor an object where a list was; decision 51.)
 24. A call is made in the call's container: the request carries that container's cookies
     for its host, and no other credential. The call's container is the caller's own, so a
     conversation's call uses the conversation's own sign-in on the site and an MCP agent's
@@ -486,7 +486,7 @@ agent-apis to be in force.
     `:api set <name> write_allowance off` turns that off. (Since changed: the question of a
     write whose body is a JSON list shows each field of every element, named by its place
     (`[0].productId`), and an element with no field as `[1] {}`; more than 32 such fields
-    are refused before anything is asked; decision 49. Such a write offers no `m`,
+    are refused before anything is asked; decision 51. Such a write offers no `m`,
     decision 48.)
 27. A value the site derives is fetched fresh for each call and never stored: the recorded
     description says where it comes from, as `X-CSRF-Token: field csrfToken of get-session`
@@ -683,6 +683,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       its value, in the write that was asked and in the covered write, holds a digit and is
       one token of ASCII letters, digits, `.`, `_`, `~` and `-`, also once its escapes are
       decoded, twice over (so `1%2Fadd` and `1%252Fadd` are fixed); any other last argument is fixed like the others.
+
+    (Since changed: each value of the write also keeps its kind: a boolean or null its
+    value, a number from 0 to 999 a number within a bound, a list a list, an object an object,
+    a one-token value a token; decision 49.)
 
 39. The allowance ends, and the next write of that operation asks again, when any of these
     happens:
@@ -1521,7 +1525,7 @@ elsewhere, which a recording does not cover`. The stop's notice puts it after th
     Vimma does not send and that no proposal can name, whatever the id beside it is called
     (`id`, `doc_id`, `queryId`), because that id would choose what runs. (Since changed:
     every element of a list body is read for it, and for behaviour 8's words, however long
-    the list, because such a body can be called; decision 49.) A form body counts
+    the list, because such a body can be called; decision 51.) A form body counts
     because one large site posts its ids that way (`doc_id=…&variables=…`), and a form that
     posts a GraphQL document is a body Vimma does not send, as a JSON one is, because the
     agent would otherwise write the document. The cost is a REST operation that has a field
@@ -2876,7 +2880,82 @@ Facts of other tools:
     covering a list would need a rule for what "shaped like the write that was asked" means
     when the number of elements is what changes. The rule is worth another look only for a
     site that turns out to ask once for each line.
-49. **A body that is a JSON list of objects is recorded and called as a list.** K-Ruoka's
+49. **A covered write keeps the kind of each value.** Behaviour 38 fixed the shape of a
+    covered write, its field paths, query names, path arguments and length, and left its
+    values free. A value can change what a write does as much as a name: a boolean such as
+    `express`, `public` or `recurring`, a quantity of 99 where the one asked was 2, a sentence
+    in a field that showed a product id. So the allowance now records the kind of every value
+    of the write asked at its field path (the body's, a GraphQL operation's variables, a form's
+    fields and the query's values; list elements under one path), and a covered write must
+    keep each:
+    - a boolean or null, and `true` or `false` sent as text, keeps its value, because a flip
+      is a different order and the user saw only the one asked;
+    - a number from 0 to 999, or up to three digits sent as text with or without a decimal
+      part, stays such a number, sent as the write asked sent it, and the numbers at one path add up
+      to at most the larger of
+      10 and twice their sum asked, so a basket line of 1 allows up to 10 and one of 6 up to
+      12, and a list of lines cannot multiply a quantity line by line;
+    - a list stays a list of at most the larger of 10 and twice the most elements asked, and
+      an object stays an object, so that no value takes a list's place and no list grows
+      without bound;
+    - on a recorded site, a value that was one token of at most 128 characters, or empty,
+      stays one token (digits alone count as one) no longer than the larger of 32 and twice
+      the longest asked, with no format or control character; one asked in letters, digits
+      and `._:~/+=-` alone stays in letters, digits, `=` (a base64 id's padding) and the marks the
+      values asked held, so
+      that no message or copied text with spaces or other marks goes into a field that held
+      an id; words joined by the id's own marks still fit, since an id's form is all a browser
+      can check;
+    - a longer number (an id) and free text stay a single value, never a list, an object or a
+      boolean (nor `true` or `false` as text), and null only where the write asked held one.
+
+    A covered write also holds no boolean, null, number or text that reads as a number at a
+    path where the write asked held none, since the user saw none there. A write asked whose path
+    mixes a number,
+    a list or an object with another kind, or a boolean with text, offers no `m`, because the
+    bound of either kind would leave the other free; text and ids together, and null beside
+    text, stay free. A body with more values than Vimma reads (2,000) or deeper than eight
+    levels offers no `m` and is never covered. A write outside these rules asks as any write
+    does, and its `m` starts a new allowance with its own values.
+
+    For a published service (agent-apis behaviour 50) every rule but the token's binds the
+    same way; its text values stay free, because a published API's text fields often hold
+    names with spaces (a label `help wanted`), and binding them would ask on ordinary writes.
+    Cost: no question in the usual weekly shop, where each line is a product id and a
+    quantity near the first; one more in the rare shop that asks for 12 of something after a
+    first line of 1, or whose product ids are small numbers far apart, and one more each time
+    a basket write carries a value the rules bind that moves further: a price in cents, a
+    line's position past 10, a field asked as null that now holds an id. Which products the
+    agent adds stays its choice, within the shape: no rule a browser can check tells a wanted
+    product from a steered one, so the pay question's count (decision 50) and the basket are
+    where the user sees it. Rejected: a burst limit per minute, because the pace of one write
+    a second already holds, and a task wants its 40 lines in under a minute.
+
+50. **The covered writes are counted where they matter.** Every payment question
+    (mcp-checkpoints C6) names how many writes standing allowances let go for that agent on
+    the payment's site (its registrable domain, a trailing dot dropped; for a payment
+    provider's frame, the frame's site and its tab's), as Vimma counted them when it let each
+    go to the network, a write then not sent taken back:
+    `▲ … wants to pay: "Maksa" on shop.example · the page says "84,20 €" · 43 writes ran under m`.
+    A user who asked for 25 things sees 43 before the yes. When none ran on that site but some
+    ran elsewhere, the question names them and where they ran
+    (`· 43 writes ran under m on shop.example`, or `on 2 sites`), because a checkout can be on
+    another site than the basket. The count is Vimma's, from the gate's own record of each
+    covered write; a count in the caller's data is dropped. It is held in memory for an MCP
+    agent's connection, and for its `vimma-ctl mcp` session across reconnects
+    (mcp-session-grants S3), through the end of a grant, a new grant and `:mcp revoke`, since
+    a payment question asks all the same and an allowance's writes stay in the basket; a
+    conversation's is its task's, from the task's start, kept through a message sent while it
+    runs. While a payment question of the connection waits, a write an allowance would cover
+    asks instead, and one already covered that waits for its turn of the pace is refused as
+    `busy` with its count given back, so that the count shown is the count when the user
+    answers. A conversation's record (agent-chat-v2 Behaviour 21) keeps one line for the writes an
+    allowance covered in a task,
+    `POST shop.example/api/basket/lines: 43 writes under m, all → 200`, rewritten as each one
+    ends, in place of one line each (agent-chat-v2 V32): a task keeps its first 50 record
+    lines, and 43 lines of writes would leave a payment's line among the `and N more`, so that
+    the model would not know next week that the order was paid.
+51. **A body that is a JSON list of objects is recorded and called as a list.** K-Ruoka's
     basket is a `PATCH` whose body is a list of lines; kept by its media type alone (behaviour 9) it could not be called, and the basket stayed a page step. Its elements are kept as an
     object body's fields are, merged into one set of names, and an agent sends a list whose
     elements' top-level names are among them, as it sends an object's, because a site's
@@ -3608,7 +3687,7 @@ End to end:
 - `recorded-api.e2e`: its fixture shop asks for the build header and the `storeId`, so the
   scenario passes only with kept values, and its search is a `POST` kept with `r`.
 
-Decision 49 (a JSON list body): `recorded-shape.test.ts` (a list of objects kept by its
+Decision 51 (a JSON list body): `recorded-shape.test.ts` (a list of objects kept by its
 elements' fields and read back; a list of other values, of 101 elements or of names that read
 as data not callable; a list and an object of one operation not callable; behaviour 67's name
 in the 121st element read), `recorded-shape-exclude.test.ts` (a payment field in the 141st
@@ -3752,7 +3831,7 @@ Step 7 adds to phases 0 to 4 and to step 6, and needs phases 0 to 4.
        `host/AgentGate.sys.mjs`).
 
    Decision 48 changes no code. Behaviour 70's rule for GraphQL by a bare id is built
-   with 8, which reads the same requests. Decision 49, a JSON list body recorded and called
+   with 8, which reads the same requests. Decision 51, a JSON list body recorded and called
    as a list, is its own pull request after 8, since it widens `vimma_api_call`'s `body` and
    so needs the security review: `recorded-shape.mjs`, `recorded-description.mjs`,
    `recorded-index.mjs`, `recorded-request.mjs`, `api-request.mjs`, `api-agent.mjs`, the

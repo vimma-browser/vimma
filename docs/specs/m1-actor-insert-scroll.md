@@ -223,7 +223,9 @@ parts are in `core/pageurl.mjs`.
   `:tabnew`'s path, so `P`'s tab is routed like `:tabnew`'s.
 - `gi` asks the frame for the Nth visible text field (`inputIndex`: no count is the first, a
   count past the last is the last) and enters insert only once one took focus; with none the
-  notice says so. `i` keeps its pass-through insert.
+  notice says so. `i` keeps its pass-through insert. (Since changed: a field that cannot take
+  focus is skipped and not counted; [insert-focus](insert-focus.md), "Follow-up: chat-style
+  pages".)
 - `gu` / `gU`: `urlUp` drops the query and hash, then N path segments (a trailing slash is not
   a segment); `urlRoot` keeps only the origin's `/`. Ports, credentials and IDN hosts (as
   punycode) survive; `file:` stops at `/` or a drive (`/C:/`); `about:` pages only lose their

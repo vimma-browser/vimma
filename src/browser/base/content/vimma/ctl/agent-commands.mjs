@@ -86,9 +86,10 @@ import {
   allowanceOffer,
   allowanceOutcome,
   coveredBy,
+  allowancePath,
   writeKey,
 } from "../core/api-allowance.mjs";
-import { isRead } from "../core/openapi-index.mjs";
+import { isRead, shownPath } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
@@ -1330,10 +1331,16 @@ async function recordedSend(conn, state, args, rid, call) {
   // agent-chat-v2 Behaviour 21: a built-in conversation hears how each write it was allowed
   // ended, sent with its status or not sent.
   let allowed = false;
+  /** Whether this covered write was counted for the pay question as it was let go. */
+  let counted = false;
   const told = (/** @type {typeof sent | undefined} */ outcome) => {
     const wrote =
       allowed && !request.read && isBuiltinConn(conn) ? writeRecord(request, outcome) : null;
-    if (wrote) AgentGate.wrote(conn, wrote);
+    // agent-chat-v2 V32: a covered write names its allowance, whose writes are one record line.
+    const under = covered && key ? { under: { key, path: shownPath(entry) } } : {};
+    if (wrote) AgentGate.wrote(conn, { ...wrote, ...under });
+    // recorded-apis decision 50: counted as it was let go; one that was not sent is taken back.
+    if (counted && !outcome?.sent) AgentGate.coveredUnsent(conn, new URL(request.url).host);
   };
   /** A pause that held a write at its turn of the pace (behaviour 28), said as `busy`. */
   const paceHeld = {
@@ -1420,7 +1427,19 @@ async function recordedSend(conn, state, args, rid, call) {
               if (covered && key && !AgentGate.holdsWrite(conn, key, covered.gen)) {
                 return ENDED_ALLOWANCE;
               }
+              // recorded-apis decision 50: a pay question that came while this covered write
+              // waited holds it, as busy, its count given back, so that the question's count is
+              // the count when the user answers.
+              if (covered && AgentGate.payWaiting(conn)) {
+                paceHeld.by = { message: PAY_WAITING, retryAfter: PAY_WAITING_SECONDS };
+                return paceHeld.by.message;
+              }
               paceHeld.by = apiRates.paused(conn, service, Date.now());
+              // recorded-apis decision 50: counted as it is let go, once, for the pay question.
+              if (!paceHeld.by && covered && !counted) {
+                counted = true;
+                AgentGate.coveredSent(conn, new URL(request.url).host);
+              }
               return paceHeld.by?.message ?? null;
             },
           }),
@@ -1930,6 +1949,12 @@ async function batchTurn(service, last) {
 const WITHDRAWN = "the agent withdrew the call; nothing more was sent";
 /** A single write withdrawn, or whose agent went away, while it waited for its turn. */
 const WITHDRAWN_ONE = "the agent withdrew the call; nothing was sent";
+/** A covered write held while a pay question waits (recorded-apis decision 50). */
+const PAY_WAITING =
+  "a payment question waits for the user's answer; this write was not sent, and the standing " +
+  "allowance still covers it once the question is answered";
+/** When the agent may send a write PAY_WAITING held again, in seconds. */
+const PAY_WAITING_SECONDS = 5;
 /** A covered write whose allowance ended while it waited for its turn (recorded-apis behaviour 39). */
 const ENDED_ALLOWANCE =
   "the standing allowance for this operation ended before it was sent; nothing was sent, and " +
@@ -2861,9 +2886,16 @@ const COMMANDS = {
     // ended, sent with its status or not sent, so its record holds the line in the task that
     // asked it; a write not sent makes no line.
     let allowed = false;
+    /** Whether this covered write was counted for the pay question as it was let go. */
+    let counted = false;
     const told = (/** @type {typeof sent | undefined} */ outcome) => {
       const wrote = allowed && isBuiltinConn(conn) ? writeRecord(request, outcome) : null;
-      if (wrote) AgentGate.wrote(conn, wrote);
+      // agent-chat-v2 V32: a covered write names its allowance, whose writes are one line.
+      const under =
+        covered && key && op ? { under: { key, path: allowancePath(service, op) } } : {};
+      if (wrote) AgentGate.wrote(conn, { ...wrote, ...under });
+      // recorded-apis decision 50: counted as it was let go; one not sent is taken back.
+      if (counted && !outcome?.sent) AgentGate.coveredUnsent(conn, new URL(request.url).host);
     };
     try {
       if (covered && op) {
@@ -2901,6 +2933,11 @@ const COMMANDS = {
       // call's question, so that an agent the user has not allowed learns nothing of the folder
       // and makes no notice (M1; the review of Delivery 3).
       if (args.save_as !== undefined) await saveFolderOrRefuse(conn, args.save_as);
+      // recorded-apis decision 50: counted for the pay question as it is let go.
+      if (covered) {
+        counted = true;
+        AgentGate.coveredSent(conn, new URL(request.url).host);
+      }
       // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
       // the one the request was built from, checked again after the token is read (M8).
       // Behaviour 51: a write of an operation that declares `Idempotency-Key` carries Vimma's

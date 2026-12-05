@@ -533,7 +533,7 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
   });
 
   test("a JSON list of objects is kept as a list of its elements' fields, and callable", () => {
-    // K-Ruoka's basket: PATCH with a JSON list of lines (decision 49).
+    // K-Ruoka's basket: PATCH with a JSON list of lines (decision 51).
     const url = "https://shop.example/api/basket/by-id/5f0c2a1e-9d4b-4c3a-8e7f-1a2b3c4d5e6f";
     const lines = [
       { productId: "6410405082657", amount: 1, type: "product" },

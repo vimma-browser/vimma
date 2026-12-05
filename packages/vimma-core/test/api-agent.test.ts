@@ -926,7 +926,7 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     expect(bare.detail).toMatch(/ {2}AddToCart {2}no variables$/);
   });
 
-  test("a list body's write shows each field of every element, numbered (decision 49)", () => {
+  test("a list body's write shows each field of every element, numbered (decision 51)", () => {
     const BASKET = SHOP.operations.find(
       (o) => o.id === "post-api-basket-items",
     ) as RecordedOperation;
@@ -982,7 +982,7 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
       long("Y"),
       long("Z"),
     ]);
-    // A list's place prefix cuts its names sooner (decision 49); `[0]`'s, unlike the others
+    // A list's place prefix cuts its names sooner (decision 51); `[0]`'s, unlike the others
     // once cut, stays cut.
     const names = shown([{ [long("X")]: "v" }, { [long("Y")]: "w", [long("X")]: "z" }]);
     expect(names.slice(1)).toEqual([`[1].${long("Y")}`, `[1].${long("X")}`]);

@@ -238,7 +238,7 @@ addShopTask(async function n_keeps_each_conversation_to_its_own_sign_in() {
 
 // Behaviour 41 and M89: a write whose question could not show every field of its body is
 // refused before the sign-in question, which would otherwise be asked (and could write the line)
-// for a call that is never sent; here a list body of 17 lines of 2 fields (decision 49).
+// for a call that is never sent; here a list body of 17 lines of 2 fields (decision 51).
 addShopTask(async function a_write_too_wide_to_show_is_refused_before_the_sign_in_question() {
   await withSignInShop({}, async ({ toml, dir }) => {
     const description = shopDescription({ list: true });

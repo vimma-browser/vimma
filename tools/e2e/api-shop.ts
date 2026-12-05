@@ -294,7 +294,7 @@ export function createShop(host: string) {
       return reply(200, { order: place(user) });
     }
     // The list's lines set at once from a JSON list, as K-Ruoka's basket is sent (the .sjs's
-    // `PATCH /api/list/lines`, recorded-apis decision 49).
+    // `PATCH /api/list/lines`, recorded-apis decision 51).
     if (path === "/api/list/lines" && method === "PATCH") {
       let sent: unknown;
       try {

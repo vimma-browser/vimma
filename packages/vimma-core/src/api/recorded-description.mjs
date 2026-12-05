@@ -85,7 +85,7 @@ export const AGE_WARNING_DAYS = 30;
  *   | { type: "other", contentType: string }} RecordedBody
  *   `json`: a JSON object sent as application/json, or as text/plain with `contentType`; its
  *   top-level names may be a batch's indexes (BODY_NAME); with `list`, a JSON list of objects
- *   whose fields, merged, are `fields`, never a batch's indexes (decision 49); `form`:
+ *   whose fields, merged, are `fields`, never a batch's indexes (decision 51); `form`:
  *   application/x-www-form-urlencoded, every field "string"
  */
 /**

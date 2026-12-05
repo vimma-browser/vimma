@@ -158,7 +158,7 @@ describe("excludedBy", () => {
   });
 
   test("every element of a list body is read, past the first hundred too", () => {
-    // A list body can be called (decision 49), so its 150th line is as sent as its first.
+    // A list body can be called (decision 51), so its 150th line is as sent as its first.
     const lines = Array.from({ length: 150 }, (_, i) => ({ productId: String(i), amount: 1 }));
     lines[140] = { productId: "x", paymentMethod: "card" } as never;
     expect(excludedBy(json("https://shop.example/api/basket/lines", lines))).toBe("field");

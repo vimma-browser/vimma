@@ -905,7 +905,7 @@ fn api_call_tool() -> Value {
                     "args",
                     object_property("Path and query parameters by name."),
                 ),
-                // recorded-apis decision 49: some sites' pages send a list of objects.
+                // recorded-apis decision 51: some sites' pages send a list of objects.
                 (
                     "body",
                     object([

@@ -796,7 +796,7 @@ function readObservation(observation, site) {
   // document, because leaving out too much is the safe direction.
   const anyJson = bodyText === null ? undefined : (jsonBody ?? parseJson(bodyText));
   // Every element of a list, not the first MAX_ARRAY_ELEMENTS a shape merges: a list body can be
-  // called (decision 49), so a word or a bare id in its last element is as sent as in its first.
+  // called (decision 51), so a word or a bare id in its last element is as sent as in its first.
   // The recorder's body limit (512 KiB) bounds the reading.
   const sent = Array.isArray(anyJson) ? anyJson : [anyJson];
   // A form's fields as an object: GraphQL can be posted as one (`query=…&variables=…`), and
@@ -1036,7 +1036,7 @@ function bodyOf(r) {
       fields,
     };
   }
-  // Decision 49: a list of objects (K-Ruoka's basket lines) is kept by its elements' fields. A
+  // Decision 51: a list of objects (K-Ruoka's basket lines) is kept by its elements' fields. A
   // GraphQL batch, or a list whose elements a shape would not all read, is not sent again.
   if (Array.isArray(json) && r.sentGraphql.length === 0) {
     const fields = listFields(json);
@@ -1297,7 +1297,7 @@ function mergeFields(a, b) {
  */
 function sameSending(a, b) {
   if (a.type !== "json" || b.type !== "json") return true;
-  // A list and an object are not one body to send (decision 49).
+  // A list and an object are not one body to send (decision 51).
   return a.contentType === b.contentType && a.list === b.list;
 }
 

@@ -281,7 +281,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   recorded (a JSON object, sent as JSON or as `text/plain` as recorded, or a form of plain
   values): the agent cannot pick another shape or content type, and a form value that is an
   object, a list or null, which would send names the page never sent, is refused. A body the
-  page sent as a JSON list (spec decision 49) is recorded only when it holds 1 to 100
+  page sent as a JSON list (spec decision 51) is recorded only when it holds 1 to 100
   elements, each an object of plain field names, never a GraphQL request; it is called only
   with a list of 1 to 32 objects, each element's top-level names among the recorded ones, and
   an object body is never sent where a list was recorded, nor a list where an object was. A write with a
@@ -307,7 +307,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`a form body is sent form-encoded, each value plain`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a JSON list body is not callable unless it is 1 to 100 objects with plain names`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a list body and an object body of one operation are not one shape to send`](../../packages/vimma-core/test/recorded-shape.test.ts),
-  [`a list body is sent as a list of objects whose names are among its elements' (decision 49)`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a list body is sent as a list of objects whose names are among its elements' (decision 51)`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a list body is refused where the page sent an object, and in a form`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.js),
   [`a form body offers no m: each such write asks; JSON sent as text/plain does`](../../packages/vimma-core/test/api-allowance.test.ts),

@@ -189,7 +189,7 @@ pub enum RecordAction {
 pub struct JsonObject(pub BTreeMap<String, Value>);
 
 /// An API call's body as it came: a JSON object, or a list of JSON objects for an operation whose
-/// page sends a list (recorded-apis decision 49). The browser checks it against the operation.
+/// page sends a list (recorded-apis decision 51). The browser checks it against the operation.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonBody {
     Object(JsonObject),

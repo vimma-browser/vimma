@@ -60,7 +60,7 @@ const FIELD_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /** A name shown back in an error: printable ASCII, short. */
 const SHOWN = /^[\x21-\x7e]{1,64}$/;
 /**
- * The most elements a list body sends (decision 49): its write's question shows each field of
+ * The most elements a list body sends (decision 51): its write's question shows each field of
  * every one (api-agent.mjs WRITE_FIELDS), so more could not be shown.
  */
 export const MAX_LIST_ELEMENTS = 32;
@@ -357,7 +357,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   const derived = derivedOf(rec.derived, index, unusable);
   if (isObj(args)) checkPathArgs(service.name, op, host, index, args);
 
-  // Decision 49: a body recorded as a JSON list is sent as one, of 1 to MAX_LIST_ELEMENTS
+  // Decision 51: a body recorded as a JSON list is sent as one, of 1 to MAX_LIST_ELEMENTS
   // objects, each held to the recorded names as an object body is; the question shows each.
   const list = op.body?.list === true;
   if (list && (op.body?.media !== "json" || rec.graphql !== undefined)) unusable();

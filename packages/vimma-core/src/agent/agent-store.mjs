@@ -235,6 +235,95 @@ export function recordEntries(lines) {
 /** The cap's last line. */
 const MORE = /^and (\d+) more$/;
 
+/** The columns of an operation's path in a covered writes' line (agent-chat-v2 V32). */
+const COVERED_PATH = 80;
+
+/**
+ * The writes of one standing allowance in a task's record (agent-chat-v2 V32): `at`, the line's
+ * index in the record, and `line`, its text when last written, so that a record changed since
+ * is never overwritten.
+ * @typedef {{ at: number, line: string, target: string, statuses: (number | null)[] }}
+ *   CoveredTally
+ */
+
+/** @param {CoveredTally} t */
+function coveredText(t) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const s of t.statuses) {
+    const k = s === null ? "no reply" : `→ ${s}`;
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const n = t.statuses.length;
+  const [only] = counts.keys();
+  const statuses =
+    counts.size === 1
+      ? `${n > 1 ? "all " : ""}${only}`
+      : [...counts].map(([k, c]) => `${k} ×${c}`).join(", ");
+  return `${t.target}: ${n} write${n === 1 ? "" : "s"} under m, ${statuses}`;
+}
+
+/**
+ * A write a standing allowance covered (`m`, agent-apis behaviour 39), added to a running task's
+ * record lines `record` (agent-chat-v2 V32): the allowance's one line, made by its first covered
+ * write and rewritten in place by each later one with the count and the statuses, so that a task
+ * of many covered writes keeps room for the lines after them within RECORD_LINES. `tallies` is
+ * the task's, by allowance key. The line names the method, the host and the operation's path as
+ * Vimma shows it, never a body, a query or a value. A write whose status is outside 0 to 999 is
+ * counted as no reply, and one whose host Vimma does not show is said to go to such a host.
+ * @param {string[]} record  changed in place
+ * @param {Map<string, CoveredTally>} tallies  changed in place
+ * @param {string} key  the allowance's
+ * @param {{ method: string, url: string, path: string, status: number | null }} write
+ */
+export function addCoveredWrite(record, tallies, key, write) {
+  const status =
+    Number.isInteger(write.status) &&
+    /** @type {number} */ (write.status) >= 0 &&
+    /** @type {number} */ (write.status) <= 999
+      ? write.status
+      : null;
+  let t = tallies.get(key);
+  if (!t || record[t.at] !== t.line) {
+    let origin;
+    try {
+      origin = new URL(write.url).origin;
+    } catch {
+      return;
+    }
+    const host = apiTarget(write.method, `${origin}/`);
+    if (!host) return;
+    // Each character but the plain ones as its UTF-8 bytes, braces kept for the template's
+    // arguments, and cut between characters, never inside one's bytes.
+    const utf8 = new TextEncoder();
+    const pieces = [...String(write.path)].map((c) =>
+      /^[A-Za-z0-9._~%/{}-]$/.test(c)
+        ? c
+        : [...utf8.encode(c)]
+            .map((b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`)
+            .join(""),
+    );
+    let shown = pieces.join("");
+    if (shown.length > COVERED_PATH) {
+      shown = "";
+      for (const p of pieces) {
+        if (shown.length + p.length > COVERED_PATH - 1) break;
+        shown += p;
+      }
+      // A `%` the template holds itself may end the cut with half an escape.
+      shown = `${shown.replace(/%[0-9A-F]?$/, "")}…`;
+    }
+    // A host Vimma does not show (apiTarget's `POST to a host not shown`) names no path either.
+    const target = host.endsWith("/") ? `${host.slice(0, -1)}${shown}` : host;
+    t = { at: record.length, line: "", target, statuses: [] };
+    record.push("");
+    tallies.set(key, t);
+  }
+  t.statuses.push(status);
+  t.line = coveredText(t);
+  record[t.at] = t.line;
+}
+
 /**
  * `entries` with `line` added to the record of the last task that ended, as a question asked
  * while it ran and answered after its end leaves one (a download's, which keeps waiting): after
