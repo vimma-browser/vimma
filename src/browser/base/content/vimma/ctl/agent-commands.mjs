@@ -1280,8 +1280,8 @@ async function recordedSend(conn, state, args, rid, call) {
       ...(request.read
         ? {}
         : {
-            pace: async () => {
-              await batchTurn(service);
+            pace: async (last) => {
+              if (!(await batchTurn(service, last))) return false;
               if (
                 withdrawn ||
                 !AgentGate.isConnected(conn) ||
@@ -1524,14 +1524,20 @@ const batchLast = new Map();
 const batchKey = (service) => `${service.name} ${service.origin}`;
 
 /**
+ * How long until a second has passed since the service's last request of a batch.
+ * @param {{ name: string, origin: string }} service
+ */
+const batchLeft = (service) =>
+  (batchLast.get(batchKey(service)) ?? -Infinity) + BATCH_PACE_MS - ChromeUtils.now();
+
+/**
  * Waits until a second has passed since the service's last request of a batch. A timer may fire
  * a little early, so the wait is checked again on waking.
  * @param {{ name: string, origin: string }} service
  */
 async function batchWait(service) {
   for (;;) {
-    const wait =
-      (batchLast.get(batchKey(service)) ?? -Infinity) + BATCH_PACE_MS - ChromeUtils.now();
+    const wait = batchLeft(service);
     if (wait <= 0) return;
     await sleep(wait);
   }
@@ -1541,16 +1547,27 @@ async function batchWait(service) {
  * Takes the service's turn, after batchWait, as ApiHost.call's last step before the request goes
  * out. The second counts from there, not from a slot each second: a timer that fires late (a busy
  * main thread; macOS coalesces timers) or a first request slowed by the token store or the name
- * lookup would otherwise leave the next request less than a second after it.
+ * lookup would otherwise leave the next request less than a second after it. `last`, a recorded
+ * call's second name lookup (api-net.mjs, `ready`), runs after the wait and before the turn, so
+ * that no lookup sits between the turn and the channel's open; another request may take the
+ * turn while it runs, and then the wait and `last` run again.
  * @param {{ name: string, origin: string }} service
+ * @param {() => Promise<boolean>} [last]
+ * @returns {Promise<boolean>} false when `last` did
  */
-async function batchTurn(service) {
-  await batchWait(service);
+async function batchTurn(service, last) {
+  for (;;) {
+    await batchWait(service);
+    if (!last) break;
+    if (!(await last())) return false;
+    if (batchLeft(service) <= 0) break;
+  }
   // Taken before any await, so a second batch woken at the same moment waits again.
   const now = ChromeUtils.now();
   batchLast.set(batchKey(service), now);
   // Entries of services idle for longer than the pace go, so the map holds only busy ones.
   for (const [k, t] of batchLast) if (t + BATCH_PACE_MS < now) batchLast.delete(k);
+  return true;
 }
 
 /** A batch's item after the agent withdrew the call or went away. */
@@ -2087,8 +2104,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
           : {}),
         // The turn may wait again for another batch to the service: a withdrawal or a loop
         // pause (behaviour 49) that began meanwhile still stops this request.
-        pace: async () => {
-          await batchTurn(service);
+        pace: async (last) => {
+          if (!(await batchTurn(service, last))) return false;
           if (gone()) return WITHDRAWN;
           return apiRates.paused(conn, service, Date.now())?.message ?? null;
         },
