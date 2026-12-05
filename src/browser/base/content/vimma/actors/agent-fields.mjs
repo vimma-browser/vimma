@@ -1469,6 +1469,15 @@ export function sentFieldsOf(el, by, skip) {
  */
 
 /**
+ * The value a typed field holds now: an input's or textarea's value, an editable element's text.
+ * @param {Element} el
+ */
+export function typedValueOf(el) {
+  const field = isHTML(el, "input") || isHTML(el, "textarea") ? el : null;
+  return String(field ? field.value : (el.textContent ?? ""));
+}
+
+/**
  * What an agent typed into the fields `els` of one document that a page's script, rather than a
  * form, may send (docs/specs/agent-typed-sends.md Y1): each field still in the document and not
  * empty, by its name, with its value as it is now, marked as M28 marks a form's fields: `text`
@@ -1476,11 +1485,12 @@ export function sentFieldsOf(el, by, skip) {
  * for a person's identity, contact or address (by `type=email` or `tel`, the autocomplete name or
  * form autofill's address heuristics, whose failure marks every field), and `cut` for a value
  * longer than is read. Boxes and options a click sets are not typed text and are left out.
- * @param {Element[]} els
+ * A field whose value is the one a click the user allowed sent (`sent`, Y4) is left out.
+ * @param {Element[]} els @param {WeakMap<Element, string>} [sent]
  * @returns {{ fields: SentEntry[], hidden: 0, more: number }}
  */
-export function typedEntriesOf(els) {
-  const live = els.filter((el) => el.isConnected);
+export function typedEntriesOf(els, sent = new WeakMap()) {
+  const live = els.filter((el) => el.isConnected && sent.get(el) !== typedValueOf(el));
   /** @type {Set<Element>} */
   const identity = new Set();
   for (const c of live) {
@@ -1516,7 +1526,7 @@ export function typedEntriesOf(els) {
     const input = isHTML(c, "input") ? c : null;
     if (input?.type === "checkbox" || input?.type === "radio" || isHTML(c, "select")) continue;
     const area = isHTML(c, "textarea") ? c : null;
-    const whole = String((input ?? area)?.value ?? c.textContent ?? "");
+    const whole = typedValueOf(c);
     if (!whole) continue;
     if (fields.length >= SENT_MAX) {
       more++;

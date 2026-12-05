@@ -3790,8 +3790,18 @@ const COMMANDS = {
     // asks as such a form does, and `a` allows that button on this site for the rest of the grant.
     /** @type {(import("../core/agent-checkpoint.mjs").SentFields & { text: string, site: string }) | null} */
     let typed = null;
-    if (!element.submit && !element.href && !pay) {
+    /** The generation of the typed fields the question shows, which the click names (Y4). */
+    let typedGen = /** @type {number | undefined} */ (undefined);
+    // Y5: a button, or a link that leads to no other document (`javascript:`, or this page with
+    // another fragment), as a page's script sends from; not an option, tab or other clickable.
+    const scriptLink =
+      !!element.href &&
+      (/^javascript:/i.test(element.href) ||
+        element.href.replace(/#.*$/s, "") === tabUrl(asked.tab).replace(/#.*$/s, ""));
+    const sends = element.kind === "button" ? !element.href : scriptLink;
+    if (!element.submit && !pay && sends) {
       const left = await AgentAct.typed(found.target);
+      typedGen = left?.gen;
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -3806,7 +3816,9 @@ const COMMANDS = {
         if (key) here = { site: wf(site), key };
         covered = key ?? undefined;
         typed = {
-          ...(left ?? { fields: [], hidden: 0, more: 0, unread: /** @type {true} */ (true) }),
+          ...(left
+            ? { fields: left.fields, hidden: left.hidden, more: left.more }
+            : { fields: [], hidden: 0, more: 0, unread: /** @type {true} */ (true) }),
           text: wf(element.text ?? ""),
           site: wf(site),
         };
@@ -3838,8 +3850,6 @@ const COMMANDS = {
       !!submit || !!pay || !!typed,
       covered,
     );
-    // Y4: what was typed is the user's to judge once; the next fill starts anew.
-    if (typed) await AgentAct.typedSent(found.target);
     let found2;
     try {
       found2 = stillAsAsked(agent, id, what.url, conn);
@@ -3850,6 +3860,8 @@ const COMMANDS = {
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
+        // agent-typed-sends Y4: the child clicks only while no fill came after the question.
+        ...(typedGen !== undefined ? { typed: typedGen } : {}),
         // The child clicks only if the element still submits there, and lets only that through.
         submit: element.submit
           ? {

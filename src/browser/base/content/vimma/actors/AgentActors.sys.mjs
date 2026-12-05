@@ -94,10 +94,12 @@ export const AgentActors = {
    * holds the reply.
    * @param {HintTarget} target
    * @param {{ submit: { method: string, action: string } | null, href: string | null,
-   *   until: number }} asked  `until`: ms since the epoch; the child clicks nothing later
+   *   until: number, typed?: number }} asked  `until`: ms since the epoch; the child clicks
+   *   nothing later; `typed`: the generation of the document's typed fields the question showed
+   *   (docs/specs/agent-typed-sends.md Y4)
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
-  async agentActivate(target, { submit, href, until }) {
+  async agentActivate(target, { submit, href, until, typed }) {
     if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
@@ -109,6 +111,7 @@ export const AgentActors = {
         submit,
         href,
         until,
+        ...(typed === undefined ? {} : { typed }),
       });
       return reply === "ok" || reply === "changed" ? reply : "gone";
     } catch {
@@ -712,7 +715,8 @@ export const AgentActors = {
    * What the agent's fills left in the document of `target` (docs/specs/agent-typed-sends.md
    * Y1), checked like any reply from a content process; null when the frame does not say.
    * @param {HintTarget} target
-   * @returns {Promise<import("../core/agent-checkpoint.mjs").SentFields | null>}
+   * @returns {Promise<(import("../core/agent-checkpoint.mjs").SentFields & { gen: number })
+   *   | null>}  `gen`: the generation of the document's typed fields, which the click names
    */
   async agentTyped(target) {
     if (target.bc.currentWindowGlobal !== target.wg) return null;
@@ -722,26 +726,12 @@ export const AgentActors = {
         gen: target.gen,
         id: target.id,
       });
-      return parseSentFields(raw);
+      const fields = parseSentFields(raw);
+      const gen = /** @type {{ gen?: unknown }} */ (raw)?.gen;
+      if (!fields || typeof gen !== "number" || !Number.isSafeInteger(gen) || gen < 0) return null;
+      return { ...fields, gen };
     } catch {
       return null;
-    }
-  },
-
-  /**
-   * The agent's fills in the document of `target` were asked about and allowed (docs/specs/
-   * agent-typed-sends.md Y4): the child forgets them.
-   * @param {HintTarget} target
-   */
-  async agentTypedSent(target) {
-    try {
-      await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
-        op: "typed-sent",
-        gen: target.gen,
-        id: target.id,
-      });
-    } catch {
-      // the frame navigated: what was typed there went with it
     }
   },
 

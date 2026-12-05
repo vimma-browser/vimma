@@ -4013,9 +4013,10 @@ inside an embedded frame that updates the page around it reads as no change.
   the agent has not touched, go through. A button whose script sends data without a form (with
   `fetch`) cannot be told apart from any other button by what it sends, so Vimma looks at what
   the agent typed into the page: after the agent typed text or personal details there, a click
-  on a button that is neither a form's nor a link asks as such a form would, showing what was
-  typed (`▲ … wants to send what it typed: "Save" on shop.example  street "…"`), with
-  `a always here` for that button on that site. A search box (`type=search`) and a small
+  on a button that is not a form's, or on a link that leads nowhere but runs the page's script,
+  asks as such a form would, showing what was typed
+  (`▲ … wants to send what it typed: "Save" on shop.example  street "…"`), with
+  `a always here` for that button on that site; once you allow it, those values do not ask again. A search box (`type=search`) and a small
   quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
   as soon as it changes is not covered.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the

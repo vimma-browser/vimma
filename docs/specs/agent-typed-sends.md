@@ -31,21 +31,27 @@ field and a small quantity stay unasked, as in a form, and so does a click with 
 
 ## Behaviour
 
-1. Each document remembers the fields the agent's fills set there, until a question about them
-   is answered yes or an allowance lets a click through.
-2. A `vimma_activate` click on an element that submits no form, is not a link and is not a
-   payment step asks as a checkpoint, also under a grant, when the document of the element holds such a field that is
-   not empty and holds free text (a textarea, an editable element, or a text-like input other
-   than `type=search`, whose value is not a quantity of at most three digits) or a person's
-   identity, contact or address; also when the page does not say what its fields hold:
+1. Each document remembers the fields the agent's fills set there, and the value each had when
+   a click the user allowed with it ran.
+2. A `vimma_activate` click on a button that submits no form, or on a link that leads to no
+   other document (`javascript:`, or the same page with another fragment), that is not a payment
+   step, asks as a checkpoint, also under a grant, when the document of the element holds such a
+   field whose value is not empty and not the one already allowed, and which holds free text (a
+   textarea, an editable element, or a text-like input other than `type=search`, whose value is
+   not a quantity of at most three digits) or a person's identity, contact or address; also when
+   the page does not say what its fields hold:
 
    `▲ claude-code wants to send what it typed: "Save" on `**`shop.example`**`  street "Example St 1"   y send it · a always here · n stop`
 
-3. `y` runs the click and forgets what was typed; `n` stops it and keeps them, so the next such
-   click asks again; under a grant, `a` allows that button (its text) on that site for the rest
-   of the grant, as K5's `a` on a form does. Without a grant the question has `y` and `n`.
-4. A click with nothing typed, or with only a search's words or a quantity, runs under the grant
-   as before.
+3. `y` runs the click, and the values it showed count as allowed, so another click while they
+   stay the same does not ask; `n` stops it and allows nothing, so the next such click asks
+   again; under a grant, `a` allows that button (its text) on that site for the rest of the
+   grant, as K5's `a` on a form does. Without a grant the question has `y` and `n`. A fill that
+   comes while the question waits makes the click refuse to run after the yes, and the next click
+   shows the new text.
+4. A click with nothing typed, with only a search's words or a quantity, or on a clickable that
+   is neither a button nor such a link (an option of a suggestion list, a tab), runs under the
+   grant as before.
 
 ## Research
 
@@ -77,13 +83,21 @@ shows them. The site is the tab's, since a script sends from the page the user w
 task that saves an address on one page usually saves it more than once; a value cut short, as on a
 form, offers no `a`.
 
-**Y4. A yes starts anew,** because the user judged those values; a new fill after it is new text.
-A no keeps them, so the agent cannot get past the question by clicking again.
+**Y4. A yes allows the values it showed,** because the user judged them; a new value after it is
+new text and asks. The child keeps each field's allowed value, and the click names the
+generation of the fills its question showed: a fill after the question makes the child skip the
+press, checked when the click arrives and again just before it, so a yes never sends text the
+user did not see. A no allows nothing, so the agent cannot get past the question by clicking
+again. Another button that sends the same allowed values does not ask again: tying a yes to its
+button would ask again on every page that saves with one button and confirms with another, for
+values the user already saw.
 
-**Y5. Only the clicked element's document is judged,** because a script reads the fields of its
-own document; a frame of another site cannot read them. A link is followed or clicked under M29
-and is left out, since a link that runs a script is not what a page uses to save a form's worth of
-fields, and asking for every link after a search would cost questions in every task.
+**Y5. Buttons and script links of the clicked element's document,** because a script reads the
+fields of its own document and pages send from buttons and from links that lead nowhere
+(`href="#"`, `javascript:`); a frame of another site cannot read them. A link to another document
+is followed or clicked under M29 and is left out, as are other clickables (an option of an address
+suggestion list, a tab), since asking for every pick after typing a street would cost a question
+at each step of an address form while such a pick sends nothing of its own.
 
 ## Friction
 
@@ -94,12 +108,15 @@ fields, and asking for every link after a search would cost questions in every t
 | Set a quantity of 2 and press Add                                | 0                | 0     |
 | Type a delivery address into a script-sent account page, Save    | 0                | 1     |
 | The same page saved again after `a`                              | 0                | 0     |
+| Pick a suggestion under a typed street                           | 0                | 0     |
 
 ## Security and privacy
 
 - What stays open: a page that sends a field as it changes or loses focus, before any click; a
-  selection among saved addresses, which types nothing; a script that sends from a link; a click
-  in another document of the same site; text the user typed. Each is listed in M97.
+  selection among saved addresses, which types nothing; a script that sends from a link to another
+  document, from a clickable that is not a button, or on a hover; a click in another document of
+  the same site; another button that sends values the user already allowed; text the user typed.
+  Each is listed in M97.
 - Nothing is kept beyond the document: its child's memory goes with it.
 
 ## Tests
@@ -114,7 +131,8 @@ fields, and asking for every link after a search would cost questions in every t
 - `browser_vimma_agent_typed_sends.js`: an MCP agent under a grant: a click with nothing typed
   runs; after a fill of a street it asks, `n` stops it and asks again, `a` allows the button and
   the next save runs unasked; a search field's and a quantity's clicks run; a note asks once and a
-  yes starts anew. Vimma's own agent asks the same.
+  yes allows it; a script link asks; a fill while the question waits makes the yes click nothing,
+  and the next click shows the new text. Vimma's own agent asks the same.
 
 ## Docs and changelog
 

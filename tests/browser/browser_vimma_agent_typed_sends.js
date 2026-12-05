@@ -179,9 +179,32 @@ addTidyTask(async function test_a_click_after_typing_asks_as_a_form_and_a_allows
     );
     AgentGate.answer(q.id, { kind: "once" });
     Assert.ok((await c.response(id)).result, "y: the click runs");
-    Assert.ok((await c.response(click("Post"))).result, "after the yes, nothing new was typed");
+    Assert.ok((await c.response(click("Post"))).result, "after the yes, the same note runs");
     Assert.equal(await sends(tab), 7);
     Assert.equal(AgentGate.waiting.length, 0, "and nothing waits");
+
+    // A link that leads nowhere but runs the page's script asks too.
+    await fill("note", "a second note");
+    id = click("Send");
+    q = await asked("vimma_activate");
+    Assert.ok(typedOf(q).typed, "a script link after typing asks");
+
+    // A fill while the question waits: the yes clicks nothing, and the new text asks.
+    const during = await fill("note", "the user's address");
+    Assert.ok(during.result, "the fill runs under the grant while the question waits");
+    AgentGate.answer(q.id, { kind: "once" });
+    const stale = await c.response(id);
+    Assert.equal(stale.error?.code, "failed", `the click is refused: ${JSON.stringify(stale)}`);
+    Assert.equal(await sends(tab), 7, "nothing was sent");
+    id = click("Send");
+    q = await asked("vimma_activate");
+    Assert.equal(
+      typedOf(q).typed?.fields?.find((f) => f.name === "note")?.value,
+      "the user's address",
+      "the next click shows the new text",
+    );
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(id);
   } finally {
     c.close();
   }

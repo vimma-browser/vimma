@@ -15,11 +15,13 @@
     <button id="post">Post</button>
     <button id="go">Go</button>
     <button id="add">Add</button>
+    <a href="#" id="send">Send</a>
     <output id="sent">0</output>
     <script>
       const sent = document.getElementById("sent");
-      for (const id of ["save", "post", "go", "add"]) {
-        document.getElementById(id).addEventListener("click", () => {
+      for (const id of ["save", "post", "go", "add", "send"]) {
+        document.getElementById(id).addEventListener("click", (e) => {
+          e.preventDefault();
           sent.textContent = String(Number(sent.textContent) + 1);
         });
       }
