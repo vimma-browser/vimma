@@ -3268,7 +3268,7 @@ messages mean.
   inside the AppImage, and `Vimma.app/Contents/MacOS/vimma-ctl` on macOS. A link to it on your
   `PATH` does not count. For a build from source, set the pref `vimma.agent.cli.vimmaCtl` in
   `about:config` to the full path of the `vimma-ctl` you built
-  (`tools/vimma-ctl/target/release/vimma-ctl`).
+  (`tools/vimma-ctl/target/release/vimma-ctl`); `npm start` builds it and sets the pref for you.
 - Agent CLIs are on by default. Setting `vimma.agent.cli.enabled` to `false` in `about:config`
   turns them all off: none is listed, set up or started.
 

@@ -117,7 +117,10 @@ these lines to the profile's `user.js` (other lines are kept):
 `vimma.config.path` set to `<profile>/vimma/config.toml`, so a dev build reads and writes a
 `config.toml` of its own and never the installed Vimma's `~/.config/vimma/config.toml` (a setting
 only the dev build knows would break that release). Copy your own file there to try it with your
-settings; a `vimma.config.path` the `user.js` already sets is kept. A local build's
+settings; a `vimma.config.path` the `user.js` already sets is kept. It also builds
+`tools/vimma-ctl` when it is missing or older than its sources (`cargo build --release --locked`)
+and sets `vimma.agent.cli.vimmaCtl` to it, so the agent CLI in `ctrl+b i` finds a `vimma-ctl`
+that matches the build. A local build's
 front-end files are symlinks into `src/`, outside the Firefox tree, and without that pref the
 content sandbox refuses them, so Vimma's page actor never loads (packaged builds copy the files
 and do not need it). `npx surfer run` uses a scratch profile without it.

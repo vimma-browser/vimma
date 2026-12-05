@@ -19,6 +19,9 @@
  * shipped build keeps off (DEVTOOLS_PREFS), and vimma.config.path = <profile>/vimma/config.toml,
  * so the dev build never writes the installed Vimma's config.toml (a vimma.config.path the
  * user.js already sets is kept). Other user.js lines are kept.
+ * It builds this checkout's vimma-ctl (cargo build --release --locked) when it is missing or older
+ * than its sources, and names it in vimma.agent.cli.vimmaCtl: the agent CLI runs it, and a build
+ * here has none beside its binary, where every release puts one.
  * Refuses to start when the profile is in use by a running instance.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -26,6 +29,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -46,6 +50,11 @@ export const READ_PATH_PREF = "security.sandbox.content.read_path_whitelist";
 export const MAC_READ_PATH_PREF = "security.sandbox.content.mac.testing_read_path1";
 /** The config file a build reads and writes (ConfigHost.sys.mjs); unset, the installed one's. */
 export const CONFIG_PATH_PREF = "vimma.config.path";
+/** The vimma-ctl the agent CLI runs when none is beside the binary (AgentCli.sys.mjs). */
+export const VIMMA_CTL_PREF = "vimma.agent.cli.vimmaCtl";
+const CTL_CRATE = "tools/vimma-ctl";
+export const VIMMA_CTL_BINARY = `${CTL_CRATE}/target/release/vimma-ctl`;
+const CARGO_BUILD = "cargo build --release --locked";
 const FULL_OBJDIR = "obj-x86_64-pc-linux-gnu";
 const ARTIFACT_OBJDIR = "obj-artifact";
 const MAC_APP_BINARY = "dist/Vimma.app/Contents/MacOS/vimma";
@@ -207,17 +216,78 @@ export const DEVTOOLS_PREFS: ReadonlyArray<readonly [string, boolean]> = [
  * (`~/.config/vimma/config.toml`), and a setting only this build knows would break that release.
  * @param root the repository root
  * @param [platform] process.platform
+ * @param [vimmaCtl] the vimma-ctl the agent CLI runs (ensureVimmaCtl)
  */
 export function startPrefs(
   root: string,
   platform: string = process.platform,
   profile?: string,
+  vimmaCtl?: string | null,
 ): Array<readonly [string, string | boolean]> {
   return [
     ...devPrefs(root, platform),
     ...DEVTOOLS_PREFS,
     ...(profile ? [[CONFIG_PATH_PREF, join(profile, "vimma", "config.toml")] as const] : []),
+    ...(vimmaCtl ? [[VIMMA_CTL_PREF, vimmaCtl] as const] : []),
   ];
+}
+
+/**
+ * What vimma-ctl's release binary is built from: the crate's sources (folders included: a removed
+ * file changes only its folder's date), manifests and toolchain, and surfer.json, whose version
+ * build.rs compiles in.
+ */
+export function vimmaCtlInputs(root: string): string[] {
+  const crate = join(root, CTL_CRATE);
+  const src = join(crate, "src");
+  return [
+    join(root, "surfer.json"),
+    ...["Cargo.toml", "Cargo.lock", "build.rs", "rust-toolchain.toml"].map((f) => join(crate, f)),
+    src,
+    ...readdirSync(src, { recursive: true, encoding: "utf8" }).map((f) => join(src, f)),
+  ];
+}
+
+const mtime = (path: string) => {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return null;
+  }
+};
+
+/** Whether vimma-ctl's release binary is missing, or older than one of its inputs. */
+export function vimmaCtlStale(root: string): boolean {
+  const built = mtime(join(root, VIMMA_CTL_BINARY));
+  return built === null || vimmaCtlInputs(root).some((f) => (mtime(f) ?? 0) > built);
+}
+
+/**
+ * This checkout's vimma-ctl, built first when stale; an older one when the build fails, else
+ * null. A failed build never stops the browser: only the agent CLI needs vimma-ctl.
+ */
+export function ensureVimmaCtl(
+  root: string,
+  {
+    build = (dir: string) =>
+      spawnSync("cargo", CARGO_BUILD.split(" ").slice(1), { cwd: dir, stdio: "inherit" }).status ===
+      0,
+    say = (m: string) => process.stderr.write(`${m}\n`),
+  }: { build?: (dir: string) => boolean; say?: (message: string) => void } = {},
+): string | null {
+  const bin = join(root, VIMMA_CTL_BINARY);
+  if (!vimmaCtlStale(root)) return bin;
+  say(`start: building vimma-ctl (${CARGO_BUILD})`);
+  if (build(join(root, CTL_CRATE))) return bin;
+  if (mtime(bin) !== null) {
+    say(`start: building vimma-ctl failed; the agent CLI uses the older ${bin}`);
+    return bin;
+  }
+  say(
+    "start: building vimma-ctl failed; the agent CLI cannot run until " +
+      `(cd ${CTL_CRATE} && ${CARGO_BUILD}) succeeds`,
+  );
+  return null;
 }
 
 export function prepareProfile(
@@ -364,7 +434,7 @@ async function main(): Promise<number> {
     );
     return 1;
   }
-  prepareProfile(profile, startPrefs(REPO, process.platform, profile));
+  prepareProfile(profile, startPrefs(REPO, process.platform, profile, ensureVimmaCtl(REPO)));
   const [bin, args] = browserCommand(build, profile, options.browserArgs);
   console.log(`start: ${build.kind} build ${bin}\nstart: profile ${profile}`);
   const child = spawn(bin, args, { stdio: "inherit", env: { ...process.env, ...build.env } });

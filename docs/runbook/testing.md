@@ -150,6 +150,17 @@ existing value is kept), so a dev or lane build never reads or writes the instal
 once broke the installed release's config. The e2e harness sets the same pref inside each
 throwaway profile; mochitests set `/nonexistent/vimma-test/config.toml` in `browser.toml`.
 
+It also builds this checkout's `vimma-ctl` (`cargo build --release --locked` in
+`tools/vimma-ctl`) when the binary is missing or older than its sources, `Cargo.toml`,
+`Cargo.lock`, `build.rs`, `rust-toolchain.toml` or `surfer.json`, and sets
+`vimma.agent.cli.vimmaCtl` to `tools/vimma-ctl/target/release/vimma-ctl` in `user.js`. The agent
+CLI (`ctrl+b i`) runs the `vimma-ctl` beside Vimma's binary, where every release puts one, else the
+one that pref names; a local objdir has none beside its binary, so without the pref the chat says
+"vimma-ctl is not next to Vimma". The pref points into the checkout rather than at a copy in
+`dist/bin`: the binary stays the one cargo keeps current, and the engine, which lanes copy, is
+left as built. A failed build does not stop the browser: an older `vimma-ctl` is still named, and
+without one the pref is left unset. The e2e harness sets the same pref.
+
 On macOS the artifact build's `Vimma.app` has its own bundle id (`dev.vimma.browser.artifact`)
 and no `http` or `https` URL types, so a link clicked in another app always goes to the installed
 Vimma, never to a dev or lane build that happens to run ("Parallel browser lanes" has why). It
