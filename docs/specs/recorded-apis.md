@@ -17,11 +17,11 @@ observation of every agent container (decision 36),
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
 of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behaviour 65
-(Delivery 7.6) and behaviour 66 (Delivery 7.7), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
-of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
-behaviour 62, and behaviour 67 with behaviour 70's rule for GraphQL by a bare id (Delivery 7.8),
-implemented behind the same pref; the diff's values, the sending of behaviour 61
-and the rest not built:
+(Delivery 7.6) and behaviour 66 (Delivery 7.7), the filter of behaviours 57 and 58 (Delivery
+7.2), and of Delivery 7.3 the keep of behaviour 59, the showing of behaviour 60 but in a new
+recording's diff, and the notice of behaviour 62, and behaviour 67 with behaviour 70's rule for
+GraphQL by a bare id (Delivery 7.8), implemented behind the same pref; the diff's values, the
+sending of behaviour 61 and the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -2704,7 +2704,9 @@ Facts of other tools:
     for objects and a measure would need a threshold that nothing measured supports. They
     are the names every element held, not any element's, because a site often leaves a
     field out of an element that has no value for it (an image on some posts), and such a
-    field would otherwise keep three user names literal that the merge used to join; a list
+    field would otherwise keep three user names literal that the merge used to join. It
+    still does when every element one of them returned held it, which is the accepted
+    cost below; a list
     that never held an element is the one case that is let through, because it says nothing
     of a shape and would otherwise keep three user names literal for one empty reply. The
     merge itself stays, because three literals at one place are usually data, such as user
