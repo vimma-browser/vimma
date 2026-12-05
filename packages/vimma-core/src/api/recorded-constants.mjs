@@ -16,8 +16,15 @@
  * The lists are English and never complete: the filter is the first line, and the user, who
  * sees every kept value before it is written, the second (decision 40). Pure.
  */
-import { isCredentialHeader } from "../config/apis-file.mjs";
-import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
+import { browserSetsHeader, isCredentialHeader } from "../config/apis-file.mjs";
+import {
+  ACCOUNT_RAW,
+  ACCOUNT_WORDS,
+  DEFAULT_NAME,
+  METHOD_OVERRIDE,
+  holds,
+  wordsOf,
+} from "./api-words.mjs";
 
 /** Test 3's words, matched as api-allowance.mjs matches (whole words, with their endings). */
 const NAME_WORDS = Object.freeze([
@@ -302,4 +309,240 @@ export function keptMediaType(value, { list }) {
     kept.push(out.join(";"));
   }
   return kept.join(",");
+}
+
+/** Test 1: the requests on one host that must carry the same value (behaviour 57). */
+const MIN_CONSTANT_REQUESTS = 3;
+/** The names followed for a host (behaviour 58): a name beyond is not kept. */
+const MAX_HEADER_NAMES = 64;
+const MAX_PARAM_NAMES = 256;
+/** The values kept for a recording: those most requests carried (behaviour 58). */
+export const MAX_KEPT_HEADERS = 8;
+export const MAX_KEPT_DEFAULTS = 16;
+/** The names past the bounds that are remembered as never kept; past it, nothing is kept. */
+const MAX_UNFOLLOWED = 4096;
+/**
+ * The names followed across every host: past it nothing is kept, so that a site of many hosts
+ * cannot make the stop's tests (each name against every value of OriginValues) run long.
+ */
+const MAX_FOLLOWED = 1024;
+
+/**
+ * One name on one host, as ConstantsTracker follows it: the value as text, the JSON type a body
+ * gave it (null when only a query carried it), how many requests carried it, and whether it can
+ * no longer be kept.
+ * @typedef {{ name: string, text: string | null, type: string | null, count: number,
+ *   bad: boolean }} Followed
+ */
+
+/**
+ * A value as test 1 compares it: its text, and its JSON type (null for a query's text). A value
+ * that can never be kept (a list, an object, a float, null, text no test 4 passes) is undefined.
+ * @param {unknown} value @param {"query" | "json"} from
+ * @returns {{ text: string, type: string | null } | undefined}
+ */
+function plainOf(value, from) {
+  /** @type {{ text: string, type: string | null } | undefined} */
+  let out;
+  if (from === "query") out = typeof value === "string" ? { text: value, type: null } : undefined;
+  else if (typeof value === "string") out = { text: value, type: "string" };
+  else if (typeof value === "boolean") out = { text: String(value), type: "boolean" };
+  else if (Number.isSafeInteger(value)) out = { text: String(value), type: "number" };
+  // Longer than test 4 allows: never kept, so never held.
+  return out && /^[\x21-\x7e]{1,32}$/.test(out.text) ? out : undefined;
+}
+
+/**
+ * The values of a recording's traffic that the filter of behaviours 57 and 58 may keep: the
+ * value of a header a page's script set, and the plain value of a parameter (a query parameter,
+ * a top-level field of a JSON object body, a GraphQL variable). RecordingShapes feeds it each
+ * request that left a shape, as it feeds DerivedTracker; it holds, per host and name, one value
+ * of at most 32 characters and a count, in the parent's memory until clear(). kept() runs the
+ * four tests and the caps. Nothing it returns is written or sent by this module.
+ */
+export class ConstantsTracker {
+  /** @type {OriginValues} */ #origin;
+  /** host, then lower-case header name. @type {Map<string, Map<string, Followed>>} */
+  #headers = new Map();
+  /** host, then parameter name. @type {Map<string, Map<string, Followed>>} */
+  #params = new Map();
+  /** Names not followed on some host, which are never kept. @type {Set<string>} */
+  #unfollowed = new Set();
+  #followed = 0;
+  #overflow = false;
+  /** Test 3 of each spelling judged, so that a name is judged once, not at every request. */
+  /** @type {Map<string, boolean>} */ #judged = new Map();
+
+  /** @param {{ origin: OriginValues }} options  test 2's values, shared with the recording */
+  constructor({ origin }) {
+    this.#origin = origin;
+  }
+
+  /**
+   * Takes one request that left a shape.
+   * @param {object} request
+   * @param {string} request.host
+   * @param {readonly (readonly [string, string])[]} request.headers  the headers the page's
+   *   script set, as sent, a name as often as it was sent
+   * @param {readonly (readonly [string, unknown, "query" | "json"])[]} request.params  each
+   *   parameter: its name, its value as sent, and whether a query (text) or JSON carried it
+   * @param {boolean} [request.counts]  false for an own host's request that left no shape: its
+   *   values refuse a name carried with another value, and add nothing to test 1's count
+   */
+  request({ host, headers, params, counts = true }) {
+    if (this.#overflow) return;
+    this.#take(
+      this.#headers,
+      host,
+      MAX_HEADER_NAMES,
+      "h",
+      counts,
+      headers.map(([name, value]) => {
+        return [name.toLowerCase(), name, plainOf(value, "query")];
+      }),
+    );
+    this.#take(
+      this.#params,
+      host,
+      MAX_PARAM_NAMES,
+      "p",
+      counts,
+      params.map(([name, value, from]) => {
+        return [name, name, plainOf(value, from)];
+      }),
+    );
+  }
+
+  /**
+   * @param {Map<string, Map<string, Followed>>} all @param {string} host @param {number} max
+   * @param {string} kind @param {boolean} counts
+   * @param {[string, string, { text: string, type: string | null } | undefined][]} carried
+   */
+  #take(all, host, max, kind, counts, carried) {
+    const forHost = all.get(host) ?? new Map();
+    all.set(host, forHost);
+    // This request's value of each name: two values in one request are no constant. A query's
+    // text and a body's value of one name are one value when their text is the same.
+    /** @type {Map<string, { name: string, value: { text: string, type: string | null } | undefined, two: boolean, refused: boolean }>} */
+    const once = new Map();
+    for (const [key, name, value] of carried) {
+      // Test 3 on every spelling sent, since a header's name is one name in any case.
+      const refused = this.#refused(name);
+      const seen = once.get(key);
+      if (!seen) {
+        once.set(key, { name, value, two: false, refused });
+        continue;
+      }
+      seen.refused ||= refused;
+      const a = seen.value;
+      if (!a || !value || a.text !== value.text) seen.two = true;
+      else if (a.type !== null && value.type !== null && a.type !== value.type) seen.two = true;
+      else if (a.type === null) seen.value = value;
+    }
+    for (const [key, { name, value, two, refused }] of once) {
+      let f = forHost.get(key);
+      if (!f) {
+        if (forHost.size >= max) {
+          if (this.#unfollowed.size >= MAX_UNFOLLOWED) this.#overflow = true;
+          else this.#unfollowed.add(`${kind}${key}`);
+          continue;
+        }
+        if (++this.#followed > MAX_FOLLOWED) {
+          this.#overflow = true;
+          continue;
+        }
+        f = { name, text: null, type: null, count: 0, bad: false };
+        forHost.set(key, f);
+      }
+      if (counts) f.count++;
+      if (f.bad) continue;
+      if (two || refused || !value) f.bad = true;
+      else if (f.text !== null && f.text !== value.text) f.bad = true;
+      else if (value.type !== null && f.type !== null && f.type !== value.type) f.bad = true;
+      else {
+        f.text = value.text;
+        f.type ??= value.type;
+      }
+    }
+  }
+
+  /** nameRefused, remembered for MAX_FOLLOWED spellings. @param {string} name */
+  #refused(name) {
+    const known = this.#judged.get(name);
+    if (known !== undefined) return known;
+    const refused = nameRefused(name);
+    if (this.#judged.size < MAX_FOLLOWED * 2) this.#judged.set(name, refused);
+    return refused;
+  }
+
+  /**
+   * The values that pass all four tests, at most MAX_KEPT_HEADERS headers and MAX_KEPT_DEFAULTS
+   * parameters, those most requests carried first, then by name; `more` counts the rest that
+   * passed. A name is kept only when one host carried it in at least three requests and every
+   * host that carried it carried that one value, of one JSON type.
+   * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+   *   more: number }}
+   */
+  kept() {
+    if (this.#overflow) return { headers: [], defaults: [], more: 0 };
+    // A name the service file's reader refuses is never kept (behaviour 57), and a header's
+    // starts with a letter, since a reader puts a name of digits first and the keep would not
+    // read back as it was shown.
+    const headers = this.#pass(this.#headers, "h").filter(
+      ({ name }) => !browserSetsHeader(name) && /^[A-Za-z]/.test(name),
+    );
+    const defaults = this.#pass(this.#params, "p").filter(({ name }) => DEFAULT_NAME.test(name));
+    return {
+      headers: headers.slice(0, MAX_KEPT_HEADERS).map(({ name, text }) => [name, text]),
+      defaults: defaults
+        .slice(0, MAX_KEPT_DEFAULTS)
+        .map(({ name, text, type }) => [
+          name,
+          type === "number" ? Number(text) : type === "boolean" ? text === "true" : text,
+        ]),
+      more:
+        Math.max(0, headers.length - MAX_KEPT_HEADERS) +
+        Math.max(0, defaults.length - MAX_KEPT_DEFAULTS),
+    };
+  }
+
+  /**
+   * @param {Map<string, Map<string, Followed>>} all @param {string} kind
+   * @returns {{ name: string, text: string, type: string | null, count: number }[]}
+   */
+  #pass(all, kind) {
+    /** @type {Map<string, Followed[]>} */
+    const byKey = new Map();
+    for (const forHost of all.values()) {
+      for (const [key, f] of forHost) byKey.set(key, [...(byKey.get(key) ?? []), f]);
+    }
+    /** @type {{ name: string, text: string, type: string | null, count: number }[]} */
+    const out = [];
+    for (const [key, list] of byKey) {
+      if (this.#unfollowed.has(`${kind}${key}`)) continue;
+      const first = /** @type {Followed} */ (list[0]);
+      const text = first.text;
+      if (text === null || list.some((f) => f.bad || f.text !== text)) continue;
+      const types = new Set(list.map((f) => f.type).filter((t) => t !== null));
+      if (types.size > 1) continue;
+      if (!list.some((f) => f.count >= MIN_CONSTANT_REQUESTS)) continue;
+      const { name } = first;
+      if (nameRefused(name) || formRefused(text, name) || this.#origin.taints(text)) continue;
+      const type = /** @type {string | null} */ ([...types][0] ?? null);
+      out.push({ name, text, type, count: list.reduce((n, f) => n + f.count, 0) });
+    }
+    return out.sort(
+      (a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    );
+  }
+
+  /** Drops every value followed. */
+  clear() {
+    this.#headers.clear();
+    this.#params.clear();
+    this.#unfollowed.clear();
+    this.#followed = 0;
+    this.#overflow = false;
+    this.#judged.clear();
+  }
 }

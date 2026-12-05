@@ -17,7 +17,8 @@ agent container (decision 36); the built-in agent with a model is not offered it
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
 of behaviour 56 (Delivery 7.1's first half) and behaviour 65 (Delivery 7.6) implemented behind
-the same pref, the rest not built:
+the same pref, and the filter of behaviours 57 and 58 as far as the seen list (Delivery 7.2:
+the values are held in memory with it, not written, shown or sent), the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -1117,7 +1118,14 @@ value is kept.
       never pass, and because a value under 8 characters that a cookie also holds could not
       be derived either (behaviour 63) and would be lost to both rules. Tests 3 and 4 judge
       it. A cookie's value is one sent in a request's `Cookie` header or set by a reply's
-      `Set-Cookie`, which the recorder hands to the filter for this alone.
+      `Set-Cookie`, which the recorder hands to the filter for this alone, or one that the
+      recording's container holds for the site's hosts at the stop, which covers a cookie
+      that a page's script, a navigation or a redirect set. A parameter's value that equals
+      a string of an earlier reply of a read, at any depth, is refused as a derived value is
+      (behaviour 63), whether or not it is described as derived. A request on one of the
+      site's own hosts that left no shape (its reply was not JSON, or its operation was
+      past the cap) adds nothing to test 1's count, and its value of a name that differs
+      refuses that name.
     - **Test 3** is tightened in two ways. A name **must** also pass the rule that the
       file's reader holds its table to (behaviour 59), which finds a credential's word
       anywhere in a name, so that a keep never writes a line its own reader refuses:

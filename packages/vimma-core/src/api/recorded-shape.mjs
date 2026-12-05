@@ -30,7 +30,12 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
-import { OriginValues, keptMediaType, nameRefused } from "./recorded-constants.mjs";
+import {
+  ConstantsTracker,
+  OriginValues,
+  keptMediaType,
+  nameRefused,
+} from "./recorded-constants.mjs";
 import { readsAsJson } from "./api-reply.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
@@ -63,6 +68,8 @@ import {
  * @property {string} replyContentType
  * @property {string | null} replyBody  decoded text; null when over the limit
  * @property {boolean} paymentSignal  the tab's page showed a payment signal of M33 at the time
+ * @property {string[]} [replyCookies]  the values of the cookies the reply's `Set-Cookie` set,
+ *   which test 2 of behaviour 57 alone reads
  */
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
@@ -174,6 +181,10 @@ const MERGE_LITERALS = 3;
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
+/** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
+const MAX_REPLY_STRINGS = 16_384;
+const MAX_REPLY_NODES = 20_000;
+const MAX_REPLY_DEPTH = 16;
 /** The query and header names one operation keeps. */
 const MAX_NAMES = 64;
 /** A host name as the URL parser writes one we can send to (WHATWG allows `!$&'()*+,;=~` too). */
@@ -1070,6 +1081,67 @@ function acceptOf(requestHeaders) {
   return values.length === 1 ? keptMediaType(values[0], { list: true }) : null;
 }
 
+/**
+ * The headers of one request that its operation's shape names, a page's script set them, each as
+ * often as it was sent: ConstantsTracker reads two values of one name as no constant.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
+ * @returns {[string, string][]}
+ */
+function scriptHeaders(r, h) {
+  /** @type {[string, string][]} */
+  const out = [];
+  for (const pair of Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : []) {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string")
+      continue;
+    if (h.headers.has(pair[0].toLowerCase())) out.push([pair[0], pair[1]]);
+  }
+  return out;
+}
+
+/**
+ * The parameters of one request whose names its shape may hold (behaviour 58): each query
+ * parameter but a GraphQL operation's own, each top-level field of a JSON object body, and each
+ * GraphQL variable, by POST or GET. A value below the top level is no parameter.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
+ * @returns {[string, unknown, "query" | "json"][]}
+ */
+function paramsOf(r, h) {
+  /** @type {[string, unknown, "query" | "json"][]} */
+  const out = [];
+  /** @param {unknown} obj @param {readonly string[]} names  the names the shape holds */
+  const fields = (obj, names) => {
+    if (!isRecord(obj)) return;
+    const held = new Set(names);
+    for (const [name, value] of Object.entries(/** @type {object} */ (obj)).slice(0, MAX_NAMES)) {
+      if (held.has(name)) out.push([name, value, "json"]);
+    }
+  };
+  if (h.graphql) {
+    // Variables only as the shape holds them: none when it could not read them.
+    if (h.graphql.badVariables) return out;
+    const sent =
+      r.method === "GET" ? parseJson(r.url.searchParams.get("variables") ?? "") : undefined;
+    fields(
+      r.method === "GET"
+        ? sent
+        : isRecord(r.jsonBody)
+          ? /** @type {Record<string, unknown>} */ (r.jsonBody).variables
+          : undefined,
+      Object.keys(h.graphql.variables),
+    );
+    return out;
+  }
+  // GraphQL without a name is no operation of its own (gap G3): its envelope is no parameter.
+  if (r.graphql) return out;
+  for (const [name, value] of r.url.searchParams) {
+    if (out.length >= MAX_NAMES * 4) break;
+    if (h.query.has(name)) out.push([name, value, "query"]);
+  }
+  // Fields only as the shape holds them: a body it holds as the plain object has none.
+  if (h.body?.type === "json") fields(r.jsonBody, Object.keys(h.body.fields));
+  return out;
+}
+
 /** One operation's Accept from two of its parts. @param {Held["accept"]} a @param {Held["accept"]} b */
 const joinAccept = (a, b) => (a === undefined ? b : b === undefined || a === b ? a : null);
 
@@ -1277,8 +1349,18 @@ export class RecordingShapes {
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
   #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
-  /** Test 2's values (behaviour 57): what a kept media type may not hold. */
+  /** Test 2's values (behaviour 57): what a kept value may not hold. */
   #origin = new OriginValues();
+  /**
+   * Strings of 8 to 32 characters of earlier replies of reads, at every depth: a parameter's
+   * value that equals one is refused (test 2, as a derived value is). Only such strings can be
+   * kept, so only they are held; past the bound every value of 8 or more is refused.
+   * @type {Set<string>}
+   */
+  #replyStrings = new Set();
+  #replyFull = false;
+  /** Behaviours 57 and 58: the values that may be kept beside shapes. */
+  #constants = new ConstantsTracker({ origin: this.#origin });
 
   /** @param {{ site: string, maxOperations?: number }} options */
   constructor({ site, maxOperations = MAX_RECORDED_OPERATIONS }) {
@@ -1296,7 +1378,14 @@ export class RecordingShapes {
     try {
       const r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
-      if (!r || !this.#takes(r)) return "ignored";
+      if (!r) return "ignored";
+      if (!this.#takes(r)) {
+        // An own host's request that left no shape (a reply that is not JSON) still carried its
+        // values: one that differs refuses the name, and none adds to test 1's count.
+        if (this.#takes(r, { anyReply: true }) && !exclusion(r))
+          this.#constantsOf(r, heldOf(r), false);
+        return "ignored";
+      }
       if (exclusion(r)) {
         this.#excluded++;
         this.#observed++;
@@ -1310,8 +1399,10 @@ export class RecordingShapes {
       if (old) this.#held.set(key, combine(old, h));
       else if (this.#held.size < this.#max) this.#held.set(key, h);
       else this.#dropped.add(key);
-      // A dropped operation can never be named, so its values are never compared or kept.
+      // A dropped operation can never be named, so its values are never compared or kept; they
+      // still refuse a name another request carried with another value.
       if (this.#held.has(key)) this.#compare(r, h, key);
+      else this.#constantsOf(r, h, false);
       this.#merged = null;
       return "seen";
     } catch {
@@ -1319,8 +1410,12 @@ export class RecordingShapes {
     }
   }
 
-  /** Behaviour 7's checks that need no browser. @param {NonNullable<ReturnType<typeof readObservation>>} r */
-  #takes(r) {
+  /**
+   * Behaviour 7's checks that need no browser; `anyReply`: all but the reply's type.
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r
+   * @param {{ anyReply?: boolean }} [options]
+   */
+  #takes(r, { anyReply = false } = {}) {
     const { url, o } = r;
     return (
       !r.tooLong &&
@@ -1333,7 +1428,7 @@ export class RecordingShapes {
       isOwnHost(this.#site, url.hostname) &&
       /^[a-z0-9.-]+$/.test(r.pageHost) &&
       isOwnHost(this.#site, r.pageHost) &&
-      (isJsonType(o.replyContentType) || readsAsJson(o.replyContentType, o.replyBody))
+      (anyReply || isJsonType(o.replyContentType) || readsAsJson(o.replyContentType, o.replyBody))
     );
   }
 
@@ -1364,6 +1459,9 @@ export class RecordingShapes {
         ? !h.write && !h.graphql.unknown && [...h.graphql.types].every((t) => t === "query")
         : !h.write && (h.method === "GET" || h.method === "HEAD"));
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
+    // This request's own values are judged against earlier replies only.
+    this.#constantsOf(r, h, true);
+    if (read) this.#rememberReply(reply);
     const matched = this.#derive.request({
       op: key,
       read,
@@ -1377,12 +1475,70 @@ export class RecordingShapes {
   }
 
   /**
+   * Hands one request's headers and parameters to the filter. A parameter's value that an earlier
+   * reply of a read held is test 2's, as a derived header's is (behaviour 63 derives such values;
+   * until then they are refused, never kept).
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
+   * @param {boolean} counts
+   */
+  #constantsOf(r, h, counts) {
+    const params = paramsOf(r, h);
+    for (const [, value] of params) {
+      if (typeof value !== "string" || value.length < 8) continue;
+      if (this.#replyFull || this.#replyStrings.has(value)) this.#origin.add(value);
+    }
+    this.#constants.request({ host: h.host, headers: scriptHeaders(r, h), params, counts });
+  }
+
+  /** Remembers a read's reply's strings for #constantsOf. @param {unknown} reply */
+  #rememberReply(reply) {
+    let nodes = 0;
+    /** @param {unknown} v @param {number} depth */
+    const walk = (v, depth) => {
+      if (this.#replyFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
+      if (typeof v === "string") {
+        if (v.length < 8 || v.length > 32 || this.#replyStrings.has(v)) return;
+        if (this.#replyStrings.size >= MAX_REPLY_STRINGS) this.#replyFull = true;
+        else this.#replyStrings.add(v);
+      } else if (Array.isArray(v)) {
+        for (const x of v) walk(x, depth + 1);
+      } else if (isRecord(v)) {
+        for (const x of Object.values(/** @type {object} */ (v))) walk(x, depth + 1);
+      }
+    };
+    walk(reply, 0);
+  }
+
+  /**
+   * Values test 2 refuses besides the traffic's: the recorder hands it the cookies of the
+   * recording's container at the stop, which cover those set by a page's script, a navigation or
+   * a redirect, and those of hosts whose requests were not observed.
+   * @param {readonly unknown[]} values
+   */
+  addOrigin(values) {
+    for (const value of values) this.#origin.add(value);
+  }
+
+  /**
+   * The values of the traffic that pass the filter of behaviours 57 and 58, kept beside the
+   * shapes and never in the description: headers a page's script set, and parameters' defaults.
+   * @returns {ReturnType<ConstantsTracker["kept"]>}
+   */
+  constants() {
+    return this.#constants.kept();
+  }
+
+  /**
    * Hands test 2 the values of one request that a kept value may not hold: each cookie it sent,
    * and the value of each header that carries a sign-in or that the browser sets. Every request
    * the recorder saw counts, also one that leaves no shape.
    * @param {NonNullable<ReturnType<typeof readObservation>>} r
    */
   #originOf(r) {
+    // A value the reply's Set-Cookie set is a cookie the recording saw (behaviour 57, test 2).
+    if (Array.isArray(r.o.replyCookies)) {
+      for (const value of r.o.replyCookies) this.#origin.add(value);
+    }
     if (!Array.isArray(r.o.requestHeaders)) return;
     for (const pair of r.o.requestHeaders) {
       if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
@@ -1398,7 +1554,8 @@ export class RecordingShapes {
           if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
             value = value.slice(1, -1);
           }
-          if (at >= 0) this.#origin.add(value);
+          // A cookie without a name is all value (RFC 6265bis, section 5.6).
+          this.#origin.add(at >= 0 ? value : part.trim());
         }
       } else if (lower === "authorization" || lower === "proxy-authorization") {
         // Each part alone too (`Bearer <token>`, Digest's `nonce="<value>"`), so that a value
@@ -1517,6 +1674,9 @@ export class RecordingShapes {
     this.#merged = null;
     this.#derive.clear();
     this.#origin.clear();
+    this.#constants.clear();
+    this.#replyStrings.clear();
+    this.#replyFull = false;
     this.#excluded = 0;
     this.#observed = 0;
   }

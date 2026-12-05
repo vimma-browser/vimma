@@ -2868,6 +2868,7 @@ interface nsIHttpChannel extends nsIChannel {
   redirectionLimit: number;
   /** Each request header as it is sent, Cookie included once the request has started. */
   visitRequestHeaders(visitor: { visitHeader(name: string, value: string): void }): void;
+  visitOriginalResponseHeaders(visitor: { visitHeader(name: string, value: string): void }): void;
   /** Throws for a header the request does not have. */
   getRequestHeader(header: string): string;
 }

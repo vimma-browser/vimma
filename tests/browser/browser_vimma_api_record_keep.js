@@ -499,3 +499,49 @@ addShopTask(async function a_search_in_the_sites_own_media_type_is_kept_and_call
     }
   });
 });
+
+// Behaviours 57 and 58, Delivery 7.2: a value the site's page sends every time is kept beside the
+// shapes, in memory with the seen list and never in the description, while a value the site set
+// as a cookie is refused: when only the reply's Set-Cookie carried it to the browser, and when
+// the page's script set it in the container's jar and no request sent it.
+addShopTask(async function a_constant_is_kept_with_the_seen_list_and_a_set_cookie_value_is_not() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye", "tea"]) {
+      Assert.equal((await shopCall(shop, "refSearch", [q])).status, 200, `the page's ${q}`);
+    }
+    const sent = (await shopLog()).filter((e) => e.path === "/api/search");
+    Assert.equal(sent.length, 3, "three searches");
+    Assert.ok(
+      sent.every((e) => new URLSearchParams(e.query).get("ref") === "kqwnxzpltrab"),
+      "each carried the reference",
+    );
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    Assert.equal(
+      Services.cookies
+        .getCookiesWithOriginAttributes(
+          JSON.stringify({ userContextId: shopAgentContainer() }),
+          "example.com",
+        )
+        .filter((c) => c.name === "shop_ref").length,
+      0,
+      "the reference's cookie is gone before the stop: only the observed Set-Cookie tells it",
+    );
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.constants,
+      { headers: [], defaults: [["source", "webshop"]], more: 0 },
+      "the shop's source is kept; the reference a reply set as a cookie and the pick its " +
+        "script set as one are not",
+    );
+    const text = descriptionText(seen.description);
+    Assert.ok(
+      !text.includes("webshop") && !text.includes("kqwnxzpltrab"),
+      "no value in the description",
+    );
+  });
+});
