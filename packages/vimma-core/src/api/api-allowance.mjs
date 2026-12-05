@@ -76,6 +76,54 @@ const FIELD_NAMES = 2000;
 const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "bought"]);
 
 /**
+ * Whether `text` holds a word of behaviour 50's list or a payment phrase of mcp-checkpoints C6,
+ * as whole words with their endings, or one of their irregular forms. recorded-propose.mjs reads
+ * a search's id and path by it too (recorded-apis behaviour 68).
+ * @param {string} text
+ */
+export function lastingText(text) {
+  const words = wordsOf(text);
+  if (words.some((w) => IRREGULAR.includes(w))) return true;
+  return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
+}
+
+/**
+ * Words of a change that a search kept as a read (recorded-apis behaviour 68) must not name, in
+ * its template or in the path arguments of a call, beside behaviour 50's list: a write that adds,
+ * saves or sets something, and what a site hangs after a search to keep it (a subscription, an
+ * alert, a history).
+ */
+const CHANGE_WORDS = Object.freeze([
+  "save",
+  "add",
+  "create",
+  "update",
+  "set",
+  "submit",
+  "subscribe",
+  "alert",
+  "history",
+  "clear",
+  "reset",
+  "follow",
+  "vote",
+  "report",
+  "reserve",
+  "apply",
+  "register",
+]);
+
+/**
+ * Whether `text` names a change (recorded-apis behaviour 68): a word of CHANGE_WORDS or of
+ * lastingText's lists, with their endings, split as wordsOf splits (`addToCart` holds `add`).
+ * @param {string} text
+ */
+export function changeText(text) {
+  const words = wordsOf(text);
+  return lastingText(text) || CHANGE_WORDS.some((word) => holds(words, word));
+}
+
+/**
  * Whether an operation reads as a write that is least often undone, reaches other people, or
  * pays (behaviours 40 and 50): its id, path or summary holds a word of the list or a payment
  * phrase of mcp-checkpoints C6, as whole words with their endings. Like those phrases the list is
@@ -92,11 +140,7 @@ const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "b
  * @param {Readonly<ApiRequest>} [request]
  */
 export function readsAsLasting(op, request) {
-  const lasting = (/** @type {string} */ text) => {
-    const words = wordsOf(text);
-    if (words.some((w) => IRREGULAR.includes(w))) return true;
-    return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
-  };
+  const lasting = lastingText;
   const account = (/** @type {string} */ text) => {
     const words = wordsOf(text);
     return ACCOUNT_RAW.test(text) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));

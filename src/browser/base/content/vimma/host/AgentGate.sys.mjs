@@ -38,6 +38,7 @@ import {
   isProposal,
   logPlace,
   offersMore,
+  offersReads,
 } from "../core/agent-prompt.mjs";
 import { siteKey } from "../core/task-sites.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -62,11 +63,11 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  */
 
 /**
- * @typedef {{ allow: true, grant?: { until: number }, choice?: "try" | "keep",
+ * @typedef {{ allow: true, grant?: { until: number }, choice?: "try" | "keep" | "reads",
  *   answered?: true }
  *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled" }}
  *   Outcome  `choice`: `t` or `k` on a proposal's question (docs/specs/agent-apis.md behaviour
- *   30); `answered`: the user answered this request's own question yes, so its site joins the
+ *   30), or `r` on a recorded one that offers it (docs/specs/recorded-apis.md behaviour 68); `answered`: the user answered this request's own question yes, so its site joins the
  *   task's sites (docs/specs/agent-task-sites.md T3)
  * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
  * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
@@ -75,7 +76,7 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  * @typedef {{ kind: "asked", question: Question }
  *   | { kind: "answered", question: Question, answer: string,
  *       length: { minutes: number, capped: boolean } | null, released?: number,
- *       choice?: "try" | "keep" }
+ *       choice?: "try" | "keep" | "reads" }
  *   | { kind: "timeout", question: Question }
  *   | { kind: "ran", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       until: number }
@@ -232,7 +233,8 @@ function askTimeoutMs() {
  *   them (mcp-grants behaviour 1)
  * @param {boolean} [here]  the answer was `a` on a form checkpoint, whose allowance released the
  *   others, which ran under the grant unseen (docs/specs/mcp-consequence.md K5)
- * @param {"try" | "keep"} [choice]  `t` or `k` on the answered proposal (agent-apis behaviour 30)
+ * @param {"try" | "keep" | "reads"} [choice]  `t` or `k` on the answered proposal (agent-apis
+ *   behaviour 30), or `r` (recorded-apis behaviour 68)
  * @param {boolean} [more]  the answer was `m` on an API write's question (agent-apis behaviour 50)
  * @returns {number} how many waiting calls the grant released
  */
@@ -454,9 +456,20 @@ export const AgentGate = {
     // no lifetime; and `t` or `k` answers nothing else.
     // Decision 31: the question before a proposal's description is read asks as any command.
     const proposal = !!question && isProposal(question);
-    if (proposal && answer.kind === "once" && choice !== "try" && choice !== "keep") return null;
+    if (
+      proposal &&
+      answer.kind === "once" &&
+      choice !== "try" &&
+      choice !== "keep" &&
+      choice !== "reads"
+    ) {
+      return null;
+    }
     // Decision 48: a widening is only tried; `:api keep`, which the user types, writes it.
     if (proposal && choice === "keep" && question?.what?.widen === true) return null;
+    // recorded-apis behaviour 68: `r` answers only a recorded proposal whose question, as the
+    // gate froze it, offers it, never a widening's: what it labels is what the user was shown.
+    if (choice === "reads" && !(question && offersReads(question))) return null;
     if (choice !== undefined && !proposal) return null;
     // docs/specs/recorded-apis.md behaviour 48: a recording's start takes `y` and a no only, so
     // a grant, a count, `m` or `x` answers nothing there, whatever the window sent.

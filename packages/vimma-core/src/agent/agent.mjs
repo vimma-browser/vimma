@@ -628,13 +628,15 @@ export function mcpClientName(name) {
  *   ALWAYS_ASK (mcp-grants G1, G5)
  * @typedef {{ id: number, allow: true } | { id: number, allow: false,
  *   reason: "user" | "timeout" | "ignored" }} Resolution
- * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
+ * @typedef {{ kind: "once", choice?: "try" | "keep" | "reads" } | { kind: "deny" }
+ *   | { kind: "mute" }
  *   | { kind: "grant", minutes: number }
  *   | { kind: "here", key: string }
  *   | { kind: "more", key: string, data: unknown }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
  *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question, a yes
- *   to the queue (docs/specs/agent-apis.md behaviour 30); `more`: `m` on an API write's question,
+ *   to the queue (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded one
+ *   (docs/specs/recorded-apis.md behaviour 68); `more`: `m` on an API write's question,
  *   which allows that write and, under a grant, the next writes the caller finds covered by
  *   `key`, as many as the offer in `data` counts (allowanceCount), with `data` kept for it
  *   (agent-apis behaviours 39 to 42, recorded-apis behaviour 36)

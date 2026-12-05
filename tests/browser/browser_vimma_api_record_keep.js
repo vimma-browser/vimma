@@ -688,3 +688,173 @@ addShopTask(async function api_keep_after_a_try_writes_the_values_its_question_s
     }
   });
 });
+
+// Behaviour 68, decision 46: a search the shop sends by POST, its words in the path, is offered
+// by Vimma's own reading as a read on the proposal's question. `r` keeps the service with that
+// search in `read_ops`; the agent's search then runs under its grant without a question, and the
+// basket's POST, also kept, still asks. The gate takes `r` only where the question offers it.
+addShopTask(async function r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_write_still_asks() {
+  const SEARCH = "post-api-product-search-p1";
+  const BASKET = "post-api-basket-items";
+  const PRODUCT = "get-api-products-p1";
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const words of ["oat", "rye", "bread"]) {
+      Assert.equal(
+        (await shopCall(shop, "searchPost", [words])).status,
+        200,
+        `the page's ${words}`,
+      );
+    }
+    Assert.equal((await shopCall(shop, "product", [1])).status, 200);
+    Assert.equal((await shopCall(shop, "addToBasket", [1, 1])).status, 200);
+    await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    const op = seen.description.operations.find(
+      (/** @type {{ id: string }} */ o) => o.id === SEARCH,
+    );
+    Assert.deepEqual(
+      { method: op?.method, path: op?.path, read: op?.read },
+      { method: "POST", path: "/api/product-search/{p1}", read: false },
+      "the search is recorded as a write, its words a path parameter",
+    );
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    await c.handshake({ protocol: 2, role: "agent" });
+    await c.call("agent-hello", { client: { name: "shop-agent" } });
+    try {
+      const listId = c.request("agent-api-find", {});
+      await until(() => AgentGate.waiting.length > 0, "the first call asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+        kind: "grant",
+        minutes: null,
+      });
+      await c.response(listId);
+
+      // A proposal without a search: no r, and the gate takes none.
+      const plain = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: PURPOSE,
+        only: [PRODUCT, BASKET],
+      });
+      await until(() => AgentGate.waiting.length > 0, "the plain proposal waits");
+      const plainQ = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+      Assert.equal(
+        AgentGate.answer(plainQ.id, { kind: "once", choice: "reads" }),
+        null,
+        "r answers nothing there",
+      );
+      Assert.ok(
+        AgentGate.waiting.some((q) => q.id === plainQ.id),
+        "the question still waits",
+      );
+      AgentGate.answer(plainQ.id, { kind: "deny" });
+      Assert.ok((await c.response(plain)).error, "the no stops it");
+
+      const proposed = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: PURPOSE,
+        only: [PRODUCT, BASKET, SEARCH],
+      });
+      await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+      AgentUi.answer(window);
+      await until(() => agentLineText() !== "", "the question line opens");
+      Assert.stringContains(
+        agentLineText(),
+        `3 of 3 operations: ${PRODUCT} (reads); ${BASKET} (writes, asked); ${SEARCH} POST ` +
+          "/api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read)",
+        "the question names the search with its method and path, apart from the other write",
+      );
+      Assert.stringContains(
+        agentLineText(),
+        "t try until this agent quits, reads only · r keep, the search as a read, writes on · " +
+          "k keep, writes on · n no",
+      );
+      await until(() => {
+        const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+      }, "the line is armed");
+      EventUtils.synthesizeKey("r", {});
+      const kept = await c.response(proposed);
+      Assert.deepEqual(
+        kept.result,
+        { added: "shop", operations: 3, recorded: true, sign_in: "workspace" },
+        "r keeps the service",
+      );
+      const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
+      Assert.stringContains(
+        text,
+        `only = ["${PRODUCT}", "${BASKET}", "${SEARCH}"]\nread_ops = ["${SEARCH}"]\nwrite = true\n`,
+        "the search is labelled a read, and the basket's write left on",
+      );
+      Assert.deepEqual(ApiHost.service("shop")?.readOps, [SEARCH]);
+      await until(
+        () =>
+          shopNoticeText().includes(
+            "kept shop: 2 reads, 1 of them a search sent by POST (:api shows them), 1 write",
+          ),
+        "the keep's notice names the search",
+      );
+
+      // The agent's search, with a word the recording never saw, runs under the grant unasked.
+      const before = (await shopLog()).length;
+      const searched = await c.call("agent-api-call", {
+        service: "shop",
+        operation: SEARCH,
+        args: { p1: "drink" },
+      });
+      Assert.equal(searched.error, undefined, "the search went through");
+      Assert.equal(searched.result?.status, 200);
+      Assert.deepEqual(AgentGate.waiting, [], "and asked nothing");
+      const sent = (await shopLog()).slice(before);
+      Assert.deepEqual(
+        sent.map((e) => `${e.method} ${e.path}`),
+        ["POST /api/product-search/drink"],
+        "as a POST with the agent's words",
+      );
+      // Behaviour 23 holds for it as for any POST: a payment phrase is never sent.
+      const pay = await c.call("agent-api-call", {
+        service: "shop",
+        operation: SEARCH,
+        args: { p1: "maksa" },
+      });
+      Assert.stringContains(String(pay.error?.message), "Search on the site's pages");
+      Assert.equal((await shopLog()).length, before + 1, "nothing was sent");
+
+      // The basket's POST, kept as a write, still asks.
+      const add = c.request("agent-api-call", {
+        service: "shop",
+        operation: BASKET,
+        body: { product: 2, quantity: 1 },
+      });
+      /** @type {unknown} */
+      let early = null;
+      const answered = c.response(add).then((r) => (early = r));
+      await until(() => AgentGate.waiting.length > 0 || early !== null, "the basket's write asks");
+      Assert.equal(early, null, "it asks before it answers");
+      const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+      Assert.equal(q.tool, "vimma_api_call");
+      Assert.ok(q.what.write, "as a write, showing its body");
+      Assert.equal(q.what.method, "POST");
+      AgentGate.answer(q.id, { kind: "deny" });
+      await answered;
+      Assert.ok(/** @type {{ error?: unknown }} */ (early)?.error, "the no stops it");
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      // The calls' session-only deny of the local network (behaviour 23).
+      for (const p of Services.perms.all) {
+        if (
+          ["loopback-network", "local-network"].includes(p.type) &&
+          p.principal.originNoSuffix === "https://example.com"
+        ) {
+          Services.perms.removePermission(p);
+        }
+      }
+    }
+  });
+});
