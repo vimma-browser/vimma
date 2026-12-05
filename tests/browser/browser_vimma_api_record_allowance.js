@@ -10,7 +10,8 @@
 // counted towards the day's cap and sent a second after the one before. Another operation,
 // another shape, another caller and another container ask; the allowance ends with a covered
 // write that fails, a stale mark, a cookie that went and a change of the service's file, and a
-// covered write over the day's cap is `busy` and leaves it.
+// covered write over the day's cap is `busy` and leaves it. Behaviour 29: a write whose 2xx
+// reply marks its operation stale says that the change was made.
 
 "use strict";
 
@@ -410,6 +411,65 @@ addShopTask(async function a_covered_write_that_fails_ends_the_allowance() {
     await setShopDrift("html", { path: "/api/list" });
     await Assert.rejects(agent.call(add(5)), /no longer matches the site/);
     Assert.deepEqual(allowances(), [], "a reply that is not JSON ended it");
+    agent.c.close();
+  });
+});
+
+// Behaviour 29: a write the site answered with a 2xx JSON reply was made, also when the reply
+// marks the operation stale, and the tool error says so, so that the agent does not send it
+// again; after a page where JSON was expected it may have been, and after an unknown persisted
+// query it was not. Fields missing from the reply of a write seen once mark nothing (one reply
+// says too little of what the site always sends), though they end its allowance (behaviour 39);
+// of a write seen three times, they mark it at the third reply in a row.
+addShopTask(async function a_stale_write_that_reached_the_site_says_the_change_was_made() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    /** @param {Record<string, unknown>} args */
+    const once = (args) => answered(agent.conn(), agent.call(args), "once").then(({ r }) => r);
+    const stale = (/** @type {string} */ id) =>
+      `${id} of shop no longer matches the site: Vimma refuses it until the user records shop ` +
+      "again (:api record shop). Use the site's pages";
+    const patch = (/** @type {number} */ quantity) => ({
+      operation: PATCH,
+      args: { p1: 1 },
+      body: { quantity },
+    });
+    Assert.equal((await once(add(1)))?.status, 200);
+    Assert.equal((await answered(agent.conn(), agent.call(patch(2)), "more")).r?.status, 200);
+    await setShopDrift("fewer", { path: "/api/list" });
+    Assert.equal((await agent.call(patch(3)))?.status, 200, "covered, and not stale");
+    Assert.deepEqual(allowances(), [], "a reply without a field ended the allowance");
+    for (const quantity of [4, 5, 6]) {
+      Assert.equal((await once(patch(quantity)))?.status, 200, `the patch to ${quantity} fits`);
+    }
+    for (const product of [2, 3]) Assert.equal((await once(add(product)))?.status, 200);
+    await Assert.rejects(
+      once(add(4)),
+      (e) => e.message === `the service answered 200, so the change was made, but ${stale(ADD)}`,
+      "the third marks it",
+    );
+    const last = (await shopLog()).at(-1);
+    Assert.deepEqual(
+      [last?.method, last?.path, last?.status, JSON.parse(last?.body ?? "{}").product],
+      ["POST", "/api/list/items", 200, 4],
+      "the write was made",
+    );
+    // A page where JSON was expected marks the operation at once, a write seen once too.
+    await setShopDrift("html", { path: "/api/list" });
+    await Assert.rejects(
+      once(patch(7)),
+      (e) =>
+        e.message ===
+        "the service answered 200, so the change may have been made (check on the site's " +
+          `pages before you make it again), but ${stale(PATCH)}`,
+    );
+    // The site ran nothing for a hash it does not know.
+    await setShopDrift("pq");
+    await Assert.rejects(
+      once({ operation: GRAPHQL, body: { product: 1, quantity: 1 } }),
+      (e) => e.message === stale(GRAPHQL),
+    );
     agent.c.close();
   });
 });

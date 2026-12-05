@@ -156,6 +156,18 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   What a keep and the daily caps write: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A recording is also to keep a few values of the traffic (RA15): two media types with their
+  operation, the `Accept` a page's script set and a JSON body's `Content-Type`, which are
+  written in the description as part of the shape; and header and parameter values that the
+  site sends every time and that pass every test of RA15's filter. Those values are held in
+  memory with the seen list, shown in the question of a keep, written by the keep to the
+  service's own file (F11) and **never** to the description or the profile, sent **only**
+  to the recorded site's own hosts, and **never** sent to a model by Vimma (RA16). A
+  recording is to count, and read nothing else of, the script requests whose reply is a
+  page and those that go to another company's host, of which it names at most three hosts
+  (RA20).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
+  built. Until it is, a recording keeps shapes only.
 - P14. Vimma **never** holds a saved login. For Firefox's saved logins the login key
   (`login.fill`, spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 3 and decisions 3,
   4 and 16) asks the page's frames which field Firefox's login manager treats as a login field,
