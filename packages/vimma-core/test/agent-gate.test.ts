@@ -1746,7 +1746,7 @@ describe("forms by consequence (mcp-consequence K1, K5)", () => {
     expect(q.grants(3000)).toEqual([{ conn: 1, until: 10 * MIN }]);
   });
 
-  // mcp-consequence K7: `a` on a form covers at most FORM_ALLOWANCE_SENDS later sends, the
+  // mcp-form-count FC1: `a` on a form covers at most FORM_ALLOWANCE_SENDS later sends, the
   // waiting ones it releases included, as `m` is counted; the next one asks and offers `a` again.
   test("an allowance covers 50 sends, then the next asks again", () => {
     expect(FORM_ALLOWANCE_SENDS).toBe(50);
@@ -1791,6 +1791,7 @@ describe("forms by consequence (mcp-consequence K1, K5)", () => {
     for (let i = 0; i < 50; i++) {
       expect(q.ask(1, ACT, 12 * MIN + i, { always: true, covered: "k" }).kind).toBe("run");
     }
+    expect(q.ask(1, ACT, 13 * MIN, { always: true, covered: "k" }).kind).toBe("wait");
   });
 
   test("a token service's read cover and a task's site are not counted as sends", () => {

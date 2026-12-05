@@ -1280,10 +1280,11 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   stop, the connection's close; an allowance is held in memory and never kept for a reconnect); `a`
   on a payment's question, or without a grant, allows nothing beyond that step. An allowance covers
   at most 50 later submissions (`FORM_ALLOWANCE_SENDS`, the waiting ones it releases included;
-  mcp-consequence K7), whatever text or personal details they send, which no question shows; the
-  next one asks and offers `a` again, which starts a new count and never adds to one. Not
-  covered: a page's own script that copies typed text into hidden fields before a harmless-looking
-  submission, as a page's own `fetch` is not (mcp-forms F17; a click after a fill that a script
+  [mcp-form-count](../specs/mcp-form-count.md) FC1), whatever text or personal details they send,
+  which no question shows; the next one asks and offers `a` again, which starts a new count and
+  never adds to one. Not covered: a page's own script that copies typed text into hidden fields
+  before a harmless-looking submission, as a page's own `fetch` is not (mcp-forms F17; a click after
+  a fill that a script
   sends from asks under M97), and of the same class a page that
   adds a `formdata` listener, or sets a custom element's value (a component that calls
   `setFormValue` only then), in its own listeners of the press (`pointerdown`, `mousedown`,
@@ -1445,7 +1446,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`a click grant covers fills; a fill that submits asks under it`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a plain button, a reset, one outside a form or one closing a dialog is not`](../../packages/vimma-core/test/agent-act.test.ts),
   [`an allowance covers 50 sends, then the next asks again`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`a new grant starts without the old allowance or its count`](../../packages/vimma-core/test/agent-gate.test.ts)
+  [`a new grant starts without the old allowance or its count`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a token service's read cover and a task's site are not counted as sends`](../../packages/vimma-core/test/agent-gate.test.ts)
 - M29. `agent-activate` **must** refuse, before anything is asked, a link to another site than
   the tab's (by registrable domain, mcp-drive D18; the agent follows it with `vimma_keys`, which
   asks as `vimma_open`), a link that is not http, https or `javascript:`, a text field, a select,
@@ -1800,11 +1802,11 @@ the page's own and can carry tokens it put there; they come only from the agent'
   whose check fails or that does not answer within 5 s counts as one, a frame that navigates
   away or whose process ends during the check does not), or whose pressed control has a phrase
   of the fixed list (`PAY_PHRASES`, six languages, with the words of a purchase's last step and
-  not those of a button that only leads to a checkout; mcp-consequence K8) as whole words in its
-  text, accessible name,
-  title or value; the accessible name includes the text its `aria-labelledby` names, which the
-  element list shows the model as the control's `caption` (issue #693), so the check reads every
-  name the model is shown. Its question **must** name the button (for a key step, its keys), the host of
+  not those of a button that only leads to a checkout; [mcp-form-count](../specs/mcp-form-count.md)
+  FC2) as whole words in its text, accessible name, title or value; the accessible name includes
+  the text its `aria-labelledby` names, which the element list shows the model as the control's
+  `caption` (issue #693), so the check reads every name the model is shown. Its question **must**
+  name the button (for a key step, its keys), the host of
   the frame of the control or link the step presses or follows, followed by the tab's host in
   parentheses when that frame is of another site (a payment provider's hosted frame; a key step
   that presses nothing, and a frame with no host of its own, such as about:srcdoc, data: or
@@ -3672,10 +3674,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   shows the button's text, the tab's site and each such field's name and value as M28's does,
   takes `y` and `n`, and under a grant `a` when every value was read whole, which allows clicks
   of the same connection on that site's page (its address without the query) and button text
-  until the grant ends, for 50 sends as M28's (M28's allowance, method `script`). The click names the generation of
-  the fills its question showed, and the frame's child (`actors/agent-page.mjs`, which keeps the
-  fields for its document only) **must** skip the press when a fill came after it, checked when
-  the click arrives and just before the press; when it presses, the values shown count as sent.
+  until the grant ends, for 50 sends as M28's (M28's allowance, method `script`). The click names
+  the generation of the fills its question showed, and the frame's child
+  (`actors/agent-page.mjs`, which keeps the fields for its document only) **must** skip the press
+  when a fill came after it, checked when the click arrives and just before the press; when it
+  presses, the values shown count as sent.
   A no allows nothing. Not covered: a page that sends a field as it changes or loses focus,
   before any click; a script that sends from a link to another document, from a clickable that
   is not a button (an option, a tab), or on a hover; another document of the same site; another

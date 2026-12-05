@@ -112,7 +112,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [ship-vimma-ctl](specs/ship-vimma-ctl.md).
 - **Agents and MCP:** [vimma-mcp](specs/vimma-mcp.md), [mcp-grants](specs/mcp-grants.md),
   [mcp-session-grants](specs/mcp-session-grants.md), [mcp-checkpoints](specs/mcp-checkpoints.md),
-  [mcp-consequence](specs/mcp-consequence.md), [mcp-drive](specs/mcp-drive.md),
+  [mcp-consequence](specs/mcp-consequence.md), [mcp-form-count](specs/mcp-form-count.md),
+  [mcp-drive](specs/mcp-drive.md),
   [mcp-forms](specs/mcp-forms.md), [builtin-agent](specs/builtin-agent.md),
   [builtin-agent-cli](specs/builtin-agent-cli.md), [agent-speed](specs/agent-speed.md),
   [agent-modules](specs/agent-modules.md), [agent-apis](specs/agent-apis.md),

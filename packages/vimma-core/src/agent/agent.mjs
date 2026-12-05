@@ -207,7 +207,7 @@ export const AGENT_TOOLS = Object.freeze({
  */
 export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
 /**
- * How many later sends `a` on a form covers under a grant (docs/specs/mcp-consequence.md K7): a
+ * How many later sends `a` on a form covers under a grant (docs/specs/mcp-form-count.md FC1): a
  * count, as `m`'s write allowance has, because a grant can last hours and one answer should not
  * stand for every later send of a button whatever each carries.
  */
@@ -630,7 +630,7 @@ export function mcpClientName(name) {
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
  *   had it; `allowed`: the allowances `a` made under the grant in force, which end with it
  *   (setGrant); `sends`: how many more sends each form allowance of `allowed` covers
- *   (mcp-consequence K7); `writes`: the standing write allowances `m` made under it, by key, with how many
+ *   (mcp-form-count FC1); `writes`: the standing write allowances `m` made under it, by key, with how many
  *   writes each has covered (docs/specs/agent-apis.md behaviours 39 to 42), which end with it too
  * @typedef {{ conn: ConnId, until: number }} AgentGrant  one per connection, for every tool but
  *   ALWAYS_ASK (mcp-grants G1, G5)
@@ -642,7 +642,7 @@ export function mcpClientName(name) {
  *   | { kind: "here", key: string }
  *   | { kind: "more", key: string, data: unknown }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, the next FORM_ALLOWANCE_SENDS with the same allowance `key` until the
- *   grant ends (docs/specs/mcp-consequence.md K5, K7), or `y` on a task's new site, which allows
+ *   grant ends (docs/specs/mcp-consequence.md K5, mcp-form-count FC1), or `y` on a task's new site, which allows
  *   it until the grant ends (agent-task-sites T5); `choice`: `t` or `k` on a proposal's question, a yes
  *   to the queue (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded one
  *   (docs/specs/recorded-apis.md behaviour 68); `more`: `m` on an API write's question,
@@ -710,7 +710,7 @@ const isCovered = (c, covered) =>
   covered === true || (typeof covered === "string" && !!c.allowed?.has(covered));
 
 /**
- * `n` sends a form allowance covered (mcp-consequence K7): the allowance ends with its last, so
+ * `n` sends a form allowance covered (mcp-form-count FC1): the allowance ends with its last, so
  * that the next send asks and offers `a` again. A key with no count (a token service's read
  * cover, a task's site) is left as it is.
  * @param {{ allowed?: Set<string>, sends?: Map<string, number> }} c @param {string} key
@@ -956,7 +956,7 @@ export class AgentQueue {
       // Without a grant there is nothing for the allowance to last with: a yes to this step.
       if (!c.grant || request.covered !== answer.key) return { resolved: [{ id, allow: true }] };
       (c.allowed ??= new Set()).add(answer.key);
-      // K7: a form's allowance gets a new count, never added to one, and the waiting sends it
+      // mcp-form-count FC1: a form's allowance gets a new count, never added to one, and the waiting sends it
       // releases are counted; a task's site lasts for the rest of the grant (agent-task-sites T5).
       if (!isSiteKey(answer.key)) (c.sends ??= new Map()).set(answer.key, FORM_ALLOWANCE_SENDS);
       const same = this.queue.filter((r) => r.conn === request.conn && r.covered === answer.key);

@@ -155,7 +155,8 @@ and the second at the provider's own card fields or pay button.
    (Since changed: under a grant, a click that sends a form asks only when it pays or sends text,
    personal details, a secret or a file, and a form checkpoint offers `a` to allow that button on
    that site for the rest of the grant, because a basket form asked on every item;
-   [mcp-consequence](mcp-consequence.md) K1-K5. Since changed: for 50 sends; K7.)
+   [mcp-consequence](mcp-consequence.md) K1-K5. Since changed: for 50 sends;
+   [mcp-form-count](mcp-form-count.md) FC1.)
 2. **A checkpoint shows the content of the step** (C2), because a yes is only as good as what
    the user saw: a form's values and destination, a payment's site and amount. A form's sensitive
    values are never shown (they are not the agent's to read, mcp-forms F6), only that they go.
@@ -202,7 +203,7 @@ and the second at the provider's own card fields or pay button.
    decide that a step is harmless, because no word list is complete; whether a form asks under a
    grant follows from what it sends; [mcp-consequence](mcp-consequence.md) K2, K6. Since changed:
    the list gains more phrases of a purchase's last step, and the words of a button that only
-   leads to a checkout stay out; mcp-consequence K8.)
+   leads to a checkout stay out; [mcp-form-count](mcp-form-count.md) FC2.)
 7. **The question quotes the total the page states** (C7). The amount is the text of the nearest
    element, in reading order before the control, that holds a currency amount and a total word
    (`total`, `yhteensä`, `summa`, `totalt`, `gesamt`, `importe`, …), cleaned as page text,

@@ -2012,7 +2012,7 @@ const paySite = (pay) => `${clean(pay.site)}${clean(pay.top) ? ` (in ${clean(pay
  * allowed, where the form goes or where the payment is made. It shows at the answer, before the
  * step runs, so it says what was allowed, not what happened. `here`: the answer was `a`, which
  * allows that button on that site for its next sends in the grant (mcp-consequence Behaviour 4,
- * K7).
+ * mcp-form-count FC1).
  * `choice`: `t` or `k` on a proposal (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded
  * one (recorded-apis behaviour 68).
  * @param {Asked} q @param {boolean} [here] @param {"try" | "keep" | "reads"} [choice]
