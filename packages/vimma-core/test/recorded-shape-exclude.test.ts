@@ -8,6 +8,7 @@ import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
 import { EXCLUDE_WORDS, RecordingShapes, excludedBy } from "../src/api/recorded-shape.mjs";
 import type { Observation } from "../src/api/recorded-shape.mjs";
 import { descriptionText } from "../src/api/recorded-description.mjs";
+import { isCheckoutBasket } from "../src/api/recorded-index.mjs";
 
 const SITE = "shop.example";
 const DAY = "2026-12-03";
@@ -73,7 +74,6 @@ describe("excludedBy", () => {
     "/api/purchased-items",
     "/api/buy-now",
     "/api/BillingAddress",
-    "/api/gift_cards",
     "/api/user/saved-creditCard",
     "/api/ch%65ckout",
     "/api/paid",
@@ -288,6 +288,180 @@ describe("excludedBy", () => {
         expect(() => excludedBy({ ...obs(), requestBody: a, url: a } as never)).not.toThrow();
       }),
     );
+  });
+});
+
+// Behaviour 65, decision 43, RA18: `card` alone no longer leaves a read out, and a basket under
+// `checkout` is recorded as a write.
+describe("card and checkout in a path, read narrowly", () => {
+  const at = (path: string, over: Partial<Observation> = {}) =>
+    excludedBy(obs({ url: `https://shop.example${path}`, ...over }), SITE);
+
+  test.each([
+    "/api/v1/products/card",
+    "/api/recipes/card",
+    "/api/products/cards",
+    "/api/gift_cards",
+    "/api/cards/featured",
+    "/api/account/card",
+    "/api/cards/user",
+    "/api/products/%63ard",
+  ])("card alone in a GET's or a HEAD's path %s is recorded", (path) => {
+    expect(at(path)).toBeNull();
+    expect(at(path, { method: "HEAD" })).toBeNull();
+  });
+
+  test.each([
+    "/api/credit-card",
+    "/api/debitCards",
+    "/api/bank/card",
+    "/api/banking/cards",
+    "/api/saved-cards",
+    "/api/card/saved",
+    "/api/cards/credit",
+  ])("card beside credit, debit, bank or saved in a GET's path %s is left out", (path) => {
+    expect(at(path)).toBe("path");
+  });
+
+  test.each([
+    "/api/account/cards",
+    "/api/accounts/7/cards",
+    "/api/me/cards",
+    "/api/my/cards",
+    "/api/myCards",
+    "/api/profile/x/y/cards",
+    "/api/users/7/cards",
+    "/api/customer/cards/1",
+    "/api/members/cards",
+    "/api/wallet/cards",
+  ])("cards after an account's segment %s is left out", (path) => {
+    expect(at(path)).toBe("path");
+  });
+
+  test.each(["POST", "PUT", "PATCH", "DELETE"])("card in a %s's path is left out", (method) => {
+    expect(at("/api/products/card", { method })).toBe("path");
+  });
+
+  test("card in a host label, a field name or a GraphQL name is left out", () => {
+    expect(at("/api/products", { url: "https://card.shop.example/api/products" })).toBe("path");
+    expect(at("/api/products", { pageHost: "cards.shop.example" })).toBe("path");
+    expect(
+      excludedBy(json("https://shop.example/api/products/card", { cardId: "1" }), SITE),
+    ).not.toBeNull();
+    expect(excludedBy(json("https://shop.example/api/products", { cardId: "1" }), SITE)).toBe(
+      "field",
+    );
+    const hash = encodeURIComponent(
+      JSON.stringify({ persistedQuery: { sha256Hash: "a".repeat(64) } }),
+    );
+    expect(
+      at(`/graphql?operationName=ProductCard&extensions=${hash}`, {
+        url: `https://shop.example/graphql?operationName=ProductCard&extensions=${hash}`,
+      }),
+    ).toBe("operation");
+  });
+
+  test("card beside another word of behaviour 8 is left out", () => {
+    expect(at("/api/orders/card")).toBe("path");
+    expect(at("/api/card/pay")).toBe("path");
+  });
+
+  const basket = [
+    "/checkout/cart/add",
+    "/checkout/cart",
+    "/checkout/cart/",
+    "/checkout/carts/1",
+    "/checkout/basket/items",
+    "/checkout/sidebar/removeItem",
+    "/checkout/minicart/update",
+    "/shop/checkout/cart/add/uenc/aHR0cHM6Ly9zaG9w/product/78163/",
+    "/checkout/cart-items/add",
+  ];
+  test.each(basket)("checkout right before a basket's segment %s is recorded", (path) => {
+    for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]) {
+      expect(at(path, { method }), method).toBeNull();
+    }
+  });
+
+  test.each([
+    "/checkout",
+    "/checkout/start",
+    "/api/checkout-cart",
+    "/checkout/payment/cart",
+    "/cart/checkout",
+    "/checkout/cart/checkout",
+    "/checkout/cart/order",
+    "/checkout/cart/place-order",
+    "/checkout/cart/pay",
+    "/checkout/cart/buy-now",
+    "/checkout/cart/card",
+    "/checkout/cart/maksa",
+    "/check-out/cart/add",
+  ])("checkout anywhere else, or beside another word, %s is left out", (path) => {
+    expect(at(path)).toBe("path");
+    expect(at(path, { method: "POST" })).toBe("path");
+  });
+
+  test.each([
+    "/checkout/cart.json",
+    "/checkout/cart-17/items",
+    "/check%6Fut/cart/add",
+    "/checkout2/cart/add",
+    "/checkout/v2/cart",
+  ])("a basket whose segments would not stay literal in its template %s is left out", (path) => {
+    expect(at(path)).toBe("path");
+    expect(at(path, { method: "POST" })).toBe("path");
+  });
+
+  test("baskets at one place are never merged into a parameter", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const word of ["cart", "basket", "sidebar", "minicart"]) {
+      shapes.observe(json(`https://shop.example/checkout/${word}/add`, { product: 1 }));
+    }
+    const ops = shapes.description(DAY).operations;
+    expect(ops.map((op) => op.path)).toEqual([
+      "/checkout/basket/add",
+      "/checkout/cart/add",
+      "/checkout/minicart/add",
+      "/checkout/sidebar/add",
+    ]);
+    expect(ops.every((op) => !op.read && isCheckoutBasket(op.path))).toBe(true);
+  });
+
+  test("checkout in a host label is left out, a basket's path too", () => {
+    expect(
+      at("/checkout/cart/add", { url: "https://checkout.shop.example/checkout/cart/add" }),
+    ).toBe("path");
+    expect(at("/checkout/cart/add", { pageHost: "checkout.shop.example" })).toBe("path");
+  });
+
+  test("the index finds every basket that a recording reads as one", () => {
+    for (const path of basket) {
+      const shapes = new RecordingShapes({ site: SITE });
+      shapes.observe(json(`https://shop.example${path}`, { product: 1 }));
+      const [op] = shapes.description(DAY).operations;
+      expect(op?.read, path).toBe(false);
+      expect(isCheckoutBasket(op?.path ?? ""), `${path} as ${op?.path}`).toBe(true);
+    }
+    for (const path of ["/api/cart/add", "/checkout/start", "/cart/checkout"]) {
+      expect(isCheckoutBasket(path), path).toBe(false);
+    }
+  });
+
+  test("a basket under checkout is a write whatever its method", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(obs({ url: "https://shop.example/checkout/cart/items" }))).toBe("seen");
+    expect(
+      shapes.observe(json("https://shop.example/checkout/cart/add", { product: 1, qty: 2 })),
+    ).toBe("seen");
+    expect(shapes.observe(obs({ url: "https://shop.example/api/products/card" }))).toBe("seen");
+    expect(shapes.excluded).toBe(0);
+    const ops = shapes.description(DAY).operations;
+    expect(ops.map((op) => [op.id, op.read, op.callable])).toEqual([
+      ["get-api-products-card", true, true],
+      ["get-checkout-cart-items", false, true],
+      ["post-checkout-cart-add", false, true],
+    ]);
   });
 });
 

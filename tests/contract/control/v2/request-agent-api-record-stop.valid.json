@@ -1,0 +1,12 @@
+{
+  "description": "An agent stops the recording it asked for: a stop names nothing (recorded-apis behaviour 52)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 41,
+    "command": "agent-api-record",
+    "args": {
+      "action": "stop"
+    }
+  }
+}

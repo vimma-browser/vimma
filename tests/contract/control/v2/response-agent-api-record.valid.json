@@ -1,0 +1,17 @@
+{
+  "description": "The user answered y: the recording runs, with its caps (recorded-apis behaviour 48)",
+  "kind": "response",
+  "command": "agent-api-record",
+  "message": {
+    "type": "response",
+    "id": 41,
+    "ok": true,
+    "result": {
+      "recording": "shop",
+      "site": "shop.example",
+      "state": "recording",
+      "minutes": 30,
+      "requests": 1000
+    }
+  }
+}

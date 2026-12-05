@@ -20,7 +20,8 @@
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, signOutShop, shopDescription,
-   withShopRecording, addShopTask, seedShopSeen -- from head_vimma_api_record.js */
+   withShopRecording, addShopTask, seedShopSeen, openShop, shopCall, startShopRecording,
+   untilShopStopped, typeShopCommand -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -34,6 +35,9 @@ const { ConfigHost } = ChromeUtils.importESModule(
 );
 const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { ApiRecorder } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
 );
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -631,6 +635,85 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
       // A try lasts its connection, which closes after this task: the next file records shop.
       ApiHost.forgetTriesForTests();
       await ApiHost.forgetRecordedForTests();
+    }
+  });
+});
+
+// Behaviour 65, decision 43, RA18: a shop's product tiles under `/products/card` are recorded as
+// a read, which runs under a grant without a question, and a basket under `checkout` as a write,
+// which asks; a checkout of any other path still leaves no shape.
+addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const tab = await openShop();
+      await startShopRecording(tab);
+      Assert.equal((await shopCall(tab, "productCards", [1, 2])).status, 200, "the tiles");
+      Assert.equal((await shopCall(tab, "addToCheckoutCart", [2, 1])).status, 200, "the basket");
+      Assert.equal((await shopCall(tab, "checkout", ["invoice"])).status, 200, "a checkout");
+      await until(
+        () => ApiRecorder.status()?.count === 2 && ApiRecorder.running?.excluded === 1,
+        "two operations seen and the checkout left out",
+      );
+      await typeShopCommand("api record stop");
+      const seen = await untilShopStopped();
+      Assert.deepEqual(
+        seen.description.operations.map((op) => [op.id, op.read, op.callable]),
+        [
+          ["get-api-products-card", true, true],
+          ["post-checkout-cart-add", false, true],
+        ],
+        "the tiles are a read and the basket a write; the checkout left no shape",
+      );
+      Assert.equal(seen.description.excluded, 1, "the checkout is counted");
+
+      const c = await agentClient();
+      await grant(c);
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: "weekly groceries",
+        only: ["get-api-products-card", "post-checkout-cart-add"],
+      });
+      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      Assert.stringContains(textOf(q), "post-checkout-cart-add", "the question names the write");
+      AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+      Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+      const before = (await shopLog()).length;
+
+      const tiles = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-products-card",
+        args: { products: "3" },
+      });
+      Assert.equal(tiles.result?.status, 200, "the tiles are read");
+      Assert.equal(AgentGate.waiting.length, 0, "without a question under a grant");
+
+      const add = c.request("agent-api-call", {
+        service: "shop",
+        operation: "post-checkout-cart-add",
+        body: { product: 3, qty: 2 },
+      });
+      await until(() => AgentGate.waiting.length > 0, "the basket write asks");
+      Assert.stringContains(
+        textOf(/** @type {AskedQuestion} */ (AgentGate.waiting[0])),
+        "POST https://example.com/checkout/cart/add  product 3, qty 2",
+      );
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      Assert.equal((await c.response(add)).result?.status, 200, "and is sent after the yes");
+      const sent = (await shopLog()).slice(before);
+      Assert.deepEqual(
+        sent.map((r) => `${r.method} ${r.path} ${r.query} ${r.user} ${r.status}`),
+        ["GET /api/products/card products=3 ann 200", "POST /checkout/cart/add  ann 200"],
+      );
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
     }
   });
 });

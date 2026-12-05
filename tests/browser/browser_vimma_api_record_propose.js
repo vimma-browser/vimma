@@ -206,7 +206,7 @@ add_task(async function a_name_nobody_recorded_is_refused_with_the_users_command
     Assert.equal(r.error?.code, "invalid-args");
     Assert.equal(
       r.error?.message,
-      "Vimma has no recording named shop: only the user starts one, with :api record shop",
+      "Vimma has no recording named shop: a recording comes first, with vimma_api_record when the user asked for one, or by the user's :api record shop",
     );
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     Assert.equal(ApiRecorder.running, null, "and nothing records");

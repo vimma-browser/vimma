@@ -23,6 +23,9 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { encodeLiteral } from "./api-request.mjs";
 import { shownPath } from "./openapi-index.mjs";
+import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
+
+export { holds, wordsOf };
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { Operation } from "./openapi-index.mjs" */
@@ -59,43 +62,6 @@ const LASTING_WORDS = Object.freeze([
   "send",
 ]);
 /**
- * Words a recorded write's names must not hold for `m` (recorded-apis behaviour 37, decision 24):
- * its calls carry a session, which reaches the account's own sign-in, so one covered write with a
- * value the user did not see could set where a password reset goes. `e mail` is how wordsOf
- * splits `e-mail`.
- */
-const ACCOUNT_WORDS = Object.freeze([
-  "password",
-  "passwd",
-  "pwd",
-  "passcode",
-  "email",
-  "e mail",
-  "phone",
-  "mobile",
-  "msisdn",
-  "telephone",
-  "tel",
-  "mail",
-  "login",
-  "username",
-  "pass",
-  "pw",
-  "otp",
-  "mfa",
-  "twofactor",
-  "two factor",
-  "user name",
-  "totp",
-]);
-/**
- * The account name wordsOf cannot read, since it drops digits (`2fa` would be `fa`): at the start
- * of a word, or before its end or a capital (`enable2faForUser`), so that a hex id such as
- * `8c2fa1d0` is seldom one (one ending a group, `3f1c92fa-…`, still is: a question, not a gap).
- */
-// Without the i flag, under which \p{Ll} would match a capital too.
-const ACCOUNT_RAW = /(?<![\p{L}\p{N}])2[fF][aA]|2[fF][aA](?![\p{Ll}\p{N}])/u;
-/**
  * A value that may name the action (`"add"`, a GraphQL enum `REMOVE_ALL_LINES`, `cart:remove`,
  * `köp`): once trimmed, up to 128 characters without a space. Its words are read for the lists
  * and the payment phrases, so that `m` on an add never covers a remove, and for the account
@@ -103,87 +69,11 @@ const ACCOUNT_RAW = /(?<![\p{L}\p{N}])2[fF][aA]|2[fF][aA](?![\p{Ll}\p{N}])/u;
  * note, holds spaces and is not read.
  */
 const ACTION_VALUE = /^\S{1,128}$/u;
-/**
- * Names that make a server read a request as another method (`_method=DELETE` in Laravel and
- * Rails, the override headers as a field): such a write is never covered, so that `m` cannot
- * reach a DELETE (recorded-apis behaviour 37).
- */
-const METHOD_OVERRIDE = /^(?:_?method|x-http-method(?:-override)?|x-method-override)$/i;
 /** How deep, and over how many names, recordedParts reads a body's field names. */
 const FIELD_DEPTH = 8;
 const FIELD_NAMES = 2000;
 /** Forms of those words, and of C6's, that are not a stem with an ending. */
 const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "bought"]);
-/** The endings a word of either list is matched with. */
-const ENDINGS = Object.freeze([
-  "",
-  "s",
-  "es",
-  "d",
-  "ed",
-  "ing",
-  "ings",
-  "er",
-  "ers",
-  "ion",
-  "ions",
-  "ation",
-  "ations",
-  "al",
-  "als",
-  "ment",
-  "ments",
-  "able",
-]);
-
-/**
- * The words of an operation's id, path or summary: split at every character that is not a
- * letter and at every change of case (`addLabels`, `HTTPRequest`), folded to lower case.
- * @param {string} s
- */
-export function wordsOf(s) {
-  return s
-    .normalize("NFKC")
-    .replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, " ")
-    .split(/[^\p{L}\p{M}]+/u)
-    .filter(Boolean)
-    .map((w) => w.toLowerCase().replace(/ß/g, "ss"));
-}
-
-/**
- * Whether `word` is `stem` with one of the endings: a final `e` may go before it (`removal`,
- * `merging`), and a final consonant may double (`cancelled`, `transferred`).
- * @param {string} word @param {string} stem
- */
-function hasStem(word, stem) {
-  const roots = new Set([stem]);
-  if (stem.endsWith("e")) roots.add(stem.slice(0, -1));
-  const last = stem.at(-1) ?? "";
-  if (/[bcdfgklmnprstvz]/.test(last)) roots.add(stem + last);
-  for (const root of roots) {
-    if (word.startsWith(root) && ENDINGS.includes(word.slice(root.length))) return true;
-  }
-  return false;
-}
-
-/**
- * Whether the words hold `phrase` (one or more words), its last word with an ending.
- * @param {readonly string[]} words @param {string} phrase
- */
-export function holds(words, phrase) {
-  const parts = wordsOf(phrase);
-  const last = parts.length - 1;
-  for (let i = 0; i + last < words.length; i++) {
-    if (
-      parts.every((p, k) =>
-        k === last ? hasStem(/** @type {string} */ (words[i + k]), p) : words[i + k] === p,
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * Whether an operation reads as a write that is least often undone, reaches other people, or

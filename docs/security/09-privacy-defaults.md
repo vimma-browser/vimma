@@ -145,9 +145,9 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`a_broken_description_file_keeps_no_index_and_says_so`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)
-- P13. A recording ([recorded-apis](../specs/recorded-apis.md) behaviours 7 to 14 and 33;
+- P13. A recording ([recorded-apis](../specs/recorded-apis.md) behaviours 7 to 14, 33 and 50;
   23-recorded-apis.md) reads the requests and replies, bodies included, that pages of the agent
-  workspace make with `fetch` or `XMLHttpRequest` from a top-level page on the recorded site to its own hosts with a JSON reply (RA4), and nothing else, and **never** anything while `vimma.feature.api_record` is off. The
+  containers (the agent workspace's own and each conversation's own, whoever started it) make with `fetch` or `XMLHttpRequest` from a top-level page on the recorded site to its own hosts with a JSON reply (RA4), and nothing else, and **never** anything while `vimma.feature.api_record` is off. The
   raw traffic is held in the parent process's memory and dropped at the stop (RA6). The seen
   list, shapes only (RA5), is held in memory until Vimma quits, `:api remove` or a new
   recording of that name. Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
@@ -166,8 +166,13 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   recording is to count, and read nothing else of, the script requests whose reply is a
   page and those that go to another company's host, of which it names at most three hosts
   (RA20).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, a recording keeps shapes only.
+  Built: the kept `Accept` (in the description), and the values held with the seen list,
+  shown in the question of a keep and written by it to the service's own file, never to the
+  description or the profile:
+  [`a_constant_is_kept_with_the_seen_list_and_a_set_cookie_value_is_not`](../../tests/browser/browser_vimma_api_record_keep.js),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): a call does not
+  yet send a kept header or default, and RA20's counts are not built.
 - P14. Vimma **never** holds a saved login. For Firefox's saved logins the login key
   (`login.fill`, spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 3 and decisions 3,
   4 and 16) asks the page's frames which field Firefox's login manager treats as a login field,

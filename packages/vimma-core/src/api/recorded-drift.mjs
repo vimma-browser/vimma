@@ -12,7 +12,7 @@
  * recorded name: untrusted, escaped in a question (the spec's Security section).
  */
 
-import { isJson, mediaType } from "./api-reply.mjs";
+import { MAX_REPLY_BYTES, readsAsJson } from "./api-reply.mjs";
 import { retryAfterMs } from "./api-rate.mjs";
 
 /** @typedef {"status" | "not-json" | "field" | "persisted-query"} DriftSignal */
@@ -89,7 +89,9 @@ export function driftOf(recorded, reply) {
   /** @type {unknown} */
   let value;
   try {
-    if (!isJson(mediaType(reply.contentType))) throw new TypeError("not JSON");
+    if (!readsAsJson(reply.contentType, reply.text, MAX_REPLY_BYTES)) {
+      throw new TypeError("not JSON");
+    }
     value = JSON.parse(reply.text);
   } catch {
     return { signal: "not-json", detail: "the reply is not JSON" };

@@ -181,7 +181,7 @@ export async function apiPick(id) {
   if (ApiRecorder.running?.name === name) {
     return { error: `the recording of ${name} still runs: :api record stop ends it` };
   }
-  return { state: pickState(name, seen.description) };
+  return { state: pickState(name, seen.description, seen.constants) };
 }
 
 /**

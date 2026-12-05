@@ -234,6 +234,44 @@ const isText = (/** @type {string} */ media) =>
   media.startsWith("text/") || /^application\/(?:[\w.!#$&^-]*\+)?xml$/.test(media);
 
 /**
+ * Text and script types some sites send JSON under: Verkkokauppa.com's search suggestions come
+ * as `text/plain`, Rohlik.cz's replies as `application/javascript`.
+ */
+const SNIFFED_MEDIA = new Set([
+  "text/plain",
+  "text/json",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+  "application/x-json",
+]);
+/** The longest reply readsAsJson parses: the recorder's body limit. */
+export const MAX_SNIFF_CHARS = 512 * 1024;
+
+/**
+ * Whether a reply is JSON: by its type, or, under a type of SNIFFED_MEDIA and within `max`
+ * characters, when its text parses as a JSON object or array. HTML, XML, an image or a reply of
+ * no stated type is never read, whatever it holds, so that a page of the site is never taken
+ * for its API.
+ * @param {unknown} contentType @param {unknown} text
+ * @param {number} [max]  the recorder's body limit by default; a call's reply limit for a call
+ */
+export function readsAsJson(contentType, text, max = MAX_SNIFF_CHARS) {
+  const media = mediaType(contentType);
+  if (isJson(media)) return true;
+  if (!SNIFFED_MEDIA.has(media) || typeof text !== "string" || text.length > max) {
+    return false;
+  }
+  if (!/^\s*[[{]/.test(text)) return false;
+  try {
+    const value = JSON.parse(text);
+    return typeof value === "object" && value !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * A pattern for every spelling of a token a reply may echo: each character as itself, or
  * percent-encoded once or twice (`%2F`, `%252F`, as a next page that carries the request's
  * address holds it) in either case of hex (so an encoder that leaves some characters as they
@@ -383,20 +421,44 @@ function shapeOf(value) {
  * the agent can ask again with `fields`. Any status is shaped alike: a 4xx reply's body usually
  * says which argument was wrong (behaviour 14).
  * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
- *   fields?: unknown, maxChars?: number, token?: Secrets }} reply
+ *   fields?: unknown, maxChars?: number, token?: Secrets, sniff?: boolean }} reply
  *   `url` is the address as shown (a token in its query reads `[token]`); `maxChars` a cap from
- *   replyCap; `token` the service's token, or a basic authentication's forms, when it has one
+ *   replyCap; `token` the service's token, or a basic authentication's forms, when it has one;
+ *   `sniff`: a recorded call's, whose JSON under a text type is read as JSON (readsAsJson)
  * @returns {{ header: string, body: string }}
  * @throws {ApiReplyError} for a reply that is not JSON or text, one over MAX_REPLY_BYTES, and
  *   fields parseFields refuses
  */
-export function shapeReply({ method, url, status, contentType, text, fields, maxChars, token }) {
+export function shapeReply({
+  method,
+  url,
+  status,
+  contentType,
+  text,
+  fields,
+  maxChars,
+  token,
+  sniff = false,
+}) {
   const paths = parseFields(fields);
   const media = mediaType(contentType);
   if (text.length > MAX_REPLY_BYTES) {
     throw new ApiReplyError(`The reply is over 5 MiB (${fmt(text.length)} characters).`);
   }
-  const kind = isJson(media) ? "json" : isText(media) ? "text" : text === "" ? "empty" : null;
+  // A text type stays text even when it parses (a text reply is shown as sent), but for `sniff`
+  // (a recorded call, whose recording read it as JSON); a script type that holds JSON, which
+  // would otherwise be refused, is read as JSON.
+  const sniffed = () => readsAsJson(media, text, MAX_REPLY_BYTES);
+  const kind =
+    isJson(media) || (sniff && sniffed())
+      ? "json"
+      : isText(media)
+        ? "text"
+        : sniffed()
+          ? "json"
+          : text === ""
+            ? "empty"
+            : null;
   if (!kind) {
     throw new ApiReplyError(
       `The reply is ${media ? shownMedia(media) || "of another type" : "of no stated type"}, ` +

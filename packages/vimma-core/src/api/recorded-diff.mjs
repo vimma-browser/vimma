@@ -27,6 +27,8 @@ import { truncate } from "../ui/statusbar.mjs";
  * @property {string[]} gone  ids only the kept description holds, in its order
  * @property {string[]} changed  ids both hold whose operation differs, in the new recording's order
  * @property {string[]} onlyGone  ids of `only` the new recording does not hold, in `only`'s order
+ * @property {[string, string | null][]} [media]  each changed operation whose kept `Accept` a `y`
+ *   changes, with the new one or null for none (behaviour 60); absent when none does
  */
 
 /** The most ids diffText names of one group; the rest are counted. */
@@ -119,11 +121,19 @@ export function diffDescriptions(kept, fresh, only) {
     if (old && callShape(old) !== callShape(op)) changed.push(id);
   }
   const ids = Array.isArray(only) ? only.map((id) => String(id ?? "")) : [];
+  /** @type {[string, string | null][]} */
+  const media = [];
+  for (const id of changed) {
+    const was = before.get(id)?.accept;
+    const now = after.get(id)?.accept;
+    if (was !== now) media.push([id, typeof now === "string" ? now : null]);
+  }
   return {
     added: [...after.keys()].filter((id) => !before.has(id)),
     gone: [...before.keys()].filter((id) => !after.has(id)),
     changed,
     onlyGone: [...new Set(ids)].filter((id) => !(before.has(id) && after.has(id))),
+    ...(media.length ? { media } : {}),
   };
 }
 
@@ -164,11 +174,26 @@ export function diffText(diff) {
     [ids(diff?.changed), "changed"],
   ];
   const onlyGone = ids(diff?.onlyGone);
+  // Behaviour 60: a media type a `y` would start or stop sending is named, since the user is
+  // shown every value of the traffic before it is written. A type is tokens only (keptMediaType).
+  const changes = Array.isArray(diff?.media) ? diff.media : [];
+  const media = changes
+    .slice(0, MAX_SHOWN_IDS)
+    .map(([id, type]) =>
+      typeof type === "string"
+        ? `${shownId(String(id ?? ""))} sends Accept ${type}`
+        : `${shownId(String(id ?? ""))} no longer sends Accept`,
+    );
+  // The rest counted, as a group's ids are; `:api` shows each operation's type.
+  if (changes.length > MAX_SHOWN_IDS) {
+    media.push(`and ${changes.length - MAX_SHOWN_IDS} more media types`);
+  }
   const parts = [
     ...groups
       .filter(([list]) => list.length)
       .map(([list, w]) => group(list, `${list.length} ${w}`)),
     ...(onlyGone.length ? [group(onlyGone, "removed from only")] : []),
+    ...media,
   ];
   return parts.length ? parts.join(" · ") : "no operation added, gone or changed";
 }

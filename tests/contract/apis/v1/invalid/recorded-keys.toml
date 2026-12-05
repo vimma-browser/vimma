@@ -6,5 +6,5 @@ base = "https://shop.example"
 auth = "token"
 token_header = "X-Api-Key"
 token_query = "api_key"
-[headers]
-X-Api-Version = "2"
+[defaults]
+sessionId = "x"

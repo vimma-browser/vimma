@@ -8,7 +8,8 @@
      Each function hands back the status, the reply's media type and its text, for tests to call
      (head_vimma_api_record.js shopCall); the buttons call the same functions for a person or an
      agent's page tools. `?api=<host>` sends the API calls to another host of example.com;
-     `?pay=1` shows a card field from the start. -->
+     `?pay=1` shows a card field from the start; `?frame=plain|pay` adds this page from
+     example.org (another site, so another process) as a frame, with its card field for `pay`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -133,6 +134,28 @@
       function searchV2(q, size) {
         return send("GET", `/api/v2/search?filter[q]=${encodeURIComponent(q)}&page[size]=${size}`);
       }
+      /** The search in the shop's own media type, which its script asks for by Accept. */
+      function searchMedia(q) {
+        return send("GET", `/api/catalog/search?${new URLSearchParams({ q })}`, undefined, {
+          Accept: "application/x.shop.search+json; version=2",
+        });
+      }
+      /**
+       * A search that carries the reference `/api/ref` gave, a pick the page's script keeps as a
+       * cookie of a path no request has, and the shop's own source name.
+       */
+      async function refSearch(q) {
+        // A write's reply, which a recording never remembers as a read's.
+        const { ref } = JSON.parse((await send("POST", "/api/ref")).text);
+        const pick = "zpqmwkrtnvbx";
+        document.cookie = `shop_pick=${pick}; path=/nowhere; secure`;
+        const query = new URLSearchParams({ q, ref, pick, source: "webshop" });
+        const r = await send("GET", `/api/search?${query}`);
+        // The reference's cookie goes before the stop, so that only the reply's Set-Cookie,
+        // which the recording observed, tells it as a cookie's value.
+        document.cookie = "shop_ref=; path=/nowhere; max-age=0; secure";
+        return r;
+      }
       function session() {
         return send("GET", "/api/session");
       }
@@ -162,6 +185,12 @@
           { "X-Session-Token": token },
         );
       }
+      function productCards(...ids) {
+        return send("GET", `/api/products/card?${ids.map((id) => `products=${id}`).join("&")}`);
+      }
+      function addToCheckoutCart(productId, qty) {
+        return send("POST", "/checkout/cart/add", { product: productId, qty });
+      }
       function orders() {
         return send("GET", "/api/orders");
       }
@@ -170,6 +199,12 @@
       }
       function notice() {
         return send("GET", "/api/notice");
+      }
+      function suggest(q) {
+        return send("GET", `/api/suggest?q=${encodeURIComponent(q)}`);
+      }
+      function stores() {
+        return send("GET", "/api/stores");
       }
       /** Another site's request, which a recording of the shop ignores. */
       async function ads() {
@@ -254,6 +289,12 @@
 
       addEventListener("DOMContentLoaded", () => {
         if (QUERY.get("pay")) showCardField();
+        const frame = QUERY.get("frame");
+        if (frame === "plain" || frame === "pay") {
+          const f = document.createElement("iframe");
+          f.src = `https://example.org${location.pathname}${frame === "pay" ? "?pay=1" : ""}`;
+          document.body.append(f);
+        }
         document.getElementById("search").addEventListener("submit", async (e) => {
           e.preventDefault();
           const r = await search(document.getElementById("q").value);

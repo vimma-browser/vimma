@@ -2495,6 +2495,89 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(checkpointText(recorded)).toBe('▲ asked to add the API "shop" (shop.example)');
   });
 
+  test("a proposal names each media type the recording kept, before the agent's words", () => {
+    // Behaviour 60: a kept Accept comes from the site's traffic, so the question shows it.
+    const withMedia = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        media: [
+          ["get-api-products-p1", "application/x.shop+json;version=2"],
+          ["api:query-SearchProducts", "application/x.shop+json;version=2"],
+          ["post-api-basket-items", "application/json"],
+          ["bad"],
+          [1, "x/y"],
+        ],
+      },
+    };
+    const line = questionLine(withMedia, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
+        "post-api-basket-items (writes, asked) · sends Accept application/x.shop+json;version=2 " +
+        "with get-api-products-p1, api:query-SearchProducts · sends Accept application/json with " +
+        'post-api-basket-items · for "weekly groceries"',
+    );
+    expect(line.parts.find((p) => p.text === "application/json")?.isolate).toBe("ltr");
+    expect(line.parts.at(-1)).toEqual({ text: '"weekly groceries"', isolate: "auto" });
+    // A widening's question names the types of what it adds; `:mcp request` every id's.
+    const widen = {
+      ...withMedia,
+      what: { ...withMedia.what, widen: true, added: ["post-api-basket-items"] },
+    };
+    expect(text(questionLine(widen, { grantMinutes: 0 }))).not.toContain("x.shop");
+    expect(text(questionLine(widen, { grantMinutes: 0 }))).toContain(
+      "· sends Accept application/json with post-api-basket-items ·",
+    );
+    expect(requestView(widen)?.body).toContain('sends Accept "application/x.shop+json;version=2"');
+    expect(requestView(withMedia)?.body).toContain(
+      '"get-api-products-p1" (read), sends Accept "application/x.shop+json;version=2"',
+    );
+  });
+
+  test("a proposal names the values a keep writes, cut and escaped, before the media types", () => {
+    // Behaviour 60: the user sees every value of the traffic before it is written.
+    const withValues = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        values: [
+          ["storeId", "K204"],
+          ["companyId", "1"],
+          ["X-Shop-Build", "25104"],
+        ],
+        media: [["get-api-products-p1", "application/json"]],
+      },
+    };
+    const line = questionLine(withValues, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
+        "post-api-basket-items (writes, asked) · keeps 3 values the site sent every time: " +
+        "storeId K204, companyId 1, X-Shop-Build 25104 · sends Accept application/json with " +
+        'get-api-products-p1 · for "weekly groceries"',
+    );
+    expect(line.parts.find((p) => p.text === "K204")?.isolate).toBe("ltr");
+    // Many values: as many as fit, the rest counted; `:mcp request` shows each whole.
+    const many = Array.from({ length: 12 }, (_, i) => [`name${i}`, `value${i}`]);
+    const crowded = { ...recorded, what: { ...recorded.what, values: many } };
+    expect(text(questionLine(crowded, { grantMinutes: 0 }))).toContain(
+      "name5 value5 and 6 more · for",
+    );
+    expect(questionLine(crowded, { grantMinutes: 0 }).hint).toContain(
+      ":mcp request shows the list",
+    );
+    expect(requestView(crowded)?.body).toContain('kept: "name11" = "value11"');
+    // A value from the site is escaped and cut as an id is.
+    const odd = {
+      ...recorded,
+      what: { ...recorded.what, values: [["a\u202eb", "x".repeat(300)]] },
+    };
+    const oddText = text(questionLine(odd, { grantMinutes: 0 }));
+    expect(oddText).not.toContain("\u202e");
+    expect(oddText.length).toBeLessThan(500);
+  });
+
   test("a proposal of reads only names one list", () => {
     expect(text(questionLine(withIds(["get-api-products-p1"]), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +

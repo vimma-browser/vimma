@@ -1363,7 +1363,19 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
           day: "2026-12-04",
           excluded: 2,
           signIn: null,
-          operations: OPS.map((o) => ({ ...o, approved: true })),
+          operations: OPS.map((o, i) => ({
+            ...o,
+            approved: true,
+            // Behaviour 56: a kept media type is shown in its operation's row.
+            ...(i === 0 ? { accept: "application/x.shop+json;version=2" } : {}),
+          })),
+          // Behaviours 58 and 59: the kept values, one that no operation takes marked, and
+          // the count of those past the caps.
+          values: [
+            { name: "storeId", value: "K204", used: true },
+            { name: "X-Odd‮", value: "1", used: false },
+          ],
+          more: 2,
         },
       },
       "2026-12-04",
@@ -1372,8 +1384,12 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "state | recorded, not kept",
       "site | example.com",
       "recorded | 2026-12-04 · 2 operations seen · 2 requests not recorded (order or payment)",
-      "operation | get-api-basket · GET example.com/api/basket · read · seen 3",
+      "operation | get-api-basket · GET example.com/api/basket · read · seen 3 · " +
+        "sends Accept application/x.shop+json;version=2",
       "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2",
+      "value | storeId K204",
+      'value | "X-Odd\\u202e" 1 · no operation takes it',
+      "values | 2 more values not kept",
       "file | none: an agent proposes the operations it needs, or p picks them here " +
         "(:api remove shop forgets the list)",
     ]);

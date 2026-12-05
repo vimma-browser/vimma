@@ -81,6 +81,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/api-reply.mjs": typeof import("../src/browser/base/content/vimma/core/api-reply.mjs");
   "chrome://browser/content/vimma/core/api-request.mjs": typeof import("../src/browser/base/content/vimma/core/api-request.mjs");
   "chrome://browser/content/vimma/core/api-services.mjs": typeof import("../src/browser/base/content/vimma/core/api-services.mjs");
+  "chrome://browser/content/vimma/core/api-words.mjs": typeof import("../src/browser/base/content/vimma/core/api-words.mjs");
   "chrome://browser/content/vimma/core/apis-file.mjs": typeof import("../src/browser/base/content/vimma/core/apis-file.mjs");
   "chrome://browser/content/vimma/core/appimage-update.mjs": typeof import("../src/browser/base/content/vimma/core/appimage-update.mjs");
   "chrome://browser/content/vimma/core/blocks.mjs": typeof import("../src/browser/base/content/vimma/core/blocks.mjs");
@@ -132,7 +133,9 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/privatepair.mjs": typeof import("../src/browser/base/content/vimma/core/privatepair.mjs");
   "chrome://browser/content/vimma/core/privatews.mjs": typeof import("../src/browser/base/content/vimma/core/privatews.mjs");
   "chrome://browser/content/vimma/core/prompt-keys.mjs": typeof import("../src/browser/base/content/vimma/core/prompt-keys.mjs");
+  "chrome://browser/content/vimma/core/record-ask.mjs": typeof import("../src/browser/base/content/vimma/core/record-ask.mjs");
   "chrome://browser/content/vimma/core/recorded-caps.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-caps.mjs");
+  "chrome://browser/content/vimma/core/recorded-constants.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-constants.mjs");
   "chrome://browser/content/vimma/core/recorded-derive.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-derive.mjs");
   "chrome://browser/content/vimma/core/recorded-description.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-description.mjs");
   "chrome://browser/content/vimma/core/recorded-diff.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-diff.mjs");

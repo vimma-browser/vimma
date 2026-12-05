@@ -174,6 +174,27 @@ describe("buildRecordedRequest: REST", () => {
   });
 });
 
+describe("buildRecordedRequest: a kept Accept (behaviour 56)", () => {
+  test("the request carries the operation's media type for the call to send", () => {
+    const accept = "application/x.shop+json;version=2";
+    const index = indexOf({ ...PRODUCT, accept });
+    expect(build(PRODUCT.id, { args: { p1: "17" } }, {}, index).recorded?.accept).toBe(accept);
+    expect(build(PRODUCT.id, { args: { p1: "17" } }).recorded).not.toHaveProperty("accept");
+  });
+
+  test("an index entry whose media type breaks the rule is not used", () => {
+    for (const accept of ['application/json;a="b"', "application/json;token=x", 7]) {
+      const index = tampered(PRODUCT.id, (op) => ({
+        ...op,
+        recorded: { ...(op.recorded as object), accept } as Operation["recorded"],
+      }));
+      expect(refusal(() => build(PRODUCT.id, { args: { p1: "17" } }, {}, index))).toContain(
+        "is not usable; nothing was sent",
+      );
+    }
+  });
+});
+
 // Behaviour 23: a body is sent in the shape the page's script sent it, no other.
 describe("buildRecordedRequest: body shapes as recorded", () => {
   const BASKET = byId("post-api-basket-items");
@@ -494,6 +515,51 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     }
     const head = { ...PRODUCT, id: "head-api-products-p1", method: "HEAD" };
     expect(build(head.id, { args: { p1: "order" } }, {}, indexOf(head)).method).toBe("HEAD");
+  });
+
+  test("a basket under checkout checks its path argument as a write's, also by GET", () => {
+    const basket = {
+      ...PRODUCT,
+      id: "get-checkout-cart-p1",
+      read: false,
+      path: "/checkout/cart/{p1}",
+    };
+    expect(
+      refusal(() => build(basket.id, { args: { p1: "placeOrder" } }, {}, indexOf(basket))),
+    ).toMatch(/p1 holds an order or payment word.*nothing was sent/);
+    const built = build(basket.id, { args: { p1: "items" } }, {}, indexOf(basket));
+    expect([built.method, built.url]).toEqual(["GET", "https://shop.example/checkout/cart/items"]);
+  });
+
+  test("a GET recorded as a write checks its path argument as a write's", () => {
+    const write = { ...PRODUCT, id: "get-api-p1", read: false, path: "/api/{p1}" };
+    expect(
+      refusal(() => build(write.id, { args: { p1: "placeOrder" } }, {}, indexOf(write))),
+    ).toMatch(/p1 holds an order or payment word/);
+  });
+
+  test("a read's path arguments never make a saved card's path or a basket", () => {
+    const cards = { ...PRODUCT, id: "get-api-p1-cards", path: "/api/{p1}/cards" };
+    for (const p1 of ["me", "account", "my-saved", "credit", "users%2F7", "%256De"]) {
+      expect(
+        refusal(() => build(cards.id, { args: { p1 } }, {}, indexOf(cards))),
+        p1,
+      ).toMatch(/saved payment cards.*nothing was sent/);
+    }
+    expect(build(cards.id, { args: { p1: "fruit" } }, {}, indexOf(cards)).url).toBe(
+      "https://shop.example/api/fruit/cards",
+    );
+    const items = { ...PRODUCT, id: "get-p1-cart-items", path: "/{p1}/cart/items" };
+    expect(
+      refusal(() => build(items.id, { args: { p1: "checkout" } }, {}, indexOf(items))),
+    ).toMatch(/a basket under checkout.*nothing was sent/);
+    const any = { ...PRODUCT, id: "get-api-p1-items", path: "/api/{p1}/items" };
+    expect(
+      refusal(() => build(any.id, { args: { p1: "checkout%2Fcart" } }, {}, indexOf(any))),
+    ).toMatch(/a basket under checkout/);
+    expect(build(items.id, { args: { p1: "shop" } }, {}, indexOf(items)).url).toBe(
+      "https://shop.example/shop/cart/items",
+    );
   });
 
   test("a POST's path argument without such a word is built", () => {

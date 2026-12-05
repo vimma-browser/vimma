@@ -11,14 +11,20 @@ and sent at one request a second, `recorded_writes_per_day`, and the notice of `
 write on`; phase 4 in part, behind the same pref: derived values fetched fresh for each call
 (behaviour 27) and a kept service recorded again with its diff (behaviour 30); the picker of
 seen operations (behaviour 20) and the guide's section of "Docs and changelog" not built yet; a
-recording an agent asks for, behaviours 46 to 55 and Delivery 6, not built:
+recording an agent asks for, behaviours 46 to 55 and Delivery 6, in part, behind the same pref:
+the first pull request built the tool for MCP agents and agent CLIs and the observation of every
+agent container (decision 36); the built-in agent with a model is not offered it yet:
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
-time and the other rules for real sites, behaviours 56 to 70 and Delivery 7, not built:
+time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
+of behaviour 56 (Delivery 7.1's first half) and behaviour 65 (Delivery 7.6), the filter of
+behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep of behaviour 59, the showing
+of behaviour 60 but in a new recording's diff, and the notice of behaviour 62, implemented
+behind the same pref; the diff's values, the sending of behaviour 61 and the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
 `shared_sign_in`, `[headers]` and `[defaults]`; new `recorded-constants.mjs`: the filter of
-behaviour 57;
+behaviour 57, with `api-words.mjs`, the word reading it shares with `api-allowance.mjs`;
 `api/api-allowance.mjs` and
 `agent/agent-prompt.mjs` for a recorded write's allowance); `src/browser/base/content/vimma/`
 (new `services/ApiRecorder.sys.mjs`: the recording, its observer and its caps;
@@ -147,7 +153,16 @@ agent-apis to be in force.
    type is JSON (`application/json` or a type ending in `+json`). A GraphQL request is such a
    request whose JSON body, or query string, holds a `query` or a persisted-query hash. Every
    other request is ignored: documents, images, scripts, fonts, beacons, WebSockets, requests
-   to other sites, and requests of other workspaces. (Since changed: a tab of any agent
+   to other sites, and requests of other workspaces. (Since changed: a reply under a text or
+   script type, `text/plain`, `text/json`, `text/javascript`, `application/javascript`,
+   `application/x-javascript` or `application/x-json`, is JSON too when its text, within the
+   body limit of 512 KiB, parses as a JSON object or array, because some sites send their API's
+   JSON so (Verkkokauppa.com's suggestions as `text/plain`, Rohlik.cz's replies as
+   `application/javascript`). A call's reply is read the same way, within the reply limit of
+   5 MiB, by behaviour 29's drift and by what reaches the agent, which gets it as JSON, so that
+   such an operation can be called and does not read as changed. HTML, XML, an image or a reply
+   of no type (as Firefox reports the type) is never read, whatever it holds, so that a page of
+   the site is never taken for its API.) (Since changed: a tab of any agent
    container, the agent workspace's own and each conversation's own (M80), for every
    recording, whoever started it; decision 36. Two kinds of ignored request are counted,
    and nothing else of them is read; behaviour 69.)
@@ -159,7 +174,16 @@ agent-apis to be in force.
    their number, `3 requests not recorded (order or payment)`. (Since changed: a GraphQL
    write's variable names are read as body field names, and a GraphQL read's are not: an
    operation whose document says `query`, or one sent by `GET` with no document that defines
-   another kind; decision 37.)
+   another kind; decision 37.) (Since changed, a clarification: a frame that has not said
+   within 3 seconds whether it shows a card field is waited for 3 seconds more, because a frame
+   slow to answer on a busy machine left a basket page's requests out (seen once on
+   Verkkokauppa.com under a load average of about 40). A late frame's answer counts as it says,
+   as an answer in time always did; a frame that has still not answered then, or that goes
+   away (navigates, or its process ends) at any time, counts as a card field, because a doubt
+   costs a recording only a request left out. The requests a tab makes in the first 3 seconds
+   of a check share it, and a later one starts its own, so that no request is judged by
+   answers older than that. The agent checkpoint's own wait of mcp-checkpoints C6 is
+   unchanged.)
 
    (Since changed: `card` alone in a read's path and a basket under `checkout` are recorded,
    and telemetry writes are left out and counted apart; behaviours 65 and 66.)
@@ -497,13 +521,23 @@ agent-apis to be in force.
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
     with its status and its body as untrusted content, as agent-apis behaviour 14 returns a 4xx
-    reply. A reply that is not JSON never reaches the agent, whatever its status: a failed one
+    reply. Its problem line, for every service, says `the service refused the arguments` for a
+    400, 404 or 422 and `the service refused the call` for any other 4xx (a 409 conflict, a
+    415), because those refuse the call for a reason its reply gives, not for an argument. A reply that is not JSON never reaches the agent, whatever its status: a failed one
     goes back with its status and without its body, and a 2xx one (where an operation
     recorded as a redirect or an error now gets a page) is a tool error, because a page of the
     site is no reply of its API and may hold what the site's pages show a signed-in user. A reply that asks for back-off is handled as behaviour 28 says, and
     any other reply with status 401 or 403 is a tool error that says to sign in on the site's
     pages: `in this conversation` when the call's container is a conversation's own,
-    `in the agent workspace` when it is the agent workspace's own. These two mark nothing,
+    `in the agent workspace` when it is the agent workspace's own. When its JSON reply holds a
+    message (`error.message`, `message`, `error`, `errors[0].message`, `detail` or `title`), the
+    tool error first says what the site said, folded and cut to one line of at most 200
+    characters inside the untrusted-content delimiters, and leaves sign-in as the advice for
+    when the message asks for it, because a site also answers 401 or 403 for a client it holds
+    too old or a type it does not take, and "sign in" alone would send the agent and the user
+    after the wrong cause. A message is not told when it spells a value the call sent (a
+    derived value, behaviour 27), comes from a field a derived value is read from, or holds
+    what reads as a token (16 or more letters, digits, `_` and `-` with a digit). These two mark nothing,
     JSON or not, and leave the count of three as it is; a reply of the recorded status class
     starts the count again.
 
@@ -1009,9 +1043,12 @@ value is kept.
       is a token of RFC 9110 (section 5.6.2), and none is a quoted string. A space after a
       comma or beside a `;` is allowed and is not kept;
     - no part of it can carry a credential: each type, each subtype and each parameter's
-      value passes test 4 of behaviour 57 as a value, and each parameter's name passes test
-      3 as a name. So `application/x.shop.search+json;version=2` is kept, and a type with a
-      parameter that holds a long random value is not;
+      value passes test 4 of behaviour 57 as a value without a name (so with three digits
+      at most), and each parameter's name passes test 3 as a name. A media type names a
+      format in words, so each word of a type or a subtype (between `.`, `+` and `-`) is
+      at most 20 characters, a parameter's value at most 16, and no part mixes cases past a
+      leading capital. So `application/x.shop.search+json;version=2` is kept, and a type
+      with a parameter that holds a long random value is not;
     - every request of the operation whose script set an `Accept` set this one, and every
       request of the operation with a JSON body carried this `Content-Type`. One request is
       enough;
@@ -1082,7 +1119,14 @@ value is kept.
       never pass, and because a value under 8 characters that a cookie also holds could not
       be derived either (behaviour 63) and would be lost to both rules. Tests 3 and 4 judge
       it. A cookie's value is one sent in a request's `Cookie` header or set by a reply's
-      `Set-Cookie`, which the recorder hands to the filter for this alone.
+      `Set-Cookie`, which the recorder hands to the filter for this alone, or one that the
+      recording's container holds for the site's hosts at the stop, which covers a cookie
+      that a page's script, a navigation or a redirect set. A parameter's value that equals
+      a string of an earlier reply of a read, at any depth, is refused as a derived value is
+      (behaviour 63), whether or not it is described as derived. A request on one of the
+      site's own hosts that left no shape (its reply was not JSON, or its operation was
+      past the cap) adds nothing to test 1's count, and its value of a name that differs
+      refuses that name.
     - **Test 3** is tightened in two ways. A name **must** also pass the rule that the
       file's reader holds its table to (behaviour 59), which finds a credential's word
       anywhere in a name, so that a keep never writes a line its own reader refuses:
@@ -1317,7 +1361,14 @@ value is kept.
       holds another word or phrase of behaviour 8 leave no shape.
 
     The check of a call's path arguments (behaviour 23) does not change: a write's path
-    argument that holds a word of behaviour 8, `card` and `checkout` among them, is refused.
+    argument that holds a word of behaviour 8, `card` and `checkout` among them, is refused. A
+    basket under `checkout`, and any operation the index does not call a read, is checked
+    there as a write whatever its method. A read's path arguments are refused when they make
+    the path a basket under `checkout`, or turn a `card` of its template into one that this
+    behaviour still leaves out (`/api/{p1}/cards` with `me`). A basket's `checkout` segment and
+    the one after it **must** stay literal in the template (behaviour 9), and baskets are
+    never merged into a parameter (behaviour 64), so that the template shows the basket; a
+    basket whose segments would not stay literal leaves no shape.
 
 66. Two kinds of write are left out as telemetry. They leave no shape and get no id, and the
     seen list counts them apart from behaviour 8's (`4 requests not recorded (telemetry)`):
@@ -2476,7 +2527,13 @@ Facts of other tools:
     is a value of the traffic that the user did not choose. It is left out of what a model
     reads, because an agent sets no header and has no use for it. Rejected: no change,
     because such a search then never answers. Rejected: keeping a media type of any form,
-    because a header's value can hold anything a script puts there. Rejected: holding a
+    because a header's value can hold anything a script puts there. Its parts are held to a
+    form tighter than test 4's, words of at most 20 characters, values of at most 16 and no
+    mixed case, because test 4 alone lets a random run of 32 letters through, which could
+    carry an id from every container that calls the service, while the names of formats are
+    short words. The limits narrow that and do not close it: a lower-case run of up to 16
+    letters in a value, or of 20 in a word of a subtype, still passes, and the question
+    that names the type is the second line. Rejected: holding a
     media type to test 1, three requests across the host, because a search seen once in a
     recording would then be called with a type its site refuses. The cost: a page can plant
     a media type with a single request, whose parts tests 2 to 4 still hold, and which goes
@@ -2668,7 +2725,10 @@ Facts of other tools:
     none of the other words is recorded as a write that asks, the limit decision 6 states
     for an operation worded otherwise, while the page's payment signal (M33) still leaves
     out what is sent from a page with card fields. The check of a call's path arguments is
-    unchanged. Rejected: no change, because product data and those baskets stay page steps.
+    unchanged for a write, and a read's arguments may not make the path one of the forms that
+    stay out, because the agent's value would otherwise reach what a recording leaves out; a
+    basket keeps its literal segments, because only then can a call and a label see that it
+    is one. Rejected: no change, because product data and those baskets stay page steps.
     Rejected: taking `card` off the list, because a saved card's path is most often worded
     with it. Rejected: recording every `checkout` path as a write that asks, because on
     most sites the order itself is under that word.
@@ -3409,9 +3469,11 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 - `browser_vimma_api_record_shop.js`: the fixture's own media type is recorded, named in
   the question and sent, and without it the fixture answers 401; a JSON body the page sent
   as `text/plain` is sent as `text/plain`; sibling endpoints with list replies are separate
-  operations; `products/card` is recorded; `/checkout/cart/add` is recorded as a write that
-  asks; telemetry posts are counted and not recorded; a GraphQL operation sent only by `GET`
-  with a hash runs under a grant without a question and in a try.
+  operations; telemetry posts are counted and not recorded; a GraphQL operation sent only by
+  `GET` with a hash runs under a grant without a question and in a try.
+- `browser_vimma_api_record_call.js`: product tiles at `/api/products/card` are recorded as a
+  read that runs under a grant without a question, and `/checkout/cart/add` as a write that
+  asks, while `/api/checkout` still leaves no shape.
 - `browser_vimma_api_record_derived.js`: under a grant a path parameter from a read's field
   and a query parameter from a cookie are fetched in the call's container before the
   write's question, which shows the address whole and names the read; the value is in no

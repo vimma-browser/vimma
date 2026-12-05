@@ -930,18 +930,33 @@ export function operationsSeenText(all) {
 export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(count)}`;
 
 /**
- * The notice before a recording starts (recorded-apis behaviour 2), answered with `y` or `n`:
- * what is kept, and that the site may not allow automated use (decision 15).
+ * What a recording keeps and the risk it carries (recorded-apis behaviours 2 and 62, decision
+ * 15): the two sentences of `:api record`'s notice, which an agent's start asks in the same words
+ * (behaviour 48, decision 30), so that the user learns one question: the shapes, the few values
+ * a site sends every time among them, and that the site may not allow automated use.
+ */
+export const RECORD_SENTENCES =
+  "Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site " +
+  "sends every time, which you see before they are kept. The site may not allow automated use " +
+  "and may restrict your account.";
+
+/**
+ * The notice before a recording starts (recorded-apis behaviours 2 and 62), answered with `y`
+ * or `n`.
  * @param {string} site  the registrable domain of the current tab
  * @param {string} name  a service name (NAME)
  */
 export function recordQuestion(site, name) {
-  return (
-    `Record ${site} as ${JSON.stringify(name)}? Vimma keeps the shapes of the site's JSON ` +
-    "requests, not their values. The site may not allow automated use and may restrict your " +
-    "account.   y record · n no"
-  );
+  return `Record ${site} as ${JSON.stringify(name)}? ${RECORD_SENTENCES}   y record · n no`;
 }
+
+/**
+ * The user's notice once an agent's start was answered `y` and the recording runs
+ * (recorded-apis behaviour 48): which agent asked, and the command that ends it.
+ * @param {string} name @param {string} site @param {string} who  the agent's name, as cleaned
+ */
+export const recordStartedNotice = (name, site, who) =>
+  `recording ${name} on ${site} for ${who}: :api record stop ends it`;
 
 /**
  * Why a recording stopped, in words (recorded-apis behaviour 4), for every reason but the
@@ -957,6 +972,10 @@ const STOP_REASONS = {
   time: ({ minutes }) =>
     `it ran ${minutes} minute${minutes === 1 ? "" : "s"} ([mcp] record_max_minutes)`,
   requests: ({ requests }) => `it observed ${requests} requests ([mcp] record_max_requests)`,
+  // Behaviour 51: a recording an agent asked for ends with its agent.
+  agent: () => "its agent stopped it",
+  "task-ended": () => "its agent's task ended",
+  "agent-gone": () => "its agent disconnected",
 };
 
 /**
