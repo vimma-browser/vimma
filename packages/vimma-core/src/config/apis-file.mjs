@@ -17,6 +17,7 @@
 import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MIN_MAX_CHARS } from "../api/api-reply.mjs";
 import { pathTemplate } from "../api/openapi-index.mjs";
 import { utf8Over } from "./bookmarks-file.mjs";
+import { DEFAULT_NAME, METHOD_OVERRIDE } from "../api/api-words.mjs";
 import {
   formatPath,
   locateKeys,
@@ -176,6 +177,7 @@ const KEYS = [
   "purpose",
   "enabled",
   "headers",
+  "defaults",
 ];
 
 /**
@@ -208,7 +210,11 @@ const KEYS = [
  *   is absent and the question may be asked (recorded-apis behaviours 41 and 42). A published
  *   service has no such key.
  * @property {[string, string][]} headers  `[headers]` in file order: each name and value, sent
- *   with every request of the service (behaviour 52)
+ *   with every request of the service (behaviour 52); a recorded service's, with each request
+ *   whose shape names the header (recorded-apis behaviours 59 and 61)
+ * @property {[string, string | number | boolean][]} [defaults]  a recorded service's
+ *   `[defaults]` in file order: each name and the value a call fills in when the agent leaves the
+ *   parameter out (recorded-apis behaviours 59 and 61); [] for a published service
  */
 
 /**
@@ -595,7 +601,7 @@ function readService(raw, name, recordedOn) {
   /** @param {string} key @param {string} message */
   const bad = (key, message) => problems.push({ path: [key], message });
   for (const key of Object.keys(raw)) {
-    if (isTable(raw[key]) && key !== "headers") {
+    if (isTable(raw[key]) && key !== "headers" && key !== "defaults") {
       bad(key, "a service file holds keys at its top level, and no table but [headers]");
     } else if (!KEYS.includes(key)) {
       bad(key, `unknown key; a service has ${KEYS.slice(0, -1).join(", ")} and ${KEYS.at(-1)}`);
@@ -612,6 +618,12 @@ function readService(raw, name, recordedOn) {
   }
   if (own(raw, "site") !== undefined) {
     bad("site", 'site is for a recorded service (source = "recorded"); a published one has base');
+  }
+  if (own(raw, "defaults") !== undefined) {
+    bad(
+      "defaults",
+      '[defaults] is for a recorded service (source = "recorded"): the values its page sent every time',
+    );
   }
   // recorded-apis behaviour 42: whose sign-in a conversation's calls use is a recorded
   // service's question alone; a published service signs in with its token.
@@ -840,7 +852,6 @@ function readRecorded(raw, name, recordedOn, problems) {
     ["auth", `${no} auth: ${signIn}`],
     ["token_header", `${no} token_header: ${signIn}`],
     ["token_query", `${no} token_query: ${signIn}`],
-    ["headers", `${no} [headers]: its requests carry the headers the recording saw`],
   ])) {
     if (own(raw, key) !== undefined) bad(key, message);
   }
@@ -880,6 +891,9 @@ function readRecorded(raw, name, recordedOn, problems) {
     }
   }
 
+  // Behaviour 59: the values a keep wrote, or the user, each held to the reader's rules.
+  const headers = readHeaders(own(raw, "headers"), null, problems);
+  const defaults = readDefaults(own(raw, "defaults"), problems);
   const { lists, rawMax, rawPurpose } = readCommon(raw, problems, true);
   const rawAllowance = own(raw, "write_allowance");
   // Behaviour 42: true, false or absent, each told apart, since absent lets behaviour 41 ask.
@@ -938,9 +952,70 @@ function readRecorded(raw, name, recordedOn, problems) {
       enabled: own(raw, "enabled") !== false,
       writeAllowance: rawAllowance !== false,
       sharedSignIn: typeof rawShared === "boolean" ? rawShared : null,
-      headers: [],
+      headers,
+      defaults,
     },
   };
+}
+
+/** The most names `[defaults]` holds (recorded-apis behaviour 59). */
+export const MAX_DEFAULTS = 16;
+
+/**
+ * `[defaults]` (recorded-apis behaviour 59): at most MAX_DEFAULTS names a request can carry,
+ * none that reads as a credential's or overrides the method, each with a string of 1 to
+ * MAX_HEADER_VALUE printable ASCII characters, a whole number or a boolean. Each problem is at
+ * its name's line.
+ * @param {unknown} raw  the table, or undefined
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @returns {[string, string | number | boolean][]}
+ */
+function readDefaults(raw, problems) {
+  if (raw === undefined) return [];
+  if (!isTable(raw)) {
+    problems.push({
+      path: ["defaults"],
+      message: "defaults is a table of names and their values, written [defaults]",
+    });
+    return [];
+  }
+  const names = Object.keys(raw);
+  if (names.length > MAX_DEFAULTS) {
+    problems.push({ path: ["defaults"], message: `defaults holds at most ${MAX_DEFAULTS} names` });
+    return [];
+  }
+  /** @type {[string, string | number | boolean][]} */
+  const out = [];
+  for (const name of names) {
+    /** @param {string} message */
+    const bad = (message) => problems.push({ path: ["defaults", name], message });
+    // The file is read with integersAsBigInt: a safe integer is the number a call sends.
+    const read = raw[name];
+    const value =
+      typeof read === "bigint" &&
+      read >= BigInt(Number.MIN_SAFE_INTEGER) &&
+      read <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(read)
+        : read;
+    if (!DEFAULT_NAME.test(name)) {
+      bad("defaults holds names a request can carry, such as storeId or filter[q]");
+    } else if (isCredentialHeader(name)) {
+      bad(`defaults cannot hold ${name}: a credential is never a recorded default`);
+    } else if (METHOD_OVERRIDE.test(name)) {
+      bad(`defaults cannot hold ${name}: it would make the request another method`);
+    } else if (!(
+      typeof value === "boolean" ||
+      Number.isSafeInteger(value) ||
+      isHeaderValue(value)
+    )) {
+      bad(
+        `a default is a string of 1 to ${MAX_HEADER_VALUE} printable ASCII characters, a whole number or true or false`,
+      );
+    } else {
+      out.push([name, /** @type {string | number | boolean} */ (value)]);
+    }
+  }
+  return out;
 }
 
 /**
@@ -1280,18 +1355,24 @@ function arrayEndAcross(text, i) {
 }
 
 /**
- * The line (from 0) above which a key is added to the top level of a file with a `[headers]`
- * table: the table's header, or the comment and blank lines right above it, which belong to
+ * The line (from 0) above which a key is added to the top level of a file with a `[headers]` or
+ * `[defaults]` table: the first such table's header, or the comment and blank lines right above it, which belong to
  * it; null when the file has no such table (an inline `headers = { … }` is a line of the top
  * level).
  * @param {string} text
  */
 function headersStart(text) {
-  const line = locateKeys(text)(["headers"]);
-  if (line === undefined) return null;
+  // The first table of the file: a recorded service's may be [defaults] (recorded-apis
+  // behaviour 59), alone or before [headers].
+  const locate = locateKeys(text);
+  const tables = ["headers", "defaults"]
+    .map((key) => locate([key]))
+    .filter((line) => line !== undefined)
+    .map((line) => /** @type {number} */ (line) - 1);
   const lines = text.split("\n");
-  let at = line - 1;
-  if (!/^[ \t]*\[/.test(lines[at] ?? "")) return null;
+  const starts = tables.filter((at) => /^[ \t]*\[/.test(lines[at] ?? ""));
+  if (!starts.length) return null;
+  let at = Math.min(...starts);
   while (at > 0 && /^[ \t]*#/.test(lines[at - 1] ?? "")) at--;
   while (at > 0 && /^[ \t]*\r?$/.test(lines[at - 1] ?? "")) at--;
   return at;

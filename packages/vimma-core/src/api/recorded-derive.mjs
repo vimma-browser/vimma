@@ -162,8 +162,12 @@ export class DerivedTracker {
    * @param {[string, string][]} request.headers  the headers the page's script set, as sent
    * @param {string} request.cookie  the Cookie header's text, "" when none
    * @param {unknown} request.reply  the parsed JSON reply, or undefined when it is not one
+   * @returns {string[]}  the header values that matched a source, which may be described as
+   *   derived (recorded-constants.mjs's test 2 refuses to keep them)
    */
   request({ op, read, headers, cookie, reply }) {
+    /** @type {string[]} */
+    const matched = [];
     const cookies = cookiesOf(cookie);
     /** @type {Map<string, Evidence>} */
     const forOp = this.#evidence.get(op) ?? new Map();
@@ -182,12 +186,13 @@ export class DerivedTracker {
           if (found.size < MAX_SOURCES) found.add(`r${SEP}${source}`);
         }
       }
+      if (found.size > 0) matched.push(value);
       const old = forOp.get(lower);
       if (old) old.candidates = new Set([...old.candidates].filter((c) => found.has(c)));
       else if (forOp.size < MAX_HEADERS) forOp.set(lower, { name, candidates: found });
     }
     if (forOp.size > 0) this.#evidence.set(op, forOp);
-    if (!read) return;
+    if (!read) return matched;
     for (const [field, value] of stringsOf(reply)) {
       const source = `${op}${SEP}${field}`;
       const list = (this.#index.get(value) ?? []).filter((s) => s !== source);
@@ -199,6 +204,7 @@ export class DerivedTracker {
         this.#index.delete(/** @type {string} */ (this.#index.keys().next().value));
       }
     }
+    return matched;
   }
 
   /**

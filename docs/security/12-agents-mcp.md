@@ -3451,9 +3451,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   as an id is, a host's name is inside the untrusted-content delimiters in a tool result,
   and a kept value, like a parameter's fetched one (RA17), is **never** part of a tool
   result, a tool error of Vimma's own wording, a conversation's record of earlier tasks or
-  any other text that Vimma sends a model.
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built; until it is, a recording holds neither.
+  any other text that Vimma sends a model. The kept values in a question and in `:api` are
+  built:
+  [`a proposal names the values a keep writes, cut and escaped, before the media types`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): no call sends a
+  kept value yet, so none can reach a tool result; the rule for a call's texts comes with the
+  sending, and RA20's host names are not built.
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
   behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
   asks the user to record a site's requests in the agents' tabs (every agent container, as

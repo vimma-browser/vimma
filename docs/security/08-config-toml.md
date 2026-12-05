@@ -659,9 +659,15 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   method-override name. A keep writes only values that passed RA15's filter, which keeps
   no name this reader refuses; a line written by hand is held to the reader's rules alone. A change of either table ends every
   standing allowance of the service (M89).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, a file with `source = "recorded"` **must not** hold a `[headers]`
-  table, as this rule says above.
+  The reader and a keep's writing are built:
+  [`a recorded file reads [headers] and [defaults], each value in its own type`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[defaults] refuses a credential's name, a method override, and a value of another kind`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[headers] of a recorded file is held to a published one's rules`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[defaults] is a recorded service's table, and an error on a published one`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff's `y`
+  writes no value yet.
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,

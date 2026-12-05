@@ -42,6 +42,7 @@ import { callShape } from "./recorded-diff.mjs";
  * @property {number} seen  how many requests the recording saw (recorded-drift.mjs FIELDS_SEEN)
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
+ * @property {string} [accept]  the `Accept` a call sends in place of Vimma's own (behaviour 56)
  * @property {readonly DerivedValue[]} derived
  * @property {string} shape  the operation as the diff of behaviour 30 compares it (callShape),
  *   with the same of each read its derived values come from: a standing allowance keeps it, and
@@ -385,6 +386,7 @@ function entryOf(op, readOps, byId) {
     ...(op.kind === "graphql" && op.graphql
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
       : {}),
+    ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
     derived: structuredClone(op.derived),
     shape: shapeOf(op, byId),
   };
@@ -426,4 +428,20 @@ export function recordedIndex(description, { readOps = [] } = {}) {
     dropped: description.dropped,
     truncated: false,
   };
+}
+
+/**
+ * Whether an operation of `description` takes the kept value `name` (recorded-apis behaviour
+ * 59), so that `:api` can mark one that none does: a header by its name in any case, a default
+ * by a query parameter, a top-level JSON body field or a GraphQL variable of that exact name.
+ * @param {RecordedDescription} description @param {string} name @param {boolean} header
+ */
+export function takesValue(description, name, header) {
+  return description.operations.some((op) =>
+    header
+      ? op.headers.some((h) => h.toLowerCase() === name.toLowerCase())
+      : op.query.includes(name) ||
+        (op.body?.type === "json" && Object.hasOwn(op.body.fields, name)) ||
+        (!!op.graphql && Object.hasOwn(op.graphql.variables, name)),
+  );
 }

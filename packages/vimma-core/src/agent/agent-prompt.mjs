@@ -63,7 +63,7 @@ const MAX_COUNT_DIGITS = 4;
  *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
- *   shareSignIn?: unknown, record?: unknown, stop?: unknown,
+ *   shareSignIn?: unknown, record?: unknown, stop?: unknown, media?: unknown, values?: unknown,
  *   newSite?: { site?: unknown, key?: unknown } | null,
  *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
@@ -376,7 +376,69 @@ function shownId(id) {
 const idsOf = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
 
 /**
- * The operations a recorded proposal asks about (docs/specs/recorded-apis.md behaviours 17 and
+ * The media types a recorded proposal names (recorded-apis behaviour 60), as the gate passes
+ * them: [id, media type] pairs, grouped by type in the order first listed. A pair of another
+ * shape is dropped, so that the question never shows what is not a type and its ids; with
+ * `asked`, only the pairs of those ids (a widening's question names what it adds).
+ * @param {unknown} v @param {ReadonlySet<string> | null} [asked]
+ * @returns {[string, string[]][]}
+ */
+function mediaOf(v, asked = null) {
+  /** @type {Map<string, string[]>} */
+  const groups = new Map();
+  for (const pair of Array.isArray(v) ? v : []) {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string")
+      continue;
+    if (asked && !asked.has(pair[0])) continue;
+    groups.set(pair[1], [...(groups.get(pair[1]) ?? []), pair[0]]);
+  }
+  return [...groups];
+}
+
+/** How many kept values a question names before it counts the rest (behaviour 60). */
+const SHOWN_VALUES = 6;
+
+/**
+ * The kept values of a recorded proposal (recorded-apis behaviour 60), as the gate passes them:
+ * [name, value] pairs of strings; a pair of another shape is dropped.
+ * @param {unknown} v @returns {[string, string][]}
+ */
+const valuesOf = (v) =>
+  (Array.isArray(v) ? v : []).filter(
+    (p) => Array.isArray(p) && typeof p[0] === "string" && typeof p[1] === "string",
+  );
+
+/**
+ * The question's parts for the values a keep writes: `· keeps 3 values the site sent every time:
+ * storeId K204, …` and `and 4 more` past SHOWN_VALUES; `cut(true)` when a name or value was cut
+ * or values were left to count, so that the hint names `:mcp request`.
+ * @param {unknown} v @param {(cut: boolean) => void} cut @returns {Part[]}
+ */
+function valueParts(v, cut) {
+  const values = valuesOf(v);
+  if (!values.length) return [];
+  /** @type {Part[]} */
+  const parts = [
+    {
+      text: ` · keeps ${count(values.length)} value${values.length === 1 ? "" : "s"} the site sent every time: `,
+    },
+  ];
+  for (const [i, [name, value]] of values.slice(0, SHOWN_VALUES).entries()) {
+    const n = shownId(name);
+    const val = shownId(value);
+    if (n.cut || val.cut) cut(true);
+    if (i) parts.push({ text: ", " });
+    parts.push({ text: n.text, isolate: "ltr" }, { text: " " }, { text: val.text, isolate: "ltr" });
+  }
+  if (values.length > SHOWN_VALUES) {
+    cut(true);
+    parts.push({ text: ` and ${count(values.length - SHOWN_VALUES)} more` });
+  }
+  return parts;
+}
+
+/**
+ * The operations a recorded proposal asks about (docs/specs/recorded-apis behaviours 17 and
  * 19): every proposed id, or every id a widening adds, reads first, and that writes ask each time.
  * @param {What} w
  */
@@ -435,6 +497,24 @@ function recordedParts(w) {
       ...(w.widen === true && w.signIn === "workspace"
         ? [{ text: " · its calls use the agent workspace's sign-in" }]
         : []),
+      // Behaviour 60: the values a keep writes, which came from the site's traffic, each name
+      // and value its own bidi run, escaped and cut as an id is (M90); the rest counted.
+      ...valueParts(w.values, (c) => (cut ||= c)),
+      // Behaviour 60: the media types the recording kept, which come from the site's traffic,
+      // each its own bidi run before the agent's words.
+      ...mediaOf(w.media, new Set([...reads, ...writes])).flatMap(([type, ids]) => [
+        { text: " · sends Accept " },
+        { text: clean(type), isolate: /** @type {const} */ ("ltr") },
+        { text: " with " },
+        ...ids.flatMap((id, i) => {
+          const shown = shownId(id);
+          cut ||= shown.cut;
+          return [
+            ...(i ? [{ text: ", " }] : []),
+            { text: shown.text, isolate: /** @type {const} */ ("ltr") },
+          ];
+        }),
+      ]),
       // In quotes and escaped (agent-apis behaviour 36).
       { text: " · for " },
       { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
@@ -872,15 +952,24 @@ export function requestView(q) {
     // in quotes, a read or a write, and a widening marks the ones it adds (behaviour 19).
     const reads = new Set(idsOf(w.reads));
     const added = new Set(w.widen === true ? idsOf(w.added) : []);
+    const accepts = new Map(mediaOf(w.media).flatMap(([type, ids]) => ids.map((id) => [id, type])));
     const lines = idsOf(w.only).map(
       (id) =>
-        `${JSON.stringify(id)} (${reads.has(id) ? "read" : "write"}${added.has(id) ? ", added" : ""})`,
+        `${JSON.stringify(id)} (${reads.has(id) ? "read" : "write"}${added.has(id) ? ", added" : ""})` +
+        `${accepts.has(id) ? `, sends Accept ${JSON.stringify(accepts.get(id))}` : ""}`,
+    );
+    // Behaviour 60: each value a keep writes, whole, as the file will hold it.
+    const kept = valuesOf(w.values).map(
+      ([name, value]) => `kept: ${JSON.stringify(name)} = ${JSON.stringify(value)}`,
     );
     return {
       title:
         `${CHECKPOINT_GLYPH} ${askerText(q)} ${w.widen === true ? "proposes to widen" : "proposes"} ` +
         `${clean(w.name)} (recorded) on ${clean(w.site)}`,
-      body: shownWhole(`${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}`),
+      body: shownWhole(
+        `${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}` +
+          `${kept.length ? `\n${kept.join("\n")}` : ""}`,
+      ),
       answer: w.widen === true ? "t or n" : "t, k or n",
     };
   }

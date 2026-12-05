@@ -51,9 +51,12 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  *   | "time" | "requests" | "agent" | "task-ended" | "agent-gone"} StopReason
  */
 /**
- * A stopped recording's seen list (behaviour 14): shapes only, frozen.
+ * A stopped recording's seen list (behaviour 14): shapes, and beside them the values the filter
+ * of behaviours 57 and 58 kept (`constants`, never in the description), frozen.
  * @typedef {{ name: string, site: string, description: RecordedDescription, stoppedAt: number,
- *   reason: StopReason }} SeenRecording
+ *   reason: StopReason, constants: ConstantValues }} SeenRecording
+ * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} ConstantValues
  */
 /**
  * What the recorder needs of higher folders, handed to `init` by vimma.js: whether MCP is on and
@@ -71,7 +74,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {string} [workspacesTopic]
  * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
  *   recordMaxRequests?: number } } | null }} [configHost]
- * @property {{ agentCards(browser: MozBrowser, ms: number): Promise<boolean> }} [actors]
+ * @property {{ agentCards(browser: MozBrowser, ms: number, options?: { lateMs?: number }):
+ *   Promise<boolean> }} [actors]
  * @property {RecorderHost} [host]
  * @property {(name: string, host: RecorderHost) => void} [stopped]  told, with `host`, of every
  *   stop but the command's and quit's that left a seen list, so that a new recording of a kept
@@ -101,7 +105,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {Set<PendingRequest>} pending
  * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string } | null>} decided
  *   whether each channel seen is observed, as first decided
- * @property {WeakMap<MozBrowser, Promise<boolean>>} cards  a tab's card-field check in flight
+ * @property {WeakMap<MozBrowser, { check: Promise<boolean>, at: number }>} cards  a tab's
+ *   latest card-field check in flight, and when it started
  * @property {number} startedAt
  * @property {number} endsAt
  * @property {number} minutes  the caps it started with (behaviour 35)
@@ -119,7 +124,11 @@ const DEFAULT_REQUESTS = 1000;
 const MAX_BODY_CHARS = 512 * 1024;
 /** A stop the user did not ask for stays long enough to be read. */
 const STOP_NOTICE_MS = 8000;
-/** How long a page's frames have to say whether they show a payment card field. */
+/**
+ * How long a page's frames have to say whether they show a payment card field; a frame still to
+ * answer then gets as long again (behaviour 8), so that one slow to answer on a busy machine
+ * does not leave a basket page's requests out, while one that never answers still does.
+ */
 const CARDS_MS = 3000;
 /**
  * The most requests observed at once: past it a new request is not observed, so that a page
@@ -354,6 +363,20 @@ class PendingRequest {
 }
 
 /**
+ * The values of the cookies `userContextId` holds for `site` and its hosts.
+ * @param {string} site @param {number} userContextId @returns {string[]}
+ */
+function jarValues(site, userContextId) {
+  try {
+    // Any partition key: a cookie set as Partitioned (CHIPS) is the container's too.
+    const pattern = JSON.stringify({ userContextId, privateBrowsingId: 0 });
+    return Services.cookies.getCookiesWithOriginAttributes(pattern, site).map((c) => c.value);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The reply of `p` ended: its observation goes to the shapes, unless the recording stopped
  * meanwhile, and the caps are checked.
  * @param {PendingRequest} p @param {boolean} cut  the reply was truncated or blocked
@@ -364,12 +387,15 @@ async function finish(p, cut) {
   const { requestBody, replyBody } = p;
   p.requestBody = null;
   p.replyBody = null;
-  if (recording !== r || !r.pending.delete(p)) return;
+  if (recording !== r || !r.pending.has(p)) return;
+  // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
-  if (recording !== r) return;
+  if (!r.pending.delete(p) || recording !== r) return;
   const channel = p.channel;
   /** @type {[string, string][]} */
   const requestHeaders = [];
+  /** @type {string[]} */
+  const replyCookies = [];
   let status;
   let replyContentType;
   let requestContentType = "";
@@ -383,6 +409,29 @@ async function finish(p, cut) {
     replyContentType = channel.contentType ?? "";
   } catch {
     return; // no reply: a failed or cancelled request
+  }
+  try {
+    // The values the reply's Set-Cookie set, for test 2 of behaviour 57 alone: a value a site
+    // sets as a cookie is a credential's origin even when the page never sends it back as one.
+    // Necko joins several Set-Cookie headers with a line break.
+    channel.visitOriginalResponseHeaders({
+      visitHeader: (name, value) => {
+        if (name.toLowerCase() !== "set-cookie") return;
+        for (const line of value.split("\n")) {
+          const pair = line.split(";")[0] ?? "";
+          const at = pair.indexOf("=");
+          // A cookie without a name is all value (RFC 6265bis, section 5.6).
+          replyCookies.push(
+            pair
+              .slice(at + 1)
+              .trim()
+              .replace(/^"(.*)"$/, "$1"),
+          );
+        }
+      },
+    });
+  } catch {
+    // no headers to read
   }
   try {
     requestContentType = channel.getRequestHeader("Content-Type");
@@ -402,6 +451,7 @@ async function finish(p, cut) {
     // A redirect hands the reply of its target, maybe on another host, to the first request.
     replyBody: cut || (status >= 300 && status < 400) ? null : replyBody,
     paymentSignal,
+    replyCookies,
   };
   const before = r.shapes.operations;
   const outcome = r.shapes.observe(observation);
@@ -415,18 +465,26 @@ async function finish(p, cut) {
 
 /**
  * Whether `browser`'s page shows a payment card field in any frame now (M33): one check in
- * flight for a tab at a time, which the requests made meanwhile share. A check that fails, or no
- * way to check, counts as a card field, so that a doubt leaves the request out.
+ * flight for a tab at a time, which the requests made in its first CARDS_MS share; a later
+ * request starts its own, since a slow frame may hold a check open twice as long and the
+ * answers of the others would then be old. A check that fails, or no way to check, counts as a
+ * card field, so that a doubt leaves the request out.
  * @param {Recording} r @param {MozBrowser} browser
  * @returns {Promise<boolean>}
  */
 function cardsOf(r, browser) {
   const running = r.cards.get(browser);
-  if (running) return running;
-  const check = (deps?.actors?.agentCards(browser, CARDS_MS) ?? Promise.resolve(true))
+  // Monotonic, so that a change of the clock neither stretches nor ends a check's sharing.
+  const now = ChromeUtils.now();
+  if (running && now - running.at < CARDS_MS) return running.check;
+  const check = (
+    deps?.actors?.agentCards(browser, CARDS_MS, { lateMs: CARDS_MS }) ?? Promise.resolve(true)
+  )
     .catch(() => true)
-    .finally(() => r.cards.delete(browser));
-  r.cards.set(browser, check);
+    .finally(() => {
+      if (r.cards.get(browser)?.check === check) r.cards.delete(browser);
+    });
+  r.cards.set(browser, { check, at: now });
   return check;
 }
 
@@ -756,8 +814,15 @@ export const ApiRecorder = {
     r.pending.clear();
     /** @type {RecordedDescription | null} */
     let description = null;
+    /** @type {ConstantValues} */
+    let constants = { headers: [], defaults: [], more: 0 };
     try {
       description = r.shapes.description(today());
+      // Test 2 (behaviour 57) also refuses the container's cookies for the site: those set by
+      // a page's script, a navigation or a redirect, which no observed reply carried.
+      r.shapes.addOrigin(jarValues(r.site, r.userContextId));
+      // Behaviour 58: the values that passed stay with the seen list, the raw traffic goes.
+      constants = r.shapes.constants();
     } catch (e) {
       console.error(
         "vimma: a recording's shapes did not make a description",
@@ -781,6 +846,7 @@ export const ApiRecorder = {
           description: read.description,
           stoppedAt: Date.now(),
           reason,
+          constants,
         }),
       );
     }
@@ -939,6 +1005,7 @@ export const ApiRecorder = {
         description: read.description,
         stoppedAt: Date.now(),
         reason: /** @type {StopReason} */ ("command"),
+        constants: { headers: [], defaults: [], more: 0 },
       }),
     );
     changed(name);
