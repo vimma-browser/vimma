@@ -205,7 +205,11 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     A reply over the cap is cut at the cap; the header then
     says how long it was and, for a JSON reply, lists the top-level keys and array lengths so
     that the agent can ask again with `fields`. A reply that is not JSON or text is refused
-    with its content type and length.
+    with its content type and length. (Since changed: a reply under a script type,
+    `application/javascript`, `application/x-javascript` or `application/x-json`, whose text
+    within the reply limit of 5 MiB parses as a JSON object or array is shaped as JSON, because some sites send
+    their JSON so ([recorded-apis](recorded-apis.md) behaviour 7); a text type stays text,
+    but for a recorded service's call, and `save_as` still takes JSON types only.)
 
 13. A request **must** go only to an address whose origin is `base`'s and whose path starts
     with `base`'s path, built from the operation's path with each path argument encoded as one

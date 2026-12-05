@@ -171,6 +171,12 @@
       function notice() {
         return send("GET", "/api/notice");
       }
+      function suggest(q) {
+        return send("GET", `/api/suggest?q=${encodeURIComponent(q)}`);
+      }
+      function stores() {
+        return send("GET", "/api/stores");
+      }
       /** Another site's request, which a recording of the shop ignores. */
       async function ads() {
         return result(await fetch("https://example.org/api/ads?slot=top", { credentials: "omit" }));

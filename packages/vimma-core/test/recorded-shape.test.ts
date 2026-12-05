@@ -195,6 +195,47 @@ describe("RecordingShapes: what is observed (behaviour 7)", () => {
     expect(shapes.operations).toBe(0);
   });
 
+  test("a JSON object or array under a text or script type is read as JSON", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const replyContentType of [
+      "text/plain; charset=utf-8",
+      "application/javascript",
+      "text/javascript",
+      "application/x-javascript",
+      "text/json",
+    ]) {
+      expect(shapes.observe(obs({ replyContentType })), replyContentType).toBe("seen");
+    }
+    const list = obs({
+      url: "https://shop.example/api/suggest?q=oat",
+      replyContentType: "text/plain",
+      replyBody: ' \n[{"name":"Oat drink"}]',
+    });
+    expect(shapes.observe(list)).toBe("seen");
+    expect(byId(shapes, "get-api-suggest")).toMatchObject({
+      replyTop: "array",
+      reply: {},
+      query: ["q"],
+    });
+    expect(byId(shapes, "get-api-products-p1").replyAlways).toEqual(["id", "name", "price"]);
+  });
+
+  test.each([
+    ["HTML holding JSON", "text/html", '{"a":1}'],
+    ["an image", "image/png", '{"a":1}'],
+    ["no type", "", '{"a":1}'],
+    ["XML", "application/xml", '{"a":1}'],
+    ["text that is not JSON", "text/plain", "Deliveries resume on Monday."],
+    ["a JSON string", "text/plain", '"oat"'],
+    ["a JSON number", "application/javascript", "42"],
+    ["script", "application/javascript", 'callback({"a":1})'],
+    ["a body over the limit", "text/plain", null],
+    ["a body past the bound", "text/plain", `[${"1,".repeat(300_000)}1]`],
+  ])("%s under a text type is ignored", (_, replyContentType, replyBody) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(obs({ replyContentType, replyBody }))).toBe("ignored");
+  });
+
   test("whatever the page sent, observe never throws", () => {
     const shapes = new RecordingShapes({ site: SITE });
     fc.assert(

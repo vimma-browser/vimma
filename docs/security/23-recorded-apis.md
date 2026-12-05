@@ -83,7 +83,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   that is not `https`, on a local address and in a private window. A request is observed only
   when it comes from a tab of the agent workspace whose top-level page is on the site, goes to
   `https` on one of the site's own hosts (the registrable domain and the hosts under it), was
-  made by a page's script with `fetch` or `XMLHttpRequest`, and has a JSON reply (content type `application/json` or a type ending in `+json`); documents,
+  made by a page's script with `fetch` or `XMLHttpRequest`, and has a JSON reply (content type `application/json` or a type ending in `+json`, or one of the text and script types `text/plain`, `text/json`, `text/javascript`, `application/javascript`, `application/x-javascript` and `application/x-json` whose whole body within 512 KiB parses as a JSON object or array; never HTML, XML, an image or no type; the type as Firefox reports it after its own sniffing, and for a call's reply its `Content-Type` header); documents,
   images, scripts, fonts, beacons, WebSockets and requests to other sites are ignored
   (behaviours 1, 7 and 32, decision 2). Only the agent workspace's own container is observed,
   not a conversation's, whose pages are a conversation's own; RA14, not built yet, widens this
@@ -361,8 +361,10 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   not JSON never reaches the agent, whatever its status: a failed
   one comes back as its status alone, a 2xx one as a tool error (for a write, one that says the
   change was made, so that the agent does not send it again), because a page of the site may
-  hold what its pages show a signed-in user
-  ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
+  hold what its pages show a signed-in user. JSON is told as RA4 tells it, a JSON object or
+  array under a text or script type included, within the reply limit of 5 MiB
+  ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a recorded call's JSON under a text or script type is shown as JSON`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
   the call's container; a back-off marks nothing. The marks are kept in
   `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were
   made under, so that they hold across restarts and a new recording clears them. The mark is

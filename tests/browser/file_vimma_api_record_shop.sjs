@@ -46,6 +46,8 @@
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/notice               text/plain
+//   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
+//   GET    /api/stores               the shop's stores, JSON sent as application/javascript
 //   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
 //   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and Category (a
 //                                    listing sorted by its `order` variable), and the mutations
@@ -412,6 +414,16 @@ function api(request, state, body) {
   if (path === "/api/notice" && method === "GET") {
     return { status: 200, type: "text/plain", text: "Deliveries resume on Monday." };
   }
+  // JSON under a text or script type, as some shops send their API's replies.
+  if (path === "/api/suggest" && method === "GET") {
+    const q = (params.get("q") ?? "").toLowerCase();
+    const names = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q)).map((p) => p.name);
+    return { status: 200, type: "text/plain; charset=utf-8", text: JSON.stringify(names) };
+  }
+  if (path === "/api/stores" && method === "GET") {
+    const stores = [{ id: 1, city: "Helsinki" }];
+    return { status: 200, type: "application/javascript", text: JSON.stringify({ stores }) };
+  }
 
   // A guarded write is checked before its session, as frameworks' anti-forgery middleware runs
   // first: a write from outside the shop's pages is a 403 that names each failed check.
@@ -659,6 +671,8 @@ function apiPaths() {
     "/api/orders",
     "/api/checkout",
     "/api/notice",
+    "/api/suggest",
+    "/api/stores",
     "/api/ads",
     "/graphql",
   ];

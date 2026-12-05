@@ -147,7 +147,16 @@ agent-apis to be in force.
    type is JSON (`application/json` or a type ending in `+json`). A GraphQL request is such a
    request whose JSON body, or query string, holds a `query` or a persisted-query hash. Every
    other request is ignored: documents, images, scripts, fonts, beacons, WebSockets, requests
-   to other sites, and requests of other workspaces. (Since changed: a tab of any agent
+   to other sites, and requests of other workspaces. (Since changed: a reply under a text or
+   script type, `text/plain`, `text/json`, `text/javascript`, `application/javascript`,
+   `application/x-javascript` or `application/x-json`, is JSON too when its text, within the
+   body limit of 512 KiB, parses as a JSON object or array, because some sites send their API's
+   JSON so (Verkkokauppa.com's suggestions as `text/plain`, Rohlik.cz's replies as
+   `application/javascript`). A call's reply is read the same way, within the reply limit of
+   5 MiB, by behaviour 29's drift and by what reaches the agent, which gets it as JSON, so that
+   such an operation can be called and does not read as changed. HTML, XML, an image or a reply
+   of no type (as Firefox reports the type) is never read, whatever it holds, so that a page of
+   the site is never taken for its API.) (Since changed: a tab of any agent
    container, the agent workspace's own and each conversation's own (M80), for every
    recording, whoever started it; decision 36. Two kinds of ignored request are counted,
    and nothing else of them is read; behaviour 69.)
