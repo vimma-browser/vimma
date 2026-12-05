@@ -32,8 +32,10 @@ import {
   serviceValueProblem,
 } from "../config/apis-file.mjs";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
+import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { NotCovered } from "./recorded-uncovered.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 
 /** Bumped when the cache file's own shape changes; part of the key. */
@@ -979,12 +981,13 @@ const STOP_REASONS = {
 };
 
 /**
- * What a recording's stop says (recorded-apis behaviours 4, 8 and 14): its reason unless the
- * user stopped it, the operations seen, and the requests left out as ordering or paying, by
- * number only.
+ * What a recording's stop says (recorded-apis behaviours 4, 8, 14 and 69): its reason unless the
+ * user stopped it, the operations seen, the requests left out as ordering or paying, by number
+ * only, and what the recording did not cover.
  * @param {{ name: string, reason: string, operations: number, excluded: number,
- *   telemetry?: number, minutes: number, requests: number }} stop  `minutes` and `requests`: the
- *   caps it ran with; `telemetry`: the writes left out as telemetry (behaviour 66)
+ *   telemetry?: number, notCovered?: NotCovered | null, minutes: number, requests: number }} stop
+ *   `minutes` and `requests`: the caps it ran with; `telemetry`: the writes left out as
+ *   telemetry (behaviour 66); `notCovered`: what the recording did not cover (behaviour 69)
  */
 export function recordStopText({
   name,
@@ -992,6 +995,7 @@ export function recordStopText({
   operations,
   excluded,
   telemetry = 0,
+  notCovered = null,
   minutes,
   requests,
 }) {
@@ -1008,6 +1012,8 @@ export function recordStopText({
       ? [`${telemetry} request${telemetry === 1 ? "" : "s"} not recorded (telemetry)`]
       : []),
   ];
-  const listed = operations > 0 || excluded > 0 || telemetry > 0 ? " (:api lists them)" : "";
-  return `${head}: ${parts.join(", ")}${listed}`;
+  const uncovered = notCoveredText(notCovered);
+  const listed =
+    operations > 0 || excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";
+  return `${head}: ${parts.join(", ")}${listed}${uncovered ? ` · ${uncovered}` : ""}`;
 }

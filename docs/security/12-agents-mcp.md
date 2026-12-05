@@ -3457,9 +3457,15 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   built:
   [`a proposal names the values a keep writes, cut and escaped, before the media types`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts).
+  RA20's host names are built: held to a host name's characters and cut in `:api` and the
+  stop's notice, and inside the delimiters in `vimma_api_find`'s head and the result of
+  `vimma_api_record`'s stop, which vimma-ctl and the built-in agent refuse in any other form:
+  [`a seen list's view says what the recording did not cover`](../../packages/vimma-core/test/api-list.test.ts),
+  [`the head of a find says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`its result holds a name, a site, a state, caps and counts, and no value`](../../packages/vimma-core/test/control-api.test.ts).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): no call sends a
   kept value yet, so none can reach a tool result; the rule for a call's texts comes with the
-  sending, and RA20's host names are not built.
+  sending.
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
   behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
   asks the user to record a site's requests in the agents' tabs (every agent container, as

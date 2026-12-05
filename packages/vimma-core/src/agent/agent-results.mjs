@@ -771,9 +771,20 @@ function success(name, args, result) {
         "telemetry",
         "reason",
         "replace_asked",
+        "not_covered",
       ];
       if (Object.keys(result ?? {}).some((k) => !keys.includes(k))) {
         throw new Broken("Vimma's result has more than a recording's name and counts");
+      }
+      // Behaviour 69: one line, as Vimma wrapped it, since it names hosts a page chose.
+      const notCovered = result?.not_covered;
+      if (notCovered !== undefined) {
+        const wrapped = wrappedText(notCovered);
+        const inner = wrapped?.slice(UNTRUSTED_OPEN.length + 1, -(UNTRUSTED_CLOSE.length + 1));
+        // One line, not empty: no line break of any kind, as render.rs checks it.
+        if (inner === undefined || !/^[^\r\n\u2028\u2029]+$/.test(inner)) {
+          throw new Broken("Vimma's line of what the recording did not cover is malformed");
+        }
       }
       const name = field(result, "recording");
       if (!isServiceName(name))
@@ -813,6 +824,7 @@ function success(name, args, result) {
             ...(result?.telemetry !== undefined ? { telemetry: count(result, "telemetry") } : {}),
             ...(typeof reason === "string" ? { reason } : {}),
             ...(result?.replace_asked === true ? { replace_asked: true } : {}),
+            ...(typeof notCovered === "string" ? { not_covered: notCovered } : {}),
           }),
         ),
       ];
