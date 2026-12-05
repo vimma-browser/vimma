@@ -605,7 +605,13 @@ const NEW_MESSAGE = "The user's new message:";
 export function taskPrompt(messages, text, note = "", reads = [], nonce = "") {
   const earlier = messages
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.text)
-    .map((m) => `${m.role === "user" ? "User" : "You"}: ${m.text}`);
+    // Vimma's notes (a stored reply, a task's summary) go as the user's messages to a model,
+    // but are labelled as Vimma's here, so that a reply a page shaped never reads as a message
+    // the user typed (agent-chat-v2 V32).
+    .map((m) => {
+      const who = m.role !== "user" ? "You" : m.text?.startsWith("(Vimma: ") ? "Vimma" : "User";
+      return `${who}: ${m.text}`;
+    });
   const parts = [];
   if (earlier.length) {
     parts.push("Earlier in this conversation (from Vimma's stored copy):", ...earlier);

@@ -164,7 +164,8 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     Assert.stringContains(
       agentLineText(),
       "shop-agent proposes shop (recorded) on example.com · 3 of 5 operations: " +
-        'get-api-basket, get-api-search (reads); post-api-basket-items (writes, asked) · for "' +
+        "get-api-basket, get-api-search (reads); post-api-basket-items (writes, asked) · " +
+        'the agent says "' +
         `${PURPOSE}"`,
       "the question names the site, each operation and the purpose",
     );
@@ -463,7 +464,7 @@ addShopTask(async function a_search_in_the_sites_own_media_type_is_kept_and_call
       Assert.stringContains(
         agentLineText(),
         "1 of 1 operation: get-api-catalog-search (reads) · sends Accept " +
-          `${TYPE} with get-api-catalog-search · for "${PURPOSE}"`,
+          `${TYPE} with get-api-catalog-search · the agent says "${PURPOSE}"`,
         "the question names the media type before the agent's purpose",
       );
       await until(() => {

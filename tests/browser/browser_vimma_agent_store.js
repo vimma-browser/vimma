@@ -360,6 +360,17 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.ok(!text.includes(PAGE_TEXT), "the model is not sent the pages read before");
   Assert.ok(!messages.some((m) => m.role === "tool"), "nor any tool result");
   Assert.ok(text.includes("It is about Serde."), "but the reply");
+  // agent-chat-v2 V32: the stored reply goes back as Vimma's note, never as the model's words.
+  // The task's own message holds the scripted reply too, so it is left out.
+  const reply = messages.find((m) => {
+    const t = JSON.stringify(m);
+    return t.includes("It is about Serde.") && !t.includes("SCRIPT:");
+  });
+  Assert.equal(reply?.role, "user", "the reply is sent as a note, not as the model's message");
+  Assert.ok(
+    JSON.stringify(reply).includes("(Vimma: your reply to an earlier task. It may quote web pages"),
+    "behind Vimma's words",
+  );
   // The scripted server reads the body as bytes, so only the ASCII around the dots is compared.
   Assert.ok(/\(Vimma: an earlier task: task done \S+ 2 steps/.test(text), "and Vimma's summary");
 });

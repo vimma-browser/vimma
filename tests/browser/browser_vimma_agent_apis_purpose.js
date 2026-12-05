@@ -238,7 +238,7 @@ add_task(
       Assert.equal(
         textOf(asked),
         `▲ purpose-agent proposes an API: "pets" → requests go to ${BASE} · 1 operation · ` +
-          `description ${SPEC} · reads only, no token · purpose "${PURPOSE}"`,
+          `description ${SPEC} · reads only, no token · the agent says "${PURPOSE}"`,
         "the question counts its operations",
       );
       Assert.deepEqual(await cacheFiles(), [], "the index is in memory while the question waits");
@@ -372,10 +372,13 @@ add_task(async function the_kept_file_records_purpose_and_only() {
         ? list.result.services.find((s) => s.name === "pets")
         : null;
     Assert.equal(row?.operations, 21, "the list counts what only keeps");
-    // `:api` shows the purpose to the user.
+    // `:api` shows the purpose to the user, as the agent's words until they confirm it.
     await runCommand("api");
     await until(() => listRows().length === 1, "the list shows the service");
-    Assert.stringContains(listRows()[0] ?? "", 'for \u2068"list the \\"open\\" pulls"\u2069');
+    Assert.stringContains(
+      listRows()[0] ?? "",
+      'the agent says \u2068"list the \\"open\\" pulls"\u2069',
+    );
     EventUtils.synthesizeKey("KEY_Escape", {});
     c.close();
   });
@@ -506,7 +509,7 @@ add_task(async function a_widening_offers_only_a_try_for_every_file() {
         textOf(asked),
         `▲ purpose-agent proposes to widen an API: "${name}" → requests go to ${BASE} · adds 20 ` +
           `operations ("pulls") to the 1 in force · description ${SPEC} · ${access[name]} · ` +
-          `purpose "${purpose}"`,
+          `the agent says "${purpose}"`,
         `${name}: the question counts what the widening adds`,
       );
       Assert.equal(

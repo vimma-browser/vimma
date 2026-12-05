@@ -238,7 +238,7 @@ describe(":api confirm's question", () => {
       }),
     ).toBe(
       "confirm API pets? requests go to https://pets.example/v1 · description " +
-        'https://pets.example/openapi.json · for "list the \\"sold\\" pets" · 19 operations · ' +
+        'https://pets.example/openapi.json · the agent says "list the \\"sold\\" pets" · 19 operations · ' +
         "y removes proposed = true from apis/pets.toml y/N",
     );
     expect(
@@ -321,12 +321,23 @@ describe("apiItems", () => {
       name: "pets",
       file: "",
       state: "tried" as const,
-      by: "claude-code",
+      by: "agent claude-code",
       base: "https://pets.example/v1",
     };
     const [tried] = apiItems([{ ...tried0, purpose: "list the pets" }]);
     expect(tried?.detail).toMatch(
-      /^https:\/\/pets\.example\/v1 · for \u2068"list the pets"\u2069 · by /,
+      /^https:\/\/pets\.example\/v1 · the agent says \u2068"list the pets"\u2069 · by /,
+    );
+    // The user's own try (`:api add`) is what the service is for.
+    const [own] = apiItems([{ ...tried0, by: "you (:api add)", purpose: "list the pets" }]);
+    expect(own?.detail).toMatch(
+      /^https:\/\/pets\.example\/v1 · for \u2068"list the pets"\u2069 · /,
+    );
+    // An agent's proposal kept and not yet confirmed: still the agent's words (agent-apis
+    // behaviour 36).
+    const [proposed] = apiItems([{ ...KEPT, state: "proposed", purpose: "triage" }]);
+    expect(proposed?.detail).toMatch(
+      /^https:\/\/api\.github\.com · the agent says \u2068"triage"\u2069 · /,
     );
     expect(apiItems([{ ...KEPT, purpose: null }])[0]?.detail).not.toContain(" for ");
   });
@@ -734,6 +745,20 @@ describe("the service's view", () => {
   const lines = (v: Parameters<typeof serviceView>[0]) =>
     serviceView(v, TODAY).lines.map((l) => `${l.label} | ${l.text}${l.problem ? " !" : ""}`);
 
+  // agent-apis decision 64: the purpose is the agent's words in the view of a proposed service
+  // or an agent's try, and the user's in the view of a service they added or confirmed.
+  test("the purpose line says whose words it holds", () => {
+    const purpose = (v: Partial<Parameters<typeof serviceView>[0]>) =>
+      lines({ ...VIEW, ...v }).find((l) => l.startsWith("purpose |"));
+    expect(purpose({ proposed: false })).toBe('purpose | "triage \\"my\\" issues"');
+    expect(purpose({ proposed: true })).toBe('purpose | the agent says "triage \\"my\\" issues"');
+    const tried = { proposed: false, state: "tried" as const };
+    expect(purpose({ ...tried, by: "agent claude-code" })).toBe(
+      'purpose | the agent says "triage \\"my\\" issues"',
+    );
+    expect(purpose({ ...tried, by: "you (:api add)" })).toBe('purpose | "triage \\"my\\" issues"');
+  });
+
   test("a kept service: every line, the token never, only its dates", () => {
     const view = serviceView(VIEW, TODAY);
     expect(view.title).toBe("API github");
@@ -743,7 +768,7 @@ describe("the service's view", () => {
       "spec | https://raw.githubusercontent.com/github/rest-api-description/main/api.github.com.json",
       "auth | token, sent as Authorization: Bearer",
       "token | entered 2026-11-29, expires 2027-02-27",
-      'purpose | "triage \\"my\\" issues"',
+      'purpose | the agent says "triage \\"my\\" issues"',
       "only | 87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)",
       "write | on",
       "write_allowance | on: m on a write's question allows 10 more of its operation under a grant",
@@ -1555,7 +1580,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       }),
     ).toBe(
       "confirm API shop (recorded) on example.com? " +
-        'for "weekly groceries" · 2 of 9 operations: get-api-basket (reads); ' +
+        'the agent says "weekly groceries" · 2 of 9 operations: get-api-basket (reads); ' +
         "post-api-basket-items (writes, asked) · y removes proposed = true from apis/shop.toml y/N",
     );
   });

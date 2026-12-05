@@ -220,7 +220,7 @@ add_task(async function t_tries_the_service_for_the_proposing_agent_only_and_wri
     Assert.equal(
       textOf(q),
       `▲ proposer proposes an API: "pets" → requests go to ${BASE} · 1 operation · ` +
-        `description ${SPEC} · reads only, no token · purpose "${PURPOSE}"`,
+        `description ${SPEC} · reads only, no token · the agent says "${PURPOSE}"`,
       "the question shows the name, the purpose, base whole, the count and spec whole",
     );
     Assert.equal(
