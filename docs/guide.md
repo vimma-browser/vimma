@@ -2906,7 +2906,10 @@ Conversations survive a restart: your messages, the agent's replies, a short sum
 task (its outcome, steps, tokens and the sites it loaded), the provider and the model. They are
 encrypted with the key Firefox keeps for saved payment cards, which lives in your desktop keyring
 through libsecret (on macOS, in the Keychain), so a copied profile does not reveal them; on a
-Linux system without libsecret it lives in the profile, protected as saved passwords are.
+Linux system without libsecret it lives in the profile, protected as saved passwords are. When
+you come back to a conversation, the model reads its earlier replies as Vimma's notes, marked as
+replies that may quote web pages, so that a page read last week does not speak as the agent
+this week.
 
 - **The task's record.** Under each summary, one line for each checkpoint you answered, such as
   `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
@@ -4852,7 +4855,7 @@ against the 5 saves a minute and 50 a connection that a file Vimma's own agent s
 An agent that finds a service's description can propose it, saying what it means to do with it:
 
 ```text
-▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · purpose "list the pets that are sold"   t try until this agent quits · k keep · n no
+▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · the agent says "list the pets that are sold"   t try until this agent quits · k keep · n no
 ```
 
 The proposal asks every time, and your answer picks how long the service lasts:
@@ -4888,9 +4891,10 @@ and after it ended, until Vimma quits, so you can decide once the task is done.
   they keep, such as `87 of 1,281 operations ("issues", "/repos/{owner}/{repo}/labels")`.
 - A proposal of more than 100 operations is refused before you are asked, and the agent is told
   the description's tags so it can choose fewer.
-- The purpose comes last on the line, in quotes, after what Vimma itself checked, so that the
-  agent's words cannot pass for the address or the count. It is shown only to you, in the
-  question and in `:api`, and never goes back to an agent.
+- The purpose comes last on the line, in quotes behind `the agent says`, after what Vimma itself
+  checked, so that the agent's words cannot pass for the address or the count. It is shown only
+  to you, in the question and in `:api` (as the agent's words until you confirm the service),
+  and never goes back to an agent.
 
 **A proposed service reads only until you have looked at it.** `proposed = true` marks a
 service an agent proposed. While the line is there:
@@ -4910,7 +4914,7 @@ with the same description and `base` and the tags or paths to add. The question 
 widening adds to what is in force, and what the service may do as its file says:
 
 ```text
-▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · purpose "label the stale pull requests too"   t try until this agent quits · n no
+▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · the agent says "label the stale pull requests too"   t try until this agent quits · n no
 ```
 
 - **A widening is always a try.** `t` gives that agent the wider service until it disconnects,
@@ -4966,7 +4970,7 @@ question waits in its conversation for as long as the task runs:
   only successful replies that created nothing), the question names it apart with its method and path and offers `r`:
 
   ```text
-  ▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read) · for "weekly groceries"   t try until this agent quits, reads only · r keep, the search as a read, writes on · k keep, writes on · n no
+  ▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read) · the agent says "weekly groceries"   t try until this agent quits, reads only · r keep, the search as a read, writes on · k keep, writes on · n no
   ```
 
   `r` keeps the service as `k` does and labels those searches reads, so the agent searches

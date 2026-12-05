@@ -1974,7 +1974,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
       '▲ claude-code proposes an API: "petstore" → requests go to ' +
         'https://petstore3.swagger.io/api/v3 · 87 of 1,281 operations ("pet", "/store") · ' +
         "description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · " +
-        'purpose "list the \\"sold\\" pets \\\\ today"',
+        'the agent says "list the \\"sold\\" pets \\\\ today"',
     );
     expect(line.parts.at(-1)).toEqual({
       text: '"list the \\"sold\\" pets \\\\ today"',
@@ -2033,7 +2033,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
       '▲ claude-code proposes to widen an API: "petstore" → requests go to ' +
         'https://petstore3.swagger.io/api/v3 · adds 24 operations ("pulls") to the 63 in force · ' +
         "description https://petstore3.swagger.io/api/v3/openapi.json · writes asked each time, " +
-        'with your token · purpose "label the stale pulls"',
+        'with your token · the agent says "label the stale pulls"',
     );
     expect(line.hint).toBe("t try until this agent quits · n no");
     const chat = { ...widen, what: { ...widen.what, lifetime: "conversation" } };
@@ -2505,7 +2505,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(text(line)).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
         "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
-        'post-api-basket-items (writes, asked) · for "weekly groceries"',
+        'post-api-basket-items (writes, asked) · the agent says "weekly groceries"',
     );
     expect(line.hint).toBe("t try until this agent quits, reads only · k keep, writes on · n no");
     expect(line.parts.find((p) => p.strong)?.text).toBe("shop.example");
@@ -2542,7 +2542,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
         "post-api-basket-items (writes, asked) · sends Accept application/x.shop+json;version=2 " +
         "with get-api-products-p1, api:query-SearchProducts · sends Accept application/json with " +
-        'post-api-basket-items · for "weekly groceries"',
+        'post-api-basket-items · the agent says "weekly groceries"',
     );
     expect(line.parts.find((p) => p.text === "application/json")?.isolate).toBe("ltr");
     expect(line.parts.at(-1)).toEqual({ text: '"weekly groceries"', isolate: "auto" });
@@ -2581,14 +2581,14 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
         "post-api-basket-items (writes, asked) · keeps 3 values the site sent every time: " +
         "storeId K204, companyId 1, X-Shop-Build 25104 · sends Accept application/json with " +
-        'get-api-products-p1 · for "weekly groceries"',
+        'get-api-products-p1 · the agent says "weekly groceries"',
     );
     expect(line.parts.find((p) => p.text === "K204")?.isolate).toBe("ltr");
     // Many values: as many as fit, the rest counted; `:mcp request` shows each whole.
     const many = Array.from({ length: 12 }, (_, i) => [`name${i}`, `value${i}`]);
     const crowded = { ...recorded, what: { ...recorded.what, values: many } };
     expect(text(questionLine(crowded, { grantMinutes: 0 }))).toContain(
-      "name5 value5 and 6 more · for",
+      "name5 value5 and 6 more · the agent says",
     );
     expect(questionLine(crowded, { grantMinutes: 0 }).hint).toContain(
       ":mcp request shows the list",
@@ -2607,11 +2607,11 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
   test("a proposal of reads only names one list", () => {
     expect(text(questionLine(withIds(["get-api-products-p1"]), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
-        '1 of 9 operations: get-api-products-p1 (reads) · for "weekly groceries"',
+        '1 of 9 operations: get-api-products-p1 (reads) · the agent says "weekly groceries"',
     );
     expect(text(questionLine(withIds([], ["post-x"]), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
-        '1 of 9 operations: post-x (writes, asked) · for "weekly groceries"',
+        '1 of 9 operations: post-x (writes, asked) · the agent says "weekly groceries"',
     );
   });
 
@@ -2627,7 +2627,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     const line = questionLine(widen, { grantMinutes: 0 });
     expect(text(line)).toBe(
       "▲ claude-code proposes to widen shop (recorded) on shop.example · " +
-        'adds 1 of 9 operations: post-api-basket-items (writes, asked) · for "weekly groceries"',
+        'adds 1 of 9 operations: post-api-basket-items (writes, asked) · the agent says "weekly groceries"',
     );
     expect(line.hint).toBe("t try until this agent quits, reads only · n no");
   });
@@ -2668,7 +2668,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(text(questionLine(widen({ signIn: "workspace" }), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes to widen shop (recorded) on shop.example · adds 1 of 9 " +
         "operations: post-api-basket-items (writes, asked) · its calls use the agent " +
-        'workspace\'s sign-in · for "weekly groceries"',
+        'workspace\'s sign-in · the agent says "weekly groceries"',
     );
     expect(text(questionLine(widen({}), { grantMinutes: 0 }))).not.toContain("its calls use");
   });
@@ -2709,7 +2709,9 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     };
     const shown = text(questionLine(steered, { grantMinutes: 0 }));
     expect(shown).not.toMatch(/[\n‮]/);
-    expect(shown).toMatch(/ \(writes, asked\) · for "x\\" · 1 of 9 operations: get-me \(reads\)"$/);
+    expect(shown).toMatch(
+      / \(writes, asked\) · the agent says "x\\" · 1 of 9 operations: get-me \(reads\)"$/,
+    );
   });
 
   test(":mcp request lists every id whole, marking reads, writes and what a widening adds", () => {
@@ -3126,7 +3128,7 @@ describe("a recorded proposal's searches sent by POST (recorded-apis behaviour 6
       "▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product " +
         "(reads); post-api-product-search-p1 POST /api/product-search/{p1}, " +
         "post-api-filters-search POST /api/filters/search (searches sent by POST: writes, " +
-        'asked, unless kept as reads) · for "weekly groceries"',
+        'asked, unless kept as reads) · the agent says "weekly groceries"',
     );
     expect(line.hint).toBe(
       "t try in this conversation, reads only · r keep, the 2 searches as reads · " +
@@ -3164,7 +3166,7 @@ describe("a recorded proposal's searches sent by POST (recorded-apis behaviour 6
     expect(text(line)).toContain(
       "get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 " +
         "POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as " +
-        "a read) · for",
+        "a read) · the agent says",
     );
     expect(line.hint).toBe(
       "t try in this conversation, reads only · r keep, the search as a read, writes on · " +

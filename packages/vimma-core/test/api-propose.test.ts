@@ -738,7 +738,7 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     // Vimma's own facts, so that the agent's text cannot pass for them (review of Delivery 11).
     expect(w.detail).toBe(
       `petstore → ${PET.base} · 84 of 157 operations ("issues", "pulls") · description ` +
-        `${PET.spec} · purpose "${PURPOSE}"`,
+        `${PET.spec} · the agent says "${PURPOSE}"`,
     );
   });
 
@@ -809,7 +809,7 @@ describe("a widening (behaviours 37 and 55)", () => {
     });
     expect(what.detail).toBe(
       `petstore → ${PET.base} · adds 24 operations ("pulls") to the 63 in force · description ` +
-        `${PET.spec} · purpose "${PURPOSE}"`,
+        `${PET.spec} · the agent says "${PURPOSE}"`,
     );
     // One operation, and thousands grouped, as the proposal's count is.
     expect(
