@@ -151,14 +151,24 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
     await shopCall(second, "search", ["oat"]);
     BrowserTestUtils.removeTab(first);
     await shopCall(second, "basket");
+    await shopCall(second, "metrics");
     await until(() => ApiRecorder.status()?.count === 3, "both tabs' requests are seen");
+    await until(() => ApiRecorder.running?.telemetry === 1, "the metrics batch left out");
     Assert.ok(ApiRecorder.running, "the close of the first tab stopped nothing");
 
     const stop = await c.call("agent-api-record", { action: "stop" });
     Assert.equal(AgentGate.waiting.length, 0, "the stop asked nothing");
+    // Behaviour 66: the writes left out as telemetry are counted apart.
     Assert.deepEqual(
       stop.result,
-      { recording: "shop", site: "example.com", state: "stopped", operations: 3, excluded: 0 },
+      {
+        recording: "shop",
+        site: "example.com",
+        state: "stopped",
+        operations: 3,
+        excluded: 0,
+        telemetry: 1,
+      },
       "the stop gives the counts",
     );
     Assert.ok(!ApiRecorder.running, "it stopped");

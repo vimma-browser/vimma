@@ -725,6 +725,7 @@ function stopRecording(say, choose) {
       reason: "command",
       operations: seen?.operations.length ?? 0,
       excluded: seen?.excluded ?? running.excluded,
+      telemetry: seen?.telemetry ?? running.telemetry,
       minutes: caps.minutes,
       requests: caps.requests,
     }),
