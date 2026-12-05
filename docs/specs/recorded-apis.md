@@ -149,7 +149,16 @@ agent-apis to be in force.
    type is JSON (`application/json` or a type ending in `+json`). A GraphQL request is such a
    request whose JSON body, or query string, holds a `query` or a persisted-query hash. Every
    other request is ignored: documents, images, scripts, fonts, beacons, WebSockets, requests
-   to other sites, and requests of other workspaces. (Since changed: a tab of any agent
+   to other sites, and requests of other workspaces. (Since changed: a reply under a text or
+   script type, `text/plain`, `text/json`, `text/javascript`, `application/javascript`,
+   `application/x-javascript` or `application/x-json`, is JSON too when its text, within the
+   body limit of 512 KiB, parses as a JSON object or array, because some sites send their API's
+   JSON so (Verkkokauppa.com's suggestions as `text/plain`, Rohlik.cz's replies as
+   `application/javascript`). A call's reply is read the same way, within the reply limit of
+   5 MiB, by behaviour 29's drift and by what reaches the agent, which gets it as JSON, so that
+   such an operation can be called and does not read as changed. HTML, XML, an image or a reply
+   of no type (as Firefox reports the type) is never read, whatever it holds, so that a page of
+   the site is never taken for its API.) (Since changed: a tab of any agent
    container, the agent workspace's own and each conversation's own (M80), for every
    recording, whoever started it; decision 36. Two kinds of ignored request are counted,
    and nothing else of them is read; behaviour 69.)
@@ -158,7 +167,10 @@ agent-apis to be in force.
    billing or card, or a phrase of `PAY_PHRASES`, matched as agent-apis behaviour 50 matches
    words; or when the tab's page shows a payment signal of M33 (a payment card field in any
    frame) at the time of the request. Such a request leaves no shape. The seen list gives only
-   their number, `3 requests not recorded (order or payment)`.
+   their number, `3 requests not recorded (order or payment)`. (Since changed: a GraphQL
+   write's variable names are read as body field names, and a GraphQL read's are not: an
+   operation whose document says `query`, or one sent by `GET` with no document that defines
+   another kind; decision 37.)
 
    (Since changed: `card` alone in a read's path and a basket under `checkout` are recorded,
    and telemetry writes are left out and counted apart; behaviours 65 and 66.)
@@ -169,9 +181,29 @@ agent-apis to be in force.
    - the method, the host and a **path template**: each path segment stays literal only when
      it is 1 to 32 characters of letters, `-` and `_`; every other segment becomes a parameter
      (`/api/products/{p1}`), and a literal segment seen with several values at the same place
-     becomes one too;
+     becomes one too; (Since changed: an API version, `v` or `V` and one to three digits with up
+     to two dotted parts such as `v2` or `v1.3`, stays literal too, because as a parameter the
+     agent has to guess a value the site's program chose and the call fails; an id rarely
+     reads as one. See decision 5.)
    - the names of its query parameters and, for a JSON body, the names and JSON types of its
-     fields to three levels;
+     fields to three levels; (Since changed: a query name may carry up to three bracketed
+     parts, such as `filter[q]` or `page[size]` of JSON:API and Rails sites, within 64
+     characters, each part held to the rule of field names and the whole name too, because
+     without them such a site's search has no parameter for its words. The headers the browser
+     sets itself, the Fetch standard's forbidden request headers and `Alt-Used`,
+     `If-None-Match` and `If-Modified-Since`, are not listed as the script's, nor are the
+     headers a call never sends (`Range`, the method-override and `X-Forwarded-` ones), so
+     that one such request cannot leave a recording the description format refuses.)
+     (Since changed: a body is kept in the shape the page's script sent it: a JSON object,
+     whose top-level names may be a batch's indexes, kept only when they are every top-level
+     name and run from `0` to at most `99` with none left out, as tRPC's `{"0": …}`, so that a
+     map keyed by small ids keeps no value; JSON sent as `text/plain` (a string body, as
+     `fetch` types it) is kept as JSON with that type; a form
+     (`application/x-www-form-urlencoded`) by the names of its fields, each once, each a
+     string and with no `.` in its name. GraphQL sent as `text/plain` is not kept as a JSON
+     body (gap G3). A `GET` or `HEAD`, which a browser sends without a body, has none, also
+     when it carries a `Content-Type` as axios and many `fetch` wrappers send one. Any other
+     body is kept by its media type alone, and the operation is not callable.)
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
      and types of its variables, the persisted-query hash when the request carried one, and the
      query document when it holds no string literal;
@@ -321,8 +353,12 @@ agent-apis to be in force.
     with `fields`, `max_chars` and the untrusted-content delimiters.
 23. A call of a recorded operation is built from its shape and the agent's arguments: the
     recorded host and path template with each path argument encoded as one segment, the
-    declared query parameters, and a JSON body whose top-level fields are among the recorded
-    ones. A request **must** go only to an `https` address on one of the site's own hosts; an
+    declared query parameters, and a body in the recorded shape whose top-level fields are among
+    the recorded ones: a JSON object, sent as `application/json` or as
+    `text/plain;charset=UTF-8` as recorded, or a form whose values are strings, numbers or
+    booleans, because a site's server reads only the shape its own pages send. A write with a
+    form body is never covered by a standing allowance (behaviour 36): each one asks, because the
+    allowance compares a JSON object's field paths, which a form does not have. A request **must** go only to an `https` address on one of the site's own hosts; an
     operation outside `only`, an argument the shape does not hold and a redirect are handled
     as agent-apis behaviour 13 handles them. Two checks are made on path arguments before anything is asked, because a segment
     recorded as a parameter takes any value the agent passes: a call **must** be refused
@@ -545,6 +581,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     notices, the status bar and the log.
 
 37. `m` is offered only when all of these hold:
+    - the body is a JSON object (GraphQL: its variables), or there is none (behaviour 23);
     - the connection has a grant in force; without one the question has `y` and `n` only;
     - the question is a single write's, never a batch's;
     - the service's file does not set `write_allowance = false`. The key is the one of
@@ -1016,12 +1053,20 @@ value is kept.
     3. **Not a credential or a person by name.** The header, parameter or field name, split
        into words as agent-apis behaviour 50 splits them, holds none of: auth,
        authorization, bearer, token, jwt, key, secret, credential, session, sid, cookie,
-       csrf, xsrf, nonce, sig, signature, hmac, otp, code, ticket; the account words of
+       csrf, xsrf, nonce, sig, signature, hmac, otp, ticket; the account words of
        behaviour 37 (password, email, phone, login, username and their short forms); user,
        customer, member, account, profile, visitor, device, fingerprint, ip, address,
-       street, zip, postal, lat, lon, birth, ssn, iban; human, bot, captcha, challenge,
-       sensor (decision 13: no anti-bot emulation); and the method-override names of
-       behaviour 37.
+       street, zip, postal, lat, lon, birth, ssn, iban; cart, basket, guest, client,
+       anonymous; human, bot, captcha, challenge, sensor (decision 13: no anti-bot
+       emulation); and the method-override names of behaviour 37. A code is refused only where it is
+       a sign-in's, one worth money or an address's: a name whose letters and digits, in lower case,
+       are `code` alone, and a name whose letters and digits, in lower case and without breaks, hold
+       `code` and one of auth, otp, mfa, 2fa, twofactor, verif, confirm, access, secur, reset,
+       recover, activat, invit, sms, signin, onetime, backup, unlock, pair, grant, pincode, voucher,
+       gift, coupon, promo, redeem, redem, discount, referral, reward, post or zip (`authCode`,
+       `otpCode`, `verificationCode`, `pinCode`, `discountCode`, `postcode`, `zipcode`). `code`
+       beside another word is not refused for `code` (`storeCode`, `countryCode`, `langCode`), and
+       test 4 judges its value.
     4. **Not a credential by form.** 1 to 32 printable ASCII characters without a space; no
        `@`; not a UUID; no run of 16 or more hex characters; not three dot-joined base64url
        parts (a JWT); no run of 20 or more base64 characters that mixes cases and digits;
@@ -1054,9 +1099,12 @@ value is kept.
       anywhere in a name, so that a keep never writes a line its own reader refuses:
       `apikey` and `sessionid` are refused, and so are `keyword` and `author`, which name no
       credential. And a word of test 3 that is five letters or longer is matched anywhere
-      in the name as well (`customerid`, `deviceid`). A shorter word is matched as a word
-      only, because `ip`, `lat` or `sid` is part of many names by chance; so `userid` and
-      `zipcode` pass test 3, and test 4 judges their values.
+      in the name as well (`customerid`, `deviceid`, `basketid`), and so is `user`
+      (`userid`, `enduser`), which is seldom part of another word. A shorter word is
+      matched as a word only, because `ip`, `lat` or `sid` is part of many names by chance
+      and `cart` is part of `cartridge`, a product word of many shops; so `cartId` and
+      `cart_id` are refused, `latest` and `cartid` pass test 3, and test 4 judges
+      their values.
     - **Test 4.** A UUID is 32 hex digits in groups of 8, 4, 4, 4 and 12, in either case.
       The form of a JWT is three parts joined by two dots, each of 8 or more letters,
       digits, `-` and `_`, so that a version such as `3.12.0` is none. A
@@ -1632,7 +1680,8 @@ Facts of other tools:
    Raw traffic stays in memory and is discarded at the stop (behaviour 13), so that a crash
    report, the log or the profile never holds it. A path segment stays literal only when it
    is short and made of letters, because identifiers are mostly numbers, hashes or mixed
-   strings; the rule errs towards a parameter. A GraphQL document is kept only without string
+   strings; the rule errs towards a parameter. (Since changed: an API version such as `v2`
+   stays literal too, behaviour 9.) A GraphQL document is kept only without string
    literals, because the document is the site's program text while a string literal in it may
    be the user's data. Rejected: keeping sample values to make calls easier to build, because
    one sample is one leaked value; keeping reply bodies as examples, for the same reason.
@@ -1660,7 +1709,8 @@ Facts of other tools:
    the words (`/cart/submit`) can still be named by an argument, and then asks as a single
    write that shows its whole address.
    Rejected: recording such operations and refusing them at call time, because a description
-   that holds them invites a later change that lets them through.
+   that holds them invites a later change that lets them through. (Since changed: a GraphQL
+   read's variable names are not read for the words; decision 37.)
 7. **The agent picks the operations its task needs, and Vimma asks one question.** After the
    recording the agent names seen operations and states a purpose, and the user answers `t`,
    `k` or `n` once (behaviours 16 to 18), because the agent knows what its task needs while a
@@ -2396,6 +2446,29 @@ Facts of other tools:
     first written, because of the missed tabs above. Rejected: every container of every
     workspace, because the user's own sign-ins are there (decision 2).
 
+### A GraphQL read's variables
+
+37. **A GraphQL read is not judged by its variable names; a write still is.** Behaviour 8
+    reads a GraphQL write's variable names as it reads a body's top-level field names, and
+    leaves a read's unread, because a read's variables choose what it reads: a category
+    listing sorted with `order: "desc"` and `orderBy: "score"` was left out as an order while
+    it pays for nothing, as a REST read's query parameter names (`?order=desc`) never were. A
+    read here is an operation whose document says `query`, or one sent by `GET` with no
+    document that defines another kind, because GraphQL over HTTP runs only queries from a
+    `GET` (a server answers a mutation sent that way with 405) and a persisted query that a
+    client sends by `GET` carries no document to say so. A `GET` that repeats one of its
+    GraphQL parameters, and a document with two operations of the requested name, are not
+    reads, because a server may take the other one. Every other GraphQL operation is a write
+    here: a mutation, a subscription, a persisted query posted by its hash alone, and any
+    other whose kind cannot be told, because a write's variable (`paymentId`) can be what
+    places the order. A read's operation name and path are still read, so `OrderHistory`
+    stays out, and so is the payment signal. The accepted cost: a read of payment data whose
+    only sign is a variable name (`payment(id: $paymentId)`) is recorded, as a query that
+    selects `savedCards` always was; it pays for nothing. Leaving a read's variables unread
+    changes no label: whether an operation is labelled a read stays with decisions 9 and 45.
+    Rejected: reading every variable name, because the filter then leaves out
+    ordinary sorted listings and the agent loses the reads it most needs.
+
 ### Values a site sends every time, and other rules for real sites
 
 38. **A script-set `Accept`, and a JSON body's `Content-Type`, are kept as media types.**
@@ -2414,7 +2487,11 @@ Facts of other tools:
     is a value of the traffic that the user did not choose. It is left out of what a model
     reads, because an agent sets no header and has no use for it. Rejected: no change,
     because such a search then never answers. Rejected: keeping a media type of any form,
-    because a header's value can hold anything a script puts there.
+    because a header's value can hold anything a script puts there. Rejected: holding a
+    media type to test 1, three requests across the host, because a search seen once in a
+    recording would then be called with a type its site refuses. The cost: a page can plant
+    a media type with a single request, whose parts tests 2 to 4 still hold, and which goes
+    back only to that site.
 39. **A constant value is kept only through a filter of four tests.** Vimma keeps the value
     of a script-set header and the plain value of a parameter when it is constant and is no
     credential by origin, by name or by form (behaviours 57 and 58), because some sites
@@ -2447,18 +2524,46 @@ Facts of other tools:
     kept nor derived. Tests 3 and 4 judge the short ones. Rejected for test 2: comparing
     whole values from 4 characters, for that store's code.
 
+    Test 3 names a basket, a guest, a client and an anonymous visitor, and matches `user` anywhere
+    in a name, because a short opaque id under such a name passes test 4 and says which visitor or
+    which basket a request came from: kept, it would be sent from every container that calls the
+    service, which lets the site link them, and a kept basket id would point every caller's write at
+    the recorded basket. `user` is matched inside a name although it has four letters, because sites
+    write `userid` as often as `userId` and the word is seldom part of another; `cart` is matched as
+    a word only, because it is part of `cartridge`, a product word of many shops. Rejected: a rule
+    of form that refuses a value of 8 or more characters that mixes upper- and lower-case letters,
+    because it would refuse harmless constants such as `XMLHttpRequest` in `X-Requested-With` and a
+    build tag, where the name words refuse what is personal by what the site calls it. The cost: a
+    name such as `x-client-app`, which names the site's own app, is refused for `client`, and the
+    user writes that line by hand if a call needs it (behaviour 59).
+
+    `code` refuses a name only beside a word of a sign-in, of money or of an address, or as
+    the whole name, because a code by itself is as often a part of the site (`storeCode`,
+    `countryCode`, `langCode`) as a credential, and refusing every one cost a shop its
+    store. A sign-in's code (`authCode`, `otpCode`, `verificationCode`, `pinCode`,
+    `backupCode`, and the whole name `code` that OAuth gives an authorization code, RFC 6749
+    section 4.1.2), a code worth money (a voucher, a gift card, a coupon, a discount, a
+    referral) and a postal code stay refused, because the first works as a credential, the
+    second is spent by whoever holds it and the third is personal. The other words are
+    matched in the name without breaks, so that `verificationcode` is refused as
+    `verificationCode` is; `pin` is matched only as `pincode`, because `shippingCode` holds
+    it by chance. A code under a word the list does not hold is judged by tests 1 and 4
+    alone, which refuse a PIN or a one-time code of four digits or more but not a short
+    code of letters, such as a discount code that every request of a checkout repeated; the
+    question of the keep shows it.
+
     The lists are English and never complete, as decision 24 says of its own, so the filter
     is the first line and the user's eye the second (decision 40). The accepted risk: a
     credential or a personal id under a name and a form the filter does not know is written
     to a file of mode 0600 in the user's config folder and sent back to the site that issued
     it; Vimma sends it to no other host and to no model. The plainest case is a short id
-    without the look of a token under a name the lists do not hold, such as a basket's id of
-    ten letters under `cartId`, or a value under `userid`: it is kept, and a call then sends
-    it from every container that calls the service, which lets the site link them, and a
-    kept basket id points every caller's write at the recorded basket. The question of the
-    keep shows such a value, and a line the user deletes from the file is not sent. The
-    lists also refuse names that are harmless, such as `countryCode` for `code`; that costs
-    a call a value and never the user a secret. A value the site later refuses, such as an
+    without the look of a token under a name the lists do not hold, such as a list's id of
+    ten letters under `listId`, or a basket's under `cartid` written without a break: it is
+    kept, and a call then sends it from every container that calls the service, which lets
+    the site link them. The question of the keep shows such a value, and a line the user
+    deletes from the file is not sent. The lists also refuse names that are harmless, such
+    as `x-client-app` for `client`; that costs a call a value and never the user a secret,
+    and the user's edit of the file restores it. A value the site later refuses, such as an
     old build number, fails the call with the site's own words, and the remedy is to record
     again or to correct the line. An identity value that neither a cookie nor a reply
     supplies (decision 41), such as a session id that a page keeps in its storage, is a
@@ -2786,12 +2891,13 @@ conversation too once the user allowed that for the service. Both are bounded as
   the keep shows them, `:api` lists them, and Vimma sends none to a model, in a tool
   result or in a conversation's record. A call sends them only to the site's own hosts,
   with an operation whose shape holds the name. The accepted threat: a credential or a
-  personal id under a name and a form the filter does not know, such as a short basket id
-  under `cartId`, is written to that file and sent back to the site that issued it, from
+  personal id under a name and a form the filter does not know, such as a short list id
+  under `listId`, is written to that file and sent back to the site that issued it, from
   every container that calls the service.
 - **A page can plant a kept value, which goes back only to the site.** A steered page can
   send three requests with a header or a parameter of its choosing, and so make a value of
-  its choosing pass test 1. The value is held to tests 2 to 4, is shown in the question
+  its choosing pass test 1, and a single request plants a media type (behaviour 56). The
+  value is held to tests 2 to 4, is shown in the question
   cut and escaped (M90), and is only ever sent to the site that the page belongs to. A
   planted default fills a parameter only when the agent leaves it out, the first write of
   each operation shows the request whole, and a read changes nothing.
@@ -2851,7 +2957,8 @@ Not covered by behaviours 56 to 70, and stated as limits in
 `docs/security/23-recorded-apis.md`: a credential or a personal id under a name and a form
 that the filter of behaviour 57 does not know is kept, written to the service's file and sent
 back to the site, from every container that calls the service, which lets the site link
-them (a short basket id under `cartId`, a value under `userid`);
+them (a short list id under `listId`, a basket's id under `cartid` written without a
+break);
 a word the user typed that every request of a recording carried, such as the one search word
 of a recording that searched three times for it, passes as a constant and is kept, shown at
 the keep; a value that the user writes into `[headers]` or `[defaults]` by hand is held to
@@ -2936,7 +3043,9 @@ Written first and seen to fail, in the phase that builds each part.
 - `recorded-shape.test.ts`: path templates (literal and parameter segments, a literal seen with
   two values), field names and types to three levels, no value in any output (a property test
   that plants marker strings in every value position and finds none in the shape), GraphQL
-  name, type, variables and hash, a document with a string literal not kept.
+  name, type, variables and hash, a document with a string literal not kept; the body shapes
+  of behaviour 9 (a GET with a type and no body, JSON as text/plain, a form, a batch's indexes)
+  and the ones not callable.
 - `recorded-shape-exclude.test.ts`: order, checkout and payment words in a path, an operation
   name and field names; `PAY_PHRASES`; the payment-signal flag.
 - `recorded-index.test.ts`: a recorded description compiles to the operation index; reads and
@@ -2952,7 +3061,10 @@ Written first and seen to fail, in the phase that builds each part.
   `write = false` beside writes already kept as it is.
 - `recorded-request.test.ts`: a `POST` whose path argument holds a word of behaviour 8 is refused, also when it is
   labelled a read, and a `GET`'s is not; a path argument equal to another operation's
-  literal segment at that place, in any case of letters, is refused.
+  literal segment at that place, in any case of letters, is refused; each body shape of
+  behaviour 9 is sent as recorded, with its type, and another shape is refused.
+- `browser_vimma_api_record_bodies.js`: the fixture shop's page sends each body shape of
+  behaviour 9; the recording keeps it, and an agent's call sends the same shape and type.
 - `api-allowance.test.ts`, for a recorded service: `m` is offered with a count of 50, also
   with a derived value and a GraphQL operation of unknown type; never for `DELETE`, a word
   of the list in an id, a path, a GraphQL name or a path argument's value, an account word there, in a short value or in a field or variable name at any depth, a
@@ -3203,10 +3315,15 @@ Vitest (`packages/vimma-core`):
   behaviour 57 alone and all four together; the examples of test 4 pass and fail as it says,
   with a UUID, a hex run, a base64 run and the form of a JWT at their exact lengths, and
   `3.12.0` passing; a value under each word of
-  test 3 is refused, in camelCase and snake_case names, a word of five letters or more also
-  inside a name written without a break (`customerid`), and a shorter one only as a word
-  (`userid` passes); a name the file's reader refuses is never kept (`keyword`, `apikey`); a
-  value constant in two requests is not kept, in three it is, and a fourth request with
+  test 3 is refused, in camelCase and snake_case names, a word of five letters or more also inside a
+  name written without a break (`customerid`, `basketid`), `user` inside one too (`userid`), and a
+  shorter one only as a word (`cartId` is refused, `cartid` and `latest` pass); `cart`, `basket`,
+  `guest`, `client` and `anonymous` are refused; `code` is refused as a whole name (`code`, `Code`)
+  and beside each word of its list, joined or not (`authCode`, `otp_code`, `verificationcode`,
+  `pinCode`, `discountCode`, `postCode`, `zipcode`, `code_verifier`, `code_challenge`), and is not
+  refused for `code` beside another word (`storeCode`, `countryCode`, `langCode`, `shippingCode`); a
+  name the file's reader refuses is never kept (`keyword`, `apikey`); a value constant in two
+  requests is not kept, in three it is, and a fourth request with
   another value drops it; a name carried twice in one request with two values is not
   constant; requests are counted across the operations of one host, and a name that another
   own host carried with another value is not kept; a value that equals, holds or sits inside
@@ -3443,7 +3560,11 @@ Step 7 adds to phases 0 to 4 and to step 6, and needs phases 0 to 4.
    3. **Keep, show, send** (behaviours 59 to 62, decision 40), after 2: the two tables in
       `config/apis-file.mjs`, the keep, the question's values, `:api`'s view, the line of a
       signature, the fill-in of a call, the diff, the notice of a start, and
-      `docs/security/08`, `12` and `23`.
+      `docs/security/08`, `12` and `23`. The user's edit of the two tables by hand, held to
+      the reader's rules (behaviour 59), is built with it, because it is the correction for
+      a stale value and for a harmless name the filter refused. A command that sets a
+      default (`:api set <name> default <parameter> <value>`, decision 40) is a later item
+      outside step 7, with its own issue when it is wanted.
    4. **Derived parameters** (behaviour 63, decision 41): `recorded-derive.mjs`, the call's
       fetch in `ApiHost.sys.mjs`, the write's question.
    5. **Siblings** (behaviour 64, decision 42): `mergeLiterals` in `recorded-shape.mjs`.

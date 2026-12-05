@@ -80,7 +80,7 @@ import {
 } from "../core/recorded-derive.mjs";
 import { buildRecordedRequest } from "../core/recorded-request.mjs";
 import { isJsonType } from "../core/recorded-shape.mjs";
-import { ApiReplyError, MAX_REPLY_BYTES, joinSave } from "../core/api-reply.mjs";
+import { ApiReplyError, MAX_REPLY_BYTES, joinSave, readsAsJson } from "../core/api-reply.mjs";
 import { followPages, pageFailure, pageRequest, remainText } from "../core/api-pages.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
@@ -2268,9 +2268,16 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
       ...(pause ? { pause } : {}),
     };
   }
-  if (net.status < 200 || net.status > 299 || !isJsonType(net.contentType ?? "")) return null;
+  if (net.status < 200 || net.status > 299) return null;
   try {
-    return { reply: JSON.parse(new TextDecoder("utf-8").decode(net.bytes)) };
+    const text = new TextDecoder("utf-8").decode(net.bytes);
+    if (
+      !isJsonType(net.contentType ?? "") &&
+      !readsAsJson(net.contentType, text, MAX_REPLY_BYTES)
+    ) {
+      return null;
+    }
+    return { reply: JSON.parse(text) };
   } catch {
     return null;
   }
@@ -3851,7 +3858,8 @@ export const ApiHost = {
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
    *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string,
-   *   saveAs?: string, follow?: SaveFollow, pace?: () => Promise<string | null>,
+   *   saveAs?: string, follow?: SaveFollow,
+   *   pace?: (last?: () => Promise<boolean>) => Promise<string | null | false>,
    *   recorded?: RecordedCallOptions }} options
    *   `asked`: the entry the request and its question were built from; `owner`: the connection
    *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
@@ -3861,7 +3869,9 @@ export const ApiHost = {
    *   docs/specs/agent-export.md behaviour 16, with the service's next pages in it (savePages),
    *   each counted and told through `follow`; `pace`: a batch's turn of decision 44, taken after
    *   every other wait, so that the second it counts starts when the request goes out; it
-   *   answers why nothing is to be sent after all, or null)
+   *   answers why nothing is to be sent after all, or null; given `last`, the recorded call's
+   *   second name lookup, it runs it after its wait and before its turn, and answers false when
+   *   that refused the name)
    * @returns {Promise<CallOutcome>}
    *   `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch sends
    *   the request once more (behaviour 51);
@@ -3986,8 +3996,9 @@ export const ApiHost = {
     }
     if (pace && !recorded) {
       // Last of the waits: from here to the channel's open there is no await (ApiNet.send).
+      // Without a lookup to run, the pace never answers false.
       const stop = await pace();
-      if (stop !== null) return { net: "off", error: stop };
+      if (typeof stop === "string") return { net: "off", error: stop };
       if (!still()) return { net: "changed", error: changed(service) };
     }
     /** The derived values this recorded call sends, withheld from its reply (RA12). */
@@ -4050,16 +4061,22 @@ export const ApiHost = {
        * cap and the container's cookie again (step 5), the call counted as it passes the cap
        * with no wait between, so that calls made at the same time cannot all fit (RA10), and
        * the pace's second counts from the channel's open; it is taken back below when nothing
-       * was sent.
+       * was sent. The name's second lookup (`lookAgain`) is made after the pace's wait and before
+       * its turn, so that nothing waits between the turn and the open.
+       * @param {() => Promise<boolean>} lookAgain
        */
-      const ready = async () => {
+      const ready = async (lookAgain) => {
         if (!recorded) return true;
         if (pace) {
-          const stop = await pace();
+          const stop = await pace(lookAgain);
+          // The name was refused at its second lookup: ApiNet.send says why.
+          if (stop === false) return false;
           if (stop !== null) {
             hold.why = { net: "off", error: stop };
             return false;
           }
+        } else if (!(await lookAgain())) {
+          return false;
         }
         // The feature turned off, or the service's file changed, during the lookup or the pace.
         if (!recordedOn()) {

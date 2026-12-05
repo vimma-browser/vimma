@@ -999,7 +999,9 @@ pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
         return Err("url must be a string".into());
     };
     if url.encode_utf16().count() > MAX_URL {
-        return Err(format!("url must be at most {MAX_URL} characters"));
+        return Err(format!(
+            "url must be at most {MAX_URL} characters; follow a longer link by its label on the page"
+        ));
     }
     if url.chars().any(|c| c <= ' ' || c == '\u{7f}') {
         return Err("url must not contain spaces or control characters".into());
@@ -1117,7 +1119,6 @@ mod tests {
     fn bad_arguments_are_tool_errors_and_never_reach_vimma() {
         let mut p = Protocol::new();
         reply(&mut p, INIT);
-        let long = format!(r#"{{"url":"https://a.example/{}"}}"#, "a".repeat(MAX_URL));
         for (name, arguments, says) in [
             ("vimma_tabs", r#"{"x":1}"#, "unknown argument \"x\""),
             ("vimma_read_page", "{}", "tab"),
@@ -1167,7 +1168,6 @@ mod tests {
             ),
             ("vimma_open", r#"{"url":"https://a.example/ x"}"#, "spaces"),
             ("vimma_open", r#"{"url":"https://a.example/\n"}"#, "spaces"),
-            ("vimma_open", &long, "65536"),
             (
                 "vimma_open",
                 r#"{"url":"https://a.example/","tab":"x"}"#,
@@ -1217,6 +1217,25 @@ mod tests {
             let text = tool_error_text(&r);
             assert!(text.contains(says), "{name} {arguments}: {text}");
         }
+    }
+
+    // vimma-mcp decision 48 (security.md M6): an address the agent writes is at most 2,048
+    // UTF-16 code units, counted as the browser counts them.
+    #[test]
+    fn an_agent_written_url_is_at_most_2048_utf16_units() {
+        let url = |s: String| BTreeMap::from([("url".to_string(), Value::String(s))]);
+        let at = |n: usize| format!("https://a.example/{}", "a".repeat(n - 18));
+        assert_eq!(at(MAX_URL).len(), 2048);
+        assert!(open_args(&url(at(MAX_URL))).is_ok());
+        let err = open_args(&url(at(MAX_URL + 1))).err().unwrap();
+        assert_eq!(
+            err,
+            "url must be at most 2048 characters; follow a longer link by its label on the page"
+        );
+        // An astral character is two units: 2,046 units and one emoji is 2,048, one more is over.
+        let astral = |n: usize| format!("{}\u{1F600}", at(n));
+        assert!(open_args(&url(astral(MAX_URL - 2))).is_ok());
+        assert!(open_args(&url(astral(MAX_URL - 1))).is_err());
     }
 
     // bookmarklets B12 (security.md M63): a tab and a title only, never a URL or script.

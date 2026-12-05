@@ -175,11 +175,13 @@ describe("agent commands' arguments (12-agents-mcp)", () => {
     expect(errorsOf(req("agent-read", {}))).toEqual(["tab must be a tab id (digits)"]);
   });
 
-  test("agent-open: a string URL of at most 65536 characters, no DEL, a tab id if any", () => {
+  test("agent-open: a string URL of at most 2048 characters, no DEL, a tab id if any", () => {
     const at = (n: number) => `https://a.example/${"a".repeat(n - 18)}`;
-    expect(at(65536)).toHaveLength(65536);
-    expect(valid(req("agent-open", { url: at(65536) }))).toBe(true);
-    expect(valid(req("agent-open", { url: at(65537) }))).toBe(false);
+    expect(at(2048)).toHaveLength(2048);
+    expect(valid(req("agent-open", { url: at(2048) }))).toBe(true);
+    expect(valid(req("agent-open", { url: at(2049) }))).toBe(false);
+    // The user's own `open` keeps its longer limit: only an address an agent wrote is capped.
+    expect(valid(req("open", { url: at(2049) }))).toBe(true);
     expect(errorsOf(req("agent-open", { url: 1 }))).toEqual(["url must be a string"]);
     expect(errorsOf(req("agent-open", { url: "https://a.example/\u007f" }))).toEqual([
       "url must not contain control characters or spaces",

@@ -39,6 +39,13 @@ const json = (url: string, body: unknown, over: Partial<Observation> = {}) =>
 
 const gql = (body: unknown) => json("https://shop.example/graphql", body);
 
+/** A GraphQL GET's address, each part as JSON in the query string as Apollo Client sends it. */
+const getGql = (parts: Record<string, unknown>) =>
+  "https://shop.example/graphql?" +
+  new URLSearchParams(
+    Object.entries(parts).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
+  ).toString();
+
 describe("excludedBy", () => {
   test("the eight words, fixed", () => {
     expect(EXCLUDE_WORDS).toEqual([
@@ -135,7 +142,7 @@ describe("excludedBy", () => {
     ).toBe("field");
     expect(
       excludedBy(
-        gql({ operationName: "Go", query: "query Go { x }", variables: { billingId: "1" } }),
+        gql({ operationName: "Go", query: "mutation Go { x }", variables: { billingId: "1" } }),
       ),
     ).toBe("field");
     expect(
@@ -148,6 +155,103 @@ describe("excludedBy", () => {
         }),
       ),
     ).toBe("field");
+  });
+
+  test("a GraphQL read's variable names are not read: they choose what to read", () => {
+    // A category listing sorted by `order` (S-kaupat's RemoteFilteredProducts, by GET with a
+    // persisted-query hash, as Apollo Client sends it).
+    const listing = obs({
+      url: getGql({
+        operationName: "RemoteFilteredProducts",
+        variables: { limit: 13, order: "desc", orderBy: "score", queryString: "", slug: "milk" },
+        extensions: { persistedQuery: { version: 1, sha256Hash: "e".repeat(64) } },
+      }),
+    });
+    expect(excludedBy(listing)).toBeNull();
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(listing)).toBe("seen");
+    expect(shapes.excluded).toBe(0);
+    // A query by its document, posted, and in a batch.
+    const query = {
+      operationName: "Category",
+      query: "query Category($order: String, $orderBy: String) { products(order: $order) { id } }",
+      variables: { order: "desc", orderBy: "score", billingCountry: "FI" },
+    };
+    expect(excludedBy(gql(query))).toBeNull();
+    expect(excludedBy(gql([query, query]))).toBeNull();
+    // By GET with its document.
+    expect(excludedBy(obs({ url: getGql(query) }))).toBeNull();
+  });
+
+  test("a mutation's variable names are read as before, and so is a GraphQL kind not told", () => {
+    const vars = { variables: { order: "desc" } };
+    expect(excludedBy(gql({ operationName: "Go", query: "mutation Go { x }", ...vars }))).toBe(
+      "field",
+    );
+    expect(excludedBy(gql({ operationName: "Go", query: "subscription Go { x }", ...vars }))).toBe(
+      "field",
+    );
+    // A posted persisted query names no type: it may be a mutation.
+    const hashOnly = {
+      operationName: "SortList",
+      extensions: { persistedQuery: { version: 1, sha256Hash: "f".repeat(64) } },
+      ...vars,
+    };
+    expect(excludedBy(gql(hashOnly))).toBe("field");
+    // A batch with a read and a mutation: the mutation's names are read.
+    const read = { operationName: "Category", query: "query Category { a }", ...vars };
+    expect(
+      excludedBy(gql([read, { operationName: "Go", query: "mutation Go { x }", ...vars }])),
+    ).toBe("field");
+    expect(excludedBy(gql([read, hashOnly]))).toBe("field");
+    // A GET whose document holds a mutation is no read, though a server should refuse it.
+    expect(excludedBy(obs({ url: getGql({ query: "mutation Go { x }", ...vars }) }))).toBe("field");
+    expect(
+      excludedBy(
+        obs({
+          url: getGql({
+            operationName: "Other",
+            query: "query A { a } mutation Go { x }",
+            ...vars,
+          }),
+        }),
+      ),
+    ).toBe("field");
+    // Two operations of the requested name: a server may run the mutation.
+    expect(
+      excludedBy(
+        gql({
+          operationName: "Sort",
+          query: "query Sort { a } mutation Sort { b }",
+          variables: { paymentId: "1" },
+        }),
+      ),
+    ).toBe("field");
+    // A repeated parameter of a GET: a server may take the other value.
+    expect(
+      excludedBy(
+        obs({
+          url:
+            getGql({ query: "{ a }", variables: { paymentId: "1" } }) +
+            "&query=" +
+            encodeURIComponent("mutation M { b }"),
+        }),
+      ),
+    ).toBe("field");
+    // A read's operation name is still read.
+    expect(
+      excludedBy(
+        obs({
+          url: getGql({
+            operationName: "OrderHistory",
+            variables: { first: 10 },
+            extensions: { persistedQuery: { version: 1, sha256Hash: "e".repeat(64) } },
+          }),
+        }),
+      ),
+    ).toBe("operation");
+    // A GraphQL read's other top-level body names are still read.
+    expect(excludedBy(gql({ query: "query A { a }", paymentId: "1" }))).toBe("field");
   });
 
   test("a word deeper in the body is not a top-level name", () => {

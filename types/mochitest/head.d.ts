@@ -257,6 +257,8 @@ declare const SHOP_HASHES: Readonly<{
   Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467";
   PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85";
   AddToList: "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0";
+  Category: "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d";
+  SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327";
 }>;
 /**
  * The shop's .sjs for one case, with `params` in its query.
@@ -311,6 +313,10 @@ type ShopLogEntry = {
    * Sec-Fetch-Site
    */
   fetchSite: string;
+  /**
+   * the If-None-Match header, which the browser's cache sends
+   */
+  ifNoneMatch: string;
   contentType: string;
   /**
    * the request body's text, cut at 2,000 characters
@@ -334,6 +340,7 @@ type ShopLogEntry = {
  * @property {string} origin
  * @property {string} referer
  * @property {string} fetchSite  Sec-Fetch-Site
+ * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
  * @property {string} contentType
  * @property {string} body  the request body's text, cut at 2,000 characters
  * @property {number} status  what the shop answered
