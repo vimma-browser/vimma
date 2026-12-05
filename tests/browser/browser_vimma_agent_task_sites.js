@@ -55,6 +55,7 @@ const SHOP_UNNAMED = SHOP.replace("example.org", "example@@org");
 const HOME = `https://example.com${PATH}file_vimma_agent_page.html`;
 const OTHER = `https://mochi.test:8888${PATH}file_vimma_agent_page.html`;
 const SIGN_IN = `https://example.org${PATH}file_vimma_agent_sign_in.html`;
+const SRCDOC = `https://example.org${PATH}file_vimma_agent_srcdoc_field.html`;
 /** Redirects to example.org's untitled page. */
 const REDIRECT = `https://example.com${PATH}file_vimma_agent_userinfo_redirect.sjs`;
 
@@ -182,9 +183,12 @@ async function agentTab(/** @type {string} */ url) {
 
 addTidyTask(async function test_an_mcp_agents_open_of_a_new_site_asks_once_under_its_grant() {
   const home = await agentTab(HOME);
+  // A tab on another site, there when the grant is made: its site is not the task's, since a
+  // link may have taken it anywhere.
+  await agentTab(SIGN_IN);
   const c = await grantedAgent(home);
   try {
-    // The site of a tab it saw when the grant was made is the task's.
+    // The site of the page whose question made the grant is the task's.
     let r = await c.call("agent-open", { url: `${HOME}?again` });
     Assert.ok(r.result, `an open of the tab's site runs unasked: ${JSON.stringify(r.error)}`);
 
@@ -339,4 +343,36 @@ add_task(async function test_the_default_search_engines_site_is_every_tasks() {
     `the default engine's site (${SearchHost.defaultHost}) is a site of every task`,
   );
   Assert.ok(!startsWith("any-connection", "example.org"), "another site is not");
+});
+
+addTidyTask(async function test_a_fill_in_a_srcdoc_frame_asks_for_the_site_of_its_page() {
+  const home = await agentTab(HOME);
+  const c = await grantedAgent(home);
+  const page = await agentTab(SRCDOC);
+  try {
+    const list = await c.call("agent-elements", { tab: idOf(page), full: true });
+    /** @type {Record<string, string>} */
+    const by = {};
+    for (const line of String(list.result?.elements).split("\n").slice(1, -1)) {
+      const e = JSON.parse(line);
+      if ("label" in e) by[e.text || e.name || e.caption] = e.label;
+    }
+    const comment = found(by.comment ?? by.Comment);
+    const id = c.request("agent-fill", {
+      tab: idOf(page),
+      fields: [{ label: comment, value: "name street phone" }],
+    });
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.tool === "vimma_fill"),
+        "the fill into the frame asks",
+      ),
+    );
+    Assert.equal(newSiteOf(q), "example.org", "for the site whose script reads the frame");
+    AgentGate.answer(q.id, { kind: "deny" });
+    const r = await c.response(id);
+    Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "user"], "n: nothing typed");
+  } finally {
+    c.close();
+  }
 });

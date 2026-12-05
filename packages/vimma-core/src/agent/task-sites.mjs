@@ -19,10 +19,11 @@ export const siteKey = (site) => `site:${site}`;
 export const MAX_TEXT_HOSTS = 64;
 
 // A host name as a person writes one: labels of letters, digits and hyphens joined by dots,
-// starting with a letter or digit, ending in a label of two or more letters. Not preceded by a
-// character that would make it the middle of a longer name.
+// starting with a letter or digit, ending in a label of two or more letters; or an IPv4 address,
+// or `localhost`, which a person names for a device or a server of their own. Not preceded or
+// followed by a character that would make it the middle of a longer name.
 const HOST =
-  /(?<![\p{L}\p{N}.-])[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}][\p{L}\p{N}-]*)*\.\p{L}{2,}(?![\p{L}\p{N}-])/gu;
+  /(?<![\p{L}\p{N}.-])(?:[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}][\p{L}\p{N}-]*)*\.\p{L}{2,}|(?:\d{1,3}\.){3}\d{1,3}|localhost)(?![\p{L}\p{N}-]|\.[\p{L}\p{N}])/giu;
 
 /**
  * The host names the user's own message names (T2), lower case, each once, in the order

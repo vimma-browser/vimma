@@ -189,7 +189,13 @@ import {
   wf,
 } from "./agent-steps.mjs";
 import { LOAD_TIMEOUT_MS, docOf, notLoading, raisePriority, within } from "./agent-waits.mjs";
-import { RedirectGuard, forgetUserSites, siteOfUrl, startsWith } from "./agent-sites.mjs";
+import {
+  RedirectGuard,
+  forgetUserSites,
+  siteOfHost,
+  siteOfUrl,
+  startsWith,
+} from "./agent-sites.mjs";
 import { siteKey } from "../core/task-sites.mjs";
 
 export { AgentError };
@@ -433,7 +439,7 @@ async function ask(
       AgentGate.note(conn, /** @type {string} */ (tool), what, "in-use");
       throw loginWaits();
     }
-    if (outcome.answered) answeredSites(conn, what, !!outcome.grant);
+    if (outcome.answered) answeredSites(conn, command, what);
     return outcome;
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);
@@ -455,23 +461,35 @@ const granted = (conn) => AgentGate.grants().some((g) => g.conn === conn);
 const isTaskSite = (conn, site) => startsWith(conn, site) || AgentGate.hasTaskSite(conn, site);
 
 /**
- * The user answered a question of `conn` yes (agent-task-sites T3): its site joins the task's,
- * and when that answer made the grant, so do the sites of the tabs the connection sees.
- * @param {ConnId} conn @param {GateWhat} what @param {boolean} made
+ * The user answered a question of `conn` yes (agent-task-sites T3): the site of the address the
+ * question showed joins the task's, the grant that answer may have made included. Not for a
+ * show or a checkpoint, whose yes is to look at a page or to send one step, nor for a site
+ * question, whose `y` the gate adds by its own key; the sites of other tabs are never added, since
+ * a link the page offered may have taken them anywhere.
+ * @param {ConnId} conn @param {string} command @param {GateWhat} what
  */
-function answeredSites(conn, what, made) {
-  /** @type {string[]} */
-  const sites = [];
-  if (made) {
-    try {
-      for (const { tab } of agentTabs(agentWorkspace(conn), conn)) sites.push(siteOfTab(tab));
-    } catch {
-      // no agent workspace: no tabs to add
-    }
+function answeredSites(conn, command, what) {
+  const w = /** @type {{ url?: unknown, pay?: unknown, submit?: unknown, newSite?: unknown }} */ (
+    what
+  );
+  if (command === "agent-show" || w.pay || w.submit || w.newSite) return;
+  if (typeof w.url === "string") AgentGate.addTaskSites(conn, [siteOfUrl(w.url)]);
+}
+
+/**
+ * The site of the document of a field an agent fills (agent-task-sites T5): its principal's, so
+ * that an about:srcdoc or about:blank frame counts as the site whose script reads it; the tab's
+ * when the frame's principal has no host.
+ * @param {HintTarget} target @param {Tab} tab
+ */
+function frameSite(target, tab) {
+  try {
+    const principal = target.wg?.documentPrincipal;
+    if (principal?.isContentPrincipal && principal.host) return siteOfHost(principal.host);
+  } catch {
+    // no principal to read: the tab's site below
   }
-  const url = /** @type {{ url?: unknown }} */ (what)?.url;
-  if (typeof url === "string") sites.push(siteOfUrl(url));
-  AgentGate.addTaskSites(conn, sites);
+  return siteOfTab(tab);
 }
 
 /**
@@ -4173,9 +4191,12 @@ const COMMANDS = {
     if (submit) {
       await ask(conn, "agent-fill", what, state, rid, undefined, true);
     } else {
-      const sites = steps.map((s) => siteOfUrl(s.target.wg?.documentURI?.spec ?? ""));
-      const site = sites.find((x) => x && !isTaskSite(conn, x)) ?? sites[0] ?? "";
-      await askAddress(conn, "agent-fill", what, state, rid, site);
+      // Each site the fields belong to asks for itself, one after another.
+      const sites = [...new Set(steps.map((s) => frameSite(s.target, asked.tab)))];
+      const off = sites.filter((x) => !isTaskSite(conn, x));
+      for (const site of off.length ? off : sites.slice(0, 1)) {
+        await askAddress(conn, "agent-fill", what, state, rid, site);
+      }
     }
     let found2;
     try {

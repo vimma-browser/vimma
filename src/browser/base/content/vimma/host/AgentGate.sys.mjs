@@ -568,8 +568,7 @@ export const AgentGate = {
 
   /**
    * Adds sites to `conn`'s task while its grant is in force (docs/specs/agent-task-sites.md T3):
-   * those of the tabs it sees when its grant is made, and that of a question the user answered
-   * yes. They end with the grant. Each is a registrable domain, as the caller works it out.
+   * the site of an address a question the user answered yes showed. They end with the grant. Each is a registrable domain, as the caller works it out.
    * @param {ConnId} conn @param {string[]} sites
    */
   addTaskSites(conn, sites) {

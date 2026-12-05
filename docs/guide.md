@@ -5014,7 +5014,7 @@ ending the one in force:
   the agent use that site until the grant ends; `n` refuses it. An address is the agent's own
   text, so it could carry what the agent has read; a link the page offers carries none, and the
   agent follows links without asking. A task starts with the sites you named in your message or
-  gave it a tab of, the sites of the agent's tabs when you granted, the sites of your
+  gave it a tab of, the page whose question you answered to grant, the sites of your
   [APIs](#apis-for-agents) and your default search engine, so a shop you name asks nothing more.
   A redirect of the agent's own page load to another site is stopped; the agent may open that
   address, which asks.

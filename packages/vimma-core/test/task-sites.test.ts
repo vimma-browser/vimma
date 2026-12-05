@@ -20,6 +20,13 @@ describe("hostsInText: the hosts a user's message names (T2)", () => {
     ).toEqual(["k-ruoka.fi", "www.example.com", "shop.example"]);
   });
 
+  test("an IPv4 address and localhost are hosts too", () => {
+    expect(
+      hostsInText("my router 192.168.1.1, then http://127.0.0.1:9/ and localhost:3000"),
+    ).toEqual(["192.168.1.1", "127.0.0.1", "localhost"]);
+    expect(hostsInText("localhosts and 1.2.3.4.5 are not")).toEqual([]);
+  });
+
   test("words with dots that are not host names are left out", () => {
     expect(hostsInText("e.g. version 1.2.3, see section 4.1 or a.b")).toEqual([]);
     expect(hostsInText("no host here")).toEqual([]);

@@ -6,8 +6,7 @@
 // M95): those the user named in a conversation or gave it a tab of, the services of `apis/` and
 // the default search engine, worked out here as registrable domains; and the guard that stops a
 // redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
-// adds (the tabs its connection sees when it is made, and each site the user answers yes for)
-// are the gate's (`AgentGate.addTaskSites`), which `agent-commands.mjs` asks: this module never
+// adds (the site of each address the user answers yes for) are the gate's (`AgentGate.addTaskSites`), which `agent-commands.mjs` asks: this module never
 // imports the gate.
 
 import { hostsInText } from "../core/task-sites.mjs";
@@ -115,7 +114,12 @@ let observer = null;
 const WATCH_MS = 30_000;
 
 /** The notifications of a response, from the network or the cache, before it is acted on. */
-const TOPICS = ["http-on-examine-response", "http-on-examine-cached-response"];
+const TOPICS = [
+  "http-on-examine-response",
+  "http-on-examine-cached-response",
+  // A cached redirect the server confirmed with a 304.
+  "http-on-examine-merged-response",
+];
 
 /**
  * The response to a top-level document request in a watched tab (T6): a redirect to a site

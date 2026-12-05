@@ -44,8 +44,10 @@ password or a payment card.
 
 1. A task's sites are registrable domains (eTLD+1, the host itself for an address). Without a
    grant nothing changes: every call asks as before (M1).
-2. Under a grant, `vimma_open` (into a new tab or an agent tab), `vimma_fill` without `submit`,
-   and the description download of `vimma_api_propose` ask when their site is not the task's:
+2. Under a grant, `vimma_open` (into a new tab or an agent tab), `vimma_fill` without `submit`
+   (once for each site of the frames it types into, an about:srcdoc or about:blank frame by the
+   site of its document's principal), and the description download of `vimma_api_propose` ask
+   when their site is not the task's:
 
    `◇ claude-code wants vimma_open: https://`**`new.example`**`/path?q=… · a site this task has not used   y allow this site · n deny`
 
@@ -78,7 +80,8 @@ Read at `origin/main` `d2c6328f`, Firefox 161.0.1.
   `ctl/agent-tabs.mjs`), which the form allowance already uses.
 - A redirect is handled after its response is examined: `nsHttpChannel::ProcessResponse`
   (`netwerk/protocol/http/nsHttpChannel.cpp`) notifies `http-on-examine-response`
-  (`http-on-examine-cached-response` for a cached one), then `ContinueProcessResponse1` processes
+  (`http-on-examine-cached-response` for a cached one, `http-on-examine-merged-response` for a
+  304 that confirms one), then `ContinueProcessResponse1` processes
   a 3xx, so a request cancelled by an observer of that notification never follows its
   `Location`. A top-level document load's redirect target, opened by the parent's
   `DocumentLoadListener`, was not seen by an `http-on-opening-request` observer in a browser
@@ -105,13 +108,17 @@ default, and leaving it out would add a question to most tasks. An agent's reply
 followed link never add one, since each could be steered by a page. These live with the
 conversation (`ctl/agent-sites.mjs`), and end when it closes.
 
-**T3. A grant adds:** the sites of the tabs the connection sees when the grant is made (an MCP
-client's agent tabs, a conversation's own tabs), because the user granted with those tabs in
-front of them; and the site of every question the user answered yes in the grant, a site
-question's `y` included, because the user saw that address. They are allowance keys
-`site:<site>` of the gate's `allowed` set (mcp-consequence K5), so they end with the grant, are
-never parked for a reconnect, and are held in memory only. A conversation's `Enter` makes its grant
-anew and so starts its task's sites again; the user's named hosts stay (T2).
+**T3. A grant adds** the site of the address each question the user answers yes in the grant
+showed, the question that made the grant included (an MCP agent's first open or read of the
+shop's tab), and a site question's `y`, because the user saw that address. A show's or a
+checkpoint's yes adds nothing, since it is a yes to look at a page or to send one step, not to
+let the agent write to that site. The sites of the other tabs a connection sees when its grant is
+made are not added, because an earlier link the page offered may have taken a tab to any site.
+They are allowance keys `site:<site>` of the gate's `allowed` set (mcp-consequence K5), so they
+end with the grant, are never parked for a reconnect, and are held in memory only. A
+conversation's `Enter` makes its grant anew, also for a message sent while the task runs, and so
+starts its task's answered sites again, as it does its form allowances; the hosts the user named
+and the tabs the user gave stay (T2).
 
 **T4. The check runs in the browser,** in `agent-commands.mjs` before the gate is asked
 (`askAddress`): a call whose site is not the task's goes to the gate with `always` and
@@ -128,7 +135,8 @@ bold, as before.
 **T6. A redirect is the server's choice, not the agent's,** but the agent chose the first address,
 and a redirector on a task site would otherwise forward its query to any site unasked. The guard
 watches the tab's load from the open until its first document arrives (30 s at most), only under a
-grant, and only top-level document requests made by a redirect; a redirect within the same site
+grant, and only the 3xx responses of top-level document requests (from the network, the cache, or
+a cached redirect confirmed by a 304); a redirect within the same site
 (`www.` to the bare name, http to https) passes. Script redirects and meta refreshes are new loads
 of the page's own, which the page offers, and are not watched.
 
@@ -160,8 +168,11 @@ The pay question and the form questions of the shop are unchanged.
 ## Security and privacy
 
 - What stays open: a choice among the links of a page leaks a few bits per load; a redirector or
-  reflector on a task site that transforms what it forwards, or redirects by script; text sent to
-  the task's own sites, searches included; clicks on an off-task page's own controls. Each needs a
+  reflector on a task site that transforms what it forwards, or redirects by script, a meta
+  refresh or a `Refresh` header, or through a service worker's synthetic redirect; text sent to
+  the task's own sites, searches included; clicks on an off-task page's own controls, and a form
+  there that sends only numbers or the page's own choices (mcp-consequence K2's harmless form);
+  hosts in text the user pastes into a message, which count as named. Each needs a
   payload written for the site at hand. A page that sends a field as it changes is
   [mcp-forms](mcp-forms.md) F17's, unchanged here.
 - The registrable domain is the unit, as for K5: a site's subdomains are one site.
@@ -178,9 +189,9 @@ The pay question and the form questions of the shop are unchanged.
 ### Mochitests (`tests/browser/`)
 
 - `browser_vimma_agent_task_sites.js`: the two weekly shops of the Friction table; an MCP agent's
-  open of a new site under a grant (asked once, `y` adds it, `n` denies, the tabs seen at the grant
-  are the task's); no grant asks as before; a redirect to another site stopped and logged (T6); a
-  fill on a new site asks; the show question's words (T7); the default search engine's site.
+  open of a new site under a grant (asked once, `y` adds it, `n` denies, the page whose question
+  made the grant is the task's, another tab there at the grant is not); no grant asks as before; a redirect to another site stopped and logged (T6); a
+  fill on a new site asks, a fill in an about:srcdoc frame by its page's site; the show question's words (T7); the default search engine's site.
 
 ## Docs and changelog
 

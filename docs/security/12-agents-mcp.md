@@ -3487,24 +3487,30 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
 - M95. Under a grant, a call that sends what an agent wrote itself to a site outside its task's
   sites ([agent-task-sites](../specs/agent-task-sites.md) T1 to T6) **must** ask, once per
   site (a registrable domain): `agent-open` of an address, into a new tab or an agent tab;
-  `agent-fill` without `submit`, by the site of each field's frame; and the description download
+  `agent-fill` without `submit`, once for each site of the fields' frames (by the site of the
+  frame document's principal, so an about:srcdoc or about:blank frame counts as its page's site,
+  and the tab's site when it has no host); and the description download
   of `agent-api-propose`. The question names the site, takes only `y` and `n` (`a` and counts
   answer nothing, `x` is a plain no), and its `y` adds the site to the grant's allowances
   (`site:<site>`, mcp-consequence K5), which end with the grant and are never kept for a
   reconnect. A task's sites are the hosts the user named in a conversation's messages and the
-  sites of the tabs the user gave it; the sites of the tabs the connection sees when its grant is
-  made; the site of every question the user answered yes in the grant; the sites of the
-  services in force for the connection in `apis/`; and the default search engine's. An agent's
-  reply, page text and a followed link **never** add one. A call that a grant let run without its
+  sites of the tabs the user gave it; the site of the address each question the user answered
+  yes in the grant showed (the one that made the grant included, but not a show or a checkpoint);
+  the sites of the services in force for the connection in `apis/`; and the default search
+  engine's. An agent's reply, page text, a followed link and the other tabs a connection sees
+  when its grant is made **never** add one. A call that a grant let run without its
   own question (a grant made or released while it waited) asks for its site before it runs.
   Without a grant nothing changes (M1). Following a link the page offers (M18, M29), back,
   forward and `gu` stay unasked, as before. Under a grant, a redirect (a 3xx with a `Location`) of
   a top-level load an agent addressed itself, to a site that is neither the one it addressed nor
   the task's, **must** be cancelled when its response is examined, before the redirect's request
-  is sent; a `vimma_open` that waits for its page fails naming the host, and `:mcp log` has a
-  `stopped` row (M23). Not covered: a redirect made by the page's script or a meta refresh (a new
-  load of the page's own); a redirector on a task site that transforms what it forwards; the
-  choice among a page's links; what an agent sends to the task's own sites.
+  is sent (from the network, the cache, or a cached redirect a 304 confirms); a `vimma_open` that
+  waits for its page fails naming the host, and `:mcp log` has a `stopped` row (M23). Not
+  covered: a redirect made by the page's script, a meta refresh or a `Refresh` header (a new load
+  of the page's own), or a service worker's synthetic redirect; a redirector on a task site that
+  transforms what it forwards; the choice among a page's links; what an agent sends to the
+  task's own sites; a form on an off-task page that sends only numbers or the page's own choices
+  (M28's harmless form); hosts in text the user pastes into a message, which count as named.
   [`hostsInText: the hosts a user's message names (T2)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`the queue's task sites: allow and allows (T3, T4)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`the question of an address on a site the task has not used (T5)`](../../packages/vimma-core/test/task-sites.test.ts),
@@ -3512,6 +3518,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`test_without_a_grant_an_open_asks_as_before`](../../tests/browser/browser_vimma_agent_task_sites.js),
   [`test_a_redirect_of_an_agents_own_load_to_a_new_site_is_stopped`](../../tests/browser/browser_vimma_agent_task_sites.js),
   [`test_text_typed_into_a_page_of_a_new_site_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_a_fill_in_a_srcdoc_frame_asks_for_the_site_of_its_page`](../../tests/browser/browser_vimma_agent_task_sites.js),
   [`test_a_weekly_shop_the_user_names_asks_nothing_more`](../../tests/browser/browser_vimma_agent_task_sites.js),
   [`test_a_weekly_shop_the_agent_addresses_itself_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.js),
   [`test_the_default_search_engines_site_is_every_tasks`](../../tests/browser/browser_vimma_agent_task_sites.js)
