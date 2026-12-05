@@ -80,14 +80,14 @@
         "properties": {
           "url": {
             "type": "string",
-            "maxLength": 65536,
+            "maxLength": 2048,
             "pattern": "^[Hh][Tt][Tt][Pp][Ss]?:",
             "description": "An http or https URL."
           },
           "tab": {
             "type": "string",
             "pattern": "^[0-9]{1,20}$",
-            "description": "Load the URL in this agent tab instead of a new one."
+            "description": "Load the URL in this agent tab instead of a new one: pass the tab you already use, rather than opening a new tab for each page."
           },
           "elements": {
             "description": "Also return the page's buttons, fields and links with labels once the page is ready, as vimma_elements lists them, so no separate vimma_elements call is needed. Default false.",

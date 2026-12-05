@@ -10,9 +10,13 @@
 // runs these from keys and the command line, nothing from page content. Each op returns the text
 // for the notice, or null.
 
-import { notImplementedText } from "../core/actions.mjs";
-import { commandRecords } from "../core/addon-commands.mjs";
-import { planAddonRun } from "../core/addon-run.mjs";
+import {
+  commandItems,
+  commandRecords,
+  noCommandsText,
+  shortcutTakenBy,
+} from "../core/addon-commands.mjs";
+import { parseAddonTarget, planAddonRun } from "../core/addon-run.mjs";
 import {
   addonChanged,
   addonItems,
@@ -26,14 +30,16 @@ import { Toolbar } from "../ui/toolbar.mjs";
 /** @import { AddonItem, AddonRecord } from "../core/addons.mjs" */
 /** @import { AddonOp } from "../core/picker.mjs" */
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
-/** @import { CommandRecord, DeclaredCommand } from "../core/addon-commands.mjs" */
+/** @import { CommandItem, CommandRecord, DeclaredCommand } from "../core/addon-commands.mjs" */
+/** @import { Keymap } from "../core/keymap.mjs" */
 
 const lazy =
-  /** @type {Lazy<"AddonManager" | "ExtensionPermissions" | "PrivateBrowsingUtils">} */ ({});
+  /** @type {Lazy<"AddonManager" | "ExtensionPermissions" | "PrivateBrowsingUtils" | "ViewPopup">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  ViewPopup: "resource:///modules/ExtensionPopups.sys.mjs",
 });
 const addonManager = () => lazy.AddonManager;
 const extensionPermissions = () => lazy.ExtensionPermissions;
@@ -82,16 +88,64 @@ export async function runAddonKey(s, target) {
 
 /**
  * `addons.commands`, and `c` in the add-on picker with that add-on's id: the picker of every
- * add-on's commands (docs/specs/keyboard-logins.md behaviour 11).
- * @param {WindowState} _s
- * @param {string | null} [_addonId]  one add-on's commands only
+ * add-on's commands (docs/specs/keyboard-logins.md behaviour 11). The rows are read once, while
+ * the add-on picker stays open; it gives way only to a list with something in it, and only if
+ * it is still open by then (Esc, Enter or a tab change while the rows were read means the user
+ * has gone on).
+ * @param {WindowState} s
+ * @param {string | null} [addonId]  one add-on's commands only
  * @returns {Promise<string | null>}
  */
-// eslint-disable-next-line no-unused-vars -- the picker's signature, which its builder fills in
-export async function openAddonCommands(_s, _addonId = null) {
+export async function openAddonCommands(s, addonId = null) {
   // A key bound to addon_commands, or a `:addoncommands` binding, reaches here while it is hidden.
   if (!keyboardLoginsOn()) return 'not a command: "addoncommands"';
-  return notImplementedText({ id: "addons.commands" });
+  const items = await addonCommandItems(addonId, s.keymap);
+  if (addonId === null) {
+    s.commandPicker.openWith(items);
+    return null;
+  }
+  if (!s.addonPicker.isOpen) return null;
+  if (!items.length) {
+    const item = (await addonPickerItems()).find((i) => i.addonId === addonId);
+    if (!item) return ADDON_GONE;
+    return noCommandsText({
+      name: item.display,
+      enabled: item.enabled,
+      running: !!runningPolicy(addonId),
+    });
+  }
+  s.addonPicker.close();
+  s.commandPicker.openWith(items);
+  return null;
+}
+
+/**
+ * The command picker's rows: one add-on's commands, or every add-on's for null, each marked
+ * with what in `keymap` takes its shortcut's chord (keyboard-logins decision 11).
+ * @param {string | null} addonId
+ * @param {Keymap} keymap
+ * @returns {Promise<CommandItem[]>}
+ */
+export async function addonCommandItems(addonId, keymap) {
+  const mac = Services.appinfo.OS === "Darwin";
+  return commandItems(await addonCommandRecords(addonId), {
+    taken: (shortcut) => shortcutTakenBy(shortcut, keymap, { mac }),
+  });
+}
+
+/**
+ * Enter on a row of the command picker: the row's command through the extension layer. The id
+ * is the row's own (commandItems' commandId), which the user picked (docs/security/05-add-ons.md,
+ * A4); a button command is the button there.
+ * @param {BrowserWindow} win
+ * @param {string} id
+ * @returns {Promise<string | null>}
+ */
+export async function runCommandRow(win, id) {
+  const parsed = parseAddonTarget(id);
+  // commandRecords lists only commands whose row parses back; one that does not runs nothing.
+  if (!("target" in parsed)) return parsed.error;
+  return runAddonTarget(win, parsed.target);
 }
 
 /**
@@ -211,11 +265,117 @@ function pressButton(win, item, policy, beforeRun) {
   beforeRun();
   // A hidden toolbar shows in full first, so the popup hangs from its own button or the
   // extensions menu as with the toolbar shown (docs/specs/toolbar-toggle.md decision 10).
-  if (action.action?.getPopupUrl?.(win.gBrowser.selectedTab)) {
-    Toolbar.get(win)?.holdForPopup("addon", "full");
-  }
+  const extension = policy.extension;
+  const popupOf = () => lazy.ViewPopup.for(extension, win);
+  // The press closes a popup of the extension that is open or opening, unless only preloaded
+  // (ext-browserAction.js, triggerAction): the same test as Firefox's.
+  const opens =
+    !!action.action?.getPopupUrl?.(win.gBrowser.selectedTab) &&
+    (!popupOf() || !!action.pendingPopup);
+  if (opens) Toolbar.get(win)?.holdForPopup("addon", "full");
   action.triggerAction(win);
+  if (opens) lastPopupFocus = focusPopupOnceLoaded(win, popupOf).catch(() => "gone");
   return null;
+}
+
+/** How long the popup of a press may take to show before it is no longer waited for. */
+const POPUP_SHOW_WAIT_MS = 5000;
+/** The popup has its final size once it has not resized or moved for this long... */
+const POPUP_SETTLE_MS = 100;
+/** ...or after this long, for a page that keeps resizing. */
+const POPUP_SETTLE_MAX_MS = 1000;
+
+/**
+ * What the grab of the last popup Vimma opened, in any window, did, for the tests: "focused",
+ * "kept" (focus was already in the popup, or the user had moved it elsewhere), or "gone" (the
+ * popup closed or never showed). It stays pending when the window closes first.
+ * @type {Promise<"focused" | "kept" | "gone">}
+ */
+export let lastPopupFocus = Promise.resolve("gone");
+
+/**
+ * Gives the popup of a press the keys once its page has loaded and the panel has its final
+ * size, as Firefox's own grab means to. Firefox asks for focus once, from the panel's first
+ * `popuppositioned` (ExtensionPopups.sys.mjs, BasePopup.handleEvent, `Extension:GrabFocus`).
+ * Firefox's request follows the page's load, but opened from the keyboard the popup has no page
+ * preloaded on mousedown, so its panel opens small, then grows and moves once the page has
+ * loaded, around the time of that one request. On Hyprland such a popup was seen to open
+ * without the keys, typed letters going nowhere, while a click on the button worked
+ * (docs/specs/keyboard-logins.md, decision 5). This grab comes after the growth (or after
+ * POPUP_SETTLE_MAX_MS), from the parent, onto the popup's `<browser>`, and only while the
+ * window's focus is on
+ * nothing: the panel takes it from the page when it opens (nsXULPopupManager), so focus on an
+ * element means it is in the popup already or the user moved it (the address bar, a picker of
+ * Vimma's). Only this extension's next popup in this window is looked after, and it stops
+ * there: it is the popup of this press.
+ * @param {BrowserWindow} win
+ * @param {() => ExtensionViewPopup | undefined} popupOf  the extension's popup in `win`, if any
+ * @returns {Promise<"focused" | "kept" | "gone">}
+ */
+function focusPopupOnceLoaded(win, popupOf) {
+  return new Promise((resolve) => {
+    /** @param {Event} event */
+    const onLoaded = (event) => {
+      // Another extension's popup has a browser of its own.
+      const popup = popupOf();
+      if (!popup || popup.browser !== event.target) return;
+      stop();
+      resolve(grabWhenSettled(win, popup));
+    };
+    const stop = () => {
+      win.removeEventListener("WebExtPopupLoaded", onLoaded, true);
+      win.clearTimeout(timer);
+    };
+    const timer = win.setTimeout(() => {
+      stop();
+      resolve("gone");
+    }, POPUP_SHOW_WAIT_MS);
+    // ViewPopup.attach dispatches it on the popup's browser once the panel shows it.
+    win.addEventListener("WebExtPopupLoaded", onLoaded, true);
+  });
+}
+
+/**
+ * The grab itself, after the popup's page has loaded and its panel stopped resizing and moving.
+ * @param {BrowserWindow} win
+ * @param {ExtensionViewPopup} popup
+ * @returns {Promise<"focused" | "kept" | "gone">}
+ */
+async function grabWhenSettled(win, popup) {
+  const { browser, panel } = popup;
+  try {
+    await popup.browserLoaded;
+  } catch {
+    return "gone"; // destroyed before its page loaded
+  }
+  await new Promise((resolve) => {
+    /** @type {number | undefined} */
+    let quiet;
+    const done = () => {
+      win.clearTimeout(quiet);
+      win.clearTimeout(cap);
+      browser.removeEventListener("WebExtPopupResized", again);
+      panel?.removeEventListener("popuppositioned", again);
+      resolve(undefined);
+    };
+    const again = () => {
+      win.clearTimeout(quiet);
+      quiet = win.setTimeout(done, POPUP_SETTLE_MS);
+    };
+    const cap = win.setTimeout(done, POPUP_SETTLE_MAX_MS);
+    browser.addEventListener("WebExtPopupResized", again);
+    panel?.addEventListener("popuppositioned", again);
+    again();
+  });
+  try {
+    await win.promiseDocumentFlushed(() => {});
+  } catch {
+    return "gone"; // the window is closing
+  }
+  if (popup.destroyed || panel?.state !== "open" || !browser.isConnected) return "gone";
+  if (win.document.commandDispatcher?.focusedElement) return "kept";
+  browser.focus();
+  return "focused";
 }
 
 /**
@@ -546,7 +706,8 @@ export function sayAddon(s, op) {
 
 /**
  * A key in the add-on picker (docs/specs/addon-manager.md): `o` and `d` close it first (a tab,
- * the y/N prompt); `x`, `shift+p` and `u` keep it open and refresh its rows.
+ * the y/N prompt); `x`, `shift+p` and `u` keep it open and refresh its rows; `c` gives way to
+ * the command picker (openAddonCommands).
  * @param {WindowState} s
  * @param {AddonOp} op
  * @param {string} id
@@ -578,5 +739,9 @@ export function addonOp(s, op, id) {
     case "update":
       s.notice.show("checking for updates…");
       sayAddon(s, checkAddonUpdate(id)).then(refresh);
+      return;
+    case "commands":
+      // docs/specs/keyboard-logins.md behaviour 11; nothing while the feature is off.
+      if (keyboardLoginsOn()) sayAddon(s, openAddonCommands(s, id));
   }
 }

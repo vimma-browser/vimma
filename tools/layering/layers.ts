@@ -94,11 +94,12 @@ export const RESTRICTED: Record<string, Restricted> = {
   /**
    * The user's activation for their own hint (docs/security/12-agents-mcp.md M26; issue #1303):
    * the one place Vimma gives a page transient user activation. Only VimmaChild imports it, for
-   * the parent's `Vimma:ActivateHint`; a module the agent's clicks reach could hand the page the
-   * user's gesture.
+   * the parent's `Vimma:ActivateHint`, and VimmaFrameHintsChild, for the parent's
+   * `VimmaFrameHints:Press` (a label the user typed over an extension's frame, K18); a module
+   * the agent's clicks reach could hand the page the user's gesture.
    */
   "actors/user-gesture.mjs": {
-    importers: ["actors/VimmaChild.sys.mjs"],
+    importers: ["actors/VimmaChild.sys.mjs", "actors/VimmaFrameHintsChild.sys.mjs"],
     review:
       "a new caller of the user's activation needs a security review (docs/security/12-agents-mcp.md section 12, M26)",
   },

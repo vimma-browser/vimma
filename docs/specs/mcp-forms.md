@@ -674,7 +674,10 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     fails counts as showing such a value; one that has no Vimma actor (a data: or blob:
     document) or does not answer in 5 s refuses with
     `Vimma could not check every frame of this page for payment fields`, so that a doubt
-    refuses and says why. It costs nothing on pages without such
+    refuses and says why. (Since changed: a frame of an extension embedded in the page is
+    refused before any frame is asked, with a notice of its own; see
+    [keyboard-logins](keyboard-logins.md) behaviour 15 and decision 21.) It costs nothing on
+    pages without such
     values, and the agent can scroll past the field or ask the user. Rejected: capturing what
     the tab shows, because it would break F6's promise for images; asking every screenshot with
     no grant, because questions asked that often stop being read.
@@ -718,6 +721,20 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
       (`Document::PreLoadImage`), and an HTTP 103 Early Hints preload uses the external type of
       what it loads, except a fetch preload; neither is marked.
       [#1798](https://github.com/vimma-browser/vimma/issues/1798).)
+      (Since changed: both lists hold only the page's own entries, because what an add-on does in
+      the agent's tab is the add-on's, not the page's. An add-on's content script and the code it
+      injects log and throw under the page's window id, so their console calls and script errors
+      are told apart by their script's file: an add-on's `moz-extension:` file, or a name that is
+      no URL, which Firefox gives code an add-on injects as a string or runs in the page's world,
+      while a page's script has a URL. A script error that names no file and holds no thrown
+      value is a content script's too, because Firefox hands the page's window only its own
+      errors' values. A frame of an add-on's in the page, and any frame inside it, is not read. A
+      request whose principal is an add-on's, or a content script's expanded one, or that such a
+      frame made, is not logged. What an add-on runs as the page's own script, and a request a
+      content script makes through the page's own `fetch` or `XMLHttpRequest` (as a Manifest V3
+      content script's `fetch` is), carry the page's URL, principal and frame, and Firefox records
+      nothing that tells them from the page's own, so they are listed; security.md M30 lists these
+      limits.)
       `since` (ms since the epoch) returns only newer entries, so an agent can check what a click
       caused; the `time` of a result is the `since` of the next (an entry logged while a read
       was being made may come again in the next).

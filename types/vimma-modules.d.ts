@@ -9,12 +9,14 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/AgentActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/AgentActors.sys.mjs");
   "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
   "chrome://browser/content/vimma/actors/VimmaChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaChild.sys.mjs");
+  "chrome://browser/content/vimma/actors/VimmaFrameHintsChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaFrameHintsChild.sys.mjs");
   "chrome://browser/content/vimma/actors/actor-for.mjs": typeof import("../src/browser/base/content/vimma/actors/actor-for.mjs");
   "chrome://browser/content/vimma/actors/agent-fields.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-fields.mjs");
   "chrome://browser/content/vimma/actors/agent-page.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-page.mjs");
   "chrome://browser/content/vimma/actors/block.mjs": typeof import("../src/browser/base/content/vimma/actors/block.mjs");
   "chrome://browser/content/vimma/actors/caret.mjs": typeof import("../src/browser/base/content/vimma/actors/caret.mjs");
   "chrome://browser/content/vimma/actors/enter-key.mjs": typeof import("../src/browser/base/content/vimma/actors/enter-key.mjs");
+  "chrome://browser/content/vimma/actors/extension-frame.mjs": typeof import("../src/browser/base/content/vimma/actors/extension-frame.mjs");
   "chrome://browser/content/vimma/actors/grep-matcher.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-matcher.mjs");
   "chrome://browser/content/vimma/actors/grep-page.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-page.mjs");
   "chrome://browser/content/vimma/actors/grep-worker.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-worker.mjs");
@@ -214,6 +216,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/hover-ops.mjs": typeof import("../src/browser/base/content/vimma/host/hover-ops.mjs");
   "chrome://browser/content/vimma/host/hypr/HyprIpc.sys.mjs": typeof import("../src/browser/base/content/vimma/host/hypr/HyprIpc.sys.mjs");
   "chrome://browser/content/vimma/host/key-log.mjs": typeof import("../src/browser/base/content/vimma/host/key-log.mjs");
+  "chrome://browser/content/vimma/host/login-guard.mjs": typeof import("../src/browser/base/content/vimma/host/login-guard.mjs");
   "chrome://browser/content/vimma/host/login-ops.mjs": typeof import("../src/browser/base/content/vimma/host/login-ops.mjs");
   "chrome://browser/content/vimma/host/mcp-ops.mjs": typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs");
   "chrome://browser/content/vimma/host/native-swap.mjs": typeof import("../src/browser/base/content/vimma/host/native-swap.mjs");

@@ -370,6 +370,7 @@ describe("chrome code", () => {
     const KEYS = "src/browser/base/content/vimma/host/firefox-keys.mjs";
     const at = (h: string) => h.replace(/:\d+:/, ":");
     const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const ACTORS = "src/browser/base/content/vimma/actors/VimmaActors.sys.mjs";
     // The names, not only their calls: an alias, a destructuring or a .call would hold them too.
     // Every other way to an extension's commands (its shortcuts object, the "command" event it
     // emits) goes through the Extension object, so any reach of `extension` is listed; and the
@@ -380,9 +381,17 @@ describe("chrome code", () => {
     // Comments name them too; the code's lines are what counts.
     const code = calls.filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h));
     expect(code.map(at)).toEqual([
+      // The hints actor of an extension's frame (K18): a URL scheme in a match pattern, not the
+      // Extension object.
+      `${ACTORS}: matches: ["moz-extension://*/*"],`,
       // The add-on picker's list: a type name, not the Extension object.
       `${OPS}: AddonManager.getAddonsByTypes(["extension"]),`,
       `${OPS}: const action = win.gUnifiedExtensions?.browserActionFor(policy);`,
+      // The popup of the button's press, looked up by its Extension to give it the keys once it
+      // has loaded (A5): only this lookup leaves pressButton, and it runs nothing of the
+      // extension.
+      `${OPS}: const extension = policy.extension;`,
+      `${OPS}: const popupOf = () => lazy.ViewPopup.for(extension, win);`,
       `${OPS}: action.triggerAction(win);`,
       `${OPS}: const shortcuts = policy?.extension?.shortcuts;`,
       `${OPS}: const shortcuts = policy.extension.shortcuts;`,
@@ -418,7 +427,7 @@ describe("chrome code", () => {
     expect(body.slice(body.indexOf("stillTheSame(")).includes("await")).toBe(false);
     expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
     // Only host/ names the functions that run something; outside it, addon-ops gives the pref.
-    const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName)\b/;
+    const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName|runCommandRow)\b/;
     const reach = sources().filter(({ path, text: t }) => path !== OPS && running.test(t));
     expect(reach.map((r) => r.path).filter((p) => !p.includes("/vimma/host/"))).toEqual([]);
     const outside = sources().filter(

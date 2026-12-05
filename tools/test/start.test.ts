@@ -1,21 +1,28 @@
 // npm start (tools/start.ts): argument parsing, build selection, user.js merging, profile
-// preparation and the already-running check. Nothing here launches a browser.
+// preparation, the vimma-ctl it hands the build, and the already-running check. Nothing here
+// launches a browser or cargo.
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   MAC_READ_PATH_PREF,
   READ_PATH_PREF,
+  VIMMA_CTL_BINARY,
+  VIMMA_CTL_PREF,
   browserCommand,
+  ensureVimmaCtl,
   devPrefs,
   startPrefs,
   CONFIG_PATH_PREF,
@@ -24,7 +31,11 @@ import {
   prepareProfile,
   profileInUse,
   selectBuild,
+  vimmaCtlInputs,
+  vimmaCtlStale,
 } from "../start.ts";
+
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
 
 const dirs: string[] = [];
 // The real path: on macOS tmpdir() is under /var, a link to /private/var.
@@ -189,6 +200,184 @@ describe("startPrefs", () => {
     expect(prefs.get(MAC_READ_PATH_PREF)).toBe(`${root}/src`);
     expect(prefs.has(READ_PATH_PREF)).toBe(false);
     expect(prefs.get("devtools.chrome.enabled")).toBe(true);
+  });
+
+  it("names the checkout's vimma-ctl for the agent CLI, which a build here has none beside", () => {
+    const root = tempDir();
+    const ctl = join(root, VIMMA_CTL_BINARY);
+    expect(new Map(startPrefs(root, "linux", "/p/dev", ctl)).get(VIMMA_CTL_PREF)).toBe(ctl);
+    expect(new Map(startPrefs(root, "linux", "/p/dev", null)).has(VIMMA_CTL_PREF)).toBe(false);
+    // the pref findVimmaCtl reads after the folder beside the binary
+    const product = readFileSync(
+      join(REPO, "src/browser/base/content/vimma/agent/AgentCli.sys.mjs"),
+      "utf8",
+    );
+    expect(product).toContain(`export const VIMMA_CTL_PREF = ${JSON.stringify(VIMMA_CTL_PREF)};`);
+  });
+
+  it("replaces a vimma-ctl an earlier start from another checkout named", () => {
+    // One dev profile serves every worktree; the pref must follow the checkout that starts it.
+    const merged = mergeUserJs(`user_pref("${VIMMA_CTL_PREF}", "/old/vimma-ctl");\n`, [
+      [VIMMA_CTL_PREF, "/new/vimma-ctl"],
+    ]);
+    expect(merged).toBe(`user_pref("${VIMMA_CTL_PREF}", "/new/vimma-ctl");\n`);
+  });
+});
+
+/** A checkout with vimma-ctl's crate in it, every file dated `at` (seconds). */
+function fakeCheckout(at: number) {
+  const root = tempDir();
+  const files = [
+    "surfer.json",
+    "tools/vimma-ctl/Cargo.toml",
+    "tools/vimma-ctl/Cargo.lock",
+    "tools/vimma-ctl/build.rs",
+    "tools/vimma-ctl/rust-toolchain.toml",
+    "tools/vimma-ctl/src/main.rs",
+    "tools/vimma-ctl/src/mcp/server.rs",
+  ];
+  for (const f of files) {
+    mkdirSync(dirname(join(root, f)), { recursive: true });
+    writeFileSync(join(root, f), "");
+  }
+  for (const f of [...files, "tools/vimma-ctl/src/mcp", "tools/vimma-ctl/src"]) {
+    utimesSync(join(root, f), at, at);
+  }
+  return root;
+}
+
+/** A built vimma-ctl in `root`, dated `at` (seconds). */
+function built(root: string, at: number) {
+  const bin = join(root, VIMMA_CTL_BINARY);
+  mkdirSync(dirname(bin), { recursive: true });
+  writeFileSync(bin, "", { mode: 0o755 });
+  utimesSync(bin, at, at);
+  return bin;
+}
+
+describe("vimmaCtlInputs", () => {
+  it("lists the crate's sources, manifests and toolchain, and the surfer.json build.rs reads", () => {
+    const root = fakeCheckout(1000);
+    const inputs = vimmaCtlInputs(root).map((p) => p.slice(root.length + 1));
+    expect(inputs).toEqual(
+      expect.arrayContaining([
+        "surfer.json",
+        "tools/vimma-ctl/Cargo.toml",
+        "tools/vimma-ctl/Cargo.lock",
+        "tools/vimma-ctl/build.rs",
+        "tools/vimma-ctl/rust-toolchain.toml",
+        "tools/vimma-ctl/src/main.rs",
+        "tools/vimma-ctl/src/mcp/server.rs",
+        // a folder's date changes when a file in it is removed or renamed
+        "tools/vimma-ctl/src/mcp",
+      ]),
+    );
+  });
+
+  it("covers every file outside the crate that build.rs reruns on", () => {
+    const rs = readFileSync(join(REPO, "tools/vimma-ctl/build.rs"), "utf8");
+    const outside = [...rs.matchAll(/join\("\.\.\/\.\.\/([^"]+)"\)/g)].map((m) => m[1]);
+    expect(outside).toContain("surfer.json");
+    const inputs = vimmaCtlInputs(REPO);
+    for (const f of outside) expect(inputs).toContain(join(REPO, f as string));
+  });
+});
+
+describe("vimmaCtlStale", () => {
+  it("is stale when vimma-ctl was never built", () => {
+    const root = fakeCheckout(1000);
+    expect(vimmaCtlStale(root)).toBe(true);
+  });
+
+  it("is fresh when built after every input changed", () => {
+    const root = fakeCheckout(1000);
+    built(root, 2000);
+    expect(vimmaCtlStale(root)).toBe(false);
+  });
+
+  it("is stale when a source, a manifest or surfer.json changed after the build", () => {
+    for (const f of [
+      "tools/vimma-ctl/src/mcp/server.rs",
+      "tools/vimma-ctl/Cargo.lock",
+      "surfer.json",
+    ]) {
+      const root = fakeCheckout(1000);
+      built(root, 2000);
+      utimesSync(join(root, f), 3000, 3000);
+      expect(vimmaCtlStale(root), f).toBe(true);
+    }
+  });
+});
+
+describe("ensureVimmaCtl", () => {
+  const quiet = () => {
+    const said: string[] = [];
+    return { said, say: (m: string) => said.push(m) };
+  };
+
+  it("hands a fresh vimma-ctl over without running cargo", () => {
+    const root = fakeCheckout(1000);
+    const bin = built(root, 2000);
+    const builds: string[] = [];
+    const { said, say } = quiet();
+    expect(ensureVimmaCtl(root, { build: (d) => (builds.push(d), true), say })).toBe(bin);
+    expect(builds).toEqual([]);
+    expect(said).toEqual([]);
+  });
+
+  it("builds a stale or missing vimma-ctl in its crate's folder first", () => {
+    const root = fakeCheckout(1000);
+    const builds: string[] = [];
+    const { said, say } = quiet();
+    const build = (dir: string) => {
+      builds.push(dir);
+      built(root, 2000);
+      return true;
+    };
+    expect(ensureVimmaCtl(root, { build, say })).toBe(join(root, VIMMA_CTL_BINARY));
+    expect(builds).toEqual([join(root, "tools/vimma-ctl")]);
+    expect(said).toEqual(["start: building vimma-ctl (cargo build --release --locked)"]);
+  });
+
+  it("dates a vimma-ctl cargo left as it was, so the next start does not build again", () => {
+    // A changed input cargo compiles nothing new from (a stray file in src/, a folder's date)
+    // leaves the binary's date alone; without this every start would run cargo again.
+    const root = fakeCheckout(2000);
+    const bin = built(root, 1000);
+    const { say } = quiet();
+    expect(ensureVimmaCtl(root, { build: () => true, say })).toBe(bin);
+    expect(vimmaCtlStale(root)).toBe(false);
+  });
+
+  it("names none when cargo reports success but put the binary elsewhere", () => {
+    // CARGO_TARGET_DIR or a build.target-dir in ~/.cargo/config.toml moves cargo's output.
+    const root = fakeCheckout(1000);
+    const { said, say } = quiet();
+    expect(ensureVimmaCtl(root, { build: () => true, say })).toBeNull();
+    expect(said.at(-1)).toBe(
+      `start: cargo built vimma-ctl, but not at ${join(root, VIMMA_CTL_BINARY)} ` +
+        "(CARGO_TARGET_DIR or a cargo build.target-dir moves it); the agent CLI cannot run",
+    );
+  });
+
+  it("keeps an older vimma-ctl when the build fails, and says so", () => {
+    const root = fakeCheckout(2000);
+    const bin = built(root, 1000);
+    const { said, say } = quiet();
+    expect(ensureVimmaCtl(root, { build: () => false, say })).toBe(bin);
+    expect(said.at(-1)).toBe(
+      `start: building vimma-ctl failed; the agent CLI uses the older ${bin}`,
+    );
+  });
+
+  it("names none when there is no vimma-ctl and the build fails, and says what that costs", () => {
+    const root = fakeCheckout(1000);
+    const { said, say } = quiet();
+    expect(ensureVimmaCtl(root, { build: () => false, say })).toBeNull();
+    expect(said.at(-1)).toBe(
+      "start: building vimma-ctl failed; the agent CLI cannot run until " +
+        "(cd tools/vimma-ctl && cargo build --release --locked) succeeds",
+    );
   });
 });
 

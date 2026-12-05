@@ -150,7 +150,8 @@ import { AgentDownloads } from "./AgentDownloads.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
-import { AgentError, denied } from "./agent-errors.mjs";
+import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
+import { LoginGuard } from "../host/login-guard.mjs";
 import {
   agentPrincipal,
   agentTabs,
@@ -422,6 +423,13 @@ async function ask(
       // `muted`, as before `ignored` was told apart.
       const older = outcome.reason === "ignored" && !currentCtl.has(conn) && !isBuiltinConn(conn);
       throw denied(older ? "muted" : outcome.reason);
+    }
+    // The user pressed the login key on the tab while the question waited (M93): the yes runs
+    // nothing there.
+    const asked = agentTab(conn, /** @type {{ tab?: unknown }} */ (what)?.tab);
+    if (asked && LoginGuard.isOn(asked.linkedBrowser)) {
+      AgentGate.note(conn, /** @type {string} */ (tool), what, "in-use");
+      throw loginWaits();
     }
     return outcome;
   } finally {
@@ -1272,8 +1280,8 @@ async function recordedSend(conn, state, args, rid, call) {
       ...(request.read
         ? {}
         : {
-            pace: async () => {
-              await batchTurn(service);
+            pace: async (last) => {
+              if (!(await batchTurn(service, last))) return false;
               if (
                 withdrawn ||
                 !AgentGate.isConnected(conn) ||
@@ -1516,14 +1524,20 @@ const batchLast = new Map();
 const batchKey = (service) => `${service.name} ${service.origin}`;
 
 /**
+ * How long until a second has passed since the service's last request of a batch.
+ * @param {{ name: string, origin: string }} service
+ */
+const batchLeft = (service) =>
+  (batchLast.get(batchKey(service)) ?? -Infinity) + BATCH_PACE_MS - ChromeUtils.now();
+
+/**
  * Waits until a second has passed since the service's last request of a batch. A timer may fire
  * a little early, so the wait is checked again on waking.
  * @param {{ name: string, origin: string }} service
  */
 async function batchWait(service) {
   for (;;) {
-    const wait =
-      (batchLast.get(batchKey(service)) ?? -Infinity) + BATCH_PACE_MS - ChromeUtils.now();
+    const wait = batchLeft(service);
     if (wait <= 0) return;
     await sleep(wait);
   }
@@ -1533,16 +1547,27 @@ async function batchWait(service) {
  * Takes the service's turn, after batchWait, as ApiHost.call's last step before the request goes
  * out. The second counts from there, not from a slot each second: a timer that fires late (a busy
  * main thread; macOS coalesces timers) or a first request slowed by the token store or the name
- * lookup would otherwise leave the next request less than a second after it.
+ * lookup would otherwise leave the next request less than a second after it. `last`, a recorded
+ * call's second name lookup (api-net.mjs, `ready`), runs after the wait and before the turn, so
+ * that no lookup sits between the turn and the channel's open; another request may take the
+ * turn while it runs, and then the wait and `last` run again.
  * @param {{ name: string, origin: string }} service
+ * @param {() => Promise<boolean>} [last]
+ * @returns {Promise<boolean>} false when `last` did
  */
-async function batchTurn(service) {
-  await batchWait(service);
+async function batchTurn(service, last) {
+  for (;;) {
+    await batchWait(service);
+    if (!last) break;
+    if (!(await last())) return false;
+    if (batchLeft(service) <= 0) break;
+  }
   // Taken before any await, so a second batch woken at the same moment waits again.
   const now = ChromeUtils.now();
   batchLast.set(batchKey(service), now);
   // Entries of services idle for longer than the pace go, so the map holds only busy ones.
   for (const [k, t] of batchLast) if (t + BATCH_PACE_MS < now) batchLast.delete(k);
+  return true;
 }
 
 /** A batch's item after the agent withdrew the call or went away. */
@@ -2079,8 +2104,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
           : {}),
         // The turn may wait again for another batch to the service: a withdrawal or a loop
         // pause (behaviour 49) that began meanwhile still stops this request.
-        pace: async () => {
-          await batchTurn(service);
+        pace: async (last) => {
+          if (!(await batchTurn(service, last))) return false;
           if (gone()) return WITHDRAWN;
           return apiRates.paused(conn, service, Date.now())?.message ?? null;
         },
@@ -4358,6 +4383,51 @@ function start(request, conn, state, rid) {
 }
 
 /**
+ * The agent tab `id` that `conn` may name, or null: a tab of another workspace or window is no
+ * business of the login wait, and gets the handler's own refusal.
+ * @param {ConnId} conn @param {unknown} id
+ * @returns {Tab | null}
+ */
+function agentTab(conn, id) {
+  if (typeof id !== "string") return null;
+  try {
+    return agentTabs(agentWorkspace(conn), conn).find(({ tab }) => tabId(tab) === id)?.tab ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The login wait (docs/specs/keyboard-logins.md behaviour 16, security M93) for a command of
+ * `conn`'s that names agent tab `id`: refused, and logged as `in-use`, before anything is asked
+ * while the user fills a login there. The returned check withholds the command's outcome, its
+ * result or its error, when the user's login key came while it ran, on that tab or on the tab
+ * its result names. MCP agents and Vimma's own agent both run here.
+ * @param {ConnId} conn @param {string} command @param {unknown} id
+ * @returns {(result: unknown) => void}  throws the refusal in place of the outcome
+ */
+function loginHold(conn, command, id) {
+  const tool = /** @type {Record<string, string>} */ (AGENT_TOOLS)[command] ?? command;
+  const named = agentTab(conn, id);
+  if (named && LoginGuard.isOn(named.linkedBrowser)) {
+    AgentGate.note(conn, tool, describeTab(named), "in-use");
+    throw loginWaits();
+  }
+  const since = LoginGuard.armings();
+  // The tab is found again at the end: it may have moved to another window meanwhile.
+  return (result) => {
+    const shown = /** @type {{ tab?: unknown } | null} */ (result)?.tab;
+    for (const tab of [agentTab(conn, id), agentTab(conn, shown)]) {
+      const browser = tab?.linkedBrowser;
+      if (browser && (LoginGuard.isOn(browser) || LoginGuard.armedSince(browser, since))) {
+        AgentGate.note(conn, tool, describeTab(/** @type {Tab} */ (tab)), "stopped", "in-use");
+        throw loginWaits();
+      }
+    }
+  };
+}
+
+/**
  * Run an agent command, validated already. Its arguments are parsed again (core
  * parseAgentRequest), so whatever reaches a handler has the shape it reads, and the result is
  * that command's handler's. `state` is the connection's: `agent` once its hello is in. Rejects
@@ -4400,10 +4470,21 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   // function first awaits, as any other command: questions keep the order their requests came
   // in.
   const tab = "tab" in request.args ? request.args.tab : undefined;
+  const hold = request.command === "agent-hello" ? null : loginHold(conn, request.command, tab);
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
   if (rid !== undefined) (state.running ??= new Set()).add(rid);
   try {
-    return withApiHint(conn, request, await start(request, conn, state, rid));
+    let result;
+    try {
+      result = await start(request, conn, state, rid);
+    } catch (e) {
+      // An error is withheld as a result is, since its text may come from the page; one that is
+      // already `in-use` (the check after the yes) was logged as such.
+      if (/** @type {{ reason?: unknown }} */ (e)?.reason !== "in-use") hold?.(null);
+      throw e;
+    }
+    hold?.(result);
+    return withApiHint(conn, request, result);
   } finally {
     release?.();
     if (rid !== undefined) {

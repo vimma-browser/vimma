@@ -507,7 +507,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     `purpose`, `sites`, `max_chars`, `only`, `base`), each on a plain `key = value` line, an
     array only when it is on one line, which it rewrites in place with its comment, removes
     whole, or adds where the file's top level ends (above `[headers]`, which it keeps byte for
-    byte); `spec`, `read_ops` and `[headers]` stay edits by hand. The result is
+    byte); `spec`, `read_ops` and `[headers]` stay edits by hand, but for the narrowing of a
+    recorded file's `read_ops` that a `y` to a new recording's diff makes (RA13), which removes
+    ids and is refused when it would add one. The result is
     parsed again and must equal the old file with that change and read as a service, or
     nothing is written. `only -<entry>` never removes the last entry, because a file without
     `only` keeps every operation and a command that reads as narrowing must not widen;
@@ -624,7 +626,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   operations; the shapes are Vimma's own, from the traffic. A file with `source = "recorded"`
   **must not** hold `spec`, `base`, `auth`, `token_header`, `token_query` or a `[headers]`
   table, and `site` takes the place of `base`. Its `write_allowance` is F10's key, with the same default and the
-  same command (M89). A keep writes `write = true` when a kept operation is a write, which the proposal's question listed by id or the user marked in the picker and left unlabelled, and no `proposed` line; the picker's keep alone writes `read_ops`, only the kept ids the user labelled with `r`, and only those `read_ops` makes reads (RA8), so a DELETE, PUT or PATCH, a GraphQL mutation or subscription and a hash-only GraphQL operation are never written there; no agent command reaches the picker, within what `:control on` grants (S13); a kept widening sets it only when it adds a write to an `only` that held none (RA8, M89). A file that carries `proposed = true` by a hand edit is held as F10 says, so `write on` is refused. `shared_sign_in` (M87) is a key of such a file **only**, `true` or `false`, set by that question's answer, by `:api set <name> shared_sign_in on|off` or by an edit of the file; no agent command reaches the first two. The parser reads it as `true`, `false` or absent, each told apart, and refuses it in a published service's file ([`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts), [`it is an error in a published file and when it is not a boolean`](../../packages/vimma-core/test/apis-file.test.ts)). The description's name does not end in `.toml`,
+  same command (M89). A keep writes `write = true` when a kept operation is a write, which the proposal's question listed by id or the user marked in the picker and left unlabelled, and no `proposed` line; the picker's keep alone writes `read_ops`, only the kept ids the user labelled with `r`, and only those `read_ops` makes reads (RA8), and the one other edit of `read_ops` Vimma makes is the user's `y` to a new recording's diff, which only removes the labels of operations changed, gone or new (RA13; [`Vimma narrows a recorded file's read_ops and never widens it`](../../packages/vimma-core/test/apis-file.test.ts)), so a DELETE, PUT or PATCH, a GraphQL mutation or subscription and a hash-only GraphQL operation are never written there; no agent command reaches the picker, within what `:control on` grants (S13); a kept widening sets it only when it adds a write to an `only` that held none (RA8, M89). A file that carries `proposed = true` by a hand edit is held as F10 says, so `write on` is refused. `shared_sign_in` (M87) is a key of such a file **only**, `true` or `false`, set by that question's answer, by `:api set <name> shared_sign_in on|off` or by an edit of the file; no agent command reaches the first two. The parser reads it as `true`, `false` or absent, each told apart, and refuses it in a published service's file ([`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts), [`it is an error in a published file and when it is not a boolean`](../../packages/vimma-core/test/apis-file.test.ts)). The description's name does not end in `.toml`,
   so the folder's reader (F10) never takes it for a service, and it is read only for the file `<name>.toml` with `source = "recorded"`, in place of a `spec` (an exception to F10's rule on other files).
   A keep writes the description first and the service file after it, each never over a file, and
   takes the description back when the service file cannot be written; `:api remove` moves both
@@ -643,6 +645,23 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   The picker's `k`, the diff's `y` and the sign-in question's answer:
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A recorded service's file is to hold two tables of the values a recording kept (RA15 and
+  RA16 of [23-recorded-apis.md](23-recorded-apis.md); spec behaviour 59, decision 40):
+  `[headers]`, F10's table, with at most 8 names, and `[defaults]`, a table of such a file
+  **only**, with at most 16 names whose values are a string of 1 to 256 printable ASCII
+  characters, an integer or a boolean. **Only** a keep, the user's `y` to a new recording's
+  diff and the user's own edit write a line of them, through F1's writer; no agent
+  command, proposal, agent text or page does, and a `y` to a diff removes no line and
+  writes none past a table's cap. The
+  reader **must** refuse in `[headers]` what F10 refuses there (a name the browser sets,
+  `Authorization`, `Cookie`, `Proxy-Authorization`, a name that reads as a credential's),
+  and in `[defaults]` a name that reads as a credential's by the same words and a
+  method-override name. A keep writes only values that passed RA15's filter, which keeps
+  no name this reader refuses; a line written by hand is held to the reader's rules alone. A change of either table ends every
+  standing allowance of the service (M89).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
+  built. Until it is, a file with `source = "recorded"` **must not** hold a `[headers]`
+  table, as this rule says above.
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,
@@ -671,14 +690,26 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   is pressed, so an entry for an add-on that is not installed loads and says so when pressed:
   Vimma **never** runs the name as a command of the system or evaluates it (F3), and no key
   typed later, page or agent supplies or changes it (A4). An `[addons.keys]` binding on a key
-  that `[keys]`, `[modal]` or a default already binds is an error that names both; that binding
-  is dropped and the rest of the file loads (spec [keyboard-logins](../specs/keyboard-logins.md),
+  that `[keys]`, `[modal]` or a default already binds, or on the prefix or the leader alone, is
+  refused with a message that names both and shows with the file's errors; that binding is
+  dropped and the rest of the file loads (spec [keyboard-logins](../specs/keyboard-logins.md),
   behaviours 2, 7 and 12, decision 10).
-  While `vimma.feature.keyboard_logins` is off, the two `[passwords]` keys are checked and
-  parsed but `defaults.toml` and the `:config` template do not list them.
+  While `vimma.feature.keyboard_logins` is off, the two `[passwords]` keys and `[addons.keys]`
+  are checked and parsed but `defaults.toml` and the `:config` template do not list them, and a
+  key of `[addons.keys]` runs nothing: it says `[addons.keys] is not available in this build`.
   `[passwords] manager` and `fill_command`:
   [`manager defaults to auto and fill_command to empty`](../../packages/vimma-core/test/config-passwords.test.ts),
   [`a manager that is not a string is a config error`](../../packages/vimma-core/test/config-passwords.test.ts),
   [`manager is 1 to 128 characters and fill_command 0 to 128`](../../packages/vimma-core/test/config-passwords.test.ts),
   [`a control character in either is a config error`](../../packages/vimma-core/test/config-passwords.test.ts).
-  `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  `[addons.keys]`:
+  [`[addons.keys] binds addons.run with the id and command`](../../packages/vimma-core/test/keymap.test.ts),
+  [`a key parseAddonTarget refuses (%j) is an error at the key`](../../packages/vimma-core/test/keymap.test.ts),
+  [`a value that is not a key string or a list of them is an error at the key`](../../packages/vimma-core/test/keymap.test.ts),
+  [`a bad key notation is an error at its binding`](../../packages/vimma-core/test/keymap.test.ts),
+  [`an [addons.keys] key that another binding has is refused, naming both`](../../packages/vimma-core/test/keymap.test.ts),
+  [`a binding a default modal key has, or one [firefox] enable gives back, is refused`](../../packages/vimma-core/test/keymap.test.ts),
+  [`the prefix or the leader written alone is refused: it would wait out the timeout`](../../packages/vimma-core/test/keymap.test.ts),
+  [`a key parseAddonTarget refuses is an error at its line, and the file is not applied`](../../packages/vimma-core/test/config-addons-keys.test.ts),
+  [`a key already bound is named with the binding at its line, and the rest applies`](../../packages/vimma-core/test/config-addons-keys.test.ts),
+  [`defaults.toml and the :config template have no [addons.keys] while the pref is off`](../../packages/vimma-core/test/config-addons-keys.test.ts).

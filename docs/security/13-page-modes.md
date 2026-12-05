@@ -259,8 +259,10 @@ embed.
   [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js),
   [`with_the_feature_off_an_extension_frame_stays_normal`](../../tests/browser/browser_vimma_extension_frames.js)
 - K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
-  frame, **must** answer only in a frame embedded in a web page, and only two messages from
-  the parent: `VimmaFrameHints:Collect`, whose reply is the targets' rectangles and kinds
+  frame, **must** answer nothing in a top-level document, and the parent **must** ask it only in
+  a frame that `isEmbeddedExtensionFrame` names from its own principal and its top's (a frame of
+  an extension in a web page), which it reaches only through the page's own frames. It answers
+  only two messages from the parent: `VimmaFrameHints:Collect`, whose reply is the targets' rectangles and kinds
   (`click` or `input`) with an index id each, and no text, link address or field value; and
   `VimmaFrameHints:Press`, which presses one target of the last collection. It sends nothing
   unasked and listens to no event (spec [keyboard-logins](../specs/keyboard-logins.md),
@@ -268,7 +270,50 @@ embed.
   (`parseFrameHintsReply`: exactly those keys, at most 500 targets, unique ids, finite
   rectangles and a known kind; anything more refuses the whole reply), and asks the actor only
   for the user's own `f`, never for an agent's collection (M92) or for a hint action that needs
-  an address or text. The main content actor still never attaches to `moz-extension:`
-  documents (K7).
-  The reply's check: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  The actor: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  an address or text; no other module names the actor. The main content actor still never
+  attaches to `moz-extension:` documents (K7). Frame targets carry no text, so a filter of hints
+  by their text never reaches them. Accepted, as for a pointer: a page that hides the
+  extension's frame (`opacity: 0` on its own element, or a cover over it) does not hide it from
+  the labels, because the frame's place is the page's report of its box and the frame cannot
+  see the page's styles; a label over nothing the user can see is the sign of it.
+  The press, a label the user typed in chrome, gives the frame the user's activation as a hint
+  in a page does (M26); the actor's handler of `VimmaFrameHints:Press` is its only caller of
+  `actors/user-gesture.mjs`, and `VimmaActors.activateHint` its only sender.
+  [`a reply with a text, an address or a value is refused whole`](../../packages/vimma-core/test/frame-hints.test.ts),
+  [`one key more on the reply, a target or a rect refuses the whole reply`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
+  [`never throws, and no string of the input but a kind reaches the output`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
+  [`f_labels_the_buttons_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_label_presses_the_button`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_label_into_the_frame_after_esc_is_insert`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`the_reply_carries_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
+  [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).
+- K19. While the login wait of M93 is on in a tab, or while focus is in an extension's frame
+  (K17), `Esc` in insert mode **must** reach the page before Vimma leaves insert, so that a
+  password manager closes a list it draws there on its own `Escape` keydown, and **must** still
+  leave insert whatever the page does with the key (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 17 and decision 23). The tab is in
+  normal mode from the keydown on, held against the page's own focus as after any `Esc` (K4),
+  so the keys after it are Vimma's, the key is not counted as the user acting on the page, and a
+  focus the page makes while the key is on its way is the page's, not the user's; the field or
+  frame loses focus when the page's reply to the key comes back, or after 5 s
+  without one, so a page that takes the key, or focuses a field while it runs it, still ends in
+  normal mode with nothing focused; a late reply leaves alone an insert the user entered after
+  the `Esc`. When Firefox's own list of the field took that `Esc` (its form fill withholds it
+  from the page), Vimma presses another `Escape` for the page after the reply, at most two, from the parent's `TextInputProcessor` (`actors/enter-key.mjs`, as K5's `Enter`): with
+  no modifier, only while the same `<browser>` has focus, never from a message of a content
+  process, and only for a reply to the user's own `Esc` (`BrowserParent::RecvReplyKeyEvent`
+  checks a reply against the key it sent). The page then gets an `Escape` that plain Firefox
+  keeps from it, after the one that closed Firefox's list. A late reply ends nothing of a newer
+  login key. In
+  every other insert mode `Esc` stays Vimma's alone, and the address bar's `Esc` is not a
+  page's. The page learns only that the user pressed `Esc` in a field of its own, which it sees
+  of every other key typed there.
+  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_in_an_extensions_frame_reaches_the_frame_first`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js)

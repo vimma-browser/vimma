@@ -27,7 +27,9 @@ element is still on the frame's page (M25) and the click itself, the same press 
 (M26). `agent-page.mjs` is restricted too: `VimmaChild` is its one importer, so no other module
 of the content process acts in a page for an agent. The press gives no user activation; your own
 hint gets it from `actors/user-gesture.mjs`, which is restricted the same way, to `VimmaChild`,
-where only the handler of the parent's `Vimma:ActivateHint` calls it (M26).
+where only the handler of the parent's `Vimma:ActivateHint` calls it, and to the hints actor of
+an extension's frame, `VimmaFrameHintsChild`, where only the handler of
+`VimmaFrameHints:Press` calls it (M26, K18).
 
 Only the seven modules that call the gate today may import it (ADR-026, `RESTRICTED` in
 `tools/layering/layers.ts`), so a new caller, such as the parent actor, is reviewed against this
@@ -211,6 +213,23 @@ a checkpoint in the middle of a turn holds back every later call of it until the
 an MCP client that sends a turn's calls at once has them queued, asked and rated one by one as
 any other calls (M3's queue and rates).
 
+Under [vimma-mcp](../specs/vimma-mcp.md) decision 47, the instructions tell an agent to work in one
+tab: to load each next page into the tab it already uses (`vimma_open` with `tab`), to open
+another tab only when it needs two pages at once, and to close the tabs it opened, and any its
+pages opened, with `vimma_close_tab` once done with them and before it ends the task, except one
+it leaves for the user to see or finish, such as a checkout to pay; the same decision moved S6's
+example from opening each item's search in its own tab to several API calls. This is advice to
+the model and changes no rule of the gate: a load into an existing agent tab and a new tab are
+each asked, rated (M3's load and new-tab rates) and logged as before, and an agent that ignores
+the advice is held by the same limits. Closing adds no reach either. `vimma_close_tab` was
+already a tool: it is asked unless a grant covers it, and under a grant it runs unasked and
+removes the tab without the page's `beforeunload` prompt, which is why the instructions keep a
+tab the user is to finish. For an MCP agent the gate does not record which connection opened a
+tab, so a close reaches any agent-workspace tab no conversation owns (one another MCP session
+opened, or one the user put there), as before; "the tabs it opened"
+narrows what a model is told to close, not what it can close. A built-in agent's conversation
+closes only its own tabs.
+
 Under [agent-apis](../specs/agent-apis.md) decision 23 (since changed), the same instructions
 tell an agent to propose a service with `vimma_api_propose` when the user points it to the
 service's OpenAPI description or the task needs a service that has no API set up, and to save a
@@ -237,7 +256,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
   that always ask (M11, M13, M19, M28, M33, M75); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
-  notice **must** count it, since the user never saw it asked.
+  notice **must** count it, since the user never saw it asked. M94, which is not built yet,
+  adds one command that asks nothing: an agent's stop of the recording it asked for.
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`a grant covers every tool of its connection, not another connection's`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a grant lets the connection's queued calls of every tool run, not an always-ask one`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -419,16 +439,19 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`test_a_count_and_a_grant_minutes_shown_in_the_status_bar`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M6. `agent-open` **must** load only http and https, in the agent container (a conversation's
-  own, M80), never routed and
-  never in the foreground: your window keeps its workspace, selected tab and focus. From an
-  agent's request naming an agent tab until its reply, including while Vimma waits for your
-  answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
+- M6. `agent-open` **must** load only http and https, of at most 2,048 characters (an address
+  the agent wrote itself; a longer link on a page is followed by its label), in the agent
+  container (a conversation's own, M80), never routed and never in the foreground: your
+  window keeps its workspace, selected tab and focus. From an agent's request naming an agent
+  tab until its reply, including while Vimma waits for your answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
   This schedules the whole process, which holds only tabs of the agent container, and neither
   shows nor renders anything.
   [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_a_command_runs_its_tab_at_foreground_priority`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`agent-open: only http and https, at most 65536 characters, an optional tab`](../../packages/vimma-core/test/control-v2.test.ts)
+  [`agent-open: only http and https, at most 2048 characters, an optional tab`](../../packages/vimma-core/test/control-v2.test.ts),
+  [`agent-open: a string URL of at most 2048 characters, no DEL, a tab id if any`](../../packages/vimma-core/test/control-edges.test.ts),
+  [`bad_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`an_agent_written_url_is_at_most_2048_utf16_units`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M7. Page text and the page's selection **must** be capped (`[mcp] max_read_chars`, and the
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
   the page cannot close early, not even with a look-alike tag, matched after NFKC: other
@@ -611,10 +634,17 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_another_workspace_downloads_as_before`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`name, size, type and extension, and the host in bold; no URL`](../../packages/vimma-core/test/agent-prompt.test.ts)
 - M12. An agent download **must** be written only to the quarantine folder (`[mcp] download_dir`,
-  never home, `/`, the Downloads folder itself, a hidden folder of home, `/tmp`, `/var/tmp` or
-  `/dev/shm`; made if missing and chmod 0700, which fails on a folder that is not the user's:
-  then, or with any other problem, every agent download is refused with a notice, and the tab's
-  bytes go to the profile's own refusal folder), as its `.part` and under its name
+  by default `<downloads>/vimma-agent` in the system's downloads folder; never home, `/`, the
+  Downloads folder itself, a hidden folder of home, `/tmp`, `/var/tmp` or `/dev/shm`; made if
+  missing and chmod 0700, which fails on a folder that is not the user's: then, or with any
+  other problem, every agent download is refused with a notice, and the tab's bytes go to the
+  profile's own refusal folder). The folder **must not** be checked or made before config.toml
+  has been read (until then, and while a file with errors stands in, agent downloads and saves
+  are refused), nor while agents are off unless a tab of the agent workspace is open or an agent
+  saves or downloads (#1984). Until it has been checked, an agent tab's
+  `downloadFolderOverride` is the refusal folder; the tab's attach checks it, then sets every
+  agent tab's folder again, so that a download Firefox opens without its dialog, written
+  straight to that folder, lands in the checked one. It is written as its `.part` and under its name
   (the agent tab's `downloadFolderOverride`, and Firefox's download dialog wrapped so it never
   offers "open with"), saved with mode 0600 (no exec bit), and **never** opened by Vimma, then or
   later from the downloads list.
@@ -623,7 +653,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`download_dir is ~ or absolute, never home, / or the Downloads folder itself`](../../packages/vimma-core/test/config-v2.test.ts),
   [`download_dir is never in a hidden folder of home or in /tmp, /var/tmp, /dev/shm`](../../packages/vimma-core/test/config-v2.test.ts),
   [`test_a_folder_that_is_not_private_is_refused`](../../tests/browser/browser_vimma_mcp_downloads.js),
-  [`[mcp] download_dir and download_max_mb are refused or a quarantine folder in bounds`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts)
+  [`[mcp] download_dir and download_max_mb are refused or a quarantine folder in bounds`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+  [`test_no_folder_before_config_toml_is_read`](../../tests/browser/browser_vimma_agent_download_folder.js),
+  [`test_agents_off_make_no_folder_until_the_first_agent_use`](../../tests/browser/browser_vimma_agent_download_folder.js),
+  [`test_the_default_is_vimma_agent_in_the_system_downloads_folder`](../../tests/browser/browser_vimma_agent_download_folder.js),
+  [`<downloads> stands for the system's downloads folder, given by the browser`](../../packages/vimma-core/test/agent-downloads.test.ts)
 - M13. A dangerous file (an executable or library by name, type or first bytes; a script, a `#!`
   line, an installer or package; Firefox's executable list; an archive Vimma cannot list; a zip
   whose central directory names one of these, or holds an entry with an exec bit, a symbolic
@@ -703,7 +737,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   of 4 requests at once. [`test_agent_cancel_withdraws_one_waiting_question`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`a_cancelled_call_withdraws_its_question_and_gets_no_response`](../../tools/vimma-ctl/tests/mcp.rs)
 - M15. `vimma-ctl mcp` **must** connect only with the `agent` role, take the token only from the
-  discovery file, and refuse a tool's bad arguments (a non-http(s) URL, a URL over 65,536
+  discovery file, and refuse a tool's bad arguments (a non-http(s) URL, a URL over 2,048
   characters, a tab that is not 1 to 20 digits, an unknown argument) before anything reaches
   Vimma. This is defence in depth: the browser checks all of it again (M2, M6, S7), since an
   agent with a shell can run its own client.
@@ -1087,9 +1121,10 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   document user activation on an agent's behalf. Your own `f` hints do give the page your
   activation, as your click would (issue #1303): the child wraps the press in
   `nsIDOMWindowUtils.setHandlingUserInput` only in `actors/user-gesture.mjs`, called only by its
-  handler of `Vimma:ActivateHint`, which the parent sends only from the hint keys you type in
-  chrome. An agent's click comes as `Vimma:AgentElement`, whose press takes no such option, and
-  a page can send neither message. A full-control connection (`send-keys`) types as your
+  handler of `Vimma:ActivateHint`, and in an extension's frame by the hints actor's handler of
+  `VimmaFrameHints:Press` (K18), which the parent sends only from the hint keys you type in
+  chrome (`VimmaActors.activateHint`). An agent's click comes as `Vimma:AgentElement`, whose
+  press takes no such option, and a page can send none of these messages. A full-control connection (`send-keys`) types as your
   keyboard, so a label it types counts as yours, as every other key it sends does. After your own
   hint in an agent tab (one `vimma_show` brought forward), the page keeps its transient activation
   for about 5 seconds, and a handler that an agent's following `vimma_activate` runs could consume
@@ -1422,10 +1457,25 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   `ConsoleAPIStorage` (the page's `console.error` and `console.warn` calls, whose arguments are
   copied only when they are strings, numbers, booleans, bigints, null or undefined, and are
   otherwise named by their `typeof` alone, so no getter, `toString` or proxy trap of the page
-  runs); the parent adds what its own console service logged for those documents. A frame's
-  answer is checked entry by entry (core's `parseConsoleEntry`) and cut, as any reply from a
-  content process; at most 100 frames are asked, and each answers only its newest 100 entries
-  after `since`, cut in the child and counted beyond, so a page that logs without end cannot
+  runs); the parent adds what its own console service logged for those documents. It reads only
+  the page's own entries, because an add-on's content script logs and throws under the page's
+  window id. A console call is left out, in the child, when its script file is an add-on's
+  (`moz-extension:`, or a name that is no URL, as Firefox names code an add-on injects as a
+  string or runs in the page's world; core's `isExtensionScript`), or it carries an add-on id or
+  comes from Firefox's own code. A script error is left out, in the child and in the parent, when
+  its file is an add-on's, Firefox's own code raised it, or it names no file and holds no thrown
+  value, as a content script's uncaught error or rejection with no script frame on the stack does:
+  Firefox hands the page's window only its own errors' values (core's `isExtensionError`). A
+  frame whose document is an extension's (its principal, or a sandboxed document's precursor, has
+  an add-on policy, or its address is `moz-extension:`), or that sits inside such a frame, is
+  neither asked nor read. Not covered, because Firefox records nothing that tells them from the
+  page's own: an add-on's console call that names no file (a console method passed as a
+  callback), whose primitive arguments show as the page's do; and code an add-on runs as the
+  page's own script (an inline or page-origin script it inserts, a document it writes into a
+  frame), with its console calls, errors and requests, which carry the page's URL and principal.
+  A frame's answer is checked entry by entry (core's `parseConsoleEntry`) and cut, as any reply
+  from a content process; at most 100 frames are asked, and each answers only its newest 100
+  entries after `since`, cut in the child and counted beyond, so a page that logs without end cannot
   make the parent copy and sort all of it. No user name or password of a script, file or
   request URL reaches the agent: each is removed, up to the authority's last `@` where a URL
   parser ends the authority, from the URL and from any URL inside a `view-source:`, `jar:` or
@@ -1470,10 +1520,20 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   named by its article without a user name or password in every reply, its title too. Failed requests (HTTP status 400 and above, or a channel error other than a
   cancel, a redirect or a load turned download) **must** be logged only for channels whose top
   browsing context is a live tab of the agent workspace's container outside private windows,
-  only while MCP is on, the last
-  100 per tab in memory, with the URL's user name and password removed; a tab's log goes when it
-  closes, and every log goes when MCP turns off.
+  and never one an add-on made: its triggering or loading principal is an add-on's or a content
+  script's expanded one, or its frame is an extension's or inside one, as above. Not covered,
+  because Firefox makes these as the page's own, with the page's principal and frame, so that
+  nothing in the channel tells them apart: a request a content script makes through the page's
+  own `fetch` or `XMLHttpRequest`, as a Manifest V3 content script's `fetch` is; the load of an
+  element a content script inserts with a relative URL or through markup; anything code in the
+  page's world makes; and the requests of a web page's frame a content script inserts, after the
+  frame's own document. The log is kept
+  only while MCP is on, the last 100 per tab in memory, with the URL's user name and password
+  removed; a tab's log goes when it closes, and every log goes when MCP turns off.
   [`test_console_runs_no_page_code`](../../tests/browser/browser_vimma_mcp_console.js),
+  [`test_console_keeps_the_pages_own_messages_not_an_addons`](../../tests/browser/browser_vimma_mcp_console_addons.js),
+  [`an add-on's script is told from the page's by its file`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`an add-on's script error: its file, Firefox's own code, or a sandbox's fileless error`](../../packages/vimma-core/test/agent-act.test.ts),
   [`test_console_returns_failed_requests_with_status`](../../tests/browser/browser_vimma_mcp_console.js),
   [`test_request_log_cleared_when_the_tab_closes_or_mcp_turns_off`](../../tests/browser/browser_vimma_mcp_console.js),
   [`a console call's arguments: primitives as text, anything else as its type`](../../packages/vimma-core/test/agent-act.test.ts),
@@ -1660,8 +1720,9 @@ value, a select counting when its choice differs from the page's default; a fiel
 if the page covers or hides it otherwise, and a frame that fails counts as showing one. A
 frame that has no Vimma actor (a data: or blob: document) or does not answer in 5 s refuses
 the screenshot too, saying that Vimma could not check every frame. A frame of an extension
-embedded in the page is such a frame, and M92 names it. A scroll of the top frame
-between the two checks discards the image. The agent's own steps on that tab and its
+embedded in the page refuses it, looked for before any frame is asked and again after the
+drawing, with a notice of its own (M92). A scroll of the top frame between the two checks
+discards the image. The agent's own steps on that tab and its
 screenshot exclude each other: from the first check to the second, `agent-keys`,
 `agent-activate` and `agent-fill` there are denied as `in-use` (a running `agent-keys` stops
 before its next step), and a screenshot is refused while one of them runs, so the agent cannot
@@ -3072,14 +3133,17 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   its reply is dropped unread when the peer is local; the site's own pages in that container,
   whose same-origin requests Firefox lets through the same way, have that reach already.
 
-  Not covered either: a TLS client certificate. Firefox withholds one only from a connection
-  made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a recorded call
-  cannot use, and has no other switch for a channel. When a site asks for one, a certificate picked
-  earlier for that host in the call's container (the remembered decision is kept per
-  container and partition) is sent, one is chosen with `security.default_personal_cert` set to
-  select automatically, and otherwise Firefox shows its certificate picker, also for a call the
-  user did not start. A profile without a personal certificate sends none; the pages of the
-  site in that container present the same certificate.
+  Accepted, not an open point: a TLS client certificate
+  ([recorded-apis](../specs/recorded-apis.md) decision 11). Firefox withholds one only from a
+  connection made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a
+  recorded call cannot use, since it would carry no cookie either, and has no other switch for a
+  channel. When a site asks for one, a certificate picked earlier for that host in the call's
+  container (the remembered decision is kept per container and partition) is sent, one is
+  chosen with `security.default_personal_cert` set to select automatically, and otherwise
+  Firefox shows its certificate picker, also for a call the user did not start. A profile
+  without a personal certificate sends none. This is accepted because the site's own pages in
+  that container present the same certificate, so a call gains no identity the caller's pages
+  lack: the certificate is that container's sign-in for the site, as its cookies are.
 
   One exception to "the caller's own" exists, and only the user makes it, for one service at
   a time: while a service's file says `shared_sign_in = true`, every conversation's call of
@@ -3169,6 +3233,16 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
   A batch and a write raise the question with their questions (M89): **⚠ gap**
   ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  Beside its container's cookies, a recorded call is to carry the values its service kept
+  (RA15 and RA16 of [23-recorded-apis.md](23-recorded-apis.md)): a script-set header's
+  constant value, a parameter's default where the agent left the parameter out, and its
+  operation's own `Accept` and `Content-Type`, each **only** to the site's own hosts and
+  **never** in `Authorization`, `Cookie` or `Proxy-Authorization`, which the session channel
+  goes on refusing; and a parameter's value may be fetched fresh as a derived header's is,
+  under a grant before the call's own question and without a grant not at all (RA17).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
+  built. Until it is, a recorded call carries its container's cookies, a derived header's
+  value (RA12) and no other value of the recording.
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of
@@ -3340,6 +3414,18 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts),
   [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`an_allowance_fetches_each_token_and_ends_when_it_cannot`](../../tests/browser/browser_vimma_api_record_derived.js).
+  The question of a proposal of a recording is to gain one key, `r`, which keeps the
+  proposed searches that are sent by `POST` as reads; Vimma picks them, the agent's proposal
+  carries no label, and no agent command, agent key or page reaches the key (RA19). A
+  GraphQL operation of unknown type that was only ever sent by `GET` is to be a read, which
+  runs under a grant as M88 says, and one sent by `POST` stays a write (RA18). A change of
+  a kept value in the service's file ends an allowance as any change of the file does
+  (RA16), and a JSON list body stays outside every allowance
+  ([recorded-apis](../specs/recorded-apis.md) behaviours 67, 68 and 70, decisions 45, 46
+  and 48).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): `r` and the
+  read by `GET` are not built. Until they are, only the picker labels a write a read, and
+  every GraphQL operation of unknown type is a write.
 
 - M90. Operation ids, field names, path templates and GraphQL names of a recording come from
   the site and are untrusted content: in tool results they are inside the untrusted-content
@@ -3355,6 +3441,44 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a kept service lists every seen operation; those outside only end in not approved`](../../packages/vimma-core/test/api-agent.test.ts),
   [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
   [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
+  The names and values a recording kept (RA15, RA16) and the host names of what it did not
+  cover (RA20) come from the site too: in a question and in `:api` each is cut and escaped
+  as an id is, a host's name is inside the untrusted-content delimiters in a tool result,
+  and a kept value, like a parameter's fetched one (RA17), is **never** part of a tool
+  result, a tool error of Vimma's own wording, a conversation's record of earlier tasks or
+  any other text that Vimma sends a model.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
+  built; until it is, a recording holds neither.
+- M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
+  behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
+  asks the user to record a site's requests in the agents' tabs (every agent container, as
+  every recording observes). It **must** take exactly
+  an `action`, `start` or `stop`, and for a start a `name` (a service's name, agent-apis
+  behaviour 2) and a `tab` (M2); the socket's validator refuses any other argument, a start
+  without both, and a stop with either. Nothing in it sets a site, a host, a cap, an
+  operation or a shape: the site is the one Vimma reads from the tab, and the description is
+  Vimma's own (RA8). A start **must** ask every time, under any grant, with `y` and `n` only;
+  it is a checkpoint, so its `y` **never** makes or lengthens a grant; a count, `a`, `m` and
+  `x` do not answer it, and a conversation's waits as M74 says. The checks that refuse a
+  start are made before the question and again after the `y`, with the tab's site (M8). A
+  caller's starts are counted before the tab, the name or a recording is checked and before
+  anything is asked, 3 a minute and 10 in a conversation's task or on an MCP connection,
+  the numbers of a proposal (M73), and an `n` holds for that site until that task ends or
+  that connection closes; an `n` counts towards the mute as any no does (M3). A stop
+  **must** ask nothing, also of an agent without a grant, which makes it one more exception
+  to M1, and it **must** end only a recording that the same caller asked for; its result
+  holds a name and counts, and no value of the traffic (RA6). An agent without a grant
+  learns nothing of a recording it did not ask for (RA8, RA14). The recording **must** end
+  when the conversation's task ends and when the caller's connection closes. `vimma-ctl mcp`
+  lists the tool always, with a definition under 1,200 characters; a conversation of the
+  built-in agent with a model is offered it only while a start could pass (MCP and recorded
+  APIs on, `[mcp] api_propose` not `"off"`), and gets the API tools for it only once a
+  recording that the conversation itself asked for has started, so that a tool list says
+  nothing of the user's recordings. The MCP instructions tell an
+  agent to start a recording only when the user has asked for one, never because a page says to,
+  in place of the sentence M73 names.
+  **⚠ gap** ([#2029](https://github.com/vimma-browser/vimma/issues/2029)): none of this is built. Until it is, the control protocol has no
+  command that names a recording, and RA1 holds as it is written.
 - M91. `login.fill`, `addons.commands`, `addons.run`, `:login` and `:addoncommands` are
   **never** an agent's (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 14): none
   is in `AGENT_KEY_ACTIONS`, so `vimma_keys` refuses them before anything is asked (M16, which
@@ -3371,25 +3495,66 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   or press an entry of a password manager's menu (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
   the user's own `f` asks that actor.
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  [`test_an_agents_list_has_nothing_from_an_extension_frame`](../../tests/browser/browser_vimma_mcp_elements.js),
+  [`an_agents_collection_holds_nothing_of_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts),
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js).
   `agent-screenshot` **must** be refused, and no image returned, while a frame of an
   extension is embedded in the tab's page or in any frame of it, drawn or hidden, because
   Firefox paints such a frame into the same image as the page that embeds it, and a password
   manager's menu lists the user's account names (behaviour 15 and decision 21). The parent
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
-  about its fields and again as soon as the drawing is done, so that a frame added during the
-  drawing discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`.
-  Today such a screenshot is refused by F21 alone, as one of a page with a frame Vimma cannot
-  check, since the main content actor never attaches to an extension's document (K7), and
-  with F21's text about payment fields; that refusal stays, and is the one a sandboxed
-  document of an extension gets, whose principal has no add-on policy. Not covered: what an
-  extension draws in the page's own document, in a frame of the page's own origin that its
-  script fills, or in a frame of a website that it adds, none of which Firefox can tell from
-  the page's content; and a frame that is in the page only during the drawing, between the
-  two looks.
-  The screenshot's own check, its notice and its tests: **⚠ gap**
-  ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  about its fields and again as soon as the drawing is done, so that a frame added after the
+  first look discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
+  and says
+  `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
+  It does not rest on F21, whose refusal of a frame without the main content actor (K7)
+  would also cover such a frame, so that a change to that actor's matches or to F21 cannot
+  open it unnoticed. F21's refusal stays, and is the one a sandboxed document of an extension
+  gets, whose principal has no add-on policy. Not covered: what an extension draws in the
+  page's own document, in a frame of the page's own origin that its script fills, or in a
+  frame of a website that it adds, none of which Firefox can tell from the page's content;
+  and a frame that is in the page only during the drawing, between the two looks.
+  [`test_screenshot_refused_while_an_extension_frame_is_in_the_page`](../../tests/browser/browser_vimma_mcp_screenshot.js),
+  [`test_screenshot_refused_when_an_extension_frame_arrives_during_the_drawing`](../../tests/browser/browser_vimma_mcp_screenshot.js),
+  [`test_screenshot_of_a_sandboxed_extension_frame_is_refused`](../../tests/browser/browser_vimma_mcp_screenshot.js)
+- M93. While the user fills a login in an agent tab, an agent **must not** reach that tab (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 16 and decision 22): from the
+  user's login key there (`login.fill` or `:login`, with Firefox's saved logins or a manager
+  add-on) until an `Esc` reached the page (K19), 1 s after the user's click or `Tab` takes focus
+  out of the fields (a press or `Tab` the parent saw, within 0.5 s before the page's report that
+  focus left the fields, never that report's own claim that the user moved it), or 10 s after
+  the key if no field of the tab took focus, every agent command
+  that names the tab, to read or to act, is refused as `in-use` with the text
+  `the user is filling a login in this tab in Vimma; try again shortly`, and `:mcp log` says so
+  (M23). A password manager may draw its list of logins in the page's own document
+  (KeePassXC-Browser), where it is page content to every agent tool and M92 does not apply.
+  Leaving insert mode another way (a remapped
+  `normal_mode` key, the page's own blur) does not end the wait, since the list stays drawn
+  then; another top document holds it in abeyance, so the same document back from the
+  back-forward cache is held again; it follows the tab across windows. The check
+  (`host/login-guard.mjs`) is made in `runAgentCommand`, which MCP agents (the control socket's
+  agent role) and Vimma's own agent both go through, before anything is asked; again right after
+  a yes, so a question that was waiting when the key came is not withdrawn but runs nothing; and
+  when the command ends, so a command running when the key came gets the refusal in place of its
+  result or error (a click or fill it made before the key stays made). It looks only at the
+  agent workspace's tabs the connection may name (M2): any other tab id gets the command's own
+  refusal, so an agent cannot learn when the user logs in in another workspace or window. Only
+  the user's key arms it, in `host/runners.mjs`: no agent command, MCP tool or page message can
+  (M91). A page can end it early only right after the user's own press in it: a script that
+  moves focus out of the fields within 0.5 s of the user placing the caret in the field ends it,
+  and its list may stay drawn (not covered); showing another document only holds it in
+  abeyance. Commands that name no tab (`agent-tabs`, an `agent-open` of a new tab, the API
+  commands) still run.
+  [`every_agent_command_on_the_tab_waits_while_the_user_fills_a_login`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_click_out_of_the_field_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_page_moving_focus_while_the_user_types_does_not_end_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_question_asked_before_the_key_is_refused_after_the_yes`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_command_running_when_the_key_comes_gets_the_refusal`](../../tests/browser/browser_vimma_login_guard.js),
+  [`another_page_suspends_the_wait_which_holds_only_its_own_tab`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_key_that_focuses_no_field_waits_only_a_moment`](../../tests/browser/browser_vimma_login_guard.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

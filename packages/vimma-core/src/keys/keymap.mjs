@@ -27,6 +27,7 @@ import {
 } from "./keys.mjs";
 import { MODES, isKeymapTable } from "./modes.mjs";
 import { formatPath } from "../config/toml.mjs";
+import { addonTargetText, parseAddonTarget } from "../ui/addon-run.mjs";
 
 /** @import { Chord } from "./keys.mjs" */
 /** @import { BindingElement } from "./keys.mjs" */
@@ -34,6 +35,10 @@ import { formatPath } from "../config/toml.mjs";
 /** @import { Mode } from "./modes.mjs" */
 /** @import { UserConfig } from "../config/defaults.mjs" */
 /** @import { Context } from "./modes.mjs" */
+/** @import { AddonTarget } from "../ui/addon-run.mjs" */
+
+/** The overlay group of the `[addons.keys]` bindings, the actions' own Add-ons group. */
+export const ADDONS_GROUP = "Add-ons";
 
 /**
  * A trie the keymap builds: one per mode, and `pdf` for normal mode in the pdf context
@@ -173,6 +178,25 @@ function asList(v, path) {
  * @returns {KeymapTarget}
  */
 const target = (mode, context) => (mode === "normal" && context === "pdf" ? "pdf" : mode);
+
+/**
+ * The modes a `[keys]` binding reaches, by its first key. A chord with ctrl, alt or meta, or a
+ * function key (firefox-keys decision 7), works in every mode, as Firefox's own keys do. A leader
+ * binding works in the side panel too: `<leader>n` closes what it opened (m3-workspaces 6); the
+ * panel takes plain keys itself, so a leader there types nothing.
+ * @param {BindingElement | undefined} first
+ * @returns {KeymapTarget[]}
+ */
+function keysModes(first) {
+  const global =
+    !!first &&
+    ("special" in first
+      ? first.special === "prefix"
+      : first.ctrl || first.alt || first.meta || /^f\d+$/.test(first.key));
+  if (global) return [...TARGETS];
+  const leader = !!first && "special" in first && first.special === "leader";
+  return leader ? ["normal", "panel", "pdf"] : ["normal", "pdf"];
+}
 
 /**
  * `a`, `a and b`, `a, b and c`.
@@ -322,19 +346,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     asList(value, formatPath(["keys", name])).forEach((text, i) => {
       const path = formatPath(Array.isArray(value) ? ["keys", name, i] : ["keys", name]);
       const els = notation(() => parseBinding(text), path);
-      const first = els[0];
-      // A chord with ctrl, alt or meta, or a function key (firefox-keys decision 7), works in
-      // every mode, as Firefox's own keys do.
-      const global =
-        !!first &&
-        ("special" in first
-          ? first.special === "prefix"
-          : first.ctrl || first.alt || first.meta || /^f\d+$/.test(first.key));
-      // A leader binding works in the side panel too: `<leader>n` closes what it opened
-      // (m3-workspaces 6). The panel takes plain keys itself, so a leader there types nothing.
-      const leader = !!first && "special" in first && first.special === "leader";
-      /** @type {KeymapTarget[]} */
-      const modes = global ? [...TARGETS] : leader ? ["normal", "panel", "pdf"] : ["normal", "pdf"];
+      const modes = keysModes(els[0]);
       const { chords, labels, seq } = concretise(els);
       entries.push({
         text,
@@ -468,6 +480,8 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     });
   }
 
+  /** @type {Set<string>} the chords [firefox] enable gives back to Firefox */
+  const givenBack = new Set();
   // [firefox] enable gives a chord back to Firefox (docs/specs/firefox-keys.md decision 9): the
   // default bindings on it go, in every mode. A modal default goes only when it is that Firefox
   // key's own action (normal-mode esc is stop_loading); the side panel's esc stays the panel's.
@@ -475,6 +489,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   asList(user.firefox?.enable ?? [], "firefox.enable").forEach((text, i) => {
     const path = formatPath(["firefox", "enable", i]);
     const chord = formatKey(notation(() => parseKey(text), path));
+    givenBack.add(chord);
     const firefoxActions = new Set(
       firefoxShortcuts({ mac })
         .filter((r) => r.chord === chord && r.action)
@@ -520,6 +535,77 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
       }
       if (lost) taken.push([u, d]);
     }
+  }
+
+  // [addons.keys] (docs/specs/keyboard-logins.md behaviour 12, decision 10): each entry is a
+  // binding of addons.run whose add-on and command come from its key in config.toml, fixed here;
+  // nothing typed later and no page supplies them. It reaches the modes a [keys] binding of the
+  // same key does. It is read after every other table, so that a key another binding has, in any
+  // of those modes, is refused at the entry and names that binding: only that binding is dropped,
+  // and the other bindings, its own included, stand.
+  /** @type {Map<string, ActionDef & { addon: AddonTarget }>} by name, in config order */
+  const addonDefs = new Map();
+  /** @type {{ path: string, message: string }[]} */
+  const addonRefused = [];
+  for (const [key, value] of Object.entries(user.addons?.keys ?? {})) {
+    const at = formatPath(["addons", "keys", key]);
+    const read = parseAddonTarget(key);
+    if ("error" in read) throw new KeymapError(read.error, at);
+    const list = asList(value, at);
+    const text = addonTargetText(read.target);
+    // `<id>` and `<id>/_execute_action` are one target, so one row with the keys of both.
+    const name = `addon:${text}`;
+    let def = addonDefs.get(name);
+    if (!def) {
+      const { id, command } = read.target;
+      def = Object.freeze({
+        name,
+        id: "addons.run",
+        group: ADDONS_GROUP,
+        description: command === null ? `Open the popup of ${id}` : `Run ${command} of ${id}`,
+        addon: read.target,
+      });
+      addonDefs.set(name, def);
+    }
+    const action = def;
+    list.forEach((binding, i) => {
+      const path = Array.isArray(value) ? formatPath(["addons", "keys", key, i]) : at;
+      const els = notation(() => parseBinding(binding), path);
+      const modes = keysModes(els[0]);
+      const { chords, labels, seq } = concretise(els);
+      // The prefix or the leader alone would put the add-on on the node every other binding
+      // starts from: after it, only the timeout would tell the two apart.
+      const kept = seq === formatKey(prefix) ? "prefix" : seq === formatKey(leader) ? "leader" : "";
+      if (kept) {
+        const message = `${JSON.stringify(binding)} is the ${kept}, which must reach every other key`;
+        addonRefused.push({ path, message });
+        return;
+      }
+      const other = entries.find(
+        (e) => e.seq === seq && e.action !== action && modes.some((m) => e.modes.has(m)),
+      );
+      if (other) {
+        const message = `${JSON.stringify(binding)} is already bound to ${other.action.name}`;
+        addonRefused.push({ path, message });
+        return;
+      }
+      if (givenBack.has(formatKey(/** @type {Chord} */ (chords[0])))) {
+        const message = `${JSON.stringify(binding)} is given back to Firefox in [firefox] enable`;
+        addonRefused.push({ path, message });
+        return;
+      }
+      entries.push({
+        text: binding,
+        action,
+        seq,
+        chords,
+        labels,
+        layer: "keys",
+        modes: new Set(modes),
+        user: true,
+        path,
+      });
+    });
   }
 
   // Build one trie per mode and one for the pdf context; detect conflicts within each.
@@ -599,7 +685,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   };
 
   // Named once every key is taken, so a default that loses two keys never lists one as kept.
-  const warnings = taken.map(([u, d]) => {
+  const takenWarnings = taken.map(([u, d]) => {
     const name = d.action.name;
     overridden.add(name);
     const kept = listBindings(name, (text) => text);
@@ -611,12 +697,16 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
           " bind it under [keys] to get it back",
     };
   });
+  const warnings = [...takenWarnings, ...addonRefused];
 
   return {
     prefix,
     leader,
     timeoutMs,
-    /** Each default key a [keys] binding of the user's took, at that binding's path (#1633). */
+    /**
+     * Each default key a [keys] binding of the user's took, at that binding's path (#1633), and
+     * each `[addons.keys]` binding left out because another binding has its key.
+     */
     warnings,
     /**
      * The trie a key is looked up in: the mode's, or the pdf context's in normal mode; on a site
@@ -757,6 +847,20 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
           name: d.name,
         }))
         .filter((c) => c.bindings.length > 0),
+    /**
+     * The `[addons.keys]` entries that bind a key, one per target, in config order: the
+     * overlay's rows in the Add-ons group (docs/specs/keyboard-logins.md behaviour 12).
+     * @returns {{ name: string, target: AddonTarget, description: string, bindings: string[] }[]}
+     */
+    addonKeys: () =>
+      [...addonDefs.values()]
+        .map((d) => ({
+          name: d.name,
+          target: d.addon,
+          description: d.description,
+          bindings: listBindings(d.name, (t) => displayBinding(t, { prefix, leader })),
+        }))
+        .filter((k) => k.bindings.length > 0),
   };
 }
 

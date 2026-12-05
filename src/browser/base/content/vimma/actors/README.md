@@ -13,6 +13,12 @@ submission blocker, `submit-marks.mjs` (security.md M28), which both import by r
 that its marks and its observer stay one instance. `actor-for.mjs` finds a frame's actor for
 both.
 
+`VimmaFrameHintsChild.sys.mjs` is a second actor, with no parent module, for an extension's
+frame embedded in a web page (`moz-extension:` documents, which `VimmaChild` never matches): it
+answers the parent's `VimmaFrameHints:Collect` with rectangles and kinds, no text, and
+`VimmaFrameHints:Press` for a label the user typed (docs/security/13-page-modes.md, K18).
+`extension-frame.mjs` tells such a frame from its principal, for the hint collection and the host.
+
 The agent's page work in a frame (its listed elements, clicks, fills, submissions, waits and
 console reads) is `agent-page.mjs`, which only `VimmaChild` may import (`RESTRICTED` in
 `tools/layering/layers.ts`; security.md section 12).

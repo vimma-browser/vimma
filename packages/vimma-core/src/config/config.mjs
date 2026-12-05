@@ -58,7 +58,11 @@ import {
 } from "./bookmarks-file.mjs";
 import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
-import { quarantineProblem, resolveDownloadDir } from "../agent/agent-downloads.mjs";
+import {
+  DOWNLOADS_TOKEN,
+  quarantineProblem,
+  resolveDownloadDir,
+} from "../agent/agent-downloads.mjs";
 import { resolveSearch, validateSearch } from "./search.mjs";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
@@ -265,8 +269,14 @@ const TOP_KEYS = [
   "statusbar",
   "tabs",
   "passwords",
+  "addons",
 ];
-const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites"]);
+const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites", "addons"]);
+/**
+ * `[addons]`: only `[addons.keys]`, whose entries compileKeymap checks
+ * (docs/specs/keyboard-logins.md behaviour 12).
+ */
+const ADDONS_KEYS = ["keys"];
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
 const THEME_KEYS = ["source", "name", "appearance", "font", "font_size", "colors"];
 const THEME_NAMES = Object.keys(BUILTIN_THEMES);
@@ -952,6 +962,13 @@ function validate(raw, warnings = []) {
     }
   }
 
+  if (isTable(raw.addons)) {
+    for (const [key, v] of Object.entries(raw.addons)) {
+      if (key === "keys") table(["addons", key], v);
+      else unknownKey(["addons", key], key, ADDONS_KEYS);
+    }
+  }
+
   if (isTable(raw.updates)) {
     for (const [key, v] of Object.entries(raw.updates)) {
       const path = ["updates", key];
@@ -1391,9 +1408,9 @@ function resolveCliProvider(p) {
 }
 
 /**
- * Why `[mcp] download_dir` is not a quarantine folder (decision 31 b), or null: `~/…` or an
- * absolute path, never home, `/` or the Downloads folder itself. The browser checks the folder
- * Firefox downloads to as well, when it uses it.
+ * Why `[mcp] download_dir` is not a quarantine folder (decision 31 b), or null: `~/…`,
+ * `<downloads>/…` (the system's downloads folder, #1984) or an absolute path, never home, `/` or
+ * the Downloads folder itself. The browser checks the real folders as well, when it uses them.
  * @param {unknown} v
  * @returns {string | null} `"type"` for a value that is not a string
  */
@@ -1401,11 +1418,15 @@ function downloadDirProblem(v) {
   if (typeof v !== "string") return "type";
   if (hasControl(v)) return "must not contain control characters";
   if (v.startsWith("$")) return "must not start with $: write ~/ for your home folder";
-  if (!(v === "~" || v.startsWith("~/") || v.startsWith("/"))) return "must start with ~/ or /";
+  const token = v === DOWNLOADS_TOKEN || v.startsWith(`${DOWNLOADS_TOKEN}/`);
+  if (!(token || v === "~" || v.startsWith("~/") || v.startsWith("/"))) {
+    return `must start with ~/, / or ${DOWNLOADS_TOKEN}/`;
+  }
   if (v.split("/").includes("..")) return "must not contain ..";
-  // `~` stands for a home folder no real path can be: the checks see `~/…` as under home.
+  // `~` stands for a home folder no real path can be: the checks see `~/…` as under home, and
+  // `<downloads>` as the Downloads folder in it, so that `<downloads>` alone is that folder itself.
   const HOME = "/~";
-  return quarantineProblem(resolveDownloadDir(v, HOME), HOME);
+  return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
 /**
@@ -1651,6 +1672,7 @@ export function parseConfig(text, { mac = false, routesFile = false } = {}) {
           unbind: user.unbind,
           firefox: user.firefox,
           sites: user.sites,
+          addons: user.addons,
         },
         { mac },
       );

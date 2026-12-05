@@ -372,15 +372,16 @@ describe("e2e.yml Beta mode", () => {
     });
     const r = spawnSync("bash", ["-e", "-c", script(step(e2e, id))], {
       encoding: "utf8",
-      env: { PATH: `${dir}:${process.env.PATH}`, BETA: beta, RUNNER_TEMP: "/t" },
+      env: { PATH: `${dir}:${process.env.PATH}`, BETA: beta, RUNNER_TEMP: "/t", SHARD: "2" },
     });
     return { status: r.status, argv: readFileSync(record, "utf8").trim().split("\n").join(" ") };
   };
 
-  it("a release run's suite commands are exactly as before, and fail their step", () => {
+  // Issue #2005: each Linux mochitest job runs its shard of tests/browser/.
+  it("a release run's suite commands are as before, on this shard's files, and fail their step", () => {
     expect(runStep("mochitest", "false")).toEqual({
       status: 3,
-      argv: "run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 tests/browser/",
+      argv: "run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 --shard=2/3",
     });
     expect(runStep("e2e", "false")).toEqual({ status: 3, argv: "run e2e -- --artifact" });
   });
@@ -390,7 +391,7 @@ describe("e2e.yml Beta mode", () => {
       status: 3,
       argv:
         "run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 " +
-        "--log-tbpl=/t/mochitest.tbpl.log tests/browser/",
+        "--log-tbpl=/t/mochitest.tbpl.log --shard=2/3",
     });
     expect(runStep("e2e", "true")).toEqual({
       status: 3,
@@ -399,19 +400,26 @@ describe("e2e.yml Beta mode", () => {
     for (const id of ["mochitest", "e2e"]) {
       expect(step(e2e, id), id).toContain("BETA: ${{ steps.mode.outputs.beta }}");
     }
+    // each job hands its log or report over; the aggregate job combines them
+    expect(e2e).toContain("for f in mochitest.tbpl.log e2e-report.json; do");
     expect(step(e2e, "suite-results")).toContain(
-      '--mochitest-log "$RUNNER_TEMP/mochitest.tbpl.log"',
+      '--part "mochitest=$parts/suite-part-mochitest-1"',
     );
   });
 
   it("writes and uploads suite-results.json only in beta mode, even after a failed step, never on a cancelled run", () => {
+    // each Linux suite job hands over its steps context, after a failed step too
+    const handover = e2e.slice(e2e.indexOf("- name: This job's results for suite-results.json"));
+    expect(handover).toMatch(
+      /^[^]*?if: "!cancelled\(\) && steps\.mode\.outputs\.beta == 'true'"\n\s+env:\n\s+STEPS: \$\{\{ toJSON\(steps\) \}\}\n/,
+    );
+    // the aggregate job combines them
     const write = step(e2e, "suite-results");
-    expect(write).toContain(`if: "!cancelled() && steps.mode.outputs.beta == 'true'"`);
-    expect(write).toContain("STEPS: ${{ toJSON(steps) }}");
+    expect(write).toContain(`if: "!cancelled() && needs.suites.outputs.beta == 'true'"`);
     expect(write).toContain("node tools/upstream/suite-results.ts");
     const upload = e2e.slice(e2e.indexOf("id: suite-results"));
     expect(upload).toMatch(
-      /- name: Upload suite-results\.json[^]*?if: "!cancelled\(\) && steps\.mode\.outputs\.beta == 'true'"[^]*?name: suite-results\n/,
+      /- name: Upload suite-results\.json[^]*?if: "!cancelled\(\) && needs\.suites\.outputs\.beta == 'true'"[^]*?name: suite-results\n/,
     );
   });
 
@@ -519,7 +527,7 @@ describe("e2e.yml Beta mode", () => {
 
   it("a release run uploads failed screenshots as before; a beta run when the e2e step failed", () => {
     expect(e2e).toContain(
-      "if: failure() || (steps.mode.outputs.beta == 'true' && steps.e2e.outcome == 'failure')",
+      "if: matrix.part == 'e2e' && (failure() || (steps.mode.outputs.beta == 'true' && steps.e2e.outcome == 'failure'))",
     );
   });
 });

@@ -257,6 +257,8 @@ declare const SHOP_HASHES: Readonly<{
   Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467";
   PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85";
   AddToList: "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0";
+  Category: "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d";
+  SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327";
 }>;
 /**
  * The shop's .sjs for one case, with `params` in its query.
@@ -311,6 +313,10 @@ type ShopLogEntry = {
    * Sec-Fetch-Site
    */
   fetchSite: string;
+  /**
+   * the If-None-Match header, which the browser's cache sends
+   */
+  ifNoneMatch: string;
   contentType: string;
   /**
    * the request body's text, cut at 2,000 characters
@@ -334,6 +340,7 @@ type ShopLogEntry = {
  * @property {string} origin
  * @property {string} referer
  * @property {string} fetchSite  Sec-Fetch-Site
+ * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
  * @property {string} contentType
  * @property {string} body  the request body's text, cut at 2,000 characters
  * @property {number} status  what the shop answered
@@ -342,14 +349,15 @@ type ShopLogEntry = {
  * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
  * `status`: a JSON error with `code` (default 404) and, with `retry`, a Retry-After header;
  * `field`: every JSON reply wrapped in `{ "result": … }`, so that each recorded top-level field
- * is missing; `html`: a 200 HTML challenge page; `pq`: an unknown persisted query for every
- * hash sent without its document; `off`: as recorded. `path` limits it to paths that start
- * with it.
- * @param {"status" | "field" | "html" | "pq" | "off"} mode
+ * is missing; `fewer`: every JSON object reply without its last top-level field; `html`: a 200
+ * HTML challenge page; `html-error`: that page with `code` (default 404), as a site's or a
+ * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
+ * `off`: as recorded. `path` limits it to paths that start with it.
+ * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
  * @param {{ code?: number, retry?: number, path?: string }} [options]
  */
 declare function setShopDrift(
-  mode: "status" | "field" | "html" | "pq" | "off",
+  mode: "status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off",
   {
     code,
     retry,
@@ -911,10 +919,31 @@ declare class Client {
 declare const FRAME_ADDON_ID = "frames@vimma.test";
 declare const FRAME_PAGE: string;
 /**
- * Installs and starts the fixture add-on; the caller unloads it.
+ * Installs and starts the fixture add-on; the caller unloads it. By default it draws its menu at
+ * once, in the fixture page's top document; the options draw it elsewhere or otherwise.
+ * @param {{ matches?: string, allFrames?: boolean, style?: string, sandbox?: boolean,
+ *   when?: string }} [o]
+ *   matches: the pages it draws in, as a content script's match pattern;
+ *   allFrames: in frames of other sites too, not only in top documents;
+ *   style: the frame's own style (hidden, for example);
+ *   sandbox: a sandboxed frame, whose document's principal is a null principal and so carries
+ *   no add-on policy;
+ *   when: the name of an event on the page's document that draws it, instead of at once.
  * @returns {Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>}
  */
-declare function installFrameAddon(): Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>;
+declare function installFrameAddon({
+  matches,
+  allFrames,
+  style,
+  sandbox,
+  when,
+}?: {
+  matches?: string;
+  allFrames?: boolean;
+  style?: string;
+  sandbox?: boolean;
+  when?: string;
+}): Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>;
 /**
  * The add-on's frame in `browser`'s fixture page, once its document is in and laid out.
  * @param {XULBrowserElement} browser
@@ -1014,6 +1043,8 @@ declare function fixtureBackground(click: boolean, fieldCommand: string | null):
  *   selected tab's page and focuses it before it reports its run
  * @param {boolean} [options.privateAllowed]  allowed in private windows
  * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
+ * @param {Record<string, string>} [options.files]  more files (a content script), or one that
+ *   replaces the fixture's own; a background script of its own sends `background-ready` too
  * @returns {Promise<FixtureAddon>}
  */
 declare function installFixtureAddon({
@@ -1025,6 +1056,7 @@ declare function installFixtureAddon({
   privateAllowed,
   fieldCommand,
   manifest,
+  files,
 }: {
   id: string;
   name?: string;
@@ -1034,6 +1066,7 @@ declare function installFixtureAddon({
   fieldCommand?: string;
   privateAllowed?: boolean;
   manifest?: Record<string, unknown>;
+  files?: Record<string, string>;
 }): Promise<FixtureAddon>;
 /**
  * Whether focus is inside an add-on's popup in `win`.

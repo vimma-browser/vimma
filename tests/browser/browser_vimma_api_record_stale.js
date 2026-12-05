@@ -3,15 +3,17 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/recorded-apis.md, behaviour 29, decision 14 (security RA11). A read of the
-// kept fixture shop (head_vimma_api_record.js) whose reply is not JSON, lacks a field the shape
-// holds or reports an unknown persisted query marks its operation stale at once; three replies
-// of another status class in a row mark it; one JSON 404 goes back to the agent and marks
-// nothing; a 401 says where to sign in, by the call's container, and marks nothing. A stale
+// kept fixture shop (head_vimma_api_record.js) whose reply is not JSON or reports an unknown
+// persisted query marks its operation stale at once; three replies in a row of another status
+// class, HTML error pages included, or that lack a field the shape holds mark it, the fields
+// only of an operation seen three times or more; one JSON 404 goes back to
+// the agent and marks nothing; a 401 says where to sign in, by the call's container, and marks nothing. A stale
 // operation is refused before anything is sent, and `:api` says `stale` with the count.
 // Behaviour 30 (security RA13): recording the kept shop again shows the diff at the stop, on
 // `:api record stop` and on any other stop; `n` keeps the old description, `y` replaces it,
 // removes the ids gone from `only`, adds none, leaves `write` and the site as they were, clears
-// the stale marks and ends every standing allowance; a recording on another site is refused.
+// the stale marks and ends every standing allowance, and drops the read label (`read_ops`) of an
+// operation changed or gone (decision 20); a recording on another site is refused.
 
 "use strict";
 
@@ -76,11 +78,11 @@ registerCleanupFunction(clearDenies);
 
 /**
  * The shop kept with its reads, the agent workspace signed in, for `task` with an MCP agent
- * under a grant and the folder of the service files; afterwards every grant, count and mark is
- * gone.
- * @param {(c: Client, folder: string) => Promise<void>} task
+ * under a grant and the folder of the service files, with `extra` lines at the end of its file;
+ * afterwards every grant, count and mark is gone.
+ * @param {(c: Client, folder: string) => Promise<void>} task @param {string} [extra]
  */
-async function withStaleShop(task) {
+async function withStaleShop(task, extra = "") {
   await withShopRecording("", async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -95,7 +97,8 @@ async function withStaleShop(task) {
     await IOUtils.writeUTF8(
       PathUtils.join(folder, "shop.toml"),
       `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
-        `only = ["${PRODUCT}", "get-api-search", "get-api-basket", "${SEARCH}"]\nwrite = false\n`,
+        `only = ["${PRODUCT}", "get-api-search", "get-api-basket", "${SEARCH}"]\nwrite = false\n` +
+        extra,
     );
     await ConfigHost.reload();
     await signInShop(shopAgentContainer(), "ann");
@@ -135,9 +138,9 @@ async function shopRow() {
   return items.find((i) => i.display === "shop")?.detail ?? "";
 }
 
-// Behaviour 29: a reply that is not JSON, a missing field and an unknown persisted query each
-// mark the operation stale at once; the call that found it is the stale tool error, the next is
-// refused before anything is sent, and `:api` says so with the count.
+// Behaviour 29: a reply that is not JSON and an unknown persisted query each mark the operation
+// stale at once, a missing field at the third reply in a row; the call that found it is the stale
+// tool error, the next is refused before anything is sent, and `:api` says so with the count.
 addShopTask(async function each_drift_signal_marks_the_operation_stale() {
   await withStaleShop(async (c) => {
     await setShopDrift("html", { path: "/api/products" });
@@ -151,7 +154,13 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     // Another operation still goes.
     Assert.equal((await read(c, "get-api-search", { q: "oat" })).result?.status, 200);
 
-    await setShopDrift("field", { path: "/api/basket" });
+    // An argument may select fewer fields: two replies without one mark nothing.
+    await setShopDrift("fewer", { path: "/api/basket" });
+    for (const n of [1, 2]) {
+      r = await read(c, "get-api-basket");
+      Assert.equal(r.result?.status, 200, `${n}: returned to the agent`);
+    }
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "two without a field: no mark");
     r = await read(c, "get-api-basket");
     Assert.stringContains(r.error?.message ?? "", "get-api-basket of shop no longer matches");
 
@@ -177,6 +186,19 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
   });
 });
 
+// Behaviour 29: the fields every reply of an operation seen fewer than three times held say too
+// little of what the site always sends, so a reply without them is no drift (the search was seen
+// twice).
+addShopTask(async function a_field_missing_from_an_operation_seen_twice_marks_nothing() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("field", { path: "/api/search" });
+    for (const q of ["oat", "rye", "tea", "jam"]) {
+      Assert.equal((await read(c, "get-api-search", { q })).result?.status, 200, q);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
+  });
+});
+
 // Behaviour 29, decision 14: one JSON 404 goes back to the agent and marks nothing; two replies
 // of another class then one of the recorded class mark nothing; three in a row mark it.
 addShopTask(async function three_replies_of_another_class_in_a_row_mark_it() {
@@ -193,6 +215,32 @@ addShopTask(async function three_replies_of_another_class_in_a_row_mark_it() {
     }
     Assert.ok(!(await shopRow()).includes("stale"), "two in a row mark nothing");
     r = await read(c, PRODUCT, { p1: "17" });
+    Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
+    Assert.stringContains(await shopRow(), "stale (1 operation)");
+  });
+});
+
+// Behaviour 29, decision 14: a page that is not JSON with a status of another class (an error
+// page) is counted as any reply of another class: one marks nothing, the third in a row does.
+addShopTask(async function an_html_error_page_counts_towards_the_three() {
+  await withStaleShop(async (c) => {
+    // Another product each time, so that the loop breaker (the same read four times) stays out.
+    const nth = (/** @type {number} */ n) => read(c, PRODUCT, { p1: String(n) });
+    await setShopDrift("html-error", { code: 404, path: "/api/products" });
+    for (const n of [1, 2]) {
+      const r = await nth(n);
+      Assert.ok(!(r.error?.message ?? "").includes("no longer matches"), `${n}: not stale`);
+      // The site's error page is not shown to the agent, only its status.
+      Assert.equal(r.result?.status, 404, `${n}: the status comes back`);
+      Assert.ok(!JSON.stringify(r).includes("Just a moment"), `${n}: the page is not shown`);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "two in a row mark nothing");
+    await setShopDrift("off");
+    Assert.equal((await nth(3)).result?.status, 200, "the operation still reads");
+    await setShopDrift("html-error", { code: 502, path: "/api/products" });
+    for (const n of [4, 5]) await nth(n);
+    Assert.ok(!(await shopRow()).includes("stale"), "the recorded class started the count again");
+    const r = await nth(6);
     Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
     Assert.stringContains(await shopRow(), "stale (1 operation)");
   });
@@ -334,6 +382,35 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     const refused = await read(c, "get-api-session");
     Assert.ok(refused.error, "an operation outside only is refused");
   });
+});
+
+// Behaviour 30, decision 20: the question names the read labels a `y` drops, and the `y` drops
+// the label of an operation the new recording no longer holds; `n` keeps it.
+addShopTask(async function a_yes_drops_the_read_label_of_an_operation_gone() {
+  await withStaleShop(async (_c, folder) => {
+    const labelled = 'read_ops = ["post-api-favourites"]\n';
+    const shop = await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.stringContains(shopPromptText(), "no longer labelled reads: post-api-favourites");
+    EventUtils.synthesizeKey("n");
+    await until(() => shopNoticeText() === "shop: the kept description stays", "n keeps it");
+    Assert.stringContains(await IOUtils.readUTF8(SHOP_TOML(folder)), labelled, "n keeps the label");
+
+    await recordShopAgain(shop);
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+      "y replaces it",
+    );
+    Assert.stringContains(shopNoticeText(), "no longer labelled reads: post-api-favourites");
+    const now = await IOUtils.readUTF8(SHOP_TOML(folder));
+    Assert.stringContains(now, "read_ops = []\n", "the label is dropped");
+    Assert.deepEqual(ApiHost.service("shop")?.readOps, [], "and out of force");
+    Assert.stringContains(now, "write = false", "writes stay off");
+  }, 'read_ops = ["post-api-favourites"]\n');
 });
 
 // Behaviour 30 with behaviour 4: a stop that is not the command (here its tab closing) asks too,

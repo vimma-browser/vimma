@@ -695,15 +695,19 @@ describe("restrictedErrors", () => {
     expect(errors[0]).toMatch(/^actors\/caret\.mjs:7: imports actors\/agent-page\.mjs, which only/);
   });
 
-  test("the user's activation has one importer, VimmaChild, and a new one fails", () => {
+  test("the user's activation has the two hint children as importers, and a new one fails", () => {
     // actors/user-gesture.mjs gives a page transient user activation for the user's own hint
-    // (M26, issue #1303): another caller, such as the agent's page work, could hand the page the
-    // user's gesture.
+    // (M26, issue #1303), in a page and in an extension's frame (K18): another caller, such as
+    // the agent's page work, could hand the page the user's gesture.
     const gesture = "actors/user-gesture.mjs";
-    expect(RESTRICTED[gesture]?.importers).toEqual(["actors/VimmaChild.sys.mjs"]);
+    expect(RESTRICTED[gesture]?.importers).toEqual([
+      "actors/VimmaChild.sys.mjs",
+      "actors/VimmaFrameHintsChild.sys.mjs",
+    ]);
     const errors = restrictedErrors(
       [
         edge("actors/VimmaChild.sys.mjs", gesture),
+        edge("actors/VimmaFrameHintsChild.sys.mjs", gesture),
         edge("actors/agent-page.mjs", gesture, "eager", 5),
       ],
       Object.fromEntries(Object.entries(RESTRICTED).filter(([module]) => module === gesture)),

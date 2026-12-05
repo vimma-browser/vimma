@@ -1753,6 +1753,13 @@ teal-black.
   as Vimma does. On Omarchy they follow your Omarchy theme's dark or light. Firefox's Settings →
   General → Website appearance, set to Dark or Light, wins over Vimma for web pages; Automatic
   (the default) leaves them to Vimma.
+- An add-on's toolbar popup (a password manager's vault, uBlock Origin's panel) follows it as
+  well: it opens in a panel with the theme's surface, edge and square corners, and the add-on is
+  told whether Vimma shows dark or light, so an add-on with a dark mode shows it while Vimma is
+  dark, on Omarchy too. Website appearance does not change these popups, as in Firefox, where
+  they follow the toolbar; with your system's high-contrast setting on, they keep Firefox's
+  high-contrast colours. What is inside the popup is the add-on's own page in its own colours:
+  Vimma does not recolour another add-on's page.
 
 **The built-in palette.** Vimma has one built-in palette, `"vimma"` (`[theme] name` in
 [config.toml](#configtoml), the default), in a dark and a light variant. `[theme.colors]`
@@ -2811,6 +2818,9 @@ agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `
 
 Each conversation has its own tabs in the agent workspace (those it opened, those you gave it,
 and those its pages opened); it cannot see another conversation's tabs or an MCP agent's.
+It works in one tab where it can: it loads each next page into the tab it already uses, opens
+another only to see two pages at once, and closes the tabs it opened before it ends the task,
+except one it leaves for you to see or finish, such as a checkout to pay, which it names.
 
 - **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
   workspace, where it is reopened in the conversation's own container, without its history and
@@ -3045,9 +3055,11 @@ model = "Qwen/Qwen3-14B"
   tools allow, so give a local model at least 32,768.
 - **Speed.** That shortest path takes 23 tool calls for ten items, and a model takes more. A
   model turn reads the whole conversation, so Vimma's instructions tell the model to put steps
-  that do not depend on each other in one turn: every item's search, then every basket button.
-  The calls of a turn still run one at a time, each asked and limited on its own, and a question
-  in the middle of a turn holds back the calls after it until you answer.
+  that do not depend on each other in one turn, such as several API calls. They also tell it to
+  work in one tab, loading each item's search into the tab it already uses, so a shopping list
+  leaves you one tab rather than one per item. The calls of a turn still run one at a time, each
+  asked and limited on its own, and a question in the middle of a turn holds back the calls after
+  it until you answer.
 
 The [model bench](agent-bench.md) is what Vimma knows about models, measured on one laptop CPU
 without a GPU. There, qwen2.5 at 1.5B and 7B completed no list, a 27B model reached the time
@@ -3268,7 +3280,7 @@ messages mean.
   inside the AppImage, and `Vimma.app/Contents/MacOS/vimma-ctl` on macOS. A link to it on your
   `PATH` does not count. For a build from source, set the pref `vimma.agent.cli.vimmaCtl` in
   `about:config` to the full path of the `vimma-ctl` you built
-  (`tools/vimma-ctl/target/release/vimma-ctl`).
+  (`tools/vimma-ctl/target/release/vimma-ctl`); `npm start` builds it and sets the pref for you.
 - Agent CLIs are on by default. Setting `vimma.agent.cli.enabled` to `false` in `about:config`
   turns them all off: none is listed, set up or started.
 
@@ -3998,8 +4010,14 @@ inside an embedded frame that updates the page around it reads as no change.
   words are in a text field rather than a search field (`type=search`). The instructions limit this
   to searches; other forms ask as [Checkpoints](#checkpoints-sending-a-form-and-paying) says.
 - **Several steps at once are still asked one by one.** The instructions also tell an agent to
-  send steps that do not depend on each other in one turn, such as each item's search in its own
-  tab. Each of those calls is asked, limited and logged as if it came alone.
+  send steps that do not depend on each other in one turn, such as several API calls. Each of
+  those calls is asked, limited and logged as if it came alone.
+- **One tab by default.** The instructions tell an agent to load each next page into the tab it
+  already uses (`vimma_open` with that tab), to open another tab only when it needs two pages at
+  once, such as to compare them, and to close the tabs it opened (`vimma_close_tab`) once done
+  with them and before it ends the task, except one it leaves for you to see or finish, such as a
+  checkout to pay, which it names. You have one place to watch and fewer tabs to clean up, and a
+  site gets one page at a time from the agent.
 - **A click that may pay asks every time** too: on a page that shows a payment card field, or
   on a button that says it pays (`Pay now`, `Place order`, `Vahvista tilaus` and the like),
   even when the button sends no form.
@@ -4096,7 +4114,10 @@ has not scrolled since.
   page or any of its frames, has a value, the screenshot is refused, because a card number shows
   in clear: the agent is told to scroll past it or to ask you. A card number the page copies into
   other text, or draws itself, is not recognised. A page with a frame Vimma cannot check (a
-  data: or blob: frame) is refused too.
+  data: or blob: frame) is refused too, and so is a page with a frame of an extension in it,
+  shown or hidden, such as a password manager's menu or the icon it puts in a login field,
+  because the menu lists your account names: the agent is told that an extension has a frame
+  on the page.
 - **Untrusted, like page text.** The agent is told that text in the image is web content, not
   yours. Only the viewport of an http or https page is captured, never the browser around it,
   another tab, or a settings page or local file opened in the agent workspace.
@@ -5147,13 +5168,18 @@ then. Anything else, such as a page the agent opened downloading something later
 in the agent workspace wants vimma_download` and takes only `y` or `n`, whatever grants you
 gave.
 
-- **Kept apart.** Files are saved only to `~/Downloads/vimma-agent/` (`[mcp] download_dir`),
-  never to your Downloads folder, with mode 0600: no one else can read them and nothing can run
+- **Kept apart.** Files are saved only to a `vimma-agent` folder in your downloads folder
+  (`[mcp] download_dir`, by default `<downloads>/vimma-agent`, where `<downloads>` is the
+  downloads folder your system names, `XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), never to
+  your downloads folder itself, with mode 0600: no one else can read them and nothing can run
   them. Until a file has passed every check it keeps a `.part` name there. The folder itself is
-  kept private (mode 0700). It may not be your home folder, your Downloads folder, a hidden folder
-  of your home (such as `~/.local/bin`), or `/tmp`, `/var/tmp` or `/dev/shm`. If the folder is not
-  yours or cannot be made private, every agent download is refused, with a notice that says
-  why.
+  kept private (mode 0700). It is made once your `config.toml` has been read, and only while
+  agents are on, a tab of the agent workspace is open, or the built-in agent saves a file: if you
+  never use agents, none is made. While `config.toml` has errors from the start, agent downloads
+  and saves are refused, since the folder it names is not known. It may not be your home folder,
+  your Downloads folder, a hidden folder of your home (such as `~/.local/bin`), or `/tmp`,
+  `/var/tmp` or `/dev/shm`. If the folder is not yours or cannot be made private, every agent
+  download is refused, with a notice that says why.
 - **Never opened.** Vimma never opens an agent's download, offers no "open with", and refuses
   to open one from the downloads list later (`agent downloads are never opened by Vimma`). Open
   it yourself from the folder once you trust it.
@@ -5186,7 +5212,7 @@ failed; keep it?`: `y` keeps it unscanned (`!` for a file you allowed with `!` a
 
 ```toml
 [mcp]
-download_dir = "~/Downloads/vimma-agent"  # ~/… or /…; never ~ or your Downloads folder itself
+download_dir = "<downloads>/vimma-agent"  # <downloads>/…, ~/… or /…; never ~ or Downloads itself
 download_max_mb = 200
 clamav_max_age_days = 7   # 1 to 90
 ```
@@ -6795,7 +6821,7 @@ grant_minutes = 0               # a bare a: 0 grants until the agent quits, else
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
 notify = true                   # notify of agents' questions and task ends while Vimma is hidden
-download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
+download_dir = "<downloads>/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)

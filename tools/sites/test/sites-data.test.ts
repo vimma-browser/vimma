@@ -39,6 +39,8 @@ describe("tools/sites/sites.json", () => {
       "excalidraw.com",
       "crates.io",
       "gitlab.com",
+      "playground.lexical.dev",
+      "chat.zulip.org",
     ]) {
       expect(hosts.has(host), host).toBe(true);
     }
@@ -53,7 +55,7 @@ describe("tools/sites/sites.json", () => {
     expect(SITES.some((s: any) => s.url.startsWith("https://news.ycombinator.com/item?"))).toBe(
       true,
     );
-    expect(SITES).toHaveLength(25);
+    expect(SITES).toHaveLength(27);
   });
 });
 
