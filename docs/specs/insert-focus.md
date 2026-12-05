@@ -8,7 +8,8 @@ Issues: [#165](https://github.com/vimma-browser/vimma/issues/165),
 [#298](https://github.com/vimma-browser/vimma/issues/298) (the follow-up below),
 [#850](https://github.com/vimma-browser/vimma/issues/850) (the second follow-up),
 [#1522](https://github.com/vimma-browser/vimma/issues/1522) (the third follow-up),
-[#1873](https://github.com/vimma-browser/vimma/issues/1873) (the fourth follow-up)
+[#1873](https://github.com/vimma-browser/vimma/issues/1873) (the fourth follow-up),
+[#2060](https://github.com/vimma-browser/vimma/issues/2060) (the fifth follow-up)
 
 ## Summary
 
@@ -340,7 +341,8 @@ who presses `Esc` then `Tab` sees no focus at all.
    does not: the blur takes the focus it gave, as before. Keys that move focus away and back
    (`Tab`, then `shift+Tab`) leave it where it was, and the blur takes it. `Esc` in normal mode
    blurs once the page has had it ([m1-core-logic](m1-core-logic.md), § Esc), after the keys
-   typed meanwhile, which it still blurs as before.
+   typed meanwhile, which it still blurs as before. (Since changed: not the focus of `i` or `gi`
+   pressed after it; see "Follow-up: keys sent together with Esc".)
 
 ### Research
 
@@ -400,6 +402,7 @@ async RealKeyEvent`, `dom/ipc/PBrowser.ipdl:782-783`, Firefox 160.0, chosen by
 14. **Only `Esc` in insert,** because in normal mode `Esc` reaches the page first and the blur
     is asked for when the page's answer comes back, after the keys typed meanwhile have been
     counted as before it. Those still lose their focus to a late blur, as before this change.
+    (Since changed: `i` and `gi` keep theirs; see "Follow-up: keys sent together with Esc".)
 
 ### Security and privacy
 
@@ -699,6 +702,110 @@ compromised content process could skip any blur already.
 ### Docs and changelog
 
 - `docs/security/13-page-modes.md`: rule K4 names the test.
+- `CHANGELOG.md`: from the commit.
+
+## Follow-up: keys sent together with Esc
+
+`gi` and `Esc` sent together (`vimma-ctl send-keys "g i esc"`, or a very fast typist) left the tab
+in insert with nothing focused, and every key after it went to the page until the next `Esc`
+([#2060](https://github.com/vimma-browser/vimma/issues/2060)). `Esc` then `i` sent together ended
+the same way.
+
+### Problem
+
+`Esc` in normal mode goes to the page first, and Vimma blurs the page once the page's reply to the
+key comes back ([firefox-keys](firefox-keys.md) decision 6; [m1-core-logic](m1-core-logic.md),
+§ Esc). Keys pressed around it
+take effect before that reply:
+
+- **`gi` then `Esc`.** `gi` asks the page to focus a field (`Vimma:FocusInput`) before the `Esc`
+  goes to it. The page focused the field first: its focus report entered insert, and `gi`'s answer
+  entered explicit insert. The reply to `Esc` came next, and its blur took the field's focus but
+  left the mode, since the key was pressed in normal mode; the blur's own report found explicit
+  insert on the same document and changed nothing (behaviour 1).
+- **`Esc` then `i`.** `i` enters explicit insert in the parent at its keydown and asks the page to
+  focus its field, before the page's reply to the `Esc`. The blur, sent after that reply, reached
+  the page after `i`'s focus and took it: explicit insert, nothing focused.
+
+### Behaviour
+
+11. **Keys sent together with `Esc` keep their order.** The last of them decides: after `gi` then
+    `Esc` the tab is in normal mode with nothing focused in the page, as after `Esc` alone; after
+    `Esc` then `i` or `gi` the tab is in insert with the key's field focused, as after that key
+    alone. This holds whatever the page's process did first, also when the keys come from a
+    script. `gi` after `Esc` on a page with no field focuses nothing and leaves the `Esc`'s blur
+    undone: a link or button that `Tab` focused keeps its focus. Clicks, `Tab` and hints after the
+    `Esc` lose their focus to its blur, as before (decision 14), and the login key is not ordered
+    against `Esc` (decision 27).
+
+### Research
+
+- **Firefox.** A key event for a remote page is sent with input priority and a `JSWindowActor`
+  message with normal priority (behaviour 8's research), and both come back to the parent in the
+  order the page's process sent them. With `g`, `i` and `Esc` synthesized in one go, the page ran
+  `Vimma:FocusInput` before the key every time, in a mochitest on Firefox 161.0
+  (`gi_and_esc_sent_together_end_in_normal` failed in each run before this change), and with
+  `Esc` then `i` it ran the key first and `i`'s focus second, before the blur
+  (`esc_and_i_sent_together_end_in_insert`, likewise).
+- **Vimma.** The parent sees every key at its keydown, in the order typed, before any of the
+  page's answers: only there can it tell a key pressed before `Esc` from one pressed after.
+
+### Design
+
+- **`Esc` in normal mode counts at its keydown.** The host's count of the user's Escs per tab,
+  which `gi`'s late answer reads (it enters explicit insert only when no `Esc` came since its key),
+  now counts this `Esc` when it is pressed, not when its blur runs, also when the page then takes
+  the `Esc` (a dialog that closes on it). `gi` pressed before it then enters no explicit insert on
+  its answer, though its field's focus report entered insert.
+- **Keys that ask for insert are counted too.** `i` and `gi` count per tab at their key. The
+  keydown of `Esc` in normal mode notes that count.
+- **The blur compares.** When the page's reply to that `Esc` comes back and the count has not
+  changed, the tab leaves insert at once (from `gi`'s focus report, a click's) and the page is
+  blurred, as before. When it has changed, a key asking for insert came after the `Esc`: the blur
+  is skipped, and that key's insert and focus stay.
+
+### Decisions
+
+25. **The parent's key order decides, not the page's,** because the user typed the keys in that
+    order and the page's process may run a message before a key or a key before a message
+    (behaviour 8's research). Rejected: ending insert on the blur's own focus report, because
+    explicit insert ignores the reports of its document (behaviour 1), and a report cannot tell
+    whose insert it is.
+26. **A key asking for insert after `Esc` skips the blur,** because the blur would only take the
+    focus that key gave; the hold of `Esc` (behaviour 6) has nothing left to hold, since that key
+    is the user's next action, which ends it. Rejected: blurring and then focusing the key's field
+    again, because the page would see a blur and a focus the user never made.
+27. **The login key is not ordered against `Esc` here,** because it enters insert only once its
+    manager or Firefox's store answered, and the login guard already decides what an `Esc` does
+    to its wait ([keyboard-logins](keyboard-logins.md), behaviour 17); ordering it belongs with
+    that guard. It is not counted, so it behaves as before this change.
+28. **Only `i` and `gi` keep their insert, not any insert entered after `Esc`,** because Esc in
+    normal mode sets no hold before the page's reply: an insert the page's own focus entered
+    meanwhile would count as the user's. The insert-mode path (`_escapeReplied`) can keep any
+    later insert, since its hold is on from the keydown.
+
+### Security and privacy
+
+Both counts are the parent's, from the user's trusted keydowns and Vimma's own runners; no message
+from a content process changes them. A page can neither enter insert nor keep it through this:
+the blur is skipped only for a key of the user's that asked for insert, and an insert a page's
+focus entered before the reply still ends. Rule K4 in
+[docs/security/13-page-modes.md](../security/13-page-modes.md) names the tests.
+
+### Tests
+
+`tests/browser/browser_vimma_insert_focus.js`, all three failing before this change:
+
+- `gi_and_esc_sent_together_end_in_normal`: `g`, `i` and `Esc` in one go; the tab ends in normal
+  with nothing focused, and `j` scrolls.
+- `esc_and_i_sent_together_end_in_insert`, `esc_and_gi_sent_together_end_in_insert`: `Esc` then
+  `i`, or `2gi`, in one go; the tab ends in insert with the key's field focused, and typed text
+  goes into it.
+
+### Docs and changelog
+
+- `docs/guide.md`, "Normal and insert mode": keys typed in quick succession keep their order.
+- `docs/security/13-page-modes.md`: rule K4 names the tests.
 - `CHANGELOG.md`: from the commit.
 
 ## Open questions

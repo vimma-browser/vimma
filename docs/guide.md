@@ -930,7 +930,9 @@ and you return to typing with `i`, a click into the field or `Tab`.
 
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
-or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus.
+or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. `i`,
+`gi` and `Esc` typed in quick succession, or sent by a script, keep their order: `gi` then `Esc`
+ends in normal mode with no field focused, and `Esc` then `i` ends in the field, ready to type.
 
 While one of Firefox's menus is open (a context menu, a toolbar button's menu, a `<select>`
 list), every key is the menu's, as in Firefox: an underlined letter runs its item (`p` on a
@@ -4939,6 +4941,19 @@ question waits in its conversation for as long as the task runs:
   own agent is given the API tools from the step after its recording starts, and in the
   conversation's later tasks while that recording waits to be proposed, so "propose what you
   recorded" in a new message works too.
+- **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
+  When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
+  such as search, filter or suggest, with no word of a change, an order or an account, and
+  only successful replies that created nothing), the question names it apart with its method and path and offers `r`:
+
+  ```text
+  ▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read) · for "weekly groceries"   t try until this agent quits, reads only · r keep, the search as a read, writes on · k keep, writes on · n no
+  ```
+
+  `r` keeps the service as `k` does and labels those searches reads, so the agent searches
+  without a question from then on; other writes still ask. `k` keeps the searches as writes.
+  Look at the method and path before you press `r`: a `POST` that changes something would then
+  run unasked. The agent never chooses which operations are offered.
 
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record

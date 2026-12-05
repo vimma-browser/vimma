@@ -1602,14 +1602,16 @@ async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
 
 /**
  * The notice of a keep of the recorded service `service` as its file now reads (recorded-apis
- * behaviours 18 and 19): its reads and writes counted in `index`.
- * @param {ApiService} service @param {ApiIndex} index
+ * behaviours 18 and 19): its reads and writes counted in `index`, and how many of the reads are
+ * searches sent by `POST` that `r` labelled (behaviour 68).
+ * @param {ApiService} service @param {ApiIndex} index @param {{ searches?: number }} [options]
  */
-function keptNotice(service, index) {
+function keptNotice(service, index, { searches = 0 } = {}) {
   const writes = service.only.filter((id) => recordedWrite(index, id)).length;
   return recordedKeepNotice({
     name: service.name,
     reads: service.only.length - writes,
+    searches,
     writes,
     write: service.write,
     writeAllowance: service.writeAllowance,
@@ -2905,23 +2907,49 @@ export const ApiHost = {
    * `k` on a recorded proposal's question (recorded-apis behaviours 18 and 21, decision 27): the
    * two files written (writeRecorded), with no `proposed` line and `write = true` when a kept
    * operation is a write, and the keep's notice. A widening is never kept by `k` (decision 48).
+   * `r` (`searchesAsReads`, behaviour 68) keeps the same way and also writes to `read_ops` the
+   * searches sent by `POST` that Vimma picked for the question (checkRecordedProposal), never
+   * an id of the agent's choosing; `write` then follows the writes left unlabelled.
    * @param {PreparedRecorded} prepared
+   * @param {{ searchesAsReads?: boolean, shown?: readonly string[] }} [options]  `shown`: the
+   *   ids the question named as searches, which must be the ones `r` labels
    * @returns {Promise<{ operations: number, notice: string } | { error: string }>}
    */
-  async keepRecorded(prepared) {
+  async keepRecorded(prepared, { searchesAsReads = false, shown = [] } = {}) {
     const p = prepared.proposal;
     if (prepared.current)
       return { error: "a widening is kept with :api keep; nothing was written" };
+    const readOps = searchesAsReads ? (p.searches ?? []).map(([id]) => id) : [];
+    if (searchesAsReads && (!readOps.length || readOps.join() !== shown.join())) {
+      return {
+        error:
+          "the searches to keep as reads are not the ones the question named; nothing was written",
+      };
+    }
     if (revokes !== prepared.revokes) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
     }
     if (ApiRecorder.seen(p.name)?.description !== prepared.description) {
       return { error: `${p.name} changed while the user was asked; nothing was written` };
     }
-    const written = await writeRecorded(p, prepared.description);
+    // The labels are checked as the picker's are (relabelRefusal), so that `r` labels nothing
+    // the user could not label there.
+    const picked = readOps.length
+      ? checkPicked(
+          { name: p.name, purpose: p.purpose, only: p.only, readOps },
+          prepared.description,
+          p.values,
+        )
+      : null;
+    if (picked && "error" in picked) return { error: `${picked.error}; nothing was written` };
+    const written = await writeRecorded(p, prepared.description, { readOps });
     if ("error" in written) return written;
     const kept = serviceNamed(p.name);
-    const notice = kept ? keptNotice(kept, seenIndex(prepared.description)) : "";
+    const notice = kept
+      ? keptNotice(kept, recordedIndex(prepared.description, { readOps: kept.readOps }), {
+          searches: readOps.filter((id) => kept.readOps.includes(id)).length,
+        })
+      : "";
     return { operations: p.only.length, notice };
   },
 

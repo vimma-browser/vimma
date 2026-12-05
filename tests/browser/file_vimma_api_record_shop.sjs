@@ -31,6 +31,9 @@
 //                                    answers only its own type: 401 naming the type unless
 //                                    Accept is application/x.shop.search+json;version=2
 //                                    (spaces aside), and its reply under that type
+//   POST   /api/product-search/{words}   { storeId, limit }: products whose name holds the
+//                                    words, a search sent by POST with its words in the path,
+//                                    as some shops send theirs (public); one of SEARCH_WORDS
 //   POST   /api/ref                  { ref }, a reference the shop also sets as the cookie
 //                                    `shop_ref` on a path no page has, so that only the
 //                                    reply's Set-Cookie carries it to the browser
@@ -102,6 +105,8 @@ const SIBLINGS = {
 };
 /** Product and basket line ids with a registered path: past the last product, a JSON 404. */
 const IDS = 20;
+/** The words `/api/product-search/` answers: a path handler is registered for each. */
+const SEARCH_WORDS = ["oat", "rye", "bread", "tea", "drink", "maksa"];
 
 /**
  * The persisted GraphQL documents by SHA-256 hash (head_vimma_api_record.js SHOP_HASHES).
@@ -455,6 +460,16 @@ function api(request, state, body) {
       meta: { total: hits.length },
     });
   }
+  const searched = /^\/api\/product-search\/([^/]+)$/.exec(path);
+  if (searched && method === "POST") {
+    const sent = parsed(body);
+    const q = decodeURIComponent(searched[1] ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      total: hits.length,
+      items: hits.slice(0, Number(sent?.limit) || 10).map((p) => ({ id: p.id, name: p.name })),
+    });
+  }
   if (path === "/api/ref" && method === "POST") {
     return {
       ...reply(200, { ref: SHOP_REF }),
@@ -764,6 +779,7 @@ function apiPaths() {
   for (let id = 1; id <= IDS; id++) {
     paths.push(`/api/products/${id}`, `/api/basket/items/${id}`, `/api/list/items/${id}`);
   }
+  for (const word of SEARCH_WORDS) paths.push(`/api/product-search/${word}`);
   return paths;
 }
 

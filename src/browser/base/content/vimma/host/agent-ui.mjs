@@ -26,6 +26,7 @@ import {
   moreNotice,
   noGrant,
   offersMore,
+  offersReads,
   promptKey,
   questionLine,
   RAN_MS,
@@ -516,6 +517,9 @@ export const AgentUi = {
       // tried (decision 48).
       propose: isProposal(q),
       tryOnly: q.what?.widen === true,
+      // recorded-apis behaviour 68: `r` keeps a recorded proposal with its searches sent by
+      // POST labelled reads, where the question offers it.
+      reads: offersReads(q),
       // recorded-apis behaviour 48: a recording's start takes `y` and `n` only.
       yesNo: isRecordAsk(q),
     });

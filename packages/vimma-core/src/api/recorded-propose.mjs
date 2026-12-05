@@ -15,7 +15,8 @@
  * list and asks the gate, ConfigHost writes.
  */
 import { hasInvisible } from "../agent/agent-act.mjs";
-import { RECORDED_ALLOWANCE_WRITES } from "./api-allowance.mjs";
+import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.mjs";
+import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import {
@@ -25,9 +26,10 @@ import {
   RECORDED_ID,
   isOwnHost,
 } from "./recorded-description.mjs";
-import { relabelRefusal } from "./recorded-index.mjs";
+import { isCheckoutBasket, relabelRefusal } from "./recorded-index.mjs";
+import { readsAsPaying } from "./recorded-shape.mjs";
 
-/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
 export { MAX_ONLY_IDS };
 
@@ -50,6 +52,10 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  *   [id, media type], in the order of `only` (behaviour 56): the question names them
  * @property {KeptValues} values  the values the site sent every time that a keep writes
  *   (behaviours 59 and 60): the seen list's, none for a widening, whose keep writes none
+ * @property {[string, string, string][]} [searches]  the proposed writes that Vimma reads as
+ *   searches sent by `POST` (behaviour 68, isPostSearch), as [id, method, path template], in
+ *   the order of `writes`; absent when there is none, and always for a widening, whose
+ *   question offers no `r`
  */
 
 /**
@@ -141,7 +147,17 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
   // Behaviour 60: a widening writes no value, since the keep before it wrote them all.
   const values = inForce === null ? (state.constants ?? noValues()) : noValues();
   const proposal = proposalOf(name, purpose, description, named, values);
-  if (inForce === null) return { proposal, adds: proposal.only };
+  if (inForce === null) {
+    // Behaviour 68: Vimma's own reading picks the searches the question offers as reads; a
+    // widening offers none, since the picker labels an operation kept that way.
+    const searches = description.operations
+      .filter((op) => proposal.writes.includes(op.id) && isPostSearch(op))
+      .map((op) => /** @type {[string, string, string]} */ ([op.id, op.method, op.path]));
+    return {
+      proposal: searches.length ? { ...proposal, searches } : proposal,
+      adds: proposal.only,
+    };
+  }
   // An id in force that the description no longer holds says that a new recording replaced the
   // one the service was approved from: its ids may now name other requests.
   if (inForce.some((id) => !byId.has(id))) {
@@ -186,6 +202,86 @@ function idProblem(description, byId, id, verb) {
     return `operation "${id}" cannot be called: Vimma did not record enough of it to send it`;
   }
   return null;
+}
+
+/**
+ * The words that make a search (behaviour 68), matched whole in the last literal segment of a
+ * path: `product-search` and `autocomplete` hold one; `filters`, `searches` and `suggestions`,
+ * the usual names of a collection a POST adds to, and `research` do not.
+ */
+const SEARCH_WORDS = Object.freeze([
+  "search",
+  "autocomplete",
+  "suggest",
+  "lookup",
+  "query",
+  "find",
+  "filter",
+]);
+/**
+ * Field names that choose what a request does (`{ q, action: "delete" }`): a body with one is no
+ * search, since the agent would choose the action by its value (behaviour 68).
+ */
+const ACTION_WORDS = Object.freeze(["action", "operation", "command", "verb", "intent"]);
+const ACTION_NAMES = Object.freeze(["op", "ops", "cmd"]);
+
+/** Whether a name holds an account word (behaviour 37). @param {string} name */
+const accountName = (name) => {
+  const words = wordsOf(name);
+  return ACCOUNT_RAW.test(name) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
+};
+
+/**
+ * Every field name of a body's shape, at every level the shape holds, in objects and in a list's
+ * elements.
+ * @param {FieldShape | Record<string, FieldShape>} shape @returns {string[]}
+ */
+function fieldNames(shape) {
+  if (typeof shape === "string") return [];
+  if (Array.isArray(shape)) return shape.flatMap((element) => fieldNames(element));
+  return Object.entries(shape).flatMap(([name, inner]) => [name, ...fieldNames(inner)]);
+}
+
+/**
+ * Whether Vimma reads a recorded operation as a search sent by `POST`, which a proposal's
+ * question offers to keep as a read with `r` (behaviour 68, decision 46). Vimma, never the agent,
+ * picks it, because the label takes every question away (decision 9), so every condition must
+ * hold: a REST `POST` that Vimma can send and the picker could label, whose every request got a
+ * 2xx reply and none a 201 or 202, sent with no method-override header, that is not a basket
+ * under `checkout` (behaviour 65) and whose body or query is not GraphQL by a bare id
+ * (`variables` with no `query`, behaviour 70); a last literal path segment that holds a search's
+ * word whole; an id and a path template with none of behaviour 8's words, none of agent-apis
+ * behaviour 50's and none of a change's (changeText); no body field that chooses an action; and
+ * a path template, query names and body field names, at every level the shape holds, with no
+ * account word and no method-override name (behaviour 37).
+ * @param {RecordedOperation} op
+ */
+export function isPostSearch(op) {
+  if (op.kind !== "rest" || op.method !== "POST" || op.read || !op.callable) return false;
+  if (op.failed === true || op.created === true) return false;
+  if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
+  // A page that sent a method-override header was not making a POST.
+  if (op.headers.some((name) => METHOD_OVERRIDE.test(name))) return false;
+  const fields = op.body && op.body.type !== "other" ? fieldNames(op.body.fields) : [];
+  const top = op.body && op.body.type !== "other" ? Object.keys(op.body.fields) : [];
+  // Behaviour 70: a persisted GraphQL operation sent by a bare id names no query to read.
+  for (const names of [top, op.query]) {
+    if (names.includes("variables") && !names.includes("query")) return false;
+  }
+  // The search word is the last literal segment's, whole: no literal after it names what else
+  // the request does (`/search/history`, `/search/addtocart`), and a plural is a collection.
+  const literals = op.path.split("/").filter((seg) => seg !== "" && !/[{}]/.test(seg));
+  const last = wordsOf(literals.at(-1) ?? "");
+  if (!SEARCH_WORDS.some((word) => last.includes(word))) return false;
+  for (const text of [op.id, op.path]) {
+    if (readsAsPaying(text) || changeText(text)) return false;
+  }
+  const action = (/** @type {string} */ name) =>
+    ACTION_NAMES.includes(name.toLowerCase()) ||
+    ACTION_WORDS.some((word) => holds(wordsOf(name), word));
+  if (fields.some(action)) return false;
+  const names = [op.id, op.path, ...op.query, ...fields];
+  return !names.some((name) => accountName(name) || METHOD_OVERRIDE.test(name));
 }
 
 /**
@@ -288,14 +384,30 @@ const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
  * The operations a question lists, as `:mcp log` shows them: reads, then writes, which ask each
- * time (behaviour 26).
+ * time (behaviour 26), then the searches sent by `POST` that `r` would keep as reads, each with
+ * its method and path (behaviour 68).
  * @param {readonly string[]} reads @param {readonly string[]} writes
+ * @param {readonly (readonly [string, string, string])[]} [searches]
  */
-const listed = (reads, writes) =>
+const listed = (reads, writes, searches = []) =>
   [
     ...(reads.length ? [`${reads.join(", ")} (reads)`] : []),
     ...(writes.length ? [`${writes.join(", ")} (writes, asked)`] : []),
+    ...(searches.length
+      ? [
+          `${searches.map(([id, method, path]) => `${id} ${method} ${path}`).join(", ")} ` +
+            `(${searchesWord(searches.length)})`,
+        ]
+      : []),
   ].join("; ");
+
+/**
+ * What a question says of its searches sent by `POST` (behaviour 68). @param {number} n
+ */
+const searchesWord = (n) =>
+  n === 1
+    ? "a search sent by POST: a write, asked, unless kept as a read"
+    : "searches sent by POST: writes, asked, unless kept as reads";
 
 /**
  * The question's `what` (behaviours 17 and 19): the name, the site, the purpose, and every id it
@@ -318,7 +430,12 @@ export function recordedProposeWhat(
   // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp
   // request` can mark each id of `only` as a read or a write.
   const reads = asked ? proposal.reads.filter((id) => asked.has(id)) : proposal.reads;
-  const writes = asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes;
+  // Behaviour 68: a widening offers no search as a read.
+  const searches = asked ? [] : (proposal.searches ?? []);
+  const searchIds = new Set(searches.map(([id]) => id));
+  const writes = (asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes).filter(
+    (id) => !searchIds.has(id),
+  );
   // Behaviour 60: the values a keep writes, before the media types and the agent's words.
   const values = asked ? [] : valuesShown(proposal.values);
   const keeps = values.length
@@ -336,7 +453,7 @@ export function recordedProposeWhat(
     .map(([type, ids]) => ` · sends Accept ${type} with ${ids.join(", ")}`)
     .join("");
   const count =
-    `${asked ? "adds " : ""}${grouped(reads.length + writes.length)} of ` +
+    `${asked ? "adds " : ""}${grouped(reads.length + writes.length + searches.length)} of ` +
     `${grouped(proposal.total)} operation${proposal.total === 1 ? "" : "s"}`;
   return {
     proposal: true,
@@ -352,10 +469,12 @@ export function recordedProposeWhat(
     // Every id of `only`, as `:mcp request` lists them all; the question names what it adds.
     media: (proposal.media ?? []).map(([id, type]) => [id, type]),
     values,
+    ...(searches.length ? { searches: searches.map((s) => [...s]) } : {}),
     lifetime,
     // The purpose last and in quotes, after Vimma's own facts (agent-apis review of Delivery 11).
     detail:
-      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ${listed(reads, writes)}` +
+      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ` +
+      `${listed(reads, writes, searches)}` +
       `${keeps}${sends} · for ${JSON.stringify(proposal.purpose)}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
@@ -440,12 +559,26 @@ const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
  * (a widening kept beside writes the user turned off) are said to be refused, with the command
  * that turns them on.
  * @param {{ name: string, reads: number, writes: number, write: boolean,
- *   writeAllowance: boolean, values?: number }} kept  the counts of the file's `only` after the keep, `read_ops`
- *   applied, and the file's `write` and `write_allowance` after it
+ *   writeAllowance: boolean, values?: number, searches?: number }} kept  the counts of the file's
+ *   `only` after the keep, `read_ops` applied, and the file's `write` and `write_allowance` after
+ *   it; `searches`: how many of the reads `r` labelled, searches sent by `POST` (behaviour 68)
  */
-export function recordedKeepNotice({ name, reads, writes, write, writeAllowance, values = 0 }) {
+export function recordedKeepNotice({
+  name,
+  reads,
+  writes,
+  write,
+  writeAllowance,
+  values = 0,
+  searches = 0,
+}) {
+  // Behaviour 68: the reads `r` labelled are named, and `:api` shows which they are.
+  const of = searches
+    ? `, ${grouped(searches)} of them ${searches === 1 ? "a search" : "searches"} sent by POST ` +
+      "(:api shows them)"
+    : "";
   const what = [
-    ...(reads ? [counted(reads, "read")] : []),
+    ...(reads ? [`${counted(reads, "read")}${of}`] : []),
     ...(writes ? [counted(writes, "write")] : []),
   ].join(", ");
   // Behaviour 60: the values the keep wrote are counted; `:api` shows them.
