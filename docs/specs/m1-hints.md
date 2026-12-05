@@ -110,6 +110,9 @@ reverted.
   fixed header, a cookie banner or a modal covers what is under it. The area hit test cannot
   replace this: with `onlyVisible` it drops an item only when one opaque item covers the whole
   queried area (`nsDisplayList.cpp`, `mHitOccludingItem`), so for the viewport it drops nothing.
+  (Since changed: the area hit test checks a `clip-path` only at the area's centre, so controls
+  inside an element with a `clip-path` are found by a second hit test over that element's box;
+  see "Follow-up: controls under a clip-path".)
 - **Frames.** The child reports its visible `<iframe>`/`<frame>` elements as
   `{ browsingContext id, content-box rect }`. The parent queries those frames' children (in
   their own processes for cross-origin frames), offsets their rects by the frame's origin and
@@ -264,3 +267,77 @@ href? }], frames: [{ id, rect }], ms }`, and `Vimma:ActivateHint { gen, id }`. (
 
 Yank-link and focus-input hint modes, `[modal] hint_chars` (M5 config, since built), the "no links"
 notice (M2 status bar), hints in pages without our actor (extension pages, `data:`).
+
+## Follow-up: controls under a clip-path
+
+Issue [#2020](https://github.com/vimma-browser/vimma/issues/2020), case 4.
+
+### Problem
+
+`f` gave no label to a button or a link with a `clip-path` (`inset(-1px)`, or `inset(0 round
+4px)` for rounded corners), nor to anything inside an element clipped so, such as a card with
+rounded corners. Zulip's "Copy link to topic" button is one. A point hit test at the control
+returned it; the whole-viewport hit test (`onScreenElements`) did not.
+
+### Research
+
+- **Firefox.** The display item of an element with a `clip-path` hit-tests an area by its
+  centre: `nsDisplayEffectsBase::HitTest` checks the clip at the centre of the queried rect
+  (`SVGIntegrationUtils::HitTestFrameForEffects`, which asks `SVGUtils::HitTestClip`) and only
+  then hit-tests its children against the whole rect (`layout/painting/nsDisplayList.cpp`,
+  `layout/svg/SVGIntegrationUtils.cpp`, Firefox 161.0.1). For the viewport that centre is the
+  viewport's, so an element whose clip does not hold it is left out with everything it holds.
+  A mask is not hit-tested, and `filter` and `opacity` have no such item, so they lose nothing
+  (`masked` in the fixture below has a label before and after the change).
+
+### Behaviour
+
+1. **A control under a `clip-path` gets a label** like any other: its own `clip-path` or an
+   ancestor's, nested or not, in the document or a shadow root. Following the label clicks it.
+
+### Design
+
+After the viewport's hit test, the child walks the children of every element it found (and
+those of their shadow roots) that it did not find. A child with no part of its box in the
+viewport is skipped. One with a `clip-path` is hit-tested again over the part of its box in
+the viewport, and what that finds is added and walked the same way. Any other child on screen
+is walked too, since a clipped element can sit inside an element that takes no pointer events,
+or one with no box of its own (`display: contents`, whose box reads as empty).
+
+### Decisions
+
+1. **A second hit test per clipped element, not a test per element,** because the hit test
+   keeps what made it the right tool (it skips what is hidden, takes no pointer events or is
+   scrolled away) and the centre of an element's own box is inside its clip for the rounded
+   corners and one-pixel insets that pages use. Rejected: a grid of smaller hit tests over the
+   viewport, because a small clipped button holds no grid centre unless the grid is finer than
+   the button, at hundreds of hit tests. Rejected: a style sheet that turns `clip-path` off for
+   the hit test, because restyling the whole page twice for each `f` costs more than the
+   collection, and the page could see the change through its own observers.
+2. **The box before the style,** because most children the viewport's hit test leaves out are
+   off screen (a long list under a container on screen), and a box is read faster than a
+   computed style. A clip whose shape leaves out its box's centre (a ring, a star) is still
+   missed; no such control was found on the pages tested.
+
+### Performance
+
+The fixture's long page (91 of 2,000 links on screen, all in one container) gets a box read for
+each of the 1,909 links off screen: the child's time went from 2.4 ms to 5.2 ms idle, against the
+50 ms target. With all 2,000 on screen nothing is read, as every link is found by the first hit
+test (43 ms before, 35 ms after, within the noise of the machine).
+
+### Tests
+
+`tests/browser/browser_vimma_hints.js`, `controls_under_a_clip_path_or_a_mask_get_labels`, with
+`file_vimma_hints_clipped.html` (a button with `clip-path: inset(-1px)`, a link with rounded
+corners, a masked button, a plain button, a link in a rounded card, and a clipped button in a
+clipped box, all away from the viewport's centre): each of the six gets a label, and labels on
+two buttons and the link click and follow. It failed before the change (`own-clip has a label`,
+and `2 == 6` labels).
+
+### Security and privacy
+
+The child reads boxes and styles of its own document, as it already did for every target, and
+sends nothing new: more targets, under the caps and checks of `parseHintReply`. A page can make
+the walk longer only by holding more elements on screen, which it can do to the hit test
+already.

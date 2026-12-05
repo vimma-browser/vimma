@@ -25,6 +25,7 @@ const MANY = DIR + "file_vimma_hints_many.html";
 const MENU = DIR + "file_vimma_hints_menu.html";
 const OVERLINK = DIR + "file_vimma_hints_overlink.html";
 const CONSENT = DIR + "file_vimma_consent.html";
+const CLIPPED = DIR + "file_vimma_hints_clipped.html";
 const { compileKeymap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/keymap.mjs",
 );
@@ -1000,3 +1001,45 @@ for (const shape of ["region", "shadow"]) {
     });
   });
 }
+
+/** The controls of file_vimma_hints_clipped.html, each clipped by its own or an ancestor's
+ * clip-path or mask, and one plain button. */
+const CLIPPED_TARGETS = ["own-clip", "round-link", "masked", "plain", "in-card", "nested"];
+
+// A clip-path or mask is checked at the centre of an area hit test only
+// (nsDisplayEffectsBase::HitTest), so the whole-viewport test left out every control that such a
+// clip holds away from the viewport's centre (#2020: Zulip's "Copy link to topic" button).
+add_task(async function controls_under_a_clip_path_or_a_mask_get_labels() {
+  await withPage(CLIPPED, async (browser) => {
+    const hints = await startHints();
+    const at = await pageCentres(browser, CLIPPED_TARGETS);
+    for (const id of CLIPPED_TARGETS) Assert.ok(labelAt(hints, at[id]), `${id} has a label`);
+    Assert.equal(hints.hints.length, CLIPPED_TARGETS.length, "one label per control");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await waitForMode(browser, "normal");
+
+    /** @param {string} id */
+    const labelOf = async (id) => {
+      const label = labelAt(await startHints(), (await pageCentres(browser, [id]))[id]);
+      Assert.ok(label, `${id} has a label`);
+      return /** @type {string} */ (label);
+    };
+    for (const id of ["own-clip", "nested"]) {
+      type(await labelOf(id));
+      await TestUtils.waitForCondition(
+        () =>
+          SpecialPowers.spawn(
+            browser,
+            [id],
+            (i) => content.document.getElementById(i)?.dataset.clicks === "1",
+          ),
+        `${id} got a click`,
+      );
+    }
+    type(await labelOf("round-link"));
+    await TestUtils.waitForCondition(
+      () => SpecialPowers.spawn(browser, [], () => content.location.hash === "#round"),
+      "the clipped link was followed",
+    );
+  });
+});

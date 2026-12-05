@@ -201,11 +201,65 @@ export function parentOf(node) {
  * @returns {Set<Element>}
  */
 function onScreenElements(win, vw, vh) {
-  const hit = win.windowUtils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false);
+  const utils = win.windowUtils;
   /** @type {Set<Element>} */
   const out = new Set();
-  for (const node of hit) if (node.nodeType === 1) out.add(/** @type {Element} */ (node));
+  /** @type {Element[]} */
+  const queue = [];
+  /** @param {NodeList} hit */
+  const add = (hit) => {
+    for (const node of hit) {
+      if (node.nodeType !== 1 || out.has(/** @type {Element} */ (node))) continue;
+      out.add(/** @type {Element} */ (node));
+      queue.push(/** @type {Element} */ (node));
+    }
+  };
+  add(utils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false));
+  // An area hit test checks a `clip-path` at the area's centre alone
+  // (nsDisplayEffectsBase::HitTest, layout/painting/nsDisplayList.cpp): an element clipped so,
+  // and all it holds, is left out unless its clip holds the viewport's centre (#2020: rounded
+  // buttons, pills and cards). So the children it left out that are on screen are looked at:
+  // one with a `clip-path` is hit-tested again over its own box, whose centre its clip nearly
+  // always holds, and the others are walked in turn, since a clipped element may sit inside one
+  // that takes no pointer events or has no box (`display: contents`).
+  for (let el = queue.pop(); el; el = queue.pop()) {
+    const shadow = /** @type {{ openOrClosedShadowRoot?: ShadowRoot | null }} */ (el)
+      .openOrClosedShadowRoot;
+    for (const list of shadow ? [el.children, shadow.children] : [el.children]) {
+      for (const child of list) {
+        if (out.has(child)) continue;
+        const box = boxOnScreen(win, child, vw, vh);
+        if (box === undefined) continue;
+        if (box && win.getComputedStyle(child)?.clipPath !== "none") {
+          add(utils.nodesFromRect(box.x, box.y, 0, box.width, box.height, 0, false, false, false));
+        }
+        if (!out.has(child)) queue.push(child);
+      }
+    }
+  }
   return out;
+}
+
+/**
+ * The part of `el`'s box in the viewport (from its top left corner); null for an element with
+ * no box that may still hold boxes (`display: contents`), undefined for one wholly off screen
+ * or not rendered.
+ * @param {Window} win  `el`'s window
+ * @param {Element} el
+ * @param {number} vw
+ * @param {number} vh
+ * @returns {Rect | null | undefined}
+ */
+function boxOnScreen(win, el, vw, vh) {
+  const b = el.getBoundingClientRect();
+  if (b.width === 0 && b.height === 0 && b.x === 0 && b.y === 0) {
+    return win.getComputedStyle(el)?.display === "contents" ? null : undefined;
+  }
+  const x = Math.max(b.left, 0);
+  const y = Math.max(b.top, 0);
+  const width = Math.min(b.right, vw) - x;
+  const height = Math.min(b.bottom, vh) - y;
+  return width >= 1 && height >= 1 ? { x, y, width, height } : undefined;
 }
 
 /**
