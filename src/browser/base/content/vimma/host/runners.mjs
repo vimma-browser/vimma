@@ -24,7 +24,14 @@ import { findWorkspace } from "../core/workspaces.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { TabLine } from "../ui/tabline.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
-import { openAddonByName, openAddonCommands, runAddonKey, sayAddon } from "./addon-ops.mjs";
+import {
+  keyboardLoginsOn,
+  openAddonByName,
+  openAddonCommands,
+  runAddonKey,
+  sayAddon,
+} from "./addon-ops.mjs";
+import { LoginGuard } from "./login-guard.mjs";
 import { fillLogin } from "./login-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
@@ -738,6 +745,12 @@ export function hostRunners(host, page) {
     // [addons.keys]. While vimma.feature.keyboard_logins is off each says it is not available.
     "login.fill": (/** @type {WindowState} */ s) => {
       s.notice.hide();
+      // From the key on, whichever store fills, the tab's agent commands wait (behaviour 16): the
+      // user's key alone arms it, before a manager can draw its list in the page.
+      const browser = s.win.gBrowser.selectedBrowser;
+      if (keyboardLoginsOn() && browser) {
+        LoginGuard.arm(browser, page.browserMode(browser) === "insert");
+      }
       sayAddon(s, fillLogin(s, { enterInsert: page.enterExplicitInsert }));
     },
     "addons.commands": (/** @type {WindowState} */ s) => {

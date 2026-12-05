@@ -1574,7 +1574,7 @@ describe("the same words as vimma-ctl", () => {
     "Vimma has muted this agent after repeated denials (for a minute, or until it reconnects). Stop, and ask the user what they want.",
     "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what they want.",
     "The tab changed after the user was asked (it navigated, closed or moved), so nothing was done. List the tabs again with vimma_tabs.",
-    "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
+    "The user is using this tab in Vimma (typing in it, filling a login, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
     "The APIs set up in Vimma; find a service's operations with vimma_api_find, the service and a few words:",
     "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
     "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages.",

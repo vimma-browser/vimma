@@ -1825,9 +1825,9 @@ pub fn failure_text(failure: &Failure) -> String {
                           moved), so nothing was done. List the tabs again with vimma_tabs."
                 .to_string(),
             "cancelled" => "The request was cancelled.".to_string(),
-            "in-use" => "The user is using this tab in Vimma (typing in it, or in hint mode or a \
-                         key sequence), so nothing was done. Try again later, or work in another \
-                         agent tab."
+            "in-use" => "The user is using this tab in Vimma (typing in it, filling a login, or \
+                         in hint mode or a key sequence), so nothing was done. Try again later, or \
+                         work in another agent tab."
                 .to_string(),
             other => format!("Vimma denied this request ({other})."),
         },

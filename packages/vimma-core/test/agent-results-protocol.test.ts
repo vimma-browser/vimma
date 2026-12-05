@@ -750,8 +750,8 @@ describe("refusals in vimma-ctl's words", () => {
     );
     expect(denied("cancelled")).toBe("The request was cancelled.");
     expect(denied("in-use")).toBe(
-      "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), " +
-        "so nothing was done. Try again later, or work in another agent tab.",
+      "The user is using this tab in Vimma (typing in it, filling a login, or in hint mode or " +
+        "a key sequence), so nothing was done. Try again later, or work in another agent tab.",
     );
     expect(denied("rate")).toBe("Vimma denied this request (rate).");
     expect(denied("timeout")).toBe(
