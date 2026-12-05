@@ -3137,6 +3137,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.           |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -4877,6 +4878,37 @@ before anything is asked, and an agent that lists the APIs is not pointed to pro
 Until Vimma has read a valid `config.toml` (while it starts, or while the file has errors),
 every proposal is refused and the agent is told to try again, so the setting holds from the
 first moment.
+
+##### Telling an agent to record a site's API
+
+A site without a published API still has one: the JSON requests its own pages make. Recording
+them lets an agent later call the few it needs instead of driving pages. This is still being
+built and is off unless `vimma.feature.api_record` is on in `about:config`.
+
+Tell the agent in words, for example "search the shop for oat drink and record the site's API
+while you do it". The agent opens the site and asks for the recording with `vimma_api_record`;
+Vimma asks you every time, also under a grant:
+
+```text
+▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
+```
+
+- **`y` starts it.** The status bar shows `● rec shop 9` while it runs. It records the site's
+  requests in every agent tab: the agent workspace's own and each conversation's, so new tabs
+  the agent opens are recorded too, but never your other workspaces or a private window. Only
+  the shapes of the requests are kept, never their values, and order and payment requests
+  leave nothing.
+- **`n`** refuses it, and the agent is not asked again about that site until its task or
+  connection ends. `a`, `m`, `x` and a count are no answer.
+- The recording ends when the agent stops it, when its task ends or it disconnects, when you
+  type `:api record stop`, and at its caps. It does not end when a tab closes or with
+  `:mcp revoke`.
+- The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
+  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing.
+
+An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
+conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
+yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
 
 #### Keeping agents out of your Vimma profile
 

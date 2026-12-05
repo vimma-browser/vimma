@@ -18,6 +18,7 @@ import {
   FULL_CONTROL,
   grantNotice,
   isCheckpoint,
+  isRecordAsk,
   isProposal,
   isSignInAsk,
   mayOpenByItself,
@@ -329,9 +330,12 @@ function onGate(event) {
   // task in the status bar (docs/specs/builtin-agent.md Behaviour 12, 35): no notice for each.
   // The sign-in question's notice says what its answer wrote, so it comes from the caller once
   // the line is written (docs/specs/recorded-apis.md behaviour 42), not at the key press.
+  // A recording's start says it runs once it has started (recorded-apis behaviour 48), since
+  // the checks after the yes may still refuse it.
   const quiet =
     (event?.kind === "ran" && isBuiltinConn(event.conn)) ||
-    ((event?.kind === "answered" || event?.kind === "timeout") && isSignInAsk(event.question));
+    ((event?.kind === "answered" || event?.kind === "timeout") && isSignInAsk(event.question)) ||
+    (event?.kind === "answered" && event.answer === "once" && isRecordAsk(event.question));
   if (event && w && !quiet) {
     if (
       event.kind === "answered" &&
@@ -504,6 +508,8 @@ export const AgentUi = {
       // tried (decision 48).
       propose: isProposal(q),
       tryOnly: q.what?.widen === true,
+      // recorded-apis behaviour 48: a recording's start takes `y` and `n` only.
+      yesNo: isRecordAsk(q),
     });
     if (result.kind === "count") {
       current.count = result.count;

@@ -32,7 +32,7 @@ pub use server::{Protocol, clean_label, parse_error, too_long};
 pub use tool_list::tools;
 pub use types::{
     Action, Call, ClientLabel, Era, Failure, FillField, FillSubmit, FillValue, Format, ListFilters,
-    ReadPart, ToolCall,
+    ReadPart, RecordAction, ToolCall,
 };
 
 /// The modern revision (per-request `_meta`, `server/discover`).

@@ -628,6 +628,37 @@
         "openWorldHint": true,
         "readOnlyHint": false
       }
+    },
+    {
+      "name": "vimma_api_record",
+      "title": "Vimma: record a site's API",
+      "description": "Start or stop a recording of the JSON requests a site's pages make in your tabs, when the user asked for one. Vimma asks the user at every start. It keeps request shapes, never values, and leaves order and payment requests out. After a stop, vimma_api_find with the name lists what was seen and vimma_api_propose asks to use it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "enum": ["start", "stop"],
+            "type": "string"
+          },
+          "name": {
+            "description": "For a start: 1 to 32 of a-z, 0-9 and -, starting with a letter.",
+            "type": "string"
+          },
+          "tab": {
+            "description": "For a start: a tab on the site, by its id from vimma_tabs or vimma_open.",
+            "pattern": "^[0-9]{1,20}$",
+            "type": "string"
+          }
+        },
+        "required": ["action"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      }
     }
   ]
 }

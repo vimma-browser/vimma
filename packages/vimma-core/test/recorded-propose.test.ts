@@ -97,15 +97,16 @@ describe("checkRecordedProposal (behaviour 16)", () => {
     }
   });
 
-  test("without a description of that name, the user starts a recording (behaviour 5)", () => {
+  test("without a description of that name, a recording comes first (behaviours 5 and 54)", () => {
     expect(refused({}, { description: null })).toBe(
-      "Vimma has no recording named shop: only the user starts one, with :api record shop",
+      "Vimma has no recording named shop: a recording comes first, with vimma_api_record when the user asked for one, or by the user's :api record shop",
     );
   });
 
   test("a recording that still runs is refused", () => {
     expect(refused({}, { running: true })).toBe(
-      "the recording of shop still runs: propose its operations once the user has stopped it",
+      "the recording of shop still runs: propose its operations once it has stopped (vimma_api_record " +
+        "with action stop ends one you asked for)",
     );
   });
 
