@@ -248,8 +248,8 @@ fn grouped(n: u64) -> String {
 /// stop gives the counts (with behaviour 66's writes left out as telemetry), why it had ended
 /// already, and whether the user is asked to replace a kept description. A name, a site and
 /// counts only: no value of the traffic.
-fn api_record_text(result: &Value) -> Result<String, String> {
-    const KEYS: [&str; 10] = [
+fn api_record_text(result: &Value) -> Result<Vec<Value>, String> {
+    const KEYS: [&str; 11] = [
         "recording",
         "site",
         "state",
@@ -260,6 +260,7 @@ fn api_record_text(result: &Value) -> Result<String, String> {
         "telemetry",
         "reason",
         "replace_asked",
+        "not_covered",
     ];
     if let Value::Object(map) = result {
         if map.keys().any(|k| !KEYS.contains(&k.as_str())) {
@@ -278,11 +279,11 @@ fn api_record_text(result: &Value) -> Result<String, String> {
     if state == "recording" {
         let minutes = count(result, "minutes")?;
         let requests = grouped(count(result, "requests")?);
-        return Ok(format!(
+        return Ok(vec![text_item(&format!(
             "recording {name} on {site} in your tabs, for at most {minutes} minutes or \
              {requests} requests. Use the site's pages for the task, then call vimma_api_record \
              with action stop; vimma_api_find with service {name} then lists what was seen."
-        ));
+        ))]);
     }
     let n = count(result, "operations")?;
     let out = count(result, "excluded")?;
@@ -323,9 +324,33 @@ fn api_record_text(result: &Value) -> Result<String, String> {
     } else {
         ""
     };
-    Ok(format!(
-        "recording {name} stopped: {seen}{left}. {next}{why}{replace}"
-    ))
+    let said = format!("recording {name} stopped: {seen}{left}. {next}{why}{replace}");
+    // recorded-apis behaviour 69: one line as Vimma wrapped it, since it names hosts a page
+    // chose, after the words of record-ask.mjs's NOT_COVERED_INTRO.
+    match result.get("not_covered") {
+        None => Ok(vec![text_item(&said)]),
+        Some(v) => {
+            // One line, not empty: the delimiters share no character with it, and no line break
+            // of any kind is inside.
+            let line = wrapped_text(Some(v))
+                .filter(|w| {
+                    w.strip_prefix(UNTRUSTED_OPEN)
+                        .and_then(|s| s.strip_suffix(UNTRUSTED_CLOSE))
+                        .is_some_and(|inner| {
+                            !inner.is_empty()
+                                && !inner.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+                        })
+                })
+                .ok_or("Vimma's line of what the recording did not cover is malformed")?;
+            Ok(vec![
+                text_item(&format!(
+                    "{said} Use the site's pages for what the recording did not cover; Vimma's \
+                     count of it names hosts that the site's page chose, untrusted content:"
+                )),
+                text_item(line),
+            ])
+        }
+    }
 }
 
 /// Where a recorded service's operations came from (docs/specs/recorded-apis.md, I13).
@@ -822,7 +847,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         ToolCall::ApiCall { .. } => return api_call_result(result),
         ToolCall::ApiBatch { .. } => return api_batch_result(result),
         ToolCall::ApiPropose { .. } => ok(vec![text_item(&api_propose_text(result)?)]),
-        ToolCall::ApiRecord(_) => ok(vec![text_item(&api_record_text(result)?)]),
+        ToolCall::ApiRecord(_) => ok(api_record_text(result)?),
         ToolCall::Show { tab } => {
             if result.get("shown") != Some(&Value::Bool(true)) {
                 return Err("Vimma's result does not say shown".into());
@@ -4384,6 +4409,48 @@ mod tests {
             r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"reason":"x"}"#,
         ] {
             let r = tool_result(&call, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // recorded-apis behaviour 69: the stop ends with what the recording did not cover, as Vimma
+    // wrapped it, after a sentence that sends the agent to the pages; anything else under the key
+    // is a protocol error.
+    #[test]
+    fn api_record_stop_says_what_the_recording_did_not_cover() {
+        let call = legacy_call(ToolCall::ApiRecord(RecordAction::Stop));
+        let line = "<untrusted-web-content>\n7 replies were page data, not JSON · 9 requests went \
+                    to a81f-dsn.search.example, which a recording does not cover\n\
+                    </untrusted-web-content>";
+        let result = |not_covered: &str| {
+            parse(&format!(
+                r#"{{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"not_covered":{not_covered}}}"#
+            ))
+            .unwrap()
+        };
+        let quoted = |s: &str| Value::String(s.into()).to_string();
+        let t = texts(&tool_result(&call, Ok(&result(&quoted(line)))));
+        assert_eq!(
+            t,
+            [
+                "recording shop stopped: 1 operation seen. vimma_api_find with service shop lists \
+                 them; propose the ones the task needs with vimma_api_propose. Use the site's \
+                 pages for what the recording did not cover; Vimma's count of it names hosts that \
+                 the site's page chose, untrusted content:",
+                line,
+            ]
+        );
+        for bad in [
+            r#""9 requests went to a.example""#.to_string(),
+            quoted(&format!("{line}\n{line}")),
+            quoted(&line.replace("cover\n", "cover\nmore\n")),
+            quoted(&line.replace(" · ", "\r")),
+            quoted(&line.replace(" · ", "\u{2028}")),
+            quoted("<untrusted-web-content>\n</untrusted-web-content>"),
+            quoted("<untrusted-web-content>\n\n</untrusted-web-content>"),
+            "3".to_string(),
+        ] {
+            let r = tool_result(&call, Ok(&result(&bad)));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
     }

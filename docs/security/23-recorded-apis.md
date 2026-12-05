@@ -32,11 +32,11 @@ container's origin attributes carries that container's cookies and no other's (M
 [`other_containers_are_not_captured`](../../tests/browser/browser_vimma_api_record_probe_capture.js),
 [`each_container_sends_only_its_own`](../../tests/browser/browser_vimma_api_record_probe_cookies.js)
 
-**Not built yet.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
+**Built in part.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
 it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70).
-Of them, RA18 and RA19 are built, RA15 and RA16 are built but for what their gap marks name,
-and RA17 and RA20 are not. Until the pull request that builds a part replaces its mark with
-its tests, RA5 to RA8 and RA12 hold as they are written.
+Of them, RA18, RA19 and RA20 are built, RA15 and RA16 are built but for what their gap marks
+name, and RA17 is not. Until the pull request that builds a part replaces its mark with its
+tests, RA5 to RA8 and RA12 hold as they are written.
 
 - RA1. Only you start and approve a recording. `:api record <name>` and `:api record stop` are
   commands of the command line, which agent keys do not have, and a recording starts only after
@@ -149,8 +149,8 @@ its tests, RA5 to RA8 and RA12 hold as they are written.
   An error the recorder logs names no value.
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   The seen list also holds the values RA15's filter kept, beside the shapes and never in the
-  description, and is dropped with them. RA20, not built yet, adds the counts and host names
-  of what a recording did not cover.
+  description, and is dropped with them; the counts and host names of what a recording did not
+  cover (RA20) are kept with the shapes, and in the description.
 - RA7. Order, checkout and payment requests leave no shape: a request whose path, GraphQL
   operation name, top-level body field names or GraphQL write's variable names hold one of the
   words order, checkout, pay, payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
@@ -272,8 +272,7 @@ its tests, RA5 to RA8 and RA12 hold as they are written.
   [`a_seen_list_replaced_while_picking_is_not_kept`](../../tests/browser/browser_vimma_api_record_picker.js).
   RA19 adds the key `r` to a proposal's question for the `POST` searches that
   Vimma picks, and RA18 makes a GraphQL operation that was only ever sent by `GET` a read.
-  RA20, not built yet, counts two kinds of request that RA4 does not observe, and reads
-  nothing else of them.
+  RA20 counts two kinds of request that leave no shape, and keeps nothing else of them.
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
   the recorded host and path template with each path argument encoded as one segment, the
   declared query parameters, and top-level body fields among the recorded ones, in the body shape
@@ -883,19 +882,35 @@ its tests, RA5 to RA8 and RA12 hold as they are written.
   [`a path from the site is escaped and cut as an id is`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a labelled POST search refuses such words and says to search on the site's pages`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_write_still_asks`](../../tests/browser/browser_vimma_api_record_keep.js).
-- RA20. A recording counts two kinds of request it does not observe (RA4): a script's
-  request to one of the site's own hosts whose reply is HTML or React Server Components, and
-  a script's request from the site's page to a host that is not one of the site's own, with
-  a JSON reply. Of the second it holds the number for each host and names at most three
-  hosts. It **must not** read the body of such a request or of its reply, and **never**
-  holds an address, a header or a shape of one. The stop's notice, the seen list's view in
-  `:api`, the head of what `vimma_api_find` returns for the name, the result of
-  `vimma_api_record`'s stop and the kept description carry that line; a host's name is
-  untrusted content there, held to the characters of a host name, cut and escaped (M90). A
-  recording still observes, and a call still reaches, only the site's own hosts (RA4, RA9;
-  spec behaviours 69 and 70, decision 47).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, a recording holds nothing of a request it does not observe.
+- RA20. A recording counts two kinds of script request that leave no shape: one to the site's
+  own hosts whose reply is HTML or React Server Components (`text/html`, `text/x-component`),
+  and one from the site's page to a host that is not one of the site's own, with a JSON reply
+  by its media type. Each must otherwise be a request RA4 would observe: `fetch` or
+  `XMLHttpRequest` from a top-level page on the site in an agent container, to `https`. The
+  first goes to an own host, so Firefox's observer reads it as it reads every such request
+  (RA6): its reply's body is dropped unread and nothing of it is shaped, while the request
+  still goes to RA15's filter, which keeps nothing of it but refuses a name it carried with
+  another value, as before it was counted. The second is **never**
+  observed: Vimma reads its host name and its reply's media type, and **never** its address,
+  a header or a body. Of the second it holds the number for each host, at most 64 hosts by
+  name (a request to a host past them, or to one whose name is outside a host name's
+  characters, counts as gone elsewhere), and the description keeps the three hosts with the
+  most requests and the sum of the rest. The stop's notice, the seen list's view in `:api`,
+  the head of what `vimma_api_find` returns for the name, the result of `vimma_api_record`'s
+  stop and the kept description carry that line; a host's name is untrusted content there,
+  held to the characters of a host name (lower-case letters, digits, `-` and `.`), cut at 60
+  columns, inside the untrusted-content delimiters in a tool result (M90). The description's
+  reader refuses a `notCovered` outside that form, so a hand-edited file cannot put other text
+  in the line. A recording still observes, and a call still reaches, only the site's own
+  hosts (RA4, RA9; spec behaviours 69 and 70, decision 47).
+  [`a_stop_says_what_the_recording_did_not_cover`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`an_agents_stop_and_find_say_what_was_not_covered`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`a_page_data_request_still_refuses_a_value_it_sent_otherwise`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`a host outside a host name's characters is counted, never named`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`past MAX_COUNTED_HOSTS hosts a new one is counted without its name`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`anything outside its form is refused`](../../packages/vimma-core/test/recorded-description.test.ts),
+  [`the head of a find says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the stop says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/agent-results.test.ts).
 
 **Limits.** These rules do not cover:
 
@@ -986,9 +1001,11 @@ its tests, RA5 to RA8 and RA12 hold as they are written.
 - A `POST` that reads like a search, changes something, and that you kept with `r` runs
   without a question from then on (RA19). The agent chooses the values of its body's fields
   and its path arguments within RA19's checks, as it does for any read.
-- Once RA20 is built: the name of another company's host is shown to you and to the agent
-  as the page's script wrote it, so a host label that a page chose, or one that holds an
-  identifier, is shown too, cut and escaped.
+- The name of another company's host is shown to you and to the agent as the page's script
+  wrote it (RA20), so a host label that a page chose, or one that holds an identifier, is
+  shown too, held to a host name's characters and cut. A page can also make the line name
+  hosts of its choosing, up to three, or push a real search host out of the three with many
+  requests to others: the line is a hint for using the pages, never a basis for a call.
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
   ([11-out-of-scope-and-trust-boundaries.md](11-out-of-scope-and-trust-boundaries.md)).
