@@ -37,6 +37,13 @@
 //                                    guarded (as a site that guards only its checkout); 422 on
 //                                    a bad body, 401 signed out
 //   PATCH  /api/list/items/{id}      { quantity }; 404 without that line
+//   POST   /api/list/form            a form of product and quantity, added to the list
+//   POST   /api/list/note            JSON sent as text/plain (fetch's type for a string):
+//                                    { product }, which it marks on the list
+//   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
+//                                    a list of results
+//                                    These three answer 415 to a body of another type, as a
+//                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/notice               text/plain
 //   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
@@ -442,6 +449,8 @@ function api(request, state, body) {
     }
     return reply(200, { order: place(state, user) });
   }
+  const shaped = shapedList(request, state, user, body);
+  if (shaped) return shaped;
   const listed = /^\/api\/list\/items(?:\/(\d+))?$/.exec(path);
   if (listed) {
     const list = listOf(state, user);
@@ -486,6 +495,58 @@ function api(request, state, body) {
     }
   }
   return reply(404, { error: "not found" });
+}
+
+/**
+ * The list's writes in the request shapes real shops' scripts send (recorded-apis behaviour 9),
+ * or null for another path.
+ * @param {nsIHttpRequest} request @param {ShopState} state @param {string} user
+ * @param {string} body
+ * @returns {Reply | null}
+ */
+function shapedList(request, state, user, body) {
+  const type = header(request, "Content-Type").split(";")[0].trim().toLowerCase();
+  const list = listOf(state, user);
+  /** @type {unknown} */
+  let sent;
+  try {
+    sent = JSON.parse(body);
+  } catch {
+    sent = undefined;
+  }
+  const known = (/** @type {unknown} */ p) => PRODUCTS.some((x) => x.id === p);
+  const key = `${request.method} ${request.path}`;
+  if (key === "POST /api/list/form") {
+    if (type !== "application/x-www-form-urlencoded") return reply(415, { error: "a form" });
+    const form = new URLSearchParams(body);
+    const product = Number(form.get("product"));
+    const quantity = Number(form.get("quantity"));
+    if (!known(product) || !positive(quantity)) return reply(422, { error: "invalid" });
+    return reply(200, {
+      count: list.view().count,
+      line: line(addLine(list.lines, product, quantity)),
+    });
+  }
+  if (key === "POST /api/list/note") {
+    if (type !== "text/plain" || !parsed(body)) return reply(415, { error: "text" });
+    const product = /** @type {{ product?: unknown }} */ (sent).product;
+    if (!known(product)) return reply(422, { error: "invalid" });
+    return reply(200, { product, noted: true });
+  }
+  if (key === "POST /api/trpc/list.add") {
+    const call = /** @type {{ "0"?: { json?: { product?: unknown, quantity?: unknown } } }} */ (
+      parsed(body) ?? {}
+    )["0"]?.json;
+    if (type !== "application/json" || !call) return reply(415, { error: "a batch" });
+    if (!known(call.product) || !positive(call.quantity)) return reply(422, { error: "invalid" });
+    addLine(
+      list.lines,
+      /** @type {number} */ (call.product),
+      /** @type {number} */ (call.quantity),
+    );
+    return reply(200, [{ result: { data: { json: { count: list.view().count } } } }]);
+  }
+  return null;
 }
 
 /**
@@ -592,6 +653,9 @@ function apiPaths() {
     "/api/basket/items",
     "/api/favourites",
     "/api/list/items",
+    "/api/list/form",
+    "/api/list/note",
+    "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
     "/api/notice",

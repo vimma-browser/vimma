@@ -72,7 +72,12 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 const PARAM_NAME = /^[\w.\-[\]$@:~]{1,64}$/;
 /** A JSON media type as the converter recognises one. */
 const JSON_TYPE = /^application\/(?:[\w.+-]*\+)?json$/;
-const FORM_TYPE = "application/x-www-form-urlencoded";
+export const FORM_TYPE = "application/x-www-form-urlencoded";
+/**
+ * The type fetch gives a string body, which some sites' scripts send JSON with: a recorded
+ * operation's body is sent with it when the page's was (recorded-apis behaviour 23).
+ */
+export const PLAIN_JSON = "text/plain;charset=UTF-8";
 /** A name shown back in an error: printable ASCII, short. */
 const SHOWN = /^[\x21-\x7e]{1,64}$/;
 
@@ -259,8 +264,10 @@ function checkOperation(op, service) {
   const body = op.body;
   if (body !== null) {
     if (!isObj(body) || typeof body.required !== "boolean") unusable();
-    else if (body.media === "json" && !JSON_TYPE.test(body.contentType)) unusable();
-    else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
+    else if (body.media === "json" && !JSON_TYPE.test(body.contentType)) {
+      // Only a recorded operation's, as its page's script sent it.
+      if (body.contentType !== PLAIN_JSON || !op.recorded) unusable();
+    } else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
     else if (body.media !== "json" && body.media !== "form" && body.media !== "other") unusable();
   }
 }
