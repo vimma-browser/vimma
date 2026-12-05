@@ -651,12 +651,13 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   **only**, with at most 16 names whose values are a string of 1 to 256 printable ASCII
   characters, an integer or a boolean. **Only** a keep, the user's `y` to a new recording's
   diff and the user's own edit write a line of them, through F1's writer; no agent
-  command, proposal, agent text or page does, and a `y` to a diff removes no line. The
+  command, proposal, agent text or page does, and a `y` to a diff removes no line and
+  writes none past a table's cap. The
   reader **must** refuse in `[headers]` what F10 refuses there (a name the browser sets,
   `Authorization`, `Cookie`, `Proxy-Authorization`, a name that reads as a credential's),
   and in `[defaults]` a name that reads as a credential's by the same words and a
-  method-override name. A keep writes only values that passed RA15's filter; a line
-  written by hand is held to the reader's rules alone. A change of either table ends every
+  method-override name. A keep writes only values that passed RA15's filter, which keeps
+  no name this reader refuses; a line written by hand is held to the reader's rules alone. A change of either table ends every
   standing allowance of the service (M89).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
   built. Until it is, a file with `source = "recorded"` **must not** hold a `[headers]`

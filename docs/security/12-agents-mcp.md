@@ -3216,9 +3216,10 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   Beside its container's cookies, a recorded call is to carry the values its service kept
   (RA15 and RA16 of [23-recorded-apis.md](23-recorded-apis.md)): a script-set header's
   constant value, a parameter's default where the agent left the parameter out, and its
-  operation's own `Accept`, each **only** to the site's own hosts and **never** in
-  `Authorization`, `Cookie` or `Proxy-Authorization`, which the session channel goes on
-  refusing; and a parameter's value may be fetched fresh as a derived header's is (RA17).
+  operation's own `Accept` and `Content-Type`, each **only** to the site's own hosts and
+  **never** in `Authorization`, `Cookie` or `Proxy-Authorization`, which the session channel
+  goes on refusing; and a parameter's value may be fetched fresh as a derived header's is,
+  under a grant before the call's own question and without a grant not at all (RA17).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
   built. Until it is, a recorded call carries its container's cookies, a derived header's
   value (RA12) and no other value of the recording.
@@ -3423,8 +3424,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   The names and values a recording kept (RA15, RA16) and the host names of what it did not
   cover (RA20) come from the site too: in a question and in `:api` each is cut and escaped
   as an id is, a host's name is inside the untrusted-content delimiters in a tool result,
-  and a kept value is **never** part of a tool result, a tool error of Vimma's own wording
-  or any other text a model is sent.
+  and a kept value, like a parameter's fetched one (RA17), is **never** part of a tool
+  result, a tool error of Vimma's own wording, a conversation's record of earlier tasks or
+  any other text that Vimma sends a model.
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
   built; until it is, a recording holds neither.
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
