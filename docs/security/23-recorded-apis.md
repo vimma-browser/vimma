@@ -33,9 +33,9 @@ container's origin attributes carries that container's cookies and no other's (M
 
 **Not built yet.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
 it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70). Of
-them, only the kept `Accept` of RA15 and RA16 is built. Each carries a gap mark, and until the
-pull request that builds it replaces the mark with its tests, RA5 to RA8 and RA12 hold as they
-are written.
+them, RA15, RA16 and RA18 are built but for what their gap marks name, and RA17, RA19 and RA20
+are not. Until the pull request that builds a part replaces its mark with its tests, RA5 to RA8
+and RA12 hold as they are written.
 
 - RA1. Only you start and approve a recording. `:api record <name>` and `:api record stop` are
   commands of the command line, which agent keys do not have, and a recording starts only after
@@ -208,7 +208,8 @@ are written.
   (M89).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
-  to read, so nobody can see what it does): each stays a write and asks as a write does (M89).
+  to read, so nobody can see what it does): each stays a write and asks as a write does (M89),
+  but for one that the recording only ever saw sent by `GET`, which is a read already (RA18).
   An agent without a grant learns nothing of your recordings before your yes: a proposal or a
   find that a check of a recording refuses (no recording of that name, one that still runs, an
   id it does not hold, a name a published service holds) is said only after the question every
@@ -796,15 +797,26 @@ are written.
     agree.
   - A GraphQL operation of unknown type (RA8) is a read when no request of it carried a
     document, each carried a persisted-query hash and every one was a `GET`, and is then
-    called by `GET` alone; any other stays a write that cannot be labelled.
+    called by `GET` alone; any other stays a write that cannot be labelled. A description, an
+    index or a request that calls a read of unknown type is refused unless it is sent by
+    `GET` as its hash alone.
+    [`a GraphQL operation of unknown type is a read when every request was a GET with a hash and no document`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a GraphQL operation of unknown type is a write when one request was a POST`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a GraphQL operation of unknown type is a write when one request carried a document`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`graphql that is callable without hash or document, or a read that is not a query`](../../packages/vimma-core/test/recorded-description.test.ts),
+    [`an operation of unknown type sent only by GET is a read, and one sent by POST is never one, also under read_ops`](../../packages/vimma-core/test/recorded-index.test.ts),
+    [`a read of unknown type is sent by GET only, and an index that calls one sent by POST a read is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+    [`graphql_sent_by_get_with_its_hash_reads_and_a_posted_one_asks`](../../tests/browser/browser_vimma_api_record_call.js).
   - GraphQL that is sent by a bare id (`variables` with no `query` and no persisted-query
     hash, in an object body, in each element of a list body or in the query string, whatever
     the id beside it is called) **must** be recorded as an operation that is not sent and
     that no proposal can name, since that id would choose what runs.
+    [`GraphQL by a bare id in %s is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`GraphQL by a bare id under %s in a query string is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a bare id seen once keeps the operation one Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts).
 
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the first three
-  bullets are built; the last three are not. Until they are, RA5 and RA8 hold as they are
-  written.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the fourth bullet,
+  on literal segments, is not built. Until it is, RA5 holds as it is written.
 
 - RA19. Only you label a write as a read (RA8). The question of a proposal **may** offer the
   key `r`, which keeps as `k` does and writes to `read_ops` the ids of the proposed searches

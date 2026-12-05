@@ -893,6 +893,132 @@ describe("RecordingShapes: GraphQL (behaviours 9, 11, 12; gap G3)", () => {
   });
 });
 
+describe("RecordingShapes: GraphQL by GET and by a bare id (behaviours 67 and 70)", () => {
+  const HASH = "0f4c2d1e9a7b3c5d8e6f0a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556";
+  const persisted = encodeURIComponent(
+    JSON.stringify({ persistedQuery: { version: 1, sha256Hash: HASH } }),
+  );
+  const vars = encodeURIComponent(JSON.stringify({ term: "oat", first: 10 }));
+  /** S-kaupat's form: every query by GET, a name, variables and a hash, no document. */
+  const hashGet = (extra = "") =>
+    obs({
+      url: `https://api.shop.example/graphql?operationName=Search&variables=${vars}&extensions=${persisted}${extra}`,
+      replyBody: JSON.stringify({ data: { search: { items: [], total: 0 } } }),
+    });
+  const hashPost = () =>
+    obs({
+      method: "POST",
+      url: "https://api.shop.example/graphql",
+      requestContentType: "application/json",
+      requestBody: JSON.stringify({
+        operationName: "Search",
+        variables: { term: "oat", first: 10 },
+        extensions: { persistedQuery: { version: 1, sha256Hash: HASH } },
+      }),
+      replyBody: JSON.stringify({ data: { search: { items: [], total: 0 } } }),
+    });
+  const documentGet = (document: string) =>
+    obs({
+      url:
+        `https://api.shop.example/graphql?operationName=Search&query=${encodeURIComponent(document)}` +
+        `&variables=${vars}&extensions=${persisted}`,
+    });
+
+  test("a GraphQL operation of unknown type is a read when every request was a GET with a hash and no document", () => {
+    const shapes = record(hashGet(), hashGet());
+    const op = byId(shapes, "api:graphql-Search");
+    expect(op).toMatchObject({ kind: "graphql", read: true, callable: true, method: "GET" });
+    expect(op.graphql).toMatchObject({
+      type: "unknown",
+      hash: HASH,
+      document: null,
+      transport: "get",
+    });
+    // The kept description holds it as a read, and its reader takes it.
+    const read = readDescription(descriptionText(shapes.description(DAY)));
+    if (!("description" in read)) throw new Error(read.error);
+    expect(read.description.operations.find((o) => o.id === op.id)?.read).toBe(true);
+  });
+
+  test("a GraphQL operation of unknown type is a write when one request was a POST", () => {
+    for (const shapes of [record(hashPost(), hashGet()), record(hashGet(), hashPost())]) {
+      expect(byId(shapes, "api:graphql-Search").read).toBe(false);
+    }
+  });
+
+  test("a GraphQL operation of unknown type is a write when one request carried a document", () => {
+    for (const document of ["query Search { search { total } }", "mutation Search { a }"]) {
+      for (const shapes of [
+        record(hashGet(), documentGet(document)),
+        record(documentGet(document), hashGet()),
+      ]) {
+        const op = byId(shapes, "api:graphql-Search");
+        expect(op.graphql?.type, document).toBe("unknown");
+        expect(op.read, document).toBe(false);
+      }
+    }
+  });
+
+  test.each([
+    ["an object body", { id: "4f1c9a", variables: { term: "oat" } }],
+    ["an object body under doc_id", { doc_id: "981234", variables: { term: "oat" } }],
+    ["an object body under queryId", { queryId: "Search:abc", variables: {} }],
+    ["a list body", [{ id: "4f1c9a", variables: { term: "oat" } }]],
+    ["a list body whose second element is one", [{ a: 1 }, { id: "x", variables: {} }]],
+  ])("GraphQL by a bare id in %s is an operation Vimma does not send", (_, body) => {
+    for (const requestContentType of ["application/json", "text/plain;charset=UTF-8"]) {
+      const shapes = record(
+        obs({
+          method: "POST",
+          url: "https://api.shop.example/graphql",
+          requestContentType,
+          requestBody: JSON.stringify(body),
+          replyBody: JSON.stringify({ data: { search: { total: 0 } } }),
+        }),
+      );
+      expect(byId(shapes, "api:post-graphql"), requestContentType).toMatchObject({
+        kind: "rest",
+        read: false,
+        callable: false,
+      });
+    }
+  });
+
+  test.each(["id", "doc_id", "queryId", "hash"])(
+    "GraphQL by a bare id under %s in a query string is an operation Vimma does not send",
+    (name) => {
+      const shapes = record(
+        obs({ url: `https://api.shop.example/graphql?${name}=4f1c9a&variables=${vars}` }),
+      );
+      expect(byId(shapes, "api:get-graphql")).toMatchObject({
+        kind: "rest",
+        read: false,
+        callable: false,
+      });
+    },
+  );
+
+  test("a bare id seen once keeps the operation one Vimma does not send", () => {
+    const plain = obs({ url: "https://api.shop.example/graphql?id=4f1c9a" });
+    const bare = obs({ url: `https://api.shop.example/graphql?id=4f1c9a&variables=${vars}` });
+    for (const shapes of [record(plain, bare), record(bare, plain)]) {
+      expect(byId(shapes, "api:get-graphql")).toMatchObject({ read: false, callable: false });
+    }
+  });
+
+  test("a body field named variables beside a query is not a bare id", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/search",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({ query: "oat", variables: { page: 1 } }),
+      }),
+    );
+    expect(byId(shapes, "post-api-search")).toMatchObject({ kind: "rest", callable: true });
+  });
+});
+
 describe("RecordingShapes: ids and caps (behaviour 11)", () => {
   test("ids are unique even when two templates read the same words", () => {
     const shapes = record(

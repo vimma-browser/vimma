@@ -722,7 +722,30 @@ function readGraphql(parts) {
     words,
     read,
     transport: parts.transport,
+    // Behaviour 67: sent by GET as a hash alone, with no document to say what it is.
+    hashGet: parts.transport === "get" && typeof parts.query !== "string" && hash !== null,
   };
+}
+
+/**
+ * Behaviour 70: GraphQL sent by a bare id, `variables` with no `query` and no persisted-query
+ * hash, whatever the id beside it is called, since that id chooses what runs.
+ * @param {URL} url @param {string} method @param {unknown[]} sent  the body, or its list's elements
+ */
+function sentByBareId(url, method, sent) {
+  const bare = (/** @type {unknown} */ b) =>
+    isRecord(b) &&
+    Object.hasOwn(/** @type {object} */ (b), "variables") &&
+    !Object.hasOwn(/** @type {object} */ (b), "query") &&
+    graphqlParts(url, "POST", b) === null;
+  if (sent.some(bare)) return true;
+  const p = url.searchParams;
+  return (
+    method === "GET" &&
+    p.has("variables") &&
+    !p.has("query") &&
+    graphqlParts(url, method, undefined) === null
+  );
 }
 
 /**
@@ -780,6 +803,7 @@ function readObservation(observation, site) {
   }
   const sub = (/** @type {string} */ host) =>
     site && isOwnHost(site, host) && host !== site ? host.slice(0, -(site.length + 1)) : "";
+  const bareId = graphql === null && sentByBareId(url, method, sent);
   return {
     o,
     url,
@@ -794,6 +818,7 @@ function readObservation(observation, site) {
     sub,
     sent,
     sentGraphql,
+    bareId,
   };
 }
 
@@ -920,7 +945,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
- *   transport: "post" | "get" } | null} graphql
+ *   transport: "post" | "get", hashGet: boolean } | null} graphql  `hashGet`: every request
+ *   was a GET with a hash and no document (behaviour 67)
  * @property {boolean} ok  the reply state below is of 2xx replies only
  * @property {number} status
  * @property {"object" | "array" | "other"} replyTop
@@ -928,8 +954,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string[]} replyAlways
  * @property {number} seen
  * @property {boolean} uncallable
- * @property {boolean} write  a write whatever its method (GraphQL without a name, a basket under
- *   `checkout`)
+ * @property {boolean} write  a write whatever its method (GraphQL without a name or by a bare
+ *   id, a basket under `checkout`)
  * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
@@ -1051,11 +1077,13 @@ function heldOf(r) {
       hash: graphql.hash,
       document: graphql.document,
       transport: graphql.transport,
+      hashGet: graphql.hashGet,
     };
   } else {
     // Gap G3: GraphQL without a name stays the endpoint's write, never callable, so that no
-    // relabel can turn a generic operation that sends any mutation into a read.
-    if (graphql) write = uncallable = true;
+    // relabel can turn a generic operation that sends any mutation into a read. GraphQL by a
+    // bare id (behaviour 70) too: a call would let the agent choose the id, and so what runs.
+    if (graphql || r.bareId) write = uncallable = true;
     const kept = bodyOf(r);
     if (kept) {
       body = kept.body;
@@ -1247,6 +1275,7 @@ function combine(a, b) {
       hash: b.graphql.hash ?? a.graphql.hash,
       document: b.graphql.document ?? a.graphql.document,
       transport: b.graphql.transport,
+      hashGet: a.graphql.hashGet && b.graphql.hashGet,
     };
     // A document or hash seen once makes the operation sendable, whatever a later request held.
     uncallable =
@@ -1340,11 +1369,22 @@ function mergeLiterals(held) {
   }
 }
 
+/**
+ * Behaviour 12: a REST GET or HEAD, or a GraphQL query, is a read; and by behaviour 67 a GraphQL
+ * operation of unknown type that every request sent by GET as a hash alone, since GraphQL over
+ * HTTP runs only queries from a GET (decision 45).
+ * @param {Held} h
+ */
+function heldRead(h) {
+  if (h.write) return false;
+  if (!h.graphql) return h.method === "GET" || h.method === "HEAD";
+  const type = graphqlType(h);
+  return type === "query" || (type === "unknown" && h.graphql.hashGet && h.method === "GET");
+}
+
 /** @param {Held} h @param {string} id @returns {RecordedOperation} */
 function operationOf(h, id) {
-  const read = h.graphql
-    ? !h.write && graphqlType(h) === "query"
-    : !h.write && (h.method === "GET" || h.method === "HEAD");
+  const read = heldRead(h);
   const g = h.graphql;
   return {
     id,
@@ -1507,11 +1547,7 @@ export class RecordingShapes {
         }
       }
     }
-    const read =
-      h.ok &&
-      (h.graphql
-        ? !h.write && !h.graphql.unknown && [...h.graphql.types].every((t) => t === "query")
-        : !h.write && (h.method === "GET" || h.method === "HEAD"));
+    const read = h.ok && heldRead(h);
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
     // This request's own values are judged against earlier replies only.
     this.#constantsOf(r, h, true);

@@ -241,6 +241,18 @@ describe("recordedIndex", () => {
       expect(readOf(gql({ read: true }, { type: "unknown" }))).toBe(false);
     });
 
+    test("an operation of unknown type sent only by GET is a read, and one sent by POST is never one, also under read_ops", () => {
+      const byGet = { method: "GET" } as const;
+      const hashGet = { type: "unknown", transport: "get", document: null } as const;
+      expect(readOf(gql({ ...byGet, read: true }, hashGet))).toBe(true);
+      // The recording saw it by POST too, or saw a document: a write nobody labels.
+      expect(readOf(gql({ ...byGet, id: "x", read: false }, hashGet), ["x"])).toBe(false);
+      expect(readOf(gql({ id: "x", read: true }, { type: "unknown" }), ["x"])).toBe(false);
+      expect(readOf(gql({ id: "x", read: false }, { type: "unknown" }), ["x"])).toBe(false);
+      const [op] = recordedIndex(shop(gql({ ...byGet, read: true }, hashGet))).operations;
+      expect(operationLine(op!)).not.toContain("  write");
+    });
+
     test("a description's read flag never makes a write a read", () => {
       expect(readOf(rest({ method: "POST", read: true }))).toBe(false);
     });
