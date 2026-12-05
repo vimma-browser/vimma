@@ -38,6 +38,10 @@ Vimma colours its own chrome from the theme's `--vimma-color-scheme`, but web pa
 5. Firefox's Settings → General → Website appearance set to Dark or Light
    (`layout.css.prefers-color-scheme.content-override` `0` or `1`) wins over all of the above.
    Set back to Automatic (`2`, the default), the rules above apply again, live.
+   (Since changed: an add-on's toolbar popup is not a tab's page. It takes the scheme of the
+   panel it opens in, `--vimma-color-scheme` from `firefox-toolbar.css`, as a Firefox popup takes
+   the toolbar's, so Website appearance does not reach it; `browser_vimma_addon_popup_theme.js`
+   tests it, and #2033 has the research.)
 6. Under forced colours (a high-contrast system setting), Firefox's own choice stands.
 
 ## Research
