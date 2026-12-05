@@ -3375,8 +3375,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
   [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
-  behaviours 46 to 55, decisions 29 to 35; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
-  asks the user to record a site's requests in the caller's own tabs. It **must** take exactly
+  behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
+  asks the user to record a site's requests in the agents' tabs (every agent container, as
+  every recording observes). It **must** take exactly
   an `action`, `start` or `stop`, and for a start a `name` (a service's name, agent-apis
   behaviour 2) and a `tab` (M2); the socket's validator refuses any other argument, a start
   without both, and a stop with either. Nothing in it sets a site, a host, a cap, an
