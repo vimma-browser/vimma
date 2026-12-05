@@ -257,7 +257,11 @@ function pathWords(segments, method, literal) {
  * @returns {"basket" | "card" | null}
  */
 export function readPathRefusal(template, segments) {
-  const built = pathWords(segments, "GET");
+  // A server that decodes `%2F` routes one argument as several segments.
+  const built = pathWords(
+    segments.flatMap((seg) => seg.split("/")),
+    "GET",
+  );
   if (built.basket) return "basket";
   const own = template
     .split("/")

@@ -481,6 +481,10 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     expect(
       refusal(() => build(items.id, { args: { p1: "checkout" } }, {}, indexOf(items))),
     ).toMatch(/a basket under checkout.*nothing was sent/);
+    const any = { ...PRODUCT, id: "get-api-p1-items", path: "/api/{p1}/items" };
+    expect(
+      refusal(() => build(any.id, { args: { p1: "checkout%2Fcart" } }, {}, indexOf(any))),
+    ).toMatch(/a basket under checkout/);
     expect(build(items.id, { args: { p1: "shop" } }, {}, indexOf(items)).url).toBe(
       "https://shop.example/shop/cart/items",
     );
