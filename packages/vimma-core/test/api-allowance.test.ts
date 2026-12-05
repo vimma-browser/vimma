@@ -1052,6 +1052,17 @@ describe("a recorded service", () => {
     expect(req.body).toBe('[{"productId":"771","quantity":1}]');
     expect(offer(req, {}, SHOP, index)).toBeNull();
     expect(writeShape(entry(list.id, index), req, SHOP).matched).toBe(false);
+    // Whatever the request's body reads as, an entry with a list body offers no m.
+    const object = send(LINES.id, { body: { productId: "771", quantity: 1 } });
+    expect(offer(object)).not.toBeNull();
+    expect(
+      allowanceOffer(SHOP, entry(list.id, index), object, {
+        granted: true,
+        tried: false,
+        batch: false,
+        container: CONTAINER,
+      } as never),
+    ).toBeNull();
   });
 
   test("an address that is not https on the recorded host, with no user name, fits nothing", () => {

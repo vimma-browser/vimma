@@ -466,7 +466,7 @@ const isContainer = (c) => typeof c === "number" && Number.isSafeInteger(c) && c
  * host, and when readsAsLasting reads none of its words in its names and path arguments.
  * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">
  *   & { source?: string, site?: string | null }} service
- * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded">} op
+ * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded"> & { body?: Operation["body"] }} op
  * @param {Readonly<ApiRequest>} request
  * @param {{ granted: boolean, tried: boolean, batch: boolean, container?: number }} where
  *   `granted`: the connection has a grant in force; `tried`: the service is tried, not kept;
@@ -485,6 +485,8 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
   // Without the operation as recorded there is nothing to bind the allowance to (decision 23).
   if (recorded && (!isContainer(container) || typeof op.recorded?.shape !== "string")) return null;
   if (request.method === "DELETE" || readsAsLasting(op, request)) return null;
+  // recorded-apis decision 48: a list body is never covered, whatever writeShape reads of it.
+  if (op.body?.list) return null;
   const shape = writeShape(op, request, service);
   if (!shape.matched) return null;
   const last = shape.args.at(-1);
@@ -587,7 +589,7 @@ export function fitsAllowance(allowance, shape, container) {
  * @param {unknown} held
  * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">
  *   & { source?: string, site?: string | null }} service  the entry in force
- * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded">} op
+ * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded"> & { body?: Operation["body"] }} op
  * @param {Readonly<ApiRequest>} request
  * @param {number} rev  the service's revision now
  * @param {number} [container]  the userContextId the write is about to be sent in

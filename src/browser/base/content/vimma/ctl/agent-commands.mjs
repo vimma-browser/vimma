@@ -1106,8 +1106,13 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
       args.operation,
       { args: args.args, body: args.body },
     );
+    // M89: a write whose question could not show every field of its body is refused here,
+    // before the sign-in question of behaviour 41 could be asked for a call never sent.
+    if (!request.read) callWhat(request);
   } catch (e) {
-    if (e instanceof ApiRequestError) return refuse("invalid-args", e.message);
+    if (e instanceof ApiRequestError || e instanceof ApiAgentError) {
+      return refuse("invalid-args", e.message);
+    }
     throw e;
   }
   const entry = /** @type {import("../core/openapi-index.mjs").Operation} */ (op);

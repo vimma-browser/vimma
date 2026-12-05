@@ -3283,10 +3283,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   that Vimma cannot tell whether it reads or writes. The question of a write whose body is a
   JSON list (recorded-apis decision 49) shows each field of every element, named by its place
   (`[0].productId`), and an element with no field as `[1] {}`; more than 32 such fields in all
-  are refused before anything is asked, as a body of more than 32 top-level fields is (M72).
+  are refused before anything is asked, the sign-in question of behaviour 41 included, as a
+  body of more than 32 top-level fields is (M72).
   Such a write offers no `m`, and no allowance covers it, so each one asks (decision 48).
   [`a list body's write shows each field of every element, numbered (decision 49)`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a list body offers no m and fits no allowance: each such write asks (decision 48)`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a_write_too_wide_to_show_is_refused_before_the_sign_in_question`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`every name that is the same as another once cut is shown whole, three or more too`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.js).
   A batch of writes asks once for the
   batch, as M85 does, with `y` and `n` only. `write` is `true` **only** by the user's act:

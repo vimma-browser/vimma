@@ -2892,8 +2892,9 @@ Facts of other tools:
     since a word or an id in the last line is sent as much as one in the first. Such a write
     asks every time (decision 48). Rejected: a list of any JSON values, because a list of
     plain ids or strings names no field the agent can be held to. Rejected: showing each
-    element as one cut value, because the 40 columns a value gets would hide a line's
-    quantity.
+    element as one cut value, because the 40 columns a value gets would hide most of a line;
+    a value nested inside an element is still cut at 40 columns, as an object body's is, and
+    `:mcp request` shows the body whole.
 
 ## Security and privacy
 

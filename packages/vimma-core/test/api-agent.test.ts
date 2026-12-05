@@ -27,6 +27,7 @@ import {
   problemText,
   signInWhat,
   siteServices,
+  writeFields,
   writeRecord,
 } from "../src/api/api-agent.mjs";
 import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
@@ -967,6 +968,25 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
         "34, more than 32: send fewer, or use the service's pages",
     );
     expect(() => callWhat(send(many.slice(1)), { session: "shop.example" })).not.toThrow();
+  });
+
+  test("every name that is the same as another once cut is shown whole, three or more too", () => {
+    const long = (end: string) => `${"a".repeat(50)}${end}`;
+    const shown = (body: unknown) =>
+      writeFields({
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      } as never).fields.map((f) => f.name);
+    expect(shown({ [long("X")]: 1, [long("Y")]: 2, [long("Z")]: 3 })).toEqual([
+      long("X"),
+      long("Y"),
+      long("Z"),
+    ]);
+    // A list's place prefix cuts its names sooner (decision 49); `[0]`'s, unlike the others
+    // once cut, stays cut.
+    const names = shown([{ [long("X")]: "v" }, { [long("Y")]: "w", [long("X")]: "z" }]);
+    expect(names.slice(1)).toEqual([`[1].${long("Y")}`, `[1].${long("X")}`]);
+    expect(names[0]).toMatch(/^\[0\]\.a+…$/);
   });
 
   test("a GraphQL write's long variables are said, and variables that cannot be read are none", () => {
