@@ -133,6 +133,8 @@ the [user guide](guide.md); planned work is on the
 - A menu an add-on draws in the page that never takes keyboard focus (Proton Pass's list of
   logins) is reached with hints only (`f`, or the login key while the list is open), not with
   `Down` and `Enter`.
+- A page can embed an add-on's own page in a frame and move focus into it from script. The
+  status bar then shows INSERT and your keys go to that frame, never to the page, until `Esc`.
 - What a manager does with several logins for a site, a locked vault or a first use on a site
   is the manager's own, as is whether `Esc` closes a menu it drew in the page.
 - The login key counts Firefox's saved logins for the field's address, its `http:` twin and its
