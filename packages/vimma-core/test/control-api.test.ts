@@ -484,6 +484,10 @@ describe("only agent-api-record names a recording (recorded-apis behaviours 46 a
     for (const bad of [
       "9 requests went to a.example, which a recording does not cover",
       `${line}${line}`,
+      line.replace(" a.example", "\ra.example"),
+      line.replace(" a.example", "\u2028a.example"),
+      `${UNTRUSTED_OPEN}\n${UNTRUSTED_CLOSE}`,
+      `${UNTRUSTED_OPEN}\n\n${UNTRUSTED_CLOSE}`,
       { pageData: 1 },
     ]) {
       expect(result("agent-api-record", { ...stopped, not_covered: bad })).toEqual([

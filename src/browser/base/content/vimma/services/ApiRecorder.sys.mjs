@@ -406,21 +406,6 @@ async function finish(p, cut) {
   p.requestBody = null;
   p.replyBody = null;
   if (recording !== r || !r.pending.has(p)) return;
-  // Behaviour 69: a reply that is a page (HTML, React Server Components) is counted, never
-  // shaped, and its bodies, dropped above, go unread. A redirect's own reply is not one.
-  let pageData = false;
-  let redirect = false;
-  try {
-    pageData = isPageData(p.channel.contentType ?? "");
-    redirect = p.channel.responseStatus >= 300 && p.channel.responseStatus < 400;
-  } catch {
-    // no reply: the shaping below gives up on it too
-  }
-  if (pageData) {
-    r.pending.delete(p);
-    if (!redirect) r.uncovered.pageData();
-    return;
-  }
   // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
   if (!r.pending.delete(p) || recording !== r) return;
@@ -471,6 +456,11 @@ async function finish(p, cut) {
   } catch {
     // none
   }
+  const redirect = status >= 300 && status < 400;
+  // Behaviour 69: a reply that is a page (HTML, React Server Components) is counted and its body
+  // goes unread. The request still goes to the shapes, which leave it no shape but let a value
+  // it carried otherwise refuse a name (behaviour 57), as they did before it was counted.
+  const pageData = !redirect && isPageData(replyContentType);
   /** @type {Observation} */
   const observation = {
     method: channel.requestMethod,
@@ -482,12 +472,13 @@ async function finish(p, cut) {
     status,
     replyContentType,
     // A redirect hands the reply of its target, maybe on another host, to the first request.
-    replyBody: cut || (status >= 300 && status < 400) ? null : replyBody,
+    replyBody: cut || redirect || pageData ? null : replyBody,
     paymentSignal,
     replyCookies,
   };
   const before = r.shapes.operations;
   const outcome = r.shapes.observe(observation);
+  if (pageData) r.uncovered.pageData();
   if (outcome === "ignored") return;
   if (r.shapes.observed >= r.maxRequests) {
     ApiRecorder.stop("requests");

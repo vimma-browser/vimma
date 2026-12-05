@@ -193,3 +193,34 @@ addShopTask(async function an_agents_stop_and_find_say_what_was_not_covered() {
     c.close();
   });
 });
+
+// Behaviour 57's filter still reads a request whose reply was page data: a name it carried with
+// another value is refused, as before behaviour 69, so that only the reply goes unread.
+addShopTask(async function a_page_data_request_still_refuses_a_value_it_sent_otherwise() {
+  await withShopRecording("", async ({ back }) => {
+    const tab = await openPage();
+    await startShopRecording(tab);
+    for (let i = 0; i < 3; i++) {
+      const r = await shopCall(tab, "item", ["&store=webshop&lang=fi"]);
+      Assert.equal(r.status, 200, "the product answers");
+    }
+    Assert.equal(
+      (await shopCall(tab, "rsc", ["&store=popup&lang=fi"])).type,
+      "text/x-component",
+      "the listing comes as RSC with another store",
+    );
+    await until(
+      () =>
+        ApiRecorder.running?.operations === 1 && ApiRecorder.running?.notCovered?.pageData === 1,
+      "the recording counted the traffic",
+    );
+    await typeShopCommand("api record stop");
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.constants,
+      { headers: [], defaults: [["lang", "fi"]], more: 0 },
+      "the store the RSC request sent otherwise is refused, as is its case; lang is kept",
+    );
+    back();
+  });
+});

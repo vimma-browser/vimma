@@ -781,7 +781,8 @@ function success(name, args, result) {
       if (notCovered !== undefined) {
         const wrapped = wrappedText(notCovered);
         const inner = wrapped?.slice(UNTRUSTED_OPEN.length + 1, -(UNTRUSTED_CLOSE.length + 1));
-        if (inner === undefined || inner.includes("\n")) {
+        // One line, not empty: no line break of any kind, as render.rs checks it.
+        if (inner === undefined || !/^[^\r\n\u2028\u2029]+$/.test(inner)) {
           throw new Broken("Vimma's line of what the recording did not cover is malformed");
         }
       }

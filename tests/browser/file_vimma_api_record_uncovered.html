@@ -31,17 +31,17 @@
         return { status: r.status, type, text: await r.text() };
       }
 
-      /** A product, as JSON from the shop's own host. */
-      async function item() {
-        return result(await fetch(at(location.host, "item")));
+      /** A product, as JSON from the shop's own host; `query` adds to its address. */
+      async function item(query = "") {
+        return result(await fetch(at(location.host, "item", query)));
       }
       /** The listing as an HTML fragment, from the shop's own host. */
       async function listing() {
         return result(await fetch(at(location.host, "listing")));
       }
       /** The listing as React Server Components, from the shop's own host. */
-      async function rsc() {
-        return result(await fetch(at(location.host, "rsc")));
+      async function rsc(query = "") {
+        return result(await fetch(at(location.host, "rsc", query)));
       }
       /** The search, as JSON from another company's `host`, by fetch. */
       async function search(host, words) {

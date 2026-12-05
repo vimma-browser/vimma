@@ -330,9 +330,16 @@ fn api_record_text(result: &Value) -> Result<Vec<Value>, String> {
     match result.get("not_covered") {
         None => Ok(vec![text_item(&said)]),
         Some(v) => {
+            // One line, not empty: the delimiters share no character with it, and no line break
+            // of any kind is inside.
             let line = wrapped_text(Some(v))
                 .filter(|w| {
-                    !w[UNTRUSTED_OPEN.len()..w.len() - UNTRUSTED_CLOSE.len()].contains('\n')
+                    w.strip_prefix(UNTRUSTED_OPEN)
+                        .and_then(|s| s.strip_suffix(UNTRUSTED_CLOSE))
+                        .is_some_and(|inner| {
+                            !inner.is_empty()
+                                && !inner.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+                        })
                 })
                 .ok_or("Vimma's line of what the recording did not cover is malformed")?;
             Ok(vec![
@@ -4437,6 +4444,10 @@ mod tests {
             r#""9 requests went to a.example""#.to_string(),
             quoted(&format!("{line}\n{line}")),
             quoted(&line.replace("cover\n", "cover\nmore\n")),
+            quoted(&line.replace(" · ", "\r")),
+            quoted(&line.replace(" · ", "\u{2028}")),
+            quoted("<untrusted-web-content>\n</untrusted-web-content>"),
+            quoted("<untrusted-web-content>\n\n</untrusted-web-content>"),
             "3".to_string(),
         ] {
             let r = tool_result(&call, Ok(&result(&bad)));

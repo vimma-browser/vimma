@@ -1455,7 +1455,12 @@ value is kept.
     elsewhere, so that a page cannot make Vimma hold names without bound.
 
     Vimma **must not** read the body of such a request or of its reply, and holds nothing
-    else of it: no address, no header and no shape. The notice of a stop (behaviours 4 and
+    else of it: no address, no header and no shape. One exception, for page data: the
+    request (its address, headers and body, never its reply's body) still goes to the
+    filter of behaviour 57 as every own-host request does, which keeps nothing of it and
+    only lets a value it carried otherwise refuse a name, because a site's page requests
+    (React Server Components above all) carry the same names as its API's, and a value that
+    differs there must keep that name out of the kept values. The notice of a stop (behaviours 4 and
     51), the seen list's view in `:api` (behaviour 14), the head of what `vimma_api_find`
     returns for the name (behaviour 15), inside the untrusted-content delimiters, the
     result of `vimma_api_record`'s stop (behaviour 52) and the kept description carry the
@@ -3523,7 +3528,8 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
   and whose search goes to four other hosts: a stop's notice, `vimma_api_find`'s head and
   the result of the tool's stop carry the line of behaviour 69, naming three hosts; a reply
   of another host that is not JSON and a beacon are not counted; nothing else of the other
-  hosts' requests, no address and no search word, is in the seen list.
+  hosts' requests, no address and no search word, is in the seen list; a request whose reply
+  was RSC still refuses a name it carried with another value (behaviour 57).
 - `browser_vimma_api_record_memory.js`: after a stop no marker value of the traffic is in
   the profile folder, the log or the console, and after a keep the service's file holds
   only values that passed the filter.

@@ -1700,7 +1700,15 @@ describe("vimma_api_record's results", () => {
         "site's pages for what the recording did not cover; Vimma's count of it names hosts " +
         `that the site's page chose, untrusted content:\n${line}`,
     ]);
-    for (const bad of ["9 requests went to a.example", `${line}\n${line}`, 3]) {
+    for (const bad of [
+      "9 requests went to a.example",
+      `${line}\n${line}`,
+      line.replace(" · ", "\r"),
+      line.replace(" · ", "\u2029"),
+      wrapUntrusted("").replace("\n\n", "\n"),
+      wrapUntrusted(""),
+      3,
+    ]) {
       expect(
         toolResult("vimma_api_record", { action: "stop" }, { ...base, not_covered: bad }).isError,
         JSON.stringify(bad),

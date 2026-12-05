@@ -2000,9 +2000,9 @@ function checkApiRecordResult(result, errors) {
     "not_covered" in result &&
     !(
       insideDelimiters(result.not_covered) &&
-      !String(result.not_covered)
-        .slice(UNTRUSTED_OPEN.length + 1, -(UNTRUSTED_CLOSE.length + 1))
-        .includes("\n")
+      /^[^\r\n\u2028\u2029]+$/.test(
+        String(result.not_covered).slice(UNTRUSTED_OPEN.length + 1, -(UNTRUSTED_CLOSE.length + 1)),
+      )
     )
   ) {
     errors.push("result.not_covered must be one line inside the untrusted-content delimiters");

@@ -827,7 +827,9 @@ mark with its tests, RA5 to RA8 and RA12 hold as they are written.
   by its media type. Each must otherwise be a request RA4 would observe: `fetch` or
   `XMLHttpRequest` from a top-level page on the site in an agent container, to `https`. The
   first goes to an own host, so Firefox's observer reads it as it reads every such request
-  (RA6); its bodies are dropped unread and nothing of it is shaped. The second is **never**
+  (RA6): its reply's body is dropped unread and nothing of it is shaped, while the request
+  still goes to RA15's filter, which keeps nothing of it but refuses a name it carried with
+  another value, as before it was counted. The second is **never**
   observed: Vimma reads its host name and its reply's media type, and **never** its address,
   a header or a body. Of the second it holds the number for each host, at most 64 hosts by
   name (a request to a host past them, or to one whose name is outside a host name's
@@ -842,6 +844,7 @@ mark with its tests, RA5 to RA8 and RA12 hold as they are written.
   hosts (RA4, RA9; spec behaviours 69 and 70, decision 47).
   [`a_stop_says_what_the_recording_did_not_cover`](../../tests/browser/browser_vimma_api_record_uncovered.js),
   [`an_agents_stop_and_find_say_what_was_not_covered`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`a_page_data_request_still_refuses_a_value_it_sent_otherwise`](../../tests/browser/browser_vimma_api_record_uncovered.js),
   [`a host outside a host name's characters is counted, never named`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`past MAX_COUNTED_HOSTS hosts a new one is counted without its name`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`anything outside its form is refused`](../../packages/vimma-core/test/recorded-description.test.ts),
