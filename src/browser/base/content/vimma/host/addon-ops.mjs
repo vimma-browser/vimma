@@ -266,13 +266,15 @@ function pressButton(win, item, policy, beforeRun) {
   // A hidden toolbar shows in full first, so the popup hangs from its own button or the
   // extensions menu as with the toolbar shown (docs/specs/toolbar-toggle.md decision 10).
   const extension = policy.extension;
-  // A popup already shown closes on this press (ext-browserAction.js, triggerAction).
+  const popupOf = () => lazy.ViewPopup.for(extension, win);
+  // The press closes a popup of the extension that is open or opening, unless only preloaded
+  // (ext-browserAction.js, triggerAction): the same test as Firefox's.
   const opens =
     !!action.action?.getPopupUrl?.(win.gBrowser.selectedTab) &&
-    !lazy.ViewPopup.for(extension, win)?.shown;
+    (!popupOf() || !!action.pendingPopup);
   if (opens) Toolbar.get(win)?.holdForPopup("addon", "full");
   action.triggerAction(win);
-  if (opens) lastPopupFocus = focusPopupOnceLoaded(win, extension);
+  if (opens) lastPopupFocus = focusPopupOnceLoaded(win, popupOf).catch(() => "gone");
   return null;
 }
 
@@ -284,9 +286,9 @@ const POPUP_SETTLE_MS = 100;
 const POPUP_SETTLE_MAX_MS = 1000;
 
 /**
- * What the grab of the last popup Vimma opened did, for the tests: "focused", "kept" (focus was
- * already in the popup, or the user had moved it elsewhere), or "gone" (the popup closed or
- * never showed).
+ * What the grab of the last popup Vimma opened, in any window, did, for the tests: "focused",
+ * "kept" (focus was already in the popup, or the user had moved it elsewhere), or "gone" (the
+ * popup closed or never showed). It stays pending when the window closes first.
  * @type {Promise<"focused" | "kept" | "gone">}
  */
 export let lastPopupFocus = Promise.resolve("gone");
@@ -295,25 +297,27 @@ export let lastPopupFocus = Promise.resolve("gone");
  * Gives the popup of a press the keys once its page has loaded and the panel has its final
  * size, as Firefox's own grab means to. Firefox asks for focus once, from the panel's first
  * `popuppositioned` (ExtensionPopups.sys.mjs, BasePopup.handleEvent, `Extension:GrabFocus`).
- * Opened from the keyboard the popup has no page preloaded on mousedown, so the panel opens
- * small before the page has loaded and grows after it; on Hyprland such a popup was seen to
- * open without the keys, typed letters going nowhere, while a click on the button worked
- * (docs/specs/keyboard-logins.md, decision 5). The grab
- * is from the parent, onto the popup's `<browser>`, and only while the window's focus is on
+ * Firefox's request follows the page's load, but opened from the keyboard the popup has no page
+ * preloaded on mousedown, so its panel opens small, then grows and moves once the page has
+ * loaded, around the time of that one request. On Hyprland such a popup was seen to open
+ * without the keys, typed letters going nowhere, while a click on the button worked
+ * (docs/specs/keyboard-logins.md, decision 5). This grab comes after the growth (or after
+ * POPUP_SETTLE_MAX_MS), from the parent, onto the popup's `<browser>`, and only while the
+ * window's focus is on
  * nothing: the panel takes it from the page when it opens (nsXULPopupManager), so focus on an
  * element means it is in the popup already or the user moved it (the address bar, a picker of
  * Vimma's). Only this extension's next popup in this window is looked after, and it stops
  * there: it is the popup of this press.
  * @param {BrowserWindow} win
- * @param {Extension} extension
+ * @param {() => ExtensionViewPopup | undefined} popupOf  the extension's popup in `win`, if any
  * @returns {Promise<"focused" | "kept" | "gone">}
  */
-function focusPopupOnceLoaded(win, extension) {
+function focusPopupOnceLoaded(win, popupOf) {
   return new Promise((resolve) => {
     /** @param {Event} event */
     const onLoaded = (event) => {
       // Another extension's popup has a browser of its own.
-      const popup = lazy.ViewPopup.for(extension, win);
+      const popup = popupOf();
       if (!popup || popup.browser !== event.target) return;
       stop();
       resolve(grabWhenSettled(win, popup));
@@ -363,7 +367,11 @@ async function grabWhenSettled(win, popup) {
     panel?.addEventListener("popuppositioned", again);
     again();
   });
-  await win.promiseDocumentFlushed(() => {});
+  try {
+    await win.promiseDocumentFlushed(() => {});
+  } catch {
+    return "gone"; // the window is closing
+  }
   if (popup.destroyed || panel?.state !== "open" || !browser.isConnected) return "gone";
   if (win.document.commandDispatcher?.focusedElement) return "kept";
   browser.focus();

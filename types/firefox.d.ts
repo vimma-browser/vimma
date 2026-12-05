@@ -2151,6 +2151,8 @@ interface ExtensionBrowserAction {
   readonly action: { getPopupUrl(tab: MozTabbrowserTab | null, strict?: boolean): string | null };
   /** As the button's click or its `_execute_action` shortcut. */
   triggerAction(window: BrowserWindow): void;
+  /** A popup preloaded on hover or mousedown, not yet shown; null without one. */
+  readonly pendingPopup?: object | null;
 }
 // engine/toolkit/mozapps/extensions/AddonManager.sys.mjs: the members the add-on picker uses
 // (setup/'s are declared further down).

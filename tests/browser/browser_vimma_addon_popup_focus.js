@@ -34,15 +34,20 @@ if (!document.hasFocus()) window.addEventListener("focus", focusSearch, { once: 
 ${ready ? 'browser.test.sendMessage("popup-ready");' : ""}
 `;
 
+/** Where a fixture's button sits: the Unified Extensions panel (Firefox's default) or pinned. */
+/** @typedef {"menupanel" | "navbar"} Area */
+const AREAS = /** @type {const} */ (["menupanel", "navbar"]);
+
 /**
  * A fixture add-on whose button opens a popup with a search field.
  * @param {string} id
+ * @param {Area} area
  * @param {number} slowMs  script time before the popup's page is parsed, as a heavy bundle's
  * @param {boolean} [ready]  false: the popup sends no `popup-ready`, for a popup closed before
  *   its page loaded (its page may load all the same)
  * @returns {Promise<ExtensionWrapper>}
  */
-async function installPopupAddon(id, slowMs, ready = true) {
+async function installPopupAddon(id, area, slowMs, ready = true) {
   /** @type {ExtensionWrapper} */
   const ext = ExtensionTestUtils.loadExtension({
     useAddonManager: "permanent",
@@ -50,7 +55,7 @@ async function installPopupAddon(id, slowMs, ready = true) {
       name: id,
       version: "1.0",
       browser_specific_settings: { gecko: { id } },
-      browser_action: { default_popup: "popup.html" },
+      browser_action: { default_popup: "popup.html", default_area: area },
     },
     files: {
       "popup.html": `<!doctype html><meta charset=utf-8>
@@ -65,20 +70,20 @@ async function installPopupAddon(id, slowMs, ready = true) {
   return ext;
 }
 
-/** @type {ExtensionWrapper} */
-let quick;
-/** @type {ExtensionWrapper} */
-let slow;
-/** @type {ExtensionWrapper} */
-let closedEarly;
-/** @type {MozTabbrowserTab} */
+/**
+ * The fixtures of one area: a quick popup, a slow one, and a slow one closed before it loads.
+ * @typedef {{ id: string, ext: ExtensionWrapper }} Fixture
+ * @typedef {{ quick: Fixture, slow: Fixture, closed: Fixture }} AreaFixtures
+ */
+/** @type {Partial<Record<Area, AreaFixtures>>} */
+const fixtures = {};
+/** @type {MozTabbrowserTab | undefined} */
 let tab;
 
-const QUICK = "quick-popup@vimma.test";
-// Slower than Firefox's 200 ms wait for the page (POPUP_LOAD_TIMEOUT_MS), so the panel opens
-// first, small, and grows once the page has loaded, as it does for a large password manager.
-const SLOW = "slow-popup@vimma.test";
-const CLOSED = "closed-popup@vimma.test";
+// The slow popups take longer than Firefox's 200 ms wait for the page (POPUP_LOAD_TIMEOUT_MS),
+// so the panel opens first, small, and grows once the page has loaded, as it does for a large
+// password manager.
+const SLOW_MS = 800;
 
 add_task(async function setup() {
   // Firefox's own grab, off for the whole file and put back at its end.
@@ -94,23 +99,52 @@ add_task(async function setup() {
   registerCleanupFunction(async () => {
     if (own) Object.defineProperty(proto, "handleEvent", own);
     else delete (/** @type {{ handleEvent?: unknown }} */ (proto).handleEvent);
-    BrowserTestUtils.removeTab(tab);
-    for (const ext of [quick, slow, closedEarly]) await ext.unload();
+    if (tab) BrowserTestUtils.removeTab(tab);
+    for (const set of Object.values(fixtures)) {
+      for (const { ext } of Object.values(set)) await ext.unload();
+    }
   });
-  quick = await installPopupAddon(QUICK, 0);
-  slow = await installPopupAddon(SLOW, 800);
-  closedEarly = await installPopupAddon(CLOSED, 800, false);
+  for (const area of AREAS) {
+    /** @param {string} kind @param {number} ms @param {boolean} [ready] */
+    const make = async (kind, ms, ready) => {
+      const id = `${kind}-${area}@vimma.test`;
+      return { id, ext: await installPopupAddon(id, area, ms, ready) };
+    };
+    // One at a time, each into `fixtures` as it starts, so cleanup unloads what did start.
+    const set = /** @type {AreaFixtures} */ ({});
+    fixtures[area] = set;
+    set.quick = await make("quick", 0);
+    set.slow = await make("slow", SLOW_MS);
+    set.closed = await make("closed", SLOW_MS, false);
+  }
   tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
 });
 
+/** @param {Area} area */
+const fixturesOf = (area) => /** @type {AreaFixtures} */ (fixtures[area]);
+
 /** The test page, selected and focused. */
 async function focusPage() {
-  gBrowser.selectedTab = tab;
-  await focusContent(tab.linkedBrowser);
+  const page = /** @type {MozTabbrowserTab} */ (tab);
+  gBrowser.selectedTab = page;
+  await focusContent(page.linkedBrowser);
 }
 
 /** The open add-on popup's browser, or null. */
 const popupBrowser = () => document.querySelector(".webextension-popup-browser");
+
+/**
+ * Resolves once a popup is attached to its panel (`WebExtPopupLoaded`) and that panel is open:
+ * the Unified Extensions panel is open before its subview has the popup.
+ */
+async function popupShown() {
+  const loaded = await BrowserTestUtils.waitForEvent(document, "WebExtPopupLoaded", true);
+  const panel = /** @type {XULPopupElement} */ (
+    /** @type {Element} */ (loaded.target).closest("panel")
+  );
+  await TestUtils.waitForCondition(() => panel.state === "open", "the popup's panel is open");
+  return panel;
+}
 
 /** Closes the open popup and waits for it to be gone. */
 async function closePopup() {
@@ -119,59 +153,64 @@ async function closePopup() {
   await hidden;
 }
 
+/** @param {Area} area */
+const pageFocused = (area) =>
+  TestUtils.waitForCondition(
+    () => document.activeElement === tab?.linkedBrowser,
+    `${area}: focus is back in the page`,
+  );
+
 add_task(async function a_popup_vimma_opens_takes_the_keys_once_loaded() {
-  for (const [id, ext] of /** @type {const} */ ([
-    [QUICK, quick],
-    [SLOW, slow],
-  ])) {
-    await focusPage();
-    const ready = ext.awaitMessage("popup-ready");
-    Assert.equal(await runAddonTarget(window, { id, command: null }), null, `${id}: no notice`);
-    await ready;
-    await TestUtils.waitForCondition(
-      () => popupBrowser() && document.activeElement === popupBrowser(),
-      `${id}: focus is in the popup`,
-    );
-    const typed = ext.awaitMessage("typed");
-    EventUtils.sendString("x", window);
-    Assert.equal(await typed, "x", `${id}: a typed letter reaches the popup's search field`);
-    Assert.equal(await addonOps.lastPopupFocus, "focused", `${id}: Vimma's grab focused it`);
-    await closePopup();
-    await TestUtils.waitForCondition(
-      () => document.activeElement === tab.linkedBrowser,
-      "focus returns to the page",
-    );
+  for (const area of AREAS) {
+    for (const { id, ext } of [fixturesOf(area).quick, fixturesOf(area).slow]) {
+      await focusPage();
+      const ready = ext.awaitMessage("popup-ready");
+      Assert.equal(await runAddonTarget(window, { id, command: null }), null, `${id}: no notice`);
+      await ready;
+      await TestUtils.waitForCondition(
+        () => popupBrowser() && document.activeElement === popupBrowser(),
+        `${id}: focus is in the popup`,
+      );
+      const typed = ext.awaitMessage("typed");
+      EventUtils.sendString("x", window);
+      Assert.equal(await typed, "x", `${id}: a typed letter reaches the popup's search field`);
+      Assert.equal(await addonOps.lastPopupFocus, "focused", `${id}: Vimma's grab focused it`);
+      await closePopup();
+      await pageFocused(area);
+    }
   }
 });
 
 add_task(async function focus_the_user_moved_while_the_popup_loaded_stays() {
-  await focusPage();
-  const shown = BrowserTestUtils.waitForEvent(document, "popupshown", true);
-  const ready = slow.awaitMessage("popup-ready");
-  Assert.equal(await runAddonTarget(window, { id: SLOW, command: null }), null, "no notice");
-  await shown;
-  // The panel is open and its page still loading: the user goes to the address bar.
-  gURLBar.inputField.focus();
-  await ready;
-  Assert.equal(await addonOps.lastPopupFocus, "kept", "Vimma left focus where the user put it");
-  Assert.equal(document.activeElement, gURLBar.inputField, "focus stays in the address bar");
-  // Esc there is the address bar's; the panel closes as a click elsewhere would close it.
-  const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
-  const panel = /** @type {XULPopupElement | null} */ (popupBrowser()?.closest("panel") ?? null);
-  Assert.ok(panel, "the popup's panel");
-  panel?.hidePopup();
-  await hidden;
+  for (const area of AREAS) {
+    const { id, ext } = fixturesOf(area).slow;
+    await focusPage();
+    const shown = popupShown();
+    const ready = ext.awaitMessage("popup-ready");
+    Assert.equal(await runAddonTarget(window, { id, command: null }), null, `${id}: no notice`);
+    const panel = await shown;
+    // The panel is open and its page still loading: the user goes to the address bar.
+    gURLBar.inputField.focus();
+    await ready;
+    Assert.equal(await addonOps.lastPopupFocus, "kept", `${id}: Vimma left the user's focus`);
+    Assert.equal(document.activeElement, gURLBar.inputField, `${id}: it stays in the address bar`);
+    // Esc there is the address bar's; the panel closes as a click elsewhere would close it.
+    const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
+    panel.hidePopup();
+    await hidden;
+  }
 });
 
 add_task(async function a_popup_closed_before_it_loaded_is_left_alone() {
-  await focusPage();
-  const shown = BrowserTestUtils.waitForEvent(document, "popupshown", true);
-  Assert.equal(await runAddonTarget(window, { id: CLOSED, command: null }), null, "no notice");
-  await shown;
-  await closePopup();
-  Assert.equal(await addonOps.lastPopupFocus, "gone", "nothing to focus");
-  await TestUtils.waitForCondition(
-    () => document.activeElement === tab.linkedBrowser,
-    "focus is back in the page",
-  );
+  for (const area of AREAS) {
+    const { id } = fixturesOf(area).closed;
+    await focusPage();
+    const shown = popupShown();
+    Assert.equal(await runAddonTarget(window, { id, command: null }), null, `${id}: no notice`);
+    // Shown after Firefox's 200 ms wait, while the page's 800 ms script still runs.
+    await shown;
+    await closePopup();
+    Assert.equal(await addonOps.lastPopupFocus, "gone", `${id}: nothing to focus`);
+    await pageFocused(area);
+  }
 });

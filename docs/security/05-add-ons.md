@@ -83,13 +83,13 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`a_command_the_add_on_does_not_declare_is_refused`](../../tests/browser/browser_vimma_addon_run.js),
   [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_addon_run.js),
   [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.js).
-  A popup the button opens gets the keys from Vimma only when Firefox's own focus request did
-  not land: once its page has loaded and its panel stopped resizing, only for the popup of that
-  press in that window, and only while focus in the window is on nothing, so focus the user
-  moved elsewhere (the address bar, a picker) **must** stay there.
+  A popup the button opens gets the keys from Vimma once its page has loaded and its panel
+  stopped resizing (at most 1 s later), only for a press that opens the popup rather than
+  closing it, and only while focus in that window is on nothing, so focus the user moved
+  elsewhere (the address bar, a picker) **must** stay there.
   [`a_popup_vimma_opens_takes_the_keys_once_loaded`](../../tests/browser/browser_vimma_addon_popup_focus.js),
   [`focus_the_user_moved_while_the_popup_loaded_stays`](../../tests/browser/browser_vimma_addon_popup_focus.js),
-  [`a_popup_closed_before_it_loaded_is_left_alone`](../../tests/browser/browser_vimma_addon_popup_focus.js)
+  [`a_popup_closed_before_it_loaded_is_left_alone`](../../tests/browser/browser_vimma_addon_popup_focus.js).
 - A6. The table of password managers (core `page/logins.mjs`) **must** hold only, for each
   manager, its add-on id, the name of its fill command or none, the short name `config.toml`
   uses, its display name and the add-on version it was read at: Vimma ships no code of a
