@@ -410,6 +410,22 @@ const explicitInsert = new WeakMap();
 const escapeHold = new WeakMap();
 
 /**
+ * How many times the user pressed Esc in each tab (holdAfterEscape): a key that enters insert
+ * only once the page answers (`gi`) does not enter it after an Esc that came before the answer.
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const escapes = new WeakMap();
+
+/**
+ * The user's Esc in `browser`'s tab: holds it in normal mode against the page's own focus.
+ * @param {MozBrowser} browser
+ */
+function holdAfterEscape(browser) {
+  escapeHold.set(browser, topWindowId(browser));
+  escapes.set(browser, (escapes.get(browser) ?? 0) + 1);
+}
+
+/**
  * Tabs in insert mode that the page's script entered on its own (docs/specs/mcp-drive.md D13,
  * issue #1325): a field it focused with no input of the user's behind it, such as a dialog with
  * autofocus that an agent's click opened. Such a tab is not in use by the user, so an agent may
@@ -438,6 +454,21 @@ const userInsertDoc = new WeakMap();
  * @type {WeakMap<MozBrowser, number>}
  */
 const lastUserInput = new WeakMap();
+
+/**
+ * Explicit insert for a key that enters it once the page answers that a field took focus (`gi`):
+ * the function returned enters it, unless the user pressed Esc in the tab since the key. The
+ * field's own focus report comes before that answer and enters insert already, so an Esc can
+ * fall between the two; the late answer must not undo it (insert-focus behaviour 7, #1873).
+ * @param {MozBrowser} browser
+ * @returns {() => void}
+ */
+function explicitInsertLater(browser) {
+  const before = escapes.get(browser) ?? 0;
+  return () => {
+    if ((escapes.get(browser) ?? 0) === before) enterExplicitInsert(browser);
+  };
+}
 
 /**
  * How long after the user's key or click a focus the page makes counts as theirs: a page that
@@ -613,7 +644,7 @@ function elementOf(browser) {
  */
 function blurPage(browser) {
   userInsertDoc.delete(browser);
-  escapeHold.set(browser, topWindowId(browser));
+  holdAfterEscape(browser);
   // Out of an extension's frame, which has no actor of Vimma's: from the page around it.
   const frame = keyboardLoginsOn() ? focusedExtensionFrame(browser) : null;
   if (frame) leaveExtensionFrame(frame);
@@ -642,6 +673,7 @@ const HOST_STATE = {
   setBrowserMode: setBrowserModeByUser,
   blurPage,
   enterExplicitInsert,
+  explicitInsertLater,
   lastFieldFrame: (browser) => lastFieldFrame.get(browser),
   elementOf,
   findOf,
@@ -2385,7 +2417,7 @@ export const VimmaHost = {
     escapeSent.add(e);
     const firefoxList = firefoxListOpen(browser);
     setBrowserModeByUser(browser, "normal");
-    escapeHold.set(browser, topWindowId(browser));
+    holdAfterEscape(browser);
     const win = state.win;
     const before = escapeToPage.get(browser);
     if (before) win.clearTimeout(before.timer);
