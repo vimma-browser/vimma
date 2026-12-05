@@ -450,12 +450,20 @@ agent-apis to be in force.
 ### Drift
 
 29. An operation is marked **stale** when a call's reply of the recorded status class is not
-    JSON (an HTML page or a challenge), when a top-level field the shape holds is missing from a
-    reply of the recorded status class, when a GraphQL reply reports an unknown persisted query
+    JSON (an HTML page or a challenge), when a GraphQL reply reports an unknown persisted query
     (the code `PERSISTED_QUERY_NOT_FOUND`, whatever the status), or when three calls of the
-    operation in a row get a reply of a status class other than the recorded one, JSON or not
-    (decision 14). The tool error says that
-    the operation no longer matches the site and to use the pages. A stale operation is
+    operation in a row get a reply of a status class other than the recorded one, JSON or not,
+    or a reply of the recorded status class that lacks a top-level field the shape holds or is
+    of another kind (an array where an object was recorded) (decision 14). A missing field
+    counts only when the recording saw three requests of the operation or more, because the
+    fields of one or two replies say little of what the site always sends; a covered write's
+    allowance still ends on it (behaviour 39). The tool error says that the operation no longer
+    matches the site and to use the pages. For a write it first says what became of the change,
+    because an agent that read only "use the site's pages" would make the change a second time
+    there: that it was made after a JSON reply with a 2xx status, that it may have been made, to
+    be checked on the site's pages, after a redirect or a 2xx page where JSON was expected (a
+    challenge may stand in front of the site), and nothing after an unknown persisted query, for
+    which the site ran nothing. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
     service as `stale` with the number of stale operations.
 
@@ -1804,8 +1812,9 @@ Facts of other tools:
     back to pages, because defeating a site's protection is not something a browser should do
     for an agent, and such code would break with every change of the site.
 14. **Drift marks an operation stale and sends the agent back to the pages.** HTML where JSON
-    was expected in a reply of the recorded status class, a missing field, a persisted-query
-    error or three replies of another status class in a row mark the operation stale, and it is refused until the user records again
+    was expected in a reply of the recorded status class, a persisted-query error or three
+    replies in a row of another status class or without a field the shape holds mark the
+    operation stale, and it is refused until the user records again
     (behaviour 29), because an internal API changes without notice and a call that half-fits
     is worse than a page step that works. The pages are always the fallback, so a stale
     service costs speed, never the task. One reply with a 4xx or 5xx status goes back to the
@@ -1818,10 +1827,16 @@ Facts of other tools:
     sites and proxies answer a wrong path or an outage (a 404, a 502) with an HTML page, and a
     single error page must not disable an operation until the user records again; HTML in a
     reply of the recorded status class (a challenge, a sign-in page served with a 200) still
-    marks it at once, because that is what a changed or a guarded site sends. Rejected: marking
-    an operation stale on the first reply of another status class, because one wrong argument
-    would then put the operation out of use; marking it at once on any reply that is not JSON,
-    whatever its status, for the same reason.
+    marks it at once, because that is what a changed or a guarded site sends. A reply without a
+    field the shape holds counts among the three as well, and a field counts only after three
+    requests were seen, because an argument that selects fewer fields (`include`, `sections`)
+    leaves fields out without any change of the site, and an operation recorded once holds every
+    field of that one reply, many of which the site sends only sometimes. One or two such calls
+    in a row cost no new recording; a third does, because the agent can call again without the
+    argument, and a site that keeps leaving a field out has changed. Rejected:
+    marking an operation stale on the first reply of another status class, because one wrong
+    argument would then put the operation out of use; marking it at once on any reply that is
+    not JSON, whatever its status, or on a missing field, for the same reason.
     Recording again is the user's act and shows a diff (behaviour 30), because a new
     description changes what the approved ids mean, and the approval was given for the old one.
     Rejected: refreshing a description on its own from the agent's page traffic, because that
@@ -2968,7 +2983,8 @@ Written first and seen to fail, in the phase that builds each part.
   status class, a persisted-query error by its code, a JSON reply of another status class
   reported as a status signal, a 401 and a 403 with a JSON and an HTML body, a reply that
   asks for back-off; a non-JSON reply marks at once only with the recorded status class, and
-  one of another class counts towards the three in a row.
+  one of another class counts towards the three in a row, as a missing field does;
+  `recorded-index.test.ts`: an operation seen fewer than three times holds no field for drift.
 - `recorded-diff.test.ts`: the labels of `read_ops` a `y` drops (an operation changed, gone or
   new) and those it keeps; `apis-file.test.ts`: the line edit narrows a recorded file's
   `read_ops` and refuses to add an id or to touch a published file's.
