@@ -83,7 +83,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   that is not `https`, on a local address and in a private window. A request is observed only
   when it comes from a tab of the agent workspace whose top-level page is on the site, goes to
   `https` on one of the site's own hosts (the registrable domain and the hosts under it), was
-  made by a page's script with `fetch` or `XMLHttpRequest`, and has a JSON reply (content type `application/json` or a type ending in `+json`); documents,
+  made by a page's script with `fetch` or `XMLHttpRequest`, and has a JSON reply (content type `application/json` or a type ending in `+json`, or one of the text and script types `text/plain`, `text/json`, `text/javascript`, `application/javascript`, `application/x-javascript` and `application/x-json` whose whole body within 512 KiB parses as a JSON object or array; never HTML, XML, an image or no type; the type as Firefox reports it after its own sniffing, and for a call's reply its `Content-Type` header); documents,
   images, scripts, fonts, beacons, WebSockets and requests to other sites are ignored
   (behaviours 1, 7 and 32, decision 2). Only the agent workspace's own container is observed,
   not a conversation's, whose pages are a conversation's own; RA14, not built yet, widens this
@@ -145,13 +145,21 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   RA16 and RA20, not built yet, add to the seen list in memory the kept values and the
   counts and host names of what a recording did not cover.
 - RA7. Order, checkout and payment requests leave no shape: a request whose path, GraphQL
-  operation name or top-level body field names hold one of the words order, checkout, pay,
-  payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
+  operation name, top-level body field names or GraphQL write's variable names hold one of the
+  words order, checkout, pay, payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
   proposal, picker or call can name it; the seen list gives only the number of such requests
   (behaviours 8 and 16, decision 6). A body is read for these names whatever its content type,
   each request of a GraphQL batch is read, a write's whole GraphQL document is read, the host's
   labels left of the site count as part of the path, and GraphQL whose kind cannot be told (a
-  persisted query with no name) is left out too.
+  persisted query with no name) is left out too. A GraphQL read's variable names are not read,
+  since they choose what to read (`order: "desc"`): a read is an operation whose document says
+  `query`, or one sent by `GET` with no document that defines another kind, which GraphQL over
+  HTTP keeps to queries, and neither a `GET` that repeats a GraphQL parameter nor a document
+  with two operations of the requested name is one. The variable names of a mutation, a
+  subscription, a persisted query posted by its hash alone and any other GraphQL whose kind
+  cannot be told are read (decision 37).
+  [`a GraphQL read's variable names are not read: they choose what to read`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`a mutation's variable names are read as before, and so is a GraphQL kind not told`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`it is counted, and nothing of it is in the description`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`every phrase of PAY_PHRASES in a path or a field name`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`a JSON body sent with another type is read for names`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
@@ -252,7 +260,17 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   nothing else of them.
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
   the recorded host and path template with each path argument encoded as one segment, the
-  declared query parameters, and top-level body fields among the recorded ones. An operation outside `only` and an argument the shape does not hold are tool errors before anything is asked,
+  declared query parameters, and top-level body fields among the recorded ones, in the body shape
+  recorded (a JSON object, sent as JSON or as `text/plain` as recorded, or a form of plain
+  values): the agent cannot pick another shape or content type, and a form value that is an
+  object, a list or null, which would send names the page never sent, is refused. A write with a
+  form body offers no standing allowance and asks every time. A GET or HEAD with a body, which a
+  tampered file could hold, is refused when the file is read and again when the call is built.
+  GraphQL sent as `text/plain` is never kept as a JSON body, so that the agent cannot write its
+  document (gap G3). A tRPC endpoint is recorded as `/trpc/{p1}`, since a procedure name with a
+  dot is not a literal segment: every procedure of that path is one write operation, which asks
+  every time and shows the address, and the path argument is held to RA7's words.
+  An operation outside `only` and an argument the shape does not hold are tool errors before anything is asked,
   and a redirect is **never** followed (behaviour 23, decision 11).
   `buildRecordedRequest` builds the request through `buildRequest`, with `https://` and the
   recorded host as its base, and checks each index entry again as if it were tampered with: the
@@ -265,6 +283,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`whatever the agent passes, every request is https on an own host`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a path argument is one encoded segment`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an argument the shape does not hold is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a form body is sent form-encoded, each value plain`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a form body offers no m: each such write asks; JSON sent as text/plain does`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`each_request_shape_is_recorded_and_called_as_sent`](../../tests/browser/browser_vimma_api_record_bodies.js),
   [`a body key outside the recorded fields is refused before anything is built`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an operation outside only is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`the operation's servers in the index are not where the request goes`](../../packages/vimma-core/test/recorded-request.test.ts),
@@ -340,8 +361,10 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   not JSON never reaches the agent, whatever its status: a failed
   one comes back as its status alone, a 2xx one as a tool error (for a write, one that says the
   change was made, so that the agent does not send it again), because a page of the site may
-  hold what its pages show a signed-in user
-  ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
+  hold what its pages show a signed-in user. JSON is told as RA4 tells it, a JSON object or
+  array under a text or script type included, within the reply limit of 5 MiB
+  ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a recorded call's JSON under a text or script type is shown as JSON`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
   the call's container; when its JSON reply holds a message, that message alone, folded and cut
   to one line of at most 200 characters, is told inside the untrusted-content delimiters, with
   sign-in left as the advice for when it asks for it; a message that spells a derived value the
@@ -500,8 +523,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     with `;name=value` parameters, in which every part is an RFC 9110 token and none a
     quoted string; each type, subtype and parameter value passes test 4 below and each
     parameter name test 3, so that no part can carry a credential; it was the same in every
-    request of the operation that carried one (for an `Accept`, one a script set); and it
-    passes test 2;
+    request of the operation that carried one (for an `Accept`, one a script set), one such
+    request being enough, since test 1's count across the host does not apply to a media
+    type; and it passes test 2;
   - the value of a header a page's script set, or the plain value (a string, an integer or a
     boolean) of a query parameter, of a top-level field of a JSON object body or of a GraphQL
     variable, and only when it passes **all four** tests:
@@ -516,11 +540,19 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     3. **Not a credential or a person by name.** The header, parameter or field name, split
        into words as the agent APIs split an id (M86), holds none of: auth, authorization,
        bearer, token, jwt, key, secret, credential, session, sid, cookie, csrf, xsrf, nonce,
-       sig, signature, hmac, otp, code, ticket; the account words of M89 (password, email,
+       sig, signature, hmac, otp, ticket; the account words of M89 (password, email,
        phone, login, username and their short forms); user, customer, member, account,
        profile, visitor, device, fingerprint, ip, address, street, zip, postal, lat, lon,
-       birth, ssn, iban; human, bot, captcha, challenge, sensor; and the method-override
-       names of M89.
+       birth, ssn, iban; cart, basket, guest, client, anonymous; human, bot, captcha,
+       challenge, sensor; and the method-override names of M89. A code is refused only where it is a
+       sign-in's, one worth money or an address's: a name whose letters and digits, in lower case,
+       are `code` alone, and a name whose letters and digits, in lower case and without breaks, hold
+       `code` and one of auth, otp, mfa, 2fa, twofactor, verif, confirm, access, secur, reset,
+       recover, activat, invit, sms, signin, onetime, backup, unlock, pair, grant, pincode, voucher,
+       gift, coupon, promo, redeem, redem, discount, referral, reward, post or zip (`authCode`,
+       `otpCode`, `verificationCode`, `pinCode`, `discountCode`, `postcode`, `zipcode`). `code`
+       beside another word is not refused for `code` (`storeCode`, `countryCode`, `langCode`), and
+       test 4 judges its value.
     4. **Not a credential by form.** 1 to 32 printable ASCII characters without a space; no
        `@`; not a UUID; no run of 16 or more hex characters; not three dot-joined base64url
        parts (a JWT); no run of 20 or more base64 characters that mixes cases and digits;
@@ -530,14 +562,14 @@ tests, RA5 to RA8 and RA12 hold as they are written.
        up to 12 digits pass.
 
   The form of a JWT is three parts joined by two dots, each of 8 or more letters, digits,
-  `-` and `_`. Test 3 is read strictly: a name **must** also pass the rule the file's reader holds its
-  table to (F11), which finds a credential's word anywhere in a name, so that a keep
-  **never** writes a line its reader refuses; and a word of five letters or more is matched
-  anywhere in a name, a shorter one as a word only. Test 2 compares whole values and parts
-  of 8 characters or more, the shortest value RA12 matches: a value that long fails when it
-  equals or sits inside one of those values, and any value fails when it contains one of
-  them that is 8 characters or longer. A shorter value is not compared, since `1` is part of
-  some cookie by chance and a value under 8 characters could not be derived either; tests 3
+  `-` and `_`. Test 3 is read strictly: a name **must** also pass the rule the file's reader holds
+  its table to (F11), which finds a credential's word anywhere in a name, so that a keep **never**
+  writes a line its reader refuses; and a word of five letters or more, and `user`, are matched
+  anywhere in a name, a shorter one as a word only (`cartId` is refused, `cartid` is not). Test 2
+  compares whole values and parts of 8 characters or more, the shortest value RA12 matches: a value
+  that long fails when it equals or sits inside one of those values, and any value fails when it
+  contains one of them that is 8 characters or longer. A shorter value is not compared, since `1` is
+  part of some cookie by chance and a value under 8 characters could not be derived either; tests 3
   and 4 judge it. A cookie's value is one a request sent or a reply set.
   **Never** kept: a path segment's value, a field below a body's top level, a list, an
   object, a number that is not an integer, any value of a reply, and any value of a request
@@ -737,20 +769,21 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   the agent's task or connection ends, a cap is reached or you stop it. Such a recording also
   observes a page of the site that you opened by hand in that agent's container, and it
   replaces a seen list of the same name that was not kept, as your own command does.
-- Once RA15 and RA16 are built: the filter's lists are English and never complete, so a
-  credential or a personal id under a name and a form it does not know is kept, written to
-  the service's file and sent back to the site that issued it; Vimma sends it to no other
-  host and to no model. The plainest case is a short id without the look of a token under
-  a name the lists do not hold (a basket's id of ten letters under `cartId`, a value under
-  `userid`): a call then sends it from every container that calls the service, which lets
-  the site link them, and a kept basket id points every caller's write at the recorded
-  basket. You see such a value in the question of the keep, and a line you delete from the
-  file is not sent. A word you typed that every request of a recording carried (the one
-  search word of a recording that searched three times for it) passes as a constant in the
-  same way. A line you write into `[headers]` or `[defaults]` by hand is not held to the
-  filter. A page that a recording observes can plant a kept value by sending three requests
-  with it; the value is shown to you and goes back only to that site. A site's reply may
-  echo a kept value, which the agent then reads.
+- Once RA15 and RA16 are built: the filter's lists are English and never complete, so a credential
+  or a personal id under a name and a form it does not know is kept, written to the service's file
+  and sent back to the site that issued it; Vimma sends it to no other host and to no model. The
+  plainest case is a short id without the look of a token under a name the lists do not hold (a
+  list's id of ten letters under `listId`, a basket's under `cartid` written without a break): a
+  call then sends it from every container that calls the service, which lets the site link them, and
+  a kept basket id points every caller's write at the recorded basket. You see such a value in the
+  question of the keep, and a line you delete from the file is not sent. A word you typed that every
+  request of a recording carried (the one search word of a recording that searched three times for
+  it) passes as a constant in the same way. A line you write into `[headers]` or `[defaults]` by
+  hand is not held to the filter. A page that a recording observes can plant a kept value by sending
+  three requests with it, and a media type with one; the value is shown to you and goes back only to
+  that site. A code under a word the filter's list does not hold (a discount code of a few letters
+  that a checkout repeated) is judged by its form alone, and you see it at the keep. A site's reply
+  may echo a kept value, which the agent then reads.
 - Once RA17 is built: an identity value that a page keeps in its own storage, which no
   cookie and no reply supplies, is neither kept nor derived; such an operation fails and
   the agent uses the pages. Under a grant, a call that leaves a derived parameter out makes

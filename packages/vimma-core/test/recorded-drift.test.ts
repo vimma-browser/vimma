@@ -118,10 +118,27 @@ describe("status (behaviour 29: another status class)", () => {
 
 describe("not-json (behaviour 29: an HTML page or a challenge)", () => {
   test("a reply whose type is not JSON", () => {
-    for (const contentType of ["text/html; charset=utf-8", "text/plain", "", "application/xml"]) {
+    for (const contentType of ["text/html; charset=utf-8", "", "application/xml", "image/png"]) {
       expect(driftOf(PRODUCT, reply(200, GOOD, contentType))).toEqual({
         signal: "not-json",
         detail: "the reply is not JSON",
+      });
+    }
+    for (const text of ["Deliveries resume on Monday.", '"oat"', `callback(${GOOD})`]) {
+      for (const contentType of ["text/plain", "application/javascript"]) {
+        expect(driftOf(PRODUCT, reply(200, text, contentType))?.signal, contentType).toBe(
+          "not-json",
+        );
+      }
+    }
+  });
+
+  test("a JSON object under a text or script type is JSON, as the recording read it", () => {
+    for (const contentType of ["text/plain; charset=utf-8", "application/javascript"]) {
+      expect(driftOf(PRODUCT, reply(200, GOOD, contentType))).toBeNull();
+      expect(driftOf(PRODUCT, reply(200, "{}", contentType))).toEqual({
+        signal: "field",
+        detail: "the reply has no id",
       });
     }
   });

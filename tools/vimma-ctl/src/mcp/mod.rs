@@ -51,10 +51,11 @@ pub const INVALID_PARAMS: i64 = -32602;
 pub const UNSUPPORTED_VERSION: i64 = -32022;
 
 /// Longest input line read from the MCP client, in bytes, without the newline. Every tool's
-/// arguments fit in far less (the longest is a URL of at most 65,536 characters).
+/// arguments fit in far less.
 pub const MAX_INPUT_LINE: usize = 1024 * 1024;
-/// Longest URL `vimma_open` passes on, in UTF-16 code units as the browser counts them.
-pub const MAX_URL: usize = 65_536;
+/// Longest URL `vimma_open` passes on, in UTF-16 code units as the browser counts them
+/// (vimma-core's `MAX_AGENT_URL`, vimma-mcp decision 48).
+pub const MAX_URL: usize = 2048;
 /// Most text one read may ask for (vimma-core's `MAX_READ_CHARS`).
 pub const MAX_READ_CHARS: u64 = 500_000;
 /// Longest client name or version passed on as a label (vimma-core's `agent-hello` check).

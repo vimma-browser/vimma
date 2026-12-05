@@ -29,6 +29,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
+import { readsAsJson } from "./api-reply.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
   DESCRIPTION_FORMAT,
@@ -39,6 +40,7 @@ import {
   SHAPE_LEVELS,
   descriptionText,
   isOwnHost,
+  isBatch,
 } from "./recorded-description.mjs";
 
 /**
@@ -479,6 +481,7 @@ function graphqlParts(url, method, body) {
   /** @type {unknown} */ let variables;
   /** @type {unknown} */ let extensions;
   /** @type {"post" | "get"} */ let transport;
+  let repeated = false;
   if (isRecord(body)) {
     const b = /** @type {Record<string, unknown>} */ (body);
     ({ operationName, query, variables, extensions } = b);
@@ -486,6 +489,10 @@ function graphqlParts(url, method, body) {
   } else if (method === "GET" && body === undefined) {
     const p = url.searchParams;
     if (!p.has("query") && !p.has("extensions")) return null;
+    // Only the first of a repeated parameter is read here, while a server may take the last.
+    repeated = ["query", "operationName", "variables", "extensions"].some(
+      (k) => p.getAll(k).length > 1,
+    );
     operationName = p.get("operationName") ?? undefined;
     query = p.get("query") ?? undefined;
     const vars = p.get("variables");
@@ -505,7 +512,7 @@ function graphqlParts(url, method, body) {
   const scan = typeof query === "string" ? scanDocument(query) : null;
   const defined = scan !== null && scan.defs.some((d) => d.type !== "other");
   if (typeof hashValue !== "string" && !defined) return null;
-  return { operationName, query, scan, variables, hashValue, transport };
+  return { operationName, query, scan, variables, hashValue, transport, repeated };
 }
 
 /**
@@ -567,6 +574,18 @@ function readGraphql(parts) {
     // name (`mutation Go { submitOrder }`), while a query's words only select what to read.
     ...(type === "query" ? [] : scan.names),
   ];
+  // A read for behaviour 8 (decision 6): its document says query, or it came by GET with no
+  // document that defines another kind, since GraphQL over HTTP runs only queries from a GET (a
+  // server answers a mutation sent that way with 405), and a persisted query sent by GET has no
+  // document to say so. Only a write's variable names are read for the words.
+  // Two operations of the requested name: graphql-js runs the last, while the type above is
+  // the first's, so neither is vouched for.
+  const ambiguous = name !== null && ops.filter((d) => d.name === name).length > 1;
+  const read =
+    !parts.repeated &&
+    !ambiguous &&
+    (type === "query" ||
+      (parts.transport === "get" && type === "unknown" && ops.every((d) => d.type === "query")));
   return {
     name: name !== null && GRAPHQL_NAME.test(name) ? name : null,
     type,
@@ -575,6 +594,7 @@ function readGraphql(parts) {
     variables,
     variableNames,
     words,
+    read,
     transport: parts.transport,
   };
 }
@@ -621,6 +641,7 @@ function readObservation(observation, site) {
         variables: undefined,
         hashValue: undefined,
         transport: "post",
+        repeated: false,
       }),
     );
   }
@@ -664,7 +685,9 @@ function exclusion(r) {
   /** @type {string[]} */
   const fields = [];
   for (const b of r.sent) if (isRecord(b)) fields.push(...Object.keys(/** @type {object} */ (b)));
-  for (const g of graphqls) fields.push(...g.variableNames);
+  // A read's variables choose what to read (`order: "desc"` sorts a listing); a write's may
+  // place the order (`paymentId`).
+  for (const g of graphqls) if (!g.read) fields.push(...g.variableNames);
   const type = mediaType(r.contentType);
   if (r.bodyText !== null && type === "application/x-www-form-urlencoded") {
     fields.push(...new URLSearchParams(r.bodyText).keys());
@@ -731,8 +754,7 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {(string | null)[]} segments  a literal, or null for a parameter
  * @property {Set<string>} query
  * @property {Map<string, string>} headers  lower case to the name first seen
- * @property {{ type: "json", fields: Record<string, FieldShape> }
- *   | { type: "other", contentType: string } | null} body
+ * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
  *   transport: "post" | "get" } | null} graphql
@@ -767,6 +789,68 @@ function otherType(contentType) {
   return /^[a-z0-9][\w.!#$&^+-]{0,63}\/[a-z0-9][\w.!#$&^+-]{0,63}$/.test(type)
     ? type
     : "application/octet-stream";
+}
+
+const FORM_TYPE = "application/x-www-form-urlencoded";
+/** A form's field name: a plain name, no `.` (Spring and ASP.NET bind `a.b` as nested). */
+const FORM_NAME = /^[A-Za-z_$][\w$-]{0,63}$/;
+
+/**
+ * A request body's fields as its script sent them (behaviour 9), so that a call sends the same
+ * shape: a JSON object, whose top-level names may be a batch's indexes; JSON sent as text/plain,
+ * as fetch sends a string; a form's names, each value a string. `fields` is null when the body has a shape Vimma does not
+ * send again (the operation is not callable); a GET or HEAD with a Content-Type and no body, as
+ * axios and fetch wrappers send one, has none. Null: no body.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ * @returns {{ body: import("./recorded-description.mjs").RecordedBody,
+ *   fields: Record<string, FieldShape> | null } | null}
+ */
+function bodyOf(r) {
+  // Browsers send none with a GET or a HEAD; a call of one sends none either.
+  if (r.method === "GET" || r.method === "HEAD") return null;
+  const type = mediaType(r.contentType);
+  const plain = r.jsonBody === undefined && r.bodyText !== null && type === "text/plain";
+  const json = plain ? parseJson(/** @type {string} */ (r.bodyText)) : r.jsonBody;
+  // GraphQL sent as a string stays a body Vimma does not send: a REST operation would let the
+  // agent write its document (gap G3).
+  if (isRecord(json) && r.sentGraphql.length === 0) {
+    const fields = bodyFields(/** @type {object} */ (json));
+    return {
+      body: { type: "json", fields: fields ?? {}, ...(plain ? { contentType: "text/plain" } : {}) },
+      fields,
+    };
+  }
+  if (r.bodyText !== null && type === FORM_TYPE) {
+    const fields = formFields(r.bodyText);
+    return { body: { type: "form", fields: fields ?? {} }, fields };
+  }
+  if (r.bodyText === null && r.contentType === "") return null;
+  return { body: { type: "other", contentType: otherType(r.contentType) }, fields: null };
+}
+
+/**
+ * A JSON object body's fields; its top-level names may instead be a batch's indexes, all of them
+ * and exactly 0 to n-1 (BODY_NAME), so that a map keyed by small ids keeps no value.
+ * @param {object} value
+ */
+function bodyFields(value) {
+  const names = Object.keys(value);
+  if (names.length > MAX_SHAPE_FIELDS) return null;
+  if (!names.every(isFieldName) && !isBatch(names)) return null;
+  const record = /** @type {Record<string, unknown>} */ (value);
+  const shape = limit(
+    Object.fromEntries(names.map((n) => [n, shapeAt(record[n], SHAPE_LEVELS - 1)])),
+  );
+  return isRecord(shape) ? /** @type {Record<string, FieldShape>} */ (shape) : null;
+}
+
+/** A form body's names, each once and a plain field name. @param {string} text */
+function formFields(text) {
+  const names = [...new URLSearchParams(text).keys()];
+  const unique = new Set(names);
+  if (unique.size !== names.length || unique.size > MAX_SHAPE_FIELDS) return null;
+  if (![...unique].every((n) => isFieldName(n) && FORM_NAME.test(n))) return null;
+  return Object.fromEntries([...unique].map((n) => [n, /** @type {FieldShape} */ ("string")]));
 }
 
 /**
@@ -806,16 +890,10 @@ function heldOf(r) {
     // Gap G3: GraphQL without a name stays the endpoint's write, never callable, so that no
     // relabel can turn a generic operation that sends any mutation into a read.
     if (graphql) write = uncallable = true;
-    if (r.jsonBody !== undefined && isRecord(r.jsonBody)) {
-      const fields = fieldsOf(r.jsonBody);
-      if (fields) body = { type: "json", fields };
-      else {
-        body = { type: "json", fields: {} };
-        uncallable = true;
-      }
-    } else if (r.bodyText !== null || r.contentType !== "") {
-      body = { type: "other", contentType: otherType(r.contentType) };
-      uncallable = true;
+    const kept = bodyOf(r);
+    if (kept) {
+      body = kept.body;
+      if (!kept.fields) uncallable = true;
     }
   }
   /** @type {Set<string>} */
@@ -875,6 +953,16 @@ function mergeFields(a, b) {
 }
 
 /**
+ * Whether two JSON or form bodies are sent alike: with the same type.
+ * @param {import("./recorded-description.mjs").RecordedBody} a
+ * @param {import("./recorded-description.mjs").RecordedBody} b
+ */
+function sameSending(a, b) {
+  if (a.type !== "json" || b.type !== "json") return true;
+  return a.contentType === b.contentType;
+}
+
+/**
  * `a` and `b` as one operation, `b` the later; neither is changed.
  * @param {Held} a @param {Held} b @returns {Held}
  */
@@ -883,11 +971,16 @@ function combine(a, b) {
   /** @type {Held["body"]} */
   let body = a.body ?? b.body;
   if (a.body && b.body) {
-    if (a.body.type === "json" && b.body.type === "json") {
-      const fields = mergeFields(a.body.fields, b.body.fields);
+    const [x, y] = [a.body, b.body];
+    if (x.type !== "other" && x.type === y.type && sameSending(x, y)) {
+      const fields = mergeFields(x.fields, y.fields);
       if (!fields) uncallable = true;
-      body = { type: "json", fields: fields ?? {} };
-    } else body = b.body.type === "other" ? b.body : a.body;
+      body = { ...y, fields: fields ?? {} };
+    } else {
+      // Requests that sent another kind of body are not one shape to send again.
+      if (x.type !== y.type || x.type !== "other") uncallable = true;
+      body = y.type === "other" ? y : x;
+    }
   }
   /** @type {Held["graphql"]} */
   let graphql = null;
@@ -1106,7 +1199,7 @@ export class RecordingShapes {
       isOwnHost(this.#site, url.hostname) &&
       /^[a-z0-9.-]+$/.test(r.pageHost) &&
       isOwnHost(this.#site, r.pageHost) &&
-      isJsonType(o.replyContentType)
+      (isJsonType(o.replyContentType) || readsAsJson(o.replyContentType, o.replyBody))
     );
   }
 
