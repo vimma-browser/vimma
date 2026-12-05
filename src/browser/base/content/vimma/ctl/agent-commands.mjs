@@ -1483,7 +1483,8 @@ async function recordedSend(conn, state, args, rid, call) {
  * A recording's proposal (docs/specs/recorded-apis.md behaviours 5 and 16 to 19, RA8): checked
  * against the description of that name before anything is asked, then asked every time, under
  * any grant, with `t`, `k` and `n` (a widening with `t` and `n`), naming every operation, reads
- * first, and the purpose last. A check that fails is said only after the question any command
+ * first, and the purpose last. A proposal that lists a search sent by `POST` that Vimma picked
+ * also offers `r`, which keeps as `k` does and labels those searches reads (behaviour 68, RA19). A check that fails is said only after the question any command
  * asks an agent without a grant (M1), so that an agent the user has not allowed learns nothing
  * of the recordings, their names, ids or whether one runs; a proposal that passes them asks only
  * its own question, which is a checkpoint that the user answers for the operations it names.
@@ -1525,7 +1526,10 @@ async function proposeRecorded(conn, state, args, rid, named) {
   const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
   refuseProposal(conn, what);
   const trying = outcome.choice === "try";
-  if (!trying && (widen || outcome.choice !== "keep")) {
+  // Behaviour 68: `r` is the user's key on this question, which the gate takes only where the
+  // question it froze offers it; the labels are Vimma's own pick, held in `prepared`.
+  const asReads = outcome.choice === "reads";
+  if (!trying && (widen || (outcome.choice !== "keep" && !asReads))) {
     AgentGate.note(conn, tool, what, "stopped", "no answer");
     throw new AgentError("failed", "the user did not answer whether to try or keep it");
   }
@@ -1534,7 +1538,11 @@ async function proposeRecorded(conn, state, args, rid, named) {
   }
   const done = trying
     ? ApiHost.tryRecorded(prepared, conn, state.agent?.client ?? "an agent")
-    : await ApiHost.keepRecorded(prepared);
+    : await ApiHost.keepRecorded(prepared, {
+        searchesAsReads: asReads,
+        // What the question named, so that the labels are exactly the ones the user saw.
+        shown: (Array.isArray(what.searches) ? what.searches : []).map((s) => String(s[0])),
+      });
   if ("error" in done) {
     AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
     throw new AgentError("failed", done.error);

@@ -19,7 +19,8 @@ and an agent stops only the one it asked for. Every recording observes the agent
 of the recorded site, and an agent driving them, decide which requests the site makes while it
 runs. An agent connected over MCP, and a conversation of the built-in agent, reaches a kept
 recorded service only through `vimma_api_find` and `vimma_api_call`, under the agent gate. Your
-`k` on a proposal turns on the writes its question lists (RA8), and your answer to one question
+`k` on a proposal turns on the writes its question lists (RA8), `r` also labels the searches
+sent by `POST` that Vimma picked as reads (RA19), and your answer to one question
 for a service decides whether conversations use the agent workspace's sign-in for it (M87).
 
 **Groundwork.** A rule below that carries a gap mark is not yet met by code, and the pull request
@@ -33,8 +34,8 @@ container's origin attributes carries that container's cookies and no other's (M
 
 **Built in part.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
 it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70). Of
-them, RA15, RA16 and RA18 are built but for what their gap marks name, RA20 is built, and
-RA17 and RA19 are not. Until the pull request that builds a part replaces its mark with its
+them, RA15, RA16 and RA18 are built but for what their gap marks name, RA19 and RA20 are
+built, and RA17 is not. Until the pull request that builds a part replaces its mark with its
 tests, RA5 to RA8 and RA12 hold as they are written.
 
 - RA1. Only you start and approve a recording. `:api record <name>` and `:api record stop` are
@@ -191,7 +192,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   before anything is asked when a recording of that name still runs, when an id is not in the
   seen list, when an operation's host is not one of the site's own hosts, and when `spec` or
   `base` is given. It asks one question every time, under any grant, with `t`, `k` and `n`
-  only, naming every proposed operation; a tried recorded service only reads, a wider proposal asks again, and an agent's proposal **never** relabels a write as a read: only you do, in the picker (behaviours 16 to 20,
+  only, and `r` where RA19 offers it, naming every proposed operation; a tried recorded service only reads, a wider proposal asks again, and an agent's proposal **never** relabels a write as a read: only you do, in the picker or with RA19's `r` (behaviours 16 to 20,
   decisions 4, 7 and 20). A proposal that gives one of `spec` and `base`, or ids of other
   characters than a recorded id's, is refused by the socket's validator:
   [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),
@@ -269,7 +270,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`no_key_renames_an_id`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`only_esc_on_the_purpose_brings_the_picker_back`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`a_seen_list_replaced_while_picking_is_not_kept`](../../tests/browser/browser_vimma_api_record_picker.js).
-  RA19, not built yet, adds the key `r` to a proposal's question for the `POST` searches that
+  RA19 adds the key `r` to a proposal's question for the `POST` searches that
   Vimma picks, and RA18 makes a GraphQL operation that was only ever sent by `GET` a read.
   RA20 counts two kinds of request that leave no shape, and keeps nothing else of them.
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
@@ -847,19 +848,32 @@ tests, RA5 to RA8 and RA12 hold as they are written.
 - RA19. Only you label a write as a read (RA8). The question of a proposal **may** offer the
   key `r`, which keeps as `k` does and writes to `read_ops` the ids of the proposed searches
   that are sent by `POST`. Vimma picks those candidates and an agent **never** does: a REST
-  `POST` of which every request got a 2xx reply, with a literal path word of search,
-  autocomplete, suggest, lookup, query, find or filter, whose id and path template hold none
-  of RA7's words, none of the words that withhold `m` (M86) and none of save, add, create,
-  update, set or submit, whose path, query names and body field names hold no account word
-  and no method-override name (M89), and that is neither a basket under `checkout` nor
-  GraphQL by a bare id (RA18). The question names each candidate with its method and path
+  `POST` of which every request got a 2xx reply and none a 201 or 202, sent with no
+  method-override header, whose last literal path segment holds search, autocomplete,
+  suggest, lookup, query, find or filter as a whole word, whose id and path template hold
+  none of RA7's words, none of the words that withhold `m` (M86) and none of save, add,
+  create, update, set, submit, subscribe, alert, history, clear, reset, follow, vote, report,
+  reserve, apply or register, whose body has no field named for an action, whose path, query
+  names and body field names hold no account word and no method-override name (M89), and
+  that is neither a basket under `checkout` nor GraphQL by a bare id (RA18). The question names each candidate with its method and path
   template, apart from the other writes. `k` keeps them as writes, a try reads only, a
   widening's question has no `r`, and a proposal without a candidate has none. No agent
   command, agent key or page reaches `r`, within what `:control on` grants (S13), and a
   proposal still carries no label. A labelled `POST` is still checked by its method where
-  RA9 checks a call's path arguments (spec behaviour 68, decision 46).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, the picker's `r` is the only label (RA8).
+  RA9 checks a call's path arguments, and its path arguments are refused too when they hold
+  one of those words of a change or of M86 (spec behaviour 68, decision 46). The labels `r` writes
+  are the ones Vimma held for the question, equal to the ids the question named, checked again as the picker's labels are, and the
+  gate takes `r` only on a question whose frozen copy lists a candidate among its writes.
+  [`a candidate is named with its method and path, apart from the other writes`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`a widening offers no candidate: the picker labels what is kept that way`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`%s is no candidate`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`r writes the candidates to read_ops, and write by the writes left as writes`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`an operation with a reply that was not 2xx says so; one with only 2xx replies does not`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`the question names each search with its method and path, and offers r`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`no r without a search, on a widening, or for a search that is not a listed write`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a path from the site is escaped and cut as an id is`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a labelled POST search refuses such words and says to search on the site's pages`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_write_still_asks`](../../tests/browser/browser_vimma_api_record_keep.js).
 - RA20. A recording counts two kinds of script request that leave no shape: one to the site's
   own hosts whose reply is HTML or React Server Components (`text/html`, `text/x-component`),
   and one from the site's page to a host that is not one of the site's own, with a JSON reply
@@ -936,7 +950,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
 - A conversation can bring up the sign-in question of M87 by calling a kept service, and
   the notice that names `:api set <name> shared_sign_in on`. Both are Vimma's own text, the
   question is asked once for a service, and the answer and the command are yours.
-- `k` on a proposal turns on the writes its question lists (RA8). A `k` given without
+- `k` on a proposal turns on the writes its question lists (RA8), and so does `r` for the
+  writes it leaves unlabelled (RA19). A `k` given without
   reading the list leaves them on, each still asked before it is sent, until
   `:api set <name> write off`.
 - A conversation whose container opened the site without signing in holds a cookie, so its
@@ -975,8 +990,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
 - Once the rest of RA18 is built: three values of data at one place whose replies differ in a
   name stay literal; and a GraphQL server that changes state on a `GET` runs such an operation
   as a read.
-- Once RA19 is built: a `POST` that reads like a search, changes something, and that you
-  kept with `r` runs without a question from then on.
+- A `POST` that reads like a search, changes something, and that you kept with `r` runs
+  without a question from then on (RA19). The agent chooses the values of its body's fields
+  and its path arguments within RA19's checks, as it does for any read.
 - The name of another company's host is shown to you and to the agent as the page's script
   wrote it (RA20), so a host label that a page chose, or one that holds an identifier, is
   shown too, held to a host name's characters and cut. A page can also make the line name
