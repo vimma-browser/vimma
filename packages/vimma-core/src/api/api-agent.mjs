@@ -17,6 +17,8 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
+  isJson,
+  mediaType,
   replyCap,
   scrubToken,
   savePage,
@@ -819,17 +821,25 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
  *   pref?: string, unsent?: boolean }} net
  * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
- *   token?: import("./api-reply.mjs").Secrets, omit?: readonly string[] }} shape
+ *   token?: import("./api-reply.mjs").Secrets, omit?: readonly string[], recorded?: boolean }}
+ *   shape
  *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `cap`: the reply's cap
  *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
  *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8); `omit`: the
  *   fields a recorded description's derived values come from (recorded-derive.mjs
- *   derivedSourceFields), left out before `fields` applies (recorded-apis behaviour 27)
+ *   derivedSourceFields), left out before `fields` applies (recorded-apis behaviour 27);
+ *   `recorded`: a recorded service's call, whose reply that is not JSON is never shown: a failed
+ *   one keeps its status and problem without its body, a 2xx one is a tool error (recorded-apis
+ *   behaviour 29)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
  *   problem?: string, save?: undefined, page?: undefined }}
  * @throws {ApiAgentError}
  */
-export function callResult(request, net, { fields, maxChars, serviceMax, cap, token, omit }) {
+export function callResult(
+  request,
+  net,
+  { fields, maxChars, serviceMax, cap, token, omit, recorded = false },
+) {
   const host = new URL(request.url).host;
   if (net.kind === "timeout") {
     const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
@@ -887,13 +897,33 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
       request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
     );
   }
-  const trimmed = leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
+  // A recorded site's page (an error page, or a 200 page where an operation recorded as a
+  // redirect or an error used to answer) is no reply of its API, and holds what its pages show a
+  // signed-in user (a name, a token in a form), so it is not shown, whatever its status
+  // (recorded-apis behaviour 29). A 2xx one becomes the tool error below.
+  const errorPage = recorded && !isJson(mediaType(net.contentType ?? ""));
+  const trimmed = errorPage
+    ? {
+        withheld:
+          "the reply is not JSON (a page of the site, such as an error page), so it is not " +
+          "shown: use the service's pages if the status does not say what was wrong",
+      }
+    : leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
   const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
   if (!("text" in trimmed)) {
     // A 2xx reply is what the agent asked for, and it cannot be shown. A failed one (a sign-in
     // page at 401 or 403) keeps its status and what to do about it, without its body.
-    if (net.status >= 200 && net.status < 300) throw new ApiAgentError(trimmed.withheld);
+    if (net.status >= 200 && net.status < 300) {
+      // A write the service answered with a 2xx was carried out, whatever its reply holds: said,
+      // so that the agent does not send it again.
+      throw new ApiAgentError(
+        request.read
+          ? trimmed.withheld
+          : `the service answered ${net.status}, so the change was made, but Vimma cannot show ` +
+              `its reply: ${trimmed.withheld}`,
+      );
+    }
     return {
       header: `${request.method} ${request.url} → ${net.status}, its body not shown`,
       body: wrapUntrusted(`(withheld: ${trimmed.withheld})`),
