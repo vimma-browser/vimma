@@ -312,17 +312,18 @@ export const AgentActors = {
    * `vimma_console` (docs/specs/mcp-forms.md F22, F24): the first `frames` frames are asked, each
    * in its own process, for its newest `max` entries after `since` and how many more it holds.
    * The answer is the child's, which the caller checks entry by entry. A frame that has no actor
-   * (a data: or blob: document), fails or does not answer within `ms` answers nothing.
+   * (a data: or blob: document), fails or does not answer within `ms` answers nothing; a frame
+   * `skip` names is not asked and does not count.
    * @param {MozBrowser} browser
    * @param {number} ms
-   * @param {{ since: number, max: number, frames?: number }} ask
+   * @param {{ since: number, max: number, frames?: number,
+   *   skip?: (bc: BrowsingContext) => boolean }} ask
    * @returns {Promise<{ entries: unknown[], omitted: number }[]>}
    */
-  async agentConsole(browser, ms, { since, max, frames: most = 100 }) {
-    const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? []).slice(
-      0,
-      most,
-    );
+  async agentConsole(browser, ms, { since, max, frames: most = 100, skip }) {
+    const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
+      .filter((bc) => !skip?.(bc))
+      .slice(0, most);
     /** @type {number | undefined} */
     let timer;
     /** @type {Promise<null>} */

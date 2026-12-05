@@ -792,6 +792,40 @@ export function scriptErrorSource(category) {
 }
 
 /**
+ * Whether a console entry's script file is an add-on's, not the page's (F22; security.md M30):
+ * an add-on's own file (`moz-extension:`, or a blob it made), or a name that is no URL at all,
+ * which Firefox gives code an add-on injects as a string or runs in the page's world
+ * ("sandbox eval code", "<anonymous code>"; toolkit/components/extensions/ExtensionContent.sys.mjs).
+ * A page's script has a URL, evaluated code too ("https://… line 3 > eval"), and a blob's is
+ * decided by the URL it was made under, so an opaque-origin page's `blob:null/…` stays the page's.
+ * An empty name is kept: Firefox's own message about the page (a blocked request, a CSP report)
+ * names no script.
+ * @param {unknown} file
+ */
+export function isExtensionScript(file) {
+  if (typeof file !== "string" || file === "") return false;
+  const blob = /^blob:/i.test(file);
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(blob ? file.slice(5) : file)?.[1]?.toLowerCase();
+  if (blob) return scheme === "moz-extension";
+  return !scheme || scheme === "moz-extension";
+}
+
+/**
+ * Whether a script error (nsIScriptError) is an add-on's, not the page's (F22; security.md M30):
+ * its file is an add-on's (isExtensionScript), Firefox's own code raised it, or it is a script
+ * error that names no file and holds no thrown value. Firefox reports a content script's uncaught
+ * errors and rejections under the page's window id but never hands them, or their value, to the
+ * page's window (dom/script/ScriptSettings.cpp ReportException, dom/promise/Promise.cpp), while
+ * the page's own carry their value; one with no script frame on the stack names no file.
+ * Firefox's own report about the page (CSP, CORS) names no file either, and is kept.
+ * @param {{ file: unknown, category: unknown, hasException: unknown, fromChrome?: unknown }} m
+ */
+export function isExtensionError({ file, category, hasException, fromChrome }) {
+  if (fromChrome === true || isExtensionScript(file)) return true;
+  return file === "" && hasException !== true && scriptErrorSource(category) === "script";
+}
+
+/**
  * A console call's arguments as one message (F23; security.md M30): strings as they are,
  * numbers, booleans, bigints, null and undefined as their text, and any other value only as its
  * type in brackets (`[object]`, `[function]`), read with `typeof`, so no getter, `toString` or
