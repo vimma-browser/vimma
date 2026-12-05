@@ -189,6 +189,8 @@ import {
   wf,
 } from "./agent-steps.mjs";
 import { LOAD_TIMEOUT_MS, docOf, notLoading, raisePriority, within } from "./agent-waits.mjs";
+import { RedirectGuard, forgetUserSites, siteOfUrl, startsWith } from "./agent-sites.mjs";
+import { siteKey } from "../core/task-sites.mjs";
 
 export { AgentError };
 
@@ -431,11 +433,91 @@ async function ask(
       AgentGate.note(conn, /** @type {string} */ (tool), what, "in-use");
       throw loginWaits();
     }
+    if (outcome.answered) answeredSites(conn, what, !!outcome.grant);
     return outcome;
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);
     if (timer !== null) lazy.clearTimeout(timer);
   }
+}
+
+/**
+ * Whether `conn` has a grant in force.
+ * @param {ConnId} conn
+ */
+const granted = (conn) => AgentGate.grants().some((g) => g.conn === conn);
+
+/**
+ * Whether `site` is one of the sites of `conn`'s task (docs/specs/agent-task-sites.md T2-T4): one
+ * every task of it starts with, or one its grant in force holds.
+ * @param {ConnId} conn @param {string} site
+ */
+const isTaskSite = (conn, site) => startsWith(conn, site) || AgentGate.hasTaskSite(conn, site);
+
+/**
+ * The user answered a question of `conn` yes (agent-task-sites T3): its site joins the task's,
+ * and when that answer made the grant, so do the sites of the tabs the connection sees.
+ * @param {ConnId} conn @param {GateWhat} what @param {boolean} made
+ */
+function answeredSites(conn, what, made) {
+  /** @type {string[]} */
+  const sites = [];
+  if (made) {
+    try {
+      for (const { tab } of agentTabs(agentWorkspace(conn), conn)) sites.push(siteOfTab(tab));
+    } catch {
+      // no agent workspace: no tabs to add
+    }
+  }
+  const url = /** @type {{ url?: unknown }} */ (what)?.url;
+  if (typeof url === "string") sites.push(siteOfUrl(url));
+  AgentGate.addTaskSites(conn, sites);
+}
+
+/**
+ * Asks for a call that sends what the agent wrote to `site` (agent-task-sites T5): under a
+ * grant, a site outside the task's asks once, and its `y` adds the site for the rest of the
+ * grant; any other call asks as `ask` does. A call that a grant let run without its question
+ * (one made while it waited, or another answer's) asks for its site then, as it would have.
+ * @param {ConnId} conn @param {string} command @param {GateWhat} what @param {AgentConn} state
+ * @param {number | undefined} rid @param {string} site  its registrable domain, "" for none
+ */
+async function askAddress(conn, command, what, state, rid, site) {
+  const key = siteKey(site);
+  const newSite = { newSite: { site: wf(site), key } };
+  const off = !!site && granted(conn) && !isTaskSite(conn, site);
+  const outcome = await ask(
+    conn,
+    command,
+    off ? { ...what, ...newSite } : what,
+    state,
+    rid,
+    undefined,
+    off,
+    off ? key : undefined,
+  );
+  if (!off && site && outcome.grant && !outcome.answered && !isTaskSite(conn, site)) {
+    return ask(conn, command, { ...what, ...newSite }, state, rid, undefined, true, key);
+  }
+  return outcome;
+}
+
+/**
+ * What a show's or a payment's question says of `tab`'s page (agent-task-sites T7): under a
+ * grant, that it is on a site the task has not used; and whether it asks for a password or a
+ * payment card.
+ * @param {ConnId} conn @param {Tab} tab
+ * @returns {Promise<{ offTask?: true, secrets?: { password: boolean, card: boolean } }>}
+ */
+async function pageFacts(conn, tab) {
+  const site = siteOfTab(tab);
+  const secrets = await AgentAct.secretFields(tab.linkedBrowser);
+  return {
+    ...(site && granted(conn) && !isTaskSite(conn, site)
+      ? { offTask: /** @type {true} */ (true) }
+      : {}),
+    ...(secrets.password || secrets.card ? { secrets } : {}),
+  };
 }
 
 /**
@@ -2695,7 +2777,8 @@ const COMMANDS = {
     const inForce = widens ? ApiHost.serviceFor(proposal.name, conn) : null;
     const taken = inForce ? takenAs(inForce, proposal) : null;
     if (taken) throw new AgentError("invalid-args", taken);
-    await ask(conn, "agent-api-propose", before, state, rid);
+    // agent-task-sites T5: under a grant, a description on a site outside the task's asks once.
+    await askAddress(conn, "agent-api-propose", before, state, rid, siteOfUrl(proposal.spec));
     refuseProposal(conn, before);
     if (widens) return widenService(conn, state, rid, proposal, before);
     const prepared = await ApiHost.prepareProposal(proposal);
@@ -3037,7 +3120,8 @@ const COMMANDS = {
       throw rateDenied(rate, conn, calls);
     }
     if (elements) takeListSlot(conn, "vimma_open", what);
-    await ask(conn, "agent-open", what, state, rid);
+    const site = siteOfUrl(uri.spec);
+    await askAddress(conn, "agent-open", what, state, rid, site);
     if (!rate.take(conn, Date.now())) {
       throw rateDenied(rate, conn, calls);
     }
@@ -3047,8 +3131,30 @@ const COMMANDS = {
      * @param {Win} win @param {Tab} tab @param {number} before  the top document it replaces
      */
     const opened = async (win, tab, before, from = "") => {
-      if (!elements && !read) return { tab: tabId(tab) };
       const browser = tab.linkedBrowser;
+      // agent-task-sites T6: under a grant, a redirect of this load to a site outside the task's
+      // is stopped before it is sent; the agent may open that address, which asks.
+      if (granted(conn)) {
+        RedirectGuard.watch(browser, site, {
+          taskSite: (s) => isTaskSite(conn, s),
+          onStop: (host) =>
+            AgentGate.note(
+              conn,
+              "vimma_open",
+              { ...what, detail: `${uri.spec} · stopped a redirect to ${host}` },
+              "stopped",
+              "redirect",
+            ),
+        });
+      }
+      if (!elements && !read) return { tab: tabId(tab) };
+      /** The host of a redirect the guard stopped, which ends the wait. */
+      let stopped = "";
+      const guard = RedirectGuard.stopped(browser).then((host) => {
+        stopped = host;
+        // A watch that ended without a stop leaves the wait to the load.
+        return host ? false : new Promise(() => {});
+      });
       const until = Date.now() + LOAD_TIMEOUT_MS;
       // A URL that differs from the page's only by its fragment stays in the same document.
       const unhashed = (/** @type {string} */ u) => u.replace(/#.*$/s, "");
@@ -3071,6 +3177,7 @@ const COMMANDS = {
             until,
           ),
           /** @type {Promise<boolean>} */ (closed),
+          /** @type {Promise<boolean>} */ (guard),
         ]);
       try {
         const list = elements
@@ -3080,9 +3187,17 @@ const COMMANDS = {
               hrefs,
             })
           : null;
-        const page = read
-          ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
-          : null;
+        const page =
+          read && !stopped
+            ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
+            : null;
+        if (stopped) {
+          throw new AgentError(
+            "failed",
+            `Vimma stopped a redirect to ${wf(stopped)}, a site this task has not used; ` +
+              "open that address with vimma_open to ask the user",
+          );
+        }
         return { tab: tabId(tab), ...list, ...page };
       } finally {
         unlisten();
@@ -3166,8 +3281,10 @@ const COMMANDS = {
         : null;
     const pageAsked = docOf(asked.tab.linkedBrowser);
     // A key step shows the call's keys, not only its own, so the yes covers nothing unseen.
-    if (firstPay)
+    if (firstPay) {
       Object.assign(what, { pay: firstPay.keys ? { ...firstPay, keys: what.keys } : firstPay });
+      Object.assign(what, await pageFacts(conn, asked.tab));
+    }
     const outcome = await ask(conn, "agent-keys", what, state, rid, undefined, !!firstPay);
     let found;
     try {
@@ -3235,7 +3352,13 @@ const COMMANDS = {
           if (already) return null;
           const pay = await payStep(browser, conn, step, found);
           if (!pay) return null;
-          const at = { ...describeTab(tab), index: what.index, keys: step.keys, pay };
+          const at = {
+            ...describeTab(tab),
+            index: what.index,
+            keys: step.keys,
+            pay,
+            ...(await pageFacts(conn, tab)),
+          };
           try {
             await ask(conn, "agent-keys", at, state, rid, until, true);
             return null;
@@ -3278,6 +3401,9 @@ const COMMANDS = {
       AgentGate.note(conn, "vimma_show", what, "busy");
       throw rateDenied(showCalls, conn, "vimma_show calls");
     }
+    // agent-task-sites T7: whether the page is on a site the task has not used, and asks for a
+    // password or a card.
+    Object.assign(what, await pageFacts(conn, asked.tab));
     // AgentQueue asks vimma_show every time whatever is passed (ALWAYS_ASK); always is said here
     // too, so the gate's own options agree (D4).
     await ask(conn, "agent-show", what, state, rid, undefined, true);
@@ -3641,7 +3767,7 @@ const COMMANDS = {
       if (key) here = { site: wf(site), key };
       covered = isConsequential(step) ? (key ?? undefined) : true;
     }
-    const granted = AgentGate.grants().some((g) => g.conn === conn);
+    const grantedNow = granted(conn);
     const what = {
       ...base,
       kind: element.kind,
@@ -3651,7 +3777,8 @@ const COMMANDS = {
       // The marks of K2 decided whether it asks; the question and the log show what it sends.
       ...(sent ? { sent: unmarked(sent) } : {}),
       ...(pay ? { pay } : {}),
-      ...(here && granted ? { here } : {}),
+      ...(pay ? await pageFacts(conn, asked.tab) : {}),
+      ...(here && grantedNow ? { here } : {}),
     };
     // F15, mcp-checkpoints C1: a submission or a payment asks every time, also under a grant,
     // and its yes neither makes nor ends a grant, but for a form the grant covers (above).
@@ -4032,6 +4159,7 @@ const COMMANDS = {
       ...(submit ? { submit } : {}),
       ...(sent ? { sent } : {}),
       ...(pay ? { pay } : {}),
+      ...(pay ? await pageFacts(conn, asked.tab) : {}),
     };
     // F15: one yes sends what the question shows, so it must show every value whole.
     if (submit && !fillFits(what)) {
@@ -4040,8 +4168,15 @@ const COMMANDS = {
       throw refuse("failed", new AgentError("failed", message), what);
     }
     // F15, mcp-checkpoints C1: a submission asks every time, also under a grant, and its yes
-    // neither makes nor ends a grant.
-    await ask(conn, "agent-fill", what, state, rid, undefined, !!submit);
+    // neither makes nor ends a grant. agent-task-sites T5: under a grant, text typed into a frame
+    // of a site outside the task's asks once for that site.
+    if (submit) {
+      await ask(conn, "agent-fill", what, state, rid, undefined, true);
+    } else {
+      const sites = steps.map((s) => siteOfUrl(s.target.wg?.documentURI?.spec ?? ""));
+      const site = sites.find((x) => x && !isTaskSite(conn, x)) ?? sites[0] ?? "";
+      await askAddress(conn, "agent-fill", what, state, rid, site);
+    }
     let found2;
     try {
       found2 = stillAsAsked(agent, id, what.url, conn);
@@ -4183,6 +4318,7 @@ export function forgetListedSites(conn) {
  */
 export function forgetAgentConnection(conn) {
   signInTasks.delete(conn);
+  forgetUserSites(conn);
   opens.forget(conn);
   loads.forget(conn);
   keyCalls.forget(conn);

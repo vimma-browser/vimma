@@ -1079,6 +1079,31 @@ export class AgentQueue {
   }
 
   /**
+   * Adds allowance keys to `conn`'s grant in force, which end with it (setGrant): the sites a
+   * task starts with and those the user answered yes for (docs/specs/agent-task-sites.md T3).
+   * Without a grant, or while muted, nothing is added.
+   * @param {ConnId} conn @param {string[]} keys @param {number} now
+   * @returns {boolean} whether they were added
+   */
+  allow(conn, keys, now) {
+    const c = this.conns.get(conn);
+    if (!c) return false;
+    if (c.grant && c.grant <= now) setGrant(c, 0);
+    if (!c.grant || c.mutedUntil > now) return false;
+    for (const key of keys) (c.allowed ??= new Set()).add(key);
+    return true;
+  }
+
+  /**
+   * Whether `conn`'s grant in force holds the allowance `key` (agent-task-sites T4).
+   * @param {ConnId} conn @param {string} key @param {number} now
+   */
+  allows(conn, key, now) {
+    const c = this.conns.get(conn);
+    return !!c && c.grant > now && !!c.allowed?.has(key);
+  }
+
+  /**
    * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42): counted
    * under `key` while `conn`'s grant is in force and the connection is not muted, at most the
    * allowance's count of times; after the last it covers nothing. The caller has checked that the

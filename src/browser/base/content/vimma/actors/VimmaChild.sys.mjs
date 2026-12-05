@@ -67,7 +67,7 @@ import { loginFieldReply, openLoginList } from "./login-field.mjs";
  *   | { name: "Vimma:Block", data: BlockMessage }
  *   | { name: "Vimma:PdfZoom" | "Vimma:PdfWhere" | "Vimma:ScrollFraction" | "Vimma:FocusLast"
  *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
- *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards"
+ *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards" | "Vimma:AgentSecretFields"
  *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
  *       | "Vimma:AgentText" | "Vimma:Painted" | "Vimma:LoginField" | "Vimma:LoginOpen"
  *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
@@ -1230,6 +1230,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.consoleEntries(msg.data);
       case "Vimma:AgentCards":
         return this.#agent.cards();
+      case "Vimma:AgentSecretFields":
+        return this.#agent.secretFields();
       case "Vimma:AgentTotal":
         return this.#agent.total();
       case "Vimma:AgentOutline":

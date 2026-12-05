@@ -615,7 +615,12 @@ add_task(async function a_page_tool_names_the_api_of_its_site_once() {
       const read = await c.call("agent-read", { tab });
       Assert.equal(read.result?.url, page);
       Assert.equal(apiOf(read.result), undefined, "named once a connection");
-      const elsewhere = await c.call("agent-open", { url: other });
+      // Under the grant, a site the task has not used asks once (agent-task-sites T5).
+      const asked = c.request("agent-open", { url: other });
+      const site = await question();
+      Assert.ok(site.what.newSite, "the other host's site is new to the task");
+      AgentGate.answer(site.id, { kind: "once" });
+      const elsewhere = await c.response(asked);
       Assert.equal(apiOf(elsewhere.result), undefined, "another host names no API");
       c.close();
       AgentGate.revoke();

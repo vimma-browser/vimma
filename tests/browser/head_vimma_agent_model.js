@@ -45,8 +45,8 @@ const server = new HttpServer();
  * The scripted model. A task is `SCRIPT:` and a JSON list of steps: `{ call, args }` for a tool
  * call (with `say`, the text that comes with it), `{ reply }` for a reply, `{ hold: true }` to
  * wait until the test releases it. Step n answers the model's n-th turn after the task's
- * message. In args, `$tab` is the last tab id a tool result named, and `$label:Words` the label
- * of the element with those words in the last element list. It answers in OpenAI's chat
+ * message. In args, `$tab` is the last tab id a tool result named, `$label:Words` the label
+ * of the element with those words in the last element list, and `@@` a dot. It answers in OpenAI's chat
  * completions format, or in Anthropic's Messages format (`anthropic`), whose requests it reads
  * into the same shape first.
  */
@@ -108,6 +108,9 @@ function scripted(req, res, format) {
   const results = after.filter((m) => m.role === "tool").map((m) => String(m.content));
   const resolve = (/** @type {unknown} */ v) => {
     if (typeof v !== "string") return v;
+    // `@@` stands for a dot, so that a script can name a host its task's text does not
+    // (docs/specs/agent-task-sites.md T2: the hosts of the user's message are the task's).
+    if (v.includes("@@")) return v.replaceAll("@@", ".");
     if (v === "$tab") {
       const ids = results.flatMap((t) => [...t.matchAll(/\btab (\d+)\b/g)].map((m) => m[1]));
       return ids.at(-1) ?? "0";

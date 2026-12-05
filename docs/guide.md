@@ -2682,7 +2682,10 @@ steps and tokens, `◇ built-in 14/100 · 212k tok`, even with the window closed
 
 Under the task's grant, steps run without asking. Paying, sending a form with text or personal
 details ([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page, saving a
-file and the downloads that always ask still ask. While the window is open on the conversation,
+file and the downloads that always ask still ask, and so does the first address the agent writes
+on a site the task has not used ([What a grant covers](#what-a-grant-covers)): name the shop or
+site in your message (`do my weekly shop at shop.example`) and it asks nothing for it. While the
+window is open on the conversation,
 the question shows in a bordered slot above the input; otherwise it waits on the question line
 (`◇ agent 1?`), where `ctrl+b shift+a` opens it.
 
@@ -5005,7 +5008,19 @@ ending the one in force:
   asking until the grant ends; a button whose script sends data without a form is an ordinary
   click, whatever it sends; and a checkout Vimma does not recognise as one runs under the grant
   ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
+- **An address on a site the task has not used**: the first time the agent opens an address it
+  wrote itself, types into a page, or names a service's description on a site outside its task,
+  the question names the site (`· a site this task has not used`), and `y allow this site` lets
+  the agent use that site until the grant ends; `n` refuses it. An address is the agent's own
+  text, so it could carry what the agent has read; a link the page offers carries none, and the
+  agent follows links without asking. A task starts with the sites you named in your message or
+  gave it a tab of, the sites of the agent's tabs when you granted, the sites of your
+  [APIs](#apis-for-agents) and your default search engine, so a shop you name asks nothing more.
+  A redirect of the agent's own page load to another site is stopped; the agent may open that
+  address, which asks.
 - **Showing you a page** ([Showing you a page](#showing-you-a-page)): it changes what you see.
+  The question also says when the page is on a site the task has not used and when it asks for
+  a password or a payment card; so does the question before paying.
 - **Running one of your bookmarklets**
   ([Running one of your bookmarklets](#running-one-of-your-bookmarklets)): its code can do
   anything the page can.

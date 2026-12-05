@@ -167,6 +167,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/tabs.mjs": typeof import("../src/browser/base/content/vimma/core/tabs.mjs");
   "chrome://browser/content/vimma/core/tabsearch.mjs": typeof import("../src/browser/base/content/vimma/core/tabsearch.mjs");
   "chrome://browser/content/vimma/core/tabsleep.mjs": typeof import("../src/browser/base/content/vimma/core/tabsleep.mjs");
+  "chrome://browser/content/vimma/core/task-sites.mjs": typeof import("../src/browser/base/content/vimma/core/task-sites.mjs");
   "chrome://browser/content/vimma/core/tempcontainers.mjs": typeof import("../src/browser/base/content/vimma/core/tempcontainers.mjs");
   "chrome://browser/content/vimma/core/textwidth.mjs": typeof import("../src/browser/base/content/vimma/core/textwidth.mjs");
   "chrome://browser/content/vimma/core/theme.mjs": typeof import("../src/browser/base/content/vimma/core/theme.mjs");
@@ -186,6 +187,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs");
   "chrome://browser/content/vimma/ctl/agent-commands.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-commands.mjs");
   "chrome://browser/content/vimma/ctl/agent-errors.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-errors.mjs");
+  "chrome://browser/content/vimma/ctl/agent-sites.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-sites.mjs");
   "chrome://browser/content/vimma/ctl/agent-steps.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-steps.mjs");
   "chrome://browser/content/vimma/ctl/agent-tabs.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-tabs.mjs");
   "chrome://browser/content/vimma/ctl/agent-waits.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-waits.mjs");

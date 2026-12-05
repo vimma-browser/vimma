@@ -462,7 +462,9 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
 12. **Every request asks, by default.** Each agent command except `agent-hello`, `agent-ping`
     and `agent-cancel` waits for an answer in Vimma. `agent-tabs` asks too, because the list of
     open URLs is itself information. There is no "allow always", and no setting turns the
-    question off.
+    question off. (Since changed: under a grant, an address the agent writes to a site its task
+    has not used asks once per site, with `y` and `n`; [agent-task-sites](agent-task-sites.md)
+    T1 to T5.)
 13. **The question** uses the prompt line's look in its own class (`ui/agent-prompt.mjs`) with
     its own key handling, as an `alertdialog`:
 

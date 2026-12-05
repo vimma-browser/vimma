@@ -162,7 +162,9 @@ and the second at the provider's own card fields or pay button.
 3. **A checkpoint looks different from a question** (C3), because questions under a grant are
    rare and mostly routine (a show, a download); the one that spends money or sends data has to
    be recognisable at a glance. The glyph carries it without colour (m7-a11y); `▲` is used
-   nowhere else in Vimma's chrome, so it means one thing.
+   nowhere else in Vimma's chrome, so it means one thing. (Since changed: a payment's question
+   also says when the page is on a site the task has not used and when it asks for a password or
+   a payment card; [agent-task-sites](agent-task-sites.md) T7.)
 4. **`n` stops only the step** (C4), because the user who refuses one payment usually wants the
    agent to report back, not to lose its grant; ending the grant is one key away
    (mcp-grants G4).

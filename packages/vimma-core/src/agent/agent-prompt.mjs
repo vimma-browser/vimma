@@ -18,6 +18,7 @@ import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
 import { escaped, tokenFromText } from "../api/api-agent.mjs";
 import { textWidth } from "../text/textwidth.mjs";
+import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.mjs";
 
 /** No key for this long before the question may open by itself (decision 14). */
 export const QUIET_MS = 1500;
@@ -61,9 +62,13 @@ const MAX_COUNT_DIGITS = 4;
  *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
- *   shareSignIn?: unknown }} What
+ *   shareSignIn?: unknown, newSite?: { site?: unknown, key?: unknown } | null,
+ *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
+ *   `newSite`: under a grant, an address the agent wrote to a site the task has not used, whose
+ *   `y` allows that site (docs/specs/agent-task-sites.md T5); `offTask` and `secrets`: a show's
+ *   or a payment's page is on such a site, and the fields it asks for (T7).
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
  *   keys: none of the keys read is a property of a boolean, number or string.
  * @typedef {{ tool: string, label: Label, what: What, conn?: unknown }} Asked  `conn`: the gate
@@ -172,6 +177,21 @@ function tabParts(what) {
   ];
 }
 /**
+ * What a show's or a payment's question adds about its page (docs/specs/agent-task-sites.md T7):
+ * that it is on a site the task has not used, and the password or card fields it asks for, in the
+ * warning colour, since these are where a page that imitates another asks for a secret.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function pageWarnings(w) {
+  const secrets = secretWords(w.secrets && typeof w.secrets === "object" ? w.secrets : null);
+  return [
+    ...(w.offTask === true ? [{ text: ` · ${NEW_SITE}`, warn: true }] : []),
+    ...(secrets ? [{ text: ` · ${secrets}`, warn: true }] : []),
+  ];
+}
+
+/**
  * The URL with its host in bold (decision 13: opens show the full URL).
  * @param {string} url @param {string} host
  * @returns {Part[]}
@@ -237,8 +257,9 @@ export const BOOKMARKLET_TOOL = "vimma_bookmarklet";
 
 /**
  * Whether the question is one yes or no, with no count or grant and `x` a plain no: a page's
- * download, an unscanned file (decision 31), `vimma_show` (mcp-drive D4) and
- * `vimma_bookmarklet` (bookmarklets B14).
+ * download, an unscanned file (decision 31), `vimma_show` (mcp-drive D4),
+ * `vimma_bookmarklet` (bookmarklets B14) and an address on a site the task has not used, asked
+ * under a grant (docs/specs/agent-task-sites.md T5).
  * @param {Asked} q
  */
 export const noGrant = (q) =>
@@ -246,6 +267,7 @@ export const noGrant = (q) =>
   q.tool === SHOW_TOOL ||
   q.tool === BOOKMARKLET_TOOL ||
   !!q.what?.unscanned ||
+  !!q.what?.newSite ||
   isCheckpoint(q);
 
 /**
@@ -1173,6 +1195,7 @@ function checkpointLine(q, who, slot) {
     if (!keys && q.tool === "vimma_keys" && clean(w.keys)) {
       parts.push({ text: "  keys: " }, { text: clean(w.keys), isolate: "ltr" });
     }
+    parts.push(...pageWarnings(w));
   } else {
     const place = Number.isInteger(w.index) ? `${w.index} ` : "";
     parts.push({ text: `${place}"` }, { text: cutTitle(w.title), isolate: "auto" }, { text: '"' });
@@ -1334,6 +1357,7 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
         { text: ' (switches you to "' },
         { text: workspaceName(agentWorkspace), isolate: "auto" },
         { text: '")' },
+        ...pageWarnings(w),
       ];
       hint = "y show it · n deny";
     } else if (q.tool === BOOKMARKLET_TOOL) {
@@ -1420,6 +1444,16 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
     }
     // Issue #584: a step that returns the page's element list asks for that list too.
     if (w.elements === true) parts.push({ text: ", then vimma_elements" });
+    // docs/specs/agent-task-sites.md T5: under a grant, an address the agent wrote to a site the
+    // task has not used; `y` allows that site for the rest of the grant.
+    const site = w.newSite && typeof w.newSite === "object" ? clean(w.newSite.site) : "";
+    if (site) {
+      if (q.tool !== "vimma_open" && q.tool !== API_PROPOSE) {
+        parts.push({ text: " on " }, { text: site, strong: true, isolate: "ltr" });
+      }
+      parts.push({ text: ` · ${NEW_SITE}`, warn: true });
+      hint = NEW_SITE_HINT;
+    }
   }
   return { parts, hint, label: parts.map((p) => p.text).join("") };
 }
@@ -1492,6 +1526,17 @@ export function promptKey(
 export function triesEnded(n) {
   if (!n) return "";
   return ` and ${n} tried API${n === 1 ? "" : "s"} (:api keep <name> still keeps ${n === 1 ? "it" : "one"} until Vimma quits)`;
+}
+
+/**
+ * The notice after `y` on an address on a site the task has not used (docs/specs/
+ * agent-task-sites.md T5): the site is the task's until the grant ends.
+ * @param {Asked} q
+ */
+export function siteAddedNotice(q) {
+  const w = q.what ?? {};
+  const site = w.newSite && typeof w.newSite === "object" ? clean(w.newSite.site) : "";
+  return `${AGENT_GLYPH} ${askerText(q)}: ${site} is one of this task's sites until the grant ends`;
 }
 
 /**
