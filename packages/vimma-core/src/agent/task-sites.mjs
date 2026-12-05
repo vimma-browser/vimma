@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 // Task sites (docs/specs/agent-task-sites.md; security.md M95, M96): reading the web is free, and
 // writing to a new site asks once. Under a grant, an address an agent writes itself (an open, a
 // fill, a proposal's description) to a site outside the task's sites asks once per site, and the
