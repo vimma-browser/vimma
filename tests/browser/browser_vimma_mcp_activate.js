@@ -639,7 +639,11 @@ add_task(async function the_agent_page_helper_acts_on_the_document_it_is_given()
       const fill = agent.element({ op: "fill", gen: 4, id: 1, value: "hi", expect, until });
       await tick();
       const filled = agent.element({ op: "fill-outcome", gen: 4, id: 1 });
-      content.console.error("agent page helper");
+      // The page's own script logs it: a call from this task's sandbox is not the page's, and the
+      // console read leaves out code that is not the page's (F22, M30).
+      const script = doc.createElement("script");
+      script.textContent = 'console.error("agent page helper");';
+      doc.body.append(script);
       const logged = agent
         .consoleEntries({})
         .entries.some((e) => e.message.includes("agent page helper"));

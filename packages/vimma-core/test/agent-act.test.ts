@@ -9,6 +9,8 @@ import {
   CONSOLE_SOURCES,
   consoleArgsText,
   consoleLists,
+  isExtensionError,
+  isExtensionScript,
   newestEntries,
   parseConsoleEntry,
   requestFailure,
@@ -1095,6 +1097,56 @@ describe("console reads (F22-F24)", () => {
     expect(scriptErrorSource("HTTPS-Only Mode")).toBe("network");
     expect(scriptErrorSource("DOM")).toBe("other");
     expect(scriptErrorSource(null as any)).toBe("other");
+  });
+
+  test("an add-on's script is told from the page's by its file", () => {
+    // An add-on's file, a blob it made, and the names Firefox gives code an add-on injects as a
+    // string (ExtensionContent.sys.mjs): a page's script always has a URL of its own.
+    for (const file of [
+      "moz-extension://0041104d-f389-41d7-a60d-a26327b727de/content.js",
+      "MOZ-EXTENSION://0041104d/content.js",
+      "moz-extension://0041104d/content.js line 2 > eval",
+      "blob:moz-extension://0041104d/1b2c",
+      "sandbox eval code",
+      "<anonymous code>",
+      "debugger eval code",
+    ]) {
+      expect(isExtensionScript(file), file).toBe(true);
+    }
+    // The page's own: its scripts, inline or evaluated, a frame's, and Firefox's own message
+    // about the page, which names no file.
+    for (const file of [
+      "https://example.com/app.js",
+      "https://example.com/page.html line 3 > eval",
+      "http://example.com/a.js line 1 > Function",
+      "blob:https://example.com/1b2c",
+      "data:text/javascript,1",
+      "about:srcdoc",
+      "javascript:void(0)",
+      "",
+    ]) {
+      expect(isExtensionScript(file), file).toBe(false);
+    }
+    // A blob's own origin decides: an opaque-origin page's blob is still the page's.
+    expect(isExtensionScript("blob:null/1b2c")).toBe(false);
+    expect(isExtensionScript(undefined)).toBe(false);
+    expect(isExtensionScript({ toString: () => "moz-extension://x/" })).toBe(false);
+  });
+
+  test("an add-on's script error: its file, Firefox's own code, or a sandbox's fileless error", () => {
+    const page = { file: "https://example.com/a.js", category: "content javascript" };
+    expect(isExtensionError({ ...page, hasException: true, fromChrome: false })).toBe(false);
+    expect(isExtensionError({ ...page, file: "moz-extension://x/c.js", hasException: false })).toBe(
+      true,
+    );
+    expect(isExtensionError({ ...page, fromChrome: true, hasException: true })).toBe(true);
+    // A content script's uncaught error or rejection that names no file: Firefox gives the page's
+    // window only its own errors' values (ScriptSettings.cpp ReportException, Promise.cpp).
+    expect(isExtensionError({ ...page, file: "", hasException: false })).toBe(true);
+    expect(isExtensionError({ ...page, file: "", hasException: true })).toBe(false);
+    // Firefox's own report about the page (CSP, CORS) names no file and has no value either.
+    expect(isExtensionError({ file: "", category: "CSP", hasException: false })).toBe(false);
+    expect(isExtensionError({ file: "", category: "CORS", hasException: false })).toBe(false);
   });
 
   test("a console call's arguments: primitives as text, anything else as its type", () => {
