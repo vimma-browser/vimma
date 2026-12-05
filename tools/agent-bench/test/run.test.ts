@@ -437,6 +437,22 @@ describe("grantSession", () => {
     expect(pressed).toEqual(["a", "a"]);
   });
 
+  it("answers with another key when asked, such as y for a site the task names", async () => {
+    const pressed: string[] = [];
+    let finish: (v: any) => void = () => {};
+    const done = grantSession({
+      call: () => new Promise((r) => (finish = r)),
+      sendKeys: async (k) => {
+        pressed.push(k);
+        finish(text("opened"));
+      },
+      sleep: async () => {},
+      key: "y",
+    });
+    await expect(done).resolves.toMatchObject({ content: [{ text: "opened" }] });
+    expect(pressed).toEqual(["y"]);
+  });
+
   it("fails when the question is never answered", async () => {
     const done = grantSession({
       call: () => new Promise(() => {}),

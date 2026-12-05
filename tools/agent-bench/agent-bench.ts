@@ -173,14 +173,18 @@ async function main() {
     id: string;
     start: () => { list: ShoppingList; shop: typeof shop } | { scenario: Scenario };
     floor: () => Script;
+    /** The shops the task's text names, which the user's answers make the task's sites. */
+    sites: string[];
   }> = lists.map((list) => ({
     id: list.id,
+    sites: [shop.base],
     start: () => ({ list, shop }),
     floor: () => shopper({ base: shop.base, list, path: o.floor }),
   }));
   if (twoShops)
     cases.push({
       id: "two-shops",
+      sites: Object.values(twoShops.bases),
       start: () => ({ scenario: twoShopsScenario(TWO_SHOPS, twoShops) }),
       floor: () => twoShopShopper({ fixture: TWO_SHOPS, bases: twoShops.bases }),
     });
@@ -235,6 +239,18 @@ async function main() {
         try {
           await mcp.initialize();
           await grantSession({ call: () => mcp.callTool("vimma_tabs", {}), sendKeys });
+          // The task names its shops, as a user's message would: each one's first open asks
+          // once for its site under the grant, and the user's y makes it the task's
+          // (docs/specs/agent-task-sites.md T5).
+          for (const url of c.sites) {
+            await grantSession({
+              call: () => mcp.callTool("vimma_open", { url }),
+              sendKeys,
+              key: "y",
+              // Past QUIET_MS after the last key, so the question opens by itself first.
+              waitMs: 2000,
+            });
+          }
           const answer = answerer({ sendKeys });
           const ticker = setInterval(() => void answer.tick().catch(() => {}), 250);
           const run = await runOne({
