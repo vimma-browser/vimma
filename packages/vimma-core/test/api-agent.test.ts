@@ -1465,6 +1465,38 @@ describe("where to sign in (recorded-apis behaviours 24 and 29)", () => {
         out,
       );
     }
+    // A message that spells a value the call sent (a derived value, RA12), in any width, or one
+    // from a derived value's source field, is not told; folded, a full-width token is one.
+    const json = (m: unknown) => JSON.stringify(m);
+    expect(
+      siteMessage("application/json", json({ message: "bad token abc123def4" }), {
+        secrets: ["abc123def4"],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ message: "bad token ａｂｃ１２３ｄｅｆ４" }), {
+        secrets: ["abc123def4"],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ message: "Zm9v+YmFy/YmF6+cXV4/Y29yZ2U=" }), {
+        secrets: ["Zm9v+YmFy/YmF6+cXV4/Y29yZ2U="],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ detail: "x", message: "from the source" }), {
+        omit: ["message"],
+      }),
+    ).toBe("x");
+    expect(
+      siteMessage(
+        "application/json",
+        json({ message: "invalid ＡＢＣＤ１２３４ＥＦＧＨ５６７８ＩＪＫＬ" }),
+      ),
+    ).toBeNull();
+    // At most 200 characters once folded.
+    const wide = siteMessage("application/json", json({ message: "\ufdfa".repeat(50) }));
+    expect(wide?.length).toBe(200);
     // A message that echoes a token is not told.
     for (const m of ["bad csrf tok-00000042abcdef12", "session 9f86d081884c7d65 expired"]) {
       expect(siteMessage("application/json", JSON.stringify({ message: m })), m).toBeNull();

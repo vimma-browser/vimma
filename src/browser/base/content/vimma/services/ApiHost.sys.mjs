@@ -2281,15 +2281,19 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * A recorded call's outcome as the agent gets it (recorded-apis behaviour 29, decision 14): its
  * reply read for drift, which marks the operation stale at once or at the third reply of another
  * status class in a row (driftStep) and is then the stale tool error; a 401 or 403 is the tool
- * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
+ * error that says where to sign in, with what the site said when its JSON says why and holds
+ * nothing `keep` withholds (siteMessage), and marks nothing. A redirect counts as a reply of another
  * class, since none is followed (RA9). `fits` says whether the reply fits the description
  * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
  * does.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
  * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @param {{ secrets: import("../core/api-reply.mjs").Secrets | undefined,
+ *   omit: readonly string[] }} keep  the values the call sent and the derived values' source
+ *   fields, which reach no agent (RA12)
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded) {
+function recordedReply(outcome, net, asked, recorded, keep) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
@@ -2338,7 +2342,7 @@ function recordedReply(outcome, net, asked, recorded) {
         net.status,
         recorded.signIn,
         net.kind === "reply"
-          ? siteMessage(net.contentType, new TextDecoder("utf-8").decode(net.bytes))
+          ? siteMessage(net.contentType, new TextDecoder("utf-8").decode(net.bytes), keep)
           : null,
       ),
       sent: true,
@@ -4152,7 +4156,12 @@ export const ApiHost = {
     };
     const startedAt = Date.now();
     const first = await once(request, url);
-    if (recorded) return recordedReply(first, lastNet, asked, recorded);
+    if (recorded) {
+      return recordedReply(first, lastNet, asked, recorded, {
+        secrets: shape.token,
+        omit: shape.omit ?? [],
+      });
+    }
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {
       request,

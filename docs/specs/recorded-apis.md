@@ -428,7 +428,9 @@ agent-apis to be in force.
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
     with its status and its body as untrusted content, as agent-apis behaviour 14 returns a 4xx
-    reply. A reply that is not JSON never reaches the agent, whatever its status: a failed one
+    reply. Its problem line, for every service, says `the service refused the arguments` for a
+    400, 404 or 422 and `the service refused the call` for any other 4xx (a 409 conflict, a
+    415), because those refuse the call for a reason its reply gives, not for an argument. A reply that is not JSON never reaches the agent, whatever its status: a failed one
     goes back with its status and without its body, and a 2xx one (where an operation
     recorded as a redirect or an error now gets a page) is a tool error, because a page of the
     site is no reply of its API and may hold what the site's pages show a signed-in user. A reply that asks for back-off is handled as behaviour 28 says, and
@@ -436,14 +438,13 @@ agent-apis to be in force.
     pages: `in this conversation` when the call's container is a conversation's own,
     `in the agent workspace` when it is the agent workspace's own. When its JSON reply holds a
     message (`error.message`, `message`, `error`, `errors[0].message`, `detail` or `title`), the
-    tool error first says what the site said, one line of at most 200 characters inside the
-    untrusted-content delimiters, and says to sign in only if the message asks for it, because
-    a site also answers 401 or 403 for a client it holds too old or a type it does not take,
-    and "sign in" would then send the agent and the user after the wrong cause; a message that
-    holds what reads as a token (16 or more letters, digits, `_` and `-` with a digit) is not
-    told, since this reply is not scrubbed as a result is. A 4xx other than 400, 404 and 422 (a
-    409 conflict, a 415) is returned as `the service refused the call`, not as refused
-    arguments. These two mark nothing,
+    tool error first says what the site said, folded and cut to one line of at most 200
+    characters inside the untrusted-content delimiters, and leaves sign-in as the advice for
+    when the message asks for it, because a site also answers 401 or 403 for a client it holds
+    too old or a type it does not take, and "sign in" alone would send the agent and the user
+    after the wrong cause. A message is not told when it spells a value the call sent (a
+    derived value, behaviour 27), comes from a field a derived value is read from, or holds
+    what reads as a token (16 or more letters, digits, `_` and `-` with a digit). These two mark nothing,
     JSON or not, and leave the count of three as it is; a reply of the recorded status class
     starts the count again.
 

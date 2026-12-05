@@ -304,9 +304,10 @@ container's origin attributes carries that container's cookies and no other's (M
   change was made, so that the agent does not send it again), because a page of the site may
   hold what its pages show a signed-in user
   ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
-  the call's container; when its JSON reply holds a message, that message alone, one line of at
-  most 200 characters and none that reads as a token, is told inside the untrusted-content
-  delimiters, and sign-in is advised only if it asks for it
+  the call's container; when its JSON reply holds a message, that message alone, folded and cut
+  to one line of at most 200 characters, is told inside the untrusted-content delimiters, with
+  sign-in left as the advice for when it asks for it; a message that spells a derived value the
+  call sent, comes from a derived value's source field or reads as a token is not told (RA12)
   ([`a 401 or 403 with a message says what the site said, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts));
   a back-off marks nothing. The marks are kept in
   `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were

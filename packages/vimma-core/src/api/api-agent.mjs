@@ -14,6 +14,7 @@
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
+import { nfkc } from "../text/strings.mjs";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
@@ -483,13 +484,16 @@ const SAID_CHARS = 200;
 
 /**
  * The message a JSON error reply holds, as APIs commonly put it (`error.message`, `message`,
- * `error`, `errors[0].message`, `detail`, `title`): one line of at most SAID_CHARS, or null for a
- * reply that is not JSON, holds none, or holds what reads as a token. Site text, so the caller
- * wraps it as untrusted.
+ * `error`, `errors[0].message`, `detail`, `title`): folded (NFKC), one line of at most SAID_CHARS,
+ * or null for a reply that is not JSON, holds none, or holds what must not reach the agent: a
+ * value the call sent (`secrets`, a derived value, recorded-apis RA12), a field a derived value
+ * comes from (`omit`), or what reads as a token, since a refusal's reply skips the scrubbing a
+ * result gets. Site text, so the caller wraps it as untrusted.
  * @param {string} contentType @param {string} text
+ * @param {{ secrets?: import("./api-reply.mjs").Secrets, omit?: readonly string[] }} [keep]
  * @returns {string | null}
  */
-export function siteMessage(contentType, text) {
+export function siteMessage(contentType, text, { secrets, omit = [] } = {}) {
   if (!isJson(mediaType(contentType))) return null;
   /** @type {unknown} */
   let v;
@@ -498,26 +502,37 @@ export function siteMessage(contentType, text) {
   } catch {
     return null;
   }
-  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   /** @param {unknown} x @param {string} key @returns {unknown} */
   const at = (x, key) =>
     x && typeof x === "object" && !Array.isArray(x)
       ? /** @type {Record<string, unknown>} */ (x)[key]
       : undefined;
   const errors = at(v, "errors");
-  const found = [
-    at(at(v, "error"), "message"),
-    at(v, "message"),
-    at(v, "error"),
-    Array.isArray(errors) ? at(errors[0], "message") : undefined,
-    at(v, "detail"),
-    at(v, "title"),
-  ].find((m) => typeof m === "string" && m.trim() !== "");
+  /** @type {[string, unknown][]} each candidate with its top-level field */
+  const candidates = [
+    ["error", at(at(v, "error"), "message")],
+    ["message", at(v, "message")],
+    ["error", at(v, "error")],
+    ["errors", Array.isArray(errors) ? at(errors[0], "message") : undefined],
+    ["detail", at(v, "detail")],
+    ["title", at(v, "title")],
+  ];
+  const left = new Set(omit.map((path) => path.split(".")[0]));
+  const found = candidates.find(
+    ([top, m]) => !left.has(top) && typeof m === "string" && m.trim() !== "",
+  )?.[1];
   if (found === undefined) return null;
-  const said = /** @type {string} */ (found).replace(/\s+/g, " ").trim().slice(0, SAID_CHARS);
-  // A message that echoes a token (an anti-forgery value Vimma sent, a session id) is not told:
-  // a refusal's reply skips the scrubbing a result gets.
-  return TOKEN_LIKE.test(said) ? null : said;
+  // Folded before the checks and the cut, as the wrapper folds it: a full-width token is one.
+  let said = nfkc(/** @type {string} */ (found))
+    .replace(/\s+/g, " ")
+    .trim();
+  if (said.length > SAID_CHARS) {
+    const last = said.charCodeAt(SAID_CHARS - 1);
+    said = said.slice(0, last >= 0xd800 && last <= 0xdbff ? SAID_CHARS - 1 : SAID_CHARS);
+  }
+  if (TOKEN_LIKE.test(said)) return null;
+  if (secrets !== undefined && scrubToken(said, secrets) !== said) return null;
+  return said;
 }
 
 /** A run of 16 or more letters, digits, `_` and `-` with a digit in it: a token, not a word. */
