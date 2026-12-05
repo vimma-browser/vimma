@@ -7,8 +7,9 @@
  * (docs/specs/recorded-apis.md behaviour 30, docs/security/23-recorded-apis.md RA13): the
  * operations added, gone and changed, by id, and the ids of the service's `only` that the new
  * recording no longer holds. The host shows diffText at the recording's stop and, on the user's
- * `y`, replaces the description and removes `onlyGone` from `only`; nothing here adds to `only`,
- * because the approval was given for the operations it names and a recording is nobody's approval.
+ * `y`, replaces the description, removes `onlyGone` from `only` and drops the read labels of
+ * droppedRelabels from `read_ops`; nothing here adds to `only` or `read_ops`, because the approval
+ * and the labels were given for the operations they name and a recording is nobody's approval.
  *
  * Ids came from the site's traffic (a page in the agent workspace may have made the requests), so
  * diffText escapes and cuts each one as a question shows a recorded id (agent/agent-prompt.mjs,
@@ -188,27 +189,44 @@ export function narrowedOnly(only, diff) {
  * The question at the stop of a new recording of a kept service (behaviour 30), answered with
  * `y` (replace the kept description) or `n` (keep it). Asked also when nothing changed, since a
  * `y` renews the description's day (behaviour 31) and clears its stale marks (behaviour 29).
- * `relabelled`: the ids of `read_ops` that changed, which a `y` leaves labelled as reads
- * (decision 9: a label lasts), named so that the `y` is given knowing it.
- * @param {{ name: string, site: string, diff: RecordedDiff, relabelled?: readonly string[] }} what
+ * `dropped`: the ids of `read_ops` whose label a `y` drops (droppedRelabels), named so that the
+ * `y` is given knowing that those operations ask again as writes.
+ * @param {{ name: string, site: string, diff: RecordedDiff, dropped?: readonly string[] }} what
  *   `name` a service name and `site` a kept service's site, both checked when the file was read
  */
-export function replaceQuestion({ name, site, diff, relabelled = [] }) {
-  const labels = Array.isArray(relabelled) ? relabelled.map((id) => String(id ?? "")) : [];
-  const still = labels.length ? ` · ${group(labels, "changed and still labelled reads")}` : "";
+export function replaceQuestion({ name, site, diff, dropped = [] }) {
+  const labels = Array.isArray(dropped) ? dropped.map((id) => String(id ?? "")) : [];
+  const unlabelled = labels.length ? ` · ${group(labels, "no longer labelled reads")}` : "";
   return (
-    `${name} was recorded again on ${site}: ${diffText(diff)}${still}. Replace the kept ` +
+    `${name} was recorded again on ${site}: ${diffText(diff)}${unlabelled}. Replace the kept ` +
     "description? Nothing is added to only.   y replace · n keep the old one"
   );
 }
 
 /**
- * The ids of `read_ops` whose operation the new recording changed (replaceQuestion's
- * `relabelled`), in `read_ops`' order.
+ * The ids of `read_ops` whose label a `y` to the diff drops, in `read_ops`' order (recorded-apis
+ * decision 20, agent-apis decision 50): every id whose operation changed or went away, since the
+ * user labelled the operation they saw and a changed one may no longer be a read, and every id
+ * the new recording adds, since a label for an operation the kept description did not hold was
+ * never given for anything the user saw (RA13: a new recording widens nothing). A label of an id
+ * neither description holds selects nothing and stays, as the user wrote it.
  * @param {readonly string[]} readOps @param {RecordedDiff} diff
  * @returns {string[]}
  */
-export function changedRelabels(readOps, diff) {
-  const changed = new Set(Array.isArray(diff?.changed) ? diff.changed.map(String) : []);
-  return (Array.isArray(readOps) ? readOps : []).filter((id) => changed.has(id));
+export function droppedRelabels(readOps, diff) {
+  /** @param {unknown} v @returns {string[]} */
+  const ids = (v) => (Array.isArray(v) ? v.map(String) : []);
+  const drop = new Set([...ids(diff?.changed), ...ids(diff?.gone), ...ids(diff?.added)]);
+  return (Array.isArray(readOps) ? readOps : []).filter((id) => drop.has(id));
+}
+
+/**
+ * The service's `read_ops` after the user's `y` to the diff: droppedRelabels' ids removed, the
+ * rest in their order. Nothing is ever added.
+ * @param {readonly string[]} readOps @param {RecordedDiff} diff
+ * @returns {string[]}
+ */
+export function narrowedReadOps(readOps, diff) {
+  const dropped = new Set(droppedRelabels(readOps, diff));
+  return (Array.isArray(readOps) ? readOps : []).filter((id) => !dropped.has(id));
 }

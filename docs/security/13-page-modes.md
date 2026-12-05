@@ -288,3 +288,28 @@ embed.
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).
+- K19. While the login wait of M93 is on in a tab, or while focus is in an extension's frame
+  (K17), `Esc` in insert mode **must** reach the page before Vimma leaves insert, so that a
+  password manager closes a list it draws there on its own `Escape` keydown, and **must** still
+  leave insert whatever the page does with the key (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 17 and decision 23). The tab is in
+  normal mode from the keydown on, held against the page's own focus as after any `Esc` (K4),
+  so the keys after it are Vimma's, the key is not counted as the user acting on the page, and a
+  focus the page makes while the key is on its way is the page's, not the user's; the field or
+  frame loses focus when the page's reply to the key comes back, or after 5 s
+  without one, so a page that takes the key, or focuses a field while it runs it, still ends in
+  normal mode with nothing focused; a late reply leaves alone an insert the user entered after
+  the `Esc`. When Firefox's own list of the field took that `Esc` (its form fill withholds it
+  from the page), Vimma presses another `Escape` for the page after the reply, at most two, from the parent's `TextInputProcessor` (`actors/enter-key.mjs`, as K5's `Enter`): with
+  no modifier, only while the same `<browser>` has focus, never from a message of a content
+  process, and only for a reply to the user's own `Esc` (`BrowserParent::RecvReplyKeyEvent`
+  checks a reply against the key it sent). The page then gets an `Escape` that plain Firefox
+  keeps from it, after the one that closed Firefox's list. A late reply ends nothing of a newer
+  login key. In
+  every other insert mode `Esc` stays Vimma's alone, and the address bar's `Esc` is not a
+  page's. The page learns only that the user pressed `Esc` in a field of its own, which it sees
+  of every other key typed there.
+  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_in_an_extensions_frame_reaches_the_frame_first`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js)

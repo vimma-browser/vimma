@@ -612,7 +612,7 @@ function askPlan(plan, say, choose) {
       name,
       site: plan.service.site ?? "",
       diff: plan.diff,
-      relabelled: plan.relabelled,
+      dropped: plan.dropped,
     }),
     {
       y: once(() => {

@@ -14,7 +14,7 @@
 //   SameSite=Lax) and the anti-forgery cookie `shop_csrf` (`<u>-csrf`, readable by the page's
 //   script, SameSite=Strict), both for every host of example.com;
 // - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
-// - `drift&drift=status|field|html|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`: how the API
+// - `drift&drift=status|field|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`: how the API
 //   answers from now on, as a site that changed does (spec behaviour 29).
 //
 // The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
@@ -458,9 +458,9 @@ function drifted(r, state, path) {
   const { mode, code, path: only } = state.drift;
   if (only && !path.startsWith(only)) return r;
   if (mode === "status") return reply(code, { error: "this API has changed" });
-  if (mode === "html") {
+  if (mode === "html" || mode === "html-error") {
     return {
-      status: 200,
+      status: mode === "html" ? 200 : code,
       type: "text/html;charset=utf-8",
       text: '<!doctype html><meta charset="utf-8"><title>Just a moment</title><p>Checking',
     };

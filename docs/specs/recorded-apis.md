@@ -400,18 +400,23 @@ agent-apis to be in force.
 
 ### Drift
 
-29. An operation is marked **stale** when a call's reply is not JSON (an HTML page or a
-    challenge), when a top-level field the shape holds is missing from a reply of the recorded
-    status class, when a GraphQL reply reports an unknown persisted query (the code
-    `PERSISTED_QUERY_NOT_FOUND`, whatever the status), or when three calls of the operation in
-    a row get a reply of a status class other than the recorded one. The tool error says that
+29. An operation is marked **stale** when a call's reply of the recorded status class is not
+    JSON (an HTML page or a challenge), when a top-level field the shape holds is missing from a
+    reply of the recorded status class, when a GraphQL reply reports an unknown persisted query
+    (the code `PERSISTED_QUERY_NOT_FOUND`, whatever the status), or when three calls of the
+    operation in a row get a reply of a status class other than the recorded one, JSON or not
+    (decision 14). The tool error says that
     the operation no longer matches the site and to use the pages. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
     service as `stale` with the number of stale operations.
 
-    One JSON reply with a 4xx or 5xx status marks nothing: it goes back to the agent as a
-    tool error with its status and its body as untrusted content, as agent-apis behaviour 14
-    returns a 4xx reply. A reply that asks for back-off is handled as behaviour 28 says, and
+    One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
+    included), and counts towards the three. A JSON one goes back to the agent as a tool error
+    with its status and its body as untrusted content, as agent-apis behaviour 14 returns a 4xx
+    reply. A reply that is not JSON never reaches the agent, whatever its status: a failed one
+    goes back with its status and without its body, and a 2xx one (where an operation
+    recorded as a redirect or an error now gets a page) is a tool error, because a page of the
+    site is no reply of its API and may hold what the site's pages show a signed-in user. A reply that asks for back-off is handled as behaviour 28 says, and
     any other reply with status 401 or 403 is a tool error that says to sign in on the site's
     pages: `in this conversation` when the call's container is a conversation's own,
     `in the agent workspace` when it is the agent workspace's own. These two mark nothing,
@@ -422,7 +427,10 @@ agent-apis to be in force.
     At its stop Vimma shows a diff against the kept description (operations added, gone and
     changed, by id) and takes `y` to replace the description or `n` to keep the old one.
     Operations in `only` that are gone are listed and removed from `only`; no operation is
-    added to `only` by a new recording.
+    added to `only` by a new recording. The ids of `read_ops` whose operation changed, is gone
+    or is new are listed as `no longer labelled reads` and, on `y`, removed from `read_ops`, so
+    those operations ask as writes again until the user labels them anew (decision 20); no id
+    is added to `read_ops` by a new recording.
 31. A kept description older than 30 days shows a warning in `:api` and in every question
     of the service's calls (a read's when no grant is in force, a write's, a batch's), with
     its age and the remedy (`recorded 34 days ago; record it
@@ -1018,8 +1026,17 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     included, with the connection's own DNS cache key (the container and the partition key of
     its cookie jar settings), and refuses it before its channel opens when an address is local.
     An answer that changes after the lookup with the entry gone, and a proxy, stay outside, as
-    for agent-apis' writes; so does a TLS client certificate, which Firefox withholds only from
-    an anonymous request: docs/security/12-agents-mcp.md M87.)
+    for agent-apis' writes. A TLS client certificate, which Firefox withholds only from an
+    anonymous request, is not refused either, by the decision that follows:
+    docs/security/12-agents-mcp.md M87.) A TLS client certificate that the
+    site asks for is accepted on a recorded call as on the site's own pages: the call presents
+    the certificate the call's container would present (one picked earlier for that host in that
+    container, or Firefox's automatic choice or picker), because the site's own pages in that
+    container present the same certificate, so a call gains no identity its caller's pages lack,
+    and a call made anonymous to withhold it would carry no cookie either, which is the whole
+    call. Rejected: refusing a call when the site asks for a certificate, because the
+    certificate is the container's sign-in for that site as much as its cookies are, and the
+    pages would then be the only way to reach a site that uses one.
 12. **Derived values are described, not stored.** An anti-forgery token or a similar value is
     recorded as its source, a field of another recorded reply or a cookie echoed as a header,
     and fetched fresh for each call (behaviour 27), because such a value is a credential with
@@ -1037,18 +1054,24 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     back to pages, because defeating a site's protection is not something a browser should do
     for an agent, and such code would break with every change of the site.
 14. **Drift marks an operation stale and sends the agent back to the pages.** HTML where JSON
-    was expected, a missing field, a persisted-query error or three replies of another status
-    class in a row mark the operation stale, and it is refused until the user records again
+    was expected in a reply of the recorded status class, a missing field, a persisted-query
+    error or three replies of another status class in a row mark the operation stale, and it is refused until the user records again
     (behaviour 29), because an internal API changes without notice and a call that half-fits
     is worse than a page step that works. The pages are always the fallback, so a stale
-    service costs speed, never the task. One JSON reply with a 4xx or 5xx status goes back to
-    the agent and marks nothing, and a 401 or 403 says to sign in on the site's pages, marks
+    service costs speed, never the task. One reply with a 4xx or 5xx status goes back to the
+    agent and marks nothing, JSON or not, and a 401 or 403 says to sign in on the site's pages, marks
     nothing whatever its body, and is not counted among the three, because a wrong id (404),
     a validation error (422) and an expired sign-in are not changes of the site and must not
     cost the user a new recording. A reply that asks for back-off is not counted either,
-    because the site's pace is no change of its API (behaviour 28). Rejected: marking an
-    operation stale on the first reply of another status class, because one wrong argument
-    would then put the operation out of use.
+    because the site's pace is no change of its API (behaviour 28). An error reply that is not
+    JSON is counted among the three, as a JSON one is, and marks nothing on its own, because many
+    sites and proxies answer a wrong path or an outage (a 404, a 502) with an HTML page, and a
+    single error page must not disable an operation until the user records again; HTML in a
+    reply of the recorded status class (a challenge, a sign-in page served with a 200) still
+    marks it at once, because that is what a changed or a guarded site sends. Rejected: marking
+    an operation stale on the first reply of another status class, because one wrong argument
+    would then put the operation out of use; marking it at once on any reply that is not JSON,
+    whatever its status, for the same reason.
     Recording again is the user's act and shows a diff (behaviour 30), because a new
     description changes what the approved ids mean, and the approval was given for the old one.
     Rejected: refreshing a description on its own from the agent's page traffic, because that
@@ -1113,6 +1136,14 @@ pages do not have`), so that the agent does not send the user to a signed-out pa
     what a new recording's diff compares (behaviour 30). Rejected: labelling only after the keep, in
     the service's view, because the first task would then ask at its searches before the user could
     act.
+    A `y` to a new recording's diff drops the label of every id whose operation changed, is gone
+    or is new (behaviour 30), because the user labelled the operation they saw, and a changed
+    operation (another body, another path, another reply) may no longer be a read; it asks as a
+    write again until the user labels it anew. This is the one edit of `read_ops` that Vimma
+    makes, and it only removes ids: agent-apis decision 50 leaves `read_ops` to the user's
+    hand because a label takes the question away, and dropping one gives the question back.
+    Rejected: keeping the label and naming it in the diff's question, because one `y` would then
+    carry the label over to an operation the user never saw as a read.
 21. **A container without a cookie for the site sends nothing.** A call is refused before
     anything is sent when the call's container holds no cookie for any of the site's own
     hosts (behaviour 24), because a site answers a signed-out request with its sign-in page,
@@ -1675,7 +1706,11 @@ Written first and seen to fail, in the phase that builds each part.
 - `recorded-drift.test.ts`: a non-JSON reply, a missing field in a reply of the recorded
   status class, a persisted-query error by its code, a JSON reply of another status class
   reported as a status signal, a 401 and a 403 with a JSON and an HTML body, a reply that
-  asks for back-off.
+  asks for back-off; a non-JSON reply marks at once only with the recorded status class, and
+  one of another class counts towards the three in a row.
+- `recorded-diff.test.ts`: the labels of `read_ops` a `y` drops (an operation changed, gone or
+  new) and those it keeps; `apis-file.test.ts`: the line edit narrows a recorded file's
+  `read_ops` and refuses to add an id or to touch a published file's.
 - `agent-prompt.test.ts`: a read's question without a grant and a write's question name the
   sign-in of the call's container, `this conversation's` for a conversation's own and
   `the agent workspace's` for the agent workspace's own, whoever the caller is; the grant's
@@ -1793,7 +1828,8 @@ workspace`;
   this conversation for a call made in a conversation's container, in the agent workspace
   for one made in the agent workspace's own) and three of them marking nothing, two
   replies of another status class then one of the recorded class marking nothing, three in a
-  row marking the operation stale; the diff of a new recording.
+  row marking the operation stale, an HTML 404 or 502 counted as one of them; the diff of a new
+  recording, and the read labels its `y` drops.
 
 ### End to end
 

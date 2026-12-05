@@ -3112,14 +3112,17 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   its reply is dropped unread when the peer is local; the site's own pages in that container,
   whose same-origin requests Firefox lets through the same way, have that reach already.
 
-  Not covered either: a TLS client certificate. Firefox withholds one only from a connection
-  made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a recorded call
-  cannot use, and has no other switch for a channel. When a site asks for one, a certificate picked
-  earlier for that host in the call's container (the remembered decision is kept per
-  container and partition) is sent, one is chosen with `security.default_personal_cert` set to
-  select automatically, and otherwise Firefox shows its certificate picker, also for a call the
-  user did not start. A profile without a personal certificate sends none; the pages of the
-  site in that container present the same certificate.
+  Accepted, not an open point: a TLS client certificate
+  ([recorded-apis](../specs/recorded-apis.md) decision 11). Firefox withholds one only from a
+  connection made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a
+  recorded call cannot use, since it would carry no cookie either, and has no other switch for a
+  channel. When a site asks for one, a certificate picked earlier for that host in the call's
+  container (the remembered decision is kept per container and partition) is sent, one is
+  chosen with `security.default_personal_cert` set to select automatically, and otherwise
+  Firefox shows its certificate picker, also for a call the user did not start. A profile
+  without a personal certificate sends none. This is accepted because the site's own pages in
+  that container present the same certificate, so a call gains no identity the caller's pages
+  lack: the certificate is that container's sign-in for the site, as its cookies are.
 
   One exception to "the caller's own" exists, and only the user makes it, for one service at
   a time: while a service's file says `shared_sign_in = true`, every conversation's call of
@@ -3436,6 +3439,42 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`test_screenshot_refused_while_an_extension_frame_is_in_the_page`](../../tests/browser/browser_vimma_mcp_screenshot.js),
   [`test_screenshot_refused_when_an_extension_frame_arrives_during_the_drawing`](../../tests/browser/browser_vimma_mcp_screenshot.js),
   [`test_screenshot_of_a_sandboxed_extension_frame_is_refused`](../../tests/browser/browser_vimma_mcp_screenshot.js)
+- M93. While the user fills a login in an agent tab, an agent **must not** reach that tab (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 16 and decision 22): from the
+  user's login key there (`login.fill` or `:login`, with Firefox's saved logins or a manager
+  add-on) until an `Esc` reached the page (K19), 1 s after the user's click or `Tab` takes focus
+  out of the fields (a press or `Tab` the parent saw, within 0.5 s before the page's report that
+  focus left the fields, never that report's own claim that the user moved it), or 10 s after
+  the key if no field of the tab took focus, every agent command
+  that names the tab, to read or to act, is refused as `in-use` with the text
+  `the user is filling a login in this tab in Vimma; try again shortly`, and `:mcp log` says so
+  (M23). A password manager may draw its list of logins in the page's own document
+  (KeePassXC-Browser), where it is page content to every agent tool and M92 does not apply.
+  Leaving insert mode another way (a remapped
+  `normal_mode` key, the page's own blur) does not end the wait, since the list stays drawn
+  then; another top document holds it in abeyance, so the same document back from the
+  back-forward cache is held again; it follows the tab across windows. The check
+  (`host/login-guard.mjs`) is made in `runAgentCommand`, which MCP agents (the control socket's
+  agent role) and Vimma's own agent both go through, before anything is asked; again right after
+  a yes, so a question that was waiting when the key came is not withdrawn but runs nothing; and
+  when the command ends, so a command running when the key came gets the refusal in place of its
+  result or error (a click or fill it made before the key stays made). It looks only at the
+  agent workspace's tabs the connection may name (M2): any other tab id gets the command's own
+  refusal, so an agent cannot learn when the user logs in in another workspace or window. Only
+  the user's key arms it, in `host/runners.mjs`: no agent command, MCP tool or page message can
+  (M91). A page can end it early only right after the user's own press in it: a script that
+  moves focus out of the fields within 0.5 s of the user placing the caret in the field ends it,
+  and its list may stay drawn (not covered); showing another document only holds it in
+  abeyance. Commands that name no tab (`agent-tabs`, an `agent-open` of a new tab, the API
+  commands) still run.
+  [`every_agent_command_on_the_tab_waits_while_the_user_fills_a_login`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_click_out_of_the_field_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_page_moving_focus_while_the_user_types_does_not_end_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_question_asked_before_the_key_is_refused_after_the_yes`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_command_running_when_the_key_comes_gets_the_refusal`](../../tests/browser/browser_vimma_login_guard.js),
+  [`another_page_suspends_the_wait_which_holds_only_its_own_tab`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_key_that_focuses_no_field_waits_only_a_moment`](../../tests/browser/browser_vimma_login_guard.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

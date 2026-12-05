@@ -283,22 +283,30 @@ container's origin attributes carries that container's cookies and no other's (M
   rebinding to a local address) is refused before the channel opens as the first is.
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
-  challenge), lacks a top-level field the shape holds, or reports an unknown persisted query;
+  challenge) with the recorded status class, lacks a top-level field the shape holds, or reports
+  an unknown persisted query;
   it stays refused until the service is recorded again, and the error sends the agent back to
   the pages (behaviour 29, decision 14). A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
-  A reply that is not JSON, a missing field and an unknown persisted query mark the operation
-  at once; replies of another status class mark it at the third in a row, so that one wrong id
-  or argument costs no new recording; a 401 or 403 marks nothing and says where to sign in, by
+  A reply of the recorded status class that is not JSON, a missing field and an unknown
+  persisted query mark the operation at once; replies of another status class mark it at the
+  third in a row, JSON or not, so that one wrong id or argument, or a single error page, costs no
+  new recording. A reply that is not JSON never reaches the agent, whatever its status: a failed
+  one comes back as its status alone, a 2xx one as a tool error (for a write, one that says the
+  change was made, so that the agent does not send it again), because a page of the site may
+  hold what its pages show a signed-in user
+  ([`a recorded call's reply that is not JSON is never shown: a failed one keeps its status`](../../packages/vimma-core/test/api-agent.test.ts)); a 401 or 403 marks nothing and says where to sign in, by
   the call's container; a back-off marks nothing. The marks are kept in
   `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were
   made under, so that they hold across restarts and a new recording clears them. The mark is
   read before anything is asked and again right before the read is sent:
-  [`not JSON, a missing field and an unknown persisted query mark it at once`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`not JSON of the recorded class, a missing field, an unknown persisted query: at once`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`one JSON 404 or 422 marks nothing; the third reply of another class in a row does`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a reply that is not JSON of another class counts towards the three in a row`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a 401, a 403 and a back-off mark nothing and leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`each_drift_signal_marks_the_operation_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`three_replies_of_another_class_in_a_row_mark_it`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`an_html_error_page_counts_towards_the_three`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_401_says_where_to_sign_in_and_marks_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_stale_mark_made_by_another_caller_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a_covered_write_that_fails_ends_the_allowance`](../../tests/browser/browser_vimma_api_record_allowance.js).
@@ -371,16 +379,23 @@ container's origin attributes carries that container's cookies and no other's (M
   question was asked: the kept description is read again before `only` is touched, and the new
   one must read back within the description's cap. `only` then loses the gone ids before the
   description is replaced, so that a failure between the two leaves a narrower service, never a
-  new description under ids it no longer holds; `write`, `read_ops`, the site and every other
-  line stay as you wrote them, and the question names each id of `read_ops` whose operation
-  changed, since your label keeps it a read (decision 9); when the new recording holds none of
+  new description under ids it no longer holds. `read_ops` loses, in the same step, the label of
+  every id whose operation changed, is gone or is new, which the question names
+  (`no longer labelled reads`), because your label was given for the operation you saw and a
+  changed one may no longer be a read (decision 20); this is the one edit of `read_ops` that
+  Vimma makes, it never adds an id, and the line editor of service files refuses any edit of
+  `read_ops` that adds an id or touches a published service's file (agent-apis decision 50); a
+  list written over several lines is rewritten on one line, without the comments inside it. `write`, the site and every other line stay as you wrote them; when the new
+  recording holds none of
   the ids `only` names, nothing is asked or replaced. The description is never written through a
   link, checked again in the writer's queue. A stop that is not `:api record stop` makes the diff
   at once and asks once no field of the window has the keys, and not at all when a newer
   recording took its place; on both paths `y` counts only as typed (`Y` answers nothing) and not
   within the arming delay, so that a key meant for a page does not answer. The day's counts
   stay, so a new recording never resets a cap (RA10). Tests:
-  [`names the relabelled ids whose operation changed, in read_ops' order`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`drop the labels of ids changed, gone or new, in read_ops' order, and keep the rest`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`Vimma narrows a recorded file's read_ops and never widens it`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`a_yes_drops_the_read_label_of_an_operation_gone`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`never adds an id: not an added one, not a changed one, not one gone twice (RA13)`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_stop_by_closing_its_tab_asks_too`](../../tests/browser/browser_vimma_api_record_stale.js),

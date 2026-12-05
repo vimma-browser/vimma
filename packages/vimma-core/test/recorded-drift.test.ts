@@ -248,9 +248,10 @@ describe("the texts", () => {
 });
 
 // Behaviour 29, decision 14 (gap G2 decided): what one reply does to the operation's mark. A
-// reply that is not JSON, a missing field and an unknown persisted query mark it at once; three
-// replies of another status class in a row mark it; a 401, a 403 and a back-off leave the count
-// as it is; a reply of the recorded class starts the count again.
+// reply of the recorded status class that is not JSON, a missing field and an unknown persisted
+// query mark it at once; three replies of another status class in a row mark it, JSON or not; a
+// 401, a 403 and a back-off leave the count as it is; a reply of the recorded class starts the
+// count again.
 describe("driftStep (behaviour 29: when a signal marks the operation stale)", () => {
   const json = (status: number) => reply(status, JSON.stringify({ error: "x" }));
   const step = (run: number, status: number, text?: string, type?: string, retry?: string) => {
@@ -258,7 +259,7 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
     return driftStep(run, driftOf(PRODUCT, r), r.status, PRODUCT.status);
   };
 
-  test("not JSON, a missing field and an unknown persisted query mark it at once", () => {
+  test("not JSON of the recorded class, a missing field, an unknown persisted query: at once", () => {
     expect(step(0, 200, "<!doctype html>", "text/html")).toEqual({ stale: true, run: 0 });
     expect(step(0, 200, JSON.stringify({ result: {} }))).toEqual({ stale: true, run: 0 });
     const pq = reply(
@@ -272,6 +273,18 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
     expect(step(0, 404)).toEqual({ stale: false, run: 1 });
     expect(step(1, 422)).toEqual({ stale: false, run: 2 });
     expect(step(2, 500)).toEqual({ stale: true, run: 3 });
+  });
+
+  test("a reply that is not JSON of another class counts towards the three in a row", () => {
+    // An HTML 404 or 502 (an error page for a wrong argument, or a proxy's) is no proof that the
+    // site changed; a challenge or sign-in page of the recorded class is.
+    const html = "<!doctype html><title>Not found</title>";
+    expect(step(0, 404, html, "text/html")).toEqual({ stale: false, run: 1 });
+    expect(step(1, 502, html, "text/html")).toEqual({ stale: false, run: 2 });
+    expect(step(2, 404, html, "text/html")).toEqual({ stale: true, run: 3 });
+    expect(step(1, 500, "", "text/plain")).toEqual({ stale: false, run: 2 });
+    // Of the recorded class, at once, whatever the count.
+    expect(step(1, 204, html, "text/html")).toEqual({ stale: true, run: 1 });
   });
 
   test("a reply of the recorded class starts the count again", () => {
