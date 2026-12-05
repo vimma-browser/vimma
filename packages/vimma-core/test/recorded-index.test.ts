@@ -277,9 +277,7 @@ describe("recordedIndex", () => {
         expect(readOf(basket, ["x"]), method).toBe(false);
       }
       // Nor does a description's read flag, which a hand edit could set.
-      expect(readOf(rest({ method: "GET", read: true, path: "/checkout/cart/items" }))).toBe(
-        false,
-      );
+      expect(readOf(rest({ method: "GET", read: true, path: "/checkout/cart/items" }))).toBe(false);
       expect(readOf(rest({ id: "x", method: "POST", path: "/api/cart/add" }), ["x"])).toBe(true);
     });
 

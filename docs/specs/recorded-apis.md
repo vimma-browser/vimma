@@ -13,7 +13,8 @@ write on`; phase 4 in part, behind the same pref: derived values fetched fresh f
 seen operations (behaviour 20) and the guide's section of "Docs and changelog" not built yet; a
 recording an agent asks for, behaviours 46 to 55 and Delivery 6, not built:
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
-time and the other rules for real sites, behaviours 56 to 70 and Delivery 7, not built:
+time and the other rules for real sites, behaviours 56 to 70 and Delivery 7, not built but
+for behaviour 65 (Delivery 7.6), built behind the same pref:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -3312,9 +3313,11 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 - `browser_vimma_api_record_shop.js`: the fixture's own media type is recorded, named in
   the question and sent, and without it the fixture answers 401; a JSON body the page sent
   as `text/plain` is sent as `text/plain`; sibling endpoints with list replies are separate
-  operations; `products/card` is recorded; `/checkout/cart/add` is recorded as a write that
-  asks; telemetry posts are counted and not recorded; a GraphQL operation sent only by `GET`
-  with a hash runs under a grant without a question and in a try.
+  operations; telemetry posts are counted and not recorded; a GraphQL operation sent only by
+  `GET` with a hash runs under a grant without a question and in a try.
+- `browser_vimma_api_record_call.js`: product tiles at `/api/products/card` are recorded as a
+  read that runs under a grant without a question, and `/checkout/cart/add` as a write that
+  asks, while `/api/checkout` still leaves no shape.
 - `browser_vimma_api_record_derived.js`: under a grant a path parameter from a read's field
   and a query parameter from a cookie are fetched in the call's container before the
   write's question, which shows the address whole and names the read; the value is in no

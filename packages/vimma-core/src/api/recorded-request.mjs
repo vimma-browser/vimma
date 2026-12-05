@@ -27,7 +27,7 @@
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
-import { graphqlSendable } from "./recorded-index.mjs";
+import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readsAsPaying } from "./recorded-shape.mjs";
 
@@ -199,8 +199,8 @@ function routedAs(segment) {
  * equal, without regard to case and as a server routes it (routedAs, valueForms), to a literal
  * segment that another operation of the index has
  * at that place for the same method and host (the whole index, not only `only`, since a recording
- * is nobody's approval), and, for a method other than GET or HEAD, one holding a word or phrase
- * of behaviour 8, whatever the operation's label, since `read_ops` is the user's word on what an
+ * is nobody's approval), and, for a method other than GET or HEAD or a basket under checkout
+ * (behaviour 65), one holding a word or phrase of behaviour 8, whatever the operation's label, since `read_ops` is the user's word on what an
  * operation does and not on what an agent's value makes of it.
  * @param {string} service  its name, for the error
  * @param {Operation} op @param {string} host @param {ApiIndex} index
@@ -217,7 +217,8 @@ function checkPathArgs(service, op, host, index, args) {
       continue;
     }
     const forms = valueForms(String(value));
-    if (!READ_METHODS.includes(op.method) && forms.some((f) => readsAsPaying(f))) {
+    const write = !READ_METHODS.includes(op.method) || isCheckoutBasket(op.path);
+    if (write && forms.some((f) => readsAsPaying(f))) {
       fail(
         `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
           "path; nothing was sent. Use the site's pages",

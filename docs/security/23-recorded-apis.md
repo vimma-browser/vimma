@@ -163,7 +163,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   and a frame that does not answer within 3 seconds, or a check that fails, counts as one, so
   that a doubt leaves the request out. The requests a tab makes while its check runs share it.
   [`order_and_payment_requests_leave_no_shape`](../../tests/browser/browser_vimma_api_record_payment.js).
-  RA18, not built yet, reads `card` and `checkout` more narrowly in a path and leaves
+  RA18 reads `card` and `checkout` more narrowly in a path, and, not built yet, leaves
   telemetry writes out.
 - RA8. A proposal **must** name only operations Vimma recorded, on the site's own hosts. An agent
   supplies no part of a recorded description: `vimma_api_propose` on a recorded name is refused
@@ -623,7 +623,18 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     sidebar or minicart. Such a request **must** be recorded as a write whatever its method
     and **never** labelled a read. `checkout` anywhere else, in a host label, or beside
     another word or phrase of RA7 leaves no shape, and RA9's refusal of a write's path
-    argument that holds one of the words is unchanged.
+    argument that holds one of the words is unchanged; a basket under `checkout` is checked
+    as a write there whatever its method.
+    [`card alone in a GET's or a HEAD's path %s is recorded`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`card beside credit, debit, bank or saved in a GET's path %s is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`cards after an account's segment %s is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`card in a %s's path is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`card in a host label, a field name or a GraphQL name is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`checkout anywhere else, or beside another word, %s is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`a basket under checkout is a write whatever its method`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`read_ops never relabels a basket under checkout, whatever its method`](../../packages/vimma-core/test/recorded-index.test.ts),
+    [`a basket under checkout checks its path argument as a write's, also by GET`](../../packages/vimma-core/test/recorded-request.test.ts),
+    [`product_tiles_read_and_a_basket_under_checkout_asks`](../../tests/browser/browser_vimma_api_record_call.js).
   - A write (never a `GET` or `HEAD`, and never GraphQL) is left out as telemetry, counted
     apart, when its path has more segments that are not literal than literal ones, or when
     its path or a host label holds otlp, trace, telemetry, metric, beacon, rum, sentry,
@@ -642,8 +653,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     the id beside it is called) **must** be recorded as an operation that is not sent and
     that no proposal can name, since that id would choose what runs.
 
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, RA5, RA7 and RA8 hold as they are written.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the first two
+  bullets are built; the last four are not. Until they are, RA5 and RA8 hold as they are
+  written, and RA7 for telemetry.
 
 - RA19. Only you label a write as a read (RA8). The question of a proposal **may** offer the
   key `r`, which keeps as `k` does and writes to `read_ops` the ids of the proposed searches
@@ -750,12 +762,13 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   cookie and no reply supplies, is neither kept nor derived; such an operation fails and
   the agent uses the pages. Under a grant, a call that leaves a derived parameter out makes
   Vimma's own read before any question of that call, as a read under a grant is made.
-- Once RA18 is built: a read of saved cards that the remaining forms of `card` miss can be
-  recorded, and reaches an agent only when you approve that operation; an order placed at
-  `/checkout/cart/<word>` with none of the other words is recorded as a write that asks; a
-  write that a task needs can be left out as telemetry, which only the count shows; three
-  values of data at one place whose replies differ in a name stay literal; and a GraphQL
-  server that changes state on a `GET` runs such an operation as a read.
+- A read of saved cards that the remaining forms of `card` miss can be recorded, and reaches an
+  agent only when you approve that operation; an order placed at `/checkout/cart/<word>` with
+  none of the other words is recorded as a write that asks (RA18).
+- Once the rest of RA18 is built: a write that a task needs can be left out as telemetry,
+  which only the count shows; three values of data at one place whose replies differ in a name
+  stay literal; and a GraphQL server that changes state on a `GET` runs such an operation as a
+  read.
 - Once RA19 is built: a `POST` that reads like a search, changes something, and that you
   kept with `r` runs without a question from then on.
 - Once RA20 is built: the name of another company's host is shown to you and to the agent

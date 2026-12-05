@@ -8,6 +8,7 @@ import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
 import { EXCLUDE_WORDS, RecordingShapes, excludedBy } from "../src/api/recorded-shape.mjs";
 import type { Observation } from "../src/api/recorded-shape.mjs";
 import { descriptionText } from "../src/api/recorded-description.mjs";
+import { isCheckoutBasket } from "../src/api/recorded-index.mjs";
 
 const SITE = "shop.example";
 const DAY = "2026-12-03";
@@ -298,9 +299,23 @@ describe("card and checkout in a path, read narrowly", () => {
   });
 
   test("checkout in a host label is left out, a basket's path too", () => {
-    expect(at("/checkout/cart/add", { url: "https://checkout.shop.example/checkout/cart/add" }))
-      .toBe("path");
+    expect(
+      at("/checkout/cart/add", { url: "https://checkout.shop.example/checkout/cart/add" }),
+    ).toBe("path");
     expect(at("/checkout/cart/add", { pageHost: "checkout.shop.example" })).toBe("path");
+  });
+
+  test("the index finds every basket that a recording reads as one", () => {
+    for (const path of basket) {
+      const shapes = new RecordingShapes({ site: SITE });
+      shapes.observe(json(`https://shop.example${path}`, { product: 1 }));
+      const [op] = shapes.description(DAY).operations;
+      expect(op?.read, path).toBe(false);
+      expect(isCheckoutBasket(op?.path ?? ""), `${path} as ${op?.path}`).toBe(true);
+    }
+    for (const path of ["/api/cart/add", "/checkout/start", "/cart/checkout"]) {
+      expect(isCheckoutBasket(path), path).toBe(false);
+    }
   });
 
   test("a basket under checkout is a write whatever its method", () => {
