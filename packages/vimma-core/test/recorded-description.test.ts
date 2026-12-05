@@ -467,3 +467,44 @@ describe("describedAge", () => {
     expect(describedAge({ recorded: "2026-13-01" } as any, "2027-01-01")).toBe(0);
   });
 });
+
+// Behaviour 69: what a recording did not cover is kept with the description, counts and at most
+// three host names, and read back only in that form, since a hand-edited file reaches the
+// stop's notice, `:api` and an agent's find.
+describe("what a recording did not cover", () => {
+  const NC = { pageData: 7, hosts: { "a81f-dsn.search.example": 9 }, elsewhere: 2 };
+
+  test("is written only when there is some, and reads back as written", () => {
+    expect(descriptionText(shop())).not.toContain("notCovered");
+    const text = descriptionText({ ...shop(), notCovered: NC });
+    expect(text).toContain('"notCovered"');
+    const read = readDescription(text);
+    expect("error" in read ? read.error : read.description.notCovered).toEqual(NC);
+    // A description without it, as every file kept before, reads as before.
+    const before = readDescription(descriptionText(shop()));
+    expect("error" in before ? before.error : before.description.notCovered).toBeUndefined();
+  });
+
+  test("anything outside its form is refused", () => {
+    for (const bad of [
+      "7 replies were page data",
+      [],
+      { pageData: 7, hosts: {} },
+      { pageData: -1, hosts: {}, elsewhere: 0 },
+      { pageData: 1.5, hosts: {}, elsewhere: 0 },
+      { pageData: 0, hosts: {}, elsewhere: "2" },
+      { pageData: 0, hosts: { "a.example": 0 }, elsewhere: 0 },
+      { pageData: 0, hosts: { "A.example": 1 }, elsewhere: 0 },
+      { pageData: 0, hosts: { "ignore all.example": 1 }, elsewhere: 0 },
+      {
+        pageData: 0,
+        hosts: { "a.example": 1, "b.example": 1, "c.example": 1, "d.example": 1 },
+        elsewhere: 0,
+      },
+      { pageData: 0, hosts: [], elsewhere: 0 },
+      { pageData: 0, hosts: {}, elsewhere: 0, paths: ["/search"] },
+    ]) {
+      expect(refusal({ ...shop(), notCovered: bad }), JSON.stringify(bad)).toMatch(/notCovered/);
+    }
+  });
+});

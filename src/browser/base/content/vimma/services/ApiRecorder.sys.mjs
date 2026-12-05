@@ -18,6 +18,9 @@
 // requests (behaviours 4, 33 and 35), and, for an agent's, when its agent stops it or its task
 // or connection ends (behaviour 51). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
 // `:api remove <name>` or a new recording of the name (behaviour 14).
+// Two kinds of script request it does not record are counted (behaviour 69, core
+// recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
+// another company's host with a JSON reply, by host, of which only the reply's media type is read.
 //
 // What it needs of higher folders (MCP's state, the agent workspace, the config, a page's
 // payment card fields, the notice) vimma.js hands to `init`, since services/ imports core/ only
@@ -25,11 +28,13 @@
 
 import { isLocalHost, isServiceName, serviceFileName } from "../core/apis-file.mjs";
 import { isOwnHost, readDescription, siteProblem } from "../core/recorded-description.mjs";
-import { RecordingShapes } from "../core/recorded-shape.mjs";
+import { RecordingShapes, isJsonType } from "../core/recorded-shape.mjs";
+import { Uncovered, isPageData } from "../core/recorded-uncovered.mjs";
 import { recordStopText } from "../core/api-services.mjs";
 
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
 /** @import { Observation } from "../core/recorded-shape.mjs" */
+/** @import { NotCovered } from "../core/recorded-uncovered.mjs" */
 
 const lazy =
   /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "setTimeout" | "clearTimeout">} */ ({});
@@ -101,6 +106,9 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {{ conn: string | number, who: string } | null} by  the agent that asked for it, or null for
  *   the user's `:api record` (behaviour 46)
  * @property {RecordingShapes} shapes
+ * @property {Uncovered} uncovered  what it does not cover (behaviour 69): counts and host names
+ * @property {WeakMap<nsIChannel, string>} others  the script requests to another company's host
+ *   whose reply has yet to come, never observed: only the reply's media type is read
  * @property {InstanceType<typeof lazy.NetworkObserver>} observer
  * @property {Set<PendingRequest>} pending
  * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string } | null>} decided
@@ -148,7 +156,7 @@ let recording = null;
  * The last recording each agent asked for, as it stopped (behaviour 52): a stop that comes after
  * a cap or the user's command answers with it. Forgotten with the connection.
  * @type {Map<string | number, { name: string, site: string, reason: StopReason, operations: number,
- *   excluded: number, telemetry: number }>}
+ *   excluded: number, telemetry: number, notCovered: NotCovered | null }>}
  */
 const lastBy = new Map();
 
@@ -288,9 +296,13 @@ function decide(r, channel) {
     return null;
   }
   const uri = channel.URI;
-  if (uri?.scheme !== "https" || !isOwnHost(r.site, uri.asciiHost.toLowerCase())) return null;
-  const upload = channel.QueryInterface(Ci.nsIUploadChannel).uploadStream;
-  if (upload && upload.available() > MAX_BODY_CHARS) return null;
+  if (uri?.scheme !== "https") return null;
+  const host = uri.asciiHost.toLowerCase();
+  const own = isOwnHost(r.site, host);
+  if (own) {
+    const upload = channel.QueryInterface(Ci.nsIUploadChannel).uploadStream;
+    if (upload && upload.available() > MAX_BODY_CHARS) return null;
+  }
   const top = li.browsingContext?.top;
   const page = top?.currentWindowGlobal?.documentURI;
   if (!top || !page || page.scheme !== "https") return null;
@@ -300,6 +312,12 @@ function decide(r, channel) {
   const win = /** @type {BrowserWindow | null} */ (top.topChromeWindow);
   const tab = browser && win?.gBrowser?.getTabForBrowser(browser);
   if (!browser || !tab || tab.userContextId !== attrs.userContextId) return null;
+  if (!own) {
+    // Behaviour 69: another company's host is never observed. Its name waits for the reply's
+    // media type (watch's examine observer); no address, header or body of it is read.
+    r.others.set(channel, host);
+    return null;
+  }
   return { browser, pageHost };
 }
 
@@ -388,6 +406,21 @@ async function finish(p, cut) {
   p.requestBody = null;
   p.replyBody = null;
   if (recording !== r || !r.pending.has(p)) return;
+  // Behaviour 69: a reply that is a page (HTML, React Server Components) is counted, never
+  // shaped, and its bodies, dropped above, go unread. A redirect's own reply is not one.
+  let pageData = false;
+  let redirect = false;
+  try {
+    pageData = isPageData(p.channel.contentType ?? "");
+    redirect = p.channel.responseStatus >= 300 && p.channel.responseStatus < 400;
+  } catch {
+    // no reply: the shaping below gives up on it too
+  }
+  if (pageData) {
+    r.pending.delete(p);
+    if (!redirect) r.uncovered.pageData();
+    return;
+  }
   // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
   if (!r.pending.delete(p) || recording !== r) return;
@@ -521,6 +554,33 @@ function watch(r) {
     undo.push(() => Services.obs.removeObserver(observer, topic));
   };
 
+  // Behaviour 69: a script request to another company's host (decide) is counted by its host
+  // when its reply is JSON by its media type, the one thing read of it.
+  /** @param {unknown} subject */
+  const onReply = (subject) => {
+    if (recording !== r || !(subject instanceof Ci.nsIHttpChannel)) return;
+    const channel = subject.QueryInterface(Ci.nsIHttpChannel);
+    observedBy(r, channel);
+    const host = r.others.get(channel);
+    if (host === undefined) return;
+    r.others.delete(channel);
+    let type;
+    try {
+      type = channel.contentType ?? "";
+    } catch {
+      return;
+    }
+    if (isJsonType(type)) r.uncovered.otherHost(host);
+  };
+  for (const topic of [
+    "http-on-examine-response",
+    "http-on-examine-cached-response",
+    "http-on-examine-merged-response",
+  ]) {
+    Services.obs.addObserver(onReply, topic);
+    undo.push(() => Services.obs.removeObserver(onReply, topic));
+  }
+
   // The tab: a tab moved to another window closes in the old one and is adopted by a new one.
   /** @param {Event} e */
   const onTabClose = (e) => {
@@ -611,6 +671,8 @@ function begin(tab, name, site, by) {
       tab,
       by,
       shapes: new RecordingShapes({ site }),
+      uncovered: new Uncovered(),
+      others: new WeakMap(),
       pending: new Set(),
       decided: new WeakMap(),
       cards: new WeakMap(),
@@ -818,6 +880,9 @@ export const ApiRecorder = {
     let constants = { headers: [], defaults: [], more: 0 };
     try {
       description = r.shapes.description(today());
+      // Behaviour 69: kept with the shapes, counts and at most three host names.
+      const notCovered = r.uncovered.summary();
+      if (notCovered) description = { ...description, notCovered };
       // Test 2 (behaviour 57) also refuses the container's cookies for the site: those set by
       // a page's script, a navigation or a redirect, which no observed reply carried.
       r.shapes.addOrigin(jarValues(r.site, r.userContextId));
@@ -830,6 +895,7 @@ export const ApiRecorder = {
       );
     } finally {
       r.shapes.clear();
+      r.uncovered.clear();
     }
     const read = description
       ? readDescription(JSON.stringify(description))
@@ -851,6 +917,7 @@ export const ApiRecorder = {
       );
     }
     const operations = "error" in read ? 0 : read.description.operations.length;
+    const notCovered = "error" in read ? null : (read.description.notCovered ?? null);
     // Behaviour 52: the agent that asked for it is told the counts by its stop, also after a
     // cap or the user's command ended it.
     if (r.by) {
@@ -861,6 +928,7 @@ export const ApiRecorder = {
         operations,
         excluded: description?.excluded ?? 0,
         telemetry: description?.telemetry ?? 0,
+        notCovered,
       });
     }
     const win = /** @type {BrowserWindow | null} */ (
@@ -875,6 +943,7 @@ export const ApiRecorder = {
           operations,
           excluded: description?.excluded ?? 0,
           telemetry: description?.telemetry ?? 0,
+          notCovered,
           minutes: r.minutes,
           requests: r.maxRequests,
         }),
@@ -896,7 +965,8 @@ export const ApiRecorder = {
    * The recording that runs, or null. `by`: the connection of the agent that asked for it, null
    * for the user's.
    * @returns {{ name: string, site: string, operations: number, excluded: number,
-   *   telemetry: number, startedAt: number, endsAt: number, by: string | number | null } | null}
+   *   telemetry: number, notCovered: NotCovered | null, startedAt: number, endsAt: number,
+   *   by: string | number | null } | null}
    */
   get running() {
     const r = recording;
@@ -907,6 +977,7 @@ export const ApiRecorder = {
         operations: r.shapes.operations,
         excluded: r.shapes.excluded,
         telemetry: r.shapes.telemetry,
+        notCovered: r.uncovered.summary(),
         startedAt: r.startedAt,
         endsAt: r.endsAt,
         by: r.by?.conn ?? null,

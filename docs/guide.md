@@ -4926,6 +4926,17 @@ Vimma asks you every time, also under a grant:
   `:mcp revoke`.
 - The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
   for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing.
+- **What it did not cover.** Some sites send their results as pages (HTML, or a framework's
+  React Server Components) or search on another company's server. A recording cannot use
+  those, and its stop says so, as the agent's result and `:api`'s view of it do:
+
+  ```text
+  recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
+  ```
+
+  The agent then uses the site's pages for that part. Of a request to another host Vimma
+  reads only the host's name and whether the reply was JSON, never what was sent, and the
+  name alone cannot tell a search from a tracker.
 
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record

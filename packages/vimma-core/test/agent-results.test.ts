@@ -1680,6 +1680,34 @@ describe("vimma_api_record's results", () => {
     expect(started.isError).toBe(true);
   });
 
+  // recorded-apis behaviour 69: the stop ends with what the recording did not cover, as Vimma
+  // wrapped it; anything else under that key is refused.
+  test("the stop says what the recording did not cover, inside the delimiters", () => {
+    const line = wrapUntrusted(
+      "7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a " +
+        "recording does not cover",
+    );
+    const base = {
+      recording: "shop",
+      site: "shop.example",
+      state: "stopped",
+      operations: 0,
+      excluded: 0,
+    };
+    const stop = toolResult("vimma_api_record", { action: "stop" }, { ...base, not_covered: line });
+    expect(texts(stop)).toEqual([
+      "recording shop stopped: no operation seen. Do the task on the site's pages. Use the " +
+        "site's pages for what the recording did not cover; Vimma's count of it names hosts " +
+        `that the site's page chose, untrusted content:\n${line}`,
+    ]);
+    for (const bad of ["9 requests went to a.example", `${line}\n${line}`, 3]) {
+      expect(
+        toolResult("vimma_api_record", { action: "stop" }, { ...base, not_covered: bad }).isError,
+        JSON.stringify(bad),
+      ).toBe(true);
+    }
+  });
+
   test("a bad state or reason is refused", () => {
     const base = { recording: "shop", site: "shop.example", operations: 1, excluded: 0 };
     for (const bad of [

@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- A shop page whose scripts get little of their data as the shop's own JSON
+     (file_vimma_api_record_uncovered.sjs; recorded-apis behaviour 69): a product as JSON from
+     its own host, the listing as HTML and as React Server Components from its own host, and the
+     search as JSON from other companies' hosts. Each function hands back the status, the reply's
+     media type and its text, for tests to call (head_vimma_api_record.js shopCall); the buttons
+     call the same functions for a person or an agent's page tools. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture shop with an outside search</title>
+    <style>
+      body {
+        margin: 0 auto;
+        max-width: 560px;
+        padding: 24px;
+        font: 16px/1.5 sans-serif;
+      }
+    </style>
+    <script>
+      const SJS = location.pathname.replace(/\.html$/, ".sjs");
+      /** The .sjs on `host` for one case. */
+      const at = (host, kind, query = "") => `https://${host}${SJS}?case=${kind}${query}`;
+
+      /** What a call hands back: its status, the reply's media type and its text. */
+      async function result(r) {
+        const type = (r.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+        return { status: r.status, type, text: await r.text() };
+      }
+
+      /** A product, as JSON from the shop's own host. */
+      async function item() {
+        return result(await fetch(at(location.host, "item")));
+      }
+      /** The listing as an HTML fragment, from the shop's own host. */
+      async function listing() {
+        return result(await fetch(at(location.host, "listing")));
+      }
+      /** The listing as React Server Components, from the shop's own host. */
+      async function rsc() {
+        return result(await fetch(at(location.host, "rsc")));
+      }
+      /** The search, as JSON from another company's `host`, by fetch. */
+      async function search(host, words) {
+        return result(await fetch(at(host, "search", `&q=${encodeURIComponent(words)}`)));
+      }
+      /** The same search by XMLHttpRequest. */
+      function searchXhr(host, words) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("GET", at(host, "search", `&q=${encodeURIComponent(words)}`));
+          xhr.onload = () =>
+            resolve({
+              status: xhr.status,
+              type: (xhr.getResponseHeader("Content-Type") ?? "").split(";")[0].trim(),
+              text: xhr.responseText,
+            });
+          xhr.onerror = () => reject(new Error("the search failed"));
+          xhr.send();
+        });
+      }
+      /** A reply from another host that is not JSON. */
+      async function plain(host) {
+        return result(await fetch(at(host, "plain")));
+      }
+      /** A beacon to another host: no script request a recording counts. */
+      async function beacon(host) {
+        const sent = navigator.sendBeacon(at(host, "search", "&q=beacon"), "x");
+        return { status: sent ? 0 : -1, type: "", text: "" };
+      }
+
+      async function run(fn) {
+        const out = document.getElementById("out");
+        out.textContent = (await fn()).text;
+      }
+    </script>
+  </head>
+  <body>
+    <h1>Fixture shop with an outside search</h1>
+    <p>
+      <button onclick="run(item)">Product</button>
+      <button onclick="run(listing)">Listing</button>
+      <button onclick="run(rsc)">Listing (RSC)</button>
+      <button onclick="run(() => search('example.org', 'oat'))">Search</button>
+    </p>
+    <pre id="out"></pre>
+  </body>
+</html>

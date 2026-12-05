@@ -1181,3 +1181,13 @@ support-files = [
   "file_vimma_api_record_shop.sjs",
   "head_vimma_api_record.js",
 ]
+
+["browser_vimma_api_record_uncovered.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "file_vimma_api_record_uncovered.html",
+  "file_vimma_api_record_uncovered.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_control.js",
+]

@@ -4,7 +4,7 @@
 // each limit and each refusal the mutation run (issue #1693) found unpinned. Accepted values sit
 // exactly on a limit; refused ones are one step past it, or of a type a loose check would let in.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.mjs";
 import {
   AGENT_COMMANDS,
   CONTROL_COMMANDS,
@@ -478,6 +478,18 @@ describe("only agent-api-record names a recording (recorded-apis behaviours 46 a
     expect(result("agent-api-record", { ...stopped, telemetry: "4" })).toEqual([
       "result.telemetry must be a non-negative integer",
     ]);
+    // Behaviour 69: what the recording did not cover, one line as Vimma wrapped it.
+    const line = wrapUntrusted("9 requests went to a.example, which a recording does not cover");
+    expect(result("agent-api-record", { ...stopped, not_covered: line })).toEqual([]);
+    for (const bad of [
+      "9 requests went to a.example, which a recording does not cover",
+      `${line}${line}`,
+      { pageData: 1 },
+    ]) {
+      expect(result("agent-api-record", { ...stopped, not_covered: bad })).toEqual([
+        "result.not_covered must be one line inside the untrusted-content delimiters",
+      ]);
+    }
     expect(result("agent-api-record", { ...stopped, replace_asked: 1 })).toEqual([
       "result.replace_asked must be a boolean",
     ]);

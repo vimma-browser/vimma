@@ -3,6 +3,7 @@
 // connection, a no that holds for the site), the start's question in the words of
 // `:api record`'s notice with who asks in front, `y` and `n` only, and the words of its stop.
 import { describe, expect, test } from "vitest";
+import { wrapUntrusted } from "../src/agent/agent.mjs";
 import {
   RECORD_RATE,
   RECORD_STARTS,
@@ -240,6 +241,30 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
     expect(recordStopResultText({ ...stopped, replace_asked: true })).toMatch(
       / The user is asked whether it replaces the kept description\.$/,
     );
+  });
+
+  // Behaviour 69: what the recording did not cover comes last, inside the untrusted-content
+  // delimiters as Vimma wrapped it, after a sentence that sends the agent to the pages for it.
+  test("the stop's result ends with what the recording did not cover", () => {
+    const stopped = {
+      recording: "shop",
+      site: "shop.example",
+      state: "stopped" as const,
+      operations: 1,
+      excluded: 0,
+    };
+    const line = wrapUntrusted(
+      "7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a " +
+        "recording does not cover",
+    );
+    expect(recordStopResultText({ ...stopped, reason: "time", not_covered: line })).toBe(
+      "recording shop stopped: 1 operation seen. vimma_api_find with service shop lists them; " +
+        "propose the ones the task needs with vimma_api_propose. It had stopped already: it " +
+        "reached its time cap. Use the site's pages for what the recording did not cover; " +
+        "Vimma's count of it names hosts that the site's page chose, untrusted content:\n" +
+        line,
+    );
+    expect(recordStopResultText(stopped)).not.toContain("did not cover");
   });
 
   test("each reason a stop's result can carry has words", () => {

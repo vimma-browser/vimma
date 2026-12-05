@@ -151,6 +151,7 @@ import {
 /** @import { ApiService } from "../core/apis-file.mjs" */
 /** @import { ConfigError } from "../core/config.mjs" */
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
+/** @import { NotCovered } from "../core/recorded-uncovered.mjs" */
 /** @import { RecordedProposal } from "../core/recorded-propose.mjs" */
 /** @import { RecordedDiff } from "../core/recorded-diff.mjs" */
 /** @import { RecordedView } from "../core/api-list.mjs" */
@@ -1826,6 +1827,7 @@ function recordedView(description, index, only, signIn, values = null) {
     day: description.recorded,
     excluded: description.excluded,
     telemetry: description.telemetry ?? 0,
+    notCovered: description.notCovered ?? null,
     signIn,
     operations: description.operations.map((op) => ({
       id: op.id,
@@ -3174,10 +3176,11 @@ export const ApiHost = {
   /**
    * What a find of a recorded service or a seen list reads (recorded-apis behaviours 15 and 22,
    * I13): the description's whole index, `only` for a service in force for `owner` (null for a
-   * seen list nobody approved) and its `read_ops`; null when `name` is neither.
+   * seen list nobody approved), its `read_ops` and what its recording did not cover (behaviour
+   * 69); null when `name` is neither.
    * @param {string} name @param {ConnId | null} owner
    * @returns {Promise<{ index: ApiIndex, only: readonly string[] | null,
-   *   readOps: readonly string[] } | { error: string } | null>}
+   *   readOps: readonly string[], notCovered: NotCovered | null } | { error: string } | null>}
    */
   async recordedFind(name, owner) {
     const kept = serviceNamed(name);
@@ -3189,13 +3192,29 @@ export const ApiHost = {
         index: r.index,
         only: (liveWidening(name, owner)?.service ?? kept).only,
         readOps: kept.readOps,
+        notCovered: r.description.notCovered ?? null,
       };
     }
     const t = liveTry(name, owner);
-    if (t)
-      return t.description ? { index: t.entry.index, only: t.service.only, readOps: [] } : null;
+    if (t) {
+      return t.description
+        ? {
+            index: t.entry.index,
+            only: t.service.only,
+            readOps: [],
+            notCovered: t.description.notCovered ?? null,
+          }
+        : null;
+    }
     const seen = ApiRecorder.seen(name);
-    return seen ? { index: seenIndex(seen.description), only: null, readOps: [] } : null;
+    return seen
+      ? {
+          index: seenIndex(seen.description),
+          only: null,
+          readOps: [],
+          notCovered: seen.description.notCovered ?? null,
+        }
+      : null;
   },
 
   /**

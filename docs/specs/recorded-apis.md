@@ -16,8 +16,8 @@ the first pull request built the tool for MCP agents and agent CLIs and the obse
 agent container (decision 36); the built-in agent with a model is not offered it yet:
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
-of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6) and behaviour 66
-(Delivery 7.7), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
+of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6), behaviour 66
+(Delivery 7.7) and behaviour 69 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
 of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
 behaviour 62, implemented behind the same pref; the diff's values, the sending of behaviour 61
 and the rest not built:
@@ -25,7 +25,8 @@ and the rest not built:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
 `shared_sign_in`, `[headers]` and `[defaults]`; new `recorded-constants.mjs`: the filter of
-behaviour 57, with `api-words.mjs`, the word reading it shares with `api-allowance.mjs`;
+behaviour 57, with `api-words.mjs`, the word reading it shares with `api-allowance.mjs`; new
+`recorded-uncovered.mjs`: the counts and the line of behaviour 69;
 `api/api-allowance.mjs` and
 `agent/agent-prompt.mjs` for a recorded write's allowance); `src/browser/base/content/vimma/`
 (new `services/ApiRecorder.sys.mjs`: the recording, its observer and its caps;
@@ -1445,6 +1446,14 @@ value is kept.
       that is not one of the site's own, with a JSON reply. These are counted for each
       host, and the three hosts with the most requests are named.
 
+    Both are requests that behaviour 7 would observe but for the reply's type or the host:
+    `fetch` or `XMLHttpRequest`, from a top-level page on the site in an agent container, to
+    `https`. A reply of another host is JSON by its media type alone (`application/json` or
+    a type ending in `+json`), because its body is never read; a redirect's own reply is not
+    counted. A recording counts at most 64 other hosts by name; a request to a host past
+    them, or to one whose name is outside a host name's characters, counts as going
+    elsewhere, so that a page cannot make Vimma hold names without bound.
+
     Vimma **must not** read the body of such a request or of its reply, and holds nothing
     else of it: no address, no header and no shape. The notice of a stop (behaviours 4 and
     51), the seen list's view in `:api` (behaviour 14), the head of what `vimma_api_find`
@@ -1455,6 +1464,17 @@ value is kept.
     ```text
     7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
     ```
+
+    With several hosts the line lists them with the most requests first, ties by name, and
+    sums the rest: `… · 9 requests went to a.example, 4 to b.example, 2 to c.example and 3
+elsewhere, which a recording does not cover`. The stop's notice puts it after the counts
+    (`recording shop stopped: 1 operation seen (:api lists them) · 7 replies were …`), and the
+    result of the tool's stop after a sentence that sends the agent to the site's pages for
+    that part and says that the host names are the page's, untrusted content. The kept
+    description holds the counts as `notCovered` (`pageData`, `hosts` with at most three
+    names, `elsewhere`), written only when there is something to say, so that a description
+    kept before reads as it did; a new recording's diff (behaviour 30) does not compare it,
+    as it does not compare `excluded`, since no operation or allowance rests on it.
 
     A host's name is held to the characters of a host name, and is cut and escaped as an id
     is (M90). The line names no purpose: Vimma does not know what a request was for, and a
@@ -3453,6 +3473,19 @@ Vitest (`packages/vimma-core`):
   values, the telemetry count and the line of behaviour 69.
 - `api-services.test.ts`: a stop's notice with the telemetry count and the line of
   behaviour 69, with at most three hosts.
+- `recorded-uncovered.test.ts` (new module `api/recorded-uncovered.mjs`): page data by its
+  media type; what passes as a host name; the counts, the three hosts with the most
+  requests, ties by name, the rest summed, a host past the cap of 64 or outside a host
+  name's characters counted without its name; the line in the singular and the plural,
+  with one host, three and the rest, and a long host name cut.
+- `recorded-description.test.ts`: `notCovered` is written only when there is something to
+  say and reads back as written; a description without it reads as before; one outside its
+  form (a fourth host, a name that is not a host name, a host with no request, another key)
+  is refused.
+- `record-ask.test.ts`, `agent-results.test.ts`, `control-api.test.ts` and vimma-ctl's
+  `render.rs`: the result of the tool's stop ends with the line inside the delimiters, after
+  a sentence that sends the agent to the pages; anything else under `not_covered` is a
+  protocol error.
 
 Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 (`file_vimma_api_record_real.sjs`): its API answers 409 without a build header, 400 without
@@ -3484,9 +3517,13 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
   a search then runs under a grant without a question, and `k` keeps them as writes that
   ask; a proposal without a candidate has no `r`; an agent command cannot press `r`.
 - `browser_vimma_api_record.js` and `browser_vimma_api_record_agent.js`: the notice of
-  behaviour 62; a stop's notice, `vimma_api_find`'s head and the result of the tool's stop
-  carry the line of behaviour 69 for a fixture whose results are HTML and whose search goes
-  to another host; nothing else of that other host's requests is in the seen list.
+  behaviour 62.
+- `browser_vimma_api_record_uncovered.js`, with a fixture shop of its own
+  (`file_vimma_api_record_uncovered.html` and `.sjs`) whose listing arrives as HTML and RSC
+  and whose search goes to four other hosts: a stop's notice, `vimma_api_find`'s head and
+  the result of the tool's stop carry the line of behaviour 69, naming three hosts; a reply
+  of another host that is not JSON and a beacon are not counted; nothing else of the other
+  hosts' requests, no address and no search word, is in the seen list.
 - `browser_vimma_api_record_memory.js`: after a stop no marker value of the traffic is in
   the profile folder, the log or the console, and after a keep the service's file holds
   only values that passed the filter.
