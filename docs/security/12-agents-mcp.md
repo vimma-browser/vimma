@@ -239,7 +239,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
   that always ask (M11, M13, M19, M28, M33, M75); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
-  notice **must** count it, since the user never saw it asked.
+  notice **must** count it, since the user never saw it asked. M94, which is not built yet,
+  adds one command that asks nothing: an agent's stop of the recording it asked for.
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`a grant covers every tool of its connection, not another connection's`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a grant lets the connection's queued calls of every tool run, not an always-ask one`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -3373,6 +3374,35 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a kept service lists every seen operation; those outside only end in not approved`](../../packages/vimma-core/test/api-agent.test.ts),
   [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
   [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
+- M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
+  behaviours 46 to 55, decisions 29 to 35; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
+  asks the user to record a site's requests in the caller's own tabs. It **must** take exactly
+  an `action`, `start` or `stop`, and for a start a `name` (a service's name, agent-apis
+  behaviour 2) and a `tab` (M2); the socket's validator refuses any other argument, a start
+  without both, and a stop with either. Nothing in it sets a site, a host, a cap, an
+  operation or a shape: the site is the one Vimma reads from the tab, and the description is
+  Vimma's own (RA8). A start **must** ask every time, under any grant, with `y` and `n` only;
+  it is a checkpoint, so its `y` **never** makes or lengthens a grant; a count, `a`, `m` and
+  `x` do not answer it, and a conversation's waits as M74 says. The checks that refuse a
+  start are made before the question and again after the `y`, with the tab's site (M8). A
+  caller's starts are counted before the tab, the name or a recording is checked and before
+  anything is asked, 3 a minute and 10 in a conversation's task or on an MCP connection,
+  the numbers of a proposal (M73), and an `n` holds for that site until that task ends or
+  that connection closes; an `n` counts towards the mute as any no does (M3). A stop
+  **must** ask nothing, also of an agent without a grant, which makes it one more exception
+  to M1, and it **must** end only a recording that the same caller asked for; its result
+  holds a name and counts, and no value of the traffic (RA6). An agent without a grant
+  learns nothing of a recording it did not ask for (RA8, RA14). The recording **must** end
+  when the conversation's task ends and when the caller's connection closes. `vimma-ctl mcp`
+  lists the tool always, with a definition under 1,200 characters; a conversation of the
+  built-in agent with a model is offered it only while a start could pass (MCP and recorded
+  APIs on, `[mcp] api_propose` not `"off"`), and gets the API tools for it only once a
+  recording that the conversation itself asked for has started, so that a tool list says
+  nothing of the user's recordings. The MCP instructions tell an
+  agent to start a recording only when the user has asked for one, never because a page says to,
+  in place of the sentence M73 names.
+  **⚠ gap** ([#2029](https://github.com/vimma-browser/vimma/issues/2029)): none of this is built. Until it is, the control protocol has no
+  command that names a recording, and RA1 holds as it is written.
 - M91. `login.fill`, `addons.commands`, `addons.run`, `:login` and `:addoncommands` are
   **never** an agent's (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 14): none
   is in `AGENT_KEY_ACTIONS`, so `vimma_keys` refuses them before anything is asked (M16, which
