@@ -4,13 +4,18 @@ import {
   LOGIN_MANAGERS,
   NO_LOGIN_FIELD,
   SAVED_LOGINS_OFF,
+  LOGIN_LIST_GAP,
+  LOGIN_LIST_MAX_FRAMES,
+  LOGIN_LIST_MIN_WIDTH,
   SEVERAL_MANAGERS,
+  isLoginList,
   noSavedLoginText,
   parseLoginFieldReply,
+  parseLoginListReply,
   resolveLoginManager,
 } from "../src/page/logins.mjs";
 
-// docs/specs/keyboard-logins.md: behaviours 2, 3, 6 and 7; decisions 2, 7, 15 and 20.
+// docs/specs/keyboard-logins.md: behaviours 2, 3, 6, 7 and 18; decisions 2, 7, 15, 20 and 24.
 
 const BITWARDEN = "{446900e4-71c2-419f-a6a7-df9c091e268b}";
 const KEEPASSXC = "keepassxc-browser@keepassxc.org";
@@ -322,5 +327,144 @@ describe("parseLoginFieldReply", () => {
     );
     expect(() => parseLoginFieldReply(throwing)).not.toThrow();
     expect(parseLoginFieldReply(throwing)).toBeNull();
+  });
+});
+
+describe("isLoginList (decision 24)", () => {
+  // A username field 300 by 40 CSS pixels at (100, 200), as on a login page.
+  const field = { x: 100, y: 200, width: 300, height: 40 };
+
+  test("a frame drawn under the field is its list", () => {
+    expect(isLoginList(field, { x: 100, y: 244, width: 250, height: 120 })).toBe(true);
+  });
+
+  test("a frame drawn above the field is its list too", () => {
+    expect(isLoginList(field, { x: 120, y: 60, width: 300, height: 136 })).toBe(true);
+  });
+
+  test("a list may overlap the field's edge by a few pixels", () => {
+    expect(isLoginList(field, { x: 100, y: 237, width: 300, height: 80 })).toBe(true);
+    expect(isLoginList(field, { x: 100, y: 120, width: 300, height: 83 })).toBe(true);
+  });
+
+  test("a frame inside the field, the manager's icon, is not a list", () => {
+    expect(isLoginList(field, { x: 366, y: 208, width: 24, height: 24 })).toBe(false);
+    // Wide, but over the field: a frame that covers the field is not drawn for picking.
+    expect(isLoginList(field, { x: 100, y: 210, width: 300, height: 120 })).toBe(false);
+  });
+
+  test("a frame narrower than a list, such as the icon of the next field, is not one", () => {
+    expect(isLoginList(field, { x: 366, y: 268, width: 24, height: 24 })).toBe(false);
+    expect(
+      isLoginList(field, { x: 100, y: 244, width: LOGIN_LIST_MIN_WIDTH - 1, height: 120 }),
+    ).toBe(false);
+    expect(isLoginList(field, { x: 100, y: 244, width: LOGIN_LIST_MIN_WIDTH, height: 120 })).toBe(
+      true,
+    );
+  });
+
+  test("a frame farther from the field than the gap is not its list", () => {
+    const bottom = field.y + field.height;
+    expect(
+      isLoginList(field, { x: 100, y: bottom + LOGIN_LIST_GAP, width: 250, height: 100 }),
+    ).toBe(true);
+    expect(
+      isLoginList(field, { x: 100, y: bottom + LOGIN_LIST_GAP + 1, width: 250, height: 100 }),
+    ).toBe(false);
+    expect(
+      isLoginList(field, { x: 100, y: field.y - LOGIN_LIST_GAP - 101, width: 250, height: 100 }),
+    ).toBe(false);
+  });
+
+  test("a frame beside the field, not under or over it, is not its list", () => {
+    expect(isLoginList(field, { x: 400, y: 244, width: 250, height: 100 })).toBe(false);
+    expect(isLoginList(field, { x: -150, y: 244, width: 250, height: 100 })).toBe(false);
+    expect(isLoginList(field, { x: 399, y: 244, width: 250, height: 100 })).toBe(true);
+  });
+});
+
+describe("parseLoginListReply", () => {
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+
+  test("keeps the field's rect and each frame's id and rect, as a fresh copy", () => {
+    const raw = { field: { ...rect }, frames: [{ id: 7, rect: { ...rect } }] };
+    const reply = parseLoginListReply(raw);
+    expect(reply).toEqual({ field: rect, frames: [{ id: 7, rect }] });
+    expect(reply?.field).not.toBe(raw.field);
+  });
+
+  test("a document with no focused field may still name its frames", () => {
+    expect(parseLoginListReply({ field: null, frames: [{ id: 1, rect }] })).toEqual({
+      field: null,
+      frames: [{ id: 1, rect }],
+    });
+    expect(parseLoginListReply({ field: null, frames: [] })).toEqual({ field: null, frames: [] });
+  });
+
+  test("a key more anywhere, a text in it, refuses the whole reply", () => {
+    expect(parseLoginListReply({ field: rect, frames: [], value: "alice" })).toBeNull();
+    expect(parseLoginListReply({ field: { ...rect, text: "a" }, frames: [] })).toBeNull();
+    expect(parseLoginListReply({ field: rect, frames: [{ id: 1, rect, src: "x" }] })).toBeNull();
+    expect(parseLoginListReply({ field: rect })).toBeNull();
+  });
+
+  test("ids are unique indices and rects finite with a size", () => {
+    expect(parseLoginListReply({ field: rect, frames: [{ id: -1, rect }] })).toBeNull();
+    expect(parseLoginListReply({ field: rect, frames: [{ id: "1", rect }] })).toBeNull();
+    expect(
+      parseLoginListReply({
+        field: rect,
+        frames: [
+          { id: 1, rect },
+          { id: 1, rect },
+        ],
+      }),
+    ).toBeNull();
+    expect(parseLoginListReply({ field: { ...rect, x: Infinity }, frames: [] })).toBeNull();
+    expect(parseLoginListReply({ field: { ...rect, width: 0 }, frames: [] })).toBeNull();
+    expect(parseLoginListReply({ field: "rect", frames: [] })).toBeNull();
+  });
+
+  test("at most LOGIN_LIST_MAX_FRAMES frames", () => {
+    const frames = (n: number) => Array.from({ length: n }, (_, id) => ({ id, rect }));
+    expect(
+      parseLoginListReply({ field: rect, frames: frames(LOGIN_LIST_MAX_FRAMES) })?.frames,
+    ).toHaveLength(LOGIN_LIST_MAX_FRAMES);
+    expect(
+      parseLoginListReply({ field: rect, frames: frames(LOGIN_LIST_MAX_FRAMES + 1) }),
+    ).toBeNull();
+  });
+
+  test("a getter is never run, and a reply from another global is read", () => {
+    let ran = false;
+    const field = Object.defineProperty({}, "x", {
+      enumerable: true,
+      get() {
+        ran = true;
+        return 1;
+      },
+    });
+    Object.assign(field, { y: 1, width: 1, height: 1 });
+    expect(parseLoginListReply({ field, frames: [] })).toBeNull();
+    expect(ran).toBe(false);
+    expect(
+      parseLoginListReply(
+        runInNewContext("({ field: { x: 1, y: 2, width: 3, height: 4 }, frames: [] })"),
+      ),
+    ).toEqual({ field: rect, frames: [] });
+  });
+
+  test("never throws", () => {
+    const throwing = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error("trap");
+        },
+      },
+    );
+    expect(parseLoginListReply(throwing)).toBeNull();
+    expect(parseLoginListReply(null)).toBeNull();
+    expect(parseLoginListReply(undefined)).toBeNull();
   });
 });

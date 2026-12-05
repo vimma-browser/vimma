@@ -143,6 +143,9 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
  *   whether the wheel moved their targets (#1337)
  * @property {HintWheel} [wheelAt]  a wheel came while collecting: the labels are looked at
  *   for it before they are shown
+ * @property {ReadonlySet<number>} [frames]  the login key's labels on a password manager's list
+ *   (docs/specs/keyboard-logins.md, decision 24): the extension frames, by browsing context id,
+ *   whose targets alone are labelled
  */
 
 /**
@@ -2667,10 +2670,14 @@ export const VimmaHost = {
    * the tab stays in normal (the status bar will say so, M2).
    * @param {MozBrowser} browser
    * @param {Pick<Action, "id">} action
-   * @param {{ restart?: boolean, buffered?: Chord[] }} [options]  `restart`: a wheel moved the
-   *   targets under the labels, which are collected again; `buffered`: keys for the new labels
+   * @param {{ restart?: boolean, buffered?: Chord[], frames?: ReadonlySet<number>,
+   *   settled?: (labelled: boolean) => void }} [options]  `restart`: a wheel moved the targets
+   *   under the labels, which are collected again; `buffered`: keys for the new labels;
+   *   `frames`: label only these extension frames (the login key's list, keyboard-logins
+   *   decision 24); `settled`: told false when there was nothing to label, which then says
+   *   nothing, and true once hint mode is on or was left
    */
-  _startHints(browser, action, { restart = false, buffered = [] } = {}) {
+  _startHints(browser, action, { restart = false, buffered = [], frames, settled } = {}) {
     const state = stateOfBrowser(browser);
     if (!state) return;
     // A restart after a wheel stays in hint mode: the status bar never shows normal between.
@@ -2683,22 +2690,30 @@ export const VimmaHost = {
       return;
     }
     /** @type {HintSession} */
-    const session = { browser, action: id, hs: null, buffered };
+    const session = { browser, action: id, hs: null, buffered, ...(frames ? { frames } : {}) };
     state.hint = session;
     this._emit(state);
-    VimmaActors.collectHints(browser, id)
+    VimmaActors.collectHints(browser, id, frames ? { extensionFrames: frames } : undefined)
       .then((targets) => {
-        if (state.hint !== session) return;
+        if (state.hint !== session) {
+          settled?.(true);
+          return;
+        }
         try {
           session.hs = startHints(targets, { action: id, chars: settings.hintChars });
         } catch (e) {
           if (!(e instanceof HintError && e.code === "no-targets")) throw e;
           state.hint = null;
           this._emit(state);
+          if (settled) {
+            settled(false);
+            return;
+          }
           if (id === "hint.element") state.notice.show(NO_BLOCKS);
           console.info("vimma: no hint targets");
           return;
         }
+        settled?.(true);
         this._emit(state); // the status bar's hint segment names a label now
         // A wheel while collecting may have moved the targets: the labels wait for its check.
         if (session.wheelAt) {
@@ -2714,6 +2729,7 @@ export const VimmaHost = {
       .catch((e) => {
         console.error("vimma: hints failed", e);
         if (state.hint === session) this._cancelHints(state);
+        settled?.(true);
       })
       .finally(() => this._hintRuns++);
   },
@@ -2775,7 +2791,8 @@ export const VimmaHost = {
         this._hintWheels++;
         if (moved) {
           const buffered = session.buffered.filter((c) => c.key === "esc");
-          this._startHints(browser, { id: session.action }, { restart: true, buffered });
+          const { frames } = session;
+          this._startHints(browser, { id: session.action }, { restart: true, buffered, frames });
           return;
         }
         // Keys are buffered while `wheel`, so `hs` is still the session's.

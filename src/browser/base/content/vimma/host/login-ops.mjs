@@ -18,16 +18,28 @@
 // logins of that frame's site (siteOrigins), from the origin of its principal, and asks the child
 // to focus the field and open Firefox's own list. The logins stay in Firefox's code: Vimma counts
 // them and never reads one, and logs nothing of a field, a user name or an origin.
+//
+// The manager's list in the page (behaviour 18, decision 24): when the manager the key resolves to
+// has drawn its list as a frame of its own under the focused field, the key labels that list's
+// entries instead of running the manager, so the user picks a login with a label while focus
+// stays in the field, which a manager such as Proton Pass needs to keep its list open. The frame
+// is the manager's by its document's principal, read here (isEmbeddedExtensionFrame); that it
+// is under the field is read from rectangles the page's process reports, checked in core
+// (parseLoginListReply, isLoginList). A press goes through the frame's own hints actor, as `f`
+// does there; the manager is not run.
 
 import { HINT_TOP_TIMEOUT_MS } from "../core/hints.mjs";
 import {
   NO_LOGIN_FIELD,
   SAVED_LOGINS_OFF,
+  isLoginList,
   noSavedLoginText,
   parseLoginFieldReply,
+  parseLoginListReply,
   resolveLoginManager,
 } from "../core/logins.mjs";
 import { actorFor } from "../actors/actor-for.mjs";
+import { isEmbeddedExtensionFrame } from "../actors/extension-frame.mjs";
 import { Passwords, SAVE_PREF } from "../services/Passwords.sys.mjs";
 import { enabledAddonIds, keyboardLoginsOn, runAddonTarget } from "./addon-ops.mjs";
 
@@ -63,11 +75,14 @@ const LOGIN_ROW = "loginWithOrigin";
 /**
  * `login.fill`. Resolves to the notice's text, or null.
  * @param {WindowState} s
- * @param {{ enterInsert: (browser: MozBrowser) => void }} options  puts the tab in insert mode
- *   once the login field has focus, as `gi` does
+ * @param {{ enterInsert: (browser: MozBrowser) => void,
+ *   labelList: (browser: MozBrowser, frames: ReadonlySet<number>) => Promise<boolean> }} options
+ *   `enterInsert` puts the tab in insert mode once the login field has focus, as `gi` does;
+ *   `labelList` labels the targets of these extension frames only, and resolves false when
+ *   there was nothing to label
  * @returns {Promise<string | null>}
  */
-export async function fillLogin(s, { enterInsert }) {
+export async function fillLogin(s, { enterInsert, labelList }) {
   // A key bound to login_fill in config.toml, or a `:login` binding, reaches here while the
   // command is hidden.
   if (!keyboardLoginsOn()) return 'not a command: "login"';
@@ -82,6 +97,19 @@ export async function fillLogin(s, { enterInsert }) {
   );
   if (choice.kind === "refuse") return choice.text;
   if (choice.kind === "addon") {
+    // The manager's list under the focused field gets labels instead (behaviour 18), also for a
+    // manager with a fill command: the user is looking at the list, and may want another login
+    // than the command would fill.
+    const browser = win.gBrowser.selectedBrowser;
+    const frames =
+      win.gBrowser.selectedTab === tab ? await findLoginList(browser, choice.target.id) : [];
+    if (
+      frames.length &&
+      win.gBrowser.selectedTab === tab &&
+      (await labelList(browser, new Set(frames)))
+    ) {
+      return null;
+    }
     return runAddonTarget(win, choice.target, { missing: "popup", label: choice.label, tab });
   }
   // The user moved on while the add-ons were read: the key was for the tab they left. The same
@@ -138,6 +166,102 @@ async function fillSavedLogin(win, enterInsert) {
   enterInsert(browser);
   select.listShownAlready();
   return null;
+}
+
+/**
+ * `Vimma:LoginList` to `bc`'s document, checked: null when it does not answer in
+ * LOGIN_FRAME_WAIT_MS, navigates, or sends anything but rectangles.
+ * @param {CanonicalBrowsingContext} bc
+ * @param {{ field: boolean, frames: number[] }} data
+ */
+async function askLoginList(bc, data) {
+  const wg = bc.currentWindowGlobal;
+  const actor = actorFor(bc);
+  if (!wg || !actor) return null;
+  /** @type {number | undefined} */
+  let timer;
+  try {
+    /** @type {Promise<null>} */
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, LOGIN_FRAME_WAIT_MS, null);
+    });
+    const reply = parseLoginListReply(
+      await Promise.race([actor.sendQuery("Vimma:LoginList", data), late]),
+    );
+    if (!reply || bc.currentWindowGlobal !== wg) return null;
+    // Only the frames asked about count; a field only when asked for.
+    const asked = new Set(data.frames);
+    return {
+      field: data.field ? reply.field : null,
+      frames: reply.frames.filter((f) => asked.has(f.id)),
+    };
+  } catch {
+    return null; // the frame navigated or its process went away
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The frames of add-on `addonId` that are the list it draws for the focused field of
+ * `browser`'s page (behaviour 18, decision 24), as browsing context ids: frames of that add-on
+ * embedded in the page (isEmbeddedExtensionFrame, read from each frame's principal), in the
+ * field's document or in a document around it (Proton Pass draws a framed field's list in the
+ * top document), drawn, and under or over the field (core isLoginList). Empty when focus is on
+ * no text field of the page, or no such frame is drawn. The field's rectangle is carried up
+ * from its document to each document around it by the rectangle of the frame it is in, as
+ * those documents report it.
+ * @param {MozBrowser} browser
+ * @param {string} addonId
+ * @returns {Promise<number[]>}
+ */
+export async function findLoginList(browser, addonId) {
+  const top = browser.browsingContext;
+  const focused = Services.focus.focusedContentBrowsingContext;
+  if (!top || !focused || focused.top !== top || isEmbeddedExtensionFrame(focused)) return [];
+  /** @type {CanonicalBrowsingContext[]} the field's document, then each one around it */
+  const chain = [];
+  for (let c = /** @type {CanonicalBrowsingContext | null} */ (focused); c; c = c.parent) {
+    chain.push(c);
+  }
+  /** @param {CanonicalBrowsingContext} c */
+  const addonOf = (c) =>
+    /** @type {WebExtensionPolicy | null | undefined} */ (
+      c.currentWindowGlobal?.documentPrincipal?.addonPolicy
+    )?.id;
+  const ours = top
+    .getAllBrowsingContextsInSubtree()
+    .filter(
+      (c) =>
+        isEmbeddedExtensionFrame(c) &&
+        addonOf(c) === addonId &&
+        chain.includes(/** @type {CanonicalBrowsingContext} */ (c.parent)),
+    );
+  if (!ours.length) return [];
+  /** @param {CanonicalBrowsingContext} doc */
+  const framesOf = (doc) => ours.filter((c) => c.parent === doc).map((c) => c.id);
+  const first = await askLoginList(focused, { field: true, frames: framesOf(focused) });
+  let field = first?.field;
+  if (!first || !field) return [];
+  /** @type {number[]} */
+  const found = [];
+  for (const f of first.frames) if (isLoginList(field, f.rect)) found.push(f.id);
+  // Up from the field's document while a frame of the add-on is in a document further up.
+  const highest = Math.max(
+    ...ours.map((c) => chain.indexOf(/** @type {CanonicalBrowsingContext} */ (c.parent))),
+  );
+  let below = focused;
+  for (const doc of chain.slice(1, highest + 1)) {
+    const reply = await askLoginList(doc, { field: false, frames: [below.id, ...framesOf(doc)] });
+    const at = reply?.frames.find((f) => f.id === below.id);
+    if (!reply || !at) break;
+    field = { ...field, x: field.x + at.rect.x, y: field.y + at.rect.y };
+    for (const f of reply.frames) {
+      if (f.id !== below.id && isLoginList(field, f.rect)) found.push(f.id);
+    }
+    below = doc;
+  }
+  return found;
 }
 
 /**

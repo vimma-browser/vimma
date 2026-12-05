@@ -751,7 +751,17 @@ export function hostRunners(host, page) {
       if (keyboardLoginsOn() && browser) {
         LoginGuard.arm(browser, page.browserMode(browser) === "insert");
       }
-      sayAddon(s, fillLogin(s, { enterInsert: page.enterExplicitInsert }));
+      sayAddon(
+        s,
+        fillLogin(s, {
+          enterInsert: page.enterExplicitInsert,
+          // The manager's list under the field (keyboard-logins decision 24): its entries alone.
+          labelList: (b, frames) =>
+            new Promise((settled) =>
+              host._startHints(b, { id: "hint.follow" }, { frames, settled }),
+            ),
+        }),
+      );
     },
     "addons.commands": (/** @type {WindowState} */ s) => {
       s.notice.hide();

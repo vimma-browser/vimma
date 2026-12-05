@@ -8,7 +8,7 @@ come) · Area: core (`packages/vimma-core/src/keys/actions.mjs`, `keys/keymap.mj
 `ui/addon-commands.mjs`, `page/logins.mjs` and `page/frame-hints.mjs`), chrome
 (`host/addon-ops.mjs`, `host/runners.mjs`, `host/window-state.mjs`, `host/VimmaHost.sys.mjs`,
 `host/VimmaParent.sys.mjs`, new `host/login-ops.mjs` and `host/extension-frames.mjs`,
-`actors/VimmaChild.sys.mjs`, `actors/VimmaActors.sys.mjs`, a new actor
+`actors/VimmaChild.sys.mjs`, `actors/login-field.mjs`, `actors/VimmaActors.sys.mjs`, a new actor
 `actors/VimmaFrameHints*.sys.mjs`, `services/Passwords.sys.mjs`, `config/ConfigHost.sys.mjs`,
 `ctl/AgentShot.sys.mjs`, `ui/picker.mjs`), docs (`docs/guide.md`, `docs/limits.md`,
 `docs/security/05-add-ons.md`, `08-config-toml.md`, `09-privacy-defaults.md`,
@@ -27,7 +27,9 @@ them. Anything not confirmed from source or by a run is marked **unverified**.
 One key fills the login form of the page from the password manager the user keeps their logins
 in. With Firefox's saved logins it puts the caret in the login field and opens Firefox's list of
 logins; with a password manager extension it runs that extension's own fill command, or opens its
-popup with the caret in it when the extension has no such command. Eight common managers,
+popup with the caret in it when the extension has no such command; when the manager already
+shows its list of logins under the field, the key puts a label on each entry of that list. Eight
+common managers,
 Bitwarden, 1Password, Proton Pass and KeePassXC-Browser among them, work without any
 configuration. The menus those extensions draw inside
 a page become reachable with hints, and every command an extension declares can be run from a
@@ -68,6 +70,11 @@ parts of an answer, and each stops short.
   extension, usually inside a closed shadow root. `f` labels nothing in it (measured), and while
   focus is in it Vimma treats the page as being in normal mode, so a letter typed there runs a
   Vimma action instead of reaching the menu (measured).
+- **A manager's list under the field closes before hints reach it.** Proton Pass opens its list
+  of logins when the field takes focus, and closes it when the field or the window loses focus
+  and on an `Escape` keydown (Research, "A manager's list in a frame"). The field puts the tab
+  in insert mode, where `f` types; the `Esc` that leaves insert closes the list, so the `f` that
+  follows finds nothing to label. The list is on screen, and no key reaches it.
 - **An extension command without a usable shortcut cannot be run at all.** KeePassXC-Browser
   declares twelve commands and gives four a default shortcut; Bitwarden's "Lock the vault" has
   none. Running one means opening `about:addons` → Manage Extension Shortcuts with the mouse, and
@@ -203,6 +210,21 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
     leaves insert, so that a password manager closes the list it draws there, also when
     Firefox's own list of the field was open and took that `Esc`; and the tab **must** be in
     normal mode after that one `Esc`, whatever the page does with the key (decision 23).
+
+### A manager's list under the field
+
+18. **The login key labels the manager's list.** While focus is on a text field of the page and
+    the manager the key resolves to (behaviour 2: the one `[passwords] manager` names, or
+    `"auto"`'s one add-on) has drawn its list of logins as a frame of its own under or over that
+    field, the key **must** put a label on each entry of that list, and only there, instead of
+    running the manager (decision 24). Keyboard focus stays in the field, so the manager keeps
+    its list open. Typing a label presses that entry, as `f` does in an extension's frame
+    (behaviour 10); the tab is then in insert mode in the field again. `Esc` takes the labels
+    away and leaves the list and the field as they were. This holds for every manager, with a
+    fill command (Bitwarden) or without one (Proton Pass, 1Password). With no such list, or a
+    list with nothing to press, the key does what behaviours 3 to 8 say. KeePassXC-Browser's
+    list is part of the page, not a frame, and gets no labels: `Down` and `Enter` pick from it
+    in the field (decision 24).
 
 ## Research
 
@@ -406,6 +428,30 @@ marked.
   reach the page before the key. A keydown whose reply the parent asked for
   (`requestReplyFromRemoteContent`) comes back once the page has had it, whether or not the page
   called `preventDefault` (`dom/ipc/BrowserChild.cpp`, `RecvRealKeyEvent`).
+
+### A manager's list in a frame
+
+Read from Proton Pass 1.45.0 (`client.js`, `manifest.json`), as addons.mozilla.org serves it;
+what was run is marked.
+
+- **Proton Pass closes its list whenever focus or a key moves.** Its content script closes the
+  list (`dropdown.html`, a frame of the extension) on the field's `blur` and `focusout`, on the
+  window's `blur` and `focus`, on an `Escape` keydown in the document's capture phase, on a
+  `mousedown` outside it, on a `wheel`, and on `popstate`, `hashchange` and `beforeunload`. So
+  in insert mode the `Esc` that leaves the field closes it: Vimma's `Esc` blurs the field, and
+  while the login wait is on it also sends the page the `Escape` (decision 23). An `f` after
+  that has no list to label, and an `f` in insert mode is typed into the field. This is how a
+  user found that no key reached the list on a login page.
+- **The list's frame is 250 by 60 CSS pixels when it opens** (`dimensions: () => ({ width:
+250, height: 60 })`), then sized to its entries, and is anchored to the field or to the box
+  around it. For a field inside a frame of the page, the list is drawn in the top document
+  (the field's frame sends `INLINE_DROPDOWN_OPENED` with its frame id), not in the field's.
+- **The frame's own keys.** Once focus is in the list's document, its list handles `ArrowDown`
+  and `ArrowUp` (`dropdown.js`); `DROPDOWN_FOCUS_REQUEST` and `DROPDOWN_FOCUSED` messages let
+  the list take focus without closing, but no key in the field asks for it.
+- Bitwarden keeps a frame of its own inside the focused field as well, the button that opens its
+  menu (`overlay/menu-button.html`, about 24 pixels square), beside the menu's frame
+  (`overlay/menu-list.html`) when that is open.
 
 ## Design
 
@@ -709,6 +755,55 @@ decisions 3 and 4 are about passwords.
     a dialog, cancelling an edit), which Vimma's `Esc` has never done. That Bitwarden's menu,
     with focus in it, closes on this `Esc` was read from its scripts, not run (**unverified**).
 
+24. **The login key labels the manager's list when one is open.** With the list of logins of the
+    manager the key resolves to drawn as a frame under or over the focused field, the key labels
+    that list's entries, f-style, with focus left in the field (behaviour 18), because the list
+    is what the user is looking at, and one key for "log in" is easier to learn than two. A
+    manager that closes its list when the field loses focus or gets `Escape`, as Proton Pass
+    does (Research, "A manager's list in a frame"), can be reached only by a key that sends the
+    page neither: the labels are drawn in chrome and hint mode keeps every key from the page
+    ([m1-hints](m1-hints.md)), so the field keeps its focus and hears nothing. Rejected: a new
+    hint key for insert mode, because it would be one more key to learn and to keep off the
+    page's own chords, for the one case of a manager's list.
+    - **Which frames count:** only a frame embedded in the page whose document's principal
+      belongs to the add-on the key resolves to, read in the parent from the browsing context
+      (`isEmbeddedExtensionFrame`, as decision 8); never a frame of another add-on, a web
+      page's frame or the page's own elements, since another add-on's frame could be any
+      extension's and the user named one manager. The frame is in the field's document or in
+      one around it, since Proton Pass draws a framed field's list in the top document. It must
+      be drawn (no `visibility: hidden` or `opacity: 0` on its element) and lie under or over
+      the field: at least 96 CSS pixels wide, sharing some of the field's width, overlapping
+      the field's edge by at most 4 pixels and at most 48 pixels from it. Reason: a manager
+      keeps other frames in the page, such as Bitwarden's button inside the field and Proton
+      Pass's save prompt at the top of the page, and labelling one of those would take the key
+      from the fill command or the popup; the narrowest list read is 250 pixels wide and every
+      list read is drawn against the field. The rectangles come from the page's process and are
+      checked in core (`parseLoginListReply`, `isLoginList`): a page that misreports them can
+      only make the key label that manager's own frame or not label it.
+    - **Focus must be on a text field of the page.** A list still drawn after its field lost
+      focus, or with focus on nothing, is not the list the key was pressed for; the key then
+      runs the manager as before.
+    - **Only that frame's entries are labelled**, because a few short labels on the list are
+      what the user scans, and the page's own targets would push longer labels onto the list's
+      entries. `f` in normal mode still labels the whole page with the frame (behaviour 10).
+    - **A list with nothing to press** (a line of text, a prompt to sign in to the manager drawn
+      as text) gets no labels, and the key runs the manager as with no list, because the
+      command or the popup still offers a way in from the keyboard and labels on nothing do not.
+    - **`Esc` in hint mode is Vimma's.** The page gets no `Escape`, so the list stays open and
+      the field keeps its focus; the next `Esc` leaves insert mode and reaches the page as
+      decision 23 says, which closes the list.
+    - **A manager with a fill command gets its list labelled too**, because the user is looking
+      at the list and may want another login than the command would fill; with the list
+      closed, the key runs the command as before.
+    - **KeePassXC-Browser's list is not labelled**, because it is drawn in the page's own
+      document (Research, "A manager's list while the user fills a login"), where Vimma cannot
+      tell its elements from the page's, and because `Down` and `Enter` in the field already
+      pick from it; the key keeps running its fill command.
+    - **Nothing runs the manager.** A label presses the entry through the frame's own hints actor
+      (`VimmaFrameHints:Press`, decision 9), as the user's `f` does, so the manager gets a click
+      on its own entry and no `activeTab`; nothing but rectangles and kinds leaves the frame,
+      and an agent's collection never asks for them (behaviour 14).
+
 ## Security and privacy
 
 - **Who can start it.** Only the user's key or command line in the focused window starts a
@@ -730,7 +825,7 @@ decisions 3 and 4 are about passwords.
   `fill_on_load = false` it keeps that setting's promise: nothing is written before the user's
   `Enter`.
 - **Extension frames.** The hints actor in an extension's frame answers only the parent's
-  request for the user's own `f`, with rectangles and kinds. The parent **must not** ask it for
+  request for the user's own `f` or login key (decision 24), with rectangles and kinds. The parent **must not** ask it for
   an agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels), so an
   agent cannot list or press an entry of a password manager's menu, and a screenshot is
   refused while such a frame is in the page, so the account names in the menu do not reach an
@@ -769,6 +864,10 @@ key a command the add-on does not declare opens the popup with a notice`; `an ad
 not installed says so`.
 - `frame-hints.test.ts` (new): `a reply of rectangles and kinds is kept`; `a reply with a text,
 an address or a value is refused whole`.
+- `logins.test.ts`, for behaviour 18: `a frame drawn under the field is its list`; `a frame inside
+the field, the manager's icon, is not a list`; `a frame narrower than a list, such as the icon
+of the next field, is not one`; `a frame farther from the field than the gap is not its list`;
+  `parseLoginListReply`: `a key more anywhere, a text in it, refuses the whole reply`.
 - `config-passwords.test.ts`: `manager defaults to auto and fill_command to empty`; `a manager
 that is not a string is a config error`.
 - `defaults.test.ts`: `login_fill is gl in normal mode and prefix+s in every mode`.
@@ -797,6 +896,16 @@ popup`.
   `two_known_managers_fill_nothing_and_say_so`; `a_missing_command_opens_the_popup_and_says_so`;
   `a_disabled_manager_is_refused`; `a_private_window_refuses_a_manager_not_allowed_there`;
   `fill_command_names_the_command_for_an_add_on_by_id`.
+- `browser_vimma_login_list.js` (new), with a fixture manager under the table's ids that draws its
+  list as a frame of its own in a closed shadow root when the username field takes focus, and
+  closes it on the field's blur and on `Escape`, as Proton Pass does:
+  `the_key_labels_the_managers_list_and_a_label_picks_a_login`;
+  `esc_takes_the_labels_away_and_leaves_the_list`;
+  `a_manager_with_a_fill_command_gets_its_list_labelled_too`; `the_managers_icon_alone_is_no_list`;
+  `a_list_with_nothing_to_press_runs_the_manager_as_without_one`;
+  `another_add_ons_list_is_not_the_managers`; `with_no_field_focused_the_list_is_not_labelled`;
+  `a_list_in_the_frame_of_the_field_is_labelled`;
+  `a_list_the_manager_draws_in_the_top_document_for_a_framed_field`.
 - `browser_vimma_addon_run.js` (new), with a fixture extension that has a button and commands:
   `a_command_without_a_shortcut_fires_on_command`; `the_button_opens_the_popup_with_focus`;
   `a_disabled_add_on_is_refused`; `a_private_window_refuses_an_add_on_not_allowed_there`;
@@ -847,7 +956,8 @@ popup`.
 - `docs/guide.md`: "Saved passwords" gains the login key and `[passwords] manager` and
   `fill_command`; "Add-ons" gains the command picker, `[addons.keys]`, the table of known
   managers with what the key does for each, and replaces the sentence that keys cannot carry a
-  name; "Link hints" says that a password manager's menu in the page is labelled; "Normal and insert
+  name; "Link hints" says that a password manager's menu in the page is labelled, and that the
+  login key labels a manager's open list of logins (behaviour 18); "Normal and insert
   mode" names the extension frame; the `vimma_screenshot` section's "Not while a secret shows"
   names the refusal of behaviour 15, and the agent pages say that a tab's tools wait while the
   user fills a login there (behaviour 16); "Features at a glance" gets a line. The docs frame the
@@ -893,8 +1003,9 @@ chrome code that uses it.
    behaviour 8 in a private window, and [addon-manager](addon-manager.md) gets its
    `(Since changed: …)` note. Security review by a fresh session.
 4. `feat(passwords): the login key runs a password manager's fill command or popup` (behaviours
-   2 and 4 to 8, decisions 1, 2, 7, 15 and 20): the table, `"auto"` and `fill_command`, built
-   on part 3. Security review by a fresh session.
+   2, 4 to 8 and 18, decisions 1, 2, 7, 15, 20 and 24): the table, `"auto"` and `fill_command`,
+   built on part 3, and the labels on a manager's open list, built on part 7's actor. Security
+   review by a fresh session.
 5. `feat(keys): an extension's frame in a page is insert mode` (behaviour 9, decision 8):
    `host/extension-frames.mjs`, which tells whose frame has focus, with
    `docs/security/13-page-modes.md`. Security review by a fresh session.

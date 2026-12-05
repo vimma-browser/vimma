@@ -3494,7 +3494,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   extension embedded in a page: no label, text, rectangle or element, so an agent cannot list
   or press an entry of a password manager's menu (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
-  the user's own `f` asks that actor.
+  the user's own `f` and login key ([05-add-ons](05-add-ons.md), A7) ask that actor.
   [`test_an_agents_list_has_nothing_from_an_extension_frame`](../../tests/browser/browser_vimma_mcp_elements.js),
   [`an_agents_collection_holds_nothing_of_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts),

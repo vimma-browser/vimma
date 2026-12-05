@@ -269,8 +269,10 @@ embed.
   behaviour 10 and decisions 9 and 17). The parent **must** check every reply
   (`parseFrameHintsReply`: exactly those keys, at most 500 targets, unique ids, finite
   rectangles and a known kind; anything more refuses the whole reply), and asks the actor only
-  for the user's own `f`, never for an agent's collection (M92) or for a hint action that needs
-  an address or text; no other module names the actor. The main content actor still never
+  for the user's own `f`, and for the user's login key on a password manager's open list, where
+  it asks only that manager's frames under the focused field ([05-add-ons](05-add-ons.md), A7), never for an agent's
+  collection (M92) or for a hint action that needs an address or text; no other module names
+  the actor. The main content actor still never
   attaches to `moz-extension:` documents (K7). Frame targets carry no text, so a filter of hints
   by their text never reaches them. Accepted, as for a pointer: a page that hides the
   extension's frame (`opacity: 0` on its own element, or a cover over it) does not hide it from
@@ -289,6 +291,7 @@ embed.
   [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
   [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
   [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).

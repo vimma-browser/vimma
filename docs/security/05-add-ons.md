@@ -116,5 +116,28 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`two_known_managers_fill_nothing_and_say_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`a_named_manager_that_is_not_installed_says_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`fill_command_naming_the_button_or_a_page_action`](../../tests/browser/browser_vimma_login_fill_addons.js).
+- A7. With the list of logins of the manager the login key resolves to drawn under the focused
+  field, the key labels that list's entries instead of running the manager (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 18 and decision 24). The list
+  **must** be a frame embedded in the page whose document's principal is that add-on's, read
+  in the parent from the browsing context (`isEmbeddedExtensionFrame` and the principal's
+  `addonPolicy.id`), in the field's document or one around it; a frame of another add-on, a
+  web page's frame and the page's own elements are **never** labelled by the key. The page's
+  process reports only rectangles for it (`Vimma:LoginList`: the focused text field's and those
+  of the frames the parent names), which the parent checks whole (`parseLoginListReply`:
+  exactly those keys, at most 16 frames, unique ids, finite rectangles) and judges in core
+  (`isLoginList`), so a page that misreports them can only make the key label that manager's own
+  frame or not label it. The labels go only on that frame, through the hints actor of K18; a
+  label presses the entry as the user's `f` does, the manager is not run, and its extension gets
+  no `activeTab`. The key is the user's own, as in A4; an agent never reaches it (M92).
+  [`a frame drawn under the field is its list`](../../packages/vimma-core/test/logins.test.ts),
+  [`a frame inside the field, the manager's icon, is not a list`](../../packages/vimma-core/test/logins.test.ts),
+  [`a key more anywhere, a text in it, refuses the whole reply`](../../packages/vimma-core/test/logins.test.ts),
+  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
+  [`esc_takes_the_labels_away_and_leaves_the_list`](../../tests/browser/browser_vimma_login_list.js),
+  [`another_add_ons_list_is_not_the_managers`](../../tests/browser/browser_vimma_login_list.js),
+  [`the_managers_icon_alone_is_no_list`](../../tests/browser/browser_vimma_login_list.js),
+  [`with_no_field_focused_the_list_is_not_labelled`](../../tests/browser/browser_vimma_login_list.js),
+  [`a_list_the_manager_draws_in_the_top_document_for_a_framed_field`](../../tests/browser/browser_vimma_login_list.js).
 
 Allowed without a question, as in about:addons: enable, disable, and private-window access.

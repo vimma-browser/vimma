@@ -38,7 +38,7 @@ const RECT_KEYS = ["x", "y", "width", "height"];
  * @param {readonly string[]} keys
  * @returns {Record<string, unknown> | null}
  */
-function exactly(value, keys) {
+export function exactly(value, keys) {
   // No Array.isArray check: an array's own `length` is a key no list here holds.
   // Stryker disable next-line ConditionalExpression,LogicalOperator: Reflect.ownKeys throws on
   // anything but an object, and parseFrameHintsReply catches it: null either way
@@ -64,7 +64,7 @@ function exactly(value, keys) {
  * @param {number} max
  * @returns {unknown[] | null}
  */
-function denseArray(value, max) {
+export function denseArray(value, max) {
   if (!Array.isArray(value) || value.length > max) return null;
   const { length } = value;
   if (Reflect.ownKeys(value).length !== length + 1) return null;
@@ -81,7 +81,7 @@ function denseArray(value, max) {
 }
 
 /** @param {unknown} n */
-const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+export const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
 
 /** @param {unknown} n */
 const isCoord = (n) => Number.isFinite(n) && Math.abs(/** @type {number} */ (n)) < MAX_COORD;
@@ -90,7 +90,7 @@ const isCoord = (n) => Number.isFinite(n) && Math.abs(/** @type {number} */ (n))
  * @param {unknown} value
  * @returns {FrameHintRect | null}
  */
-function parseRect(value) {
+export function parseRect(value) {
   const r = exactly(value, RECT_KEYS);
   // Stryker disable next-line ConditionalExpression: destructuring null throws into the caller's
   // catch: null either way
