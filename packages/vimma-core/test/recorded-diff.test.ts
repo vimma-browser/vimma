@@ -54,6 +54,8 @@ const CHANGES: [string, string, (op: RecordedOperation) => void][] = [
   ["body", WRITE, (op) => (op.body = { type: "json", fields: { productId: "string" } })],
   ["body kind", WRITE, (op) => (op.body = { type: "other", contentType: "text/plain" })],
   ["status class", READ, (op) => (op.status = 302)],
+  // Behaviour 68: a reply other than 2xx makes an operation no search to keep as a read.
+  ["failed", WRITE, (op) => (op.failed = true)],
   ["reply top", READ, (op) => (op.replyTop = "array")],
   ["reply field", READ, (op) => (op.reply = { ...op.reply, id: "string" })],
   ["nested field", READ, (op) => (op.reply = { ...op.reply, price: "number" })],

@@ -19,6 +19,7 @@ import {
   grantNotice,
   mayOpenByItself,
   noGrant,
+  offersReads,
   PAGE_CLIENT,
   parseControlCommand,
   promptKey,
@@ -3085,5 +3086,128 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "in in the agent workspace and run :api set shop shared_sign_in on (every " +
         "conversation's calls of shop then use that sign-in)",
     );
+  });
+});
+
+// docs/specs/recorded-apis.md behaviour 68, decision 46: a proposal whose operations include a
+// search sent by POST, which Vimma picked, names it apart with its method and path, and offers
+// `r`, which keeps as `k` does and labels those searches reads.
+describe("a recorded proposal's searches sent by POST (recorded-apis behaviour 68)", () => {
+  const SEARCH = "post-api-product-search-p1";
+  const FILTERS = "post-api-filters-search";
+  const proposal = (over: Record<string, unknown> = {}) => ({
+    tool: "vimma_api_propose",
+    label: { client: "claude-code" },
+    what: {
+      proposal: true,
+      recorded: true,
+      name: "shop",
+      site: "shop.example",
+      host: "shop.example",
+      purpose: "weekly groceries",
+      reads: ["get-product"],
+      writes: [SEARCH, FILTERS],
+      searches: [
+        [SEARCH, "POST", "/api/product-search/{p1}"],
+        [FILTERS, "POST", "/api/filters/search"],
+      ],
+      total: 9,
+      only: ["get-product", SEARCH, FILTERS],
+      lifetime: "conversation",
+      detail: "shop (recorded) on shop.example · …",
+      ...over,
+    },
+  });
+
+  test("the question names each search with its method and path, and offers r", () => {
+    const q = proposal();
+    const line = questionLine(q, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product " +
+        "(reads); post-api-product-search-p1 POST /api/product-search/{p1}, " +
+        "post-api-filters-search POST /api/filters/search (searches sent by POST: writes, " +
+        'asked, unless kept as reads) · for "weekly groceries"',
+    );
+    expect(line.hint).toBe(
+      "t try in this conversation, reads only · r keep, the 2 searches as reads · " +
+        "k keep, writes on · n no",
+    );
+    // The path comes from the site: its own run, as an id is.
+    expect(line.parts.find((p) => p.text === "/api/filters/search")?.isolate).toBe("ltr");
+    expect(offersReads(q)).toBe(true);
+    expect(promptKey({ count: "" }, "r", { propose: true, reads: true })).toEqual({
+      kind: "answer",
+      answer: { kind: "once", choice: "reads" },
+    });
+    expect(checkpointNotice(q, false, "reads")).toBe(
+      'allowed keeping "shop" in apis/, the 2 searches sent by POST as reads',
+    );
+    expect(requestView(q)).toEqual({
+      title: "▲ claude-code proposes shop (recorded) on shop.example",
+      body:
+        'only:\n"get-product" (read)\n' +
+        '"post-api-product-search-p1" (write; a search sent by POST to /api/product-search/{p1}, ' +
+        "a read if kept with r)\n" +
+        '"post-api-filters-search" (write; a search sent by POST to /api/filters/search, a read ' +
+        "if kept with r)",
+      answer: "t, r, k or n",
+    });
+  });
+
+  test("r's hint ends in writes on when the proposal lists another write", () => {
+    const q = proposal({
+      writes: [SEARCH, "post-api-basket-items"],
+      searches: [[SEARCH, "POST", "/api/product-search/{p1}"]],
+      only: ["get-product", SEARCH, "post-api-basket-items"],
+    });
+    const line = questionLine(q, { grantMinutes: 0 });
+    expect(text(line)).toContain(
+      "get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 " +
+        "POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as " +
+        "a read) · for",
+    );
+    expect(line.hint).toBe(
+      "t try in this conversation, reads only · r keep, the search as a read, writes on · " +
+        "k keep, writes on · n no",
+    );
+    expect(checkpointNotice(q, false, "reads")).toBe(
+      'allowed keeping "shop" in apis/, the search sent by POST as a read',
+    );
+  });
+
+  test("no r without a search, on a widening, or for a search that is not a listed write", () => {
+    const none = proposal({ searches: undefined });
+    expect(offersReads(none)).toBe(false);
+    expect(questionLine(none, { grantMinutes: 0 }).hint).not.toContain(" r ");
+    const widen = proposal({ widen: true, added: [SEARCH] });
+    expect(offersReads(widen)).toBe(false);
+    expect(questionLine(widen, { grantMinutes: 0 }).hint).not.toContain(" r ");
+    // A search the gate's copy does not list among the writes, or of the wrong shape, is none.
+    expect(offersReads(proposal({ searches: [["get-product", "POST", "/x"]] }))).toBe(false);
+    expect(offersReads(proposal({ searches: [[SEARCH, "POST"]] }))).toBe(false);
+    expect(offersReads(proposal({ searches: "x" }))).toBe(false);
+    // A published API's proposal has no r.
+    expect(offersReads({ ...proposal(), what: { ...proposal().what, recorded: false } })).toBe(
+      false,
+    );
+    // r answers nothing where it is not offered, a widening's question among them.
+    expect(promptKey({ count: "" }, "r", { propose: true })).toEqual({ kind: "ignore" });
+    expect(promptKey({ count: "" }, "r", { propose: true, reads: true, tryOnly: true })).toEqual({
+      kind: "ignore",
+    });
+    expect(promptKey({ count: "" }, "r", {})).toEqual({ kind: "ignore" });
+  });
+
+  test("a path from the site is escaped and cut as an id is", () => {
+    const long = `/api/search/${"x".repeat(200)}`;
+    const q = proposal({
+      writes: [SEARCH],
+      searches: [[SEARCH, "POST", `${long}\u202e`]],
+      only: ["get-product", SEARCH],
+    });
+    const shown = text(questionLine(q, { grantMinutes: 0 }));
+    expect(shown).not.toContain("\u202e");
+    expect(shown).not.toContain("x".repeat(100));
+    expect(questionLine(q, { grantMinutes: 0 }).hint).toContain(":mcp request shows the list");
   });
 });

@@ -104,6 +104,10 @@ export const AGE_WARNING_DAYS = 30;
  * @property {RecordedBody | null} body  null: no body was sent
  * @property {GraphqlShape} [graphql]  with kind "graphql" only
  * @property {number} status  the status last seen; drift compares its class
+ * @property {true} [failed]  a request of it got a reply other than 2xx (behaviour 68): it is never
+ *   offered as a search to keep as a read; absent when every reply was a 2xx
+ * @property {true} [created]  a request of it got a 201 or a 202 (behaviour 68): it made
+ *   something, so it is never offered as a search either; absent otherwise
  * @property {"object" | "array" | "other"} replyTop
  * @property {Record<string, FieldShape>} reply  the reply's fields ({} unless replyTop is "object")
  * @property {string[]} replyAlways  the top-level names every seen reply held: the ones the
@@ -139,6 +143,8 @@ const OPERATION_KEYS = [
   "body",
   "graphql",
   "status",
+  "failed",
+  "created",
   "replyTop",
   "reply",
   "replyAlways",
@@ -276,6 +282,8 @@ function operationOut(op) {
   }
   out.push(
     ["status", op.status],
+    ...(op.failed === true ? [/** @type {[string, unknown]} */ (["failed", true])] : []),
+    ...(op.created === true ? [/** @type {[string, unknown]} */ (["created", true])] : []),
     ["replyTop", op.replyTop],
     ["reply", fieldsOut(op.reply)],
     ["replyAlways", [...op.replyAlways].sort(byCode)],
@@ -682,8 +690,10 @@ function checkOperation(value, site, index) {
   const op = record(
     value,
     `operation ${index + 1}`,
-    OPERATION_KEYS.filter((k) => k !== "graphql" && k !== "accept"),
-    ["graphql", "accept"],
+    OPERATION_KEYS.filter(
+      (k) => k !== "graphql" && k !== "accept" && k !== "failed" && k !== "created",
+    ),
+    ["graphql", "accept", "failed", "created"],
   );
   if (typeof op.id !== "string" || !RECORDED_ID.test(op.id)) {
     refuse(`operation ${index + 1} has an id that is not 1 to 100 of A-Z a-z 0-9 _ . / : -`);
@@ -737,6 +747,9 @@ function checkOperation(value, site, index) {
   }
   if (!Number.isSafeInteger(op.status) || Number(op.status) < 100 || Number(op.status) > 599) {
     refuse(`${where} status is not an HTTP status`);
+  }
+  for (const key of ["failed", "created"]) {
+    if (Object.hasOwn(op, key) && op[key] !== true) refuse(`${where} ${key} is not true`);
   }
   if (op.replyTop !== "object" && op.replyTop !== "array" && op.replyTop !== "other") {
     refuse(`${where} replyTop is not object, array or other`);

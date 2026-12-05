@@ -16,8 +16,8 @@ pref: the tool for MCP agents, agent CLIs and the built-in agent with a model, a
 observation of every agent container (decision 36),
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
-of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6) and behaviour 66
-(Delivery 7.7), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
+of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6), behaviour 66
+(Delivery 7.7) and behaviour 68 (Delivery 7.10), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
 of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
 behaviour 62, and behaviour 67 with behaviour 70's rule for GraphQL by a bare id (Delivery 7.8),
 implemented behind the same pref; the diff's values, the sending of behaviour 61
@@ -1407,18 +1407,28 @@ value is kept.
     agent's proposal carries no label, as before. A proposed operation is a candidate only
     when all of these hold:
     - it is a REST operation whose method is `POST`, every request of it that the recording
-      saw got a 2xx reply, it is not a basket under `checkout` (behaviour 65), and its body
-      is not GraphQL by a bare id (behaviour 70);
-    - a literal segment of its path template holds one of the words search, autocomplete,
-      suggest, lookup, query, find or filter, matched as agent-apis behaviour 50 matches
-      words;
+      saw got a 2xx reply and none a 201 or a 202, no request of it carried a method-override
+      header, it is not a basket under `checkout` (behaviour 65), and its body is not GraphQL
+      by a bare id (behaviour 70);
+    - the last literal segment of its path template holds one of the words search,
+      autocomplete, suggest, lookup, query, find or filter, whole (`product-search` holds
+      one; `filters`, `searches`, `suggestions` and `research` do not), and parameters alone
+      may follow it;
     - its id and its path template hold none of the words of behaviour 8, none of the words
       of agent-apis behaviour 50 (delete, remove, destroy, cancel, revoke, transfer,
-      archive, merge, publish, invite, send) and none of save, add, create, update, set or
-      submit;
+      archive, merge, publish, invite, send) and none of save, add, create, update, set,
+      submit, subscribe, alert, history, clear, reset, follow, vote, report, reserve, apply or
+      register, matched as behaviour 50 matches words;
+    - no field of its body, at any level, is named for an action (action, operation,
+      command, verb, intent, `op`, `cmd`);
     - its path template and the names of its query parameters and of its body's fields, at
       every level the shape holds, hold none of the account words and no method-override
       name of behaviour 37.
+
+    The description marks an operation of which a request got a reply other than 2xx with
+    `"failed": true`, and one of which a request got a 201 or a 202 with `"created": true`,
+    and leaves each key out otherwise, so that a description kept before the keys reads as it
+    did; the diff of behaviour 30 compares them as any other key.
 
     When a proposal lists a candidate, its question names the candidates apart from the
     other writes, each with its method and path template, and has a fourth key:
@@ -1435,12 +1445,17 @@ value is kept.
     offers no `r`; the picker labels an operation that is kept that way. `r` is the user's
     key on Vimma's own question: no agent command, agent key or page reaches it, and a
     proposal that lists no candidate has no `r`. The notice after `r` names what it
-    labelled (`kept shop: 3 reads, 2 of them searches sent by POST (:api shows them)`).
+    labelled (`kept shop: 3 reads, 2 of them searches sent by POST (:api shows them)`, and
+    `, 1 write` after it when a write stays one).
 
     A labelled `POST` is still checked by its method where behaviour 23 checks a call's path
     arguments, so a search whose words are a path argument is a tool error when they hold a
     word or phrase of behaviour 8, and the error says to search on the site's pages. The
-    payment phrases are in several languages, so an ordinary word can be one of them.
+    payment phrases are in several languages, so an ordinary word can be one of them. Such an
+    argument is also refused when it holds one of the words of a change above, or of agent-apis
+    behaviour 50, because the agent would otherwise choose, in a call that is not asked, the
+    action the template was picked for not naming (`/api/search/{p1}` with `delete`). The
+    values of the body's fields are the agent's, as for any read.
 
 69. A recording counts two kinds of request that it ignores (behaviour 7), so that the user
     and the agent learn which part of a site a recording does not reach:
@@ -2783,7 +2798,13 @@ Facts of other tools:
     account, and only 2xx replies. The user presses `r` on a question that shows each
     candidate's method and path, so the choice is made on what decision 20 asks the user to
     look at. This narrows decision 9's "no word makes a call quieter": a word here decides
-    what the user is offered, and the user's key decides. The accepted risk: a `POST` that
+    what the user is offered, and the user's key decides. The rules were narrowed once more
+    by the security review of the build, because a `POST` to a plural noun (`/filters`,
+    `/searches`) is the usual REST way to create something, and a word after the search's
+    (`/search/history`, `/search/addtocart`) names what else the request does: so the search
+    word must close the path's literals, whole, a reply of 201 or 202 rules a candidate out,
+    and so does a body field named for an action; a search that a site names otherwise is
+    still labelled in the picker. The accepted risk: a `POST` that
     reads like a search and changes something then runs unasked; the user saw its method
     and path, and the site's own script already holds the session it acts with. The
     accepted cost: where a search's words are a path argument, a word that is also a
