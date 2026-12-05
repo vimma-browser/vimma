@@ -551,9 +551,10 @@ export const AgentActors = {
    * payment providers' frames of other sites included: each frame answers in its own process.
    * A frame that fails or does not answer within `ms` counts as one, so that a doubt asks; one
    * that navigated away mid-check, or has no actor (a data: or blob: document), does not. With
-   * `lateMs`, a frame still to answer at `ms` is waited for that much longer before it counts
-   * (docs/specs/recorded-apis.md behaviour 8): its answer then counts as any other, and a frame
-   * that goes away before it answers counts as one.
+   * `lateMs` (the recorder's call, docs/specs/recorded-apis.md behaviour 8), a frame still to
+   * answer at `ms` is waited for that much longer before it counts, and its answer then counts
+   * as any other; a frame that goes away at any time, or no frame to ask, counts as one, since
+   * a doubt costs the recorder only a request left out, where it would cost the agent a question.
    * @param {MozBrowser} browser
    * @param {number} ms
    * @param {{ lateMs?: number }} [options]
@@ -561,6 +562,7 @@ export const AgentActors = {
    */
   async agentCards(browser, ms, { lateMs = 0 } = {}) {
     const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
+    const doubt = lateMs > 0;
     /** @type {number[]} */
     const timers = [];
     const after = (/** @type {number} */ wait) =>
@@ -582,20 +584,16 @@ export const AgentActors = {
             try {
               const query = actor.sendQuery("Vimma:AgentCards");
               let r = await Promise.race([query, late]);
-              if (r === "late" && lateMs > 0) {
-                try {
-                  r = await Promise.race([query, (later ??= after(lateMs))]);
-                } catch {
-                  return true; // late, then gone before it answered: still a doubt
-                }
+              if (r === "late" && doubt) {
+                r = await Promise.race([query, (later ??= after(lateMs))]);
               }
               return r !== false;
             } catch {
-              return false; // the frame navigated or its process went away
+              return doubt; // the frame navigated, its process went away or its check threw
             }
           }),
       );
-      return answers.includes(true);
+      return answers.includes(true) || (doubt && answers.length === 0);
     } finally {
       for (const t of timers) clearTimeout(t);
     }

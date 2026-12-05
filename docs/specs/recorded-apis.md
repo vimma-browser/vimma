@@ -158,12 +158,14 @@ agent-apis to be in force.
    frame) at the time of the request. Such a request leaves no shape. The seen list gives only
    their number, `3 requests not recorded (order or payment)`. (Since changed, a
    clarification: a frame that has not said within 3 seconds whether it shows a card field is
-   waited for 3 seconds more, and counts as a card field when it has still not answered or has
-   gone away (navigated, or its process ended) after the first 3 seconds, because a frame slow
-   to answer on a busy machine left a basket page's requests out (seen once on
-   Verkkokauppa.com under a load average of about 40). An answer within the 6 seconds counts
-   as it says; nothing is loosened for a page that shows a card field, and the agent
-   checkpoint's own wait of mcp-checkpoints C6 is unchanged.)
+   waited for 3 seconds more, because a frame slow to answer on a busy machine left a basket
+   page's requests out (seen once on Verkkokauppa.com under a load average of about 40). A late
+   frame's answer counts as it says, as an answer in time always did; a frame that has still
+   not answered then, or that goes away (navigates, or its process ends) at any time, counts
+   as a card field, because a doubt costs a recording only a request left out. The requests a
+   tab makes in the first 3 seconds of a check share it, and a later one starts its own, so
+   that no request is judged by answers older than that. The agent checkpoint's own wait of
+   mcp-checkpoints C6 is unchanged.)
 
    (Since changed: `card` alone in a read's path and a basket under `checkout` are recorded,
    and telemetry writes are left out and counted apart; behaviours 65 and 66.)

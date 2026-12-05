@@ -401,7 +401,8 @@ async function finish(p, cut) {
  */
 function cardsOf(r, browser) {
   const running = r.cards.get(browser);
-  const now = Date.now();
+  // Monotonic, so that a change of the clock neither stretches nor ends a check's sharing.
+  const now = ChromeUtils.now();
   if (running && now - running.at < CARDS_MS) return running.check;
   const check = (
     deps?.actors?.agentCards(browser, CARDS_MS, { lateMs: CARDS_MS }) ?? Promise.resolve(true)

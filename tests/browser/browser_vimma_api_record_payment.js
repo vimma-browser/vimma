@@ -119,6 +119,14 @@ addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
     const card = await openShop({ query: "frame=pay" });
     const p = await frameOf(plain);
     const c = await frameOf(card);
+    // Each frame's own process, so that its busy loop delays only its answer, not the request.
+    for (const { top, frame } of [p, c]) {
+      Assert.notEqual(
+        /** @type {CanonicalBrowsingContext} */ (frame).currentWindowGlobal?.osPid,
+        /** @type {CanonicalBrowsingContext} */ (top).currentWindowGlobal?.osPid,
+        "the frame of another site answers in a process of its own",
+      );
+    }
     await startShopRecording(plain);
 
     // Busy past the first wait, within the second: no card field, so the request is kept.
@@ -143,6 +151,36 @@ addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
     await idle;
 
     Assert.equal(ApiRecorder.status()?.count, 1, "the basket and the search left no shape");
+  });
+});
+
+// A check is shared only by the requests of its first 3 s (RA7): a request made later, after
+// the page has shown a card field, is judged by a check of its own, not by the older answers of
+// a check that a late frame still holds open.
+addShopTask(async function a_request_after_the_first_wait_starts_its_own_check() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const plain = await openShop({ query: "frame=plain" });
+    const p = await frameOf(plain);
+    await startShopRecording(plain);
+
+    const { idle } = await busyFrame(p.frame, 4500, p.top);
+    const asked = Date.now();
+    Assert.equal((await shopCall(plain, "product", [1])).status, 200, "a read, its check open");
+    await TestUtils.waitForCondition(
+      () => Date.now() - asked >= 3300,
+      "the first check is past its first wait",
+      100,
+      100,
+    );
+    Assert.ok(!ApiRecorder.status()?.count, "the read still waits for the late frame");
+    await shopCall(plain, "showCardField");
+    Assert.equal((await shopCall(plain, "search", ["oat"])).status, 200, "a search, later");
+    await until(() => ApiRecorder.running?.excluded === 1, "the later search is left out");
+    await until(() => ApiRecorder.status()?.count === 1, "the read is kept");
+    await idle;
+    Assert.equal(ApiRecorder.running?.excluded, 1, "and only the search left out");
   });
 });
 
@@ -173,16 +211,20 @@ function fakeBrowser(answers) {
   );
 }
 
-// The second wait of agentCards (behaviour 8, RA7), frame by frame: within the first wait an
-// answer counts as it says and a frame gone counts as none; past it, an answer in the second
-// wait counts as it says, and a frame that goes away or never answers counts as a card field.
-// Without lateMs (the agent checkpoint's call) a late frame counts at once, as before.
+// The second wait of agentCards (behaviour 8, RA7), frame by frame: an answer within either
+// wait counts as it says, and a frame that goes away at any time, answers after both waits or
+// never answers counts as a card field. Without lateMs (the agent checkpoint's call, C6) a late
+// frame counts at once and a frame gone counts as none, as before.
 add_task(async function agent_cards_waits_once_more_for_a_late_frame() {
   const ms = 500;
   const cases =
     /** @type {[string, { at: number, answer: boolean | "reject" | "never" }[], number, boolean][]} */ ([
       ["no card, in time", [{ at: 10, answer: false }], ms, false],
-      ["gone in time", [{ at: 10, answer: "reject" }], ms, false],
+      ["gone in time", [{ at: 10, answer: "reject" }], ms, true],
+      ["gone in time, without a second wait", [{ at: 10, answer: "reject" }], 0, false],
+      ["no card, after both waits", [{ at: 1250, answer: false }], ms, true],
+      ["no frame to ask", [], ms, true],
+      ["no frame to ask, without a second wait", [], 0, false],
       ["no card, late", [{ at: 750, answer: false }], ms, false],
       ["a card, late", [{ at: 750, answer: true }], ms, true],
       ["gone after the first wait", [{ at: 750, answer: "reject" }], ms, true],
