@@ -586,7 +586,7 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
       Assert.stringContains(
         agentLineText(),
         "get-api-search (reads) · keeps 1 value the site sent every time: source webshop · " +
-          `for "${PURPOSE}"`,
+          `the agent says "${PURPOSE}"`,
         "the question shows the value before the agent's purpose",
       );
       await until(() => {
