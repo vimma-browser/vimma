@@ -600,6 +600,49 @@ export const AgentActors = {
   },
 
   /**
+   * The password and payment card fields any frame of `browser` shows, for the words of a show's
+   * or a payment's question (docs/specs/agent-task-sites.md T7). A frame that fails or does not
+   * answer within `ms` adds nothing: the words warn, and no step waits on them.
+   * @param {MozBrowser} browser
+   * @param {number} ms
+   * @returns {Promise<{ password: boolean, card: boolean }>}
+   */
+  async agentSecretFields(browser, ms) {
+    const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
+    /** @type {number | undefined} */
+    let timer;
+    /** @type {Promise<null>} */
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    try {
+      const answers = await Promise.all(
+        frames
+          .filter((bc) => bc.currentWindowGlobal)
+          .map(async (bc) => {
+            try {
+              const r = await Promise.race([
+                actorFor(bc)?.sendQuery("Vimma:AgentSecretFields"),
+                late,
+              ]);
+              return r && typeof r === "object"
+                ? /** @type {{ password?: unknown, card?: unknown }} */ (r)
+                : null;
+            } catch {
+              return null; // the frame navigated or its process went away
+            }
+          }),
+      );
+      return {
+        password: answers.some((a) => a?.password === true),
+        card: answers.some((a) => a?.card === true),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  /**
    * What a payment's question needs of the control an agent's step presses (docs/specs/
    * mcp-checkpoints.md C6, C7): its words and the total the page states before it, checked like
    * any reply from a content process; null when it is gone or the reply is malformed.

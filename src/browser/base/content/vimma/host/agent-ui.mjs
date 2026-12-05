@@ -14,6 +14,7 @@ import {
   agentAlertText,
   agentState,
   checkpointNotice,
+  siteAddedNotice,
   deniedNotice,
   FULL_CONTROL,
   grantNotice,
@@ -353,6 +354,13 @@ function onGate(event) {
       // mcp-checkpoints Behaviour 6: where the form went, or where the payment was made; for a
       // proposal, whether it is tried or kept (agent-apis behaviour 30).
       w.notice(checkpointNotice(event.question, false, event.choice));
+    } else if (
+      event.kind === "answered" &&
+      event.answer === "here" &&
+      event.question.what?.newSite
+    ) {
+      // docs/specs/agent-task-sites.md T5: the site is the task's until the grant ends.
+      w.notice(siteAddedNotice(event.question));
     } else if (event.kind === "answered" && event.answer === "here") {
       // mcp-consequence Behaviour 4: that button on that site, for the rest of the grant.
       w.notice(checkpointNotice(event.question, true));

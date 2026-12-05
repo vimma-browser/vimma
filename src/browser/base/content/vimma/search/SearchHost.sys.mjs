@@ -320,6 +320,20 @@ export const SearchHost = {
   },
 
   /**
+   * The host of the default engine's results, or "" before the search service is ready: a
+   * search's words go to it, so an agent's task starts with its site
+   * (docs/specs/agent-task-sites.md T2).
+   */
+  get defaultHost() {
+    const s = lazy.SearchService;
+    try {
+      return (s.isInitialized && s.defaultEngine?.getSubmission("vimma")?.uri.asciiHost) || "";
+    } catch {
+      return "";
+    }
+  },
+
+  /**
    * about:vimma's Search line (decision 14): the default and whether the file set it, the
    * aliases that applied with their engines.
    */

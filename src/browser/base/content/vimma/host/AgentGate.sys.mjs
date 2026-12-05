@@ -39,6 +39,7 @@ import {
   logPlace,
   offersMore,
 } from "../core/agent-prompt.mjs";
+import { siteKey } from "../core/task-sites.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 
@@ -61,9 +62,12 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  */
 
 /**
- * @typedef {{ allow: true, grant?: { until: number }, choice?: "try" | "keep" }
+ * @typedef {{ allow: true, grant?: { until: number }, choice?: "try" | "keep",
+ *   answered?: true }
  *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled" }}
- *   Outcome  `choice`: `t` or `k` on a proposal's question (docs/specs/agent-apis.md behaviour 30)
+ *   Outcome  `choice`: `t` or `k` on a proposal's question (docs/specs/agent-apis.md behaviour
+ *   30); `answered`: the user answered this request's own question yes, so its site joins the
+ *   task's sites (docs/specs/agent-task-sites.md T3)
  * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
  * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *   asked: number, deadline: number | null }} Question  `deadline`: null for a conversation's
@@ -269,6 +273,7 @@ function settle(resolved, grant, answered, here = false, choice = undefined, mor
             allow: true,
             ...(grant ? { grant: { until: grant.until } } : {}),
             ...(choice && r.id === answered ? { choice } : {}),
+            ...(r.id === answered ? { answered: /** @type {true} */ (true) } : {}),
           }
         : /** @type {Outcome} */ ({ allow: false, reason: r.reason }),
     );
@@ -488,6 +493,18 @@ export const AgentGate = {
     // A dangerous download is allowed for that one file only (decision 31 d): no grant.
     const asked = fieldsOf(question?.what);
     if (answer.kind === "grant" && (asked.danger || asked.unscanned)) return null;
+    // docs/specs/agent-task-sites.md T5: under a grant, an address on a site the task has not
+    // used is one yes or no, and its `y` allows that site for the rest of the grant, as `a`
+    // allows a form's button (K5). The grant ended while it waited: a yes to this call alone.
+    const newSite = fieldsOf(asked.newSite).key;
+    if (question && typeof newSite === "string" && !isCheckpoint(question)) {
+      if (answer.kind === "grant" || answer.kind === "here") return null;
+      if (answer.kind === "mute") final = { kind: "deny" };
+      if (answer.kind === "once") {
+        const granted = queue.grants(Date.now()).some((g) => g.conn === question.conn);
+        final = granted ? { kind: "here", key: newSite } : { kind: "once" };
+      }
+    }
     // A checkpoint is one yes or no (mcp-checkpoints Behaviour 1, 2): a grant answer allows that
     // step once and makes no grant, and its `x` is a plain no, so the agent goes on under the
     // grant it had.
@@ -558,6 +575,14 @@ export const AgentGate = {
     const made = queue.grantConnection(conn);
     if (made) changed();
     return made;
+  },
+
+  /**
+   * Whether `conn`'s grant in force holds `site` among its task's sites (agent-task-sites T4).
+   * @param {ConnId} conn @param {string} site
+   */
+  hasTaskSite(conn, site) {
+    return queue.allows(conn, siteKey(site), Date.now());
   },
 
   /**

@@ -64,6 +64,7 @@ import {
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { noteUserSite, noteUserText, siteOfUrl } from "../ctl/agent-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
 import { AGENT_CONFIG_TOPIC, McpHost } from "../host/mcp-ops.mjs";
@@ -821,6 +822,10 @@ export const AgentChat = {
     /** The send's effect on the grant: made by Enter, ended by ctrl+Enter (B18). */
     const applyGrant = () => {
       c.asking = ask;
+      // docs/specs/agent-task-sites.md T2: the hosts the user names in the conversation, a
+      // message restored from an earlier session included, are sites of its tasks.
+      for (const m of c.stored) if (m.kind === "user") noteUserText(c.conn, m.text);
+      noteUserText(c.conn, text);
       return ask ? AgentGate.endGrant(c.conn) : AgentGate.grantConnection(c.conn);
     };
     if (c.task && !c.stopped && !takesSteering(c.provider)) {
@@ -1331,6 +1336,8 @@ export const AgentChat = {
   give(id, tab, title, line = `you gave tab "${title}"`) {
     const c = conversation(id);
     AgentTabOwners.give(tab, c.conn);
+    // docs/specs/agent-task-sites.md T2: a tab the user gives is on a site of the task.
+    noteUserSite(c.conn, siteOfUrl(tab.linkedBrowser?.currentURI?.spec ?? ""));
     c.transcript.notice(line);
     changed();
   },

@@ -836,7 +836,12 @@ addTidyTask(async function test_repeated_list_leaves_out_unchanged_lines() {
   Assert.ok(!("repeated" in fresh.result), "another connection's first list is in full");
   // Another site's page is given in full, and so is a step's list after it.
   const other = FORM.replace("https://example.com", "https://example.org");
-  const open = await c.call("agent-open", { url: other, tab: idOf(tab), elements: true });
+  // Its site is new to the task, which asks once (docs/specs/agent-task-sites.md T5).
+  const opening = c.request("agent-open", { url: other, tab: idOf(tab), elements: true });
+  const site = await question();
+  Assert.ok(site.what.newSite, "the other site asks first");
+  AgentGate.answer(site.id, { kind: "once" });
+  const open = await c.response(opening);
   Assert.ok(open.ok, `an open of another site lists it: ${JSON.stringify(open.error)}`);
   Assert.ok(!("repeated" in open.result), "a list of another site is in full");
   c.close();

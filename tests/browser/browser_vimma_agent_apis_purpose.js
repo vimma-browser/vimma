@@ -298,10 +298,12 @@ add_task(async function a_base_the_description_does_not_name_is_refused_without_
     Assert.stringContains(e.error?.message ?? "", "no operations");
     Assert.stringContains(e.error?.message ?? "", "nothing was asked");
     const outcomes = proposalRows(since).map((row) => row.outcome);
-    Assert.equal(outcomes.length, 4, "two proposals, each run under the grant and stopped");
-    Assert.ok(
-      outcomes.every((o) => o === "grant" || o === "stopped"),
-      `nothing was asked, only run under the grant and stopped: ${outcomes.join(", ")}`,
+    // The first download's site is new to the task, so it asks once and its yes adds the site
+    // (docs/specs/agent-task-sites.md T5); the proposal's own question is never reached.
+    Assert.deepEqual(
+      outcomes,
+      ["yes", "stopped", "grant", "stopped"],
+      `only the site was asked, then each ran under the grant and stopped: ${outcomes.join(", ")}`,
     );
     Assert.deepEqual(await tomlFiles(folder), [], "nothing was written");
     Assert.deepEqual(await cacheFiles(), []);

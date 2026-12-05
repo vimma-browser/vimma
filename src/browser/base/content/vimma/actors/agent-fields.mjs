@@ -1231,6 +1231,27 @@ export function cardFieldShown(doc) {
 }
 
 /**
+ * Whether `doc` shows a password field (docs/specs/agent-task-sites.md T7): an input of type
+ * password, or one whose autocomplete names a password, that the page shows.
+ * @param {Document} doc
+ */
+export function passwordFieldShown(doc) {
+  return controlsIn(doc, doc).some((el) => {
+    if (!isHTML(el, "input")) return false;
+    let auto = "";
+    try {
+      auto = String(autocompleteOf(el) ?? "");
+    } catch {
+      // no autocomplete to read: judged by its type
+    }
+    if (el.type !== "password" && !auto.endsWith("-password")) return false;
+    if (!el.checkVisibility({ visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+}
+
+/**
  * The text of the nearest element before `el` in reading order that states a total (C7), or of
  * the last one in the document when there is no `el` (a key step). Elements with many children
  * or much text are containers and are skipped, so the quote is the line that states it; an

@@ -26,6 +26,7 @@ import { quietVerdict } from "../core/agent-wait.mjs";
 import {
   actTargetOf,
   cardFieldShown,
+  passwordFieldShown,
   defaultSubmitOf,
   fillField,
   fillTargetOf,
@@ -179,6 +180,19 @@ export class AgentPage {
     } catch (e) {
       console.error("vimma agent checkpoint: card fields", e);
       return true;
+    }
+  }
+
+  secretFields() {
+    // A show's or a payment's question (docs/specs/agent-task-sites.md T7): whether this frame
+    // shows a password or a payment card field. A failure says neither: the words only warn.
+    const doc = this.#actor.document;
+    if (!doc) return { password: false, card: false };
+    try {
+      return { password: passwordFieldShown(doc), card: cardFieldShown(doc) };
+    } catch (e) {
+      console.error("vimma agent: secret fields", e);
+      return { password: false, card: false };
     }
   }
 

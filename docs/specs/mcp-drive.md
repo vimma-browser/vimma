@@ -203,6 +203,8 @@ char? }` actions (`:18`) over a compiled keymap trie, with counts in normal mode
    It goes through the same workspace switch as `:ws agent` (`host/workspace-ops.mjs`), so the
    user's previous workspace becomes the alternate and its split is parked as on any switch.
    If the agent tab is a pane of a split in the agent workspace, that pane gets focus.
+   (Since changed: the question says when the page is on a site the task has not used and when
+   it asks for a password or a payment card; [agent-task-sites](agent-task-sites.md) T7.)
 3. **Getting back.** `ctrl+^` returns to the workspace, tab and split the user was in, because
    the switch is an ordinary one and the agent workspace already never becomes another
    workspace's alternate (vimma-mcp decision 9). The notice after the switch says so:

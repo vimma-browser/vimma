@@ -14,7 +14,8 @@ question, never in its place. `agent-tabs.mjs` is restricted too (`RESTRICTED` i
 the built-in agent reaches tab ownership only through `AgentTabOwners` there.
 `ctl/agent-waits.mjs` (load waits, time limits, the raise of a tab's process) and
 `ctl/agent-steps.mjs` (which `vimma_keys` step acts first and whether it may pay, so that the
-question says so, mcp-checkpoints C6 and C7; what a submission shows; the cuts of a reply) import
+question says so, mcp-checkpoints C6 and C7; what a submission shows; the cuts of a reply) and
+`ctl/agent-sites.mjs` (the sites a task starts with and the redirect guard of M95) import
 neither the gate nor the tab model: `agent-commands.mjs` finds the tab, asks, re-checks, and
 passes them the tab.
 
@@ -173,7 +174,10 @@ its `kinds` ask for `hover`.
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
 keys, click buttons that do not submit a form, fill fields, take screenshots and download (not
 dangerous or unscanned files) without asking until it ends. An open can carry in its URL what the
-agent read, so a grant is a grant to fetch any http or https address from the agent workspace. What
+agent read, so a grant was a grant to fetch any http or https address from the agent workspace;
+since [agent-task-sites](../specs/agent-task-sites.md), an address the agent writes itself to a
+site outside its task's sites asks once per site (M95), while a link the page offers is still
+followed unasked. What
 limits it: the agent workspace's container holds none of your other logins (vimma-mcp decision 7),
 so what an agent can read is what the agent workspace holds, and, with
 [agent-apis](../specs/agent-apis.md), what each service of `apis/` with a token can read once
@@ -3581,6 +3585,53 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_command_running_when_the_key_comes_gets_the_refusal`](../../tests/browser/browser_vimma_login_guard.js),
   [`another_page_suspends_the_wait_which_holds_only_its_own_tab`](../../tests/browser/browser_vimma_login_guard.js),
   [`a_key_that_focuses_no_field_waits_only_a_moment`](../../tests/browser/browser_vimma_login_guard.js)
+- M95. Under a grant, a call that sends what an agent wrote itself to a site outside its task's
+  sites ([agent-task-sites](../specs/agent-task-sites.md) T1 to T6) **must** ask, once per
+  site (a registrable domain): `agent-open` of an address, into a new tab or an agent tab;
+  `agent-fill` without `submit`, once for each site of the fields' frames (by the site of the
+  frame document's principal, so an about:srcdoc or about:blank frame counts as its page's site,
+  and the tab's site when it has no host); and the description download
+  of `agent-api-propose`. The question names the site, takes only `y` and `n` (`a` and counts
+  answer nothing, `x` is a plain no), and its `y` adds the site to the grant's allowances
+  (`site:<site>`, mcp-consequence K5), which end with the grant and are never kept for a
+  reconnect. A task's sites are the hosts the user named in a conversation's messages and the
+  sites of the tabs the user gave it; the site of the address each question of the connection
+  the user answered yes showed, before or during a grant, for as long as the connection lasts
+  (not a show or a checkpoint);
+  the sites of the services in force for the connection in `apis/`; and the default search
+  engine's. An agent's reply, page text, a followed link and the other tabs a connection sees
+  when its grant is made **never** add one. A call that a grant let run without its
+  own question (a grant made or released while it waited) asks for its site before it runs.
+  Without a grant nothing changes (M1). Following a link the page offers (M18, M29), back,
+  forward and `gu` stay unasked, as before. Under a grant, a redirect (a 3xx with a `Location`) of
+  a top-level load an agent addressed itself, to a site that is neither the one it addressed nor
+  the task's, **must** be cancelled when its response is examined, before the redirect's request
+  is sent (from the network, the cache, or a cached redirect a 304 confirms); a `vimma_open` that
+  waits for its page fails naming the host, and `:mcp log` has a `stopped` row (M23). Not
+  covered: a redirect made by the page's script, a meta refresh or a `Refresh` header (a new load
+  of the page's own), or a service worker's synthetic redirect; a redirector on a task site that
+  transforms what it forwards; the choice among a page's links; what an agent sends to the
+  task's own sites; a form on an off-task page that sends only numbers or the page's own choices
+  (M28's harmless form); hosts in text the user pastes into a message, which count as named.
+  [`hostsInText: the hosts a user's message names (T2)`](../../packages/vimma-core/test/task-sites.test.ts),
+  [`the queue's task sites: allows (T3, T4)`](../../packages/vimma-core/test/task-sites.test.ts),
+  [`the question of an address on a site the task has not used (T5)`](../../packages/vimma-core/test/task-sites.test.ts),
+  [`test_an_mcp_agents_open_of_a_new_site_asks_once_under_its_grant`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_without_a_grant_an_open_asks_as_before`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_a_redirect_of_an_agents_own_load_to_a_new_site_is_stopped`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_text_typed_into_a_page_of_a_new_site_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_a_fill_in_a_srcdoc_frame_asks_for_the_site_of_its_page`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_a_weekly_shop_the_user_names_asks_nothing_more`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_a_weekly_shop_the_agent_addresses_itself_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.js),
+  [`test_the_default_search_engines_site_is_every_tasks`](../../tests/browser/browser_vimma_agent_task_sites.js)
+- M96. The show question (M19) and a payment's question (M33) **must** say, in the warning colour,
+  ` · a site this task has not used` when the page's site is not the task's under a grant (M95),
+  and ` · asks for a password`, ` · asks for a payment card` or both when a frame of the page
+  shows such a field, judged by each frame's child (`Vimma:AgentSecretFields`: a shown input of
+  type `password` or with a `*-password` autocomplete, and the card fields of M33). A frame that
+  does not answer in time adds nothing: the words warn, and both questions ask every time anyway.
+  [`the show and pay questions' words about the page (T7)`](../../packages/vimma-core/test/task-sites.test.ts),
+  [`test_the_show_question_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

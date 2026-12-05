@@ -176,7 +176,9 @@ add_task(async function a_proposal_asks_with_t_k_and_n_and_a_no_writes_nothing()
     const c = await agentClient();
     await grant(c);
     const id = c.request("agent-api-propose", PROPOSAL);
-    const q = await question();
+    // The description's site is new to the task, which asks once before the download
+    // (docs/specs/agent-task-sites.md T5); proposalQuestion answers that yes.
+    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
@@ -221,7 +223,7 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
     // `a` or a count is no answer to a proposal: its write outlasts the connection, so only `k`
     // adds it (`t` tries it, browser_vimma_agent_apis_try.js). The question still waits.
     const id = c.request("agent-api-propose", PROPOSAL);
-    const q = await question();
+    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
     Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: null }), null);
     Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 5 }), null);
     Assert.equal(AgentGate.waiting[0]?.id, q.id, "a and a count leave the question waiting");
@@ -486,6 +488,11 @@ add_task(async function a_config_unread_after_the_download_asks_nothing() {
       ApiHost._afterProposalDownloadForTests = async () => McpHost.configure(null);
       const id = c.request("agent-api-propose", PROPOSAL);
       const answered = () => c.messages.some((m) => m.type === "response" && m.id === id);
+      // The description's site is new to the task: that asks before the download
+      // (docs/specs/agent-task-sites.md T5), and its yes lets the download run.
+      const site = await question();
+      Assert.ok(site.what.newSite, "the site of the description asks first");
+      AgentGate.answer(site.id, { kind: "once" });
       await until(() => answered() || AgentGate.waiting.length > 0, "asked or answered");
       Assert.equal(AgentGate.waiting.length, 0, "no question while config.toml is unread");
       const r = await c.response(id);

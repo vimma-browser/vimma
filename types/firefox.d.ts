@@ -2472,6 +2472,8 @@ interface SearchEngine {
   readonly aliases: string[];
   readonly hidden: boolean;
   readonly _urls?: { readonly type: string; readonly template: string }[];
+  /** The address of a search for `terms`; null for a type the engine has no URL for. */
+  getSubmission(terms: string): { readonly uri: nsIURI } | null;
 }
 // engine/toolkit/components/search/UserSearchEngine.sys.mjs: an engine the user (or Vimma) added.
 interface UserSearchEngine extends SearchEngine {

@@ -614,6 +614,17 @@ support-files = ["file_vimma_agent_coop.sjs", "head_vimma_control.js"]
 ["browser_vimma_agent_load_error.js"]
 support-files = ["head_vimma_control.js"]
 
+["browser_vimma_agent_task_sites.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_sign_in.html",
+  "file_vimma_agent_srcdoc_field.html",
+  "file_vimma_agent_userinfo_redirect.sjs",
+  "file_vimma_agent_untitled.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_mcp_agent_pages.js"]
 support-files = [
   "file_vimma_agent_page.html",

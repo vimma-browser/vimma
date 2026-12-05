@@ -438,6 +438,15 @@ export const AgentAct = {
   },
 
   /**
+   * The password and payment card fields `browser`'s page shows, for a show's or a payment's
+   * question (docs/specs/agent-task-sites.md T7).
+   * @param {MozBrowser} browser
+   */
+  secretFields(browser) {
+    return AgentActors.agentSecretFields(browser, COLLECT_TIMEOUT_MS);
+  },
+
+  /**
    * What a submission by the control `target` presses sends, for its question (docs/specs/
    * mcp-checkpoints.md Behaviour 4), or null when the page did not say in time; `skip`: the
    * fields the same call fills, which its question shows with their new values.

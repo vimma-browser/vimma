@@ -1081,6 +1081,15 @@ export class AgentQueue {
   }
 
   /**
+   * Whether `conn`'s grant in force holds the allowance `key` (agent-task-sites T4).
+   * @param {ConnId} conn @param {string} key @param {number} now
+   */
+  allows(conn, key, now) {
+    const c = this.conns.get(conn);
+    return !!c && c.grant > now && !!c.allowed?.has(key);
+  }
+
+  /**
    * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42): counted
    * under `key` while `conn`'s grant is in force and the connection is not muted, at most the
    * allowance's count of times; after the last it covers nothing. The caller has checked that the

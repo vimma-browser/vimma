@@ -221,12 +221,15 @@ export async function grantSession({
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   tries = 10,
   waitMs = 1200,
+  key = "a",
 }: {
   call: () => Promise<{ isError?: boolean; content?: any[] }>;
   sendKeys: (keys: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
   tries?: number;
   waitMs?: number;
+  /** The answer pressed: `a` for the grant, `y` for a site the task names. */
+  key?: string;
 }) {
   let settled: { r?: any; e?: unknown } | null = null;
   call().then(
@@ -236,7 +239,7 @@ export async function grantSession({
   for (let i = 0; i < tries && !settled; i++) {
     await sleep(waitMs);
     if (settled) break;
-    await sendKeys("a");
+    await sendKeys(key);
   }
   await sleep(0);
   const s = settled as { r?: any; e?: unknown } | null;
