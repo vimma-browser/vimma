@@ -14,7 +14,7 @@ files and privacy are in [12-agents-mcp.md](12-agents-mcp.md) (M87 to M90),
 [09-privacy-defaults.md](09-privacy-defaults.md) (P13).
 
 **Reach:** only you start, stop and keep a recording, with `:api record` and its question;
-RA14, which is not built yet, lets an agent ask you to start one in its own tabs and stop the
+RA14, which is not built yet, lets an agent ask you to start one in the agents' tabs and stop the
 one it asked for. Pages
 of the recorded site, and an agent driving them, decide which requests the site makes while it
 runs. An agent connected over MCP, and a conversation of the built-in agent, reaches a kept
@@ -81,9 +81,9 @@ container's origin attributes carries that container's cookies and no other's (M
   made by a page's script with `fetch` or `XMLHttpRequest`, and has a JSON reply (content type `application/json` or a type ending in `+json`); documents,
   images, scripts, fonts, beacons, WebSockets and requests to other sites are ignored
   (behaviours 1, 7 and 32, decision 2). Only the agent workspace's own container is observed,
-  not a conversation's, whose pages are a conversation's own; RA14, not built yet, adds the one
-  case in which a conversation's container is observed, for a recording that conversation asked
-  for. Vimma's own requests are
+  not a conversation's, whose pages are a conversation's own; RA14, not built yet, widens this
+  to every agent container, the agent workspace's own and each conversation's, for every
+  recording, yours included. Vimma's own requests are
   **never** observed: the document that made a request must be https on the site, so a request
   whose loading or triggering principal is the system's, an add-on's or a frame of another site
   inside the site's page is turned away, as is one that comes from no tab (the parent's API
@@ -410,7 +410,7 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_kept_service_records_again_only_on_its_site`](../../tests/browser/browser_vimma_api_record_stale.js).
 - RA14. An agent may ask you to start a recording, and **only** your `y` starts it (spec
-  behaviours 46 to 55, decisions 29 to 35). `vimma_api_record` (`agent-api-record`, M94) with
+  behaviours 46 to 55, decisions 29 to 36). `vimma_api_record` (`agent-api-record`, M94) with
   `start` **must** ask every time, under any grant, with `y` and `n` only, in the words of
   `:api record`'s notice with the agent's name in front; nothing is observed before the `y`,
   and the `y` makes and lengthens no grant. A start **must** be refused, with no question of
@@ -423,11 +423,11 @@ container's origin attributes carries that container's cookies and no other's (M
   your `n` no start for that site is asked again in that task or on that connection, so that
   an agent a page steers cannot wear you down with the question; a new task, which only you
   send, and a new connection count again.
-  Such a recording **must** observe only the caller's own container, across its tabs on the
-  site: the agent workspace's own for an agent connected over MCP, and a conversation's own
-  for a conversation of the built-in agent, an agent CLI it runs included. It **never**
-  observes another conversation's container, the agent workspace's own for a conversation's
-  recording, another workspace or a private window. RA2 and RA5 to RA8 hold for it unchanged:
+  Every recording, this one and yours, **must** observe only the agent containers, across
+  their tabs on the site: the agent workspace's own and each conversation's own (M80), so
+  that it follows agents into the tabs they open (decision 36). It **never** observes another
+  workspace or a private window, and `:api record` starts on a tab of any agent container and
+  is refused outside them. RA2 and RA5 to RA8 hold for it unchanged:
   the mark shows, only shapes are kept, order and payment requests leave no shape, and
   nothing is callable before your answer to a proposal or your keep in the picker.
   It **must** end when the caller stops it, on your `:api record stop`, when the
@@ -442,8 +442,8 @@ container's origin attributes carries that container's cookies and no other's (M
   stops or approves a recording, and no control-socket command but the agent role's
   `agent-api-record` names one.
   **⚠ gap** ([#2029](https://github.com/vimma-browser/vimma/issues/2029)): none of this is built. Until it is, RA1, RA3 and RA4 hold as they are
-  written, with their tests: no agent tool or command starts or stops a recording, and no
-  conversation's container is observed.
+  written, with their tests: no agent tool or command starts or stops a recording, and only
+  the agent workspace's own container is observed.
 
 **Limits.** These rules do not cover:
 

@@ -54,7 +54,8 @@ write's question with `m`, which allows 50 more writes of that operation. A conv
 calls use the sign-in the user made in that conversation, or, once the user allows it for a
 service, the agent workspace's. The user starts a recording with a command, or tells an agent
 to record while it does a task: the agent then asks for the recording, and the user's yes
-starts it in that agent's own tabs.
+starts it. Either way the recording covers every agent tab on the site: the agent
+workspace's own and each conversation's.
 
 ## Problem
 
@@ -104,6 +105,9 @@ agent-apis to be in force.
    in the agent workspace, when its page is not `https`, when its host fails agent-apis
    behaviour 4 (a local address), in a private window, when a recording is already running,
    and when the name is taken by a service that is not a recording of the same site.
+   (Since changed: a tab of any agent container starts it, the agent workspace's own or a
+   conversation's own (M80), so the refusal that the tab is not in the agent workspace is
+   said only of a tab outside them; decision 36.)
 2. Before the recording starts, Vimma shows a notice in its own interface and takes `y` or
    `n`:
 
@@ -134,7 +138,9 @@ agent-apis to be in force.
    type is JSON (`application/json` or a type ending in `+json`). A GraphQL request is such a
    request whose JSON body, or query string, holds a `query` or a persisted-query hash. Every
    other request is ignored: documents, images, scripts, fonts, beacons, WebSockets, requests
-   to other sites, and requests of other workspaces.
+   to other sites, and requests of other workspaces. (Since changed: a tab of any agent
+   container, the agent workspace's own and each conversation's own (M80), for every
+   recording, whoever started it; decision 36.)
 8. A request is **never** recorded when its path, its GraphQL operation name or its body's
    top-level field names hold one of the words order, checkout, pay, payment, purchase, buy,
    billing or card, or a phrase of `PAY_PHRASES`, matched as agent-apis behaviour 50 matches
@@ -760,7 +766,8 @@ The user may tell an agent, in words, to record a site's API while it does a tas
 basket with the week's groceries and record the shop's API while you do it". The agent then asks for the
 recording with a tool, and the user's `y` starts it. In behaviours 46 to 55 the **caller** is
 the agent that calls the tool, and the **caller's container** is its own, as the terms above
-define both. `:api record` stays as behaviours 1 to 4 have it.
+define both. `:api record` stays as behaviours 1 to 4 have it, and every recording observes
+the agent containers of decision 36.
 
 46. `vimma_api_record` is an agent tool, for an MCP agent and for a conversation of the
     built-in agent, an agent CLI it runs included. It takes `action`, which is `"start"` or
@@ -825,15 +832,14 @@ define both. `:api record` stays as behaviours 1 to 4 have it.
     without a recording; for an MCP agent it adds that the user can start one with
     `:api record <name>`. An `n` counts towards the mute as a no to any question does (M3).
     A question that ends without an answer holds nothing back but its count.
-50. An agent's recording observes what behaviour 7 says, with the caller's container in
-    place of the agent workspace: the requests of every tab of that container whose
-    top-level page is on the site, to the site's own hosts. That is the agent workspace's
-    own container for an MCP agent and the conversation's own for a conversation. A tab the
-    agent opens on the site during the recording is observed from its first request, and a
-    tab that leaves the site is not observed while it is elsewhere. The recording **must
-    not** observe any other container: for a conversation's recording neither the agent
-    workspace's own nor another conversation's, and never another workspace or a private
-    window. Behaviours 8 to 14 hold unchanged: order and payment requests leave no shape, no
+50. An agent's recording observes what behaviour 7 says of every recording: the requests of
+    every tab of an agent container whose top-level page is on the site, to the site's own
+    hosts. The agent containers are the agent workspace's own and each conversation's own
+    (M80), whichever agent asked (decision 36). A tab an agent opens on the site during the
+    recording is observed from its first request, in whichever of those containers it
+    opens, and a tab that leaves the site is not observed while it is elsewhere. The
+    recording **must not** observe any other container: never another workspace or a
+    private window. Behaviours 8 to 14 hold unchanged: order and payment requests leave no shape, no
     value is kept, raw traffic stays in memory until the stop, and the stop leaves a seen
     list.
 51. An agent's recording stops:
@@ -844,8 +850,7 @@ define both. `:api record` stays as behaviours 1 to 4 have it.
       conversation's recording;
     - when the caller's connection closes, for an MCP agent's, and when the conversation is
       deleted;
-    - when the caller's container is no longer an agent's: the agent workspace removed or
-      replaced by another workspace;
+    - when the agent workspace is removed or replaced by another workspace;
     - when Vimma quits, when MCP is turned off, and at a cap (behaviours 4 and 33).
 
     It does **not** stop when the tab it started on closes, nor when the caller's grant
@@ -1047,9 +1052,9 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
    unnoticed or without end. It observes only the agent workspace, because that container
    holds none of the user's other sign-ins (vimma-mcp decision 7), and only the named site's
    own hosts, because a recording that followed a page's third-party requests would describe
-   services the user did not name. (Since changed: a recording that an agent asked
-   for observes that agent's own container, a conversation's included, and does not stop with
-   a tab; decision 31.)
+   services the user did not name. (Since changed: every recording observes every agent
+   container, the agent workspace's own and each conversation's own, decision 36; one that an
+   agent asked for does not stop with a tab, decision 31.)
 3. **Only script-made JSON requests are observed, GraphQL included.** `fetch` and
    `XMLHttpRequest` requests with a JSON reply are what a site's pages use as their API, so
    they are what a structured call can repeat; documents and form submissions stay page steps
@@ -1714,26 +1719,24 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
     agent reaches the site, which may be minutes after the task was sent. Rejected: a shorter
     question for an agent's start, because the notice about the site's terms is the part the
     user must see before each recording (decision 15).
-31. **It records the asking agent's own container, across its tabs.** The recording observes
-    every tab of the caller's container whose top-level page is on the site (behaviour 50),
-    because that container is the one the agent's tools reach and the one whose sign-in the
-    caller's later calls carry (decision 11), so the recorded requests are those of the
-    session the calls will use. The one case where that fails is refused: a conversation
+31. **It follows the agent across its tabs.** The recording observes every tab of the agent
+    containers whose top-level page is on the site (behaviour 50, decision 36), so that a
+    product page opened in a new tab is recorded like the first one: the observer already
+    filters by container and site and not by tab (Research). A conversation's own pages are
+    signed in only as the conversation signed in, so one case is refused: a conversation
     whose calls of a kept service use the agent workspace's sign-in (behaviour 43) would
     record that service again from its own, signed-out pages, and the diff's `y` would then
-    drop the signed-in operations from `only` (behaviour 47). For a conversation, a recording of the agent workspace's own
-    container would see nothing the agent does (M80). It follows the agent across tabs, so
-    that a product page opened in a new tab is recorded like the first one: the observer
-    already filters by container and site and not by tab (Research). It does not stop when
+    drop the signed-in operations from `only` (behaviour 47). It does not stop when
     its first tab closes, because an agent closes tabs as it works, and a recording cut short
     costs the user a second question. The user's own recording keeps that stop (behaviour 4),
     because closing the tab is then the user's act. Rejected: only the tab the recording
     started on, because the requests of the task would be missed whenever the agent opens a
-    link in a new tab. Rejected: every agent container at once, because another
-    conversation's pages carry another sign-in, which the question did not name. Rejected:
-    only the tabs the caller owns, because a tab of the caller's container that no agent owns
-    shares its sign-in on the site, so the narrower rule protects nothing; a page the user
-    opened by hand in that container is observed, shapes only, and that is accepted.
+    link in a new tab. Rejected: only the tabs the caller owns, because a tab of an agent
+    container that no agent owns shares its sign-in on the site, so the narrower rule
+    protects nothing; a page the user opened by hand in an agent container is observed,
+    shapes only, and that is accepted. (Since changed: as first written, this decision
+    observed only the caller's own container and rejected every agent container at once;
+    decision 36 says why every recording now observes them all.)
 32. **A stop asks nothing and ends only the caller's own recording, which also ends with its
     agent.** A stop ends an observation and tells the caller only the counts of the recording
     it asked for, so a question would cost a key for making Vimma observe less. An agent
@@ -1797,6 +1800,31 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
     because every task of every conversation would then pay for three tools it cannot use.
     Rejected: the tool only when the user's message names a recording, because Vimma would
     have to guess what a sentence means.
+36. **Every recording observes every agent container.** A recording, the user's
+    `:api record` and one an agent asked for alike, observes the site's requests in the agent
+    workspace's own container and in each conversation's own (M80), and in no other
+    (behaviours 7 and 50), because agents keep opening new tabs, and the agent that opens a
+    tab decides its container: an MCP agent's tabs are in the agent workspace's own, a
+    conversation's in its own. A recording of one container misses whatever the task does in
+    another: a user who types `:api record` on a tab of the agent workspace while the chat's
+    agent shops in its conversation records nothing of it, and a conversation's recording
+    misses an MCP agent that the same task runs. `:api record` starts on a tab of any agent
+    container for the same reason, so that the user can start it on the tab the agent is
+    using; its refusal that the tab is not in the agent workspace is then said only of a tab
+    outside every agent container. What the wider observer adds is the shapes of requests
+    made with other agent containers' sign-ins, and no value of them is kept (behaviour 10).
+    A call is still made in the call's container with that container's cookies alone
+    (behaviour 24), so a shape seen in one conversation gives no other caller that
+    conversation's sign-in, and an operation seen only where the site was signed in fails
+    or asks for a sign-in from a container without one (decision 21). The user's other
+    workspaces and private windows stay out, because they hold the user's own sign-ins
+    (decision 2). One site to a recording, one recording at a time, the exclusion of order
+    and payment requests, shapes only and the caps hold unchanged. The accepted cost: the
+    question names the site and not the containers, so a `y` to one agent's start also
+    records the site's requests of another agent at work on that site meanwhile, shapes
+    only, and the mark shows it. Rejected: the caller's own container only, decision 31 as
+    first written, because of the missed tabs above. Rejected: every container of every
+    workspace, because the user's own sign-ins are there (decision 2).
 
 ## Security and privacy
 
@@ -1810,17 +1838,17 @@ conversation too once the user allowed that for the service. Both are bounded as
   `vimma_api_record` raises. No page and no other socket command starts, stops or approves
   one, and an agent stops only the recording it asked for.
 - **Only agent pages are observed**, never another workspace or a private window, and only
-  the named site's own hosts (behaviour 7): the agent workspace's own container for the
-  user's recording and an MCP agent's, and a conversation's own container for a recording
-  that conversation asked for, never another's (behaviour 50).
+  the named site's own hosts (behaviour 7): the agent containers, the agent workspace's own
+  and each conversation's own, for every recording, whoever started it (behaviour 50,
+  decision 36).
 - **An agent's start is a question it can raise, and little else.** A page that steers an
   agent can make it ask for a recording. The bounds: the question is asked every time, under
   any grant, with `y` and `n` only and Vimma's notice of the site's terms; starts are counted
-  and a no holds for the site (behaviour 49); the recording observes only the container that
-  agent already drives; it ends with the agent's task or connection, at the caps, and on the
+  and a no holds for the site (behaviour 49); the recording observes only agent containers,
+  which agents already drive; it ends with the agent's task or connection, at the caps, and on the
   user's command; and its yes makes nothing callable, since a proposal still asks and names
   each operation (behaviours 46 to 53, decisions 29 to 34). The accepted threat: a `y` given
-  without reading starts an observer of request bodies in that agent's container, with the
+  without reading starts an observer of request bodies in the agent containers, with the
   mark showing, for at most the caps.
 - **An agent without a grant learns of no recording but its own.** A start refused because
   a recording already runs is said to such an agent only after the question every command
@@ -1943,7 +1971,8 @@ try; a caller
 whose container holds a cookie for the site but no sign-in still sends, and a sign-in page
 answered with a status other than 401 or 403 then marks the operation stale for every caller,
 a conversation steered by a page included (decision 21); a recording an agent asked for also
-observes a page of the site that the user opened by hand in that agent's container, and it
+observes a page of the site that the user opened by hand in an agent container, and the
+site's requests of every agent at work on the site while it runs (decision 36), and it
 runs on, observing, after the agent has done what it came for, until its task or connection
 ends, a cap is reached or the user stops it; a start for the name of a seen list that was
 not kept replaces that list when the new recording stops, as the user's own command does; and
@@ -1954,9 +1983,9 @@ a site may treat any automated use as a breach of its terms whatever the pace.
 - A new page, `docs/security/23-recorded-apis.md`: the recorder's rules (who starts it, what
   is observed, the caps, the mark), the storage rule (shapes only, raw traffic in memory), the
   exclusion of order and payment requests, the proposal's checks, whose sign-in a call
-  carries, and the tests for each; with Delivery 6, who may ask for a recording, which
-  container an agent's recording observes and how it ends (RA14, and RA1, RA3 and RA4 as they
-  change).
+  carries, and the tests for each; with Delivery 6, who may ask for a recording, that every
+  recording observes every agent container and how an agent's ends (RA14, and RA1, RA3 and
+  RA4 as they change).
 - `12-agents-mcp.md`: the cookie exception for `source = "recorded"` beside the rule that API
   calls are anonymous, with whose container a call uses and the refusal of a call from a
   container without a cookie for the site; the local-network deny on the site's origin in
@@ -1976,7 +2005,7 @@ a site may treat any automated use as a breach of its terms whatever the pace.
   bounds, and that no value turns a cap off; `write_allowance` and `shared_sign_in` in a
   recorded service's file, and the answer that writes the second.
 - `09-privacy-defaults.md`: what a recording reads, what it keeps and where; with Delivery
-  6, that a conversation's container is read when that conversation's recording runs.
+  6, that each conversation's container is read while a recording runs.
 - `11-out-of-scope-and-trust-boundaries.md`: sites' terms, anti-bot measures and signed
   requests, with whose sign-in a recorded call carries.
 
@@ -2234,8 +2263,8 @@ Mochitests (`tests/browser/`):
 - `browser_vimma_api_record_agent_chat.js`, a conversation with a scripted model: the tool
   is offered in a task sent with `Enter` and with `ctrl+Enter` while MCP is on and
   `[mcp] api_propose` is not `"off"`, and in neither otherwise; its question waits past the
-  ask timeout; the recording observes the conversation's own container and neither the
-  agent workspace's own nor a second conversation's; the API tools are offered from the
+  ask timeout; the recording observes the conversation's own container, the agent
+  workspace's own and a second conversation's, and no other workspace; the API tools are offered from the
   request after the start; the task's end stops the recording with its notice, and the
   user's stop of the task stops it at once, before a new task starts; a later task is
   offered the API tools while that seen list waits; start, stop, find, proposal and `k` in
@@ -2244,8 +2273,10 @@ Mochitests (`tests/browser/`):
   refused; a new task counts its starts from one and may ask again after a no.
 - `browser_vimma_agent_cli.js`: a start through an agent CLI's ticket connection records the
   conversation's container, and its recording ends with the conversation's task.
-- `browser_vimma_api_record_scope.js`: an MCP agent's recording observes no conversation's
-  container.
+- `browser_vimma_api_record_scope.js`: a recording, the user's and an MCP agent's, observes
+  a conversation's container on the site, and still no other workspace and no private window;
+  `:api record` starts on a conversation's tab and is refused on a tab of another workspace
+  (decision 36).
 
 Tests that pin "no agent tool starts a recording" change with the rule they pin, and each
 is replaced by its counterpart above, not loosened:
@@ -2332,10 +2363,11 @@ tested on its own.
 
 Step 6 adds to phases 0 to 4 and needs each of them.
 
-6. **A recording an agent asks for** (behaviours 46 to 55, decisions 29 to 35), in two pull
+6. **A recording an agent asks for** (behaviours 46 to 55, decisions 29 to 36), in two pull
    requests, each with the security review of a change to the agent gate. The first builds
    the tool for an MCP agent and an agent CLI: the command `agent-api-record` and its
-   validator, the recorder for a caller's container with its stops, the question and the
+   validator, the recorder for every agent container (decision 36, for the user's recording
+   too) with an agent's stops, the question and the
    limits, `vimma_api_record` in `vimma-ctl` with the instructions' sentence, and the tests
    above but those of the chat. The second gives it to the built-in agent with a model: the
    tool in each task's list, the API tools joining a task that records, the chat's tests and
