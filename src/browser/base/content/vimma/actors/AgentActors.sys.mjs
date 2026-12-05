@@ -552,7 +552,8 @@ export const AgentActors = {
    * A frame that fails or does not answer within `ms` counts as one, so that a doubt asks; one
    * that navigated away mid-check, or has no actor (a data: or blob: document), does not. With
    * `lateMs`, a frame still to answer at `ms` is waited for that much longer before it counts
-   * (docs/specs/recorded-apis.md behaviour 8), and its answer then counts as any other.
+   * (docs/specs/recorded-apis.md behaviour 8): its answer then counts as any other, and a frame
+   * that goes away before it answers counts as one.
    * @param {MozBrowser} browser
    * @param {number} ms
    * @param {{ lateMs?: number }} [options]
@@ -582,7 +583,11 @@ export const AgentActors = {
               const query = actor.sendQuery("Vimma:AgentCards");
               let r = await Promise.race([query, late]);
               if (r === "late" && lateMs > 0) {
-                r = await Promise.race([query, (later ??= after(lateMs))]);
+                try {
+                  r = await Promise.race([query, (later ??= after(lateMs))]);
+                } catch {
+                  return true; // late, then gone before it answered: still a doubt
+                }
               }
               return r !== false;
             } catch {

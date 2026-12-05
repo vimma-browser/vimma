@@ -92,7 +92,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {Set<PendingRequest>} pending
  * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string } | null>} decided
  *   whether each channel seen is observed, as first decided
- * @property {WeakMap<MozBrowser, Promise<boolean>>} cards  a tab's card-field check in flight
+ * @property {WeakMap<MozBrowser, { check: Promise<boolean>, at: number }>} cards  a tab's
+ *   latest card-field check in flight, and when it started
  * @property {number} startedAt
  * @property {number} endsAt
  * @property {number} minutes  the caps it started with (behaviour 35)
@@ -339,9 +340,10 @@ async function finish(p, cut) {
   const { requestBody, replyBody } = p;
   p.requestBody = null;
   p.replyBody = null;
-  if (recording !== r || !r.pending.delete(p)) return;
+  if (recording !== r || !r.pending.has(p)) return;
+  // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
-  if (recording !== r) return;
+  if (!r.pending.delete(p) || recording !== r) return;
   const channel = p.channel;
   /** @type {[string, string][]} */
   const requestHeaders = [];
@@ -390,20 +392,25 @@ async function finish(p, cut) {
 
 /**
  * Whether `browser`'s page shows a payment card field in any frame now (M33): one check in
- * flight for a tab at a time, which the requests made meanwhile share. A check that fails, or no
- * way to check, counts as a card field, so that a doubt leaves the request out.
+ * flight for a tab at a time, which the requests made in its first CARDS_MS share; a later
+ * request starts its own, since a slow frame may hold a check open twice as long and the
+ * answers of the others would then be old. A check that fails, or no way to check, counts as a
+ * card field, so that a doubt leaves the request out.
  * @param {Recording} r @param {MozBrowser} browser
  * @returns {Promise<boolean>}
  */
 function cardsOf(r, browser) {
   const running = r.cards.get(browser);
-  if (running) return running;
+  const now = Date.now();
+  if (running && now - running.at < CARDS_MS) return running.check;
   const check = (
     deps?.actors?.agentCards(browser, CARDS_MS, { lateMs: CARDS_MS }) ?? Promise.resolve(true)
   )
     .catch(() => true)
-    .finally(() => r.cards.delete(browser));
-  r.cards.set(browser, check);
+    .finally(() => {
+      if (r.cards.get(browser)?.check === check) r.cards.delete(browser);
+    });
+  r.cards.set(browser, { check, at: now });
   return check;
 }
 

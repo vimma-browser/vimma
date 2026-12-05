@@ -142,11 +142,16 @@ container's origin attributes carries that container's cookies and no other's (M
   The recorder's part, the payment signal of the tab's page at the time of the request: each
   observed request asks every frame of its tab, as it starts, whether it shows a card field,
   and a frame that has not answered within 3 seconds is waited for 3 seconds more; one that has
-  still not answered then, or a check that fails, counts as one, so that a doubt leaves the
-  request out. A frame's answer within the 6 seconds counts as it says, a card field or none.
-  The requests a tab makes while its check runs share it.
+  still not answered then, or that goes away (navigates, or its process ends) after the first
+  3 seconds, counts as one, as does a check that fails as a whole, so that a doubt leaves the
+  request out. A frame's answer within the 6 seconds counts as it says, a card field or none,
+  and a frame that goes away within the first 3 seconds counts as none. The requests a tab
+  makes in the first 3 seconds of its check share it; a later one starts a check of its own,
+  so that no request is judged by answers older than that. A request waiting for its check
+  stays among the 64 a recording observes at once.
   [`order_and_payment_requests_leave_no_shape`](../../tests/browser/browser_vimma_api_record_payment.js),
-  [`a_frame_that_answers_late_is_waited_for_once`](../../tests/browser/browser_vimma_api_record_payment.js).
+  [`a_frame_that_answers_late_is_waited_for_once`](../../tests/browser/browser_vimma_api_record_payment.js),
+  [`agent_cards_waits_once_more_for_a_late_frame`](../../tests/browser/browser_vimma_api_record_payment.js).
 - RA8. A proposal **must** name only operations Vimma recorded, on the site's own hosts. An agent
   supplies no part of a recorded description: `vimma_api_propose` on a recorded name is refused
   before anything is asked when a recording of that name still runs, when an id is not in the

@@ -9,15 +9,21 @@
 
 "use strict";
 
-/* global ContentTaskUtils -- the content task's own (SpecialPowers.spawn) */
+/* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global installShop, signInShop, openShop, shopCall, addShopTask, shopAgentContainer,
    withShopRecording, startShopRecording, untilShopStopped, shopNoticeText, typeShopCommand
    -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
 
+// A frame of the last task is kept busy for up to 11 s at a time.
+requestLongerTimeout(2);
+
 const { ApiRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+);
+const { AgentActors } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
 );
 
 /** @param {() => unknown} cond @param {string} msg */
@@ -88,7 +94,9 @@ async function busyFrame(bc, ms, other) {
 async function frameOf(tab) {
   const top = /** @type {BrowsingContext} */ (tab.linkedBrowser.browsingContext);
   await TestUtils.waitForCondition(
-    () => top.children[0]?.currentWindowGlobal?.documentURI?.host === "example.org",
+    () =>
+      /** @type {CanonicalBrowsingContext | undefined} */ (top.children[0])?.currentWindowGlobal
+        ?.documentURI?.host === "example.org",
     "the frame of another site has loaded",
   );
   const frame = /** @type {BrowsingContext} */ (top.children[0]);
@@ -115,8 +123,10 @@ addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
 
     // Busy past the first wait, within the second: no card field, so the request is kept.
     let { idle } = await busyFrame(p.frame, 4500, p.top);
+    const asked = Date.now();
     Assert.equal((await shopCall(plain, "product", [1])).status, 200, "the page's read");
     await until(() => ApiRecorder.status()?.count === 1, "the read is seen");
+    Assert.greaterOrEqual(Date.now() - asked, 3000, "after the first wait had ended");
     await idle;
     Assert.equal(ApiRecorder.running?.excluded, 0, "and nothing left out");
 
@@ -127,10 +137,68 @@ addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
     await idle;
 
     // Past both waits: counted as a card field, as a doubt always was.
-    ({ idle } = await busyFrame(p.frame, 8000, p.top));
+    ({ idle } = await busyFrame(p.frame, 11000, p.top));
     Assert.equal((await shopCall(plain, "search", ["oat"])).status, 200, "a search");
     await until(() => ApiRecorder.running?.excluded === 2, "a frame that never answers");
     await idle;
+
     Assert.equal(ApiRecorder.status()?.count, 1, "the basket and the search left no shape");
   });
+});
+
+/**
+ * A browser whose frames answer the card check as `answers` says, each after `at` ms: `true`,
+ * `false`, "reject" (the frame went away) or "never".
+ * @param {{ at: number, answer: boolean | "reject" | "never" }[]} answers
+ */
+function fakeBrowser(answers) {
+  const frames = answers.map(({ at, answer }) => ({
+    currentWindowGlobal: {
+      getActor: () => ({
+        sendQuery: () =>
+          new Promise((resolve, reject) => {
+            if (answer === "never") return;
+            setTimeout(
+              () => (answer === "reject" ? reject(new Error("gone")) : resolve(answer)),
+              at,
+            );
+          }),
+      }),
+    },
+  }));
+  return /** @type {MozBrowser} */ (
+    /** @type {unknown} */ ({
+      browsingContext: { getAllBrowsingContextsInSubtree: () => frames },
+    })
+  );
+}
+
+// The second wait of agentCards (behaviour 8, RA7), frame by frame: within the first wait an
+// answer counts as it says and a frame gone counts as none; past it, an answer in the second
+// wait counts as it says, and a frame that goes away or never answers counts as a card field.
+// Without lateMs (the agent checkpoint's call) a late frame counts at once, as before.
+add_task(async function agent_cards_waits_once_more_for_a_late_frame() {
+  const ms = 500;
+  const cases =
+    /** @type {[string, { at: number, answer: boolean | "reject" | "never" }[], number, boolean][]} */ ([
+      ["no card, in time", [{ at: 10, answer: false }], ms, false],
+      ["gone in time", [{ at: 10, answer: "reject" }], ms, false],
+      ["no card, late", [{ at: 750, answer: false }], ms, false],
+      ["a card, late", [{ at: 750, answer: true }], ms, true],
+      ["gone after the first wait", [{ at: 750, answer: "reject" }], ms, true],
+      ["never", [{ at: 0, answer: "never" }], ms, true],
+      ["no card, late, without a second wait", [{ at: 750, answer: false }], 0, true],
+      [
+        "two frames, one late",
+        [
+          { at: 10, answer: false },
+          { at: 750, answer: false },
+        ],
+        ms,
+        false,
+      ],
+    ]);
+  for (const [name, answers, lateMs, card] of cases) {
+    Assert.equal(await AgentActors.agentCards(fakeBrowser(answers), ms, { lateMs }), card, name);
+  }
 });
