@@ -278,9 +278,9 @@ export function keptMediaType(value, { list }) {
     const out = [];
     for (const [k, raw] of parts.entries()) {
       // Spaces beside a `;`: after the part before it, and before the part after it.
-      const part = raw
-        .replace(k > 0 ? /^ +/ : /^/, "")
-        .replace(k < parts.length - 1 ? / +$/ : /$/, "");
+      let part = raw;
+      if (k > 0) part = part.replace(/^ +/, "");
+      if (k < parts.length - 1) part = part.replace(/ +$/, "");
       if (k === 0) {
         const [type, subtype, more] = part.split("/");
         if (more !== undefined || !TOKEN.test(type ?? "") || !TOKEN.test(subtype ?? "")) {
