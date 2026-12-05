@@ -25,6 +25,7 @@
 import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
 import { FORM_TYPE, PLAIN_JSON } from "./api-request.mjs";
 import { callShape } from "./recorded-diff.mjs";
+import { hashByGet } from "./recorded-description.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
 /** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
@@ -143,10 +144,12 @@ export function graphqlSendable(g) {
 
 /**
  * Behaviour 12, then behaviour 20's relabel: a REST GET or HEAD, or a GraphQL query whatever its
- * method, is a read; anything else (a mutation sent by GET, a GraphQL operation of unknown type,
- * a GraphQL shape that cannot be sent as what it says) is a write unless `read_ops` names it,
- * which it never does for a DELETE, PUT or PATCH, a mutation, a subscription or an operation of
- * unknown type.
+ * method, is a read, and so is a GraphQL operation of unknown type that the recording only ever
+ * saw sent by GET as a hash (behaviour 67), which the description's `read` says, since only the
+ * recording saw every request of it; anything else (a mutation sent by GET, any other operation
+ * of unknown type, a GraphQL shape that cannot be sent as what it says) is a write unless
+ * `read_ops` names it, which it never does for a DELETE, PUT or PATCH, a mutation, a
+ * subscription or an operation of unknown type.
  * @param {RecordedOperation} op @param {readonly string[]} readOps
  */
 function readOf(op, readOps) {
@@ -155,7 +158,9 @@ function readOf(op, readOps) {
   if (op.kind === "rest" && isCheckoutBasket(op.path)) return false;
   const type = op.kind === "graphql" ? op.graphql?.type : undefined;
   const read =
-    op.kind === "graphql" ? type === "query" : op.method === "GET" || op.method === "HEAD";
+    op.kind === "graphql"
+      ? type === "query" || (op.graphql !== undefined && hashByGet(op.method, op.graphql))
+      : op.method === "GET" || op.method === "HEAD";
   if (read) return op.read === true;
   if (!readOps.includes(op.id) || NEVER_READ.includes(op.method)) return false;
   return op.kind !== "graphql" || (type !== undefined && !NEVER_READ_GRAPHQL.includes(type));
