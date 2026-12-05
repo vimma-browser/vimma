@@ -651,6 +651,10 @@ interface nsIPrincipal {
   readonly privateBrowsingId: number;
   /** The extension's WebExtensionPolicy for its own principals (moz-extension:), else null. */
   readonly addonPolicy: object | null;
+  /** An add-on's content script's: the page's and the add-on's principals together. */
+  readonly isExpandedPrincipal: boolean;
+  /** A null principal's: the principal it was made from (a sandboxed frame's origin), or null. */
+  readonly precursorPrincipal: nsIPrincipal | null;
   schemeIs(scheme: string): boolean;
   equals(other: nsIPrincipal): boolean;
 }
@@ -3071,6 +3075,10 @@ interface nsIScriptError extends nsIConsoleMessage {
   /** Its window's id; 0 for a message no window logged. */
   readonly innerWindowID: number;
   readonly timeStamp: number;
+  /** An uncaught error's thrown value is held (a C++ flag: reading it runs no page code). */
+  readonly hasException: boolean;
+  /** Raised by code with the system principal. */
+  readonly isFromChromeContext: boolean;
 }
 // engine/dom/console/nsIConsoleAPIStorage.idl: the console.* calls of the window with inner id
 // `id` (dom/console/Console.cpp makes each event; `arguments` are the page's own values).
@@ -3079,6 +3087,12 @@ interface nsIConsoleAPIStorage extends nsISupports {
 }
 interface ConsoleAPIEvent {
   readonly level: string;
+  /** The add-on whose own page or worker made the call, else empty (Console.cpp SetAddonId). */
+  readonly addonId: unknown;
+  /** A console of Firefox's own (`ConsoleInstance`); `addon/<id>` for an add-on's. */
+  readonly consoleID: unknown;
+  /** Firefox's own code made the call (nsContentUtils::ThreadsafeIsSystemCaller). */
+  readonly chromeContext: unknown;
   readonly arguments: unknown;
   readonly filename: unknown;
   readonly lineNumber: unknown;
