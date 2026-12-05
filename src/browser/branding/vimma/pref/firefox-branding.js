@@ -257,11 +257,6 @@ pref("browser.tabs.closeWindowWithLastTab", false);
 // removes this pref.
 pref("vimma.feature.api_record", false);
 
-// Keyboard logins and the extension layer (docs/specs/keyboard-logins.md, Delivery): `:login`,
-// `:addoncommands`, their actions and `[addons.keys]` stay hidden until the pull request that
-// finishes the feature removes this pref.
-pref("vimma.feature.keyboard_logins", false);
-
 // Split panes (spec m4-split-panes, ADR-013): Vimma's keys are the only way into a split. This
 // hides Firefox's tab and link context-menu items and alt-click; the split-view API keeps
 // working. split.css hides the URL bar button.

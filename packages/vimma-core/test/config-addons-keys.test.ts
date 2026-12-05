@@ -120,11 +120,14 @@ describe("[addons.keys]", () => {
     expect(r.errors.map((e) => e.path)).toEqual(["addons.keys"]);
   });
 
-  test("defaults.toml and the :config template have no [addons.keys] while the pref is off", () => {
-    // docs/specs/keyboard-logins.md decision 12: the table is in no document until the feature
-    // is on (CONTRIBUTING.md, "Unfinished features").
-    expect(formatDefaultsToml()).not.toMatch(/^#? ?\[addons/m);
-    expect(formatConfigTemplate()).not.toMatch(/^#? ?\[addons/m);
-    expect(configTables().map((t) => t.name)).not.toContain("addons");
+  test("defaults.toml and the :config template show [addons.keys] as a commented example", () => {
+    // docs/specs/keyboard-logins.md Delivery part 9: the table is documented once the feature is
+    // on, commented out, since no default binds a key to an add-on.
+    for (const text of [formatDefaultsToml(), formatConfigTemplate()]) {
+      expect(text).toMatch(/^# \[addons\.keys\]$/m);
+      expect(text).toMatch(/^# "uBlock0@raymondhill\.net" = \["<leader>u"\] +# /m);
+      expect(text).not.toMatch(/^\[addons/m);
+    }
+    expect(configTables().map((t) => t.name)).toContain("addons.keys");
   });
 });

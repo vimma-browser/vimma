@@ -76,7 +76,7 @@ import { UrlbarQueries } from "./urlbar-queries.mjs";
 import { newWindowState } from "./window-state.mjs";
 import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
 import { KeyLog } from "./key-log.mjs";
-import { addonNames, keyboardLoginsOn } from "./addon-ops.mjs";
+import { addonNames } from "./addon-ops.mjs";
 import { LoginGuard } from "./login-guard.mjs";
 import { forgetSitePermissions } from "./permission-ops.mjs";
 import { popupStatus } from "./popup-ops.mjs";
@@ -488,7 +488,7 @@ const TEXT_KEYS = new Set(["Process", "Dead", "Unidentified"]);
 function noteUserInput(browser) {
   lastUserInput.set(browser, ChromeUtils.now());
   pageInsert.delete(browser);
-  if (keyboardLoginsOn()) markUserFrame(browser);
+  markUserFrame(browser);
   if (browserModes.get(browser) === "insert") userInsertDoc.set(browser, topWindowId(browser));
 }
 
@@ -510,7 +510,7 @@ function setBrowserModeByUser(browser, mode) {
  * @param {MozBrowser} browser
  */
 function inExtensionFrame(browser) {
-  if (!keyboardLoginsOn() || escapeHold.get(browser) === topWindowId(browser)) return false;
+  if (escapeHold.get(browser) === topWindowId(browser)) return false;
   return !!focusedExtensionFrame(browser);
 }
 
@@ -522,7 +522,7 @@ function inExtensionFrame(browser) {
  */
 function onPagePress(e) {
   const target = /** @type {Element | null} */ (e.target);
-  if (e.isTrusted && keyboardLoginsOn() && target && isBrowser(target)) {
+  if (e.isTrusted && target && isBrowser(target)) {
     leavingAt.set(target, ChromeUtils.now());
     VimmaHost.onUserClick(target);
     // Focus may already be in the frame, where the press moves none: the mode shown is read again.
@@ -646,7 +646,7 @@ function blurPage(browser) {
   userInsertDoc.delete(browser);
   holdAfterEscape(browser);
   // Out of an extension's frame, which has no actor of Vimma's: from the page around it.
-  const frame = keyboardLoginsOn() ? focusedExtensionFrame(browser) : null;
+  const frame = focusedExtensionFrame(browser);
   if (frame) leaveExtensionFrame(frame);
   const blur = frame ? null : VimmaActors.blur(browser);
   if (blur) lastBlur.set(browser, blur);
@@ -1651,7 +1651,7 @@ export const VimmaHost = {
    */
   onFrameFocus(browser) {
     const state = stateOfBrowser(browser);
-    if (!state || !keyboardLoginsOn()) return;
+    if (!state) return;
     afterFrameFocus(browser, () => {
       // Focus went into the frame on the user's press or key: the frame is theirs (D13).
       if (recentUserInput(browser)) markUserFrame(browser);

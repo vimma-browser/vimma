@@ -3549,8 +3549,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
   about its fields and again as soon as the drawing is done, so that a frame added after the
-  first look discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
-  and says
+  first look discards the image. The refusal says
   `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
   It does not rest on F21, whose refusal of a frame without the main content actor (K7)
   would also cover such a frame, so that a change to that actor's matches or to F21 cannot

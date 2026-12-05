@@ -202,8 +202,7 @@ group("Page", [
   // docs/specs/page-suggestions.md: ArrowDown and ArrowUp in an open suggestion list.
   ["suggestion_next", "page.suggestion_next", "Next suggestion in an open list"],
   ["suggestion_prev", "page.suggestion_prev", "Previous suggestion in an open list"],
-  // docs/specs/keyboard-logins.md behaviour 1: no default key until the feature is on; hidden
-  // while vimma.feature.keyboard_logins is off (host/addon-ops.mjs).
+  // docs/specs/keyboard-logins.md behaviour 1 and decision 14: gl and prefix+s (defaults.mjs).
   ["login_fill", "login.fill", "Fill the login form from your password manager (:login)"],
 ]);
 
@@ -463,7 +462,7 @@ group("Agents", [
 group("Add-ons", [
   ["addon_picker", "addons.picker", "Add-on picker: popup, options, on/off, remove, update"],
   ["addon_popup", "addons.popup", "Open an add-on's popup by name (:addon name)"],
-  // docs/specs/keyboard-logins.md behaviour 11: no default key; hidden as login_fill is.
+  // docs/specs/keyboard-logins.md behaviour 11: no default key.
   ["addon_commands", "addons.commands", "Picker of every add-on's commands (:addoncommands)"],
 ]);
 

@@ -19,7 +19,6 @@ import { redactReport, workspaceReport } from "../core/report.mjs";
 import { ConfigHost } from "../config/ConfigHost.sys.mjs";
 import { ENABLED_PREF, VimmaControl } from "../ctl/VimmaControl.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
-import { KEYBOARD_LOGINS_NAMES, keyboardLoginsOn } from "../host/addon-ops.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { ControlHost } from "../host/control-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
@@ -336,7 +335,6 @@ export const AboutVimma = {
     const keymap =
       ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
     const configPath = ConfigHost.path;
-    const loginsOn = keyboardLoginsOn();
     const theme = ThemeHost.status;
     // A normal window's page lists no private window (private-workspace decision 8b).
     const windows = /** @type {BrowserWindow[]} */ (
@@ -367,15 +365,12 @@ export const AboutVimma = {
         ...SearchHost.status,
         errors: SearchHost.errors.map((e) => formatConfigError(e, ConfigHost.errorsPath)),
       },
-      // docs/specs/keyboard-logins.md: as ctrl+b ?, no row of an unfinished feature's action.
-      bindings: bindingTable(keymap)
-        .filter((r) => loginsOn || !KEYBOARD_LOGINS_NAMES.includes(r.name))
-        .map((r) => ({
-          name: r.name,
-          group: r.group,
-          bindings: r.bindings,
-          overridden: r.overridden,
-        })),
+      bindings: bindingTable(keymap).map((r) => ({
+        name: r.name,
+        group: r.group,
+        bindings: r.bindings,
+        overridden: r.overridden,
+      })),
       theme: {
         ...theme,
         name:

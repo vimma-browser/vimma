@@ -700,14 +700,18 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   refused with a message that names both and shows with the file's errors; that binding is
   dropped and the rest of the file loads (spec [keyboard-logins](../specs/keyboard-logins.md),
   behaviours 2, 7 and 12, decision 10).
-  While `vimma.feature.keyboard_logins` is off, the two `[passwords]` keys and `[addons.keys]`
-  are checked and parsed but `defaults.toml` and the `:config` template do not list them, and a
-  key of `[addons.keys]` runs nothing: it says `[addons.keys] is not available in this build`.
+  `[passwords] manager` and `fill_command` refuse the characters an add-on target may not hold
+  (controls, line and paragraph separators, format and bidi characters, lone surrogates), as
+  `[addons.keys]` does, since either can name an add-on in a notice. `defaults.toml` and the
+  `:config` template list both, and show `[addons.keys]` as a commented example only, so no
+  default binds a key to an add-on.
   `[passwords] manager` and `fill_command`:
   [`manager defaults to auto and fill_command to empty`](../../packages/vimma-core/test/config-passwords.test.ts),
   [`a manager that is not a string is a config error`](../../packages/vimma-core/test/config-passwords.test.ts),
   [`manager is 1 to 128 characters and fill_command 0 to 128`](../../packages/vimma-core/test/config-passwords.test.ts),
-  [`a control character in either is a config error`](../../packages/vimma-core/test/config-passwords.test.ts).
+  [`a control character in either is a config error`](../../packages/vimma-core/test/config-passwords.test.ts),
+  [`an invisible or bidi character in either is a config error, as in [addons.keys]`](../../packages/vimma-core/test/config-passwords.test.ts),
+  [`defaults.toml lists them under [passwords] with their defaults`](../../packages/vimma-core/test/config-passwords.test.ts).
   `[addons.keys]`:
   [`[addons.keys] binds addons.run with the id and command`](../../packages/vimma-core/test/keymap.test.ts),
   [`a key parseAddonTarget refuses (%j) is an error at the key`](../../packages/vimma-core/test/keymap.test.ts),
@@ -718,4 +722,4 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`the prefix or the leader written alone is refused: it would wait out the timeout`](../../packages/vimma-core/test/keymap.test.ts),
   [`a key parseAddonTarget refuses is an error at its line, and the file is not applied`](../../packages/vimma-core/test/config-addons-keys.test.ts),
   [`a key already bound is named with the binding at its line, and the rest applies`](../../packages/vimma-core/test/config-addons-keys.test.ts),
-  [`defaults.toml and the :config template have no [addons.keys] while the pref is off`](../../packages/vimma-core/test/config-addons-keys.test.ts).
+  [`defaults.toml and the :config template show [addons.keys] as a commented example`](../../packages/vimma-core/test/config-addons-keys.test.ts).
