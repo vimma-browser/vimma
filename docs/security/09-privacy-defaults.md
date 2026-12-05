@@ -184,7 +184,11 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   password is a field value the page's scripts can read, after this key as after a click, and
   with `fill_on_load = false` the key keeps that setting's promise (P10). Accepted risk: when
   the user presses the key, the page can tell from whether its field takes focus whether logins
-  are saved for its site, as it can from Firefox filling a form on load.
+  are saved for its site, as it can from Firefox filling a form on load. Accepted risk: the key
+  gives each frame 2 s to answer (`LOGIN_FRAME_WAIT_MS`, so that a frame of another site on a
+  busy machine is not missed), and a key or click meanwhile does not cancel it, so a slow frame's
+  field can take focus after the user has moved on within the tab; it does not once the tab is
+  no longer the selected one or that frame shows another document.
   [`the_key_focuses_the_username_field_and_opens_the_list`](../../tests/browser/browser_vimma_login_fill.js),
   [`nothing_is_filled_before_enter`](../../tests/browser/browser_vimma_login_fill.js),
   [`enter_fills_the_selected_login`](../../tests/browser/browser_vimma_login_fill.js),

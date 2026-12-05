@@ -96,7 +96,12 @@ import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowan
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex } from "../core/recorded-index.mjs";
-import { changedRelabels, diffDescriptions, narrowedOnly } from "../core/recorded-diff.mjs";
+import {
+  diffDescriptions,
+  droppedRelabels,
+  narrowedOnly,
+  narrowedReadOps,
+} from "../core/recorded-diff.mjs";
 import {
   checkPicked,
   checkRecordedProposal,
@@ -444,12 +449,12 @@ let revokes = 0;
 /**
  * A new recording of a kept recorded service, compared with its kept description and waiting
  * for the user's `y` (recorded-apis behaviour 30, RA13): the service as its file read when the
- * question was asked, both descriptions, their diff, and `only` as a `y` leaves it, which holds
- * no id the old one did not; `relabelled`, the ids of `read_ops` whose operation changed, which
- * the question names because a `y` leaves them labelled as reads.
+ * question was asked, both descriptions, their diff, and `only` and `read_ops` as a `y` leaves
+ * them, which hold no id the old ones did not; `dropped`, the ids of `read_ops` whose label a `y`
+ * drops (an operation changed, gone or new: decision 20), which the question names.
  * @typedef {{ name: string, service: ApiService, kept: RecordedDescription,
- *   fresh: RecordedDescription, diff: RecordedDiff, only: string[], relabelled: string[] }}
- *   PreparedReplace
+ *   fresh: RecordedDescription, diff: RecordedDiff, only: string[], readOps: string[],
+ *   dropped: string[] }} PreparedReplace
  */
 /**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
@@ -2966,7 +2971,6 @@ export const ApiHost = {
         error: `${name}: the new recording holds none of the operations only names; the kept description stays (:api remove ${name}, then propose from the new recording)`,
       };
     }
-    const relabelled = changedRelabels(service.readOps, diff);
     return {
       name,
       service,
@@ -2974,16 +2978,18 @@ export const ApiHost = {
       fresh: seen.description,
       diff,
       only,
-      relabelled,
+      readOps: narrowedReadOps(service.readOps, diff),
+      dropped: droppedRelabels(service.readOps, diff),
     };
   },
 
   /**
    * `y` to the diff of a new recording (recorded-apis behaviour 30, RA13): `only` loses the ids
-   * that are gone, first, so that a failure after it leaves a narrower service and never a new
-   * description under ids it no longer holds; then the description is replaced, only while it
-   * still reads as the one compared. Nothing is added to `only`, and `write`, the site and every
-   * other line stay. The stale marks and runs go with the old description (behaviour 29), and
+   * that are gone and `read_ops` the labels of operations changed, gone or new (decision 20),
+   * first, so that a failure after it leaves a narrower service and never a new description under
+   * ids or labels given for the old one; then the description is replaced, only while it still
+   * reads as the one compared. Nothing is added to `only` or `read_ops`, and `write`, the site
+   * and every other line stay. The stale marks and runs go with the old description (behaviour 29), and
    * the service's revision moves on, which ends every standing allowance and widening made for
    * it (behaviour 39, decision 23). The day's counts stay, so a recording never resets a cap
    * (RA10). Refused when the file, the description or the seen list changed since the question.
@@ -3005,10 +3011,13 @@ export const ApiHost = {
     ) {
       return changedNow;
     }
-    // Defence in depth for RA13: `only` as a `y` leaves it holds no id it did not hold.
+    // Defence in depth for RA13: `only` and `read_ops` as a `y` leaves them hold no id they did
+    // not hold (editServiceFile checks read_ops again).
     if (
       prepared.only.length > service.only.length ||
-      !prepared.only.every((id) => service.only.includes(id))
+      !prepared.only.every((id) => service.only.includes(id)) ||
+      prepared.readOps.length > service.readOps.length ||
+      !prepared.readOps.every((id) => service.readOps.includes(id))
     ) {
       return changedNow;
     }
@@ -3039,10 +3048,18 @@ export const ApiHost = {
     // narrows nothing.
     const now = plainFile() ? await keptRecorded(service) : { error: "not Vimma's file" };
     if ("error" in now || descriptionText(now.description) !== keptText) return changedNow;
+    /** @type {ServiceLineEdit[]} */
+    const narrowing = [];
     if (prepared.only.length !== service.only.length) {
-      const r = await editKept(service, [{ key: "only", value: prepared.only }], {
-        joinLists: true,
-      });
+      narrowing.push({ key: "only", value: prepared.only });
+    }
+    if (prepared.readOps.length !== service.readOps.length) {
+      // The empty list rather than no line, so that a list written over several lines is
+      // rewritten too (joinLists); a line can be removed only when it is one line.
+      narrowing.push({ key: "read_ops", value: prepared.readOps });
+    }
+    if (narrowing.length) {
+      const r = await editKept(service, narrowing, { joinLists: true });
       if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     }
     const written = await writer.edit(
@@ -3059,7 +3076,9 @@ export const ApiHost = {
       MAX_RECORDED_CHARS,
     );
     if ("error" in written) {
-      const narrowed = prepared.only.length !== service.only.length ? "; only was narrowed" : "";
+      const narrowed = narrowing.length
+        ? `; ${narrowing.map((e) => e.key).join(" and ")} ${narrowing.length > 1 ? "were" : "was"} narrowed`
+        : "";
       return { text: `${name}: ${written.error}${narrowed}`, error: true };
     }
     recordedKept.delete(name);
@@ -3073,7 +3092,10 @@ export const ApiHost = {
     return {
       text:
         `${name}: the new recording is in force` +
-        (removed.length ? `; removed from only: ${removed.join(", ")}` : ""),
+        (removed.length ? `; removed from only: ${removed.join(", ")}` : "") +
+        (prepared.dropped.length
+          ? `; no longer labelled reads: ${prepared.dropped.join(", ")}`
+          : ""),
       error: false,
     };
   },
@@ -3982,6 +4004,8 @@ export const ApiHost = {
       ...(recorded
         ? {
             omit: derivedSourceFields(recorded.description.operations, recorded.operation.id),
+            // recorded-apis behaviour 29: a site's error page is not shown to the agent.
+            recorded: true,
           }
         : {}),
     };

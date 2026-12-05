@@ -2221,7 +2221,12 @@ What the runs show:
     file; `spec`, `auth`, `token_header` and `token_query` by command, because `:api add` and
     the token step already set them (behaviours 45 and 46) and a service with another
     description is another service; `base` without a question, because the notice comes after
-    the write and the address is what a look-alike host would change.
+    the write and the address is what a look-alike host would change. (Since changed: Vimma
+    makes one edit of `read_ops` itself, in a recorded service's file only: the user's `y` to a
+    new recording's diff drops the labels of operations that changed, went away or are new, and
+    never adds one, because a label given for one operation must not carry over to another
+    under the same id, and a dropped label gives a question back rather than taking one away;
+    [recorded-apis](recorded-apis.md) decision 20.)
 51. **A service is turned off with a key in its file, and keeps everything else.**
     `:api set <name> off` writes `enabled = false` (behaviour 58), because a temporary stop
     (a task that should go through the pages, a quota nearly spent, a doubt about what an

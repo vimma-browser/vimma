@@ -301,3 +301,71 @@ describe("rows the host adds, and keys that only look like a mode", () => {
     expect(filterBindings(rows, "  RENAME_TAB  ").map((r) => r.name)).toEqual(["rename_tab"]);
   });
 });
+
+// docs/specs/keyboard-logins.md behaviour 12: ctrl+b ? lists the [addons.keys] bindings in the
+// Add-ons group, each as a row of addons.run.
+describe("the [addons.keys] rows", () => {
+  const UBLOCK = "uBlock0@raymondhill.net";
+  const KEEPASS = "keepassxc-browser@keepassxc.org";
+  const km = compileKeymap({
+    addons: {
+      keys: {
+        [UBLOCK]: ["<leader>u"],
+        [`${KEEPASS}/show_password_generator`]: ["prefix+shift+g", "ctrl+alt+9"],
+      },
+    },
+  });
+
+  test("ctrl+b ? lists the [addons.keys] bindings", () => {
+    const rows = bindingTable(km);
+    const addons = rows.filter((r) => r.group === "Add-ons");
+    expect(addons.map((r) => r.name)).toEqual([
+      ...ACTIONS.filter((a) => a.group === "Add-ons").map((a) => a.name),
+      `addon:${UBLOCK}`,
+      `addon:${KEEPASS}/show_password_generator`,
+    ]);
+    expect(addons.slice(-2)).toEqual([
+      {
+        id: "addons.run",
+        name: `addon:${UBLOCK}`,
+        group: "Add-ons",
+        description: `Open the popup of ${UBLOCK}`,
+        bindings: ["space u"],
+        overridden: false,
+        runnable: true,
+      },
+      {
+        id: "addons.run",
+        name: `addon:${KEEPASS}/show_password_generator`,
+        group: "Add-ons",
+        description: `Run show_password_generator of ${KEEPASS}`,
+        bindings: ["ctrl+b shift+g", "ctrl+alt+9"],
+        overridden: false,
+        runnable: true,
+      },
+    ]);
+    // The rows sit in the Add-ons group, so the group is listed once.
+    const groups = rows.map((r) => r.group).filter((g, i, all) => g !== all[i - 1]);
+    expect(groups.filter((g) => g === "Add-ons")).toHaveLength(1);
+  });
+
+  test("a row greys out when the host does not run addons.run", () => {
+    const rows = bindingTable(km, { runnable: new Set(["addons.picker"]) });
+    expect(rows.filter((r) => r.id === "addons.run").map((r) => r.runnable)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  test("the defaults have no [addons.keys] rows", () => {
+    expect(bindingTable(compileKeymap()).some((r) => r.id === "addons.run")).toBe(false);
+  });
+
+  test("the text listing and the filter find a row by its add-on", () => {
+    const rows = bindingTable(km);
+    expect(filterBindings(rows, "keepassxc").map((r) => r.name)).toEqual([
+      `addon:${KEEPASS}/show_password_generator`,
+    ]);
+    expect(renderHelpText(rows)).toContain(`Open the popup of ${UBLOCK}`);
+  });
+});

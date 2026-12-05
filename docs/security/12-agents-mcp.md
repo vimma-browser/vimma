@@ -27,7 +27,9 @@ element is still on the frame's page (M25) and the click itself, the same press 
 (M26). `agent-page.mjs` is restricted too: `VimmaChild` is its one importer, so no other module
 of the content process acts in a page for an agent. The press gives no user activation; your own
 hint gets it from `actors/user-gesture.mjs`, which is restricted the same way, to `VimmaChild`,
-where only the handler of the parent's `Vimma:ActivateHint` calls it (M26).
+where only the handler of the parent's `Vimma:ActivateHint` calls it, and to the hints actor of
+an extension's frame, `VimmaFrameHintsChild`, where only the handler of
+`VimmaFrameHints:Press` calls it (M26, K18).
 
 Only the seven modules that call the gate today may import it (ADR-026, `RESTRICTED` in
 `tools/layering/layers.ts`), so a new caller, such as the parent actor, is reviewed against this
@@ -1098,9 +1100,10 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   document user activation on an agent's behalf. Your own `f` hints do give the page your
   activation, as your click would (issue #1303): the child wraps the press in
   `nsIDOMWindowUtils.setHandlingUserInput` only in `actors/user-gesture.mjs`, called only by its
-  handler of `Vimma:ActivateHint`, which the parent sends only from the hint keys you type in
-  chrome. An agent's click comes as `Vimma:AgentElement`, whose press takes no such option, and
-  a page can send neither message. A full-control connection (`send-keys`) types as your
+  handler of `Vimma:ActivateHint`, and in an extension's frame by the hints actor's handler of
+  `VimmaFrameHints:Press` (K18), which the parent sends only from the hint keys you type in
+  chrome (`VimmaActors.activateHint`). An agent's click comes as `Vimma:AgentElement`, whose
+  press takes no such option, and a page can send none of these messages. A full-control connection (`send-keys`) types as your
   keyboard, so a label it types counts as yours, as every other key it sends does. After your own
   hint in an agent tab (one `vimma_show` brought forward), the page keeps its transient activation
   for about 5 seconds, and a handler that an agent's following `vimma_activate` runs could consume
@@ -1671,8 +1674,9 @@ value, a select counting when its choice differs from the page's default; a fiel
 if the page covers or hides it otherwise, and a frame that fails counts as showing one. A
 frame that has no Vimma actor (a data: or blob: document) or does not answer in 5 s refuses
 the screenshot too, saying that Vimma could not check every frame. A frame of an extension
-embedded in the page is such a frame, and M92 names it. A scroll of the top frame
-between the two checks discards the image. The agent's own steps on that tab and its
+embedded in the page refuses it, looked for before any frame is asked and again after the
+drawing, with a notice of its own (M92). A scroll of the top frame between the two checks
+discards the image. The agent's own steps on that tab and its
 screenshot exclude each other: from the first check to the second, `agent-keys`,
 `agent-activate` and `agent-fill` there are denied as `in-use` (a running `agent-keys` stops
 before its next step), and a screenshot is refused while one of them runs, so the agent cannot
@@ -3087,14 +3091,17 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   its reply is dropped unread when the peer is local; the site's own pages in that container,
   whose same-origin requests Firefox lets through the same way, have that reach already.
 
-  Not covered either: a TLS client certificate. Firefox withholds one only from a connection
-  made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a recorded call
-  cannot use, and has no other switch for a channel. When a site asks for one, a certificate picked
-  earlier for that host in the call's container (the remembered decision is kept per
-  container and partition) is sent, one is chosen with `security.default_personal_cert` set to
-  select automatically, and otherwise Firefox shows its certificate picker, also for a call the
-  user did not start. A profile without a personal certificate sends none; the pages of the
-  site in that container present the same certificate.
+  Accepted, not an open point: a TLS client certificate
+  ([recorded-apis](../specs/recorded-apis.md) decision 11). Firefox withholds one only from a
+  connection made with `LOAD_ANONYMOUS` (`nsNSSIOLayer.cpp`, `ANONYMOUS_CONNECT`), which a
+  recorded call cannot use, since it would carry no cookie either, and has no other switch for a
+  channel. When a site asks for one, a certificate picked earlier for that host in the call's
+  container (the remembered decision is kept per container and partition) is sent, one is
+  chosen with `security.default_personal_cert` set to select automatically, and otherwise
+  Firefox shows its certificate picker, also for a call the user did not start. A profile
+  without a personal certificate sends none. This is accepted because the site's own pages in
+  that container present the same certificate, so a call gains no identity the caller's pages
+  lack: the certificate is that container's sign-in for the site, as its cookies are.
 
   One exception to "the caller's own" exists, and only the user makes it, for one service at
   a time: while a service's file says `shared_sign_in = true`, every conversation's call of
@@ -3388,25 +3395,30 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   or press an entry of a password manager's menu (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
   the user's own `f` asks that actor.
-  **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  [`test_an_agents_list_has_nothing_from_an_extension_frame`](../../tests/browser/browser_vimma_mcp_elements.js),
+  [`an_agents_collection_holds_nothing_of_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts),
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js).
   `agent-screenshot` **must** be refused, and no image returned, while a frame of an
   extension is embedded in the tab's page or in any frame of it, drawn or hidden, because
   Firefox paints such a frame into the same image as the page that embeds it, and a password
   manager's menu lists the user's account names (behaviour 15 and decision 21). The parent
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
-  about its fields and again as soon as the drawing is done, so that a frame added during the
-  drawing discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`.
-  Today such a screenshot is refused by F21 alone, as one of a page with a frame Vimma cannot
-  check, since the main content actor never attaches to an extension's document (K7), and
-  with F21's text about payment fields; that refusal stays, and is the one a sandboxed
-  document of an extension gets, whose principal has no add-on policy. Not covered: what an
-  extension draws in the page's own document, in a frame of the page's own origin that its
-  script fills, or in a frame of a website that it adds, none of which Firefox can tell from
-  the page's content; and a frame that is in the page only during the drawing, between the
-  two looks.
-  The screenshot's own check, its notice and its tests: **⚠ gap**
-  ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  about its fields and again as soon as the drawing is done, so that a frame added after the
+  first look discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
+  and says
+  `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
+  It does not rest on F21, whose refusal of a frame without the main content actor (K7)
+  would also cover such a frame, so that a change to that actor's matches or to F21 cannot
+  open it unnoticed. F21's refusal stays, and is the one a sandboxed document of an extension
+  gets, whose principal has no add-on policy. Not covered: what an extension draws in the
+  page's own document, in a frame of the page's own origin that its script fills, or in a
+  frame of a website that it adds, none of which Firefox can tell from the page's content;
+  and a frame that is in the page only during the drawing, between the two looks.
+  [`test_screenshot_refused_while_an_extension_frame_is_in_the_page`](../../tests/browser/browser_vimma_mcp_screenshot.js),
+  [`test_screenshot_refused_when_an_extension_frame_arrives_during_the_drawing`](../../tests/browser/browser_vimma_mcp_screenshot.js),
+  [`test_screenshot_of_a_sandboxed_extension_frame_is_refused`](../../tests/browser/browser_vimma_mcp_screenshot.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
