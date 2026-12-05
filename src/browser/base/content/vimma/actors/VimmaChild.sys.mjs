@@ -1805,7 +1805,9 @@ export class VimmaChild extends JSWindowActorChild {
 
   /**
    * Focuses the visible text field a count picks (`i`, `gi`: the first; `3gi`: the third,
-   * clamped to the last), in document order.
+   * clamped to the last), in document order, among those that can take focus: a
+   * `role=searchbox` that is not a field (`contenteditable="false"`, no `tabindex`) cannot, and
+   * insert with nothing focused would give every key to the page's shortcuts (#2020).
    * @param {number} [count]
    * @returns {boolean} whether one took focus
    */
@@ -1814,13 +1816,13 @@ export class VimmaChild extends JSWindowActorChild {
       (el) =>
         el.localName !== "select" &&
         isEditable(describe(el)).editable &&
-        el.checkVisibility({ visibilityProperty: true }),
+        el.checkVisibility({ visibilityProperty: true }) &&
+        Services.focus.elementIsFocusable(el, 0),
     );
     const el = /** @type {HTMLElement | undefined} */ (
       fields[inputIndex(Number(count) || undefined, fields.length)]
     );
-    if (el) this.#focusAtEnd(el);
-    return !!el;
+    return !!el && this.#focusAtEnd(el);
   }
 
   /**
