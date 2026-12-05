@@ -1035,6 +1035,42 @@ describe("RecordingShapes: GraphQL by GET and by a bare id (behaviours 67 and 70
     }
   });
 
+  test("the name in a form's document, among several definitions, or beside variables alone keeps it a write", () => {
+    const post = (requestContentType: string, body: string) =>
+      obs({
+        method: "POST",
+        url: "https://api.shop.example/graphql",
+        requestContentType,
+        requestBody: body,
+      });
+    for (const other of [
+      post(
+        "application/x-www-form-urlencoded",
+        `query=${encodeURIComponent("mutation Search { x }")}&variables=%7B%7D`,
+      ),
+      post("application/json", JSON.stringify([{ query: "query T { y } mutation Search { x }" }])),
+      post("application/graphql", "query T { y } mutation Search { x }"),
+      post("application/json", JSON.stringify({ operationName: "Search", variables: {} })),
+    ]) {
+      for (const shapes of [record(hashGet(), other), record(other, hashGet())]) {
+        expect(byId(shapes, "api:graphql-Search").read, String(other.requestBody)).toBe(false);
+      }
+    }
+  });
+
+  test("a form that sends a GraphQL document is a body Vimma does not send (gap G3)", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://api.shop.example/graphql",
+        requestContentType: "application/x-www-form-urlencoded",
+        requestBody: `query=${encodeURIComponent("mutation Go { x }")}&variables=%7B%7D`,
+      }),
+    );
+    const op = ops(shapes).find((o) => o.host === "api.shop.example");
+    expect(op).toMatchObject({ callable: false, read: false });
+  });
+
   test("past the names a recording remembers, no hash sent by GET is a read", () => {
     const batch = (n: number) =>
       obs({

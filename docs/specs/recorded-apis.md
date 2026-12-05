@@ -1471,7 +1471,9 @@ value is kept.
     an empty one, or null) and no persisted-query hash is recorded as an operation that
     Vimma does not send and that no proposal can name, whatever the id beside it is called
     (`id`, `doc_id`, `queryId`), because that id would choose what runs. A form body counts
-    because one large site posts its ids that way (`doc_id=…&variables=…`). The cost is a REST operation that has a field
+    because one large site posts its ids that way (`doc_id=…&variables=…`), and a form that
+    posts a GraphQL document is a body Vimma does not send, as a JSON one is, because the
+    agent would otherwise write the document. The cost is a REST operation that has a field
     of that name for another reason, which stays a page step. No value is kept but as behaviours 56 to
     58 say, raw traffic is discarded at the stop, and an agent supplies no part of a
     description, a kept value or a label.
@@ -2750,8 +2752,9 @@ Facts of other tools:
 45. **A GraphQL operation only ever sent by `GET` is a read.** An operation of unknown type
     that was only ever sent by `GET`, with a hash and no document, is a read (behaviour
     67), because GraphQL over HTTP forbids a mutation by `GET` and clients send only
-    queries that way (Research). A request that names the operation in any body, a batch
-    or a text body included, counts as one sent by `POST`, and a `GET` that repeats one of
+    queries that way (Research). A request that names the operation in any body, a batch,
+    a form, a text body or a definition among several included, counts as one sent by
+    `POST`, and a `GET` that repeats one of
     its GraphQL parameters does not count as sent by its hash, because a server may run
     the other one. On a site that sends every query by `GET` with a persisted
     hash, each search was otherwise a write: asked once in every grant, run at one request

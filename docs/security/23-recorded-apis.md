@@ -799,7 +799,8 @@ and RA12 hold as they are written.
   - A GraphQL operation of unknown type (RA8) is a read when no request of it carried a
     document, each carried a persisted-query hash and every one was a `GET`, and is then
     called by `GET` alone; any other stays a write that cannot be labelled. A request that
-    names it in any body (a batch, a text or GraphQL body) counts as a `POST`, and a `GET`
+    names it in any body (a batch, a form, a text or GraphQL body, a definition among
+    several, or a bare id's `operationName`) counts as a `POST`, and a `GET`
     that repeats a GraphQL parameter does not count. A description, an index or a request
     that calls a read of unknown type is refused unless it is sent by `GET` as its hash
     alone. The description cannot say whether every request was a `GET`, so its `read` is
@@ -809,6 +810,7 @@ and RA12 hold as they are written.
     [`a GraphQL operation of unknown type is a write when one request was a POST`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a GraphQL operation of unknown type is a write when one request carried a document`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a document or a POST of the name in a batch, a text body or a GraphQL body keeps it a write`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`the name in a form's document, among several definitions, or beside variables alone keeps it a write`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`past the names a recording remembers, no hash sent by GET is a read`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a GET that repeats one of its GraphQL parameters is not a read by its hash`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`graphql that is callable without hash or document, or a read that is not a query`](../../packages/vimma-core/test/recorded-description.test.ts),
@@ -825,6 +827,8 @@ and RA12 hold as they are written.
     [`a bare id seen once keeps the operation one Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a bare id beside %s is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a bare id beside a query of null or an empty string in a body, or in a form, is not sent`](../../packages/vimma-core/test/recorded-shape.test.ts).
+    A form that posts a GraphQL document is a body Vimma does not send, as a JSON one is:
+    [`a form that sends a GraphQL document is a body Vimma does not send (gap G3)`](../../packages/vimma-core/test/recorded-shape.test.ts).
 
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the fourth bullet,
   on literal segments, is not built. Until it is, RA5 holds as it is written.

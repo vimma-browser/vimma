@@ -724,6 +724,8 @@ function readGraphql(parts) {
     words,
     read,
     transport: parts.transport,
+    // Every operation the document defines, whichever one the request runs.
+    defined: ops.flatMap((d) => (d.name ? [d.name] : [])),
     // Behaviour 67: sent by GET as a hash alone, with no document to say what it is; a repeated
     // parameter may make the server run another hash than the one read here.
     hashGet:
@@ -794,7 +796,13 @@ function readObservation(observation, site) {
   // document, because leaving out too much is the safe direction.
   const anyJson = bodyText === null ? undefined : (jsonBody ?? parseJson(bodyText));
   const sent = Array.isArray(anyJson) ? anyJson.slice(0, MAX_ARRAY_ELEMENTS) : [anyJson];
-  const sentGraphql = sent.flatMap((b) => {
+  // A form's fields as an object: GraphQL can be posted as one (`query=…&variables=…`), and
+  // Facebook's form posts carry a bare id as `doc_id` beside `variables`.
+  const form =
+    bodyText !== null && mediaType(contentType) === "application/x-www-form-urlencoded"
+      ? [Object.fromEntries(new URLSearchParams(bodyText))]
+      : [];
+  const sentGraphql = [...sent, ...form].flatMap((b) => {
     const p = isRecord(b) ? graphqlParts(url, "POST", b) : null;
     return p ? [readGraphql(p)] : [];
   });
@@ -814,11 +822,6 @@ function readObservation(observation, site) {
   }
   const sub = (/** @type {string} */ host) =>
     site && isOwnHost(site, host) && host !== site ? host.slice(0, -(site.length + 1)) : "";
-  // Facebook's form posts carry their id as `doc_id` beside `variables`.
-  const form =
-    bodyText !== null && mediaType(contentType) === "application/x-www-form-urlencoded"
-      ? [Object.fromEntries(new URLSearchParams(bodyText))]
-      : [];
   const bareId = graphql === null && sentByBareId(url, method, [...sent, ...form]);
   return {
     o,
@@ -835,6 +838,7 @@ function readObservation(observation, site) {
     sent,
     sentGraphql,
     bareId,
+    form,
   };
 }
 
@@ -1027,7 +1031,8 @@ function bodyOf(r) {
       fields,
     };
   }
-  if (r.bodyText !== null && type === FORM_TYPE) {
+  // A form that sends GraphQL stays a body Vimma does not send, as a JSON one does (gap G3).
+  if (r.bodyText !== null && type === FORM_TYPE && r.sentGraphql.length === 0) {
     const fields = formFields(r.bodyText);
     return { body: { type: "form", fields: fields ?? {} }, fields };
   }
@@ -1499,11 +1504,16 @@ export class RecordingShapes {
       if (!r) return "ignored";
       // Behaviour 67: a name sent in a body, also one left out or in a batch, was not only ever
       // sent by GET as its hash, so it is no read by that rule.
-      for (const g of r.sentGraphql) {
-        if (g.name === null) continue;
+      const names = r.sentGraphql.flatMap((g) => [...(g.name ? [g.name] : []), ...g.defined]);
+      // A body that names the operation without a document or a hash (a bare id's) sent it too.
+      for (const b of [...r.sent, ...r.form]) {
+        const name = isRecord(b) ? /** @type {Record<string, unknown>} */ (b).operationName : null;
+        if (typeof name === "string" && GRAPHQL_NAME.test(name)) names.push(name);
+      }
+      for (const name of names) {
         // Past the cap, "*" stands for every name: none is then a read by this rule.
         this.#notByGet.add(
-          this.#notByGet.size < MAX_NOT_BY_GET ? `${r.url.hostname} ${g.name}` : "*",
+          this.#notByGet.size < MAX_NOT_BY_GET ? `${r.url.hostname} ${name}` : "*",
         );
       }
       if (!this.#takes(r)) {
