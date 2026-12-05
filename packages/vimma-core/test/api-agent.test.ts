@@ -1432,6 +1432,48 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     expect(sig).toMatchObject({ service: "shop", approved: false });
   });
 
+  // Behaviour 69: the head of a find carries what the recording did not cover, inside the
+  // untrusted-content delimiters, since it names hosts a page chose; a signature does not.
+  test("the head of a find says what the recording did not cover, inside the delimiters", () => {
+    const notCovered = { pageData: 7, hosts: { "a81f-dsn.search.example": 9 }, elsewhere: 0 };
+    const LINE =
+      "7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which " +
+      "a recording does not cover";
+    const plain = find("shop", index, { query: "products" }, { only: null }) as unknown as {
+      operations: string;
+      count: number;
+    };
+    const r = find("shop", index, { query: "products" }, { only: null, notCovered }) as unknown as {
+      operations: string;
+      count: number;
+    };
+    expect(r.operations.split("\n")).toEqual([
+      UNTRUSTED_OPEN,
+      LINE,
+      ...plain.operations.split("\n").slice(1),
+    ]);
+    expect(r.count).toBe(plain.count);
+    expect(valid("agent-api-find", r)).toEqual([]);
+    const kept = find(
+      "shop",
+      index,
+      { query: "products" },
+      { only: ["get-api-products-p1"], notCovered },
+    );
+    expect(kept.operations.split("\n")[1]).toBe(LINE);
+    const sig = find(
+      "shop",
+      index,
+      { operation: "get-api-products-p1" },
+      { only: null, notCovered },
+    );
+    expect(sig.signature).not.toContain("did not cover");
+    expect(sig.signature).not.toContain("a81f");
+    // Nothing to say, no line.
+    const none = find("shop", index, { query: "products" }, { only: null, notCovered: null });
+    expect(none.operations).toBe(plain.operations);
+  });
+
   test("a kept service lists every seen operation; those outside only end in not approved", () => {
     const only = ["get-api-products-p1"];
     const r = find("shop", index, { query: "products basket search" }, { only });

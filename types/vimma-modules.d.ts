@@ -144,6 +144,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/recorded-propose.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-propose.mjs");
   "chrome://browser/content/vimma/core/recorded-request.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-request.mjs");
   "chrome://browser/content/vimma/core/recorded-shape.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-shape.mjs");
+  "chrome://browser/content/vimma/core/recorded-uncovered.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-uncovered.mjs");
   "chrome://browser/content/vimma/core/report.mjs": typeof import("../src/browser/base/content/vimma/core/report.mjs");
   "chrome://browser/content/vimma/core/restart.mjs": typeof import("../src/browser/base/content/vimma/core/restart.mjs");
   "chrome://browser/content/vimma/core/routes-file.mjs": typeof import("../src/browser/base/content/vimma/core/routes-file.mjs");

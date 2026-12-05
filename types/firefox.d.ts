@@ -154,6 +154,8 @@ interface nsIFocusManager {
   readonly focusedContentBrowsingContext: CanonicalBrowsingContext | null;
   readonly activeWindow: Window | null;
   clearFocus(window: Window): void;
+  /** Whether `element` (or a descendant it delegates to) can take focus; flushes frames. */
+  elementIsFocusable(element: Element, flags: number): boolean;
 }
 
 // engine/widget/nsIClipboard.idl

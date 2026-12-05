@@ -2912,7 +2912,10 @@ Linux system without libsecret it lives in the profile, protected as saved passw
   `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
   or `save a .csv file: yes`, and one for each [API](#apis-for-agents) write the agent sent with
   your yes, with the service's answer: `POST api.github.com/repos/o/r/issues/12/labels → 200`
-  (`→ no reply` when none came). A write you refused has a line too, ending in `: no`. A write's
+  (`→ no reply` when none came). The writes a [standing allowance](#apis-for-agents) (`m`)
+  sent are one line with their count, such as
+  `POST api.github.com/repos/{owner}/{repo}/issues/{issue_number}/labels: 7 writes under m, all → 200`.
+  A write you refused has a line too, ending in `: no`. A write's
   line names its method, host and path, never the query or what it sent; a write that never left
   Vimma for another reason has none. A checkpoint's line is written
   when you answer, so it survives a crash too, and a write's when its call ends; a task keeps at
@@ -4715,7 +4718,17 @@ without a question, as long as each is shaped like the one you saw:
 
 - the same body fields and query parameters;
 - every path argument but the last as it was (here `o/r`);
-- the last path argument (here `issue_number`) and the values are free;
+- the last path argument (here `issue_number`) and the text values are free;
+- a yes/no value (`true`, `false`) and an empty one (`null`) stay as they were;
+- a number up to 999 stays between 0 and 10, or twice the one you saw when that is more (a
+  quantity of 6 allows up to 12); the numbers of one field in a list of lines add up to that
+  bound together;
+- a list stays a list of at most 10 elements, or twice as many as you saw, and an object stays
+  an object;
+- no new yes/no value or number appears where the one you saw had none;
+- for an API recorded from a site's own requests, a value of one word stays one word of about
+  its length, with no other marks than the ones it had, so an id field never gets text with
+  spaces or new punctuation;
 - a body may be at most twice as long, or 2,000 characters.
 
 **What you are allowing.** Those requests are ones you do not see before they are sent, chosen by
@@ -4727,7 +4740,13 @@ other labels on other issues of that repository.
 - in a notice, `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`;
 - in a `:mcp log` row and a line of Vimma's chat;
 - in the status bar, which shows the writes left (`▲ github issues/add-labels 7 left`);
-- in `:mcp`, which lists each allowance.
+- in `:mcp`, which lists each allowance;
+- in the question before a payment, which counts them:
+  `… on shop.example · 43 writes ran under m`, or, when the payment is on another site,
+  `… on pay.example · 43 writes ran under m on shop.example`; while that question waits, a write
+  the allowance would cover asks instead;
+- in a conversation's record, as one line with their count and replies:
+  `POST shop.example/api/basket/lines: 43 writes under m, all → 200`.
 
 A write that does not fit asks as any write does, and the allowance stays for those that do.
 Covered writes count towards the [write limit](#limits-on-api-calls), and one over it is refused
@@ -4954,6 +4973,18 @@ question waits in its conversation for as long as the task runs:
   without a question from then on; other writes still ask. `k` keeps the searches as writes.
   Look at the method and path before you press `r`: a `POST` that changes something would then
   run unasked. The agent never chooses which operations are offered.
+
+- **What it did not cover.** Some sites send their results as pages (HTML, or a framework's
+  React Server Components) or search on another company's server. A recording cannot use
+  those, and its stop says so, as the agent's result and `:api`'s view of it do:
+
+  ```text
+  recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
+  ```
+
+  The agent then uses the site's pages for that part. Of a request to another host Vimma
+  reads only the host's name and whether the reply was JSON, never what was sent, and the
+  name alone cannot tell a search from a tracker.
 
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record

@@ -17,7 +17,7 @@ observation of every agent container (decision 36),
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
 of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6), behaviour 66
-(Delivery 7.7) and behaviour 68 (Delivery 7.10), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
+(Delivery 7.7), behaviour 68 (Delivery 7.10) and behaviour 69 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
 of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
 behaviour 62, and behaviour 67 with behaviour 70's rule for GraphQL by a bare id (Delivery 7.8),
 implemented behind the same pref; the diff's values, the sending of behaviour 61
@@ -26,7 +26,8 @@ and the rest not built:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
 `shared_sign_in`, `[headers]` and `[defaults]`; new `recorded-constants.mjs`: the filter of
-behaviour 57, with `api-words.mjs`, the word reading it shares with `api-allowance.mjs`;
+behaviour 57, with `api-words.mjs`, the word reading it shares with `api-allowance.mjs`; new
+`recorded-uncovered.mjs`: the counts and the line of behaviour 69;
 `api/api-allowance.mjs` and
 `agent/agent-prompt.mjs` for a recorded write's allowance); `src/browser/base/content/vimma/`
 (new `services/ApiRecorder.sys.mjs`: the recording, its observer and its caps;
@@ -673,6 +674,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       its value, in the write that was asked and in the covered write, holds a digit and is
       one token of ASCII letters, digits, `.`, `_`, `~` and `-`, also once its escapes are
       decoded, twice over (so `1%2Fadd` and `1%252Fadd` are fixed); any other last argument is fixed like the others.
+
+    (Since changed: each value of the write also keeps its kind: a boolean or null its
+    value, a number from 0 to 999 a number within a bound, a list a list, an object an object,
+    a one-token value a token; decision 49.)
 
 39. The allowance ends, and the next write of that operation asks again, when any of these
     happens:
@@ -1461,8 +1466,21 @@ value is kept.
       that is not one of the site's own, with a JSON reply. These are counted for each
       host, and the three hosts with the most requests are named.
 
+    Both are requests that behaviour 7 would observe but for the reply's type or the host:
+    `fetch` or `XMLHttpRequest`, from a top-level page on the site in an agent container, to
+    `https`. A reply of another host is JSON by its media type alone (`application/json` or
+    a type ending in `+json`), because its body is never read; a redirect's own reply is not
+    counted. A recording counts at most 64 other hosts by name; a request to a host past
+    them, or to one whose name is outside a host name's characters, counts as going
+    elsewhere, so that a page cannot make Vimma hold names without bound.
+
     Vimma **must not** read the body of such a request or of its reply, and holds nothing
-    else of it: no address, no header and no shape. The notice of a stop (behaviours 4 and
+    else of it: no address, no header and no shape. One exception, for page data: the
+    request (its address, headers and body, never its reply's body) still goes to the
+    filter of behaviour 57 as every own-host request does, which keeps nothing of it and
+    only lets a value it carried otherwise refuse a name, because a site's page requests
+    (React Server Components above all) carry the same names as its API's, and a value that
+    differs there must keep that name out of the kept values. The notice of a stop (behaviours 4 and
     51), the seen list's view in `:api` (behaviour 14), the head of what `vimma_api_find`
     returns for the name (behaviour 15), inside the untrusted-content delimiters, the
     result of `vimma_api_record`'s stop (behaviour 52) and the kept description carry the
@@ -1471,6 +1489,17 @@ value is kept.
     ```text
     7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
     ```
+
+    With several hosts the line lists them with the most requests first, ties by name, and
+    sums the rest: `… · 9 requests went to a.example, 4 to b.example, 2 to c.example and 3
+elsewhere, which a recording does not cover`. The stop's notice puts it after the counts
+    (`recording shop stopped: 1 operation seen (:api lists them) · 7 replies were …`), and the
+    result of the tool's stop after a sentence that sends the agent to the site's pages for
+    that part and says that the host names are the page's, untrusted content. The kept
+    description holds the counts as `notCovered` (`pageData`, `hosts` with at most three
+    names, `elsewhere`), written only when there is something to say, so that a description
+    kept before reads as it did; a new recording's diff (behaviour 30) does not compare it,
+    as it does not compare `excluded`, since no operation or allowance rests on it.
 
     A host's name is held to the characters of a host name, and is cut and escaped as an id
     is (M90). The line names no purpose: Vimma does not know what a request was for, and a
@@ -2840,6 +2869,81 @@ Facts of other tools:
     covering a list would need a rule for what "shaped like the write that was asked" means
     when the number of elements is what changes. The rule is worth another look only for a
     site that turns out to ask once for each line.
+49. **A covered write keeps the kind of each value.** Behaviour 38 fixed the shape of a
+    covered write, its field paths, query names, path arguments and length, and left its
+    values free. A value can change what a write does as much as a name: a boolean such as
+    `express`, `public` or `recurring`, a quantity of 99 where the one asked was 2, a sentence
+    in a field that showed a product id. So the allowance now records the kind of every value
+    of the write asked at its field path (the body's, a GraphQL operation's variables, a form's
+    fields and the query's values; list elements under one path), and a covered write must
+    keep each:
+    - a boolean or null, and `true` or `false` sent as text, keeps its value, because a flip
+      is a different order and the user saw only the one asked;
+    - a number from 0 to 999, or up to three digits sent as text with or without a decimal
+      part, stays such a number, sent as the write asked sent it, and the numbers at one path add up
+      to at most the larger of
+      10 and twice their sum asked, so a basket line of 1 allows up to 10 and one of 6 up to
+      12, and a list of lines cannot multiply a quantity line by line;
+    - a list stays a list of at most the larger of 10 and twice the most elements asked, and
+      an object stays an object, so that no value takes a list's place and no list grows
+      without bound;
+    - on a recorded site, a value that was one token of at most 128 characters, or empty,
+      stays one token (digits alone count as one) no longer than the larger of 32 and twice
+      the longest asked, with no format or control character; one asked in letters, digits
+      and `._:~/+=-` alone stays in letters, digits, `=` (a base64 id's padding) and the marks the
+      values asked held, so
+      that no message or copied text with spaces or other marks goes into a field that held
+      an id; words joined by the id's own marks still fit, since an id's form is all a browser
+      can check;
+    - a longer number (an id) and free text stay a single value, never a list, an object or a
+      boolean (nor `true` or `false` as text), and null only where the write asked held one.
+
+    A covered write also holds no boolean, null, number or text that reads as a number at a
+    path where the write asked held none, since the user saw none there. A write asked whose path
+    mixes a number,
+    a list or an object with another kind, or a boolean with text, offers no `m`, because the
+    bound of either kind would leave the other free; text and ids together, and null beside
+    text, stay free. A body with more values than Vimma reads (2,000) or deeper than eight
+    levels offers no `m` and is never covered. A write outside these rules asks as any write
+    does, and its `m` starts a new allowance with its own values.
+
+    For a published service (agent-apis behaviour 50) every rule but the token's binds the
+    same way; its text values stay free, because a published API's text fields often hold
+    names with spaces (a label `help wanted`), and binding them would ask on ordinary writes.
+    Cost: no question in the usual weekly shop, where each line is a product id and a
+    quantity near the first; one more in the rare shop that asks for 12 of something after a
+    first line of 1, or whose product ids are small numbers far apart, and one more each time
+    a basket write carries a value the rules bind that moves further: a price in cents, a
+    line's position past 10, a field asked as null that now holds an id. Which products the
+    agent adds stays its choice, within the shape: no rule a browser can check tells a wanted
+    product from a steered one, so the pay question's count (decision 50) and the basket are
+    where the user sees it. Rejected: a burst limit per minute, because the pace of one write
+    a second already holds, and a task wants its 40 lines in under a minute.
+
+50. **The covered writes are counted where they matter.** Every payment question
+    (mcp-checkpoints C6) names how many writes standing allowances let go for that agent on
+    the payment's site (its registrable domain, a trailing dot dropped; for a payment
+    provider's frame, the frame's site and its tab's), as Vimma counted them when it let each
+    go to the network, a write then not sent taken back:
+    `▲ … wants to pay: "Maksa" on shop.example · the page says "84,20 €" · 43 writes ran under m`.
+    A user who asked for 25 things sees 43 before the yes. When none ran on that site but some
+    ran elsewhere, the question names them and where they ran
+    (`· 43 writes ran under m on shop.example`, or `on 2 sites`), because a checkout can be on
+    another site than the basket. The count is Vimma's, from the gate's own record of each
+    covered write; a count in the caller's data is dropped. It is held in memory for an MCP
+    agent's connection, and for its `vimma-ctl mcp` session across reconnects
+    (mcp-session-grants S3), through the end of a grant, a new grant and `:mcp revoke`, since
+    a payment question asks all the same and an allowance's writes stay in the basket; a
+    conversation's is its task's, from the task's start, kept through a message sent while it
+    runs. While a payment question of the connection waits, a write an allowance would cover
+    asks instead, and one already covered that waits for its turn of the pace is refused as
+    `busy` with its count given back, so that the count shown is the count when the user
+    answers. A conversation's record (agent-chat-v2 Behaviour 21) keeps one line for the writes an
+    allowance covered in a task,
+    `POST shop.example/api/basket/lines: 43 writes under m, all → 200`, rewritten as each one
+    ends, in place of one line each (agent-chat-v2 V32): a task keeps its first 50 record
+    lines, and 43 lines of writes would leave a payment's line among the `and N more`, so that
+    the model would not know next week that the order was paid.
 
 ## Security and privacy
 
@@ -3484,6 +3588,19 @@ Vitest (`packages/vimma-core`):
   values, the telemetry count and the line of behaviour 69.
 - `api-services.test.ts`: a stop's notice with the telemetry count and the line of
   behaviour 69, with at most three hosts.
+- `recorded-uncovered.test.ts` (new module `api/recorded-uncovered.mjs`): page data by its
+  media type; what passes as a host name; the counts, the three hosts with the most
+  requests, ties by name, the rest summed, a host past the cap of 64 or outside a host
+  name's characters counted without its name; the line in the singular and the plural,
+  with one host, three and the rest, and a long host name cut.
+- `recorded-description.test.ts`: `notCovered` is written only when there is something to
+  say and reads back as written; a description without it reads as before; one outside its
+  form (a fourth host, a name that is not a host name, a host with no request, another key)
+  is refused.
+- `record-ask.test.ts`, `agent-results.test.ts`, `control-api.test.ts` and vimma-ctl's
+  `render.rs`: the result of the tool's stop ends with the line inside the delimiters, after
+  a sentence that sends the agent to the pages; anything else under `not_covered` is a
+  protocol error.
 
 Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 (`file_vimma_api_record_real.sjs`): its API answers 409 without a build header, 400 without
@@ -3515,9 +3632,14 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
   a search then runs under a grant without a question, and `k` keeps them as writes that
   ask; a proposal without a candidate has no `r`; an agent command cannot press `r`.
 - `browser_vimma_api_record.js` and `browser_vimma_api_record_agent.js`: the notice of
-  behaviour 62; a stop's notice, `vimma_api_find`'s head and the result of the tool's stop
-  carry the line of behaviour 69 for a fixture whose results are HTML and whose search goes
-  to another host; nothing else of that other host's requests is in the seen list.
+  behaviour 62.
+- `browser_vimma_api_record_uncovered.js`, with a fixture shop of its own
+  (`file_vimma_api_record_uncovered.html` and `.sjs`) whose listing arrives as HTML and RSC
+  and whose search goes to four other hosts: a stop's notice, `vimma_api_find`'s head and
+  the result of the tool's stop carry the line of behaviour 69, naming three hosts; a reply
+  of another host that is not JSON and a beacon are not counted; nothing else of the other
+  hosts' requests, no address and no search word, is in the seen list; a request whose reply
+  was RSC still refuses a name it carried with another value (behaviour 57).
 - `browser_vimma_api_record_memory.js`: after a stop no marker value of the traffic is in
   the profile folder, the log or the console, and after a keep the service's file holds
   only values that passed the filter.

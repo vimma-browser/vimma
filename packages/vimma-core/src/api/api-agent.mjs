@@ -30,10 +30,12 @@ import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
+import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { NotCovered } from "./recorded-uncovered.mjs" */
 
 /** How a write whose reply did not come is reported (decision 44). */
 export const OUTCOME_UNKNOWN = "outcome unknown";
@@ -221,13 +223,22 @@ export function recordedRow({ name, site }, operations, options) {
  * seen list nobody approved (`only` null) is marked `approved: false`; in a service in force,
  * the line of an operation outside `only` ends in two spaces and `not approved` (ids and paths
  * hold no space, so a site cannot forge the mark).
+ * The operation lines' head is what the recording did not cover (behaviour 69), inside the
+ * delimiters too, since it names hosts a page chose; a host name holds no space, so it cannot
+ * forge an operation's line.
  * @param {string} name @param {ApiIndex} index  the description's whole index (recordedIndex)
  * @param {{ query?: string, operation?: string }} find
- * @param {{ only: readonly string[] | null, readOps?: readonly string[] }} scope
+ * @param {{ only: readonly string[] | null, readOps?: readonly string[],
+ *   notCovered?: NotCovered | null }} scope  `notCovered`: the description's
  * @returns {FindOutcome}
  * @throws {ApiAgentError}
  */
-export function recordedFindResult(name, index, { query, operation }, { only, readOps = [] }) {
+export function recordedFindResult(
+  name,
+  index,
+  { query, operation },
+  { only, readOps = [], notCovered = null },
+) {
   const approved = only === null ? null : new Set(only);
   const marked = (/** @type {string} */ line) => {
     const id = line.slice(0, line.indexOf("  "));
@@ -254,9 +265,10 @@ export function recordedFindResult(name, index, { query, operation }, { only, re
       `no operation of ${name} matches those words: try other words, or use the site's pages`,
     );
   }
+  const uncovered = notCoveredText(notCovered);
   return {
     service: name,
-    operations: wrapUntrusted(lines.join("\n")),
+    operations: wrapUntrusted([...(uncovered ? [uncovered] : []), ...lines].join("\n")),
     count: lines.length,
     ...seen,
   };
