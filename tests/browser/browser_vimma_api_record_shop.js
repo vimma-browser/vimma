@@ -204,6 +204,12 @@ add_task(
 
     await setShopDrift("field");
     Assert.deepEqual(Object.keys(body(await shopCall(tab, "product", [1]))), ["result"], "field");
+    await setShopDrift("fewer");
+    Assert.deepEqual(
+      Object.keys(body(await shopCall(tab, "product", [1]))),
+      ["id", "name", "price"],
+      "fewer: the last field is gone",
+    );
 
     await setShopDrift("html");
     const page = await shopCall(tab, "product", [1]);
