@@ -235,11 +235,11 @@ export function recordEntries(lines) {
 /** The cap's last line. */
 const MORE = /^and (\d+) more$/;
 
-/** The columns of an operation's path in a covered writes' line (agent-chat-v2 V33). */
+/** The columns of an operation's path in a covered writes' line (agent-chat-v2 V32). */
 const COVERED_PATH = 80;
 
 /**
- * The writes of one standing allowance in a task's record (agent-chat-v2 V33): `at`, the line's
+ * The writes of one standing allowance in a task's record (agent-chat-v2 V32): `at`, the line's
  * index in the record, and `line`, its text when last written, so that a record changed since
  * is never overwritten.
  * @typedef {{ at: number, line: string, target: string, statuses: (number | null)[] }}
@@ -265,12 +265,12 @@ function coveredText(t) {
 
 /**
  * A write a standing allowance covered (`m`, agent-apis behaviour 39), added to a running task's
- * record lines `record` (agent-chat-v2 V33): the allowance's one line, made by its first covered
+ * record lines `record` (agent-chat-v2 V32): the allowance's one line, made by its first covered
  * write and rewritten in place by each later one with the count and the statuses, so that a task
  * of many covered writes keeps room for the lines after them within RECORD_LINES. `tallies` is
  * the task's, by allowance key. The line names the method, the host and the operation's path as
  * Vimma shows it, never a body, a query or a value. A write whose status is outside 0 to 999 is
- * counted as no reply, and one whose address names no host Vimma shows makes no line.
+ * counted as no reply, and one whose host Vimma does not show is said to go to such a host.
  * @param {string[]} record  changed in place
  * @param {Map<string, CoveredTally>} tallies  changed in place
  * @param {string} key  the allowance's
@@ -292,7 +292,7 @@ export function addCoveredWrite(record, tallies, key, write) {
       return;
     }
     const host = apiTarget(write.method, `${origin}/`);
-    if (!host || !host.endsWith("/")) return;
+    if (!host) return;
     // Encoded as apiTarget encodes a path, braces kept for the template's arguments.
     const path = [
       ...String(write.path).replace(
@@ -307,7 +307,9 @@ export function addCoveredWrite(record, tallies, key, write) {
             .join("")
             .replace(/%[0-9A-F]?$/, "")}…`
         : path.join("");
-    t = { at: record.length, line: "", target: `${host.slice(0, -1)}${shown}`, statuses: [] };
+    // A host Vimma does not show (apiTarget's `POST to a host not shown`) names no path either.
+    const target = host.endsWith("/") ? `${host.slice(0, -1)}${shown}` : host;
+    t = { at: record.length, line: "", target, statuses: [] };
     record.push("");
     tallies.set(key, t);
   }

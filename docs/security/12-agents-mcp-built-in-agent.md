@@ -515,11 +515,11 @@ for the user.
   **must not** hold page text, the page's total, a button's text, a field's name or value, a
   download's or a save's name, a request body or text the model wrote. The writes a standing
   allowance covered in a running task **must** be one line for that allowance, rewritten with
-  their count and statuses as each ends (`POST shop.example/api/basket/lines: 43 writes under m,
-all → 200`; the operation's path as Vimma shows it, cut at 80 characters, every character but
-  letters, digits, `._~%/{}-` percent-encoded), so that they never push a checkpoint's line out
-  of the 50 (agent-chat-v2 V33). A task keeps at most 50
-  lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
+  their count and statuses as each ends
+  (`POST shop.example/api/basket/lines: 43 writes under m, all → 200`; the operation's path
+  template from the host, a published service's base path first, cut at 80 characters, every
+  character but letters, digits, `._~%/{}-` percent-encoded), so that they never push a
+  checkpoint's line out of the 50 (agent-chat-v2 V32). A task keeps at most 50 lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
   goes to the task the question was asked in even when answered after it ended, and a reopened
   conversation shows it under the task's summary and sends it to the model in the summary's
   note.

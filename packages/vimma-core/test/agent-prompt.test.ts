@@ -693,7 +693,7 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     },
   };
 
-  // recorded-apis decision 38: the pay question says how many writes ran under m on the site,
+  // recorded-apis decision 50: the pay question says how many writes ran under m on the site,
   // so that a user who listed 25 things sees 43 before paying.
   test("a payment checkpoint names the writes a standing allowance ran on its site", () => {
     const counted = (n: unknown) => ({
@@ -708,6 +708,14 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     for (const n of [0, -1, 1.5, "43", null]) {
       expect(text(questionLine(counted(n), { grantMinutes: 10 }))).not.toContain("under m");
     }
+    // On another site than the payment's, the site they ran on is named.
+    const elsewhere = {
+      ...pay,
+      what: { ...pay.what, pay: { ...pay.what.pay, underM: 43, underMOn: "shop.example" } },
+    };
+    expect(text(questionLine(elsewhere, { grantMinutes: 10 }))).toMatch(
+      / · 43 writes ran under m on shop\.example$/,
+    );
   });
 
   test("a payment checkpoint names the button, site and stated amount", () => {

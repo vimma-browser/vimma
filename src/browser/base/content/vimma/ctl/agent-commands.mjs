@@ -85,6 +85,7 @@ import {
   allowanceOffer,
   allowanceOutcome,
   coveredBy,
+  allowancePath,
   writeKey,
 } from "../core/api-allowance.mjs";
 import { isRead, shownPath } from "../core/openapi-index.mjs";
@@ -1327,10 +1328,10 @@ async function recordedSend(conn, state, args, rid, call) {
   const told = (/** @type {typeof sent | undefined} */ outcome) => {
     const wrote =
       allowed && !request.read && isBuiltinConn(conn) ? writeRecord(request, outcome) : null;
-    // agent-chat-v2 V33: a covered write names its allowance, whose writes are one record line.
+    // agent-chat-v2 V32: a covered write names its allowance, whose writes are one record line.
     const under = covered && key ? { under: { key, path: shownPath(entry) } } : {};
     if (wrote) AgentGate.wrote(conn, { ...wrote, ...under });
-    // recorded-apis decision 38: the pay question counts the covered writes that went out.
+    // recorded-apis decision 50: the pay question counts the covered writes that went out.
     if (covered && outcome?.sent) AgentGate.coveredSent(conn, new URL(request.url).host);
   };
   /** A pause that held a write at its turn of the pace (behaviour 28), said as `busy`. */
@@ -2850,10 +2851,11 @@ const COMMANDS = {
     let allowed = false;
     const told = (/** @type {typeof sent | undefined} */ outcome) => {
       const wrote = allowed && isBuiltinConn(conn) ? writeRecord(request, outcome) : null;
-      // agent-chat-v2 V33: a covered write names its allowance, whose writes are one line.
-      const under = covered && key && op ? { under: { key, path: shownPath(op) } } : {};
+      // agent-chat-v2 V32: a covered write names its allowance, whose writes are one line.
+      const under =
+        covered && key && op ? { under: { key, path: allowancePath(service, op) } } : {};
       if (wrote) AgentGate.wrote(conn, { ...wrote, ...under });
-      // recorded-apis decision 38: the pay question counts the covered writes that went out.
+      // recorded-apis decision 50: the pay question counts the covered writes that went out.
       if (covered && outcome?.sent) AgentGate.coveredSent(conn, new URL(request.url).host);
     };
     try {

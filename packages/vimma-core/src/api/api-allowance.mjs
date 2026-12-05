@@ -136,6 +136,17 @@ export function readsAsLasting(op, request) {
 export const writeKey = (service, op) => `api:${service.name}:${service.origin}:${op}`;
 
 /**
+ * An allowance's operation as its record line names it (agent-chat-v2 V32): the path from the
+ * host, as each asked write's line names its own, so a published service's base path comes
+ * first (`/api/v3` of `https://ghe.example/api/v3/`); a recorded operation's path is the host's
+ * already.
+ * @param {Pick<ApiService, "base" | "origin">} service
+ * @param {Pick<Operation, "path" | "fixedQuery" | "recorded">} op
+ */
+export const allowancePath = (service, op) =>
+  `${op.recorded ? "" : service.base.slice(service.origin.length).replace(/\/+$/, "")}${shownPath(op)}`;
+
+/**
  * What a write is shaped like, for decision 42: its service and operation, the operation's
  * method and path template, the path arguments in order with their values as the address holds
  * them, the query's parameter names, the body's top-level keys (null for no body) and its
@@ -153,36 +164,54 @@ export const writeKey = (service, op) => `api:${service.name}:${service.origin}:
  */
 
 /**
- * What kind of value a covered write must keep at one field path (recorded-apis decision 37;
- * a published service's allowance keeps only `same` and `small`):
- * `same`, a boolean or null, which keeps its value (a `public`, `express` or `recurring` that
- * the user did not see flip); `token`, one token of at most 128 characters, which stays one (no
- * sentence or copied data in a field that showed an id); `small`, a number from 0 to 999, which
- * stays a number from 0 to the larger of 10 and twice the largest asked. A path whose values
- * were of mixed kinds, a longer number or free text is free, and has no entry.
- * @typedef {{ path: string, kind: "same", values: (boolean | null)[] }
- *   | { path: string, kind: "token" } | { path: string, kind: "small", max: number }} ValueKind
+ * What a covered write must keep at one field path of the write asked (recorded-apis decision
+ * 49), each path of its body (a GraphQL operation's variables), and of its query as `?name`:
+ * `same`, a boolean, null, or `true` or `false` sent as text, which keeps its value (a `public`,
+ * `express` or `recurring` that the user did not see flip); `token`, one token of at most 128
+ * characters, which stays one, no longer than the larger of 32 and twice the longest asked, and,
+ * when every value asked was of `ID_CHARS`, of them too (no sentence or copied data in a field
+ * that showed an id); `small`, numbers from 0 to 999, or up to three digits sent as text, which
+ * stay so, sent as the write asked sent them, adding up to at most the larger of 10 and twice
+ * their sum asked; `list`, which stays a list of at most the larger of 10 and twice the most
+ * elements asked; `object`, which stays an object; `free`, a longer number or free text, which
+ * stays a single value. A published service's tokens are free.
+ * @typedef {{ path: string, kind: "same", values: (boolean | string | null)[] }
+ *   | { path: string, kind: "token", ascii: boolean, max: number }
+ *   | { path: string, kind: "small", sum: number, types: string[] }
+ *   | { path: string, kind: "list", max: number } | { path: string, kind: "object" }
+ *   | { path: string, kind: "free" }} ValueKind
  */
 
-/** The largest number that stays bounded in a covered write (recorded-apis decision 37). */
+/** The largest number that stays bounded in a covered write (recorded-apis decision 49). */
 const SMALL_NUMBER = 999;
-/** The least bound a small number gets (recorded-apis decision 37). */
+/** The least bound of a path's numbers and of a list's length (recorded-apis decision 49). */
 const SMALL_BOUND = 10;
+/** The least length a token may grow to (recorded-apis decision 49). */
+const TOKEN_MIN = 32;
+/** The characters of an id; a value asked of these alone stays of them. */
+const ID_CHARS = /^[A-Za-z0-9._:~/+=-]*$/;
+/** Format and control characters, which no token keeps: they hide words in one. */
+const HIDDEN = /[\p{Cf}\p{Cc}]/u;
+/** A small number sent as text. */
+const DIGITS = /^\d{1,3}$/;
 
 /**
  * Every value of a JSON value by the JSON of its field path, a list element as 0, as
  * recordedParts names its field paths: the leaves and the lists and objects that hold them, so
  * that a value asked as a leaf is never covered by a list or an object in its place. `null` when
  * the value holds more than FIELD_NAMES values or is deeper than FIELD_DEPTH, which offers no `m`
- * and covers nothing, since a value past them would not be checked.
- * @param {unknown} value
+ * and covers nothing, since a value past them would not be checked. `query`: the address's
+ * query, each value under `?` and its name, a key no JSON path has.
+ * @param {unknown} value @param {URLSearchParams} [query]
  * @returns {Map<string, unknown[]> | null}
  */
-function leavesOf(value) {
+function leavesOf(value, query) {
   /** @type {Map<string, unknown[]>} */
   const out = new Map();
   let count = 0;
   let overflow = false;
+  /** @param {string} key @param {unknown} v */
+  const add = (key, v) => out.set(key, [...(out.get(key) ?? []), v]);
   /** @param {unknown} v @param {(string | number)[]} path */
   const walk = (v, path) => {
     if (overflow) return;
@@ -190,10 +219,7 @@ function leavesOf(value) {
       overflow = true;
       return;
     }
-    if (path.length) {
-      const key = JSON.stringify(path);
-      out.set(key, [...(out.get(key) ?? []), v]);
-    }
+    if (path.length) add(JSON.stringify(path), v);
     if (Array.isArray(v)) {
       for (const item of v) walk(item, [...path, 0]);
     } else if (isObj(v)) {
@@ -201,93 +227,174 @@ function leavesOf(value) {
     }
   };
   walk(value, []);
+  for (const [name, v] of query ?? []) {
+    if (++count > FIELD_NAMES) overflow = true;
+    else add(`?${name}`, v);
+  }
   return overflow ? null : out;
 }
 
 /**
- * One value's kind (recorded-apis decision 37), or null for a free one: a list or an object, a
- * longer number, or text with spaces. An empty value is a token. @param {unknown} v
+ * One value's kind (recorded-apis decision 49): null for a free one, a longer number or text
+ * with spaces. An empty value is a token. @param {unknown} v
  */
 const kindOf = (v) =>
-  v === null || typeof v === "boolean"
+  v === null || typeof v === "boolean" || v === "true" || v === "false"
     ? "same"
-    : typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= SMALL_NUMBER
+    : (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= SMALL_NUMBER) ||
+        (typeof v === "string" && DIGITS.test(v))
       ? "small"
-      : typeof v === "string" && (v.trim() === "" || ACTION_VALUE.test(v.trim()))
-        ? "token"
-        : null;
+      : Array.isArray(v)
+        ? "list"
+        : isObj(v)
+          ? "object"
+          : typeof v === "string" && (v.trim() === "" || ACTION_VALUE.test(v.trim()))
+            ? "token"
+            : null;
+
+/** A small value's number. @param {unknown} v */
+const smallNumber = (v) => (typeof v === "number" ? v : Number(v));
 
 /**
- * The kinds the write asked holds, by field path (recorded-apis decision 37): the entries an
- * allowance keeps.
+ * The kinds the write asked holds, one for each field path (recorded-apis decision 49): the
+ * entries an allowance keeps, or null when a path mixes a number, a list or an object with
+ * another kind, or a boolean with text, which offers no `m`: the bound of either would leave the
+ * other free. Text and ids together, and null beside them, are free.
  * @param {Map<string, unknown[]> | null} leaves
- * @returns {ValueKind[]}
+ * @param {boolean} tokens  whether text that is one token keeps the token kind
+ * @returns {ValueKind[] | null}
  */
-function valueKinds(leaves) {
+function valueKinds(leaves, tokens) {
   /** @type {ValueKind[]} */
   const out = [];
-  if (!leaves) return out;
+  if (!leaves) return null;
   for (const [path, values] of leaves) {
     const kinds = new Set(values.map(kindOf));
-    if (kinds.size !== 1 || kinds.has(null)) continue;
     const [kind] = kinds;
-    if (kind === "same")
-      out.push({ path, kind, values: /** @type {(boolean | null)[]} */ (values) });
-    else if (kind === "token") out.push({ path, kind });
-    else out.push({ path, kind: "small", max: Math.max(.../** @type {number[]} */ (values)) });
+    if (kinds.size === 1 && kind === "same") {
+      out.push({ path, kind, values: /** @type {(boolean | string | null)[]} */ (values) });
+    } else if (kinds.size === 1 && kind === "small") {
+      const sum = values.reduce((/** @type {number} */ n, v) => n + smallNumber(v), 0);
+      out.push({ path, kind, sum, types: [...new Set(values.map((v) => typeof v))].sort() });
+    } else if (kinds.size === 1 && kind === "list") {
+      const max = Math.max(...values.map((v) => /** @type {unknown[]} */ (v).length));
+      out.push({ path, kind, max });
+    } else if (kinds.size === 1 && kind === "object") {
+      out.push({ path, kind });
+    } else if (kinds.size === 1 && kind === "token" && tokens) {
+      const texts = /** @type {string[]} */ (values).map((v) => v.trim());
+      out.push({
+        path,
+        kind,
+        ascii: texts.every((t) => ID_CHARS.test(t)),
+        max: Math.min(128, Math.max(TOKEN_MIN, 2 * Math.max(...texts.map((t) => t.length)))),
+      });
+    } else if (
+      kinds.has("small") ||
+      kinds.has("list") ||
+      kinds.has("object") ||
+      values.some((v) => kindOf(v) === "same" && v !== null)
+    ) {
+      return null;
+    } else {
+      out.push({ path, kind: "free" });
+    }
   }
   return out;
 }
 
+/** Whether a field path lies in a list, which may now hold none. @param {string} path */
+const inList = (path) => {
+  try {
+    const parts = JSON.parse(path);
+    return Array.isArray(parts) && parts.includes(0);
+  } catch {
+    return false;
+  }
+};
+
 /**
- * Whether every value of a covered write keeps the kind the write asked had at its path.
+ * Whether the values at one path of a covered write keep the kind asked there.
+ * @param {Record<string, unknown>} k  as the allowance holds it @param {unknown[]} values
+ */
+function keepsKind(k, values) {
+  if (k.kind === "same") {
+    const asked = k.values;
+    return Array.isArray(asked) && values.every((v) => asked.includes(v));
+  }
+  if (k.kind === "token" && typeof k.max === "number") {
+    return values.every(
+      (v) =>
+        kindOf(v) === "token" &&
+        /** @type {string} */ (v).trim().length <= /** @type {number} */ (k.max) &&
+        !HIDDEN.test(/** @type {string} */ (v)) &&
+        (!k.ascii || ID_CHARS.test(/** @type {string} */ (v).trim())),
+    );
+  }
+  if (k.kind === "small" && typeof k.sum === "number" && Array.isArray(k.types)) {
+    const types = k.types;
+    let sum = 0;
+    for (const v of values) {
+      if (kindOf(v) !== "small" || !types.includes(typeof v)) return false;
+      sum += smallNumber(v);
+    }
+    return sum <= Math.max(SMALL_BOUND, 2 * k.sum);
+  }
+  if (k.kind === "list" && typeof k.max === "number") {
+    const bound = Math.max(SMALL_BOUND, 2 * k.max);
+    return values.every((v) => Array.isArray(v) && v.length <= bound);
+  }
+  if (k.kind === "object") return values.every(isObj);
+  if (k.kind === "free") return values.every((v) => !Array.isArray(v) && !isObj(v));
+  return false;
+}
+
+/**
+ * Whether a covered write keeps the kind the write asked had at each of its paths, and holds
+ * no boolean, null or small number at a path the write asked had none (recorded-apis decision
+ * 49), since the user saw none there.
  * @param {unknown} kinds  as the allowance holds them
  * @param {Map<string, unknown[]> | null} leaves  the covered write's
  */
 function keepsKinds(kinds, leaves) {
-  /** @param {string} path */
-  const inList = (path) => {
-    try {
-      const parts = JSON.parse(path);
-      return Array.isArray(parts) && parts.includes(0);
-    } catch {
-      return false;
-    }
-  };
   if (!Array.isArray(kinds) || !leaves) return false;
-  return kinds.every((k) => {
+  /** @type {Set<string>} */
+  const asked = new Set();
+  for (const k of kinds) {
     if (!isObj(k) || typeof k.path !== "string") return false;
+    asked.add(k.path);
     const values = leaves.get(k.path) ?? [];
-    // A value asked must still be there, unless a list holds it, which may now be empty; one
-    // that became a list or an object fails its kind below.
+    // A value asked must still be there, unless a list holds it, which may now be empty.
     if (!values.length && !inList(k.path)) return false;
-    if (k.kind === "same") {
-      const asked = k.values;
-      return Array.isArray(asked) && values.every((v) => asked.includes(v));
-    }
-    if (k.kind === "token") return values.every((v) => kindOf(v) === "token");
-    if (k.kind === "small" && typeof k.max === "number") {
-      const bound = Math.max(SMALL_BOUND, 2 * k.max);
-      return values.every(
-        (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= bound,
-      );
-    }
-    return false;
-  });
+    if (!keepsKind(k, values)) return false;
+  }
+  for (const [path, values] of leaves) {
+    if (asked.has(path)) continue;
+    if (values.some((v) => kindOf(v) === "same" || kindOf(v) === "small")) return false;
+  }
+  return true;
 }
 
 /**
- * A JSON body's object, for its leaves: null for none, a form or anything that is not an object.
+ * A body's fields, for its leaves: a JSON object as it is, a form's fields by name (a name sent
+ * more than once as a list); null for none or anything else.
  * @param {string | null} body
  */
-function jsonObject(body) {
+function bodyFields(body) {
   if (body === null) return null;
   try {
     const v = JSON.parse(body);
     return isObj(v) ? v : null;
   } catch {
-    return null;
+    // A form body, which buildRequest makes from an object.
   }
+  /** @type {Record<string, unknown>} */
+  const out = {};
+  for (const [name, value] of new URLSearchParams(body)) {
+    const had = out[name];
+    out[name] = had === undefined ? value : [...(Array.isArray(had) ? had : [had]), value];
+  }
+  return out;
 }
 
 /** @param {string} s */
@@ -445,7 +552,8 @@ function recordedParts(op, request) {
     inner,
     chars,
     names: [...query, ...(body ?? []), ...below],
-    leaves: leavesOf(sent ?? {}),
+    // A GraphQL call's query is Vimma's own wrapping of the variables, read with the body.
+    leaves: leavesOf(sent ?? {}, op.recorded?.graphql ? undefined : url.searchParams),
     values,
     override: [...query, ...(body ?? [])].some((n) => METHOD_OVERRIDE.test(n)),
   };
@@ -501,7 +609,7 @@ export function writeShape(op, request, service) {
       queryFixed: r.queryFixed,
       shape: op.recorded.shape,
       leaves: r.leaves,
-      // recorded-apis decision 37: a body whose values are not all read is never covered.
+      // recorded-apis decision 49: a body whose values are not all read is never covered.
       ...(r.leaves === null ? { matched: false } : {}),
     };
   }
@@ -518,9 +626,9 @@ export function writeShape(op, request, service) {
     query: [...new Set([...url.searchParams.keys()])].sort(),
     body: bodyKeys(request.body),
     chars: (request.body ?? "").length,
-    leaves: leavesOf(jsonObject(request.body) ?? {}),
+    leaves: leavesOf(bodyFields(request.body) ?? {}, url.searchParams),
   };
-  // recorded-apis decision 37: a body whose values are not all read is never covered.
+  // recorded-apis decision 49: a body whose values are not all read is never covered.
   if (published.leaves === null) published.matched = false;
   return published;
 }
@@ -590,6 +698,10 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
   if (request.method === "DELETE" || readsAsLasting(op, request)) return null;
   const shape = writeShape(op, request, service);
   if (!shape.matched) return null;
+  // recorded-apis decision 49: a published API's text fields often hold names with spaces (a
+  // label `help wanted`), so only a recorded site's keep the token kind; the others bind both.
+  const kinds = valueKinds(shape.leaves, recorded);
+  if (!kinds) return null;
   const last = shape.args.at(-1);
   // recorded-apis behaviour 38, decision 23: the last argument is free only when it holds a
   // digit, since one of letters only may name the action (`/cart/{p1}` as add, clear, share).
@@ -609,10 +721,7 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
     query: shape.query,
     body: shape.body,
     maxChars: Math.max(2 * shape.chars, ALLOWANCE_MIN_BODY),
-    // recorded-apis decision 37: a published API's text fields often hold names with spaces
-    // (a label `help wanted`), so only a recorded site's keep the token kind; booleans and small
-    // numbers bind both.
-    kinds: valueKinds(shape.leaves).filter((k) => recorded || k.kind !== "token"),
+    kinds,
     ...(recorded
       ? {
           shape: /** @type {string} */ (shape.shape),

@@ -716,7 +716,7 @@ describe("recordLine", () => {
   });
 });
 
-// agent-chat-v2 V33: the writes a standing allowance covered keep one line in a task's record,
+// agent-chat-v2 V32: the writes a standing allowance covered keep one line in a task's record,
 // counted, so that a task of many covered writes keeps the lines after them, a payment's above
 // all, within its 50.
 describe("addCoveredWrite", () => {
@@ -726,6 +726,15 @@ describe("addCoveredWrite", () => {
     url: URL,
     path: "/api/list/items",
     status,
+  });
+
+  test("the covered writes to a host Vimma does not show are one line that says so", () => {
+    const record: string[] = [];
+    const tallies = new Map();
+    const odd = { ...write(200), url: "https://a_b.example/api/list/items" };
+    addCoveredWrite(record, tallies, "k", odd);
+    addCoveredWrite(record, tallies, "k", odd);
+    expect(record).toEqual(["POST to a host not shown: 2 writes under m, all → 200"]);
   });
 
   test("the covered writes of one allowance are one line with their count and statuses", () => {

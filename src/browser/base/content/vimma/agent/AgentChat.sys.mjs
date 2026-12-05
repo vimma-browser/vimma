@@ -192,7 +192,7 @@ function fileOf(c) {
 }
 
 /**
- * The covered writes' lines of each running task's record (agent-chat-v2 V33), by its record
+ * The covered writes' lines of each running task's record (agent-chat-v2 V32), by its record
  * lines, which a new task replaces with an array of its own.
  * @type {WeakMap<string[], Map<string, import("../core/agent-store.mjs").CoveredTally>>}
  */
@@ -232,7 +232,7 @@ function onGate(event) {
       const [asked] = at < 0 ? [] : c.writes.splice(at, 1);
       const generation = asked?.generation ?? c.generation;
       if (sent && event.under && generation === c.generation && c.open.has(generation)) {
-        // agent-chat-v2 V33: the writes a standing allowance covered are one line, counted.
+        // agent-chat-v2 V32: the writes a standing allowance covered are one line, counted.
         let tallies = coveredTallies.get(c.record);
         if (!tallies) coveredTallies.set(c.record, (tallies = new Map()));
         addCoveredWrite(c.record, tallies, event.under.key, {

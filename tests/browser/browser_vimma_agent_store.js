@@ -485,7 +485,7 @@ addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when
   );
 });
 
-// agent-chat-v2 V33: the writes a standing allowance covered are one line of the task's record,
+// agent-chat-v2 V32: the writes a standing allowance covered are one line of the task's record,
 // so that a payment or a form after 60 of them is still among its 50 lines.
 addTidyTask(async function test_covered_writes_are_one_line_and_leave_room_for_a_checkpoint() {
   const { c, q } = await formAsked();

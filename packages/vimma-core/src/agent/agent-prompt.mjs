@@ -44,10 +44,11 @@ const MAX_COUNT_DIGITS = 4;
 /**
  * @typedef {{ client?: string, version?: string, via?: string } | null | undefined} Label
  * @typedef {{ site?: unknown, top?: unknown, total?: unknown, keys?: unknown, text?: unknown,
- *   underM?: unknown }} PayWhat
+ *   underM?: unknown, underMOn?: unknown }} PayWhat
  *   a payment checkpoint's: the paying frame's host (`site`) and the tab's (`top`), the page's
  *   total, the keys or the control's text that pay, and `underM`, how many writes a standing
- *   allowance ran on the site under the grant (recorded-apis decision 38)
+ *   allowance ran under the grant on the site, or on `underMOn` when none ran there
+ *   (recorded-apis decision 50)
  * @typedef {{ method?: unknown, action?: unknown, host?: unknown, fields?: unknown }} SubmitWhat
  *   where a form goes, and how many fields it sends
  * @typedef {{ fields?: unknown, hidden?: unknown, more?: unknown, unread?: unknown }} SentWhat
@@ -1326,11 +1327,14 @@ function checkpointLine(q, who, slot) {
     if (total) {
       parts.push({ text: ' · the page says "' }, { text: total, isolate: "auto" }, { text: '"' });
     }
-    // recorded-apis decision 38: Vimma's count of the writes a standing allowance ran on this
-    // site under the grant, so that more writes than the task needed show before the yes.
+    // recorded-apis decision 50: Vimma's count of the writes a standing allowance ran under the
+    // grant, on this site or, when none ran here, on the site named, so that more writes than
+    // the task needed show before the yes.
     const underM = pay.underM;
     if (Number.isSafeInteger(underM) && /** @type {number} */ (underM) > 0) {
       parts.push({ text: ` · ${underM} write${underM === 1 ? "" : "s"} ran under m` });
+      const on = clean(pay.underMOn);
+      if (on) parts.push({ text: " on " }, { text: on, isolate: "ltr" });
     }
     // A key call that follows a link shows its keys too (mcp-drive D14): none runs unseen.
     if (!keys && q.tool === "vimma_keys" && clean(w.keys)) {

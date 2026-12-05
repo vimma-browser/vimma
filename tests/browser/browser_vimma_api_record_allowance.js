@@ -115,11 +115,14 @@ async function withListShop({ config = "", lines = "", unknown = false }, task) 
   });
 }
 
-/** An agent connection after its hello, under a grant made on a find answered `a`. */
-async function grantedAgent() {
+/**
+ * An agent connection after its hello, under a grant made on a find answered `a`.
+ * @param {string} [session]  its `vimma-ctl mcp` process's, for a grant kept across a reconnect
+ */
+async function grantedAgent(session) {
   const c = new Client(/** @type {number} */ (VimmaControl.port));
   await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "shop-agent" } });
+  await c.call("agent-hello", { client: { name: "shop-agent" }, ...(session ? { session } : {}) });
   const id = c.request("agent-api-find", {});
   await until(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
@@ -323,7 +326,7 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
   });
 });
 
-// Decision 38: a pay question says how many writes a standing allowance ran on its site under
+// Decision 50: a pay question says how many writes a standing allowance ran on its site under
 // the grant; one on another site says none, and a count the caller's data holds is not shown.
 addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its_site() {
   await withListShop({}, async () => {
@@ -356,17 +359,82 @@ addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its
     // A payment provider's frame of another site names the shop's count, its tab's.
     const framed = await payAsked({ text: "Pay", site: "pay.example.org", top: "www.example.com" });
     Assert.equal(/** @type {{ pay: { underM?: number } }} */ (framed.what).pay.underM, 2);
-    const other = await payAsked({ text: "Pay", site: "shop.example.org", underM: 99 });
-    Assert.equal(
-      /** @type {{ pay: { underM?: number } }} */ (other.what).pay.underM,
-      undefined,
-      "another site's question has no count, whatever the caller's data said",
+    // A host written with its trailing dot is the same site.
+    const dotted = await payAsked({ text: "Pay", site: "www.example.com." });
+    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (dotted.what).pay.underM, 2);
+    // A payment on another site names the writes and the site they ran on.
+    const other = await payAsked({ text: "Pay", site: "shop.example.org", underMOn: "x.test" });
+    Assert.deepEqual(
+      /** @type {{ pay: Record<string, unknown> }} */ (other.what).pay,
+      { text: "Pay", site: "shop.example.org", underM: 2, underMOn: "example.com" },
+      "another site's question names the site of the writes, whatever the caller's data said",
+    );
+    Assert.stringContains(
+      questionLine(other, { grantMinutes: 0 })
+        .parts.map((p) => p.text)
+        .join(""),
+      " on shop.example.org · 2 writes ran under m on example.com",
     );
     agent.c.close();
   });
 });
 
-// Decision 37: a covered write keeps the kind of each value of the one asked; a quantity far
+// Decision 50: while a pay question waits, a write the allowance would cover asks instead, so
+// that the count the question shows is the count when the user answers.
+addShopTask(async function a_write_while_the_pay_question_waits_asks() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    const conn = agent.conn();
+    await answered(conn, agent.call(add(1)), "more");
+    await unasked(agent, add(2));
+    const pay = { text: "Pay", site: "www.example.com" };
+    const paying = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
+    const q = await questionOf(conn);
+    const write = agent.call(add(3));
+    await until(() => AgentGate.waiting.length === 2, "the write asks behind the pay question");
+    AgentGate.answer(q.id, { kind: "deny" });
+    await paying;
+    const wq = await questionOf(conn);
+    AgentGate.answer(wq.id, { kind: "once" });
+    Assert.equal((await write).status, 200);
+    await unasked(agent, add(4));
+    agent.c.close();
+  });
+});
+
+/** A `vimma-ctl mcp` process's session id, as control.mjs takes it. */
+const SESSION = "0123456789abcdef".repeat(2);
+
+// Decision 50: the count lasts while the grant does, across the reconnect of the same session.
+addShopTask(async function the_count_is_kept_when_the_session_reconnects() {
+  await withListShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent(SESSION);
+    await answered(agent.conn(), agent.call(add(1)), "more");
+    await unasked(agent, add(2));
+    await unasked(agent, add(3));
+    agent.c.close();
+    const again = new Client(/** @type {number} */ (VimmaControl.port));
+    await again.handshake({ protocol: 2, role: "agent" });
+    await again.call("agent-hello", { client: { name: "shop-agent" }, session: SESSION });
+    await until(() => AgentGate.grants().some((g) => g.label?.client === "shop-agent"), "regrant");
+    const conn = connOf();
+    const pending = AgentGate.request(
+      conn,
+      "vimma_activate",
+      { pay: { text: "Pay", site: "www.example.com" } },
+      { always: true },
+    );
+    const q = await questionOf(conn);
+    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM, 2);
+    AgentGate.answer(q.id, { kind: "once" });
+    await pending;
+    again.close();
+  });
+});
+
+// Decision 49: a covered write keeps the kind of each value of the one asked; a quantity far
 // above the one asked asks as any write does, and the allowance stays for those within it.
 addShopTask(async function a_quantity_far_above_the_one_asked_asks() {
   await withListShop({}, async () => {
@@ -457,7 +525,7 @@ addShopTask(async function a_covered_write_that_fails_ends_the_allowance() {
       Assert.deepEqual(allowances(), [], "its reply ended it");
     };
     // A 422, and a GraphQL reply with `errors` and status 200, for a product the shop does not
-    // have; 10 stays within the bound a small number keeps (decision 37), so it is covered.
+    // have; 10 stays within the bound a small number keeps (decision 49), so it is covered.
     await ends(add(1), add(10), 422);
     await ends(
       { operation: GRAPHQL, body: { product: 1, quantity: 1 } },
