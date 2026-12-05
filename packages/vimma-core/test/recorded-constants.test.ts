@@ -3,6 +3,7 @@
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
 import {
+  ConstantsTracker,
   OriginValues,
   keptMediaType,
   nameRefused,
@@ -300,5 +301,348 @@ describe("behaviour 56: a kept media type", () => {
         expect(kept).not.toMatch(/[@\s"]/);
       }),
     );
+  });
+});
+
+// Behaviours 57 and 58, decision 39: the values a recording keeps beside shapes, through all
+// four tests, counted per host across operations, and capped.
+describe("ConstantsTracker (behaviours 57 and 58)", () => {
+  type Req = {
+    host?: string;
+    headers?: [string, string][];
+    params?: [string, unknown, "query" | "json"][];
+  };
+  const track = (reqs: Req[], origin = new OriginValues()) => {
+    const t = new ConstantsTracker({ origin });
+    for (const r of reqs) {
+      t.request({
+        host: r.host ?? "shop.example",
+        headers: r.headers ?? [],
+        params: r.params ?? [],
+      });
+    }
+    return t.kept();
+  };
+  const times = (n: number, r: Req) => Array.from({ length: n }, () => r);
+
+  test("test 1: a value constant in three requests is kept, in two it is not", () => {
+    const r: Req = { headers: [["X-Shop-Build", "25104"]], params: [["storeId", "K204", "query"]] };
+    expect(track(times(2, r))).toEqual({ headers: [], defaults: [], more: 0 });
+    expect(track(times(3, r))).toEqual({
+      headers: [["X-Shop-Build", "25104"]],
+      defaults: [["storeId", "K204"]],
+      more: 0,
+    });
+  });
+
+  test("a fourth request with another value drops it, and two values in one request too", () => {
+    const r: Req = { params: [["storeId", "K204", "query"]] };
+    expect(track([...times(3, r), { params: [["storeId", "K205", "query"]] }]).defaults).toEqual(
+      [],
+    );
+    expect(
+      track([
+        ...times(3, r),
+        {
+          params: [
+            ["storeId", "K204", "query"],
+            ["storeId", "K205", "query"],
+          ],
+        },
+      ]).defaults,
+    ).toEqual([]);
+  });
+
+  test("requests are counted across the operations of a host; another host must agree", () => {
+    const one = (host: string, v: string): Req => ({ host, params: [["companyId", v, "query"]] });
+    expect(
+      track([one("shop.example", "1"), one("shop.example", "1"), one("shop.example", "1")])
+        .defaults,
+    ).toEqual([["companyId", "1"]]);
+    expect(
+      track([...times(3, one("shop.example", "1")), one("api.shop.example", "2")]).defaults,
+    ).toEqual([]);
+    expect(
+      track([...times(3, one("shop.example", "1")), one("api.shop.example", "1")]).defaults,
+    ).toEqual([["companyId", "1"]]);
+    // Two requests on each of two hosts is no constant: test 1 asks for three on one host.
+    expect(
+      track([...times(2, one("shop.example", "1")), ...times(2, one("api.shop.example", "1"))])
+        .defaults,
+    ).toEqual([]);
+  });
+
+  test("a header's name is compared without regard to case, a parameter's as written", () => {
+    expect(
+      track([
+        { headers: [["X-Build", "7"]] },
+        { headers: [["x-build", "7"]] },
+        { headers: [["X-BUILD", "7"]] },
+      ]).headers,
+    ).toEqual([["X-Build", "7"]]);
+    expect(
+      track([
+        { params: [["storeId", "K204", "query"]] },
+        { params: [["storeid", "K204", "query"]] },
+        { params: [["storeId", "K204", "query"]] },
+      ]).defaults,
+    ).toEqual([]);
+  });
+
+  test("JSON types: a number and a boolean are kept as such, two types or a float are not", () => {
+    const json = (v: unknown): Req => ({ params: [["companyId", v, "json"]] });
+    expect(track(times(3, json(1))).defaults).toEqual([["companyId", 1]]);
+    expect(track(times(3, json(true))).defaults).toEqual([["companyId", true]]);
+    expect(track([...times(3, json(1)), json("1")]).defaults).toEqual([]);
+    expect(track(times(3, json(1.5))).defaults).toEqual([]);
+    for (const v of [null, [1], { a: 1 }]) expect(track(times(3, json(v))).defaults).toEqual([]);
+    // A query's text is compared with a body's number as its decimal text; the body gives the type.
+    expect(
+      track([...times(2, json(1)), { params: [["companyId", "1", "query"]] }]).defaults,
+    ).toEqual([["companyId", 1]]);
+    expect(track(times(3, { params: [["source", "webshop", "query"]] })).defaults).toEqual([
+      ["source", "webshop"],
+    ]);
+  });
+
+  test("tests 2 to 4 refuse by origin, name and form", () => {
+    const origin = new OriginValues();
+    origin.add("kq8wnxzpltr");
+    expect(track(times(3, { params: [["ref", "kq8wnxzpltr", "query"]] }), origin).defaults).toEqual(
+      [],
+    );
+    for (const [name, value] of [
+      ["cartId", "abcdefghij"],
+      ["userid", "abcdefghij"],
+      ["sessionId", "abc"],
+      ["authCode", "abc"],
+      ["cid", "12345678"],
+      ["zipcode", "00100"],
+      ["guid", "8c2fa1d0-3b4a-4c5d-9e6f-001122334455"],
+      ["email", "a@b.fi"],
+    ] as [string, string][]) {
+      expect(track(times(3, { params: [[name, value, "query"]] })).defaults, name).toEqual([]);
+    }
+    for (const [name, value] of [
+      ["storeId", "418220731"],
+      ["storeCode", "K204"],
+      ["referer", "whisperer"],
+      ["countryCode", "FI"],
+    ] as [string, string][]) {
+      expect(track(times(3, { params: [[name, value, "query"]] })).defaults, name).toEqual([
+        [name, value],
+      ]);
+    }
+    // A header the browser sets or that routes the request is never a kept header.
+    expect(track(times(3, { headers: [["X-HTTP-Method-Override", "GET"]] })).headers).toEqual([]);
+    expect(track(times(3, { headers: [["X-Forwarded-Host", "shop"]] })).headers).toEqual([]);
+  });
+
+  test("the caps keep the values most requests carried, the first by name among equals", () => {
+    const reqs: Req[] = [];
+    for (let i = 0; i < 20; i++) {
+      const n = i < 4 ? 5 : 3;
+      for (let k = 0; k < n; k++)
+        reqs.push({ params: [[`p${String.fromCharCode(97 + i)}`, "x", "query"]] });
+    }
+    for (let i = 0; i < 10; i++) {
+      for (let k = 0; k < 3; k++)
+        reqs.push({ headers: [[`X-H${String.fromCharCode(97 + i)}`, "y"]] });
+    }
+    const kept = track(reqs);
+    expect(kept.defaults.map(([n]) => n)).toEqual([
+      "pa",
+      "pb",
+      "pc",
+      "pd",
+      ...Array.from({ length: 12 }, (_, i) => `p${String.fromCharCode(101 + i)}`),
+    ]);
+    expect(kept.headers.map(([n]) => n)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `X-H${String.fromCharCode(97 + i)}`),
+    );
+    expect(kept.more).toBe(4 + 2);
+  });
+
+  test("past 64 header and 256 parameter names a host, a name is not followed", () => {
+    const reqs: Req[] = [];
+    for (let k = 0; k < 3; k++) {
+      reqs.push({
+        params: Array.from(
+          { length: 257 },
+          (_, i) => [`n${i}`, "x", "query"] as [string, unknown, "query"],
+        ),
+        headers: Array.from({ length: 65 }, (_, i) => [`X-N${i}`, "y"] as [string, string]),
+      });
+    }
+    const kept = track(reqs);
+    expect(kept.defaults.some(([n]) => n === "n256")).toBe(false);
+    expect(kept.headers.some(([n]) => n === "X-N64")).toBe(false);
+  });
+
+  test("no credential form planted in any position is ever returned (property)", () => {
+    const forms = fc.oneof(
+      fc.uuid(),
+      fc.stringMatching(/^[0-9a-f]{16,24}$/),
+      fc.stringMatching(/^[A-Za-z0-9_-]{8,10}\.[A-Za-z0-9_-]{8,10}\.[A-Za-z0-9_-]{8,10}$/),
+      fc.stringMatching(/^[A-Z][a-z][0-9][A-Za-z0-9]{17,25}$/),
+      fc.emailAddress(),
+      fc.stringMatching(/^[1-9][0-9]{3,11}$/),
+    );
+    fc.assert(
+      fc.property(
+        forms,
+        fc.constantFrom("ref", "x", "data", "q"),
+        fc.boolean(),
+        (value, name, inHeader) => {
+          const origin = new OriginValues();
+          const r: Req = inHeader
+            ? { headers: [[`X-${name}`, value]] }
+            : { params: [[name, value, "json"]] };
+          const kept = track(times(3, r), origin);
+          expect(JSON.stringify(kept)).not.toContain(value);
+        },
+      ),
+    );
+    // A cookie's value, planted anywhere.
+    fc.assert(
+      fc.property(fc.stringMatching(/^[a-z]{8,16}$/), (cookie) => {
+        const origin = new OriginValues();
+        origin.add(cookie);
+        const kept = track(
+          times(3, { headers: [["X-Ref", cookie]], params: [["ref", cookie, "query"]] }),
+          origin,
+        );
+        expect(JSON.stringify(kept)).not.toContain(cookie);
+      }),
+    );
+  });
+});
+
+describe("ConstantsTracker: the review's findings", () => {
+  const track = (
+    reqs: {
+      host?: string;
+      headers?: [string, string][];
+      params?: [string, unknown, "query" | "json"][];
+      counts?: boolean;
+    }[],
+  ) => {
+    const t = new ConstantsTracker({ origin: new OriginValues() });
+    for (const r of reqs) {
+      t.request({
+        host: r.host ?? "shop.example",
+        headers: r.headers ?? [],
+        params: r.params ?? [],
+        counts: r.counts,
+      });
+    }
+    return t.kept();
+  };
+
+  test("a header's name fails test 3 in any casing it was sent in", () => {
+    expect(
+      track([
+        { headers: [["x-cartid", "abc"]] },
+        { headers: [["X-CartId", "abc"]] },
+        { headers: [["X-CartId", "abc"]] },
+      ]).headers,
+    ).toEqual([]);
+  });
+
+  test("one request's query text and body value of one name are one value", () => {
+    const both = {
+      params: [
+        ["storeId", "K204", "query"],
+        ["storeId", "K204", "json"],
+      ] as [string, unknown, "query" | "json"][],
+    };
+    expect(track([both, both, both]).defaults).toEqual([["storeId", "K204"]]);
+  });
+
+  test("two values of a header in one request are no constant", () => {
+    const two = {
+      headers: [
+        ["X-Build", "7"],
+        ["X-Build", "8"],
+      ] as [string, string][],
+    };
+    expect(track([two, two, two]).headers).toEqual([]);
+  });
+
+  test("a request that does not count still refuses another value, and adds no count", () => {
+    const k = { params: [["storeId", "K204", "query"]] as [string, unknown, "query" | "json"][] };
+    expect(track([k, k, { ...k, counts: false }]).defaults).toEqual([]);
+    expect(
+      track([k, k, k, { params: [["storeId", "K205", "query"]], counts: false }]).defaults,
+    ).toEqual([]);
+  });
+
+  test("names under the bounds are kept; one unfollowed on one host is refused on all", () => {
+    const reqs = [];
+    const fill = Array.from(
+      { length: 256 },
+      (_, i) => [`n${i}`, "x", "query"] as [string, unknown, "query"],
+    );
+    for (let k = 0; k < 3; k++) reqs.push({ host: "a.shop.example", params: [...fill] });
+    for (let k = 0; k < 3; k++)
+      reqs.push({
+        host: "a.shop.example",
+        params: [["late", "x", "query"]] as [string, unknown, "query"][],
+      });
+    for (let k = 0; k < 3; k++)
+      reqs.push({
+        host: "b.shop.example",
+        params: [["late", "x", "query"]] as [string, unknown, "query"][],
+      });
+    const kept = track(reqs);
+    expect(kept.defaults.some(([n]) => n === "late")).toBe(false);
+    expect(kept.defaults).toHaveLength(16);
+  });
+
+  test("a name the service file's reader would refuse is never kept", () => {
+    for (const name of [
+      "page.size",
+      "9lives",
+      "~x",
+      "a[b]c",
+      "filter[a][b][c][d]",
+      "-x",
+      "@type",
+      "näkki",
+    ]) {
+      expect(
+        track(
+          [1, 2, 3].map(() => ({ params: [[name, "x", "json"]] as [string, unknown, "json"][] })),
+        ).defaults,
+        name,
+      ).toEqual([]);
+    }
+    expect(
+      track(
+        [1, 2, 3].map(() => ({
+          params: [["filter[q]", "x", "query"]] as [string, unknown, "query"][],
+        })),
+      ).defaults,
+    ).toEqual([["filter[q]", "x"]]);
+    // A header's name that a reader orders first (an integer) would not read back in order.
+    expect(
+      track([1, 2, 3].map(() => ({ headers: [["123", "v"]] as [string, string][] }))).headers,
+    ).toEqual([]);
+  });
+
+  test("past the bound on names across hosts, nothing is kept", () => {
+    const reqs = [];
+    for (let h = 0; h < 10; h++) {
+      for (let k = 0; k < 3; k++) {
+        reqs.push({
+          host: `h${h}.shop.example`,
+          params: Array.from(
+            { length: 200 },
+            (_, i) => [`p${i}`, "x", "query"] as [string, unknown, "query"],
+          ),
+        });
+      }
+    }
+    expect(track(reqs)).toEqual({ headers: [], defaults: [], more: 0 });
   });
 });
