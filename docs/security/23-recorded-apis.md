@@ -13,7 +13,9 @@ files and privacy are in [12-agents-mcp.md](12-agents-mcp.md) (M87 to M90),
 [08-config-toml.md](08-config-toml.md) (F11, F12) and
 [09-privacy-defaults.md](09-privacy-defaults.md) (P13).
 
-**Reach:** only you start, stop and keep a recording, with `:api record` and its question. Pages
+**Reach:** only you start, stop and keep a recording, with `:api record` and its question;
+RA14, which is not built yet, lets an agent ask you to start one in its own tabs and stop the
+one it asked for. Pages
 of the recorded site, and an agent driving them, decide which requests the site makes while it
 runs. An agent connected over MCP, and a conversation of the built-in agent, reaches a kept
 recorded service only through `vimma_api_find` and `vimma_api_call`, under the agent gate. Your
@@ -51,6 +53,8 @@ container's origin attributes carries that container's cookies and no other's (M
   The commands, each refusal before the notice, the notice and its `y` and `n`, and the stop:
   [`each_refusal_says_why_before_any_question`](../../tests/browser/browser_vimma_api_record.js),
   [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
+  RA14 changes this rule for one agent tool; until that tool is built, the rule holds as it is
+  written here.
 - RA2. While a recording runs, the status bar of every window **must** show its mark with the
   name and the number of seen operations (`● rec shop 9`), for as long as any request is
   observed (behaviour 3). The observer is made after nothing can refuse the start, and it is
@@ -67,6 +71,8 @@ container's origin attributes carries that container's cookies and no other's (M
   in; its raw traffic is in memory only (RA6), which the quit ends either way.
   [`each_stop_names_its_reason`](../../tests/browser/browser_vimma_api_record.js),
   [`the_caps_stop_a_recording`](../../tests/browser/browser_vimma_api_record.js).
+  A recording that an agent asked for ends with its agent's task or connection and not with a
+  tab (RA14, not built yet).
 - RA4. Only the agent workspace and the site's own hosts are observed, **never** another
   workspace or a private window. `:api record` is refused outside the agent workspace, on a page
   that is not `https`, on a local address and in a private window. A request is observed only
@@ -75,7 +81,9 @@ container's origin attributes carries that container's cookies and no other's (M
   made by a page's script with `fetch` or `XMLHttpRequest`, and has a JSON reply (content type `application/json` or a type ending in `+json`); documents,
   images, scripts, fonts, beacons, WebSockets and requests to other sites are ignored
   (behaviours 1, 7 and 32, decision 2). Only the agent workspace's own container is observed,
-  not a conversation's, whose pages are a conversation's own. Vimma's own requests are
+  not a conversation's, whose pages are a conversation's own; RA14, not built yet, adds the one
+  case in which a conversation's container is observed, for a recording that conversation asked
+  for. Vimma's own requests are
   **never** observed: the document that made a request must be https on the site, so a request
   whose loading or triggering principal is the system's, an add-on's or a frame of another site
   inside the site's page is turned away, as is one that comes from no tab (the parent's API
@@ -401,6 +409,41 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a_stop_by_closing_its_tab_asks_too`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_kept_service_records_again_only_on_its_site`](../../tests/browser/browser_vimma_api_record_stale.js).
+- RA14. An agent may ask you to start a recording, and **only** your `y` starts it (spec
+  behaviours 46 to 55, decisions 29 to 35). `vimma_api_record` (`agent-api-record`, M94) with
+  `start` **must** ask every time, under any grant, with `y` and `n` only, in the words of
+  `:api record`'s notice with the agent's name in front; nothing is observed before the `y`,
+  and the `y` makes and lengthens no grant. A start **must** be refused, with no question of
+  its own, for a tab that is not the caller's (M2), a page that is not `https`, a local
+  address, a name that is taken, a recording that already runs, a conversation's start for a
+  service whose calls use the agent workspace's sign-in (M87), MCP off and
+  `[mcp] api_propose = "off"`. It is checked again after the `y`, with the site, and records
+  nothing when the tab shows another site by then (M8). Starts are counted, 3 a minute and
+  10 in a conversation's task or on an MCP connection, whether asked or refused, and after
+  your `n` no start for that site is asked again in that task or on that connection, so that
+  an agent a page steers cannot wear you down with the question; a new task, which only you
+  send, and a new connection count again.
+  Such a recording **must** observe only the caller's own container, across its tabs on the
+  site: the agent workspace's own for an agent connected over MCP, and a conversation's own
+  for a conversation of the built-in agent, an agent CLI it runs included. It **never**
+  observes another conversation's container, the agent workspace's own for a conversation's
+  recording, another workspace or a private window. RA2 and RA5 to RA8 hold for it unchanged:
+  the mark shows, only shapes are kept, order and payment requests leave no shape, and
+  nothing is callable before your answer to a proposal or your keep in the picker.
+  It **must** end when the caller stops it, on your `:api record stop`, when the
+  conversation's task ends or the caller's connection closes, when its container is no longer
+  an agent's, when MCP is turned off, at quit and at the caps of RA3; it does not end with a
+  tab, since an agent closes tabs as it works, nor with a grant or at a mute, since it rests
+  on its own `y`. An agent stops **only** the recording it asked for, with no question, and
+  an agent without a grant learns of no other: a stop's error says only that the caller
+  started none, and a start refused because a recording already runs names neither its name
+  nor its site and is said to such an agent only after the question every command asks it,
+  whose `n` holds for the site as a start's own does (M1, RA8). No page starts,
+  stops or approves a recording, and no control-socket command but the agent role's
+  `agent-api-record` names one.
+  **⚠ gap** ([#2029](https://github.com/vimma-browser/vimma/issues/2029)): none of this is built. Until it is, RA1, RA3 and RA4 hold as they are
+  written, with their tests: no agent tool or command starts or stops a recording, and no
+  conversation's container is observed.
 
 **Limits.** These rules do not cover:
 
@@ -454,6 +497,11 @@ container's origin attributes carries that container's cookies and no other's (M
 - A conversation whose container opened the site without signing in holds a cookie, so its
   call is sent signed out and the sign-in question of M87 is not asked; a 401 or 403 then
   says to sign in, and a notice names the remedy.
+- Once RA14 is built: a page that steers an agent can make it ask for a recording, and a `y`
+  given without reading starts one in that agent's container, with the mark showing, until
+  the agent's task or connection ends, a cap is reached or you stop it. Such a recording also
+  observes a page of the site that you opened by hand in that agent's container, and it
+  replaces a seen list of the same name that was not kept, as your own command does.
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
   ([11-out-of-scope-and-trust-boundaries.md](11-out-of-scope-and-trust-boundaries.md)).
