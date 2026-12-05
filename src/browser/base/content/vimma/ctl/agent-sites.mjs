@@ -5,9 +5,9 @@
 // The sites a task starts with, on the host side (docs/specs/agent-task-sites.md; security.md
 // M95): those the user named in a conversation or gave it a tab of, the services of `apis/` and
 // the default search engine, worked out here as registrable domains; and the guard that stops a
-// redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
-// adds (the site of each address the user answers yes for) are the gate's (`AgentGate.addTaskSites`), which `agent-commands.mjs` asks: this module never
-// imports the gate.
+// redirect of a load an agent addressed itself to a site outside them (T6). The sites the user
+// answers yes for are `agent-commands.mjs`'s and the gate's (T3): this module never imports the
+// gate.
 
 import { hostsInText } from "../core/task-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";

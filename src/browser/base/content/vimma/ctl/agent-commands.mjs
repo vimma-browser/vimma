@@ -458,11 +458,19 @@ const granted = (conn) => AgentGate.grants().some((g) => g.conn === conn);
  * every task of it starts with, or one its grant in force holds.
  * @param {ConnId} conn @param {string} site
  */
-const isTaskSite = (conn, site) => startsWith(conn, site) || AgentGate.hasTaskSite(conn, site);
+const isTaskSite = (conn, site) =>
+  startsWith(conn, site) || !!yesSites.get(conn)?.has(site) || AgentGate.hasTaskSite(conn, site);
+
+/**
+ * The sites of the addresses the user answered yes on each connection, with or without a grant
+ * (agent-task-sites T3), for as long as it lasts: the user saw each of them.
+ * @type {Map<ConnId, Set<string>>}
+ */
+const yesSites = new Map();
 
 /**
  * The user answered a question of `conn` yes (agent-task-sites T3): the site of the address the
- * question showed joins the task's, the grant that answer may have made included. Not for a
+ * question showed joins the task's for as long as the connection lasts. Not for a
  * show or a checkpoint, whose yes is to look at a page or to send one step, nor for a site
  * question, whose `y` the gate adds by its own key; the sites of other tabs are never added, since
  * a link the page offered may have taken them anywhere.
@@ -473,7 +481,11 @@ function answeredSites(conn, command, what) {
     what
   );
   if (command === "agent-show" || w.pay || w.submit || w.newSite) return;
-  if (typeof w.url === "string") AgentGate.addTaskSites(conn, [siteOfUrl(w.url)]);
+  const site = typeof w.url === "string" ? siteOfUrl(w.url) : "";
+  if (!site) return;
+  const sites = yesSites.get(conn) ?? new Set();
+  sites.add(site);
+  yesSites.set(conn, sites);
 }
 
 /**
@@ -4340,6 +4352,7 @@ export function forgetListedSites(conn) {
 export function forgetAgentConnection(conn) {
   signInTasks.delete(conn);
   forgetUserSites(conn);
+  yesSites.delete(conn);
   opens.forget(conn);
   loads.forget(conn);
   keyCalls.forget(conn);

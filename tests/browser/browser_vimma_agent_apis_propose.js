@@ -488,6 +488,11 @@ add_task(async function a_config_unread_after_the_download_asks_nothing() {
       ApiHost._afterProposalDownloadForTests = async () => McpHost.configure(null);
       const id = c.request("agent-api-propose", PROPOSAL);
       const answered = () => c.messages.some((m) => m.type === "response" && m.id === id);
+      // The description's site is new to the task: that asks before the download
+      // (docs/specs/agent-task-sites.md T5), and its yes lets the download run.
+      const site = await question();
+      Assert.ok(site.what.newSite, "the site of the description asks first");
+      AgentGate.answer(site.id, { kind: "once" });
       await until(() => answered() || AgentGate.waiting.length > 0, "asked or answered");
       Assert.equal(AgentGate.waiting.length, 0, "no question while config.toml is unread");
       const r = await c.response(id);

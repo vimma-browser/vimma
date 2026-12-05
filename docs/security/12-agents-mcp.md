@@ -3494,8 +3494,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   answer nothing, `x` is a plain no), and its `y` adds the site to the grant's allowances
   (`site:<site>`, mcp-consequence K5), which end with the grant and are never kept for a
   reconnect. A task's sites are the hosts the user named in a conversation's messages and the
-  sites of the tabs the user gave it; the site of the address each question the user answered
-  yes in the grant showed (the one that made the grant included, but not a show or a checkpoint);
+  sites of the tabs the user gave it; the site of the address each question of the connection
+  the user answered yes showed, before or during a grant, for as long as the connection lasts
+  (not a show or a checkpoint);
   the sites of the services in force for the connection in `apis/`; and the default search
   engine's. An agent's reply, page text, a followed link and the other tabs a connection sees
   when its grant is made **never** add one. A call that a grant let run without its
@@ -3512,7 +3513,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   task's own sites; a form on an off-task page that sends only numbers or the page's own choices
   (M28's harmless form); hosts in text the user pastes into a message, which count as named.
   [`hostsInText: the hosts a user's message names (T2)`](../../packages/vimma-core/test/task-sites.test.ts),
-  [`the queue's task sites: allow and allows (T3, T4)`](../../packages/vimma-core/test/task-sites.test.ts),
+  [`the queue's task sites: allows (T3, T4)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`the question of an address on a site the task has not used (T5)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`test_an_mcp_agents_open_of_a_new_site_asks_once_under_its_grant`](../../tests/browser/browser_vimma_agent_task_sites.js),
   [`test_without_a_grant_an_open_asks_as_before`](../../tests/browser/browser_vimma_agent_task_sites.js),
