@@ -351,6 +351,39 @@ describe("the document", () => {
     expect(exported()).not.toHaveProperty("components");
   });
 
+  test("an Authorization the description derives and does not list still requires the scheme", () => {
+    const doc = exported((d) => {
+      op(d, GET).derived = [{ header: "Authorization", from: { cookie: "bearer" } }];
+    });
+    const get = doc.paths["/api/products/{p1}"].get;
+    expect(get.security).toEqual([{ authorization: [] }]);
+    expect(get.parameters.map((p: any) => p.name)).toEqual(["p1", "lang"]);
+    expect(doc.components.securitySchemes.authorization.name).toBe("Authorization");
+  });
+
+  test("the order of an operation's derived values does not change the text", () => {
+    const two = () => [
+      { header: "X-CSRF-Token", from: { cookie: "csrf" } },
+      { header: "X-Session-Token", from: { operation: GET, field: "token" } },
+    ];
+    const one = exportText(exportOpenApi(described((d) => (op(d, POST).derived = two()))).document);
+    const back = exportText(
+      exportOpenApi(described((d) => (op(d, POST).derived = two().reverse()))).document,
+    );
+    expect(back).toBe(one);
+  });
+
+  test("a derived value may name a source the document leaves out", () => {
+    const doc = exported((d) => {
+      op(d, POST).derived = [{ header: "X-CSRF-Token", from: { operation: GQL, field: "data" } }];
+    });
+    expect(doc.paths["/api/basket/items"].post.parameters[0]["x-vimma-derived"]).toEqual({
+      operation: GQL,
+      field: "data",
+    });
+    expect(doc["x-vimma-left-out"]).toContainEqual({ id: GQL, reason: "graphql" });
+  });
+
   test("an operation on another host carries its own server", () => {
     const doc = exported((d) => {
       d.operations.push(rest("get-api-stock", { host: "api.shop.example" }));
@@ -630,14 +663,23 @@ describe("properties of every description", () => {
         const r = readDescription(JSON.stringify(raw));
         if (!("description" in r)) throw new Error(r.error);
         const d = r.description;
-        const own = strings(d);
-        for (const s of [...own]) own.add(s.split(";")[0]?.trim().toLowerCase() ?? "");
-        for (const o of d.operations) own.add(String(o.status));
+        // Only what behaviours 8 to 14 write: never the page's host, a kept Accept, a GraphQL
+        // operation's name, hash or variables, the counts or what was not covered (behaviour 15).
+        const own = new Set<string>([d.site, d.recorded]);
         const made = new Set<string>([`${d.site} (recorded)`]);
         for (const o of d.operations) {
+          own.add(o.id);
+          if (o.kind === "graphql") continue;
+          for (const x of [o.host, o.path, String(o.status), ...o.query, ...o.headers]) own.add(x);
+          for (const x of [...strings(o.reply), ...o.replyAlways]) own.add(x);
+          if (o.body?.type === "other") {
+            own.add(o.body.contentType.split(";")[0]?.trim().toLowerCase() ?? "");
+          } else if (o.body) for (const x of strings(o.body.fields)) own.add(x);
           made.add(`https://${o.host}`);
           for (const m of o.path.matchAll(/\{(p\d+)\}/g)) made.add(m[1] ?? "");
           for (const x of o.derived) {
+            own.add(x.header);
+            for (const v of Object.values(x.from)) own.add(v);
             made.add(
               "cookie" in x.from
                 ? `The value of the cookie ${x.from.cookie}.`
@@ -645,9 +687,11 @@ describe("properties of every description", () => {
             );
           }
         }
-        const doc = JSON.parse(exportText(exportOpenApi(d).document));
-        for (const s of strings(doc)) {
-          // A response's description and the reply's fixed words are in the fixed set by value.
+        const text = exportText(exportOpenApi(d).document);
+        for (const mark of ["zzfrom.", "zzaccept", "Zzgql", "zzuncovered."]) {
+          expect(text, mark).not.toContain(mark);
+        }
+        for (const s of strings(JSON.parse(text))) {
           if (fixed.has(s) || own.has(s) || made.has(s) || s === REPLY_DESCRIPTION) continue;
           throw new Error(`the document holds ${JSON.stringify(s)}`);
         }

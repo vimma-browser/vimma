@@ -1,12 +1,12 @@
 # Spec: recorded-api-export
 
-Status: accepted (Delivery 1, the converter, built; Delivery 2, the command, not yet) · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded
-description in, an OpenAPI document and the operations left out of it, out; `api-services.mjs`
-for `:api export <name>`); `src/browser/base/content/vimma/` (`host/api-ops.mjs` for the verb
-and its notice; the file writer of `agent/AgentExport.sys.mjs`, shared with it);
-`docs/guide.md`; `docs/security/23-recorded-apis.md` and
-`11-out-of-scope-and-trust-boundaries.md` · Upstream patches: none · ADR: none new
-([026](../adr/026-module-layering.md) applies)
+Status: accepted (Delivery 1, the converter, built; Delivery 2, the command, not yet) · Area:
+`packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded description in, an OpenAPI
+document and the operations left out of it, out; `api-services.mjs` for `:api export <name>`);
+`src/browser/base/content/vimma/` (`host/api-ops.mjs` for the verb and its notice; the file
+writer of `agent/AgentExport.sys.mjs`, shared with it); `docs/guide.md`;
+`docs/security/23-recorded-apis.md` and `11-out-of-scope-and-trust-boundaries.md` · Upstream
+patches: none · ADR: none new ([026](../adr/026-module-layering.md) applies)
 
 Issue: [#1940](https://github.com/vimma-browser/vimma/issues/1940)
 
@@ -159,7 +159,12 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
     ```
 
     A value that comes from a cookie reads `The value of the cookie XSRF-TOKEN.` and carries
-    `{ "cookie": "XSRF-TOKEN" }`.
+    `{ "cookie": "XSRF-TOKEN" }`. The source operation may be one the document leaves out (a
+    GraphQL read, behaviour 14); its id still names it. A description names one source for a
+    header: its reader refuses a header derived twice, in any case, since the source a call
+    and an export take would otherwise follow the order of the list. A derived
+    `Authorization` requires the security scheme of behaviour 12, also when the page's
+    script-set names do not list it.
 
 12. A header named `Accept`, `Content-Type` or `Authorization` is never written as a
     parameter. An operation for which the page's script set `Authorization` requires the

@@ -31,6 +31,7 @@ import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
 import {
+  BARE_MEDIA_TYPE,
   ConstantsTracker,
   OriginValues,
   keptMediaType,
@@ -999,9 +1000,7 @@ function keyOf(h) {
 /** @param {unknown} contentType */
 function otherType(contentType) {
   const type = typeof contentType === "string" ? mediaType(contentType) : "";
-  return /^[a-z0-9][\w.!#$&^+-]{0,63}\/[a-z0-9][\w.!#$&^+-]{0,63}$/.test(type)
-    ? type
-    : "application/octet-stream";
+  return BARE_MEDIA_TYPE.test(type) ? type : "application/octet-stream";
 }
 
 const FORM_TYPE = "application/x-www-form-urlencoded";

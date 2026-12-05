@@ -12,6 +12,8 @@
  * reader of the file does not take a part of the recording for the whole.
  */
 
+import { BARE_MEDIA_TYPE } from "./recorded-constants.mjs";
+
 /** @typedef {import("./recorded-description.mjs").RecordedDescription} RecordedDescription */
 /** @typedef {import("./recorded-description.mjs").RecordedOperation} RecordedOperation */
 /** @typedef {import("./recorded-description.mjs").FieldShape} FieldShape */
@@ -41,14 +43,15 @@ export const LEFT_OUT_REASONS = Object.freeze(
 /** OpenAPI's eight methods (§4.8.9.1), in the order a path item lists them. */
 const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
-/** Headers OpenAPI ignores as parameters (§4.8.12.2). */
+/**
+ * Headers OpenAPI ignores as parameters (§4.8.12.2). The reader refuses `Accept` and
+ * `Content-Type` among a description's headers already, since the browser sets them; they are
+ * listed so that the export holds to OpenAPI's rule whatever the reader admits later.
+ */
 const NO_PARAMETER = new Set(["accept", "content-type", "authorization"]);
 
 /** The one security scheme the document can declare (behaviour 12). */
 const SCHEME = "authorization";
-
-/** A bare media type: the recorder's own rule for a body it does not send (`otherType`). */
-const MEDIA_TYPE = /^[a-z0-9][\w.!#$&^+-]{0,63}\/[a-z0-9][\w.!#$&^+-]{0,63}$/;
 
 /** Compares by UTF-16 code units, the same on every locale. */
 const byCode = (/** @type {string} */ a, /** @type {string} */ b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -112,7 +115,7 @@ function objectSchema(fields, required) {
  */
 function bareType(contentType) {
   const type = (contentType.split(";")[0] ?? "").trim().toLowerCase();
-  return MEDIA_TYPE.test(type) ? type : "application/octet-stream";
+  return BARE_MEDIA_TYPE.test(type) ? type : "application/octet-stream";
 }
 
 /**
@@ -244,10 +247,14 @@ function parameters(op) {
 }
 
 /**
- * Whether the page's script signed `op` with an Authorization header.
+ * Whether the page's script signed `op` with an Authorization header: one it set, or one the
+ * description derives, which a hand-edited file may name in `derived` alone.
  * @param {RecordedOperation} op
  */
-const signs = (op) => op.headers.some((h) => h.toLowerCase() === "authorization");
+const signs = (op) =>
+  [...op.headers, ...op.derived.map((d) => d.header)].some(
+    (h) => h.toLowerCase() === "authorization",
+  );
 
 /**
  * One operation of `paths`.
