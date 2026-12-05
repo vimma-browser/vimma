@@ -1139,7 +1139,11 @@ mod tests {
             ),
             ("vimma_open", r#"{"url":"https://a.example/ x"}"#, "spaces"),
             ("vimma_open", r#"{"url":"https://a.example/\n"}"#, "spaces"),
-            ("vimma_open", &long, "at most 2048 characters; follow a longer link by its label"),
+            (
+                "vimma_open",
+                &long,
+                "at most 2048 characters; follow a longer link by its label",
+            ),
             (
                 "vimma_open",
                 r#"{"url":"https://a.example/","tab":"x"}"#,
@@ -1189,6 +1193,25 @@ mod tests {
             let text = tool_error_text(&r);
             assert!(text.contains(says), "{name} {arguments}: {text}");
         }
+    }
+
+    // vimma-mcp decision 47 (security.md M6): an address the agent writes is at most 2,048
+    // UTF-16 code units, counted as the browser counts them.
+    #[test]
+    fn an_agent_written_url_is_at_most_2048_utf16_units() {
+        let url = |s: String| BTreeMap::from([("url".to_string(), Value::String(s))]);
+        let at = |n: usize| format!("https://a.example/{}", "a".repeat(n - 18));
+        assert_eq!(at(MAX_URL).len(), 2048);
+        assert!(open_args(&url(at(MAX_URL))).is_ok());
+        let err = open_args(&url(at(MAX_URL + 1))).err().unwrap();
+        assert_eq!(
+            err,
+            "url must be at most 2048 characters; follow a longer link by its label on the page"
+        );
+        // An astral character is two units: 2,046 units and one emoji is 2,048, one more is over.
+        let astral = |n: usize| format!("{}\u{1F600}", at(n));
+        assert!(open_args(&url(astral(MAX_URL - 2))).is_ok());
+        assert!(open_args(&url(astral(MAX_URL - 1))).is_err());
     }
 
     // bookmarklets B12 (security.md M63): a tab and a title only, never a URL or script.

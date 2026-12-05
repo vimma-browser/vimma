@@ -1107,8 +1107,8 @@ question, so its length bounds what one load can carry to any site.
     - **A longer link still works.** The refusal is a plain invalid argument that says what to
       do instead: `url must be at most 2048 characters; follow a longer link by its label on the
 page`. Following a link by its label (`vimma_keys` with `f`, or `vimma_activate`) loads
-      the address the page holds, whatever its length, because that address is the page's,
-      not the agent's.
+      the address the page holds, within the limits those steps already had, because that
+      address is the page's, not the agent's.
 
 ## Security and privacy
 

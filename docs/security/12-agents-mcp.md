@@ -433,7 +433,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_a_command_runs_its_tab_at_foreground_priority`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`agent-open: only http and https, at most 2048 characters, an optional tab`](../../packages/vimma-core/test/control-v2.test.ts),
   [`agent-open: a string URL of at most 2048 characters, no DEL, a tab id if any`](../../packages/vimma-core/test/control-edges.test.ts),
-  [`bad_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs)
+  [`bad_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`an_agent_written_url_is_at_most_2048_utf16_units`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M7. Page text and the page's selection **must** be capped (`[mcp] max_read_chars`, and the
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
   the page cannot close early, not even with a look-alike tag, matched after NFKC: other
@@ -719,7 +720,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   of 4 requests at once. [`test_agent_cancel_withdraws_one_waiting_question`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`a_cancelled_call_withdraws_its_question_and_gets_no_response`](../../tools/vimma-ctl/tests/mcp.rs)
 - M15. `vimma-ctl mcp` **must** connect only with the `agent` role, take the token only from the
-  discovery file, and refuse a tool's bad arguments (a non-http(s) URL, a URL over 65,536
+  discovery file, and refuse a tool's bad arguments (a non-http(s) URL, a URL over 2,048
   characters, a tab that is not 1 to 20 digits, an unknown argument) before anything reaches
   Vimma. This is defence in depth: the browser checks all of it again (M2, M6, S7), since an
   agent with a shell can run its own client.
