@@ -1543,3 +1543,87 @@ describe("the loop at its edges", () => {
     for (let i = 5; i < messages.length; i++) expect(out[i], `message ${i}`).toBe(messages[i]);
   });
 });
+
+// docs/specs/recorded-apis.md behaviour 54, decision 35: the tool list is read for each request,
+// so a tool added during a task (the API tools once its recording started) is offered from the
+// next request and accepted from then, and refused before.
+describe("a tool list read for each request", () => {
+  const extra: ToolDef = {
+    name: "vimma_api_find",
+    description: "Find.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  };
+
+  test("a tool added during a task is offered from the next request and checked from then", async () => {
+    let added = false;
+    const s = server([
+      { content: "", tool_calls: [call("vimma_api_find", {}, "early")] },
+      { content: "", tool_calls: [call("vimma_tabs", {}, "add")] },
+      { content: "", tool_calls: [call("vimma_api_find", {}, "late")] },
+      { content: "Done." },
+    ]);
+    const r = runner({
+      vimma_tabs: () => {
+        added = true;
+        return { content: [{ type: "text", text: "tabs" }] };
+      },
+    });
+    const res = await start({
+      fetch: s.fetch,
+      runTool: r.runTool,
+      tools: () => (added ? [...TOOLS, extra] : TOOLS),
+    }).done;
+    const names = (i: number) => s.bodies[i].tools.map((t: any) => t.function.name);
+    expect(names(0)).not.toContain("vimma_api_find");
+    expect(names(1)).not.toContain("vimma_api_find");
+    expect(names(2)).toContain("vimma_api_find");
+    // Refused before it was added, run after.
+    expect(r.calls.map((c) => c.name)).toEqual(["vimma_tabs", "vimma_api_find"]);
+    expect(res.outcome).toBe("done");
+  });
+
+  test("a tool added by an earlier call of the same turn is refused in that turn", async () => {
+    let added = false;
+    const s = server([
+      {
+        content: "",
+        tool_calls: [call("vimma_tabs", {}, "add"), call("vimma_api_find", {}, "same-turn")],
+      },
+      { content: "Done." },
+    ]);
+    const r = runner({
+      vimma_tabs: () => {
+        added = true;
+        return { content: [{ type: "text", text: "tabs" }] };
+      },
+    });
+    await start({
+      fetch: s.fetch,
+      runTool: r.runTool,
+      tools: () => (added ? [...TOOLS, extra] : TOOLS),
+    }).done;
+    expect(r.calls.map((c) => c.name)).toEqual(["vimma_tabs"]);
+  });
+
+  test("a tool taken away during a task is refused from then", async () => {
+    let gone = false;
+    const s = server([
+      { content: "", tool_calls: [call("vimma_tabs", {}, "remove")] },
+      { content: "", tool_calls: [call("vimma_api_find", {}, "after")] },
+      { content: "Done." },
+    ]);
+    const r = runner({
+      vimma_tabs: () => {
+        gone = true;
+        return { content: [{ type: "text", text: "tabs" }] };
+      },
+    });
+    await start({
+      fetch: s.fetch,
+      runTool: r.runTool,
+      tools: () => (gone ? TOOLS : [...TOOLS, extra]),
+    }).done;
+    expect(s.bodies[1].tools.map((t: any) => t.function.name)).not.toContain("vimma_api_find");
+    expect(r.calls.map((c) => c.name)).toEqual(["vimma_tabs"]);
+  });
+});

@@ -11,9 +11,9 @@ and sent at one request a second, `recorded_writes_per_day`, and the notice of `
 write on`; phase 4 in part, behind the same pref: derived values fetched fresh for each call
 (behaviour 27) and a kept service recorded again with its diff (behaviour 30); the picker of
 seen operations (behaviour 20) and the guide's section of "Docs and changelog" not built yet; a
-recording an agent asks for, behaviours 46 to 55 and Delivery 6, in part, behind the same pref:
-the first pull request built the tool for MCP agents and agent CLIs and the observation of every
-agent container (decision 36); the built-in agent with a model is not offered it yet:
+recording an agent asks for, behaviours 46 to 55 and Delivery 6, implemented behind the same
+pref: the tool for MCP agents, agent CLIs and the built-in agent with a model, and the
+observation of every agent container (decision 36),
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
 of behaviour 56 (Delivery 7.1's first half) and behaviour 65 (Delivery 7.6), the filter of

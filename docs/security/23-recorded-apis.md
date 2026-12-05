@@ -531,6 +531,14 @@ are written.
   [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js),
   [`how_an_agents_recording_ends`](../../tests/browser/browser_vimma_api_record_agent.js),
   [`a_conversations_recording_ends_with_its_task`](../../tests/browser/browser_vimma_api_record_agent.js).
+  A conversation of the built-in agent with a model asks through the same command: its
+  question waits while the task runs, its recording observes its own container and ends with
+  its task, at once on your stop of the task and with the conversation's deletion, an `n`
+  holds for the rest of the task, and a later task may ask again; its model is offered the API
+  tools only for a recording that the conversation itself asked for (M94):
+  [`a_conversation_records_finds_and_its_task_end_stops_it`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
+  [`the_users_stop_of_the_task_ends_its_recording_at_once`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
+  [`a_no_holds_for_the_task_and_deletion_ends_the_recording`](../../tests/browser/browser_vimma_api_record_agent_chat.js).
   The refusals before the question, the question of any command first for an agent without a
   grant, a no that holds and the counts:
   [`the_refusals_come_before_the_question`](../../tests/browser/browser_vimma_api_record_agent.js),

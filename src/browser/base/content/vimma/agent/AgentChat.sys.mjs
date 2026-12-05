@@ -61,6 +61,7 @@ import {
   endRecordingOf,
   forgetAgentConnection,
   forgetListedSites,
+  recordToolsOf,
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
@@ -927,11 +928,18 @@ export const AgentChat = {
           key,
           system: AGENT_INSTRUCTIONS,
           // docs/specs/agent-apis.md decision 11: the API tools only while a service is in force,
-          // a service this conversation tries included (behaviour 31).
-          tools: agentTools({
-            vision: c.provider.vision,
-            apis: ApiHost.servicesFor(c.conn).length > 0,
-          }),
+          // a service this conversation tries included (behaviour 31), or while a recording it
+          // asked for runs or its seen list waits; vimma_api_record while a start could pass
+          // (recorded-apis behaviour 54). Read for each request, so the API tools join a task
+          // from the request after its recording started.
+          tools: () => {
+            const rec = recordToolsOf(c.conn);
+            return agentTools({
+              vision: c.provider.vision,
+              apis: rec.apis || ApiHost.servicesFor(c.conn).length > 0,
+              record: rec.record,
+            });
+          },
           messages: [...c.messages, { role: "user", text }],
           runTool: (name, args, opts) => runTool(c, name, args, opts),
           budget,
@@ -957,35 +965,49 @@ export const AgentChat = {
     changed();
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
     // works with the user's permission; the next Enter grants again.
+    /** Whether this task was still the conversation's: a newer one replaces a stopped task. */
     const ended = () => {
-      if (c.task !== handle) return;
+      if (c.task !== handle) return false;
       c.task = null;
       AgentGate.endGrant(c.conn);
       AgentGate.task(c.conn, false);
-      // docs/specs/recorded-apis.md behaviour 51: a recording the task asked for ends with it.
-      endRecordingOf(c.conn, "task-ended");
+      return true;
+    };
+    // docs/specs/recorded-apis.md behaviour 51: a recording the task asked for ends with it. It
+    // ends after the chat's own end notice, so that the recording's notice with its counts is the
+    // one left showing, and in the same turn, so that nothing more is observed in between.
+    const endRecording = (/** @type {boolean} */ mine) => {
+      if (mine) endRecordingOf(c.conn, "task-ended");
     };
     c.done = handle.done.then(
       (result) => {
         c.messages = result.messages;
-        ended();
-        c.last = { outcome: result.outcome, ...(result.error ? { error: result.error } : {}) };
-        // Only the task's final reply is kept, not the text that came with its tool calls,
-        // which most often restates the page it was reading.
-        if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
-        summarize(c, result.outcome, generation);
-        c.transcript.end(result);
-        noticeEnd(c);
+        const mine = ended();
+        try {
+          c.last = { outcome: result.outcome, ...(result.error ? { error: result.error } : {}) };
+          // Only the task's final reply is kept, not the text that came with its tool calls,
+          // which most often restates the page it was reading.
+          if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
+          summarize(c, result.outcome, generation);
+          c.transcript.end(result);
+          noticeEnd(c);
+        } finally {
+          endRecording(mine);
+        }
         changed();
         releaseHeld(c, result.outcome);
         return result;
       },
       (e) => {
-        ended();
-        c.last = { outcome: "error", error: String(e?.message ?? e) };
-        summarize(c, "error", generation);
-        c.transcript.end(c.last);
-        noticeEnd(c);
+        const mine = ended();
+        try {
+          c.last = { outcome: "error", error: String(e?.message ?? e) };
+          summarize(c, "error", generation);
+          c.transcript.end(c.last);
+          noticeEnd(c);
+        } finally {
+          endRecording(mine);
+        }
         changed();
         releaseHeld(c, "error");
         throw e;

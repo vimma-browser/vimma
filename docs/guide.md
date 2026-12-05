@@ -4223,7 +4223,9 @@ The agent gets three tools: `vimma_api_find` finds an operation, `vimma_api_call
 first uses it.
 
 With no service in force (none kept and on, and none being tried), the tools find nothing, and
-Vimma's own agent is not offered them. An MCP agent can still propose a service, whose
+Vimma's own agent is not offered them, unless its conversation is
+[recording a site](#telling-an-agent-to-record-a-sites-api) or has a recording waiting to be
+proposed. An MCP agent can still propose a service, whose
 description Vimma reads before it asks you. `[mcp] api_propose = "off"` in `config.toml` refuses
 every proposal before anything is read or asked; with that and no service file, agents have no
 API and Vimma downloads no description.
@@ -4907,8 +4909,10 @@ them lets an agent later call the few it needs instead of driving pages. This is
 built and is off unless `vimma.feature.api_record` is on in `about:config`.
 
 Tell the agent in words, for example "search the shop for oat drink and record the site's API
-while you do it". The agent opens the site and asks for the recording with `vimma_api_record`;
-Vimma asks you every time, also under a grant:
+while you do it": an agent connected over MCP, or a conversation of
+[Vimma's own agent](#vimmas-own-agent). The agent opens the site and asks for the recording with
+`vimma_api_record`; Vimma asks you every time, also under a grant. For Vimma's own agent the
+question waits in its conversation for as long as the task runs:
 
 ```text
 ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
@@ -4925,7 +4929,10 @@ Vimma asks you every time, also under a grant:
   type `:api record stop`, and at its caps. It does not end when a tab closes or with
   `:mcp revoke`.
 - The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
-  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing.
+  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
+  own agent is given the API tools from the step after its recording starts, and in the
+  conversation's later tasks while that recording waits to be proposed, so "propose what you
+  recorded" in a new message works too.
 
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record

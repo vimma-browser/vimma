@@ -1045,6 +1045,14 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_api_record_agent_chat.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_agent_model.js",
+  "head_vimma_api_record.js",
+]
+
 ["browser_vimma_api_record_allowance.js"]
 support-files = [
   "file_vimma_api_record_shop.html",

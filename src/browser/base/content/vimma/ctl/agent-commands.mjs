@@ -1745,6 +1745,28 @@ export function endRecordingOf(conn, reason) {
   ApiRecorder.endFor(conn, reason);
 }
 
+/**
+ * What a conversation's next request to its model offers of the recording's tools
+ * (recorded-apis behaviour 54, decision 35), read for each request. `record`: a start could
+ * pass, with MCP and recorded APIs on and `[mcp] api_propose` read and not "off"; whether a
+ * recording runs, the user's or another agent's, changes nothing, so the list tells the model
+ * nothing of the user's recordings (RA8). `apis`: a recording that `conn` itself asked for runs,
+ * or the seen list it left still waits with no service file of its name, so that the task that
+ * recorded, or a later one, can propose from it. A later list of the name, whoever recorded it,
+ * is not the conversation's, and the user's own seen lists never count (M94).
+ * @param {ConnId} conn
+ */
+export function recordToolsOf(conn) {
+  const record = ApiRecorder.enabled && proposeRefusal() === null;
+  if (ApiRecorder.running?.by === conn) return { record, apis: true };
+  const last = ApiRecorder.lastOf(conn);
+  const waits =
+    !!last?.list &&
+    ApiRecorder.seen(last.name) === last.list &&
+    !ApiHost.rows.some((r) => r.fileName === serviceFileName(last.name));
+  return { record, apis: waits };
+}
+
 /** The refusal of a proposal without spec and base while Vimma records nothing (I13). */
 const RECORDED_UNAVAILABLE =
   "a proposal without spec and base names operations of a recording, and this Vimma has no " +
