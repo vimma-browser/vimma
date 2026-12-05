@@ -9,6 +9,7 @@ import {
   DENY_REASONS,
   ERROR_CODES,
   LineFramer,
+  MAX_AGENT_URL,
   RESERVED_COMMANDS,
   tokensEqual,
   UPDATE_OUTCOMES,
@@ -484,7 +485,7 @@ describe("control protocol fuzzing", () => {
               args: { url: u },
             });
             if (op.valid) {
-              expect(u.length).toBeLessThanOrEqual(65536);
+              expect(u.length).toBeLessThanOrEqual(MAX_AGENT_URL);
               expect([...u].some((c) => c <= " " || c === "\x7f")).toBe(false);
               expect(u).toMatch(/^https?:/i);
             }

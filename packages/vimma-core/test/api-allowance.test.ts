@@ -1021,6 +1021,23 @@ describe("a recorded service", () => {
     expect(allowanceOffer(SHOP, op, req, where)?.shape).toBe(op.recorded?.shape);
   });
 
+  test("a form body offers no m: each such write asks; JSON sent as text/plain does", () => {
+    const kinds: RecordedOperation["body"][] = [
+      { type: "form", fields: { productId: "string", quantity: "string" } },
+      {
+        type: "json",
+        contentType: "text/plain",
+        fields: { productId: "string", quantity: "number" },
+      },
+    ];
+    const offered = kinds.map((body) => {
+      const index = recordedIndex(describing([{ ...LINES, body }]));
+      const req = send(LINES.id, { body: { productId: "771", quantity: 1 } }, index);
+      return offer(req, {}, SHOP, index) !== null;
+    });
+    expect(offered).toEqual([false, true]);
+  });
+
   test("an address that is not https on the recorded host, with no user name, fits nothing", () => {
     const req = lines("771");
     const op = entry(LINES.id);
