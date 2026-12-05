@@ -1753,6 +1753,13 @@ teal-black.
   as Vimma does. On Omarchy they follow your Omarchy theme's dark or light. Firefox's Settings →
   General → Website appearance, set to Dark or Light, wins over Vimma for web pages; Automatic
   (the default) leaves them to Vimma.
+- An add-on's toolbar popup (a password manager's vault, uBlock Origin's panel) follows it as
+  well: it opens in a panel with the theme's surface, edge and square corners, and the add-on is
+  told whether Vimma shows dark or light, so an add-on with a dark mode shows it while Vimma is
+  dark, on Omarchy too. Website appearance does not change these popups, as in Firefox, where
+  they follow the toolbar; with your system's high-contrast setting on, they keep Firefox's
+  high-contrast colours. What is inside the popup is the add-on's own page in its own colours:
+  Vimma does not recolour another add-on's page.
 
 **The built-in palette.** Vimma has one built-in palette, `"vimma"` (`[theme] name` in
 [config.toml](#configtoml), the default), in a dark and a light variant. `[theme.colors]`
@@ -3269,7 +3276,7 @@ messages mean.
   inside the AppImage, and `Vimma.app/Contents/MacOS/vimma-ctl` on macOS. A link to it on your
   `PATH` does not count. For a build from source, set the pref `vimma.agent.cli.vimmaCtl` in
   `about:config` to the full path of the `vimma-ctl` you built
-  (`tools/vimma-ctl/target/release/vimma-ctl`).
+  (`tools/vimma-ctl/target/release/vimma-ctl`); `npm start` builds it and sets the pref for you.
 - Agent CLIs are on by default. Setting `vimma.agent.cli.enabled` to `false` in `about:config`
   turns them all off: none is listed, set up or started.
 

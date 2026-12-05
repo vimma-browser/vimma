@@ -1438,10 +1438,25 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   `ConsoleAPIStorage` (the page's `console.error` and `console.warn` calls, whose arguments are
   copied only when they are strings, numbers, booleans, bigints, null or undefined, and are
   otherwise named by their `typeof` alone, so no getter, `toString` or proxy trap of the page
-  runs); the parent adds what its own console service logged for those documents. A frame's
-  answer is checked entry by entry (core's `parseConsoleEntry`) and cut, as any reply from a
-  content process; at most 100 frames are asked, and each answers only its newest 100 entries
-  after `since`, cut in the child and counted beyond, so a page that logs without end cannot
+  runs); the parent adds what its own console service logged for those documents. It reads only
+  the page's own entries, because an add-on's content script logs and throws under the page's
+  window id. A console call is left out, in the child, when its script file is an add-on's
+  (`moz-extension:`, or a name that is no URL, as Firefox names code an add-on injects as a
+  string or runs in the page's world; core's `isExtensionScript`), or it carries an add-on id or
+  comes from Firefox's own code. A script error is left out, in the child and in the parent, when
+  its file is an add-on's, Firefox's own code raised it, or it names no file and holds no thrown
+  value, as a content script's uncaught error or rejection with no script frame on the stack does:
+  Firefox hands the page's window only its own errors' values (core's `isExtensionError`). A
+  frame whose document is an extension's (its principal, or a sandboxed document's precursor, has
+  an add-on policy, or its address is `moz-extension:`), or that sits inside such a frame, is
+  neither asked nor read. Not covered, because Firefox records nothing that tells them from the
+  page's own: an add-on's console call that names no file (a console method passed as a
+  callback), whose primitive arguments show as the page's do; and code an add-on runs as the
+  page's own script (an inline or page-origin script it inserts, a document it writes into a
+  frame), with its console calls, errors and requests, which carry the page's URL and principal.
+  A frame's answer is checked entry by entry (core's `parseConsoleEntry`) and cut, as any reply
+  from a content process; at most 100 frames are asked, and each answers only its newest 100
+  entries after `since`, cut in the child and counted beyond, so a page that logs without end cannot
   make the parent copy and sort all of it. No user name or password of a script, file or
   request URL reaches the agent: each is removed, up to the authority's last `@` where a URL
   parser ends the authority, from the URL and from any URL inside a `view-source:`, `jar:` or
@@ -1486,10 +1501,20 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   named by its article without a user name or password in every reply, its title too. Failed requests (HTTP status 400 and above, or a channel error other than a
   cancel, a redirect or a load turned download) **must** be logged only for channels whose top
   browsing context is a live tab of the agent workspace's container outside private windows,
-  only while MCP is on, the last
-  100 per tab in memory, with the URL's user name and password removed; a tab's log goes when it
-  closes, and every log goes when MCP turns off.
+  and never one an add-on made: its triggering or loading principal is an add-on's or a content
+  script's expanded one, or its frame is an extension's or inside one, as above. Not covered,
+  because Firefox makes these as the page's own, with the page's principal and frame, so that
+  nothing in the channel tells them apart: a request a content script makes through the page's
+  own `fetch` or `XMLHttpRequest`, as a Manifest V3 content script's `fetch` is; the load of an
+  element a content script inserts with a relative URL or through markup; anything code in the
+  page's world makes; and the requests of a web page's frame a content script inserts, after the
+  frame's own document. The log is kept
+  only while MCP is on, the last 100 per tab in memory, with the URL's user name and password
+  removed; a tab's log goes when it closes, and every log goes when MCP turns off.
   [`test_console_runs_no_page_code`](../../tests/browser/browser_vimma_mcp_console.js),
+  [`test_console_keeps_the_pages_own_messages_not_an_addons`](../../tests/browser/browser_vimma_mcp_console_addons.js),
+  [`an add-on's script is told from the page's by its file`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`an add-on's script error: its file, Firefox's own code, or a sandbox's fileless error`](../../packages/vimma-core/test/agent-act.test.ts),
   [`test_console_returns_failed_requests_with_status`](../../tests/browser/browser_vimma_mcp_console.js),
   [`test_request_log_cleared_when_the_tab_closes_or_mcp_turns_off`](../../tests/browser/browser_vimma_mcp_console.js),
   [`a console call's arguments: primitives as text, anything else as its type`](../../packages/vimma-core/test/agent-act.test.ts),

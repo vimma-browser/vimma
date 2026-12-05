@@ -122,6 +122,10 @@ front-end files are symlinks into `src/`, outside the Firefox tree, and without 
 content sandbox refuses them, so Vimma's page actor never loads (packaged builds copy the files
 and do not need it). `npx surfer run` uses a scratch profile without it.
 
+`npm start` also builds `tools/vimma-ctl` when it is missing or older than its sources
+(`cargo build --release --locked`) and sets `vimma.agent.cli.vimmaCtl` to it, so the agent CLI in
+`ctrl+b i` finds a `vimma-ctl` that matches the build.
+
 After editing JavaScript or CSS under `src/`, run `npm run import && npm run build -- --ui`.
 That rebuilds only the front end. Changes to branding, `configs/` or `moz.configure` need a full
 `npm run build`.

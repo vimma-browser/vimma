@@ -29,6 +29,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { VIMMA_CTL_PREF } from "../start.ts";
 import type { ModelTasks } from "./model.ts";
 
 export type Step = {
@@ -210,8 +211,6 @@ const PREF_NAME = /^[\w.-]+$/;
 const PROGRAM_NAME = /^(?!\.\.?$)[\w.-]+$/;
 /** A pref value naming a path in the checkout. */
 const CHECKOUT = "checkout:";
-/** The pref naming the vimma-ctl the agent CLI runs (AgentCli.sys.mjs, VIMMA_CTL_PREF). */
-const VIMMA_CTL_PREF = "vimma.agent.cli.vimmaCtl";
 /** control.mjs's MAX_CHORDS: the most chords one send-keys takes. */
 const MAX_CHORDS = 256;
 /** Control characters cannot be typed as one chord each. */
