@@ -35,7 +35,10 @@ embed.
   through `runAddonTarget`) or another top document ends this. When a key the page gets (not
   `Esc`) ends it after the hold set aside a focus report, the parent asks the focused frame for
   its focus again, and that report decides the mode as any focus report does, so a field the
-  page focused meanwhile takes the keys after that key. A key the user pressed after `Esc`, that a page in a content process handled before the blur
+  page focused meanwhile takes the keys after that key. Esc's blur may leave focus on a role dialog around
+  the focused element instead of the body (insert-focus behaviour 14), only one that can take
+  focus and is not editable, and that focus is reported as a recheck, which can only leave
+  insert and which the hold never sets aside. A key the user pressed after `Esc`, that a page in a content process handled before the blur
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
@@ -58,7 +61,11 @@ embed.
   [`gi_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_i_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_esc_closes_a_dialog_that_listens_on_itself`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_in_an_editable_dialog_leaves_no_editable_focus`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_in_a_dialog_on_an_always_site_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`a_field_the_dialog_hands_focus_to_takes_the_keys_after_a_page_key`](../../tests/browser/browser_vimma_insert_focus.js)
 - K5. Vim's text-field keys ([key-handling-batch](../specs/key-handling-batch.md) § 2) **must**
   act only on a key the user pressed, in insert mode or in a focused chrome field, and in a page
   only after the page left the key alone. `ctrl+j` and `ctrl+m` press a trusted `Enter` from the
