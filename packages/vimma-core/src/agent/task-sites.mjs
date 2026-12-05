@@ -19,6 +19,12 @@ export const NEW_SITE_HINT = "y allow this site · n deny";
 /** The allowance key of a site the task may write to (T3). @param {string} site */
 export const siteKey = (site) => `site:${site}`;
 
+/**
+ * Whether an allowance key is a task's site (T3) rather than a form's button (K5).
+ * @param {unknown} key
+ */
+export const isSiteKey = (key) => typeof key === "string" && key.startsWith("site:");
+
 /** The most hosts one message gives the task (T2): a long paste adds no more. */
 export const MAX_TEXT_HOSTS = 64;
 

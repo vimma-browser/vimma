@@ -27,6 +27,7 @@ import {
   OPEN_RATE,
   OpenRate,
   MUTE_MS,
+  FORM_ALLOWANCE_SENDS,
   QUEUE_LIMITS,
   RECONNECT_MS,
   UNTRUSTED_CLOSE,
@@ -41,6 +42,7 @@ import {
 } from "../src/agent/agent.mjs";
 import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.mjs";
 import { CLI_IDS } from "../src/agent/agent-cli.mjs";
+import { siteKey } from "../src/agent/task-sites.mjs";
 import { callAsk } from "../src/api/api-agent.mjs";
 import { budget } from "./budget.ts";
 import type { Admission, LogOutcome } from "../src/agent/agent.mjs";
@@ -1742,6 +1744,74 @@ describe("forms by consequence (mcp-consequence K1, K5)", () => {
     expect(q.ask(1, ACT, 3000, { always: true, covered: "k" }).kind).toBe("run");
     expect(q.ask(1, ACT, 3000, { always: true, covered: "j" }).kind).toBe("wait");
     expect(q.grants(3000)).toEqual([{ conn: 1, until: 10 * MIN }]);
+  });
+
+  // mcp-consequence K7: `a` on a form covers at most FORM_ALLOWANCE_SENDS later sends, the
+  // waiting ones it releases included, as `m` is counted; the next one asks and offers `a` again.
+  test("an allowance covers 50 sends, then the next asks again", () => {
+    expect(FORM_ALLOWANCE_SENDS).toBe(50);
+    const q = granted();
+    const first = waiting(q.ask(1, ACT, 1000, { always: true, covered: "k" }));
+    const queued = waiting(q.ask(1, ACT, 1000, { always: true, covered: "k" }));
+    q.answer(first.id, { kind: "here", key: "k" }, 2000);
+    expect(queued.kind).toBe("wait");
+    for (let i = 0; i < 49; i++) {
+      expect(q.ask(1, ACT, 3000 + i, { always: true, covered: "k" }).kind, `send ${i + 2}`).toBe(
+        "run",
+      );
+    }
+    const next = waiting(q.ask(1, ACT, 4000, { always: true, covered: "k" }));
+    expect(next.kind).toBe("wait");
+    // `a` again starts a new count of 50, never added to what was left.
+    q.answer(next.id, { kind: "here", key: "k" }, 4000);
+    for (let i = 0; i < 50; i++) {
+      expect(q.ask(1, ACT, 5000 + i, { always: true, covered: "k" }).kind).toBe("run");
+    }
+    expect(q.ask(1, ACT, 6000, { always: true, covered: "k" }).kind).toBe("wait");
+    // A harmless form is not counted.
+    for (let i = 0; i < 60; i++) {
+      expect(q.ask(1, ACT, 7000 + i, { always: true, covered: true }).kind).toBe("run");
+    }
+    // Another button's allowance keeps its own count.
+    const other = waiting(q.ask(1, ACT, 8000, { always: true, covered: "j" }));
+    q.answer(other.id, { kind: "here", key: "j" }, 8000);
+    expect(q.ask(1, ACT, 8001, { always: true, covered: "j" }).kind).toBe("run");
+  });
+
+  test("a new grant starts without the old allowance or its count", () => {
+    const q = granted();
+    const first = waiting(q.ask(1, ACT, 1000, { always: true, covered: "k" }));
+    q.answer(first.id, { kind: "here", key: "k" }, 1000);
+    for (let i = 0; i < 10; i++) q.ask(1, ACT, 2000 + i, { always: true, covered: "k" });
+    // The grant ends; the next one has no allowance until `a` is pressed again, with 50.
+    q.answer(waiting(q.ask(1, READ, 11 * MIN)).id, { kind: "grant", minutes: 10 }, 11 * MIN);
+    const again = waiting(q.ask(1, ACT, 12 * MIN, { always: true, covered: "k" }));
+    expect(again.kind).toBe("wait");
+    q.answer(again.id, { kind: "here", key: "k" }, 12 * MIN);
+    for (let i = 0; i < 50; i++) {
+      expect(q.ask(1, ACT, 12 * MIN + i, { always: true, covered: "k" }).kind).toBe("run");
+    }
+  });
+
+  test("a token service's read cover and a task's site are not counted as sends", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const key = "api:gh:https://api.github.com:token";
+    const read = waiting(q.ask(1, ACT, 0, { always: true, covered: key, grants: true }));
+    q.answer(read.id, { kind: "grant", minutes: 10 }, 0);
+    for (let i = 0; i < 60; i++) {
+      expect(q.ask(1, ACT, 1000 + i, { always: true, covered: key, grants: true }).kind).toBe(
+        "run",
+      );
+    }
+    // agent-task-sites T5: a site's `y` lasts for the rest of the grant, whatever its count.
+    const site = siteKey("shop.example");
+    const open = waiting(q.ask(1, "vimma_open", 2000, { always: true, covered: site }));
+    q.answer(open.id, { kind: "here", key: site }, 2000);
+    for (let i = 0; i < 60; i++) {
+      expect(q.ask(1, "vimma_open", 3000 + i, { always: true, covered: site }).kind).toBe("run");
+    }
+    expect(q.allows(1, site, 4000)).toBe(true);
   });
 
   test("an allowance is the connection's own", () => {

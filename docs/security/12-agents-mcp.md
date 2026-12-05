@@ -192,7 +192,8 @@ file Vimma's own agent saves or an API reply an agent saves with `save_as` (M75)
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
 M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
-read in time and in full number, `a` for that button on that site until the grant ends) that shows
+read in time and in full number, `a` for that button on that site for 50 sends until the grant
+ends) that shows
 what the step sends or spends and leaves the grant as it was (M28, M33). The question's hint names
 only the keys (`a until it quits`, or `10a 10 min`), so that the question fits one line; the guide's
 key table says that `a` covers every tool, and the grant's notice, shown the moment it is made, says
@@ -1278,7 +1279,9 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   rules, until the grant ends (its end, `ctrl+b shift+a`, `:mcp revoke`, a built-in conversation's
   stop, the connection's close; an allowance is held in memory and never kept for a reconnect); `a`
   on a payment's question, or without a grant, allows nothing beyond that step. An allowance covers
-  later submissions whatever text or personal details they send, which no question shows. Not
+  at most 50 later submissions (`FORM_ALLOWANCE_SENDS`, the waiting ones it releases included;
+  mcp-consequence K7), whatever text or personal details they send, which no question shows; the
+  next one asks and offers `a` again, which starts a new count and never adds to one. Not
   covered: a page's own script that copies typed text into hidden fields before a harmless-looking
   submission, as a page's own `fetch` is not (mcp-forms F17; a click after a fill that a script
   sends from asks under M97), and of the same class a page that
@@ -1440,7 +1443,9 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`an entry not read is named without a value, and the page's additions are said`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a form checkpoint names an entry it did not read, and says when the page adds`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a click grant covers fills; a fill that submits asks under it`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`a plain button, a reset, one outside a form or one closing a dialog is not`](../../packages/vimma-core/test/agent-act.test.ts)
+  [`a plain button, a reset, one outside a form or one closing a dialog is not`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`an allowance covers 50 sends, then the next asks again`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a new grant starts without the old allowance or its count`](../../packages/vimma-core/test/agent-gate.test.ts)
 - M29. `agent-activate` **must** refuse, before anything is asked, a link to another site than
   the tab's (by registrable domain, mcp-drive D18; the agent follows it with `vimma_keys`, which
   asks as `vimma_open`), a link that is not http, https or `javascript:`, a text field, a select,
@@ -1794,7 +1799,9 @@ the page's own and can carry tokens it put there; they come only from the agent'
   field in any frame (a `cc-*` autocomplete name or form autofill's card heuristics; a frame
   whose check fails or that does not answer within 5 s counts as one, a frame that navigates
   away or whose process ends during the check does not), or whose pressed control has a phrase
-  of the fixed list (`PAY_PHRASES`, six languages) as whole words in its text, accessible name,
+  of the fixed list (`PAY_PHRASES`, six languages, with the words of a purchase's last step and
+  not those of a button that only leads to a checkout; mcp-consequence K8) as whole words in its
+  text, accessible name,
   title or value; the accessible name includes the text its `aria-labelledby` names, which the
   element list shows the model as the control's `caption` (issue #693), so the check reads every
   name the model is shown. Its question **must** name the button (for a key step, its keys), the host of
@@ -1821,6 +1828,8 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`test_checkpoint_notice_log_row_and_notification`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
   [`card fields alone, and a pay phrase alone, make a payment step; neither makes none`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a phrase inside another word is not one`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`the words of a purchase's last step are pay phrases`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`a button that only leads to a checkout is not a pay phrase`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`property: a phrase of the list, with any text around it apart by a space, matches`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a payment checkpoint names the button, site and stated amount`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a checkpoint offers y and n only, and x is a plain no`](../../packages/vimma-core/test/agent-prompt.test.ts),
@@ -3663,7 +3672,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   shows the button's text, the tab's site and each such field's name and value as M28's does,
   takes `y` and `n`, and under a grant `a` when every value was read whole, which allows clicks
   of the same connection on that site's page (its address without the query) and button text
-  until the grant ends (M28's allowance, method `script`). The click names the generation of
+  until the grant ends, for 50 sends as M28's (M28's allowance, method `script`). The click names the generation of
   the fills its question showed, and the frame's child (`actors/agent-page.mjs`, which keeps the
   fields for its document only) **must** skip the press when a fill came after it, checked when
   the click arrives and just before the press; when it presses, the values shown count as sent.

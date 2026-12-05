@@ -11,7 +11,7 @@
  * host/agent-ui.mjs runs it; every value here is plain text, set as text there (security.md C1).
  */
 
-import { AGENT_GLYPH, isBuiltinConn } from "./agent.mjs";
+import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.mjs";
 import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
@@ -2011,7 +2011,8 @@ const paySite = (pay) => `${clean(pay.site)}${clean(pay.top) ? ` (in ${clean(pay
  * The notice after a checkpoint's yes (docs/specs/mcp-checkpoints.md Behaviour 6): what the user
  * allowed, where the form goes or where the payment is made. It shows at the answer, before the
  * step runs, so it says what was allowed, not what happened. `here`: the answer was `a`, which
- * allows that button on that site for the rest of the grant (mcp-consequence Behaviour 4).
+ * allows that button on that site for its next sends in the grant (mcp-consequence Behaviour 4,
+ * K7).
  * `choice`: `t` or `k` on a proposal (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded
  * one (recorded-apis behaviour 68).
  * @param {Asked} q @param {boolean} [here] @param {"try" | "keep" | "reads"} [choice]
@@ -2022,7 +2023,7 @@ export function checkpointNotice(q, here = false, choice = "keep") {
   if (isSignInAsk(q)) return sharedSignInNotice(w.service, w.site, true);
   if (w.pay) return `allowed payment on ${paySite(w.pay)}`;
   if (here && w.here)
-    return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for this grant`;
+    return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for ${FORM_ALLOWANCE_SENDS} sends in this grant`;
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
     return `allowed sending the ${w.batch.length} requests to ${clean(w.host)}, one a second`;
   }

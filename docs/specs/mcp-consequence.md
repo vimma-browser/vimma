@@ -62,6 +62,8 @@ with `a`, which allows that button on that site for the rest of the grant; payin
    before `a` is ignored: the allowance lasts as long as the grant. Its notice reads
    `allowed "Add to basket" on shop.example for this grant`, and its `:mcp log` row's outcome is
    `allowed (checkpoint, for the grant)`. A payment checkpoint keeps `y pay · n stop`.
+   (Since changed: the allowance covers 50 later sends, and its notice reads
+   `allowed "Add to basket" on shop.example for 50 sends in this grant`; K7.)
 5. **The grant's notice says what still asks:**
    `claude-code may use the agent workspace until it quits; paying and sending text or personal details still ask (ctrl+b shift+a ends it)`.
 6. **The pay words stay.** The phrase list of mcp-checkpoints C6 still makes a step a payment
@@ -157,12 +159,50 @@ two-shop scenario.
    the pressed button's and each chosen option's included, longer than the 1024 characters the
    child reads, as for the rest of what K3 counts as not known whole, because an allowance must
    not rest on a form Vimma did not read whole; docs/security/12-agents-mcp.md M28,
-   [#891](https://github.com/vimma-browser/vimma/issues/891).)
+   [#891](https://github.com/vimma-browser/vimma/issues/891).) (Since changed: at most 50 later
+   sends; K7.)
 6. **The pay words are only an extra signal (K6),** because a word list can never be complete,
    so it may add a question but never decide that a step is harmless. Card fields shown in any
    frame and the pay phrases stay the payment signals of mcp-checkpoints C6, with "a doubt asks";
    a page that hides a checkout behind a neutral button outside a form is still not recognised,
-   as mcp-checkpoints' threat table says.
+   as mcp-checkpoints' threat table says. (Since changed: more phrases of a purchase's last
+   step; K8.)
+
+The two decisions below were added after the rest was implemented; they change K5 and K6.
+
+7. **`a` on a form covers 50 sends (K7),** as `m`'s write allowance is counted (agent-apis
+   behaviour 39, at most 50 for a recorded operation), because a grant can last hours and one
+   `a` otherwise stood for every later send of that button, whatever text or personal details
+   each carried. The count is of the sends the allowance runs without a question after the one
+   `a` answered, the waiting ones it releases at once included (`FORM_ALLOWANCE_SENDS` in
+   `agent.mjs`); the 51st asks as K5's question does and offers `a` again, which starts a new
+   count and never adds to one. A new grant starts with no allowance, as before. A basket
+   button pressed for 40 items asks once, as before. The allowance of a script-sent click
+   (agent-typed-sends Y3) is the same allowance and is counted the same way. A token service's
+   read cover (agent-apis behaviour 16) and a task's site (agent-task-sites T5) are not form
+   sends and keep lasting for the grant. Its notice says the count:
+   `allowed "Add to basket" on shop.example for 50 sends in this grant`. Rejected: a count per
+   minute, because the grant's rates already pace the sends, and what a count bounds is how many
+   sends one answer stands for; a smaller count, because a weekly shop of 40 lines whose basket
+   form sends a postcode would then ask twice.
+8. **More phrases of a purchase's last step (K8).** The list of mcp-checkpoints C6 gains
+   `place my order`, `purchase now`, `complete checkout`, `vahvista ostos`,
+   `slutför beställning`, `slutför beställningen`, `lägg beställning`, `skicka beställning`,
+   `bestellung abschicken`, `bestellung absenden`, `kauf bestätigen`, `zahlung bestätigen`,
+   `confirmer le paiement`, `confirmar compra` and `confirmar pago`, because a checkout with a
+   saved card sends on such a button with no card field on screen, and each adds a question
+   only where a purchase is placed. `confirm and pay`, `order and pay`, `maksa nyt` and
+   `tilaa ja maksa` already ask, through `pay` and `maksa`. Rejected: the words of a button that
+   only leads to a checkout (`checkout`, `proceed to checkout`, `siirry kassalle`,
+   `siirry maksamaan`, `till kassan`, `gå till kassan`, `zur Kasse`), because every shop has one
+   on the way to paying, so each would add a question to every shop and name a payment where
+   none is made, while the step that pays still asks; `passer la commande` and
+   `finalizar pedido`, because French and Spanish shops also word their basket's way to the
+   checkout so; and a button with a confirm or continue word on a page that shows a total,
+   because basket, delivery and payment pages all show a total and a "Continue", which would add
+   one or two questions to every shop with no answer that lets them pass. A checkout whose last
+   button is worded otherwise is still not recognised (mcp-checkpoints' threat table); a missed
+   phrase is added to the list for everyone.
 
 ## Security and privacy
 
