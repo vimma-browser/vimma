@@ -2911,16 +2911,20 @@ export const ApiHost = {
    * searches sent by `POST` that Vimma picked for the question (checkRecordedProposal), never
    * an id of the agent's choosing; `write` then follows the writes left unlabelled.
    * @param {PreparedRecorded} prepared
-   * @param {{ searchesAsReads?: boolean }} [options]
+   * @param {{ searchesAsReads?: boolean, shown?: readonly string[] }} [options]  `shown`: the
+   *   ids the question named as searches, which must be the ones `r` labels
    * @returns {Promise<{ operations: number, notice: string } | { error: string }>}
    */
-  async keepRecorded(prepared, { searchesAsReads = false } = {}) {
+  async keepRecorded(prepared, { searchesAsReads = false, shown = [] } = {}) {
     const p = prepared.proposal;
     if (prepared.current)
       return { error: "a widening is kept with :api keep; nothing was written" };
     const readOps = searchesAsReads ? (p.searches ?? []).map(([id]) => id) : [];
-    if (searchesAsReads && !readOps.length) {
-      return { error: "the proposal holds no search to keep as a read; nothing was written" };
+    if (searchesAsReads && (!readOps.length || readOps.join() !== shown.join())) {
+      return {
+        error:
+          "the searches to keep as reads are not the ones the question named; nothing was written",
+      };
     }
     if (revokes !== prepared.revokes) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };

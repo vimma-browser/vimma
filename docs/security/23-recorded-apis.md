@@ -34,7 +34,7 @@ container's origin attributes carries that container's cookies and no other's (M
 
 **Not built yet.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
 it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70). Of
-them, the kept `Accept` of RA15 and RA16 is built, and so is RA19. Each carries a gap mark, and until the
+them, the kept `Accept` of RA15 and RA16 is built, and so is RA19; each of the others carries a gap mark, and until the
 pull request that builds it replaces the mark with its tests, RA5 to RA8 and RA12 hold as they
 are written.
 
@@ -822,18 +822,21 @@ are written.
 - RA19. Only you label a write as a read (RA8). The question of a proposal **may** offer the
   key `r`, which keeps as `k` does and writes to `read_ops` the ids of the proposed searches
   that are sent by `POST`. Vimma picks those candidates and an agent **never** does: a REST
-  `POST` of which every request got a 2xx reply, with a literal path word of search,
-  autocomplete, suggest, lookup, query, find or filter, whose id and path template hold none
-  of RA7's words, none of the words that withhold `m` (M86) and none of save, add, create,
-  update, set or submit, whose path, query names and body field names hold no account word
-  and no method-override name (M89), and that is neither a basket under `checkout` nor
-  GraphQL by a bare id (RA18). The question names each candidate with its method and path
+  `POST` of which every request got a 2xx reply and none a 201 or 202, sent with no
+  method-override header, whose last literal path segment holds search, autocomplete,
+  suggest, lookup, query, find or filter as a whole word, whose id and path template hold
+  none of RA7's words, none of the words that withhold `m` (M86) and none of save, add,
+  create, update, set, submit, subscribe, alert, history, clear, reset, follow, vote, report,
+  reserve, apply or register, whose body has no field named for an action, whose path, query
+  names and body field names hold no account word and no method-override name (M89), and
+  that is neither a basket under `checkout` nor GraphQL by a bare id (RA18). The question names each candidate with its method and path
   template, apart from the other writes. `k` keeps them as writes, a try reads only, a
   widening's question has no `r`, and a proposal without a candidate has none. No agent
   command, agent key or page reaches `r`, within what `:control on` grants (S13), and a
   proposal still carries no label. A labelled `POST` is still checked by its method where
-  RA9 checks a call's path arguments (spec behaviour 68, decision 46). The labels `r` writes
-  are the ones Vimma held for the question, checked again as the picker's labels are, and the
+  RA9 checks a call's path arguments, and its path arguments are refused too when they hold
+  one of those words of a change or of M86 (spec behaviour 68, decision 46). The labels `r` writes
+  are the ones Vimma held for the question, equal to the ids the question named, checked again as the picker's labels are, and the
   gate takes `r` only on a question whose frozen copy lists a candidate among its writes.
   [`a candidate is named with its method and path, apart from the other writes`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a widening offers no candidate: the picker labels what is kept that way`](../../packages/vimma-core/test/recorded-propose.test.ts),
@@ -946,7 +949,8 @@ are written.
   name stay literal; and a GraphQL server that changes state on a `GET` runs such an operation
   as a read.
 - A `POST` that reads like a search, changes something, and that you kept with `r` runs
-  without a question from then on (RA19).
+  without a question from then on (RA19). The agent chooses the values of its body's fields
+  and its path arguments within RA19's checks, as it does for any read.
 - Once RA20 is built: the name of another company's host is shown to you and to the agent
   as the page's script wrote it, so a host label that a page chose, or one that holds an
   identifier, is shown too, cut and escaped.

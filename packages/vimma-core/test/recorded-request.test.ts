@@ -521,6 +521,19 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
         "nothing was sent. Search on the site's pages",
     );
     expect(build(search.id, { args: { p1: "oat drink" } }, {}, labelled).method).toBe("POST");
+    // Review of the first build: the agent's path argument cannot make the labelled search a
+    // change that its template could not name.
+    for (const p1 of ["delete", "cancel-all", "save", "addToCart", "subscribe"]) {
+      expect(
+        refusal(() => build(search.id, { args: { p1 } }, {}, labelled)),
+        p1,
+      ).toBe(
+        "p1 names a change, which a search kept as a read never sends in its path; nothing " +
+          "was sent. Search on the site's pages",
+      );
+    }
+    // A POST that asks, unlabelled, may still carry such a word: its question shows it.
+    expect(build(search.id, { args: { p1: "delete" } }, {}, indexOf(search)).method).toBe("POST");
   });
 
   test("a GET's path argument may hold one", () => {

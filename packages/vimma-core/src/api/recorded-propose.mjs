@@ -15,7 +15,7 @@
  * list and asks the gate, ConfigHost writes.
  */
 import { hasInvisible } from "../agent/agent-act.mjs";
-import { RECORDED_ALLOWANCE_WRITES, lastingText } from "./api-allowance.mjs";
+import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.mjs";
 import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
@@ -205,8 +205,9 @@ function idProblem(description, byId, id, verb) {
 }
 
 /**
- * The words of a literal path segment that make a search (behaviour 68), matched as agent-apis
- * behaviour 50 matches words, so `suggestions` and `filters` hold one and `research` does not.
+ * The words that make a search (behaviour 68), matched whole in the last literal segment of a
+ * path: `product-search` and `autocomplete` hold one; `filters`, `searches` and `suggestions`,
+ * the usual names of a collection a POST adds to, and `research` do not.
  */
 const SEARCH_WORDS = Object.freeze([
   "search",
@@ -217,8 +218,12 @@ const SEARCH_WORDS = Object.freeze([
   "find",
   "filter",
 ]);
-/** The words of a change that a search's id and path must not hold (behaviour 68). */
-const CHANGE_WORDS = Object.freeze(["save", "add", "create", "update", "set", "submit"]);
+/**
+ * Field names that choose what a request does (`{ q, action: "delete" }`): a body with one is no
+ * search, since the agent would choose the action by its value (behaviour 68).
+ */
+const ACTION_WORDS = Object.freeze(["action", "operation", "command", "verb", "intent"]);
+const ACTION_NAMES = Object.freeze(["op", "ops", "cmd"]);
 
 /** Whether a name holds an account word (behaviour 37). @param {string} name */
 const accountName = (name) => {
@@ -242,32 +247,39 @@ function fieldNames(shape) {
  * question offers to keep as a read with `r` (behaviour 68, decision 46). Vimma, never the agent,
  * picks it, because the label takes every question away (decision 9), so every condition must
  * hold: a REST `POST` that Vimma can send and the picker could label, whose every request got a
- * 2xx reply, that is not a basket under `checkout` (behaviour 65) and whose body or query is not
- * GraphQL by a bare id (`variables` with no `query`, behaviour 70); a literal path segment that
- * holds a search's word; an id and a path template with none of behaviour 8's words, none of
- * agent-apis behaviour 50's and none of a change's (save, add, create, update, set, submit); and
+ * 2xx reply and none a 201 or 202, sent with no method-override header, that is not a basket
+ * under `checkout` (behaviour 65) and whose body or query is not GraphQL by a bare id
+ * (`variables` with no `query`, behaviour 70); a last literal path segment that holds a search's
+ * word whole; an id and a path template with none of behaviour 8's words, none of agent-apis
+ * behaviour 50's and none of a change's (changeText); no body field that chooses an action; and
  * a path template, query names and body field names, at every level the shape holds, with no
  * account word and no method-override name (behaviour 37).
  * @param {RecordedOperation} op
  */
 export function isPostSearch(op) {
   if (op.kind !== "rest" || op.method !== "POST" || op.read || !op.callable) return false;
-  if (op.failed === true || isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
+  if (op.failed === true || op.created === true) return false;
+  if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
+  // A page that sent a method-override header was not making a POST.
+  if (op.headers.some((name) => METHOD_OVERRIDE.test(name))) return false;
   const fields = op.body && op.body.type !== "other" ? fieldNames(op.body.fields) : [];
   const top = op.body && op.body.type !== "other" ? Object.keys(op.body.fields) : [];
   // Behaviour 70: a persisted GraphQL operation sent by a bare id names no query to read.
   for (const names of [top, op.query]) {
     if (names.includes("variables") && !names.includes("query")) return false;
   }
+  // The search word is the last literal segment's, whole: no literal after it names what else
+  // the request does (`/search/history`, `/search/addtocart`), and a plural is a collection.
   const literals = op.path.split("/").filter((seg) => seg !== "" && !/[{}]/.test(seg));
-  if (!literals.some((seg) => SEARCH_WORDS.some((word) => holds(wordsOf(seg), word)))) {
-    return false;
-  }
+  const last = wordsOf(literals.at(-1) ?? "");
+  if (!SEARCH_WORDS.some((word) => last.includes(word))) return false;
   for (const text of [op.id, op.path]) {
-    const words = wordsOf(text);
-    if (readsAsPaying(text) || lastingText(text)) return false;
-    if (CHANGE_WORDS.some((word) => holds(words, word))) return false;
+    if (readsAsPaying(text) || changeText(text)) return false;
   }
+  const action = (/** @type {string} */ name) =>
+    ACTION_NAMES.includes(name.toLowerCase()) ||
+    ACTION_WORDS.some((word) => holds(wordsOf(name), word));
+  if (fields.some(action)) return false;
   const names = [op.id, op.path, ...op.query, ...fields];
   return !names.some((name) => accountName(name) || METHOD_OVERRIDE.test(name));
 }

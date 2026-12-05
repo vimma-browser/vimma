@@ -923,6 +923,7 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  *   transport: "post" | "get" } | null} graphql
  * @property {boolean} ok  the reply state below is of 2xx replies only
  * @property {boolean} failed  a request of it got a reply other than 2xx, or none (behaviour 68)
+ * @property {boolean} created  a request of it got a 201 or a 202: it made something
  * @property {number} status
  * @property {"object" | "array" | "other"} replyTop
  * @property {Record<string, FieldShape>} reply
@@ -1104,6 +1105,7 @@ function heldOf(r) {
     graphql: gql,
     ok: status >= 200 && status <= 299,
     failed: !(status >= 200 && status <= 299),
+    created: status === 201 || status === 202,
     status,
     replyTop: replyFields ? "object" : Array.isArray(reply) ? "array" : "other",
     reply: replyFields ?? {},
@@ -1292,6 +1294,7 @@ function combine(a, b) {
     graphql,
     ok: reply.ok,
     failed: a.failed || b.failed,
+    created: a.created || b.created,
     status: reply.status,
     replyTop: reply.replyTop,
     reply: reply.reply,
@@ -1377,6 +1380,7 @@ function operationOf(h, id) {
     // keep as a read; written only when one was not, so that a description kept before the key
     // reads as it did.
     ...(h.failed ? { failed: /** @type {const} */ (true) } : {}),
+    ...(h.created ? { created: /** @type {const} */ (true) } : {}),
     replyTop: h.replyTop,
     reply: h.reply,
     replyAlways: h.replyAlways,

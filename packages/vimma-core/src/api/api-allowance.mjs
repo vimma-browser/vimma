@@ -88,6 +88,42 @@ export function lastingText(text) {
 }
 
 /**
+ * Words of a change that a search kept as a read (recorded-apis behaviour 68) must not name, in
+ * its template or in the path arguments of a call, beside behaviour 50's list: a write that adds,
+ * saves or sets something, and what a site hangs after a search to keep it (a subscription, an
+ * alert, a history).
+ */
+const CHANGE_WORDS = Object.freeze([
+  "save",
+  "add",
+  "create",
+  "update",
+  "set",
+  "submit",
+  "subscribe",
+  "alert",
+  "history",
+  "clear",
+  "reset",
+  "follow",
+  "vote",
+  "report",
+  "reserve",
+  "apply",
+  "register",
+]);
+
+/**
+ * Whether `text` names a change (recorded-apis behaviour 68): a word of CHANGE_WORDS or of
+ * lastingText's lists, with their endings, split as wordsOf splits (`addToCart` holds `add`).
+ * @param {string} text
+ */
+export function changeText(text) {
+  const words = wordsOf(text);
+  return lastingText(text) || CHANGE_WORDS.some((word) => holds(words, word));
+}
+
+/**
  * Whether an operation reads as a write that is least often undone, reaches other people, or
  * pays (behaviours 40 and 50): its id, path or summary holds a word of the list or a payment
  * phrase of mcp-checkpoints C6, as whole words with their endings. Like those phrases the list is

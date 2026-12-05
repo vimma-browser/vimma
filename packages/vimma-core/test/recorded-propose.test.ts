@@ -565,10 +565,10 @@ describe("searches sent by POST (behaviour 68)", () => {
     ["/api/product-search/{p1}"],
     ["/api/filters/search"],
     ["/api/v2/autocomplete"],
-    ["/api/suggestions"],
+    ["/api/suggest"],
     ["/api/lookup"],
     ["/api/query"],
-    ["/api/finder/items"],
+    ["/api/products/search/{p1}"],
     ["/api/filter"],
     ["/kr-api/v2/product-search/{p1}"],
   ])("a POST to %s is a candidate", (path) => {
@@ -611,6 +611,28 @@ describe("searches sent by POST (behaviour 68)", () => {
       { body: { type: "json" as const, fields: { variables: { term: "string" }, id: "string" } } },
     ],
     ["GraphQL by a bare id in the query", { query: ["id", "variables"] }],
+    // Review of the first build: a POST that creates something in a collection, or names what
+    // it does after the search word, is no search.
+    ["a reply of 201 Created", { created: true as const }],
+    ["a literal after the search word", { path: "/api/search/history" }],
+    ["a subscription after it", { path: "/api/search/subscriptions" }],
+    ["a run-together action after it", { path: "/api/search/addtocart" }],
+    ["a collection of filters", { path: "/api/v1/filters" }],
+    ["a collection of searches", { path: "/api/searches" }],
+    ["a collection of suggestions", { path: "/places/{p1}/suggestions" }],
+    ["subscribe", { path: "/api/subscribe-search" }],
+    ["clear", { path: "/api/clear-filter" }],
+    ["reset", { path: "/api/reset-filter" }],
+    ["history", { path: "/api/history-lookup" }],
+    [
+      "an action field in the body",
+      { body: { type: "json" as const, fields: { q: "string", action: "string" } } },
+    ],
+    [
+      "an operation field deep in the body",
+      { body: { type: "json" as const, fields: { q: { op: "string" } } } },
+    ],
+    ["a method-override header", { headers: ["X-HTTP-Method-Override"] }],
   ] as [string, Partial<RecordedOperation>][])("%s is no candidate", (_, over) => {
     expect(isPostSearch(search(over))).toBe(false);
   });

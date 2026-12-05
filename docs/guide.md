@@ -4940,9 +4940,9 @@ question waits in its conversation for as long as the task runs:
   conversation's later tasks while that recording waits to be proposed, so "propose what you
   recorded" in a new message works too.
 - **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
-  When Vimma reads a proposed operation as such a search (a `POST` whose path holds a word such
-  as search, filter or suggest, with no word of a change, an order or an account, and only
-  successful replies), the question names it apart with its method and path and offers `r`:
+  When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
+  such as search, filter or suggest, with no word of a change, an order or an account, and
+  only successful replies that created nothing), the question names it apart with its method and path and offers `r`:
 
   ```text
   ▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read) · for "weekly groceries"   t try until this agent quits, reads only · r keep, the search as a read, writes on · k keep, writes on · n no

@@ -1537,7 +1537,11 @@ async function proposeRecorded(conn, state, args, rid, named) {
   }
   const done = trying
     ? ApiHost.tryRecorded(prepared, conn, state.agent?.client ?? "an agent")
-    : await ApiHost.keepRecorded(prepared, { searchesAsReads: asReads });
+    : await ApiHost.keepRecorded(prepared, {
+        searchesAsReads: asReads,
+        // What the question named, so that the labels are exactly the ones the user saw.
+        shown: (Array.isArray(what.searches) ? what.searches : []).map((s) => String(s[0])),
+      });
   if ("error" in done) {
     AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
     throw new AgentError("failed", done.error);

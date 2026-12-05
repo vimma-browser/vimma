@@ -692,6 +692,15 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     expect(byId(mixed, "post-api-search").failed).toBe(true);
     const ok = record(post(200), post(204));
     expect(byId(ok, "post-api-search")).not.toHaveProperty("failed");
+    expect(byId(ok, "post-api-search")).not.toHaveProperty("created");
+    // A reply of 201 or 202 says the POST made something: never a search (behaviour 68).
+    for (const status of [201, 202]) {
+      const made = record(post(200), post(status));
+      expect(byId(made, "post-api-search")).toMatchObject({ created: true });
+      expect(byId(made, "post-api-search")).not.toHaveProperty("failed");
+      const back = readDescription(descriptionText(made.description(DAY)));
+      expect("description" in back && back.description.operations[0]?.created).toBe(true);
+    }
     // It survives the file, and a value other than true is refused.
     const description = mixed.description(DAY);
     const text = descriptionText(description);

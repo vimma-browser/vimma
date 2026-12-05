@@ -33,6 +33,7 @@ import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptMediaType } from "./recorded-constants.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
+import { changeText } from "./api-allowance.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
@@ -239,6 +240,19 @@ function checkPathArgs(service, op, host, index, args) {
       fail(
         `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
           `path; nothing was sent. ${labelled ? "Search on" : "Use"} the site's pages`,
+      );
+    }
+    // Behaviour 68: a POST the user kept as a read runs unasked, so the agent's argument may not
+    // name the change its template was picked for not naming.
+    if (
+      write &&
+      isObj(op.recorded) &&
+      op.recorded.read === true &&
+      forms.some((f) => changeText(f))
+    ) {
+      fail(
+        `${name} names a change, which a search kept as a read never sends in its path; ` +
+          "nothing was sent. Search on the site's pages",
       );
     }
     const routed = new Set(forms.map(routedAs));
