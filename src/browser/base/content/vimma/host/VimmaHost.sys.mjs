@@ -77,6 +77,7 @@ import { newWindowState } from "./window-state.mjs";
 import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
 import { KeyLog } from "./key-log.mjs";
 import { addonNames, keyboardLoginsOn } from "./addon-ops.mjs";
+import { LoginGuard } from "./login-guard.mjs";
 import { forgetSitePermissions } from "./permission-ops.mjs";
 import { popupStatus } from "./popup-ops.mjs";
 import { PdfOps, pdfFindStatus } from "./pdf-ops.mjs";
@@ -383,6 +384,7 @@ function setBrowserMode(browser, mode) {
   else escapeHold.delete(browser);
   pageInsert.delete(browser);
   if ((browserModes.get(browser) ?? "normal") === mode) return;
+  if (mode === "insert") insertEntries.set(browser, (insertEntries.get(browser) ?? 0) + 1);
   browserModes.set(browser, mode);
   VimmaHost.onModeChange(browser, mode);
 }
@@ -487,17 +489,70 @@ function inExtensionFrame(browser) {
 function onPagePress(e) {
   const target = /** @type {Element | null} */ (e.target);
   if (e.isTrusted && keyboardLoginsOn() && target && isBrowser(target)) {
+    leavingAt.set(target, ChromeUtils.now());
     VimmaHost.onUserClick(target);
     // Focus may already be in the frame, where the press moves none: the mode shown is read again.
     VimmaHost.onFrameFocus(target);
   }
 }
 
+/**
+ * When the parent last saw the user press the mouse on each tab's page, or send it a `Tab`: the
+ * inputs that take focus out of a field and close a manager's list there (login-guard.mjs,
+ * `leftByUser`). A page's own script cannot make either, though its focus moves while the user's
+ * keys run count as the user's in the page's own report.
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const leavingAt = new WeakMap();
+
+/** How soon after that press or `Tab` a focus report out of the fields counts as theirs. */
+const LEAVING_MS = 500;
+
 /** @param {MozBrowser} browser */
 function recentUserInput(browser) {
   const at = lastUserInput.get(browser);
   return at !== undefined && ChromeUtils.now() - at < USER_INPUT_RECENT_MS;
 }
+
+/**
+ * Whether Firefox's own list (the form autocomplete popup) is open for `browser`'s window, which
+ * shows the focused page's list.
+ * @param {MozBrowser} browser
+ */
+function firefoxListOpen(browser) {
+  return ["open", "showing"].includes(browser.autoCompletePopup?.state ?? "");
+}
+
+/**
+ * Tabs whose Esc went to the page first (keyboard-logins behaviour 17, `_escapeToPage`).
+ * @typedef {object} EscapeToPage
+ * @property {number} timer  blurs the page if its reply to the key never comes
+ * @property {number} armings  LoginGuard.armings() at the Esc: a later login key is not ended
+ * @property {number} doc  the top document's inner window ID at the Esc
+ * @property {boolean} firefoxList  Firefox's own list of the field was open at the last Esc: its
+ *   form fill controller takes that Esc and withholds it from the page
+ *   (toolkit/components/satchel/nsFormFillController.cpp, KeyDown, DOM_VK_ESCAPE)
+ * @property {number} presses  the Escs pressed for the page since, after Firefox's list took one
+ * @property {number} inserts  `insertEntries` at the Esc: the user entered insert again since
+ */
+/** @type {WeakMap<MozBrowser, EscapeToPage>} */
+const escapeToPage = new WeakMap();
+
+/**
+ * How many times each tab entered insert mode (setBrowserMode): an Esc's late reply leaves alone
+ * an insert the user entered after it.
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const insertEntries = new WeakMap();
+
+/** The keydowns `_escapeToPage` sent on to the page: not the user acting on the page. */
+const escapeSent = new WeakSet();
+
+/**
+ * How long Esc's blur waits for the page's reply to the key before it goes anyway: the tab is in
+ * normal mode meanwhile, and a page whose process cannot take the key sends no reply.
+ */
+const ESCAPE_REPLY_MS = 5000;
 
 /**
  * The document of each tab that Esc's blur last went to, and that blur's generation
@@ -1472,7 +1527,14 @@ export const VimmaHost = {
    *   `user`: the focus came from the user's input; `gen`: the last blur generation the
    *   document had
    */
-  onFocusReport(browser, { descriptor, trigger, frame, windowId, user = false, gen = 0 }) {
+  onFocusReport(
+    browser,
+    { descriptor, trigger, frame, windowId, user: reported = false, gen = 0 },
+  ) {
+    // While an Esc that went to the page first is on its way (keyboard-logins behaviour 17), a
+    // focus the page makes in its handler of that key is the page's own, not the user's: the
+    // hold of Esc stays (K19).
+    const user = reported && !escapeToPage.has(browser);
     // Focus is in a frame with Vimma's actor, perhaps back from an extension's frame, whose
     // insert is stored nowhere (keyboard-logins decision 8): the status bar reads the mode again.
     const shown = leftExtensionFrame(browser) ? stateOfBrowser(browser) : null;
@@ -1489,6 +1551,12 @@ export const VimmaHost = {
     // typed just before Esc): the blur's own reports decide.
     const blur = lastBlur.get(browser);
     if (blur && windowId === blur.windowId && gen < blur.gen) return;
+    // The user's click or Tab out of the fields closes a manager's list there: the login wait
+    // ends (keyboard-logins behaviour 16).
+    const leaving = ChromeUtils.now() - (leavingAt.get(browser) ?? -Infinity) < LEAVING_MS;
+    if (user && leaving && !isEditable(descriptor, { site }).editable) {
+      LoginGuard.leftByUser(browser);
+    }
     // After Esc, the page's own script focusing a field (a dialog that pulls focus back on
     // blur) does not undo it; the user's next focus does.
     const hold = escapeHold.get(browser);
@@ -1588,6 +1656,8 @@ export const VimmaHost = {
    * @type {(browser: MozBrowser, mode: PageMode) => void}
    */
   onModeChange: (browser, mode) => {
+    // Leaving insert ends the login guard (keyboard-logins behaviour 16).
+    LoginGuard.modeChanged(browser, mode);
     const state = stateOfBrowser(browser);
     // A text field took focus (the page's script, a click): its keys are the field's, so a
     // focused block's ELEMENT mode ends, as copy mode does.
@@ -1711,7 +1781,14 @@ export const VimmaHost = {
     // was dispatched once already, before the page.
     if (/** @type {ChromeKeyEvent} */ (e).isReplyEventFromRemoteContent) return;
     // An Enter or arrow key Vimma pressed itself (enter-key.mjs) is the page's.
-    if (pressingKey()) return;
+    if (pressingKey()) {
+      // The second Esc of `_escapeReplied`, once Firefox's list closed: its reply ends the wait.
+      const browser = this._focusedBrowser(win);
+      if (e.key === "Escape" && browser && (escapeToPage.get(browser)?.presses ?? 0) > 0) {
+        /** @type {ChromeKeyEvent} */ (e).requestReplyFromRemoteContent();
+      }
+      return;
+    }
     // An open menu takes every key, the prefix too, as Firefox's own keys wait for it (#1862).
     if (state.menus.takesKeys()) return;
     // A notice shown until the next key goes on any key but a bare modifier, before the key's
@@ -1827,8 +1904,9 @@ export const VimmaHost = {
     // makes that insert theirs, and a field the page focuses soon after is theirs to type in, not
     // an agent's to fill. Vimma's own keys are not (a scroll, the keys that open and answer the
     // agent's question), so the user can watch the agent and answer it.
-    if (!e.defaultPrevented) {
+    if (!e.defaultPrevented && !escapeSent.has(e)) {
       const browser = this._focusedBrowser(win);
+      if (browser && e.key === "Tab" && e.isTrusted) leavingAt.set(browser, ChromeUtils.now());
       if (browser) escapeHold.delete(browser);
       if (browser) noteUserInput(browser);
     }
@@ -1921,6 +1999,9 @@ export const VimmaHost = {
           this._dispatch(win, state, e, this._mode(state), chord);
           return;
         }
+        // Esc while the user fills a login, or in an extension's frame, goes to the page first
+        // (keyboard-logins behaviour 17).
+        if (first && this._escapeToPage(state, e, mode, chord, result.action.id)) return;
         // Esc in the address bar leaves it in one press (m1-actor-insert-scroll, issue #1846).
         if (first && this._escapeUrlbar(state, e, chord, result.action.id)) {
           consume(e);
@@ -2275,6 +2356,90 @@ export const VimmaHost = {
   },
 
   /**
+   * Esc in insert mode while the tab's login guard is on (login-guard.mjs) or while focus is in
+   * an extension's frame (keyboard-logins behaviour 17, decision 23): the keydown goes on to the
+   * page, so that a password manager closes the list it draws there on its own trusted Escape
+   * keydown (KeePassXC-Browser 1.10.4.1, content/autocomplete.js, `keyDown`; Bitwarden
+   * 2026.11.0, overlay/menu-list.js, `handleDocumentKeyDownEvent`), and the tab is in normal
+   * mode at once, held against the page's own focus (K4). The blur waits for the page's reply
+   * to the key (`_escapeReplied`): sent now, it could reach the page before the key, which
+   * BrowserParent sends with input priority, and the key would then go to the page's body, not
+   * to the field. Whatever the page does with the key, the tab leaves insert: a page cannot keep
+   * it there by taking Esc. Returns whether it took the key.
+   * @param {WindowState} state
+   * @param {KeyboardEvent} e
+   * @param {Mode} mode
+   * @param {Chord} chord
+   * @param {string} id  the action the chord runs
+   */
+  _escapeToPage(state, e, mode, chord, id) {
+    if (id !== "mode.normal" || chord.key !== "esc" || mode !== "insert") return false;
+    if (chord.ctrl || chord.alt || chord.meta || chord.shift || e.isComposing) return false;
+    const browser = this._focusedBrowser(state.win);
+    if (!browser?.isRemoteBrowser || !VimmaActors.has(browser)) return false;
+    if (!LoginGuard.isOn(browser) && !inExtensionFrame(browser)) return false;
+    /** @type {ChromeKeyEvent} */ (e).requestReplyFromRemoteContent();
+    escapeSent.add(e);
+    const firefoxList = firefoxListOpen(browser);
+    setBrowserModeByUser(browser, "normal");
+    escapeHold.set(browser, topWindowId(browser));
+    const win = state.win;
+    const before = escapeToPage.get(browser);
+    if (before) win.clearTimeout(before.timer);
+    escapeToPage.set(browser, {
+      timer: win.setTimeout(() => this._escapeReplied(browser, true), ESCAPE_REPLY_MS),
+      armings: LoginGuard.armings(),
+      doc: topWindowId(browser),
+      firefoxList,
+      presses: 0,
+      inserts: insertEntries.get(browser) ?? 0,
+    });
+    this._emit(state);
+    return true;
+  },
+
+  /**
+   * The page had the Esc of `_escapeToPage`, or its reply did not come in time (`timedOut`): the
+   * blur Esc makes in insert, and the end of the login wait once an Esc reached the page. When
+   * Firefox's own list of the field took that Esc, the page never saw it, so a second Esc goes
+   * to the page first, as a keyboard's key (actors/enter-key.mjs), now that the list is closed
+   * in the page's process (AutoCompleteChild.closePopup clears its state at once).
+   * @param {MozBrowser} browser
+   * @param {boolean} [timedOut]
+   */
+  _escapeReplied(browser, timedOut = false) {
+    const pending = escapeToPage.get(browser);
+    if (!pending) return;
+    const state = stateOfBrowser(browser);
+    const win = state?.win;
+    win?.clearTimeout(pending.timer);
+    const sameDoc = topWindowId(browser) === pending.doc;
+    // The user pressed the login key again meanwhile: that key's insert and wait are its own.
+    const newer = LoginGuard.armings() !== pending.armings;
+    // At most two more: an Esc that only leaves a row's secondary action leaves the list open
+    // (nsFormFillController::KeyDown, MaybeLeaveSecondaryAction).
+    if (!timedOut && pending.firefoxList && pending.presses < 2 && !newer && sameDoc && win) {
+      pending.presses++;
+      // Read again for this press: the list's close reached the parent before the reply.
+      pending.firefoxList = firefoxListOpen(browser);
+      pending.timer = win.setTimeout(() => this._escapeReplied(browser, true), ESCAPE_REPLY_MS);
+      pressKeyLater(win, "Escape", () => this._focusedBrowser(win) === browser);
+      return;
+    }
+    escapeToPage.delete(browser);
+    if (newer) return;
+    // An insert the user entered after the Esc (`i`, a click into a field) is theirs.
+    if ((insertEntries.get(browser) ?? 0) === pending.inserts) {
+      setBrowserModeByUser(browser, "normal");
+      blurPage(browser);
+    }
+    // An Esc that never reached the page closed nothing there, nor one Firefox's list kept from
+    // it: the wait stays.
+    if (!timedOut && !pending.firefoxList) LoginGuard.end(browser);
+    if (state) this._emit(state);
+  },
+
+  /**
    * The text-field command of a chord no binding took (ctrl+w, ctrl+u, ctrl+h), or null: off
    * in config, or a Firefox shortcut the config keeps on for that chord wins.
    * @param {WindowState} state
@@ -2324,6 +2489,19 @@ export const VimmaHost = {
    * @param {KeyboardEvent} e
    */
   _onKeyDownAfter(state, e) {
+    // The page's reply to an Esc that went to it first (`_escapeToPage`), on the <browser> the
+    // key went to (BrowserParent::RecvReplyKeyEvent), whether or not the page took the key.
+    const replied = /** @type {Element | null} */ (e.target);
+    if (
+      /** @type {ChromeKeyEvent} */ (e).isReplyEventFromRemoteContent &&
+      e.key === "Escape" &&
+      replied &&
+      isBrowser(replied) &&
+      escapeToPage.has(replied)
+    ) {
+      this._escapeReplied(replied);
+      return;
+    }
     // Chrome left the key alone: it goes on to the focused remote page (insert-focus
     // behaviour 8). Not a reply, which the page has had already.
     const keyBrowser = this._focusedBrowser(state.win);
