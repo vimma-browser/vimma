@@ -145,13 +145,21 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   RA16 and RA20, not built yet, add to the seen list in memory the kept values and the
   counts and host names of what a recording did not cover.
 - RA7. Order, checkout and payment requests leave no shape: a request whose path, GraphQL
-  operation name or top-level body field names hold one of the words order, checkout, pay,
-  payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
+  operation name, top-level body field names or GraphQL write's variable names hold one of the
+  words order, checkout, pay, payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
   proposal, picker or call can name it; the seen list gives only the number of such requests
   (behaviours 8 and 16, decision 6). A body is read for these names whatever its content type,
   each request of a GraphQL batch is read, a write's whole GraphQL document is read, the host's
   labels left of the site count as part of the path, and GraphQL whose kind cannot be told (a
-  persisted query with no name) is left out too.
+  persisted query with no name) is left out too. A GraphQL read's variable names are not read,
+  since they choose what to read (`order: "desc"`): a read is an operation whose document says
+  `query`, or one sent by `GET` with no document that defines another kind, which GraphQL over
+  HTTP keeps to queries, and neither a `GET` that repeats a GraphQL parameter nor a document
+  with two operations of the requested name is one. The variable names of a mutation, a
+  subscription, a persisted query posted by its hash alone and any other GraphQL whose kind
+  cannot be told are read (decision 37).
+  [`a GraphQL read's variable names are not read: they choose what to read`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`a mutation's variable names are read as before, and so is a GraphQL kind not told`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`it is counted, and nothing of it is in the description`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`every phrase of PAY_PHRASES in a path or a field name`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`a JSON body sent with another type is read for names`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
