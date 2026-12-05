@@ -8,7 +8,8 @@
      Each function hands back the status, the reply's media type and its text, for tests to call
      (head_vimma_api_record.js shopCall); the buttons call the same functions for a person or an
      agent's page tools. `?api=<host>` sends the API calls to another host of example.com;
-     `?pay=1` shows a card field from the start. -->
+     `?pay=1` shows a card field from the start; `?frame=plain|pay` adds this page from
+     example.org (another site, so another process) as a frame, with its card field for `pay`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -272,6 +273,12 @@
 
       addEventListener("DOMContentLoaded", () => {
         if (QUERY.get("pay")) showCardField();
+        const frame = QUERY.get("frame");
+        if (frame === "plain" || frame === "pay") {
+          const f = document.createElement("iframe");
+          f.src = `https://example.org${location.pathname}${frame === "pay" ? "?pay=1" : ""}`;
+          document.body.append(f);
+        }
         document.getElementById("search").addEventListener("submit", async (e) => {
           e.preventDefault();
           const r = await search(document.getElementById("q").value);

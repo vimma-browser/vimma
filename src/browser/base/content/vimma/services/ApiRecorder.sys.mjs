@@ -71,7 +71,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {string} [workspacesTopic]
  * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
  *   recordMaxRequests?: number } } | null }} [configHost]
- * @property {{ agentCards(browser: MozBrowser, ms: number): Promise<boolean> }} [actors]
+ * @property {{ agentCards(browser: MozBrowser, ms: number, options?: { lateMs?: number }):
+ *   Promise<boolean> }} [actors]
  * @property {RecorderHost} [host]
  * @property {(name: string, host: RecorderHost) => void} [stopped]  told, with `host`, of every
  *   stop but the command's and quit's that left a seen list, so that a new recording of a kept
@@ -101,7 +102,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {Set<PendingRequest>} pending
  * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string } | null>} decided
  *   whether each channel seen is observed, as first decided
- * @property {WeakMap<MozBrowser, Promise<boolean>>} cards  a tab's card-field check in flight
+ * @property {WeakMap<MozBrowser, { check: Promise<boolean>, at: number }>} cards  a tab's
+ *   latest card-field check in flight, and when it started
  * @property {number} startedAt
  * @property {number} endsAt
  * @property {number} minutes  the caps it started with (behaviour 35)
@@ -119,7 +121,11 @@ const DEFAULT_REQUESTS = 1000;
 const MAX_BODY_CHARS = 512 * 1024;
 /** A stop the user did not ask for stays long enough to be read. */
 const STOP_NOTICE_MS = 8000;
-/** How long a page's frames have to say whether they show a payment card field. */
+/**
+ * How long a page's frames have to say whether they show a payment card field; a frame still to
+ * answer then gets as long again (behaviour 8), so that one slow to answer on a busy machine
+ * does not leave a basket page's requests out, while one that never answers still does.
+ */
 const CARDS_MS = 3000;
 /**
  * The most requests observed at once: past it a new request is not observed, so that a page
@@ -364,9 +370,10 @@ async function finish(p, cut) {
   const { requestBody, replyBody } = p;
   p.requestBody = null;
   p.replyBody = null;
-  if (recording !== r || !r.pending.delete(p)) return;
+  if (recording !== r || !r.pending.has(p)) return;
+  // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
-  if (recording !== r) return;
+  if (!r.pending.delete(p) || recording !== r) return;
   const channel = p.channel;
   /** @type {[string, string][]} */
   const requestHeaders = [];
@@ -415,18 +422,26 @@ async function finish(p, cut) {
 
 /**
  * Whether `browser`'s page shows a payment card field in any frame now (M33): one check in
- * flight for a tab at a time, which the requests made meanwhile share. A check that fails, or no
- * way to check, counts as a card field, so that a doubt leaves the request out.
+ * flight for a tab at a time, which the requests made in its first CARDS_MS share; a later
+ * request starts its own, since a slow frame may hold a check open twice as long and the
+ * answers of the others would then be old. A check that fails, or no way to check, counts as a
+ * card field, so that a doubt leaves the request out.
  * @param {Recording} r @param {MozBrowser} browser
  * @returns {Promise<boolean>}
  */
 function cardsOf(r, browser) {
   const running = r.cards.get(browser);
-  if (running) return running;
-  const check = (deps?.actors?.agentCards(browser, CARDS_MS) ?? Promise.resolve(true))
+  // Monotonic, so that a change of the clock neither stretches nor ends a check's sharing.
+  const now = ChromeUtils.now();
+  if (running && now - running.at < CARDS_MS) return running.check;
+  const check = (
+    deps?.actors?.agentCards(browser, CARDS_MS, { lateMs: CARDS_MS }) ?? Promise.resolve(true)
+  )
     .catch(() => true)
-    .finally(() => r.cards.delete(browser));
-  r.cards.set(browser, check);
+    .finally(() => {
+      if (r.cards.get(browser)?.check === check) r.cards.delete(browser);
+    });
+  r.cards.set(browser, { check, at: now });
   return check;
 }
 
