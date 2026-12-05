@@ -412,6 +412,28 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     });
   });
 
+  test("GraphQL sent as text/plain is no callable JSON body (gap G3)", () => {
+    const hash = "a".repeat(64);
+    for (const sent of [
+      { operationName: "AddToCart", query: "mutation AddToCart($id: ID!) { add(id: $id) { id } }" },
+      { operationName: "Cart", extensions: { persistedQuery: { version: 1, sha256Hash: hash } } },
+    ]) {
+      const shapes = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/graphql",
+          requestContentType: "text/plain;charset=UTF-8",
+          requestBody: JSON.stringify(sent),
+        }),
+      );
+      for (const op of ops(shapes)) {
+        expect(op.callable && op.body?.type === "json", `${op.id} ${JSON.stringify(sent)}`).toBe(
+          false,
+        );
+      }
+    }
+  });
+
   test("a form-urlencoded body is kept by its names, every value a string", () => {
     const shapes = record(
       obs({
@@ -426,7 +448,7 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
       body: { type: "form", fields: { product: "string", qty: "string" } },
     });
     // A repeated name or one with brackets is no plain field: not callable.
-    for (const sent of ["items[0][qty]=2", "qty=2&qty=3"]) {
+    for (const sent of ["items[0][qty]=2", "qty=2&qty=3", "a.b=1"]) {
       const nested = record(
         obs({
           method: "POST",
@@ -456,16 +478,25 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
         fields: { "0": { json: { productId: "number", quantity: "number" } } },
       },
     });
-    // A long number is a value, not an index: the body is not kept by its names.
-    const ids = record(
-      obs({
-        method: "POST",
-        url: "https://shop.example/api/basket",
-        requestContentType: "application/json",
-        requestBody: JSON.stringify({ "953417": 2 }),
-      }),
-    );
-    expect(byId(ids, "post-api-basket").callable).toBe(false);
+    // Numbers that are not a batch's indexes from 0, or beside other names, are values: the body
+    // is not kept by its names.
+    for (const sent of [
+      { "953417": 2 },
+      { "42": 1 },
+      { "1": 1 },
+      { "0": 1, "2": 1 },
+      { "0": 1, foo: 1 },
+    ]) {
+      const ids = record(
+        obs({
+          method: "POST",
+          url: "https://shop.example/api/basket",
+          requestContentType: "application/json",
+          requestBody: JSON.stringify(sent),
+        }),
+      );
+      expect(byId(ids, "post-api-basket").callable, JSON.stringify(sent)).toBe(false);
+    }
   });
 
   test("replyAlways holds the names every reply held; replyTop of a list", () => {

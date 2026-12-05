@@ -194,9 +194,11 @@ describe("buildRecordedRequest: body shapes as recorded", () => {
       "product=78163&qty=2",
     ]);
     // A nested value would send a name the page never sent (`qty[a]`).
-    expect(refusal(() => build("op", { body: { qty: { a: 1 } } }, {}, index))).toBe(
-      "body.qty is a string, a number or a boolean in a form",
-    );
+    for (const qty of [{ a: 1 }, [1], null]) {
+      expect(refusal(() => build("op", { body: { qty } }, {}, index))).toBe(
+        "body.qty is a string, a number or a boolean in a form",
+      );
+    }
   });
 
   test("a batch's index is a top-level body field", () => {
@@ -205,8 +207,21 @@ describe("buildRecordedRequest: body shapes as recorded", () => {
     expect(req.body).toBe('{"0":{"json":{"productId":1}}}');
   });
 
-  test("a GET recorded without a body sends none", () => {
+  test("a GET recorded without a body sends none; a tampered GET with one is not usable", () => {
     expect(build("get-api-products-p1", { args: { p1: 1 } }).contentType).toBeNull();
+    const withBody = tampered("get-api-products-p1", (o) => ({
+      ...o,
+      body: {
+        media: "form",
+        contentType: "application/x-www-form-urlencoded",
+        required: false,
+        fields: [{ name: "a", required: false }],
+        moreFields: 0,
+      },
+    }));
+    expect(refusal(() => build("get-api-products-p1", { args: { p1: 1 } }, {}, withBody))).toMatch(
+      /is not usable/,
+    );
   });
 });
 

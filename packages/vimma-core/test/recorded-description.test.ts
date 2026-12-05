@@ -312,7 +312,7 @@ describe("readDescription refuses", () => {
     const ok = [
       { type: "json", contentType: "text/plain", fields: { sku: "string" } },
       { type: "form", fields: { product: "string", qty: "string" } },
-      { type: "json", fields: { "0": { json: "object" }, "12": "number" } },
+      { type: "json", fields: { "0": { json: "object" }, "1": "number" } },
     ];
     for (const b of ok) expect(refusal(edited(body(b))), JSON.stringify(b)).toBeNull();
     const bad = [
@@ -322,8 +322,15 @@ describe("readDescription refuses", () => {
       { type: "form", fields: { "0": "string" } },
       { type: "json", fields: { "123": "number" } },
       { type: "json", fields: { "01": "number" } },
+      { type: "json", fields: { "1": "number" } },
+      { type: "json", fields: { "0": "number", a: "number" } },
+      { type: "form", fields: { "a.b": "string" } },
     ];
     for (const b of bad) expect(refusal(edited(body(b))), JSON.stringify(b)).toMatch(/body/);
+    // A GET or HEAD sends no body.
+    expect(
+      refusal(edited((d) => (op(d, GET).body = { type: "form", fields: { a: "string" } }))),
+    ).toMatch(/GET with a body/);
     // Kept in the description's text as read.
     const read = readDescription(descriptionText(edited(body(ok[0]))));
     expect(

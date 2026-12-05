@@ -265,7 +265,8 @@ function checkOperation(op, service) {
   if (body !== null) {
     if (!isObj(body) || typeof body.required !== "boolean") unusable();
     else if (body.media === "json" && !JSON_TYPE.test(body.contentType)) {
-      if (body.contentType !== PLAIN_JSON) unusable();
+      // Only a recorded operation's, as its page's script sent it.
+      if (body.contentType !== PLAIN_JSON || !op.recorded) unusable();
     } else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
     else if (body.media !== "json" && body.media !== "form" && body.media !== "other") unusable();
   }

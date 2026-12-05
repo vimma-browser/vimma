@@ -37,6 +37,7 @@ import {
   SHAPE_LEVELS,
   descriptionText,
   isOwnHost,
+  isBatch,
 } from "./recorded-description.mjs";
 
 /**
@@ -713,9 +714,9 @@ function otherType(contentType) {
     : "application/octet-stream";
 }
 
-/** A top-level name of a batch's body, its index (tRPC's `{"0": …}`): too short to be data. */
-const INDEX_NAME = /^(?:0|[1-9]\d?)$/;
 const FORM_TYPE = "application/x-www-form-urlencoded";
+/** A form's field name: a plain name, no `.` (Spring and ASP.NET bind `a.b` as nested). */
+const FORM_NAME = /^[A-Za-z_$][\w$-]{0,63}$/;
 
 /**
  * A request body's fields as its script sent them (behaviour 9), so that a call sends the same
@@ -728,10 +729,14 @@ const FORM_TYPE = "application/x-www-form-urlencoded";
  *   fields: Record<string, FieldShape> | null } | null}
  */
 function bodyOf(r) {
+  // Browsers send none with a GET or a HEAD; a call of one sends none either.
+  if (r.method === "GET" || r.method === "HEAD") return null;
   const type = mediaType(r.contentType);
   const plain = r.jsonBody === undefined && r.bodyText !== null && type === "text/plain";
   const json = plain ? parseJson(/** @type {string} */ (r.bodyText)) : r.jsonBody;
-  if (isRecord(json)) {
+  // GraphQL sent as a string stays a body Vimma does not send: a REST operation would let the
+  // agent write its document (gap G3).
+  if (isRecord(json) && r.sentGraphql.length === 0) {
     const fields = bodyFields(/** @type {object} */ (json));
     return {
       body: { type: "json", fields: fields ?? {}, ...(plain ? { contentType: "text/plain" } : {}) },
@@ -742,17 +747,19 @@ function bodyOf(r) {
     const fields = formFields(r.bodyText);
     return { body: { type: "form", fields: fields ?? {} }, fields };
   }
-  if (r.bodyText === null && (r.contentType === "" || r.method === "GET" || r.method === "HEAD")) {
-    return null;
-  }
+  if (r.bodyText === null && r.contentType === "") return null;
   return { body: { type: "other", contentType: otherType(r.contentType) }, fields: null };
 }
 
-/** A JSON object body's fields, a batch's indexes allowed at the top. @param {object} value */
+/**
+ * A JSON object body's fields; its top-level names may instead be a batch's indexes, all of them
+ * and exactly 0 to n-1 (BODY_NAME), so that a map keyed by small ids keeps no value.
+ * @param {object} value
+ */
 function bodyFields(value) {
   const names = Object.keys(value);
   if (names.length > MAX_SHAPE_FIELDS) return null;
-  if (!names.every((n) => isFieldName(n) || INDEX_NAME.test(n))) return null;
+  if (!names.every(isFieldName) && !isBatch(names)) return null;
   const record = /** @type {Record<string, unknown>} */ (value);
   const shape = limit(
     Object.fromEntries(names.map((n) => [n, shapeAt(record[n], SHAPE_LEVELS - 1)])),
@@ -765,7 +772,7 @@ function formFields(text) {
   const names = [...new URLSearchParams(text).keys()];
   const unique = new Set(names);
   if (unique.size !== names.length || unique.size > MAX_SHAPE_FIELDS) return null;
-  if (![...unique].every(isFieldName)) return null;
+  if (![...unique].every((n) => isFieldName(n) && FORM_NAME.test(n))) return null;
   return Object.fromEntries([...unique].map((n) => [n, /** @type {FieldShape} */ ("string")]));
 }
 

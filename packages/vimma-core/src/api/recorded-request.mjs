@@ -291,6 +291,9 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   }
   const host = /** @type {string} */ (rec.host);
   if (rec.read && NEVER_READ.includes(op.method)) unusable();
+  // A GET or HEAD sends no body (readDescription refuses one too).
+  const bodyless = op.method === "GET" || op.method === "HEAD";
+  if (bodyless && op.body !== null && rec.graphql === undefined) unusable();
   const derived = derivedOf(rec.derived, index, unusable);
   if (isObj(args)) checkPathArgs(service.name, op, host, index, args);
 
@@ -311,7 +314,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
     // A form's value that is an object or a list would be sent as names the page never sent.
     if (op.body?.media === "form") {
       for (const [k, v] of Object.entries(body)) {
-        if (v !== null && typeof v === "object") {
+        if (v === null || typeof v === "object") {
           fail(
             `${SHOWN.test(k) ? `body.${k}` : "a body field"} is a string, a number or a boolean in a form`,
           );

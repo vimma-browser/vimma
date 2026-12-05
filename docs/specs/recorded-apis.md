@@ -161,7 +161,10 @@ agent-apis to be in force.
      as `text/plain` (a string body, as `fetch` types it) is kept as JSON with that type, and
      a form
      (`application/x-www-form-urlencoded`) by the names of its fields, each once and each a
-     string. A `GET` or `HEAD` that carries a `Content-Type` and no body, as axios and many
+     string, with no `.` in its names. GraphQL sent as `text/plain` is not kept as a JSON body
+     (gap G3). A batch's indexes are kept only when they are every top-level name and run
+     from `0` with none left out, so that a map keyed by small ids keeps no value. A `GET` or
+     `HEAD` that carries a `Content-Type` and no body, as axios and many
      `fetch` wrappers send one, has no body. Any other body is kept by its media type alone,
      and the operation is not callable;
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
@@ -511,6 +514,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     notices, the status bar and the log.
 
 37. `m` is offered only when all of these hold:
+    - the body is a JSON object (GraphQL: its variables), or there is none (behaviour 23);
     - the connection has a grant in force; without one the question has `y` and `n` only;
     - the question is a single write's, never a batch's;
     - the service's file does not set `write_allowance = false`. The key is the one of
