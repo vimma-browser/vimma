@@ -16,9 +16,10 @@ the first pull request built the tool for MCP agents and agent CLIs and the obse
 agent container (decision 36); the built-in agent with a model is not offered it yet:
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
-of behaviour 56 (Delivery 7.1's first half) and behaviour 65 (Delivery 7.6) implemented behind
-the same pref, and the filter of behaviours 57 and 58 as far as the seen list (Delivery 7.2:
-the values are held in memory with it, not written, shown or sent), the rest not built:
+of behaviour 56 (Delivery 7.1's first half) and behaviour 65 (Delivery 7.6), the filter of
+behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep of behaviour 59, the showing
+of behaviour 60 but in a new recording's diff, and the notice of behaviour 62, implemented
+behind the same pref; the diff's values, the sending of behaviour 61 and the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,

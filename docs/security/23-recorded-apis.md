@@ -706,10 +706,23 @@ are written.
   [`a recorded call's kept Accept is shown first, as it is sent (recorded-apis behaviour 56)`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a_search_in_the_sites_own_media_type_is_kept_and_called`](../../tests/browser/browser_vimma_api_record_keep.js).
   A try already holds the description its question showed.
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the rest is not
-  built, the try's copy of the kept values included. Until it is, a recorded service's file
-  holds no `[headers]` table (F11) and a call sends no header's value but a derived one (RA12)
-  and a kept `Accept`.
+  Where the kept values are and what you see of them are built: the proposal carries the seen
+  list's values (a widening none), a try holds them with its proposal, and a keep or `:api keep`
+  writes them as `[headers]` and `[defaults]`, read back before the file is written; the
+  question lists them before the agent's purpose, cut and escaped, with the rest counted,
+  `:mcp request` shows each whole, the picker lists them in its purpose prompt, the keep's
+  notice counts them and `:api` lists them, marking one no operation takes.
+  [`a proposal of a seen list carries its values; a widening carries none`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`a proposal names the values a keep writes, cut and escaped, before the media types`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`k's purpose prompt lists the values the keep writes, as no question follows (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts),
+  [`a header by its name in any case, a default by a query, body or variable name`](../../packages/vimma-core/test/recorded-index.test.ts),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff of a new
+  recording does not yet list or write values, and a call does not yet send a kept header or
+  fill in a default, so nothing reaches a model or a site but a kept `Accept` (RA15): until it
+  is built, a call sends no header's value but a derived one (RA12) and a kept `Accept`.
 
 - RA17. A query parameter, a path parameter or a top-level field of a JSON object body may
   be derived as RA12 derives a header: described by its source, a cookie's name or a field

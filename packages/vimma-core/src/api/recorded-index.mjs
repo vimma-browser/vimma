@@ -429,3 +429,19 @@ export function recordedIndex(description, { readOps = [] } = {}) {
     truncated: false,
   };
 }
+
+/**
+ * Whether an operation of `description` takes the kept value `name` (recorded-apis behaviour
+ * 59), so that `:api` can mark one that none does: a header by its name in any case, a default
+ * by a query parameter, a top-level JSON body field or a GraphQL variable of that exact name.
+ * @param {RecordedDescription} description @param {string} name @param {boolean} header
+ */
+export function takesValue(description, name, header) {
+  return description.operations.some((op) =>
+    header
+      ? op.headers.some((h) => h.toLowerCase() === name.toLowerCase())
+      : op.query.includes(name) ||
+        (op.body?.type === "json" && Object.hasOwn(op.body.fields, name)) ||
+        (!!op.graphql && Object.hasOwn(op.graphql.variables, name)),
+  );
+}
