@@ -632,7 +632,10 @@ export function baseQuestion(b) {
  *   signIn: boolean | null,
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
- *   read: boolean, seen: number, approved: boolean, accept?: string }[] }} RecordedView
+ *   read: boolean, seen: number, approved: boolean, accept?: string }[],
+ *   values?: readonly { name: string, value: string, used: boolean }[], more?: number }}
+ *   RecordedView  `values`: the kept values (behaviours 58 and 59), the seen list's or the
+ *   file's, `used` false for one no operation's shape takes; `more`: those past the caps
  */
 
 /** One line of the view: a word that says what it is, and its value. */
@@ -696,6 +699,7 @@ export function serviceView(v, today) {
     if (rec.age) problem("age", shownName(rec.age));
     if (v.state === SEEN_STATE) {
       recordedOperations(rec, line);
+      recordedValues(rec, line);
       line("file", `none: ${seenUse(name, { here: true }).replace("; ", " (")})`);
       return { title: `API ${name}`, lines, pick: true };
     }
@@ -789,7 +793,10 @@ export function serviceView(v, today) {
   if (ops?.outside) only += `, ${outsideText(ops.outside)}`;
   line("only", only);
   // recorded-apis behaviour 18: the full seen list stays in the service's view.
-  if (rec) recordedOperations(rec, line);
+  if (rec) {
+    recordedOperations(rec, line);
+    recordedValues(rec, line);
+  }
   // Behaviour 56: by id, which an agent's find shows too, the first SEEN_IDS only, so that a
   // description that adds hundreds does not make one line of thousands of characters.
   const ids = (/** @type {readonly string[]} */ list) =>
@@ -883,6 +890,31 @@ function recordedOperations(rec, line) {
 }
 
 /**
+ * A kept value's name or value as the view and the picker show it (M90): as it is when made of
+ * an id's characters, else in quotes with its quotes and backslashes escaped and every control,
+ * format and bidi character as `\uXXXX`.
+ * @param {string} s
+ */
+const valueText = (s) =>
+  /^[\w./:[\]$-]+$/.test(s) ? s : `"${shownName(s.replace(/["\\]/g, "\\$&"))}"`;
+
+/**
+ * One line for each kept value (recorded-apis behaviours 58 and 59): its name and value, which
+ * the site's traffic or the user's file gave, escaped as an id is (M90: in quotes when it holds
+ * more than the characters of an id), and marked when no operation's shape takes it; then the
+ * count of values the caps left out.
+ * @param {RecordedView} rec @param {(label: string, text: string) => void} line
+ */
+function recordedValues(rec, line) {
+  const plain = valueText;
+  for (const { name, value, used } of rec.values ?? []) {
+    line("value", `${plain(name)} ${plain(value)}${used ? "" : " · no operation takes it"}`);
+  }
+  if (rec.more)
+    line("values", `${grouped(rec.more)} more value${rec.more === 1 ? "" : "s"} not kept`);
+}
+
+/**
  * The key of a seen list's view that opens the picker of its operations (recorded-apis
  * behaviour 20): not one of API_VIEW_KEYS, which act on a service, and not `j` or `k`, which
  * scroll the view.
@@ -908,7 +940,8 @@ export const PICK_KEY = "p";
  * the keep can refuse a list a new recording replaced meanwhile.
  * @typedef {{ name: string, site: string, description: RecordedDescription,
  *   rows: readonly PickRow[], selected: number, marked: readonly string[],
- *   reads: readonly string[] }} PickState
+ *   reads: readonly string[], values?: readonly string[] }} PickState  `values`: the kept
+ *   values its keep writes, each as `name value`, shown in the purpose prompt (behaviour 60)
  */
 
 /**
@@ -945,9 +978,12 @@ function pickDetail(op) {
 /**
  * The picker of the seen list `name` (recorded-apis behaviour 20), nothing marked.
  * @param {string} name @param {RecordedDescription} description
+ * @param {{ headers: readonly (readonly [string, string])[],
+ *   defaults: readonly (readonly [string, string | number | boolean])[] } | null} [values]
+ *   the seen list's kept values, which its keep writes (behaviour 60)
  * @returns {PickState}
  */
-export function pickState(name, description) {
+export function pickState(name, description, values = null) {
   const rows = description.operations.map((op) => {
     const relabel = relabelRefusal(op);
     /** @type {string | null} */
@@ -965,7 +1001,22 @@ export function pickState(name, description) {
       detail: pickDetail(op),
     };
   });
-  return { name, site: description.site, description, rows, selected: 0, marked: [], reads: [] };
+  // Shown as a question shows them: each name and value escaped, the defaults first.
+  const cut = (/** @type {string} */ s) => valueText(s.length > 48 ? `${s.slice(0, 47)}…` : s);
+  const kept = [
+    ...(values?.defaults ?? []).map(([k, v]) => `${cut(k)} ${cut(String(v))}`),
+    ...(values?.headers ?? []).map(([k, v]) => `${cut(k)} ${cut(v)}`),
+  ];
+  return {
+    name,
+    site: description.site,
+    description,
+    rows,
+    selected: 0,
+    marked: [],
+    reads: [],
+    ...(kept.length ? { values: kept } : {}),
+  };
 }
 
 /**
@@ -1063,7 +1114,13 @@ export function pickKeepLabel(state) {
     ...(nReads ? [counted(nReads, "read")] : []),
     ...(nWrites ? [counted(nWrites, "write")] : []),
   ].join(", ");
-  return `keep ${shownName(state.name)} (${what}) for: `;
+  const values = state.values ?? [];
+  // As a question lists them (behaviour 60): six, and the rest counted.
+  const keeps = values.length
+    ? ` · keeps ${counted(values.length, "value")} the site sent every time: ` +
+      `${values.slice(0, 6).join(", ")}${values.length > 6 ? ` and ${values.length - 6} more` : ""}`
+    : "";
+  return `keep ${shownName(state.name)} (${what}${keeps}) for: `;
 }
 
 /**

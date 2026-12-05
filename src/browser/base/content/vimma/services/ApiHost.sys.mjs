@@ -96,7 +96,7 @@ import {
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
-import { recordedIndex } from "../core/recorded-index.mjs";
+import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
 import {
   diffDescriptions,
   droppedRelabels,
@@ -1514,7 +1514,8 @@ function recordedWrite(index, id) {
 /**
  * The service a recorded try holds (recorded-apis behaviour 18): what `:api keep` would write,
  * read back, with writes off, since a try reads only whatever its kept file would say.
- * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">} p
+ * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">
+ *   & Partial<Pick<RecordedProposal, "values">>} p
  * @returns {ApiService | null}
  */
 function recordedTriedService(p) {
@@ -1531,7 +1532,8 @@ function recordedTriedService(p) {
  * cannot be written. Only when neither file is there and the folder holds fewer than
  * MAX_SERVICES service files; the folder is then read again, so the service is in force for
  * every connection.
- * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">} p
+ * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">
+ *   & Partial<Pick<RecordedProposal, "values">>} p
  * @param {RecordedDescription} description
  * @param {{ keeping?: Try, readOps?: readonly string[] }} [options]  `keeping`: the try
  *   `:api keep` writes, which alone may hold the name; `readOps`: the writes the user labelled
@@ -1568,7 +1570,10 @@ async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
     !back ||
     back.site !== p.site ||
     back.only.join() !== p.only.join() ||
-    back.readOps.join() !== readOps.join()
+    back.readOps.join() !== readOps.join() ||
+    // Behaviour 60: the values the question showed, and no other.
+    JSON.stringify(back.headers) !== JSON.stringify(p.values?.headers ?? []) ||
+    JSON.stringify(back.defaults ?? []) !== JSON.stringify(p.values?.defaults ?? [])
   ) {
     return { error: "the service would not read back as proposed; nothing was written" };
   }
@@ -1608,6 +1613,7 @@ function keptNotice(service, index) {
     writes,
     write: service.write,
     writeAllowance: service.writeAllowance,
+    values: service.headers.length + (service.defaults?.length ?? 0),
   });
 }
 
@@ -1794,10 +1800,28 @@ async function keptIndex(service, force) {
  * @param {RecordedDescription} description @param {ApiIndex} index
  * @param {readonly string[] | null} only @param {boolean | null} signIn  the file's
  *   `shared_sign_in`
+ * @param {{ headers: readonly (readonly [string, string])[],
+ *   defaults: readonly (readonly [string, string | number | boolean])[], more: number } | null}
+ *   [values]  the kept values: the seen list's, or the service's file's
  * @returns {RecordedView}
  */
-function recordedView(description, index, only, signIn) {
+function recordedView(description, index, only, signIn, values = null) {
+  // Behaviours 58 and 59: each kept value, and whether an operation's shape takes its name.
+  const takes = (/** @type {string} */ name, /** @type {boolean} */ header) =>
+    takesValue(description, name, header);
+  const kept = values
+    ? [
+        ...values.defaults.map(([name, value]) => ({
+          name,
+          value: String(value),
+          used: takes(name, false),
+        })),
+        ...values.headers.map(([name, value]) => ({ name, value, used: takes(name, true) })),
+      ]
+    : [];
   return {
+    ...(kept.length ? { values: kept } : {}),
+    ...(values?.more ? { more: values.more } : {}),
     site: description.site,
     day: description.recorded,
     excluded: description.excluded,
@@ -2729,6 +2753,8 @@ export const ApiHost = {
     let description;
     /** @type {ApiService | null} */
     let current = null;
+    /** The seen list's kept values: only a proposal of a seen list writes them (behaviour 60). */
+    let constants = null;
     if (kept) {
       if (!isRecorded(kept)) return taken;
       const r = await keptRecorded(kept);
@@ -2747,7 +2773,9 @@ export const ApiHost = {
     } else if (ApiHost.takenNames.includes(name)) {
       return taken;
     } else {
-      description = ApiRecorder.seen(name)?.description ?? null;
+      const seen = ApiRecorder.seen(name);
+      description = seen?.description ?? null;
+      constants = seen?.constants ?? null;
       if (description && rows.length >= MAX_SERVICES) {
         return {
           error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
@@ -2760,6 +2788,7 @@ export const ApiHost = {
         description,
         running: ApiRecorder.running?.name === name,
         inForce: current ? current.only : null,
+        constants,
       },
     );
     if ("error" in r) return { args: true, error: r.error };
@@ -2816,7 +2845,11 @@ export const ApiHost = {
       const t = prepared.tried;
       if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
         return changedNow;
-      const service = recordedTriedService(p);
+      // A widening's question showed no value: the try keeps the ones its first question did.
+      const service = recordedTriedService({
+        ...p,
+        values: { headers: t.service.headers, defaults: t.service.defaults ?? [], more: 0 },
+      });
       if (!service) return { error: "the service would not read back widened; nothing was tried" };
       t.service = service;
       return { operations };
@@ -2920,7 +2953,7 @@ export const ApiHost = {
     if (serviceNamed(name) || ApiHost.takenNames.includes(name)) {
       return { error: `Vimma has a service named ${name} now; nothing was written` };
     }
-    const r = checkPicked(picked, description);
+    const r = checkPicked(picked, description, ApiRecorder.seen(name)?.constants);
     if ("error" in r) return r;
     const written = await writeRecorded(r.proposal, description, { readOps: r.readOps });
     if ("error" in written) return written;
@@ -3355,6 +3388,8 @@ export const ApiHost = {
           purpose: t.service.purpose ?? "",
           only: t.service.only,
           writes: t.service.only.filter((id) => recordedWrite(t.entry.index, id)),
+          // Behaviour 60: the values the try's question showed, which its service holds.
+          values: { headers: t.service.headers, defaults: t.service.defaults ?? [], more: 0 },
         },
         t.description,
         { keeping: t },
@@ -5444,7 +5479,13 @@ export const ApiHost = {
         file: "",
         description: null,
         error: null,
-        recorded: recordedView(seen.description, seenIndex(seen.description), null, null),
+        recorded: recordedView(
+          seen.description,
+          seenIndex(seen.description),
+          null,
+          null,
+          seen.constants,
+        ),
       };
     }
     if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
@@ -5454,7 +5495,13 @@ export const ApiHost = {
       const s = t.service;
       return {
         ...(t.description
-          ? { recorded: recordedView(t.description, t.entry.index, s.only, null) }
+          ? {
+              recorded: recordedView(t.description, t.entry.index, s.only, null, {
+                headers: s.headers,
+                defaults: s.defaults ?? [],
+                more: 0,
+              }),
+            }
           : {}),
         name,
         state: t.ended ? "tried, ended" : "tried",
@@ -5519,7 +5566,11 @@ export const ApiHost = {
         operations = countsOf(r.index, s, s.only);
         await loadRecorded();
         recorded = {
-          ...recordedView(r.description, r.index, s.only, s.sharedSignIn ?? null),
+          ...recordedView(r.description, r.index, s.only, s.sharedSignIn ?? null, {
+            headers: s.headers,
+            defaults: s.defaults ?? [],
+            more: 0,
+          }),
           // recorded-apis behaviours 29 and 31.
           stale: staleCount(s.name, r.description),
           age: ageWarning(s.name, r.description.recorded, today()),

@@ -12,6 +12,7 @@ import {
   recordedWriteOnNotice,
 } from "../src/api/recorded-propose.mjs";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
+import { parseServiceFile } from "../src/config/apis-file.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 
 const shop = (): RecordedDescription =>
@@ -71,6 +72,7 @@ describe("checkRecordedProposal (behaviour 16)", () => {
       writes: [WRITE],
       total: 3,
       recorded: "2026-12-03",
+      values: { headers: [], defaults: [], more: 0 },
       media: [],
     });
     expect(adds).toEqual([GQL, READ, WRITE]);
@@ -230,6 +232,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       total: 3,
       only: [GQL, READ, WRITE],
       media: [],
+      values: [],
       lifetime: "connection",
       detail:
         "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
@@ -424,5 +427,66 @@ describe("recordedWriteOnNotice (behaviour 26)", () => {
         "(:api set shop write_allowance off)",
     );
     expect(recordedWriteOnNotice("shop", false)).toBe("shop: write on; each write asks");
+  });
+});
+
+// recorded-apis behaviours 59 and 60: the values the site sent every time, kept by `k`, shown
+// first in the question, written to the service's file as [headers] and [defaults].
+describe("kept values in a proposal (behaviours 59 and 60)", () => {
+  test("the keep's notice counts the values it wrote", () => {
+    expect(
+      recordedKeepNotice({
+        name: "shop",
+        reads: 2,
+        writes: 0,
+        write: false,
+        writeAllowance: true,
+        values: 3,
+      }),
+    ).toBe("kept shop: 2 reads · 3 values (:api shows them)");
+  });
+
+  const VALUES = {
+    headers: [["X-Shop-Build", "25104"]] as [string, string][],
+    defaults: [
+      ["storeId", "K204"],
+      ["companyId", 1],
+    ] as [string, string | number | boolean][],
+    more: 0,
+  };
+
+  test("a proposal of a seen list carries its values; a widening carries none", () => {
+    const { proposal } = accepted({}, { constants: VALUES });
+    expect(proposal.values).toEqual(VALUES);
+    expect(accepted().proposal.values).toEqual({ headers: [], defaults: [], more: 0 });
+    const widened = accepted({ only: [READ] }, { inForce: [GQL], constants: VALUES });
+    expect(widened.proposal.values).toEqual({ headers: [], defaults: [], more: 0 });
+  });
+
+  test("the question names each value before the media types and the agent's purpose", () => {
+    const { proposal } = accepted({}, { constants: VALUES });
+    const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
+    expect(what.values).toEqual([
+      ["storeId", "K204"],
+      ["companyId", "1"],
+      ["X-Shop-Build", "25104"],
+    ]);
+    expect(what.detail).toContain(
+      "(writes, asked) · keeps 3 values the site sent every time: storeId K204, companyId 1, " +
+        'X-Shop-Build 25104 · for "weekly groceries"',
+    );
+  });
+
+  test("the file holds them as [headers] and [defaults], and reads back as written", () => {
+    const { proposal } = accepted({}, { constants: VALUES });
+    const text = recordedFileText(proposal);
+    expect(text).toContain('\n[headers]\n"X-Shop-Build" = "25104"\n');
+    expect(text).toContain('\n[defaults]\n"storeId" = "K204"\n"companyId" = 1\n');
+    const back = parseServiceFile("shop.toml", text, { recorded: true });
+    expect(back.errors).toEqual([]);
+    expect(back.service?.headers).toEqual(VALUES.headers);
+    expect(back.service?.defaults).toEqual(VALUES.defaults);
+    // Without values, no table.
+    expect(recordedFileText(accepted().proposal)).not.toMatch(/\[headers\]|\[defaults\]/);
   });
 });

@@ -1100,9 +1100,10 @@ describe("the operations seen under only", () => {
 describe("the recording's question and stop notices", () => {
   test("the question names the site and the name and says what is kept and the risk", () => {
     expect(recordQuestion("shop.example", "shop")).toBe(
-      'Record shop.example as "shop"? Vimma keeps the shapes of the site\'s JSON requests, not ' +
-        "their values. The site may not allow automated use and may restrict your account.   " +
-        "y record · n no",
+      // Behaviour 62: what is kept, in place of "not their values".
+      'Record shop.example as "shop"? Vimma keeps the shapes of the site\'s JSON requests and, of their values, only ones ' +
+        "the site sends every time, which you see before they are kept. The site may not allow " +
+        "automated use and may restrict your account.   y record · n no",
     );
   });
 
