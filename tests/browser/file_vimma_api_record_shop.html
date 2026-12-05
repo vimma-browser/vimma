@@ -168,6 +168,12 @@
           { "X-Session-Token": token },
         );
       }
+      function productCards(...ids) {
+        return send("GET", `/api/products/card?${ids.map((id) => `products=${id}`).join("&")}`);
+      }
+      function addToCheckoutCart(productId, qty) {
+        return send("POST", "/checkout/cart/add", { product: productId, qty });
+      }
       function orders() {
         return send("GET", "/api/orders");
       }
@@ -176,6 +182,12 @@
       }
       function notice() {
         return send("GET", "/api/notice");
+      }
+      function suggest(q) {
+        return send("GET", `/api/suggest?q=${encodeURIComponent(q)}`);
+      }
+      function stores() {
+        return send("GET", "/api/stores");
       }
       /** Another site's request, which a recording of the shop ignores. */
       async function ads() {

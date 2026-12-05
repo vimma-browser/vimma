@@ -80,7 +80,7 @@ import {
 } from "../core/recorded-derive.mjs";
 import { buildRecordedRequest } from "../core/recorded-request.mjs";
 import { isJsonType } from "../core/recorded-shape.mjs";
-import { ApiReplyError, MAX_REPLY_BYTES, joinSave } from "../core/api-reply.mjs";
+import { ApiReplyError, MAX_REPLY_BYTES, joinSave, readsAsJson } from "../core/api-reply.mjs";
 import { followPages, pageFailure, pageRequest, remainText } from "../core/api-pages.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
@@ -2270,9 +2270,16 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
       ...(pause ? { pause } : {}),
     };
   }
-  if (net.status < 200 || net.status > 299 || !isJsonType(net.contentType ?? "")) return null;
+  if (net.status < 200 || net.status > 299) return null;
   try {
-    return { reply: JSON.parse(new TextDecoder("utf-8").decode(net.bytes)) };
+    const text = new TextDecoder("utf-8").decode(net.bytes);
+    if (
+      !isJsonType(net.contentType ?? "") &&
+      !readsAsJson(net.contentType, text, MAX_REPLY_BYTES)
+    ) {
+      return null;
+    }
+    return { reply: JSON.parse(text) };
   } catch {
     return null;
   }

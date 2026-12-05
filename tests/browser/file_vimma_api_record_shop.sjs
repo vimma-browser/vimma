@@ -49,7 +49,13 @@
 //                                    These three answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
+//   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
+//                                    them (public)
+//   POST   /checkout/cart/add        { product, qty } into the session's basket, as some shop
+//                                    software puts its basket under `checkout`; 422 on a bad body
 //   GET    /api/notice               text/plain
+//   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
+//   GET    /api/stores               the shop's stores, JSON sent as application/javascript
 //   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
 //   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and Category (a
 //                                    listing sorted by its `order` variable), and the mutations
@@ -392,6 +398,13 @@ function api(request, state, body) {
     return runGraphql(state, user, document, sent.variables ?? {});
   }
 
+  if (path === "/api/products/card" && method === "GET") {
+    const ids = params.getAll("products").map(Number);
+    return reply(
+      200,
+      PRODUCTS.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name })),
+    );
+  }
   const product = /^\/api\/products\/(\d+)$/.exec(path);
   if (product && method === "GET") {
     const p = PRODUCTS.find((x) => x.id === Number(product[1]));
@@ -431,6 +444,16 @@ function api(request, state, body) {
   if (path === "/api/notice" && method === "GET") {
     return { status: 200, type: "text/plain", text: "Deliveries resume on Monday." };
   }
+  // JSON under a text or script type, as some shops send their API's replies.
+  if (path === "/api/suggest" && method === "GET") {
+    const q = (params.get("q") ?? "").toLowerCase();
+    const names = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q)).map((p) => p.name);
+    return { status: 200, type: "text/plain; charset=utf-8", text: JSON.stringify(names) };
+  }
+  if (path === "/api/stores" && method === "GET") {
+    const stores = [{ id: 1, city: "Helsinki" }];
+    return { status: 200, type: "application/javascript", text: JSON.stringify({ stores }) };
+  }
 
   // A guarded write is checked before its session, as frameworks' anti-forgery middleware runs
   // first: a write from outside the shop's pages is a 403 that names each failed check.
@@ -461,6 +484,15 @@ function api(request, state, body) {
     return reply(200, { favourites: list });
   }
 
+  if (path === "/checkout/cart/add" && method === "POST") {
+    const sent = parsed(body);
+    if (!sent || !PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.qty)) {
+      return reply(422, { error: "invalid", fields: ["product", "qty"] });
+    }
+    const basket = basketOf(state, user);
+    const l = addLine(basket.lines, sent.product, sent.qty);
+    return reply(200, { count: basket.view().count, line: line(l) });
+  }
   if (path === "/api/checkout" && method === "POST") {
     const sent = parsed(body);
     if (typeof sent?.paymentMethod !== "string") {
@@ -679,7 +711,11 @@ function apiPaths() {
     "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
+    "/api/products/card",
+    "/checkout/cart/add",
     "/api/notice",
+    "/api/suggest",
+    "/api/stores",
     "/api/ads",
     "/graphql",
   ];

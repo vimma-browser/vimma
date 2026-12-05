@@ -31,6 +31,7 @@ import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
 import { OriginValues, keptMediaType, nameRefused } from "./recorded-constants.mjs";
+import { readsAsJson } from "./api-reply.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
   DESCRIPTION_FORMAT,
@@ -82,6 +83,16 @@ export const EXCLUDE_WORDS = Object.freeze([
 const EXCLUDE_PHRASES = Object.freeze([...EXCLUDE_WORDS, "check out", ...PAY_PHRASES]);
 /** Forms of the words that are not a stem with an ending. */
 const EXCLUDE_IRREGULAR = Object.freeze(["paid", "bought"]);
+/** Behaviour 65: a path segment right after `checkout` that holds one of these is a basket's. */
+const BASKET_WORDS = Object.freeze(["cart", "basket", "sidebar", "minicart"]);
+/**
+ * Behaviour 65: beside these, `card` in a read's path still leaves it out. `save` is matched with
+ * its endings, so `saved` is one of them, and so are `save` and `saving`: the safe direction.
+ */
+const CARD_BESIDE = Object.freeze(["credit", "debit", "payment", "bank", "save"]);
+/** Behaviour 65: `cards` after one of these in a path is an account's saved cards. */
+const ACCOUNT_STEMS = Object.freeze(["account", "profile", "user", "customer", "member", "wallet"]);
+const ACCOUNT_SELF = Object.freeze(["me", "my"]);
 
 /** The methods a recorded operation may have; a request of any other is ignored. */
 const METHODS = Object.freeze(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
@@ -139,6 +150,8 @@ const LITERAL_SEGMENT = /^[A-Za-z_-]{1,32}$/;
  * to guess a value the site's program chose, and an id rarely reads as one.
  */
 const VERSION_SEGMENT = /^[vV]\d{1,3}(?:\.\d{1,3}){0,2}$/;
+/** Whether a path segment, as sent, stays literal in its operation's template. @param {string} s */
+const isLiteral = (s) => LITERAL_SEGMENT.test(s) || VERSION_SEGMENT.test(s);
 /**
  * recorded-description.mjs QUERY_NAME, which a kept query name must also pass, at 64 characters:
  * api-request.mjs PARAM_NAME's length, past which the operation could not be called.
@@ -174,11 +187,94 @@ const ID_CUT = 91;
  * @param {string} text
  */
 export function readsAsPaying(text) {
-  const words = wordsOf(text);
+  return payingWords(wordsOf(text));
+}
+
+/** readsAsPaying of words already split. @param {readonly string[]} words */
+function payingWords(words) {
   return (
     words.some((w) => EXCLUDE_IRREGULAR.includes(w)) ||
     EXCLUDE_PHRASES.some((phrase) => holds(words, phrase))
   );
+}
+
+/** Whether `word` is one of `stems` with an ending, as behaviour 8 matches. */
+const isOne = (/** @type {string} */ word, /** @type {readonly string[]} */ stems) =>
+  stems.some((stem) => holds([word], stem));
+
+/**
+ * The places of behaviour 65's basket: each segment, by its words, that holds `checkout` and
+ * is followed right after by one that holds a basket's word. With `literal`, only where both
+ * segments stay literal in the operation's template, so that the template itself shows the
+ * basket (recorded-index.mjs isCheckoutBasket reads it there): a basket whose segments would
+ * become parameters is left out, as any other `checkout` is.
+ * @param {string[][]} segments  each segment's words
+ * @param {boolean[]} [literal]  for each segment, whether it stays literal
+ */
+function basketPlaces(segments, literal) {
+  return segments.flatMap((words, i) =>
+    words.some((w) => isOne(w, ["checkout"])) &&
+    (segments[i + 1] ?? []).some((w) => isOne(w, BASKET_WORDS)) &&
+    (!literal || (literal[i] === true && literal[i + 1] === true))
+      ? [i]
+      : [],
+  );
+}
+
+/**
+ * The words of a request's path as behaviour 8 reads them, after behaviour 65's two narrowings,
+ * with each word that no longer counts made empty, so that no phrase forms across the gap:
+ * `checkout` right before a basket's segment, and, in a GET's or a HEAD's path that holds no
+ * basket, `card` unless a word of CARD_BESIDE is in the path or `cards` comes after an
+ * account's word. An account's word earlier in the same segment counts as well (`/myCards`):
+ * the narrower reading leaves more out.
+ * @param {string[]} segments  decoded @param {string} method
+ * @param {boolean[]} [literal]  basketPlaces'
+ * @returns {{ words: string[], basket: boolean }}
+ */
+function pathWords(segments, method, literal) {
+  const split = segments.map((seg) => wordsOf(seg));
+  const places = basketPlaces(split, literal);
+  const kept = split.map((words, i) =>
+    places.includes(i) ? words.map((w) => (isOne(w, ["checkout"]) ? "" : w)) : words,
+  );
+  let words = kept.flat();
+  if (places.length === 0 && (method === "GET" || method === "HEAD")) {
+    const account = words.findIndex((w) => isOne(w, ACCOUNT_STEMS) || ACCOUNT_SELF.includes(w));
+    const owned = account >= 0 && words.slice(account + 1).includes("cards");
+    if (!owned && !words.some((w) => isOne(w, CARD_BESIDE))) {
+      words = words.map((w) => (isOne(w, ["card"]) ? "" : w));
+    }
+  }
+  return { words, basket: places.length > 0 };
+}
+
+/**
+ * Why a read's path, built from its template and the agent's path arguments, is one that a
+ * recording would have left out where its template was not (behaviours 23 and 65), or null: an
+ * argument that makes a basket under `checkout`, which is never a read, or one that turns the
+ * template's own `card` into a saved card's (`/api/{p1}/cards` with `me`). recorded-request.mjs
+ * calls it for a GET or HEAD, whose arguments are otherwise not read for behaviour 8's words,
+ * since a product's name may hold one.
+ * @param {string} template  the operation's path template
+ * @param {string[]} segments  the path as sent, decoded, a segment for each of the template's
+ * @returns {"basket" | "card" | null}
+ */
+export function readPathRefusal(template, segments) {
+  // A server that decodes `%2F` routes one argument as several segments.
+  const built = pathWords(
+    segments.flatMap((seg) => seg.split("/")),
+    "GET",
+  );
+  if (built.basket) return "basket";
+  const own = template
+    .split("/")
+    .filter((seg) => !/[{}]/.test(seg))
+    .flatMap((seg) => wordsOf(seg));
+  if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
+    return "card";
+  }
+  return null;
 }
 
 /** `application/json` or a type ending in `+json`, parameters ignored. @param {unknown} contentType */
@@ -617,6 +713,13 @@ function readObservation(observation, site) {
     url.pathname.split("/").length > MAX_SEGMENTS + 1 ||
     url.pathname.includes("//");
   const method = o.method.toUpperCase();
+  // Decoded twice, so that `%2563heckout` reads as `checkout` for a server that decodes again.
+  const raw = url.pathname.split("/");
+  const path = pathWords(
+    raw.map((seg) => decodeSegment(decodeSegment(seg))),
+    method,
+    raw.map(isLiteral),
+  );
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";
   const bodyText = typeof o.requestBody === "string" ? o.requestBody : null;
@@ -652,6 +755,7 @@ function readObservation(observation, site) {
     o,
     url,
     tooLong,
+    path,
     method,
     pageHost,
     contentType,
@@ -666,12 +770,9 @@ function readObservation(observation, site) {
 
 /** @param {NonNullable<ReturnType<typeof readObservation>>} r */
 function exclusion(r) {
-  // Decoded twice, so that `%2563heckout` reads as `checkout` for a server that decodes again.
-  const path = r.url.pathname
-    .split("/")
-    .map((seg) => decodeSegment(decodeSegment(seg)))
-    .join(" / ");
-  if (readsAsPaying(`${r.sub(r.url.hostname)} ${r.sub(r.pageHost)} ${path}`)) return "path";
+  // A host's labels are read whole: behaviour 65 narrows the words of the path alone.
+  const host = wordsOf(`${r.sub(r.url.hostname)} ${r.sub(r.pageHost)}`);
+  if (payingWords([...host, ...r.path.words])) return "path";
   const graphqls = [...(r.graphql ? [r.graphql] : []), ...r.sentGraphql];
   // GraphQL whose operation has no name and no readable document says nothing of what it does.
   // A query with a literal is recorded as before, a REST write that cannot be called (gap G3).
@@ -769,7 +870,9 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string[]} replyAlways
  * @property {number} seen
  * @property {boolean} uncallable
- * @property {boolean} write  a write whatever its method (GraphQL without a name)
+ * @property {boolean} write  a write whatever its method (GraphQL without a name, a basket under
+ *   `checkout`)
+ * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
  */
@@ -867,13 +970,14 @@ function heldOf(r) {
   const segments = url.pathname
     .split("/")
     .slice(1)
-    .map((s) => (s === "" || LITERAL_SEGMENT.test(s) || VERSION_SEGMENT.test(s) ? s : null));
+    .map((s) => (s === "" || isLiteral(s) ? s : null));
   let uncallable = false;
   /** @type {Held["body"]} */
   let body = null;
   /** @type {Held["graphql"]} */
   let gql = null;
-  let write = false;
+  // Behaviour 65: a basket under `checkout` is a write whatever its method.
+  let write = r.path.basket;
   if (graphql && graphql.name !== null) {
     if (graphql.variables === null) uncallable = true;
     if (graphql.hash === null && graphql.document === null) uncallable = true;
@@ -947,6 +1051,7 @@ function heldOf(r) {
     seen: 1,
     uncallable,
     write,
+    basket: r.path.basket,
     keys: new Set(),
   };
 }
@@ -1072,6 +1177,7 @@ function combine(a, b) {
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
+    basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
   };
 }
@@ -1093,7 +1199,8 @@ function mergeLiterals(held) {
         const s = h.segments[at];
         if (s === undefined) continue;
         any = true;
-        if (h.kind !== "rest" || s === null || s === "") continue;
+        // A basket's `checkout` and basket segments must stay in its template (behaviour 65).
+        if (h.kind !== "rest" || h.basket || s === null || s === "") continue;
         const others = h.segments.map((x, i) => (i === at ? "*" : x === null ? "{}" : x));
         const replyKey = `${h.replyTop} ${Object.keys(h.reply).sort().join(",")}`;
         const key = `${h.method} ${h.host} ${others.join("/")} ${replyKey}`;
@@ -1226,7 +1333,7 @@ export class RecordingShapes {
       isOwnHost(this.#site, url.hostname) &&
       /^[a-z0-9.-]+$/.test(r.pageHost) &&
       isOwnHost(this.#site, r.pageHost) &&
-      isJsonType(o.replyContentType)
+      (isJsonType(o.replyContentType) || readsAsJson(o.replyContentType, o.replyBody))
     );
   }
 

@@ -14,8 +14,9 @@ seen operations (behaviour 20) and the guide's section of "Docs and changelog" n
 recording an agent asks for, behaviours 46 to 55 and Delivery 6, not built:
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
-of behaviour 56 implemented behind the same pref (Delivery 7.1's first half), the rest not
-built: [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
+of behaviour 56 (Delivery 7.1's first half) and behaviour 65 (Delivery 7.6) implemented behind
+the same pref, the rest not built:
+[#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
 `shared_sign_in`, `[headers]` and `[defaults]`; new `recorded-constants.mjs`: the filter of
@@ -148,7 +149,16 @@ agent-apis to be in force.
    type is JSON (`application/json` or a type ending in `+json`). A GraphQL request is such a
    request whose JSON body, or query string, holds a `query` or a persisted-query hash. Every
    other request is ignored: documents, images, scripts, fonts, beacons, WebSockets, requests
-   to other sites, and requests of other workspaces. (Since changed: a tab of any agent
+   to other sites, and requests of other workspaces. (Since changed: a reply under a text or
+   script type, `text/plain`, `text/json`, `text/javascript`, `application/javascript`,
+   `application/x-javascript` or `application/x-json`, is JSON too when its text, within the
+   body limit of 512 KiB, parses as a JSON object or array, because some sites send their API's
+   JSON so (Verkkokauppa.com's suggestions as `text/plain`, Rohlik.cz's replies as
+   `application/javascript`). A call's reply is read the same way, within the reply limit of
+   5 MiB, by behaviour 29's drift and by what reaches the agent, which gets it as JSON, so that
+   such an operation can be called and does not read as changed. HTML, XML, an image or a reply
+   of no type (as Firefox reports the type) is never read, whatever it holds, so that a page of
+   the site is never taken for its API.) (Since changed: a tab of any agent
    container, the agent workspace's own and each conversation's own (M80), for every
    recording, whoever started it; decision 36. Two kinds of ignored request are counted,
    and nothing else of them is read; behaviour 69.)
@@ -1321,7 +1331,14 @@ value is kept.
       holds another word or phrase of behaviour 8 leave no shape.
 
     The check of a call's path arguments (behaviour 23) does not change: a write's path
-    argument that holds a word of behaviour 8, `card` and `checkout` among them, is refused.
+    argument that holds a word of behaviour 8, `card` and `checkout` among them, is refused. A
+    basket under `checkout`, and any operation the index does not call a read, is checked
+    there as a write whatever its method. A read's path arguments are refused when they make
+    the path a basket under `checkout`, or turn a `card` of its template into one that this
+    behaviour still leaves out (`/api/{p1}/cards` with `me`). A basket's `checkout` segment and
+    the one after it **must** stay literal in the template (behaviour 9), and baskets are
+    never merged into a parameter (behaviour 64), so that the template shows the basket; a
+    basket whose segments would not stay literal leaves no shape.
 
 66. Two kinds of write are left out as telemetry. They leave no shape and get no id, and the
     seen list counts them apart from behaviour 8's (`4 requests not recorded (telemetry)`):
@@ -2678,7 +2695,10 @@ Facts of other tools:
     none of the other words is recorded as a write that asks, the limit decision 6 states
     for an operation worded otherwise, while the page's payment signal (M33) still leaves
     out what is sent from a page with card fields. The check of a call's path arguments is
-    unchanged. Rejected: no change, because product data and those baskets stay page steps.
+    unchanged for a write, and a read's arguments may not make the path one of the forms that
+    stay out, because the agent's value would otherwise reach what a recording leaves out; a
+    basket keeps its literal segments, because only then can a call and a label see that it
+    is one. Rejected: no change, because product data and those baskets stay page steps.
     Rejected: taking `card` off the list, because a saved card's path is most often worded
     with it. Rejected: recording every `checkout` path as a write that asks, because on
     most sites the order itself is under that word.
@@ -3419,9 +3439,11 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 - `browser_vimma_api_record_shop.js`: the fixture's own media type is recorded, named in
   the question and sent, and without it the fixture answers 401; a JSON body the page sent
   as `text/plain` is sent as `text/plain`; sibling endpoints with list replies are separate
-  operations; `products/card` is recorded; `/checkout/cart/add` is recorded as a write that
-  asks; telemetry posts are counted and not recorded; a GraphQL operation sent only by `GET`
-  with a hash runs under a grant without a question and in a try.
+  operations; telemetry posts are counted and not recorded; a GraphQL operation sent only by
+  `GET` with a hash runs under a grant without a question and in a try.
+- `browser_vimma_api_record_call.js`: product tiles at `/api/products/card` are recorded as a
+  read that runs under a grant without a question, and `/checkout/cart/add` as a write that
+  asks, while `/api/checkout` still leaves no shape.
 - `browser_vimma_api_record_derived.js`: under a grant a path parameter from a read's field
   and a query parameter from a cookie are fetched in the call's container before the
   write's question, which shows the address whole and names the read; the value is in no

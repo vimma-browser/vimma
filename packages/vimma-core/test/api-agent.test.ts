@@ -1280,6 +1280,33 @@ describe("a derived value's source field is left out of the reply the agent gets
     expect(callResult(request, page, {}).body).toContain("Hello Ada");
   });
 
+  // recorded-apis behaviour 7: JSON a site sends under a text or script type was recorded as
+  // JSON, so a call's reply of that kind is shown as JSON, with fields; a page under a text
+  // type is still withheld.
+  test("a recorded call's JSON under a text or script type is shown as JSON", () => {
+    const text = JSON.stringify({ items: [{ name: "Oat drink", price: 1.89 }], total: 1 });
+    for (const type of ["text/plain; charset=utf-8", "application/javascript"]) {
+      const r = callResult(request, net(text, type), { recorded: true, fields: ["items.name"] });
+      expect(r.status, type).toBe(200);
+      expect(r.body, type).toContain('{"items":[{"name":"Oat drink"}]}');
+      expect(r.header, type).toMatch(/after fields$/);
+    }
+    // A script wrapper or an anti-hijacking prefix is not JSON as a whole, so it is withheld too.
+    for (const [body, type] of [
+      ["Deliveries resume on Monday.", "text/plain"],
+      ['callback({"a":1})', "application/javascript"],
+      [')]}\'\n{"a":1}', "text/plain"],
+      ['while(1);{"a":1}', "text/javascript"],
+    ] as const) {
+      expect(() => callResult(request, net(body, type), { recorded: true }), type).toThrow(
+        new ApiAgentError(
+          "the reply is not JSON (a page of the site, such as an error page), so it is not " +
+            "shown: use the service's pages if the status does not say what was wrong",
+        ),
+      );
+    }
+  });
+
   test("a next page's address and a redirect's target do not carry the value", () => {
     const reply = {
       ...net(JSON.stringify({ csrfToken: TOKEN })),
