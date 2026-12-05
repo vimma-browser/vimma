@@ -9,6 +9,7 @@
 import { ACTIONS, isRunnable } from "../keys/actions.mjs";
 import { displayKey } from "../keys/keys.mjs";
 import { MODES, isMode } from "../keys/modes.mjs";
+import { ADDONS_GROUP } from "../keys/keymap.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
 /**
@@ -55,7 +56,23 @@ export function bindingTable(keymap, { runnable, firefox = [] } = {}) {
     overridden: false,
     runnable: true,
   }));
-  return [...actionRows(keymap, runnable), ...commands, ...on];
+  const actions = actionRows(keymap, runnable);
+  // docs/specs/keyboard-logins.md behaviour 12: the [addons.keys] bindings close the Add-ons
+  // group, so it stays one group.
+  /** @type {BindingRow[]} */
+  const addons = keymap.addonKeys().map((k) => ({
+    id: "addons.run",
+    name: k.name,
+    group: ADDONS_GROUP,
+    description: k.description,
+    bindings: k.bindings,
+    overridden: false,
+    runnable: isRunnable("addons.run", runnable),
+  }));
+  let end = actions.length;
+  while (end > 0 && actions[end - 1]?.group !== ADDONS_GROUP) end--;
+  actions.splice(end, 0, ...addons);
+  return [...actions, ...commands, ...on];
 }
 
 /** The last of the numbered tab keys, whose row says how to reach the tabs after it. */

@@ -8,25 +8,14 @@
 // menu instead of scrolling the page under it or closing the tab. The parent reads this from
 // the browsing context itself, the focus manager's focused frame and its document's principal,
 // never from a report of a page's, so a page cannot claim it; and nothing is stored, so there is
-// no state for a page to move. The extension's frame has no actor of Vimma's.
+// no state for a page to move. The extension's frame has no main actor of Vimma's, only the
+// hints actor of K18 (actors/VimmaFrameHintsChild.sys.mjs).
 
 import { actorFor } from "../actors/actor-for.mjs";
+import { isEmbeddedExtensionFrame } from "../actors/extension-frame.mjs";
 
-/** @param {CanonicalBrowsingContext | null | undefined} bc */
-const isExtensions = (bc) => !!bc?.currentWindowGlobal?.documentPrincipal?.addonPolicy;
-
-/**
- * Whether `bc` is a frame of an extension embedded in a web page: it has a parent context, its
- * document's principal is an extension's (`currentWindowGlobal.documentPrincipal.addonPolicy`),
- * and its top document's is not. Read in the parent from the browsing context; nothing a page or
- * a frame reports.
- * @param {CanonicalBrowsingContext | null | undefined} bc
- * @returns {boolean}
- */
-export function isEmbeddedExtensionFrame(bc) {
-  if (!bc?.parent || !isExtensions(bc)) return false;
-  return !isExtensions(/** @type {CanonicalBrowsingContext} */ (bc.top));
-}
+// The check itself is in actors/, where the hint collection asks it too.
+export { isEmbeddedExtensionFrame };
 
 /**
  * Whether `bc`'s document is an extension's or sits in a frame of one: its principal, or a
