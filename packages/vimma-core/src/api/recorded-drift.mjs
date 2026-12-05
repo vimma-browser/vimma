@@ -128,12 +128,21 @@ export function replyFits(recorded, reply) {
 export const STALE_RUN = 3;
 
 /**
+ * Requests of an operation the recording must have seen before the top-level names its replies
+ * all held count as fields the site always sends (behaviour 29): one or two replies say little of
+ * that, and an operation recorded once would hold every field of its one reply.
+ */
+export const FIELDS_SEEN = 3;
+
+/**
  * What one reply does to its operation's mark (behaviour 29, decision 14): a reply of the recorded
- * status class that is not JSON, a missing field and an unknown persisted query mark it at once; a
- * reply of another status class counts towards STALE_RUN in a row, JSON or not, since one wrong id
- * (a 404), argument (a 422) or a passing outage (a 502) is no change of the site, and many sites
- * and proxies answer those with an HTML page; a reply of the recorded class starts the count
- * again; a 401, a 403 and a back-off, for which driftOf says nothing, leave the count as it is.
+ * status class that is not JSON and an unknown persisted query mark it at once; a reply of another
+ * status class counts towards STALE_RUN in a row, JSON or not, since one wrong id (a 404),
+ * argument (a 422) or a passing outage (a 502) is no change of the site, and many sites and
+ * proxies answer those with an HTML page; so does a reply without a field or of another kind,
+ * since an argument that selects fewer fields (`include`, `sections`) leaves fields out; a reply
+ * of the recorded class that fits starts the count again; a 401, a 403 and a back-off, for which
+ * driftOf says nothing, leave the count as it is.
  * @param {number} run  replies of another status class in a row before this one
  * @param {{ signal: DriftSignal } | null} drift  driftOf's of this reply
  * @param {number} status  this reply's @param {number} recordedStatus  the operation's
@@ -142,7 +151,8 @@ export const STALE_RUN = 3;
 export function driftStep(run, drift, status, recordedStatus) {
   const same = Math.floor(status / 100) === Math.floor(recordedStatus / 100);
   if (drift === null) return { stale: false, run: same ? 0 : run };
-  const counted = drift.signal === "status" || (drift.signal === "not-json" && !same);
+  const counted =
+    drift.signal === "status" || drift.signal === "field" || (drift.signal === "not-json" && !same);
   if (!counted) return { stale: true, run };
   return { stale: run + 1 >= STALE_RUN, run: run + 1 };
 }

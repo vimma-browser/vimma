@@ -24,6 +24,7 @@
 
 import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
 import { callShape } from "./recorded-diff.mjs";
+import { FIELDS_SEEN } from "./recorded-drift.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
 /** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
@@ -341,7 +342,8 @@ function entryOf(op, readOps, byId) {
     callable: op.callable === true && (op.kind !== "graphql" || graphqlSendable(op.graphql)),
     status: op.status,
     replyTop: op.replyTop,
-    replyAlways: [...op.replyAlways],
+    // Fields for drift only after FIELDS_SEEN requests (behaviour 29).
+    replyAlways: op.seen >= FIELDS_SEEN ? [...op.replyAlways] : [],
     bodyFields,
     ...(op.kind === "graphql" && op.graphql
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }

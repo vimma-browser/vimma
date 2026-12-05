@@ -2283,12 +2283,13 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
  * class, since none is followed (RA9). `fits` says whether the reply fits the description
  * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
- * does.
+ * does. The stale error of a write answered below 400 says first that the change was made (2xx)
+ * or may have been (a redirect), so that the agent does not make it again through the pages.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
- * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {boolean} read
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded) {
+function recordedReply(outcome, net, asked, recorded, read) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
@@ -2327,7 +2328,17 @@ function recordedReply(outcome, net, asked, recorded) {
     if (m && m.description === described) m.ids.add(operation.id);
     else staleMarks.set(asked.name, { description: described, ids: new Set([operation.id]) });
     saveRecorded();
-    return { net: "stale", error: staleError(asked.name, operation.id), sent: true, ...kept };
+    const stale = staleError(asked.name, operation.id);
+    // A redirect is not followed (RA9), but the write it answers may have been carried out.
+    const made = read || net.status >= 400 ? "" : net.status < 300 ? "was" : "may have been";
+    return {
+      net: "stale",
+      error: made
+        ? `the service answered ${net.status}, so the change ${made} made, but ${stale}`
+        : stale,
+      sent: true,
+      ...kept,
+    };
   }
   if (net.status === 401 || net.status === 403) {
     return {
@@ -4144,7 +4155,7 @@ export const ApiHost = {
     };
     const startedAt = Date.now();
     const first = await once(request, url);
-    if (recorded) return recordedReply(first, lastNet, asked, recorded);
+    if (recorded) return recordedReply(first, lastNet, asked, recorded, request.read);
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {
       request,
