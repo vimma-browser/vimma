@@ -468,7 +468,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     with `;name=value` parameters, in which every part is an RFC 9110 token and none a
     quoted string; each type, subtype and parameter value passes test 4 below and each
     parameter name test 3, so that no part can carry a credential; it was the same in every
-    request of the operation whose script set one; and it passes test 2;
+    request of the operation that carried one (for an `Accept`, one a script set); and it
+    passes test 2;
   - the value of a header a page's script set, or the plain value (a string, an integer or a
     boolean) of a query parameter, of a top-level field of a JSON object body or of a GraphQL
     variable, and only when it passes **all four** tests:
@@ -496,7 +497,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
        channel, catalog, locale, lang, currency, version, build, release, revision), where
        up to 12 digits pass.
 
-  Test 3 is read strictly: a name **must** also pass the rule the file's reader holds its
+  The form of a JWT is three parts joined by two dots, each of 8 or more letters, digits,
+  `-` and `_`. Test 3 is read strictly: a name **must** also pass the rule the file's reader holds its
   table to (F11), which finds a credential's word anywhere in a name, so that a keep
   **never** writes a line its reader refuses; and a word of five letters or more is matched
   anywhere in a name, a shorter one as a word only. Test 2 compares whole values and parts
@@ -520,7 +522,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   before it is written, sent only to the site it came from, and **never** sent to a model by
   Vimma (spec behaviours 59 to 62, decision 40):
   - **Where it is.** Until a keep, the kept values are in memory with the seen list (RA6),
-    and are dropped with it; a try holds a copy of the values its question showed. A keep,
+    and are dropped with it; a try holds a copy of the description and the values as its
+    question showed them, and a keep after it writes those. A keep,
     or your `y` to a new recording's diff (RA13), writes them to `apis/<name>.toml` as the
     tables `[headers]` and `[defaults]`, mode 0600, through F1's writer (F11). The recorded
     description (`<name>.recorded.json`) holds **no** kept value, and neither does the
@@ -571,9 +574,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   characters, a read that needs no argument, one read and never a chain). The value **must**
   be fetched fresh for one call, in the call's container, and **never** stored. Under a
   grant it is fetched before the call's own question, so that a write's question **must**
-  show the request whole, the fetched value included, with the read it came from; a fetched
-  value is held to RA9's checks of a path argument and is compared under a standing
-  allowance as any argument is (M89). Without a grant nothing is fetched: a call that leaves
+  show the request whole, the fetched value included, with the read it came from, and a
+  check that fails after the yes sends nothing; a fetched value is held to RA9's checks of a
+  path argument and is compared under a standing allowance as any argument is (M89). Without a grant nothing is fetched: a call that leaves
   the parameter out is refused before anything is asked or sent (M1). Vimma sends a fetched
   value to no model: it is withheld from the call's reply and from the read it comes from,
   and a text of Vimma's own that a model is sent names the parameter without its value. The
@@ -607,10 +610,10 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   - A GraphQL operation of unknown type (RA8) is a read when no request of it carried a
     document, each carried a persisted-query hash and every one was a `GET`, and is then
     called by `GET` alone; any other stays a write that cannot be labelled.
-  - GraphQL that is sent by a bare id (`variables` beside an `id`, with no `query` and no
-    persisted-query hash, as an object or as each element of a list) **must** be recorded
-    as an operation that is not sent and that no proposal can name, since its `id` would
-    choose what runs.
+  - GraphQL that is sent by a bare id (`variables` with no `query` and no persisted-query
+    hash, in an object body, in each element of a list body or in the query string, whatever
+    the id beside it is called) **must** be recorded as an operation that is not sent and
+    that no proposal can name, since that id would choose what runs.
 
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
   built. Until it is, RA5, RA7 and RA8 hold as they are written.

@@ -380,6 +380,9 @@ agent-apis to be in force.
     mark, the cap, a pause and the mute can change while that question waits, and none of
     them is a change of the file.
 
+    (Since changed: a parameter's derived value is fetched, under a grant, after step 3
+    and before step 4, so that the call's question shows it; behaviour 63.)
+
 25. A read of a recorded service is asked as every agent command is (M1): under a grant it
     runs without a question, and the first call of a service on a connection asks no
     question of its own (decision 26). The one exception is a file that carries a
@@ -973,8 +976,9 @@ value is kept.
       value passes test 4 of behaviour 57 as a value, and each parameter's name passes test
       3 as a name. So `application/x.shop.search+json;version=2` is kept, and a type with a
       parameter that holds a long random value is not;
-    - every request of the operation whose script set the header set this value. One request
-      is enough;
+    - every request of the operation whose script set an `Accept` set this one, and every
+      request of the operation with a JSON body carried this `Content-Type`. One request is
+      enough;
     - the whole value passes test 2 of behaviour 57.
 
     A call of the operation then sends the kept `Accept` in place of Vimma's own
@@ -1043,7 +1047,9 @@ value is kept.
       in the name as well (`customerid`, `deviceid`). A shorter word is matched as a word
       only, because `ip`, `lat` or `sid` is part of many names by chance; so `userid` and
       `zipcode` pass test 3, and test 4 judges their values.
-    - **Test 4.** A UUID is 32 hex digits in groups of 8, 4, 4, 4 and 12, in either case. A
+    - **Test 4.** A UUID is 32 hex digits in groups of 8, 4, 4, 4 and 12, in either case.
+      The form of a JWT is three parts joined by two dots, each of 8 or more letters,
+      digits, `-` and `_`, so that a version such as `3.12.0` is none. A
       hex character is a digit or one of `a` to `f` in either case. A base64 character is a
       letter, a digit, `+`, `/`, `-`, `_` or `=`, and a run mixes cases and digits when it
       holds an upper-case letter, a lower-case letter and a digit.
@@ -1141,9 +1147,11 @@ value is kept.
     values above its purpose prompt, because no question follows its `k`. The notice after
     a keep counts them (`kept shop: 2 reads · 3 values (:api shows them)`).
 
-    A try holds the values that its question showed, copied at the `t`, and sends those
-    from memory; `:api keep <name>` after it writes those values, also when a later
-    recording has replaced the seen list meanwhile.
+    A try holds the description and the kept values as they were at its question, copied
+    at the `t`: every value the question listed or counted under `and 4 more`, and the
+    media types of its operations. It sends those from memory, and `:api keep <name>` after
+    it writes that description and those values, also when a later recording has replaced
+    the seen list meanwhile, so that a keep never writes what no question showed.
 
     The diff of a new recording (behaviour 30) lists, by name, each kept value the new
     recording adds and each whose value differs from the file's, with the old and the new
@@ -1211,7 +1219,11 @@ value is kept.
       says, after step 3 of behaviour 24 and before the call's own question. A write's
       question therefore shows the request whole, the fetched value in its address or its
       fields included, and names the read (`with p1 from get-cart`). The request that the
-      question showed is the one that is sent;
+      question showed is the one that is sent: when a check of step 5 fails after the yes,
+      the call ends as that step says, and the fetched value is dropped with it. A header's
+      derived value is still fetched after the yes (behaviour 27), also when it comes from
+      the read a parameter came from, which is then made twice. A batch's parameters are
+      fetched for each of its requests before its one question;
     - a fetched value is held to the checks behaviour 23 makes on a path argument, as an
       agent's argument is, and under a standing allowance it is compared as any path
       argument, query value or field is (behaviour 38);
@@ -1354,10 +1366,12 @@ value is kept.
     host is counted (behaviour 69) and stays a page step. A body that is a JSON list is
     never covered by a standing allowance (behaviour 38). A tRPC route is recorded as the
     REST operation its path makes. GraphQL that is sent by a bare id is not read as
-    GraphQL and cannot be called: a request whose JSON body, or each element of whose JSON
-    list body, holds `variables` beside an `id`, with no `query` and no persisted-query
-    hash, is recorded as an operation that Vimma does not send and that no proposal can
-    name, because its `id` would choose what runs. No value is kept but as behaviours 56 to
+    GraphQL and cannot be called: a request whose JSON body, each element of whose JSON
+    list body, or whose query string holds `variables` with no `query` and no
+    persisted-query hash is recorded as an operation that Vimma does not send and that no
+    proposal can name, whatever the id beside it is called (`id`, `doc_id`, `queryId`),
+    because that id would choose what runs. The cost is a REST operation that has a field
+    of that name for another reason, which stays a page step. No value is kept but as behaviours 56 to
     58 say, raw traffic is discarded at the stop, and an agent supplies no part of a
     description, a kept value or a label.
 
@@ -2453,9 +2467,9 @@ Facts of other tools:
     need the same values; the cost is a value in the file that no approved operation takes
     yet, which the question showed. The question lists the values before the agent's
     purpose (behaviour 60), because the user's eye is the second line of the filter and the
-    agent's words must not pass for a value. A try keeps a copy of what its question
-    showed, because a later recording may replace the seen list, and `:api keep` must not
-    write a value that no question showed. Vimma **never** sends a kept value to a model
+    agent's words must not pass for a value. A try keeps a copy of the description and the
+    values as its question showed them, because a later recording may replace the seen
+    list, and `:api keep` must not write what no question showed. Vimma **never** sends a kept value to a model
     (behaviour 61), because a value that the filter should have refused then stays between
     the user's disk and the site that sent it, and an agent needs to know only that it may
     leave the parameter out. That holds for every text a model is sent, a conversation's
@@ -2524,9 +2538,10 @@ Facts of other tools:
     when a site needs it. Rejected: reading GraphQL that is sent as a bare id as an
     operation, because nobody can see what such an operation does, and an id that says
     nothing may be the one that places the order (behaviour 8 leaves out GraphQL without a
-    name whose kind cannot be told). Such a body is recorded as one Vimma does not send
-    (behaviour 70), in an object as in a list, because a body whose `id` an agent fills
-    would let the agent choose the operation.
+    name whose kind cannot be told). Such a request is recorded as one Vimma does not send
+    (behaviour 70), in an object, a list or a query string, because an id that an agent
+    fills would let the agent choose the operation; it is known by its `variables` without
+    a `query` or a hash, because sites name the id as they like.
 43. **`card` alone no longer hides a read, and a basket under `checkout` is a write that
     asks.** Behaviour 65 reads the two words more narrowly, because `card` is also the
     usual word for a product's tile (`/products/card`), which left out the product data a
@@ -3168,7 +3183,8 @@ Vitest (`packages/vimma-core`):
 
 - `recorded-constants.test.ts` (new module `api/recorded-constants.mjs`): each test of
   behaviour 57 alone and all four together; the examples of test 4 pass and fail as it says,
-  with a UUID, a hex run and a base64 run at their exact lengths; a value under each word of
+  with a UUID, a hex run, a base64 run and the form of a JWT at their exact lengths, and
+  `3.12.0` passing; a value under each word of
   test 3 is refused, in camelCase and snake_case names, a word of five letters or more also
   inside a name written without a break (`customerid`), and a shorter one only as a word
   (`userid` passes); a name the file's reader refuses is never kept (`keyword`, `apikey`); a
@@ -3194,8 +3210,9 @@ Vitest (`packages/vimma-core`):
   telemetry word and a reply without a named field, are counted as telemetry and leave no
   shape, a `GET` never is, and `/collections/` is not read as `collect`; a GraphQL operation
   of unknown type is a read when every request was a `GET` with a hash and no document, and
-  a write when one was a `POST` or carried a document; a body that is GraphQL by a bare id,
-  as an object and as a list, is an operation Vimma does not send; no kept value is in the
+  a write when one was a `POST` or carried a document; GraphQL by a bare id (`variables`
+  with no `query` and no hash), in an object, a list and a query string and under any name
+  of the id, is an operation Vimma does not send; no kept value is in the
   description.
 - `recorded-shape-exclude.test.ts`: `card` alone in a `GET`'s path is recorded, and so is
   `cards` without an account word before it; `card` with credit, debit, payment, bank or
@@ -3214,8 +3231,8 @@ Vitest (`packages/vimma-core`):
   file; the writer adds and replaces a line of either table, removes none, and writes none
   past a cap.
 - `recorded-propose.test.ts`: a keep writes every kept value of the seen list, and none
-  whose name the reader refuses; a try's values are those its question showed, also after
-  the seen list was replaced; each condition of a candidate of behaviour 68, a body that is
+  whose name the reader refuses; a try's description and values are those its question
+  showed, also after the seen list was replaced; each condition of a candidate of behaviour 68, a body that is
   GraphQL by a bare id among those that are none; `r` writes the candidates' ids to
   `read_ops` and `write` by the operations left as writes; a widening offers no `r`.
 - `recorded-index.test.ts`: a parameter with a kept value is optional and its line says
@@ -3274,7 +3291,8 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 - `browser_vimma_api_record_derived.js`: under a grant a path parameter from a read's field
   and a query parameter from a cookie are fetched in the call's container before the
   write's question, which shows the address whole and names the read; the value is in no
-  tool result; without a grant the call is refused before anything is sent.
+  tool result; without a grant the call is refused before anything is sent; a check that
+  fails after the yes sends nothing; a batch fetches for each request before its question.
 - `browser_vimma_api_record_propose.js`: `r` on the question keeps the searches as reads,
   a search then runs under a grant without a question, and `k` keeps them as writes that
   ask; a proposal without a candidate has no `r`; an agent command cannot press `r`.
@@ -3426,7 +3444,7 @@ Step 7 adds to phases 0 to 4 and to step 6, and needs phases 0 to 4.
        `host/AgentGate.sys.mjs`).
 
    Decision 48 changes no code. Behaviour 70's rule for GraphQL by a bare id is built
-   with the first pull request that makes a JSON list body callable.
+   with 8, which reads the same requests.
 
 ## Open questions
 
