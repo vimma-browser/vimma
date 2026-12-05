@@ -445,6 +445,20 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     expect(build(head.id, { args: { p1: "order" } }, {}, indexOf(head)).method).toBe("HEAD");
   });
 
+  test("a basket under checkout checks its path argument as a write's, also by GET", () => {
+    const basket = {
+      ...PRODUCT,
+      id: "get-checkout-cart-p1",
+      read: false,
+      path: "/checkout/cart/{p1}",
+    };
+    expect(
+      refusal(() => build(basket.id, { args: { p1: "placeOrder" } }, {}, indexOf(basket))),
+    ).toMatch(/p1 holds an order or payment word.*nothing was sent/);
+    const built = build(basket.id, { args: { p1: "items" } }, {}, indexOf(basket));
+    expect([built.method, built.url]).toEqual(["GET", "https://shop.example/checkout/cart/items"]);
+  });
+
   test("a POST's path argument without such a word is built", () => {
     expect(build(CART.id, { args: { p1: "771" } }, {}, indexOf(CART)).url).toBe(
       "https://shop.example/cart/771",
