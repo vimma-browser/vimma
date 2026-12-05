@@ -925,6 +925,50 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     expect(bare.detail).toMatch(/ {2}AddToCart {2}no variables$/);
   });
 
+  test("a list body's write shows each field of every element, numbered (decision 49)", () => {
+    const BASKET = SHOP.operations.find(
+      (o) => o.id === "post-api-basket-items",
+    ) as RecordedOperation;
+    const op: RecordedOperation = {
+      ...BASKET,
+      id: "patch-api-basket-p1",
+      method: "PATCH",
+      path: "/api/basket/{p1}",
+      derived: [],
+      headers: [],
+      body: { type: "json", list: true, fields: { productId: "string", amount: "number" } },
+    };
+    const send = (body: unknown) =>
+      buildRecordedRequest(
+        { name: "shop", site: "shop.example", only: [op.id], write: true },
+        recordedIndex({ ...SHOP, operations: [op] }),
+        op.id,
+        { args: { p1: "b-1" }, body },
+      );
+    const what = callWhat(send([{ productId: "6410405082657", amount: 2 }, {}]), {
+      session: "shop.example",
+    }) as { write: Record<string, unknown>; detail: string };
+    expect(what.write).toMatchObject({
+      fields: [
+        { name: "[0].productId", value: '"6410405082657"' },
+        { name: "[0].amount", value: "2" },
+        { name: "[1]", value: "{}" },
+      ],
+      more: 0,
+    });
+    expect(what.detail).toBe(
+      'shop PATCH https://shop.example/api/basket/b-1  [0].productId "6410405082657", ' +
+        "[0].amount 2, [1] {}",
+    );
+    // Every field of every element is shown, or the call is refused before it asks.
+    const many = Array.from({ length: 17 }, (_, i) => ({ productId: String(i), amount: 1 }));
+    expect(() => callWhat(send(many), { session: "shop.example" })).toThrow(
+      "a write's question shows every field of each element of a list body, and this body has " +
+        "34, more than 32: send fewer, or use the service's pages",
+    );
+    expect(() => callWhat(send(many.slice(1)), { session: "shop.example" })).not.toThrow();
+  });
+
   test("a GraphQL write's long variables are said, and variables that cannot be read are none", () => {
     for (const transport of ["post", "get"] as const) {
       const productId = "x".repeat(600);

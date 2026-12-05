@@ -396,6 +396,27 @@ describe("recordedIndex", () => {
     expect(signature).toMatch(/\nReply \(200, array\)$/);
   });
 
+  test("a list body's signature says it is an array of objects, and the index marks it", () => {
+    const op = rest({
+      id: "patch-api-basket-p1",
+      method: "PATCH",
+      path: "/api/basket/{p1}",
+      read: false,
+      body: { type: "json", list: true, fields: { productId: "string", amount: "number" } },
+    });
+    const index = recordedIndex(shop(op));
+    const signature = operationSignature(index, op.id) ?? "";
+    expect(signature).toContain(
+      "\nBody (application/json, an array of objects with these fields):\n" +
+        "  productId string\n  amount number\n",
+    );
+    const entry = index.operations.find((o) => o.id === op.id);
+    expect(entry?.body).toMatchObject({ media: "json", list: true });
+    expect(entry?.recorded?.bodyFields).toEqual(["productId", "amount"]);
+    // An object body's entry carries no mark.
+    expect(recordedIndex(SHOP).operations.some((o) => o.body?.list)).toBe(false);
+  });
+
   test("a signature stays within SIGNATURE_CHARS", () => {
     const reply: Record<string, string> = {};
     for (let i = 0; i < 64; i++) reply[`field_${"x".repeat(50)}_${i}`] = "string|null";

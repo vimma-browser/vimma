@@ -274,7 +274,9 @@ function signatureOf(op, params) {
       for (const [name, type] of variables) lines.push(`  ${name} ${type}`);
     }
   } else if (op.body?.type === "json") {
-    lines.push(`Body (${op.body.contentType ? "JSON sent as text/plain" : "application/json"}):`);
+    const type = op.body.contentType ? "JSON sent as text/plain" : "application/json";
+    // Decision 49: the fields below are each element's, which the agent sends as a list.
+    lines.push(`Body (${type}${op.body.list ? ", an array of objects with these fields" : ""}):`);
     renderFields(op.body.fields, 1, lines);
   } else if (op.body?.type === "form") {
     lines.push("Body (a form, each value a string, a number or a boolean):");
@@ -297,24 +299,26 @@ function signatureOf(op, params) {
  */
 function bodyOf(op) {
   /**
-   * @param {string[]} names @param {"json" | "form"} [media] @param {string} [contentType]
+   * @param {string[]} names @param {"json" | "form"} [media] @param {string} [contentType] @param {boolean} [list]
    * @returns {{ body: Body, bodyFields: string[] }}
    */
-  const json = (names, media = "json", contentType = "application/json") => ({
+  const json = (names, media = "json", contentType = "application/json", list = false) => ({
     body: {
       media,
       contentType,
       required: false,
       fields: names.map((name) => ({ name, required: false })),
       moreFields: 0,
+      ...(list ? { list: /** @type {const} */ (true) } : {}),
     },
     bodyFields: names,
   });
   if (op.kind === "graphql" && op.graphql) return json(Object.keys(op.graphql.variables));
-  // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string.
+  // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string, and a
+  // list of objects as a list, whose elements' names are `bodyFields` (decision 49).
   if (op.body?.type === "json") {
     const type = op.body.contentType ? PLAIN_JSON : "application/json";
-    return json(Object.keys(op.body.fields), "json", type);
+    return json(Object.keys(op.body.fields), "json", type, op.body.list === true);
   }
   if (op.body?.type === "form") return json(Object.keys(op.body.fields), "form", FORM_TYPE);
   if (op.body) {
@@ -446,7 +450,8 @@ export function takesValue(description, name, header) {
     header
       ? op.headers.some((h) => h.toLowerCase() === name.toLowerCase())
       : op.query.includes(name) ||
-        (op.body?.type === "json" && Object.hasOwn(op.body.fields, name)) ||
+        // A list body has no top-level field to hold a default (decision 49).
+        (op.body?.type === "json" && !op.body.list && Object.hasOwn(op.body.fields, name)) ||
         (!!op.graphql && Object.hasOwn(op.graphql.variables, name)),
   );
 }

@@ -339,9 +339,13 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     const write = variables ? entryFields(Object.entries(variables)) : writeFields(request);
     // Every field is shown, so that none goes out unseen behind a count (Delivery 6's review).
     if (write.more) {
+      const n = write.fields.length + write.more;
       throw new ApiAgentError(
-        `a write's question shows every top-level field of its body, and this body has ` +
-          `${write.fields.length + write.more} top-level fields, more than ${WRITE_FIELDS}: ` +
+        (!variables && listBody(request.body)
+          ? "a write's question shows every field of each element of a list body, and this " +
+            `body has ${n}, more than ${WRITE_FIELDS}: `
+          : `a write's question shows every top-level field of its body, and this body has ` +
+            `${n} top-level fields, more than ${WRITE_FIELDS}: `) +
           "send fewer, or use the service's pages",
       );
     }
@@ -657,8 +661,10 @@ export function shownName(name) {
 /**
  * A write's body as its question shows it (behaviour 17): each top-level field's name as
  * shownName makes it, and its value as shownValue makes it, at most WRITE_FIELDS with the rest
- * counted (callWhat refuses a body with more). A JSON body that is not an object is one field
- * named `body`.
+ * counted (callWhat refuses a body with more). A JSON list of objects shows each field of
+ * every element, named by its place (`[0].productId`), and an element with none as `[1]`
+ * (recorded-apis decision 49); any other JSON body that is not an object is one field named
+ * `body`.
  * @param {Readonly<ApiRequest>} request
  * @returns {{ fields: { name: string, value: string }[], more: number }}
  */
@@ -729,9 +735,43 @@ function bodyEntries(contentType, body) {
     } catch {
       v = body;
     }
-    entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [["body", v]];
+    const list = listBody(v);
+    entries = list
+      ? list.flatMap((element, i) => {
+          const own = Object.entries(element);
+          // An element with no field is shown too, so that the count of lines is what is sent.
+          if (!own.length) return [/** @type {[string, unknown]} */ ([`[${i}]`, element])];
+          return own.map(
+            ([name, value]) => /** @type {[string, unknown]} */ ([`[${i}].${name}`, value]),
+          );
+        })
+      : v && typeof v === "object" && !Array.isArray(v)
+        ? Object.entries(v)
+        : [["body", v]];
   }
   return entries;
+}
+
+/**
+ * A JSON list body of objects, as a recorded operation sends one (recorded-apis decision 49),
+ * parsed from its text or as given; null for any other body.
+ * @param {unknown} body
+ * @returns {Record<string, unknown>[] | null}
+ */
+function listBody(body) {
+  let v = body;
+  if (typeof body === "string") {
+    try {
+      v = JSON.parse(body);
+    } catch {
+      return null;
+    }
+  }
+  return Array.isArray(v) &&
+    v.length > 0 &&
+    v.every((e) => e !== null && typeof e === "object" && !Array.isArray(e))
+    ? v
+    : null;
 }
 
 /**

@@ -269,6 +269,10 @@ function checkOperation(op, service) {
       if (body.contentType !== PLAIN_JSON || !op.recorded) unusable();
     } else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
     else if (body.media !== "json" && body.media !== "form" && body.media !== "other") unusable();
+    // A list body is a recorded JSON one only (recorded-apis decision 49).
+    if (isObj(body) && Object.hasOwn(body, "list")) {
+      if (body.list !== true || body.media !== "json" || !op.recorded) unusable();
+    }
   }
 }
 
@@ -539,10 +543,17 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   } else if (!hasBody) {
     if (op.body.required) fail(`${op.id} needs a body`);
   } else {
-    if (!isObj(body)) return fail("body is an object");
+    // A recorded list body (recorded-apis decision 49) is a list of objects, sent as JSON; only
+    // recorded-request.mjs makes such an entry, and it holds the elements to the recorded names.
+    const list = op.body.list === true;
+    if (list ? !Array.isArray(body) || !body.every(isObj) : !isObj(body)) {
+      return fail(list ? "body is a list of objects" : "body is an object");
+    }
     // Some frameworks (PHP's $_REQUEST, Rails' params) read a body field as a query parameter
     // of the same name, which would let the agent choose the credential the service takes.
-    const named = Object.keys(body).find(isTokenName);
+    const named = (Array.isArray(body) ? body : [body])
+      .flatMap((element) => Object.keys(element))
+      .find(isTokenName);
     if (named !== undefined) {
       const who = SHOWN.test(named) ? `body.${named}` : "a body field";
       return fail(

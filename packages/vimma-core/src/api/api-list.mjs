@@ -968,7 +968,7 @@ function pickDetail(op) {
     if (vars.length) parts.push(`variables ${sorted(vars)}`);
   } else if (op.body?.type === "json") {
     const fields = Object.keys(op.body.fields);
-    if (fields.length) parts.push(`body ${sorted(fields)}`);
+    if (fields.length) parts.push(`body ${op.body.list ? "a list of " : ""}${sorted(fields)}`);
   } else if (op.body?.type === "other") parts.push(`body ${op.body.contentType}`);
   if (typeof op.accept === "string") parts.push(`sends Accept ${op.accept}`);
   // A page's requests made every part of it (the spec's "A page can plant only shapes").

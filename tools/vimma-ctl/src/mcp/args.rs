@@ -5,7 +5,7 @@
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
 use super::types::{
-    ApiItem, FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ReadPart,
+    ApiItem, FillField, FillSubmit, FillValue, Format, JsonBody, JsonObject, ListFilters, ReadPart,
     RecordAction, ToolCall,
 };
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
@@ -515,8 +515,8 @@ pub(super) fn api_find_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
 }
 
 /// `vimma_api_call`'s arguments (agent-apis behaviour 11, decision 8): a service, an operation,
-/// its parameters and body as objects, the fields to keep and a cap; never a method, an address
-/// or a header. What `args` and `body` may hold is the browser's check, against the operation.
+/// its parameters as an object and its body as an object or a list of objects, the fields to
+/// keep and a cap; never a method, an address or a header. What `args` and `body` may hold is the browser's check, against the operation.
 pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
@@ -554,7 +554,7 @@ pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
         None => (
             api_operation_arg(arguments.get("operation"))?,
             object_arg(arguments, "args", "args must be an object of parameters")?,
-            object_arg(arguments, "body", "body must be an object")?,
+            body_arg(arguments)?,
         ),
     };
     let fields = match arguments.get("fields") {
@@ -642,6 +642,26 @@ fn object_arg(
     }
 }
 
+/// An optional `body`: a JSON object, or a list of JSON objects (vimma-core's `isApiBody`), for
+/// an operation whose page sends a list (recorded-apis decision 49); whether the operation takes
+/// it, and how many elements, is the browser's check.
+fn body_arg(arguments: &BTreeMap<String, Value>) -> Result<Option<JsonBody>, String> {
+    let says = || "body must be an object, or a list of objects".to_string();
+    match arguments.get("body") {
+        None => Ok(None),
+        Some(Value::Object(o)) => Ok(Some(JsonBody::Object(JsonObject(o.clone())))),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| match item {
+                Value::Object(o) => Ok(JsonObject(o.clone())),
+                _ => Err(says()),
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(|list| Some(JsonBody::List(list))),
+        Some(_) => Err(says()),
+    }
+}
+
 /// The fewest and the most writes of a batch (vimma-core's `MIN_API_CALLS`, `MAX_API_CALLS`).
 const MIN_API_CALLS: usize = 2;
 const MAX_API_CALLS: usize = 20;
@@ -677,8 +697,7 @@ fn api_calls_arg(calls: &Value) -> Result<Vec<ApiItem>, String> {
             api_operation_arg(item.get("operation")).map_err(|e| format!("calls[{i}].{e}"))?;
         let args = object_arg(item, "args", "args must be an object of parameters")
             .map_err(|e| format!("calls[{i}].{e}"))?;
-        let body = object_arg(item, "body", "body must be an object")
-            .map_err(|e| format!("calls[{i}].{e}"))?;
+        let body = body_arg(item).map_err(|e| format!("calls[{i}].{e}"))?;
         out.push(ApiItem {
             operation,
             args,
@@ -2123,7 +2142,7 @@ mod tests {
             (
                 "vimma_api_call",
                 r#"{"service":"github","operation":"x","body":"text"}"#,
-                "body must be an object",
+                "body must be an object, or a list of objects",
             ),
             (
                 "vimma_api_call",
@@ -2251,6 +2270,10 @@ mod tests {
             r#"{{"service":"github","calls":[{},{{"operation":"x","body":"text"}}]}}"#,
             item(1)
         );
+        let bad_list = format!(
+            r#"{{"service":"github","calls":[{},{{"operation":"x","body":[{{"a":1}},null]}}]}}"#,
+            item(1)
+        );
         let stray = format!(
             r#"{{"service":"github","calls":[{},{{"operation":"x","method":"DELETE"}}]}}"#,
             item(1)
@@ -2274,7 +2297,14 @@ mod tests {
                 bad_args.as_str(),
                 "calls[1].args must be an object of parameters",
             ),
-            (bad_body.as_str(), "calls[1].body must be an object"),
+            (
+                bad_body.as_str(),
+                "calls[1].body must be an object, or a list of objects",
+            ),
+            (
+                bad_list.as_str(),
+                "calls[1].body must be an object, or a list of objects",
+            ),
             (stray.as_str(), "unknown argument \"calls[1].method\""),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_api_call", arguments))
@@ -2283,6 +2313,36 @@ mod tests {
             };
             let t = tool_error_text(&r);
             assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    /// recorded-apis decision 49: a body is an object or a list of objects, nothing else; how
+    /// many elements, and whether the operation takes a list, is the browser's check.
+    #[test]
+    fn a_list_body_holds_only_objects() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for body in [r#"[{"a":1},2]"#, r#"[[{"a":1}]]"#, r#"[{"a":1},null]"#, "7"] {
+            let arguments = format!(r#"{{"service":"shop","operation":"x","body":{body}}}"#);
+            let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_api_call", &arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(
+                t.contains("body must be an object, or a list of objects"),
+                "{arguments}: {t}"
+            );
+        }
+        for body in ["[]", "[{}]", r#"[{"a":[1]},{"b":{"c":2}}]"#] {
+            let arguments = format!(r#"{{"service":"shop","operation":"x","body":{body}}}"#);
+            assert!(
+                matches!(
+                    handle(&mut p, &call_line(8, "vimma_api_call", &arguments)),
+                    Action::Call(_)
+                ),
+                "{arguments}: refused"
+            );
         }
     }
 
@@ -2585,6 +2645,18 @@ mod tests {
             (
                 "vimma_api_call",
                 r#"{"service":"github","operation":"issues/create","args":{"owner":"o","repo":"r"},"body":{"title":"Crash","labels":["bug"]},"fields":["number"],"max_chars":1000}"#,
+                "agent-api-call",
+            ),
+            // recorded-apis decision 49: a list of objects, for an operation whose page sends
+            // one, alone and in a batch.
+            (
+                "vimma_api_call",
+                r#"{"service":"shop","operation":"patch-api-basket-p1","args":{"p1":"b-1"},"body":[{"productId":"6410405082657","amount":2},{}]}"#,
+                "agent-api-call",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"shop","calls":[{"operation":"patch-api-basket-p1","body":[{"amount":1}]},{"operation":"post-api-list","body":{"a":1}}]}"#,
                 "agent-api-call",
             ),
             (
