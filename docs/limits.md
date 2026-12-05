@@ -226,6 +226,11 @@ the [user guide](guide.md); planned work is on the
   the agent's grant. What an agent reads with your token can leave in the address of a page it
   opens later, as page text can.
 - An API write's question cuts each value at 40 columns; `:mcp request` shows the whole body.
+- An agent asks for a recording of a site's API (`vimma_api_record`, behind
+  `vimma.feature.api_record`) at most 3 times a minute and 10 times on one connection or in one
+  task of a conversation; after your `n`, it is not asked about that site again until that task
+  or connection ends. One recording runs at a time, and it records every agent tab on the site,
+  so a second agent at work on the same site meanwhile is recorded too (shapes only).
 - `:mcp log` keeps the last 500 requests of the API tools (finding, calls and proposals) and the
   last 100 other agent requests, in memory only; older rows are gone.
 - The rates of API calls, a service's pause after it asks Vimma to wait (at most 5 minutes) and

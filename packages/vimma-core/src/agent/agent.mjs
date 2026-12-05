@@ -193,6 +193,7 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
   "agent-api-propose": "vimma_api_propose",
+  "agent-api-record": "vimma_api_record",
   "agent-save": "vimma_save",
 });
 /**
@@ -401,6 +402,7 @@ const API_LOG_TOOLS = new Set([
   AGENT_TOOLS["agent-api-find"],
   AGENT_TOOLS["agent-api-call"],
   AGENT_TOOLS["agent-api-propose"],
+  AGENT_TOOLS["agent-api-record"],
 ]);
 
 /**

@@ -94,6 +94,7 @@ describe("protocol 2 constants", () => {
       "agent-api-find",
       "agent-api-call",
       "agent-api-propose",
+      "agent-api-record",
       "agent-save",
     ]);
     expect(AGENT_COMMANDS.some((c) => CONTROL_COMMANDS.includes(c))).toBe(false);

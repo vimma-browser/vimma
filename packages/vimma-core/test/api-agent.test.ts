@@ -23,6 +23,8 @@ import {
   signInAskDue,
   signInContainer,
   signInAgain,
+  siteMessage,
+  problemText,
   signInWhat,
   siteServices,
   writeRecord,
@@ -1479,6 +1481,104 @@ describe("where to sign in (recorded-apis behaviours 24 and 29)", () => {
     );
     for (const text of [noSiteCookie("conversation"), signInAgain("shop", 401, "workspace")]) {
       expect(text).not.toContain("shared_sign_in");
+    }
+  });
+
+  // recorded-apis behaviour 29: a 401 or 403 whose JSON reply says why (a client too old, a type
+  // the site wants) is told what the site said, as untrusted content, so that "sign in" is not
+  // given as the cause; sign in stays the advice when the reply is about that.
+  test("a 401 or 403 with a message says what the site said, inside the delimiters", () => {
+    const said = siteMessage(
+      "application/json",
+      JSON.stringify({ error: { message: "Client version is too old - reload" } }),
+    );
+    expect(said).toBe("Client version is too old - reload");
+    expect(signInAgain("shop", 401, "workspace", said)).toBe(
+      "shop: the site answered 401 and said:\n" +
+        `${UNTRUSTED_OPEN}\nClient version is too old - reload\n${UNTRUSTED_CLOSE}\n` +
+        "If it asks you to sign in, sign in on the site's pages in the agent workspace, then " +
+        "call again; otherwise use the site's pages",
+    );
+    for (const [text, out] of [
+      [
+        '{"message":"Not Acceptable: use application/x.search+json"}',
+        "Not Acceptable: use application/x.search+json",
+      ],
+      ['{"error":"invalid_client"}', "invalid_client"],
+      ['{"errors":[{"message":"Unauthorized"}]}', "Unauthorized"],
+      [
+        '{"detail":"Authentication credentials were not provided."}',
+        "Authentication credentials were not provided.",
+      ],
+      ['{"title":"Forbidden"}', "Forbidden"],
+      ['{"ok":false}', null],
+      ["<html>Sign in</html>", null],
+      ['"just text"', null],
+    ] as const) {
+      expect(siteMessage(text.startsWith("<") ? "text/html" : "application/json", text), text).toBe(
+        out,
+      );
+    }
+    // A message that spells a value the call sent (a derived value, RA12), in any width, or one
+    // from a derived value's source field, is not told; folded, a full-width token is one.
+    const json = (m: unknown) => JSON.stringify(m);
+    expect(
+      siteMessage("application/json", json({ message: "bad token abc123def4" }), {
+        secrets: ["abc123def4"],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ message: "bad token ａｂｃ１２３ｄｅｆ４" }), {
+        secrets: ["abc123def4"],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ message: "Zm9v+YmFy/YmF6+cXV4/Y29yZ2U=" }), {
+        secrets: ["Zm9v+YmFy/YmF6+cXV4/Y29yZ2U="],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ detail: "x", message: "from the source" }), {
+        omit: ["message"],
+      }),
+    ).toBe("x");
+    expect(
+      siteMessage(
+        "application/json",
+        json({ message: "invalid ＡＢＣＤ１２３４ＥＦＧＨ５６７８ＩＪＫＬ" }),
+      ),
+    ).toBeNull();
+    // At most 200 characters once folded.
+    const wide = siteMessage("application/json", json({ message: "\ufdfa".repeat(50) }));
+    expect(wide?.length).toBe(200);
+    // A message that echoes a token is not told.
+    for (const m of ["bad csrf tok-00000042abcdef12", "session 9f86d081884c7d65 expired"]) {
+      expect(siteMessage("application/json", JSON.stringify({ message: m })), m).toBeNull();
+    }
+    expect(siteMessage("application/json", '{"message":"internationalization failed"}')).toBe(
+      "internationalization failed",
+    );
+    // Cut, one line.
+    const long = siteMessage(
+      "application/json",
+      JSON.stringify({ message: `a\nb ${"x".repeat(500)}` }),
+    );
+    expect(long?.length).toBe(200);
+    expect(long).not.toContain("\n");
+  });
+});
+
+describe("the problem of a 4xx reply (behaviour 14)", () => {
+  test("400, 404 and 422 are the arguments; any other 4xx is the call", () => {
+    for (const status of [400, 404, 422]) {
+      expect(problemText(status)).toBe(
+        `the service refused the arguments (${status}): its reply says why`,
+      );
+    }
+    for (const status of [403, 405, 409, 410, 415]) {
+      expect(problemText(status)).toBe(
+        `the service refused the call (${status}): its reply says why`,
+      );
     }
   });
 });

@@ -133,6 +133,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/privatepair.mjs": typeof import("../src/browser/base/content/vimma/core/privatepair.mjs");
   "chrome://browser/content/vimma/core/privatews.mjs": typeof import("../src/browser/base/content/vimma/core/privatews.mjs");
   "chrome://browser/content/vimma/core/prompt-keys.mjs": typeof import("../src/browser/base/content/vimma/core/prompt-keys.mjs");
+  "chrome://browser/content/vimma/core/record-ask.mjs": typeof import("../src/browser/base/content/vimma/core/record-ask.mjs");
   "chrome://browser/content/vimma/core/recorded-caps.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-caps.mjs");
   "chrome://browser/content/vimma/core/recorded-constants.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-constants.mjs");
   "chrome://browser/content/vimma/core/recorded-derive.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-derive.mjs");

@@ -14,6 +14,7 @@
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
+import { nfkc } from "../text/strings.mjs";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
@@ -465,10 +466,77 @@ export const noSiteCookie = (signIn) => `sign in on the site's page ${signInPlac
  * The tool error of a recorded call answered 401 or 403 (behaviour 29): a sign-in matter, not a
  * change of the site, so it marks nothing and says where to sign in, by the call's container.
  * @param {string} name @param {number} status @param {"conversation" | "workspace"} signIn
+ * @param {string | null} [said]  siteMessage's of the reply
  */
-export const signInAgain = (name, status, signIn) =>
-  `${name}: the site answered ${status}: sign in on the site's pages ${signInPlace(signIn)}, ` +
-  "then call again";
+export const signInAgain = (name, status, signIn, said = null) =>
+  said === null
+    ? `${name}: the site answered ${status}: sign in on the site's pages ${signInPlace(signIn)}, ` +
+      "then call again"
+    : // What the site said may name another cause (a client too old, a type it wants): it is
+      // told, as untrusted content, and sign in stays the advice only when it is about that.
+      `${name}: the site answered ${status} and said:\n${wrapUntrusted(said)}\n` +
+      `If it asks you to sign in, sign in on the site's pages ${signInPlace(signIn)}, then call ` +
+      "again; otherwise use the site's pages";
+
+/** The most characters of a site's message that a tool error holds (siteMessage). */
+const SAID_CHARS = 200;
+
+/**
+ * The message a JSON error reply holds, as APIs commonly put it (`error.message`, `message`,
+ * `error`, `errors[0].message`, `detail`, `title`): folded (NFKC), one line of at most SAID_CHARS,
+ * or null for a reply that is not JSON, holds none, or holds what must not reach the agent: a
+ * value the call sent (`secrets`, a derived value, recorded-apis RA12), a field a derived value
+ * comes from (`omit`), or what reads as a token, since a refusal's reply skips the scrubbing a
+ * result gets. Site text, so the caller wraps it as untrusted.
+ * @param {string} contentType @param {string} text
+ * @param {{ secrets?: import("./api-reply.mjs").Secrets, omit?: readonly string[] }} [keep]
+ * @returns {string | null}
+ */
+export function siteMessage(contentType, text, { secrets, omit = [] } = {}) {
+  // As a recorded call's reply is read (readsAsJson): JSON under a text or script type too.
+  if (!readsAsJson(contentType, text, MAX_REPLY_BYTES)) return null;
+  /** @type {unknown} */
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  /** @param {unknown} x @param {string} key @returns {unknown} */
+  const at = (x, key) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? /** @type {Record<string, unknown>} */ (x)[key]
+      : undefined;
+  const errors = at(v, "errors");
+  /** @type {[string, unknown][]} each candidate with its top-level field */
+  const candidates = [
+    ["error", at(at(v, "error"), "message")],
+    ["message", at(v, "message")],
+    ["error", at(v, "error")],
+    ["errors", Array.isArray(errors) ? at(errors[0], "message") : undefined],
+    ["detail", at(v, "detail")],
+    ["title", at(v, "title")],
+  ];
+  const left = new Set(omit.map((path) => path.split(".")[0]));
+  const found = candidates.find(
+    ([top, m]) => !left.has(top) && typeof m === "string" && m.trim() !== "",
+  )?.[1];
+  if (found === undefined) return null;
+  // Folded before the checks and the cut, as the wrapper folds it: a full-width token is one.
+  let said = nfkc(/** @type {string} */ (found))
+    .replace(/\s+/g, " ")
+    .trim();
+  if (said.length > SAID_CHARS) {
+    const last = said.charCodeAt(SAID_CHARS - 1);
+    said = said.slice(0, last >= 0xd800 && last <= 0xdbff ? SAID_CHARS - 1 : SAID_CHARS);
+  }
+  if (TOKEN_LIKE.test(said)) return null;
+  if (secrets !== undefined && scrubToken(said, secrets) !== said) return null;
+  return said;
+}
+
+/** A run of 16 or more letters, digits, `_` and `-` with a digit in it: a token, not a word. */
+const TOKEN_LIKE = /(?=[\w-]{16})[\w-]*\d[\w-]*/;
 
 /**
  * Whether behaviour 41's question is due, in the place of the no-cookie refusal (step 3 of
@@ -810,9 +878,20 @@ function problemOf(status, retryAfter, service, token) {
   }
   if (status >= 500)
     return `the service failed (${status}): try again later, or use the service's pages`;
-  if (status >= 400) return `the service refused the arguments (${status}): its reply says why`;
+  // A 400, 404 or 422 is most often a wrong argument or id; another 4xx (a 403, a 409 conflict,
+  // a 415) refuses the call for a reason its reply gives.
+  if ([400, 404, 422].includes(status)) {
+    return `the service refused the arguments (${status}): its reply says why`;
+  }
+  if (status >= 400) return `the service refused the call (${status}): its reply says why`;
   return "";
 }
+
+/**
+ * The problem line of a reply of `status` without a token or a Retry-After (problemOf).
+ * @param {number} status
+ */
+export const problemText = (status) => problemOf(status, "", "", false);
 
 /** @param {number} bytes */
 const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;

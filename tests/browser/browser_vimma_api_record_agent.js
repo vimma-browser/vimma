@@ -1,0 +1,445 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md, behaviours 46 to 53, decisions 29 to 36, and
+// docs/security/23-recorded-apis.md RA14, docs/security/12-agents-mcp.md M94. An agent asks for a
+// recording with `agent-api-record`: the start is asked every time, under any grant, with `y` and
+// `n` only, and nothing is observed before the `y`; a no holds for the site; the checks refuse
+// before anything is asked; the recording follows the agent across its tabs and does not stop
+// with one; a stop asks nothing and ends only the caller's own recording; the recording ends
+// with the connection, and a conversation's with its task.
+
+"use strict";
+
+/* global Client -- from head_vimma_control.js */
+/* global installShop, openShop, loadShopTab, shopCall, addShopTask, shopAgentContainer,
+   withShopRecording, startShopRecording, shopStatusText, shopNoticeText, SHOP_PAGE
+   -- from head_vimma_api_record.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ApiRecorder } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { AgentTabOwners, builtinHello, endRecordingOf, forgetAgentConnection, runAgentCommand } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
+const { questionLine, isRecordAsk } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
+
+const RUNS = "a recording already runs in Vimma: one runs at a time";
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/** An agent connection after its hello. @param {string} [name] */
+async function agentClient(name = "shop-agent") {
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name } });
+  return c;
+}
+
+/** The oldest waiting question, once there is one. */
+async function question() {
+  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+}
+
+/** A grant for `c`, made on a list of its tabs answered `a`. @param {Client} c */
+async function grant(c) {
+  const id = c.request("agent-tabs", {});
+  AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+  await c.response(id);
+}
+
+/** The question's text. @param {AskedQuestion} q */
+const textOf = (q) =>
+  questionLine(q, { grantMinutes: 0 })
+    .parts.map((p) => p.text)
+    .join("");
+
+/**
+ * The id `c` knows `tab` by, from its list of tabs (under a grant).
+ * @param {Client} c @param {MozTabbrowserTab} tab
+ */
+async function idOf(c, tab) {
+  const url = tab.linkedBrowser.currentURI.spec;
+  const r = await c.call("agent-tabs", {});
+  const tabs = /** @type {{ id: string, url: string }[]} */ (r.result?.tabs ?? []);
+  const found = tabs.filter((t) => t.url === url);
+  Assert.ok(found.length, `the agent sees ${url}`);
+  return found[found.length - 1].id;
+}
+
+/**
+ * Sends a start of `name` on `tab` and returns its request id.
+ * @param {Client} c @param {string} tab @param {string} [name]
+ */
+const start = (c, tab, name = "shop") =>
+  c.request("agent-api-record", { action: "start", name, tab });
+
+/** The waiting start's own question, once there is one. */
+async function startQuestion() {
+  await until(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
+  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => isRecordAsk(q)));
+}
+
+/** @param {{ result?: Record<string, unknown>, error?: { code: string, message: string } }} r */
+const errorOf = (r) => r.error?.message ?? "";
+
+// Behaviours 46, 48, 50 to 53: the question with who asks, nothing observed before its `y`; the
+// mark and the notice; a second tab observed and the first one's close stopping nothing; the
+// stop asks nothing, gives the counts, and the same connection finds what was seen.
+addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const c = await agentClient();
+    await grant(c);
+    const first = await openShop();
+    const id = await idOf(c, first);
+
+    const asked = start(c, id);
+    const q = await startQuestion();
+    Assert.equal(
+      textOf(q),
+      '▲ shop-agent wants to record example.com as "shop". Vimma keeps the shapes of the ' +
+        "site's JSON requests, not their values. The site may not allow automated use and may " +
+        "restrict your account.",
+      "the question of :api record, with who asks in front, asked under the grant",
+    );
+    Assert.equal(questionLine(q, { grantMinutes: 0 }).hint, "y record · n no");
+    await shopCall(first, "session");
+    Assert.strictEqual(ApiRecorder.running, null, "nothing is observed before the yes");
+    // A grant, a count's grant or a mute answers nothing: only y and a no do.
+    AgentGate.answer(q.id, { kind: "grant", minutes: 5 });
+    AgentGate.answer(q.id, { kind: "mute" });
+    AgentGate.answer(q.id, { kind: "more" });
+    Assert.ok(
+      AgentGate.waiting.some((x) => x.id === q.id),
+      "a grant, a mute or an m leaves it waiting",
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(asked);
+    Assert.deepEqual(
+      r.result,
+      { recording: "shop", site: "example.com", state: "recording", minutes: 30, requests: 1000 },
+      "the start says it runs, with its caps",
+    );
+    Assert.equal(ApiRecorder.running?.by !== null, true, "the agent's recording runs");
+    await until(
+      () =>
+        shopNoticeText() ===
+        "recording shop on example.com for shop-agent: :api record stop ends it",
+      "the user is told which agent records",
+    );
+    await until(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
+
+    await shopCall(first, "product", [1]);
+    const second = await openShop();
+    await shopCall(second, "search", ["oat"]);
+    BrowserTestUtils.removeTab(first);
+    await shopCall(second, "basket");
+    await until(() => ApiRecorder.status()?.count === 3, "both tabs' requests are seen");
+    Assert.ok(ApiRecorder.running, "the close of the first tab stopped nothing");
+
+    const stop = await c.call("agent-api-record", { action: "stop" });
+    Assert.equal(AgentGate.waiting.length, 0, "the stop asked nothing");
+    Assert.deepEqual(
+      stop.result,
+      { recording: "shop", site: "example.com", state: "stopped", operations: 3, excluded: 0 },
+      "the stop gives the counts",
+    );
+    Assert.ok(!ApiRecorder.running, "it stopped");
+    Assert.equal(ApiRecorder.seen("shop")?.reason, "agent", "its agent stopped it");
+    const found = await c.call("agent-api-find", { service: "shop", query: "products" });
+    Assert.ok(!found.error, `the same connection finds the seen list: ${errorOf(found)}`);
+    const again = await c.call("agent-api-record", { action: "stop" });
+    Assert.equal(
+      /** @type {{ reason?: string }} */ (again.result)?.reason,
+      "agent",
+      "a second stop says it had stopped already",
+    );
+    c.close();
+  });
+});
+
+// Behaviour 49: an `n` is a tool error, and a second start for the site is refused with no
+// question until the connection ends; the fourth start in a minute is `busy`.
+addShopTask(async function a_no_holds_for_the_site_and_starts_are_counted() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const c = await agentClient();
+    await grant(c);
+    const tab = await openShop();
+    const id = await idOf(c, tab);
+    const asked = start(c, id);
+    AgentGate.answer((await startQuestion()).id, { kind: "deny" });
+    const no = await c.response(asked);
+    Assert.equal(no.error?.code, "denied");
+    Assert.equal(
+      errorOf(no),
+      "the user said no to recording example.com: do the task without a recording; the user " +
+        "can start one with :api record <name>",
+    );
+    const again = await c.call("agent-api-record", { action: "start", name: "shop", tab: id });
+    Assert.equal(AgentGate.waiting.length, 0, "nothing is asked again");
+    Assert.equal(errorOf(again), errorOf(no), "the no holds for the site");
+    const third = await c.call("agent-api-record", { action: "start", name: "shop", tab: id });
+    Assert.equal(errorOf(third), errorOf(no));
+    const fourth = await c.call("agent-api-record", { action: "start", name: "shop", tab: id });
+    Assert.equal(fourth.error?.code, "denied");
+    Assert.equal(fourth.error?.reason, "busy", "the fourth start in a minute is busy");
+    Assert.strictEqual(ApiRecorder.running, null, "nothing records");
+    c.close();
+
+    // A new connection starts again (decision 33).
+    const d = await agentClient("shop-agent-2");
+    await grant(d);
+    const asked2 = start(d, await idOf(d, tab));
+    AgentGate.answer((await startQuestion()).id, { kind: "deny" });
+    Assert.equal((await d.response(asked2)).error?.code, "denied");
+    d.close();
+  });
+});
+
+// Behaviour 47: each refusal before anything is asked; without a grant, a start while a
+// recording runs asks the question of any command first, and its no holds for the site.
+addShopTask(async function the_refusals_come_before_the_question() {
+  await installShop();
+  await withShopRecording('[mcp]\napi_propose = "off"\n', async () => {
+    const c = await agentClient();
+    await grant(c);
+    const tab = await openShop();
+    const id = await idOf(c, tab);
+    const off = await c.call("agent-api-record", { action: "start", name: "shop", tab: id });
+    Assert.ok(/proposals are off/.test(errorOf(off)), "api_propose off refuses a start");
+    Assert.equal(AgentGate.waiting.length, 0);
+    c.close();
+  });
+  await withShopRecording("", async () => {
+    const c = await agentClient();
+    await grant(c);
+    const shop = await openShop();
+    const notMine = await c.call("agent-api-record", {
+      action: "start",
+      name: "shop",
+      tab: "99999999",
+    });
+    Assert.equal(notMine.error?.code, "invalid-args", "a tab that is not the agent's");
+    // An http page: HTTPS-First would upgrade it, which the user's own setting decides.
+    await SpecialPowers.pushPrefEnv({ set: [["dom.security.https_first", false]] });
+    const plain = await loadShopTab(
+      shopAgentContainer(),
+      SHOP_PAGE.replace("https://example.com", "http://example.com"),
+    );
+    const http = await c.call("agent-api-record", {
+      action: "start",
+      name: "shop",
+      tab: await idOf(c, plain),
+    });
+    Assert.equal(errorOf(http), "the page is not https: only https is recorded");
+    BrowserTestUtils.removeTab(plain);
+    await SpecialPowers.popPrefEnv();
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+
+    // The user's own recording runs: one at a time, and its name and site stay unsaid.
+    await startShopRecording(shop, "mine");
+    const busy = await c.call("agent-api-record", {
+      action: "start",
+      name: "shop",
+      tab: await idOf(c, shop),
+    });
+    Assert.equal(errorOf(busy), RUNS);
+    const stopNone = await c.call("agent-api-record", { action: "stop" });
+    Assert.equal(errorOf(stopNone), "no recording that you started runs");
+    Assert.equal(ApiRecorder.running?.name, "mine", "the user's recording runs on");
+    c.close();
+
+    // A refusal that does not depend on the recording comes first, with no question (RA8).
+    const e = await agentClient("ungranted-probe");
+    await SpecialPowers.pushPrefEnv({ set: [["dom.security.https_first", false]] });
+    const plain2 = await loadShopTab(
+      shopAgentContainer(),
+      SHOP_PAGE.replace("https://example.com", "http://example.com"),
+    );
+    const tabs2 = e.request("agent-tabs", {});
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const listed = /** @type {{ id: string, url: string }[]} */ (
+      (await e.response(tabs2)).result?.tabs ?? []
+    );
+    const plainId = listed.filter((t) => t.url.startsWith("http:")).pop()?.id;
+    const http2 = await e.call("agent-api-record", {
+      action: "start",
+      name: "shop",
+      tab: /** @type {string} */ (plainId),
+    });
+    Assert.equal(errorOf(http2), "the page is not https: only https is recorded");
+    Assert.equal(AgentGate.waiting.length, 0, "asked nothing, although a recording runs");
+    BrowserTestUtils.removeTab(plain2);
+    await SpecialPowers.popPrefEnv();
+    e.close();
+
+    // Without a grant: the question every command asks comes first, and its no holds.
+    const d = await agentClient("ungranted");
+    const tabs = d.request("agent-tabs", {});
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const list = /** @type {{ id: string, url: string }[]} */ (
+      (await d.response(tabs)).result?.tabs
+    );
+    const shopId = list.filter((t) => t.url === shop.linkedBrowser.currentURI.spec).pop()?.id;
+    const first = start(d, /** @type {string} */ (shopId));
+    const m1 = await question();
+    Assert.ok(!isRecordAsk(m1), "the question of any command, not the start's own");
+    AgentGate.answer(m1.id, { kind: "once" });
+    Assert.equal(errorOf(await d.response(first)), RUNS, "said only after that question");
+    const second = start(d, /** @type {string} */ (shopId));
+    AgentGate.answer((await question()).id, { kind: "deny" });
+    Assert.equal((await d.response(second)).error?.reason, "user");
+    const third = await d.call("agent-api-record", {
+      action: "start",
+      name: "shop",
+      tab: /** @type {string} */ (shopId),
+    });
+    Assert.equal(AgentGate.waiting.length, 0, "after that no, nothing is asked");
+    Assert.ok(errorOf(third).startsWith("the user said no to recording example.com"));
+    d.close();
+  });
+});
+
+// Behaviour 48, M8: a tab that moved to another site while the question waited records nothing.
+addShopTask(async function a_tab_that_left_the_site_while_asked_records_nothing() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const c = await agentClient();
+    await grant(c);
+    const tab = await openShop();
+    const asked = start(c, await idOf(c, tab));
+    const q = await startQuestion();
+    const elsewhere = SHOP_PAGE.replace("https://example.com", "https://example.org");
+    BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, elsewhere);
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, { wantLoad: elsewhere });
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(asked);
+    Assert.equal(r.error?.code, "failed");
+    Assert.ok(/nothing was recorded$/.test(errorOf(r)), errorOf(r));
+    Assert.strictEqual(ApiRecorder.running, null, "nothing records");
+    Assert.equal(ApiRecorder.seen("shop"), null, "and no seen list was left");
+    await until(
+      () => shopNoticeText().startsWith("recording shop did not start: the tab is on example.org"),
+      "the user is told it did not start",
+    );
+    c.close();
+  });
+});
+
+// Behaviours 51 and 52: the connection's close stops it with the notice; `:mcp revoke` does not;
+// `:api record stop` and a cap end it, and the agent's stop then says why.
+addShopTask(async function how_an_agents_recording_ends() {
+  await installShop();
+  await withShopRecording("[mcp]\nrecord_max_minutes = 1\n", async () => {
+    /** @param {string} name */
+    const running = async (name) => {
+      const c = await agentClient(name);
+      await grant(c);
+      const tab = await openShop();
+      const asked = start(c, await idOf(c, tab));
+      AgentGate.answer((await startQuestion()).id, { kind: "once" });
+      Assert.equal((await c.response(asked)).result?.state, "recording");
+      return { c, tab };
+    };
+
+    const one = await running("closes");
+    AgentGate.revoke();
+    Assert.ok(ApiRecorder.running, ":mcp revoke does not stop it");
+    one.c.close();
+    await until(
+      () =>
+        shopNoticeText() === "recording shop stopped, its agent disconnected: no operation seen",
+      "the connection's close stops it with its notice",
+    );
+    Assert.equal(ApiRecorder.seen("shop")?.reason, "agent-gone");
+
+    const two = await running("user-stops");
+    ApiRecorder.stop("command");
+    const told = await two.c.call("agent-api-record", { action: "stop" });
+    Assert.equal(
+      /** @type {{ reason?: string }} */ (told.result)?.reason,
+      "command",
+      "the user's stop is told to the agent",
+    );
+    two.c.close();
+
+    // A minute of record_max_minutes lasts 200 ms from here: the next recording's time cap.
+    ApiRecorder.limits.minuteMs = 200;
+    const three = await running("capped");
+    await until(() => !ApiRecorder.running, "the time cap stops it");
+    const capped = await three.c.call("agent-api-record", { action: "stop" });
+    Assert.equal(
+      /** @type {{ reason?: string }} */ (capped.result)?.reason,
+      "time",
+      "a stop after the cap gives the reason",
+    );
+    three.c.close();
+  });
+});
+
+// Behaviour 51, decision 32: a conversation's recording observes its own container's tabs and
+// ends when its task ends.
+addShopTask(async function a_conversations_recording_ends_with_its_task() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const conn = "builtin:api-record-agent";
+    const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+    /** @type {Parameters<typeof builtinHello>[1]} */
+    const state = {};
+    builtinHello(conn, state, { client: "built-in · groceries" });
+    AgentTabOwners.storedId(conn, uid);
+    AgentGate.grantConnection(conn);
+    AgentGate.task(conn, true);
+    const userContextId = WorkspaceStore.createConversationContainer(uid);
+    try {
+      const tab = await openShop({ userContextId });
+      AgentTabOwners.give(tab, conn);
+      const tabs = /** @type {{ tabs: { id: string }[] }} */ (
+        await runAgentCommand(conn, state, "agent-tabs", {})
+      ).tabs;
+      const asked = runAgentCommand(conn, state, "agent-api-record", {
+        action: "start",
+        name: "shop",
+        tab: tabs[tabs.length - 1].id,
+      });
+      AgentGate.answer((await startQuestion()).id, { kind: "once" });
+      Assert.equal((await asked).state, "recording");
+      await shopCall(tab, "product", [1]);
+      await until(() => ApiRecorder.status()?.count === 1, "its own container's request is seen");
+      endRecordingOf(conn, "task-ended");
+      await until(
+        () =>
+          shopNoticeText() ===
+          "recording shop stopped, its agent's task ended: 1 operation seen (:api lists them)",
+        "the task's end stops it",
+      );
+      const told = /** @type {{ reason?: string }} */ (
+        await runAgentCommand(conn, state, "agent-api-record", { action: "stop" })
+      );
+      Assert.equal(told.reason, "task-ended");
+    } finally {
+      AgentGate.task(conn, false);
+      AgentGate.disconnect(conn);
+      forgetAgentConnection(conn);
+      await WorkspaceStore.deleteConversationContainer(uid);
+    }
+  });
+});

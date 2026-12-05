@@ -357,9 +357,10 @@ type ShopLogEntry = {
  * is missing; `fewer`: every JSON object reply without its last top-level field; `html`: a 200
  * HTML challenge page; `html-error`: that page with `code` (default 404), as a site's or a
  * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
- * `off`: as recorded. `path` limits it to paths that start with it.
+ * `off`: as recorded. `path` limits it to paths that start with it; `said` makes `status`'s reply
+ * `{ "error": { "message": said } }`, or `{}` for "".
  * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
- * @param {{ code?: number, retry?: number, path?: string }} [options]
+ * @param {{ code?: number, retry?: number, path?: string, said?: string }} [options]
  */
 declare function setShopDrift(
   mode: "status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off",
@@ -367,10 +368,12 @@ declare function setShopDrift(
     code,
     retry,
     path,
+    said,
   }?: {
     code?: number;
     retry?: number;
     path?: string;
+    said?: string;
   },
 ): Promise<void>;
 /**

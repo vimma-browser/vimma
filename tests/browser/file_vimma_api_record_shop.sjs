@@ -133,7 +133,7 @@ const REASONS = {
  * @property {number} minted  session tokens made so far
  * @property {Record<string, { id: string, lines: number }[]>} orders  by user
  * @property {number} placed  orders made so far
- * @property {{ mode: string, code: number, retry: number, path: string }} drift
+ * @property {{ mode: string, code: number, retry: number, path: string, said?: string }} drift
  */
 
 /** @returns {ShopState} */
@@ -608,7 +608,12 @@ function shapedList(request, state, user, body) {
 function drifted(r, state, path) {
   const { mode, code, path: only } = state.drift;
   if (only && !path.startsWith(only)) return r;
-  if (mode === "status") return reply(code, { error: "this API has changed" });
+  if (mode === "status") {
+    // `said`: a reply that holds that message, as an API's error says why; "": none.
+    const { said } = state.drift;
+    if (said === undefined) return reply(code, { error: "this API has changed" });
+    return reply(code, said === "" ? {} : { error: { message: said } });
+  }
   if (mode === "html" || mode === "html-error") {
     return {
       status: mode === "html" ? 200 : code,
@@ -770,6 +775,7 @@ function handleRequest(request, response) {
       code: Number(params.get("code")) || 404,
       retry: Number(params.get("retry")) || 0,
       path: params.get("path") ?? "",
+      ...(params.has("said") ? { said: params.get("said") ?? "" } : {}),
     };
     save(state);
     json(response, 200, { drift: state.drift });
