@@ -46,6 +46,8 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  * @property {string[]} writes
  * @property {number} total  the seen operations of the description
  * @property {string} recorded  the description's day
+ * @property {[string, string][]} media  each proposed operation's kept `Accept`, as
+ *   [id, media type], in the order of `only` (behaviour 56): the question names them
  */
 
 /**
@@ -245,7 +247,24 @@ function proposalOf(name, purpose, description, named) {
     writes,
     total: description.operations.length,
     recorded: description.recorded,
+    media: [...reads, ...writes].flatMap((id) => {
+      const accept = chosen.find((op) => op.id === id)?.accept;
+      return typeof accept === "string" ? [/** @type {[string, string]} */ ([id, accept])] : [];
+    }),
   };
+}
+
+/**
+ * The media types a question names (behaviour 60), each with the ids that send it, in the order
+ * first listed: `sends Accept application/x.shop+json;version=2 with search-products`.
+ * @param {readonly (readonly [string, string])[]} media  [id, media type]
+ * @returns {[string, string[]][]}
+ */
+export function mediaGroups(media) {
+  /** @type {Map<string, string[]>} */
+  const groups = new Map();
+  for (const [id, type] of media) groups.set(type, [...(groups.get(type) ?? []), id]);
+  return [...groups];
 }
 
 /** `n` with its thousands grouped, as `1,281`. @param {number} n */
@@ -284,6 +303,11 @@ export function recordedProposeWhat(
   // request` can mark each id of `only` as a read or a write.
   const reads = asked ? proposal.reads.filter((id) => asked.has(id)) : proposal.reads;
   const writes = asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes;
+  // A widening names the media types of the operations it adds (behaviour 60).
+  const media = (proposal.media ?? []).filter(([id]) => !asked || asked.has(id));
+  const sends = mediaGroups(media)
+    .map(([type, ids]) => ` · sends Accept ${type} with ${ids.join(", ")}`)
+    .join("");
   const count =
     `${asked ? "adds " : ""}${grouped(reads.length + writes.length)} of ` +
     `${grouped(proposal.total)} operation${proposal.total === 1 ? "" : "s"}`;
@@ -298,11 +322,13 @@ export function recordedProposeWhat(
     writes: [...proposal.writes],
     total: proposal.total,
     only: [...proposal.only],
+    // Every id of `only`, as `:mcp request` lists them all; the question names what it adds.
+    media: (proposal.media ?? []).map(([id, type]) => [id, type]),
     lifetime,
     // The purpose last and in quotes, after Vimma's own facts (agent-apis review of Delivery 11).
     detail:
-      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ${listed(reads, writes)} · ` +
-      `for ${JSON.stringify(proposal.purpose)}`,
+      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ${listed(reads, writes)}` +
+      `${sends} · for ${JSON.stringify(proposal.purpose)}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
     ...(signIn === "workspace" ? { signIn } : {}),

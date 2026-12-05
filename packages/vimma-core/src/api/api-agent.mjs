@@ -762,11 +762,16 @@ function entryFields(entries) {
  * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
  * that does not parse as one escaped JSON string. The headers Vimma sends for the user come
  * first, one `name: value` a line (behaviour 52); the index and the file hold both to printable
- * ASCII. A recorded call's derived headers follow, each by its source, never a value.
+ * ASCII. A recorded call's kept `Accept` comes before them, and its derived headers follow, each
+ * by its source, never a value.
  * @param {Readonly<ApiRequest>} request
  */
 export function requestText(request) {
   const headers = (request.headers ?? []).map(([name, value]) => `${name}: ${value}`);
+  // recorded-apis behaviour 56: a kept media type goes with the call in place of Vimma's own,
+  // so the user's view of the request shows it; keptMediaType held it to tokens.
+  const accept = request.recorded?.accept;
+  if (typeof accept === "string") headers.unshift(`Accept: ${accept}`);
   // recorded-apis behaviour 27: a derived header by its name and source, since its value is
   // fetched after the yes and shown to nobody.
   // readDescription holds their names to printable ASCII; any other is escaped all the same.

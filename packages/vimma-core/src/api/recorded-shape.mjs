@@ -17,7 +17,8 @@
  *   with another name, or more than MAX_SHAPE_FIELDS, is the plain "object" (gap G6): a map keyed
  *   by ids or addresses would otherwise put those into the description as names; a query name
  *   may add bracketed parts (`filter[q]`), each held to the same rule;
- * - header names are kept for the headers a page's script set, never a value;
+ * - header names are kept for the headers a page's script set, never a value, but for a
+ *   script-set `Accept`, kept as a media type when it passes behaviour 56's rule;
  * - a GraphQL document is kept only without a string or number literal and without a comment,
  *   because those may hold the user's data, while the rest is the site's program text.
  *
@@ -29,6 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
+import { OriginValues, keptMediaType, nameRefused } from "./recorded-constants.mjs";
 import { readsAsJson } from "./api-reply.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
@@ -901,6 +903,9 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {(string | null)[]} segments  a literal, or null for a parameter
  * @property {Set<string>} query
  * @property {Map<string, string>} headers  lower case to the name first seen
+ * @property {string | null | undefined} accept  the `Accept` every request that a script set one
+ *   for carried, as keptMediaType keeps it; undefined: none was set; null: one broke the rule, or
+ *   two differed
  * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
@@ -1082,6 +1087,7 @@ function heldOf(r) {
     segments,
     query,
     headers,
+    accept: acceptOf(o.requestHeaders),
     body,
     graphql: gql,
     ok: status >= 200 && status <= 299,
@@ -1096,6 +1102,23 @@ function heldOf(r) {
     keys: new Set(),
   };
 }
+
+/**
+ * The `Accept` a request's script set, as Held keeps it (behaviour 56): undefined when it carried
+ * none or the browser's own `*` `/` `*` (the Fetch standard's value when a script sets none).
+ * @param {unknown} requestHeaders @returns {Held["accept"]}
+ */
+function acceptOf(requestHeaders) {
+  if (!Array.isArray(requestHeaders)) return undefined;
+  const values = requestHeaders
+    .filter((pair) => Array.isArray(pair) && String(pair[0]).toLowerCase() === "accept")
+    .map((pair) => pair[1]);
+  if (values.length === 0 || (values.length === 1 && values[0] === "*/*")) return undefined;
+  return values.length === 1 ? keptMediaType(values[0], { list: true }) : null;
+}
+
+/** One operation's Accept from two of its parts. @param {Held["accept"]} a @param {Held["accept"]} b */
+const joinAccept = (a, b) => (a === undefined ? b : b === undefined || a === b ? a : null);
 
 /** @param {Record<string, FieldShape>} a @param {Record<string, FieldShape>} b */
 function mergeFields(a, b) {
@@ -1190,6 +1213,7 @@ function combine(a, b) {
     segments: a.segments.map((s, i) => (s === b.segments[i] ? s : null)),
     query: new Set([...a.query, ...b.query].slice(0, MAX_NAMES)),
     headers,
+    accept: joinAccept(a.accept, b.accept),
     body,
     graphql,
     ok: reply.ok,
@@ -1261,6 +1285,7 @@ function operationOf(h, id) {
     path: template(h.segments),
     query: [...h.query].sort(),
     headers: [...h.headers.values()].sort(),
+    ...(typeof h.accept === "string" ? { accept: h.accept } : {}),
     body: g ? null : h.body,
     ...(g && {
       graphql: {
@@ -1300,6 +1325,8 @@ export class RecordingShapes {
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
   #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
+  /** Test 2's values (behaviour 57): what a kept media type may not hold. */
+  #origin = new OriginValues();
 
   /** @param {{ site: string, maxOperations?: number }} options */
   constructor({ site, maxOperations = MAX_RECORDED_OPERATIONS }) {
@@ -1317,6 +1344,7 @@ export class RecordingShapes {
   observe(observation) {
     try {
       const r = readObservation(observation, this.#site);
+      if (r) this.#originOf(r);
       if (!r || !this.#takes(r)) return "ignored";
       if (exclusion(r)) {
         this.#excluded++;
@@ -1390,7 +1418,53 @@ export class RecordingShapes {
         ? !h.write && !h.graphql.unknown && [...h.graphql.types].every((t) => t === "query")
         : !h.write && (h.method === "GET" || h.method === "HEAD"));
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
-    this.#derive.request({ op: key, read, headers, cookie: cookies.join("; "), reply });
+    const matched = this.#derive.request({
+      op: key,
+      read,
+      headers,
+      cookie: cookies.join("; "),
+      reply,
+    });
+    // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
+    // every value that matched a source here counts, which is the stricter side.
+    for (const value of matched) this.#origin.add(value);
+  }
+
+  /**
+   * Hands test 2 the values of one request that a kept value may not hold: each cookie it sent,
+   * and the value of each header that carries a sign-in or that the browser sets. Every request
+   * the recorder saw counts, also one that leaves no shape.
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r
+   */
+  #originOf(r) {
+    if (!Array.isArray(r.o.requestHeaders)) return;
+    for (const pair of r.o.requestHeaders) {
+      if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
+        continue;
+      }
+      const lower = pair[0].toLowerCase();
+      // The media types are what is judged, so they are not values to judge them by.
+      if (lower === "accept" || lower === "content-type") continue;
+      if (lower === "cookie") {
+        for (const part of pair[1].split(";")) {
+          const at = part.indexOf("=");
+          let value = part.slice(at + 1).trim();
+          if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+            value = value.slice(1, -1);
+          }
+          if (at >= 0) this.#origin.add(value);
+        }
+      } else if (lower === "authorization" || lower === "proxy-authorization") {
+        // Each part alone too (`Bearer <token>`, Digest's `nonce="<value>"`), so that a value
+        // holding one is refused.
+        this.#origin.add(pair[1]);
+        for (const part of pair[1].split(/[\s,;="]+/)) this.#origin.add(part);
+      } else if (BROWSER_HEADERS.has(lower) || lower.startsWith("sec-") || nameRefused(pair[0])) {
+        // A script-set header whose name reads as a credential's (`X-Auth-Token`) carries one,
+        // wherever the page keeps it.
+        this.#origin.add(pair[1]);
+      }
+    }
   }
 
   /** @returns {Held[]} */
@@ -1442,7 +1516,12 @@ export class RecordingShapes {
       return operationOf(h, id);
     });
     const derived = this.#derive.sources(operations, idOf);
-    operations = operations.map((op) => ({ ...op, derived: derived.get(op.id) ?? [] }));
+    operations = operations.map((op) => {
+      const { accept, ...rest } = op;
+      // Test 2 for a kept media type, against every value the recording saw (behaviour 56).
+      const kept = accept !== undefined && !this.#origin.taints(accept) ? { accept } : {};
+      return { ...rest, ...kept, derived: derived.get(op.id) ?? [] };
+    });
     operations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     let dropped = this.#dropped.size;
     /** @param {RecordedOperation[]} list @returns {RecordedDescription} */
@@ -1497,6 +1576,7 @@ export class RecordingShapes {
     this.#dropped.clear();
     this.#merged = null;
     this.#derive.clear();
+    this.#origin.clear();
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;

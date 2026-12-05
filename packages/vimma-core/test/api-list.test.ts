@@ -1370,7 +1370,12 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
           excluded: 2,
           telemetry: 1,
           signIn: null,
-          operations: OPS.map((o) => ({ ...o, approved: true })),
+          operations: OPS.map((o, i) => ({
+            ...o,
+            approved: true,
+            // Behaviour 56: a kept media type is shown in its operation's row.
+            ...(i === 0 ? { accept: "application/x.shop+json;version=2" } : {}),
+          })),
         },
       },
       "2026-12-04",
@@ -1380,7 +1385,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "site | example.com",
       "recorded | 2026-12-04 · 2 operations seen · 2 requests not recorded (order or payment) · " +
         "1 request not recorded (telemetry)",
-      "operation | get-api-basket · GET example.com/api/basket · read · seen 3",
+      "operation | get-api-basket · GET example.com/api/basket · read · seen 3 · " +
+        "sends Accept application/x.shop+json;version=2",
       "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2",
       "file | none: an agent proposes the operations it needs, or p picks them here " +
         "(:api remove shop forgets the list)",

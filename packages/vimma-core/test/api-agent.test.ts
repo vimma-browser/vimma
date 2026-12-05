@@ -680,6 +680,14 @@ describe("a write's whole request (Delivery 8)", () => {
       body,
     });
 
+  test("a recorded call's kept Accept is shown first, as it is sent (recorded-apis behaviour 56)", () => {
+    const sent = Object.freeze({
+      ...writer("application/json", "{}"),
+      recorded: { site: "x", from: "x", derived: [], accept: "application/x.a+json;v=2" },
+    });
+    expect(requestText(sent)).toBe("Accept: application/x.a+json;v=2\n\n{}");
+  });
+
   test("a JSON body is indented, nested values whole, invisible characters escaped", () => {
     const body = JSON.stringify({
       name: "Rex\u200b",
@@ -1350,6 +1358,25 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
       operations: string;
       signature: string;
     };
+
+  test("a kept media type is never in what an agent reads (recorded-apis behaviour 56)", () => {
+    const TYPE = "application/x.shop+json;version=2";
+    const kept = recordedIndex({
+      ...SHOP,
+      operations: SHOP.operations.map((op) => ({ ...op, accept: TYPE })),
+    });
+    for (const op of SHOP.operations) {
+      const one = JSON.stringify(
+        recordedFindResult("shop", kept, { operation: op.id }, { only: null }),
+      );
+      expect(one).not.toContain("x.shop");
+      expect(one).not.toContain("Accept");
+    }
+    const listed = JSON.stringify(
+      recordedFindResult("shop", kept, { query: "products" }, { only: null }),
+    );
+    expect(listed).not.toContain("x.shop");
+  });
 
   test("whose sign-in: the MCP agent's own, a conversation's own, or the shared one", () => {
     const service = (sharedSignIn: boolean | null) => ({ sharedSignIn });

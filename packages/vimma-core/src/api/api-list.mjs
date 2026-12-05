@@ -632,7 +632,7 @@ export function baseQuestion(b) {
  *   signIn: boolean | null,
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
- *   read: boolean, seen: number, approved: boolean }[] }} RecordedView
+ *   read: boolean, seen: number, approved: boolean, accept?: string }[] }} RecordedView
  */
 
 /** One line of the view: a word that says what it is, and its value. */
@@ -864,7 +864,8 @@ function recordedHead(rec, line) {
 /**
  * One line for each seen operation (recorded-apis behaviour 14): its id, method, host and path
  * template, read or write, and how often it was seen; one outside a kept `only` says it is not
- * approved. Each escaped: a page's requests made them.
+ * approved, and one with a kept `Accept` names it (behaviour 56). Each escaped: a page's requests
+ * made them.
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedOperations(rec, line) {
@@ -873,7 +874,9 @@ function recordedOperations(rec, line) {
       "operation",
       shownName(
         `${op.id} · ${op.method} ${op.host}${op.path} · ${op.read ? "read" : "write"} · ` +
-          `seen ${op.seen}${op.approved ? "" : " · not approved"}`,
+          `seen ${op.seen}${op.approved ? "" : " · not approved"}` +
+          // Behaviour 56: the media type a call of it sends, which came from the site's traffic.
+          `${typeof op.accept === "string" ? ` · sends Accept ${op.accept}` : ""}`,
       ),
     );
   }
@@ -934,6 +937,7 @@ function pickDetail(op) {
     const fields = Object.keys(op.body.fields);
     if (fields.length) parts.push(`body ${sorted(fields)}`);
   } else if (op.body?.type === "other") parts.push(`body ${op.body.contentType}`);
+  if (typeof op.accept === "string") parts.push(`sends Accept ${op.accept}`);
   // A page's requests made every part of it (the spec's "A page can plant only shapes").
   return shownName(parts.join(" · "));
 }

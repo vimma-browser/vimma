@@ -1811,6 +1811,7 @@ function recordedView(description, index, only, signIn) {
       read: !recordedWrite(index, op.id),
       seen: op.seen,
       approved: only === null || only.includes(op.id),
+      ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
     })),
   };
 }
@@ -2203,7 +2204,8 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
   }
   /** A map without a prototype, as a call's own headers are. @type {Record<string, string>} */
   const headers = Object.assign(Object.create(null), {
-    Accept: "application/json, text/*;q=0.5",
+    // recorded-apis behaviour 56: the source read's own media type, when the recording kept one.
+    Accept: request.recorded?.accept ?? "application/json, text/*;q=0.5",
   });
   for (const [header, value] of [...(request.headers ?? []), ...own]) headers[header] = value;
   let counted = 0;
@@ -3934,7 +3936,8 @@ export const ApiHost = {
     // A map without a prototype, so that no header name can reach one (behaviour 52's review).
     /** @type {Record<string, string>} */
     const headers = Object.assign(Object.create(null), {
-      Accept: "application/json, text/*;q=0.5",
+      // recorded-apis behaviour 56: a recorded operation's own media type, when one was kept.
+      Accept: request.recorded?.accept ?? "application/json, text/*;q=0.5",
     });
     // Behaviour 52: a required header's fixed value and the user's `[headers]`, as buildRequest
     // made them from the entry asked; it left out the names the browser or the token sets.
