@@ -645,6 +645,22 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   The picker's `k`, the diff's `y` and the sign-in question's answer:
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A recorded service's file is to hold two tables of the values a recording kept (RA15 and
+  RA16 of [23-recorded-apis.md](23-recorded-apis.md); spec behaviour 59, decision 40):
+  `[headers]`, F10's table, with at most 8 names, and `[defaults]`, a table of such a file
+  **only**, with at most 16 names whose values are a string of 1 to 256 printable ASCII
+  characters, an integer or a boolean. **Only** a keep, the user's `y` to a new recording's
+  diff and the user's own edit write a line of them, through F1's writer; no agent
+  command, proposal, agent text or page does, and a `y` to a diff removes no line. The
+  reader **must** refuse in `[headers]` what F10 refuses there (a name the browser sets,
+  `Authorization`, `Cookie`, `Proxy-Authorization`, a name that reads as a credential's),
+  and in `[defaults]` a name that reads as a credential's by the same words and a
+  method-override name. A keep writes only values that passed RA15's filter; a line
+  written by hand is held to the reader's rules alone. A change of either table ends every
+  standing allowance of the service (M89).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
+  built. Until it is, a file with `source = "recorded"` **must not** hold a `[headers]`
+  table, as this rule says above.
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,
