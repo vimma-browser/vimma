@@ -134,6 +134,12 @@
       function searchV2(q, size) {
         return send("GET", `/api/v2/search?filter[q]=${encodeURIComponent(q)}&page[size]=${size}`);
       }
+      /** The search in the shop's own media type, which its script asks for by Accept. */
+      function searchMedia(q) {
+        return send("GET", `/api/catalog/search?${new URLSearchParams({ q })}`, undefined, {
+          Accept: "application/x.shop.search+json; version=2",
+        });
+      }
       function session() {
         return send("GET", "/api/session");
       }

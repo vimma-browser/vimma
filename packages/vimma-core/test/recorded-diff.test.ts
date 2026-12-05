@@ -49,6 +49,8 @@ const CHANGES: [string, string, (op: RecordedOperation) => void][] = [
   ["path", READ, (op) => (op.path = "/api/v2/products/{p1}")],
   ["query", READ, (op) => (op.query = ["lang", "page"])],
   ["headers", READ, (op) => (op.headers = ["X-Client"])],
+  // Behaviour 56: a kept media type is part of what a call sends.
+  ["accept", READ, (op) => (op.accept = "application/x.shop+json;version=2")],
   ["body", WRITE, (op) => (op.body = { type: "json", fields: { productId: "string" } })],
   ["body kind", WRITE, (op) => (op.body = { type: "other", contentType: "text/plain" })],
   ["status class", READ, (op) => (op.status = 302)],
@@ -120,10 +122,12 @@ describe("diffDescriptions", () => {
 
   test("a change of anything a call is made of or checked against changes the operation", () => {
     for (const [what, id, change] of CHANGES) {
-      expect(diffDescriptions(shop(), changed(id, change), [id]), what).toEqual({
-        ...none,
-        changed: [id],
-      });
+      const { media, ...diff } = diffDescriptions(shop(), changed(id, change), [id]);
+      expect(diff, what).toEqual({ ...none, changed: [id] });
+      // Only a change of the media type names one (behaviour 60).
+      expect(media, what).toEqual(
+        what === "accept" ? [[id, "application/x.shop+json;version=2"]] : undefined,
+      );
     }
   });
 
@@ -190,6 +194,31 @@ describe("callShape", () => {
 
   test("is text, so that an allowance can keep it and compare it", () => {
     expect(typeof of(shop(), WRITE)).toBe("string");
+  });
+});
+
+describe("a kept media type in the diff (behaviour 60)", () => {
+  test("names each operation whose media type a y would change, the new one or none", () => {
+    const TYPE = "application/x.shop+json;version=2";
+    const kept = changed(GQL, (op) => (op.accept = "application/json"));
+    const fresh = changed(READ, (op) => (op.accept = TYPE));
+    const diff = diffDescriptions(kept, fresh, [READ, GQL]);
+    expect(diff.media).toEqual([
+      [GQL, null],
+      [READ, TYPE],
+    ]);
+    expect(diffText(diff)).toBe(
+      `2 changed: ${GQL}, ${READ} · ${GQL} no longer sends Accept · ${READ} sends Accept ${TYPE}`,
+    );
+    // At most MAX_SHOWN_IDS are named, the rest counted, as a group's ids are.
+    const many = Array.from({ length: MAX_SHOWN_IDS + 2 }, (_, i) => [`get-${i}`, null]);
+    expect(diffText({ ...none, media: many } as never)).toBe(
+      Array.from({ length: MAX_SHOWN_IDS }, (_, i) => `get-${i} no longer sends Accept`).join(
+        " · ",
+      ) + " · and 2 more media types",
+    );
+    // The same type on both sides names nothing.
+    expect(diffDescriptions(fresh, fresh, [READ])).toEqual(none);
   });
 });
 

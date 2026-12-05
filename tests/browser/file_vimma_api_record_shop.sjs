@@ -27,6 +27,10 @@
 //   GET    /api/search?q=&first=     products whose name holds q
 //   GET    /api/v2/search?filter[q]=&page[size]=   the same search as JSON:API names it, with an
 //                                    ETag and `no-cache`, so that the browser revalidates it
+//   GET    /api/catalog/search?q=    the search in the shop's own media type, as a site that
+//                                    answers only its own type: 401 naming the type unless
+//                                    Accept is application/x.shop.search+json;version=2
+//                                    (spaces aside), and its reply under that type
 //   GET    /api/basket               the session's basket (401 signed out)
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
@@ -61,6 +65,9 @@
 //                                    its document answers 200 with PERSISTED_QUERY_NOT_FOUND, as
 //                                    Apollo does
 // Each logged request has `at`, the server's clock when it came in.
+
+/** The only type `/api/catalog/search` answers, as a site's own search API does. */
+const SEARCH_TYPE = "application/x.shop.search+json;version=2";
 
 /** The shop's products by id. */
 const PRODUCTS = [
@@ -422,6 +429,18 @@ function api(request, state, body) {
       meta: { total: hits.length },
     });
   }
+  if (path === "/api/catalog/search" && method === "GET") {
+    if (header(request, "Accept").replace(/ /g, "") !== SEARCH_TYPE) {
+      return reply(401, { error: "unsupported media type", accepts: SEARCH_TYPE });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return {
+      status: 200,
+      type: SEARCH_TYPE,
+      text: JSON.stringify({ results: hits.map((p) => ({ id: p.id, name: p.name })) }),
+    };
+  }
   if (path === "/api/notice" && method === "GET") {
     return { status: 200, type: "text/plain", text: "Deliveries resume on Monday." };
   }
@@ -663,6 +682,7 @@ function handleApi(request, response) {
     referer: header(request, "Referer"),
     fetchSite: header(request, "Sec-Fetch-Site"),
     ifNoneMatch: header(request, "If-None-Match"),
+    accept: header(request, "Accept"),
     contentType: header(request, "Content-Type"),
     body: body.slice(0, 2000),
     status: r.status,
@@ -686,6 +706,7 @@ function apiPaths() {
     "/api/session",
     "/api/search",
     "/api/v2/search",
+    "/api/catalog/search",
     "/api/basket",
     "/api/basket/items",
     "/api/favourites",
