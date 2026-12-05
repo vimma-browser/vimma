@@ -298,6 +298,32 @@ describe("card and checkout in a path, read narrowly", () => {
     expect(at(path, { method: "POST" })).toBe("path");
   });
 
+  test.each([
+    "/checkout/cart.json",
+    "/checkout/cart-17/items",
+    "/check%6Fut/cart/add",
+    "/checkout2/cart/add",
+    "/checkout/v2/cart",
+  ])("a basket whose segments would not stay literal in its template %s is left out", (path) => {
+    expect(at(path)).toBe("path");
+    expect(at(path, { method: "POST" })).toBe("path");
+  });
+
+  test("baskets at one place are never merged into a parameter", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const word of ["cart", "basket", "sidebar", "minicart"]) {
+      shapes.observe(json(`https://shop.example/checkout/${word}/add`, { product: 1 }));
+    }
+    const ops = shapes.description(DAY).operations;
+    expect(ops.map((op) => op.path)).toEqual([
+      "/checkout/basket/add",
+      "/checkout/cart/add",
+      "/checkout/minicart/add",
+      "/checkout/sidebar/add",
+    ]);
+    expect(ops.every((op) => !op.read && isCheckoutBasket(op.path))).toBe(true);
+  });
+
   test("checkout in a host label is left out, a basket's path too", () => {
     expect(
       at("/checkout/cart/add", { url: "https://checkout.shop.example/checkout/cart/add" }),

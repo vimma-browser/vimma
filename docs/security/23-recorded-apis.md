@@ -623,8 +623,12 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     sidebar or minicart. Such a request **must** be recorded as a write whatever its method
     and **never** labelled a read. `checkout` anywhere else, in a host label, or beside
     another word or phrase of RA7 leaves no shape, and RA9's refusal of a write's path
-    argument that holds one of the words is unchanged; a basket under `checkout` is checked
-    as a write there whatever its method.
+    argument that holds one of the words is unchanged; a basket under `checkout`, and any
+    operation not called a read, is checked as a write there whatever its method. A read's
+    path arguments **must not** make the path a basket under `checkout` or turn the template's
+    `card` into a form that stays out (`/api/{p1}/cards` with `me`). A basket's two segments
+    stay literal in its template and are never merged into a parameter; one that would not
+    stay literal leaves no shape.
     [`card alone in a GET's or a HEAD's path %s is recorded`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
     [`card beside credit, debit, bank or saved in a GET's path %s is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
     [`cards after an account's segment %s is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
@@ -634,6 +638,10 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     [`a basket under checkout is a write whatever its method`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
     [`read_ops never relabels a basket under checkout, whatever its method`](../../packages/vimma-core/test/recorded-index.test.ts),
     [`a basket under checkout checks its path argument as a write's, also by GET`](../../packages/vimma-core/test/recorded-request.test.ts),
+    [`a GET recorded as a write checks its path argument as a write's`](../../packages/vimma-core/test/recorded-request.test.ts),
+    [`a read's path arguments never make a saved card's path or a basket`](../../packages/vimma-core/test/recorded-request.test.ts),
+    [`a basket whose segments would not stay literal in its template %s is left out`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+    [`baskets at one place are never merged into a parameter`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
     [`product_tiles_read_and_a_basket_under_checkout_asks`](../../tests/browser/browser_vimma_api_record_call.js).
   - A write (never a `GET` or `HEAD`, and never GraphQL) is left out as telemetry, counted
     apart, when its path has more segments that are not literal than literal ones, or when
@@ -764,7 +772,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   Vimma's own read before any question of that call, as a read under a grant is made.
 - A read of saved cards that the remaining forms of `card` miss can be recorded, and reaches an
   agent only when you approve that operation; an order placed at `/checkout/cart/<word>` with
-  none of the other words is recorded as a write that asks (RA18).
+  none of the other words is recorded as a write that asks, and `m` on its question lets up to
+  50 more of it run without a question (RA18, M89).
 - Once the rest of RA18 is built: a write that a task needs can be left out as telemetry,
   which only the count shows; three values of data at one place whose replies differ in a name
   stay literal; and a GraphQL server that changes state on a `GET` runs such an operation as a

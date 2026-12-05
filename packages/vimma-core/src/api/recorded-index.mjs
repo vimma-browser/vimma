@@ -57,9 +57,10 @@ const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
 /**
  * A recorded template that holds a basket under `checkout` (behaviour 65): a segment holding
  * `checkout` right before one holding cart, basket, sidebar or minicart, matched inside the
- * segment. recorded-shape.mjs reads the same rule by words, which every path it matches also
- * matches here, so this one only ever finds more; it cannot be shared, since recorded-shape.mjs
- * imports agent-checkpoint.mjs, whose own imports reach this module.
+ * segment. recorded-shape.mjs reads the same rule by words and records a basket only when both
+ * segments stay literal and unmerged in its template, so this one finds every basket it records
+ * and only ever finds more; it cannot be shared, since recorded-shape.mjs imports
+ * agent-checkpoint.mjs, whose own imports reach this module.
  */
 const CHECKOUT_BASKET = /(?:^|\/)[^/{}]*checkout[^/{}]*\/[^/{}]*(?:cart|basket|sidebar)/i;
 

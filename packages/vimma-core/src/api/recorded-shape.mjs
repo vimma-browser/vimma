@@ -146,6 +146,8 @@ const LITERAL_SEGMENT = /^[A-Za-z_-]{1,32}$/;
  * to guess a value the site's program chose, and an id rarely reads as one.
  */
 const VERSION_SEGMENT = /^[vV]\d{1,3}(?:\.\d{1,3}){0,2}$/;
+/** Whether a path segment, as sent, stays literal in its operation's template. @param {string} s */
+const isLiteral = (s) => LITERAL_SEGMENT.test(s) || VERSION_SEGMENT.test(s);
 /**
  * recorded-description.mjs QUERY_NAME, which a kept query name must also pass, at 64 characters:
  * api-request.mjs PARAM_NAME's length, past which the operation could not be called.
@@ -198,13 +200,18 @@ const isOne = (/** @type {string} */ word, /** @type {readonly string[]} */ stem
 
 /**
  * The places of behaviour 65's basket: each segment, by its words, that holds `checkout` and
- * is followed right after by one that holds a basket's word.
+ * is followed right after by one that holds a basket's word. With `literal`, only where both
+ * segments stay literal in the operation's template, so that the template itself shows the
+ * basket (recorded-index.mjs isCheckoutBasket reads it there): a basket whose segments would
+ * become parameters is left out, as any other `checkout` is.
  * @param {string[][]} segments  each segment's words
+ * @param {boolean[]} [literal]  for each segment, whether it stays literal
  */
-function basketPlaces(segments) {
+function basketPlaces(segments, literal) {
   return segments.flatMap((words, i) =>
     words.some((w) => isOne(w, ["checkout"])) &&
-    (segments[i + 1] ?? []).some((w) => isOne(w, BASKET_WORDS))
+    (segments[i + 1] ?? []).some((w) => isOne(w, BASKET_WORDS)) &&
+    (!literal || (literal[i] === true && literal[i + 1] === true))
       ? [i]
       : [],
   );
@@ -218,11 +225,12 @@ function basketPlaces(segments) {
  * account's word. An account's word earlier in the same segment counts as well (`/myCards`):
  * the narrower reading leaves more out.
  * @param {string[]} segments  decoded @param {string} method
+ * @param {boolean[]} [literal]  basketPlaces'
  * @returns {{ words: string[], basket: boolean }}
  */
-function pathWords(segments, method) {
+function pathWords(segments, method, literal) {
   const split = segments.map((seg) => wordsOf(seg));
-  const places = basketPlaces(split);
+  const places = basketPlaces(split, literal);
   const kept = split.map((words, i) =>
     places.includes(i) ? words.map((w) => (isOne(w, ["checkout"]) ? "" : w)) : words,
   );
@@ -235,6 +243,30 @@ function pathWords(segments, method) {
     }
   }
   return { words, basket: places.length > 0 };
+}
+
+/**
+ * Why a read's path, built from its template and the agent's path arguments, is one that a
+ * recording would have left out where its template was not (behaviours 23 and 65), or null: an
+ * argument that makes a basket under `checkout`, which is never a read, or one that turns the
+ * template's own `card` into a saved card's (`/api/{p1}/cards` with `me`). recorded-request.mjs
+ * calls it for a GET or HEAD, whose arguments are otherwise not read for behaviour 8's words,
+ * since a product's name may hold one.
+ * @param {string} template  the operation's path template
+ * @param {string[]} segments  the path as sent, decoded, a segment for each of the template's
+ * @returns {"basket" | "card" | null}
+ */
+export function readPathRefusal(template, segments) {
+  const built = pathWords(segments, "GET");
+  if (built.basket) return "basket";
+  const own = template
+    .split("/")
+    .filter((seg) => !/[{}]/.test(seg))
+    .flatMap((seg) => wordsOf(seg));
+  if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
+    return "card";
+  }
+  return null;
 }
 
 /** `application/json` or a type ending in `+json`, parameters ignored. @param {unknown} contentType */
@@ -656,9 +688,11 @@ function readObservation(observation, site) {
     url.pathname.includes("//");
   const method = o.method.toUpperCase();
   // Decoded twice, so that `%2563heckout` reads as `checkout` for a server that decodes again.
+  const raw = url.pathname.split("/");
   const path = pathWords(
-    url.pathname.split("/").map((seg) => decodeSegment(decodeSegment(seg))),
+    raw.map((seg) => decodeSegment(decodeSegment(seg))),
     method,
+    raw.map(isLiteral),
   );
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";
@@ -807,6 +841,7 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {boolean} uncallable
  * @property {boolean} write  a write whatever its method (GraphQL without a name, a basket under
  *   `checkout`)
+ * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
  */
@@ -842,7 +877,7 @@ function heldOf(r) {
   const segments = url.pathname
     .split("/")
     .slice(1)
-    .map((s) => (s === "" || LITERAL_SEGMENT.test(s) || VERSION_SEGMENT.test(s) ? s : null));
+    .map((s) => (s === "" || isLiteral(s) ? s : null));
   let uncallable = false;
   /** @type {Held["body"]} */
   let body = null;
@@ -928,6 +963,7 @@ function heldOf(r) {
     seen: 1,
     uncallable,
     write,
+    basket: r.path.basket,
     keys: new Set(),
   };
 }
@@ -1020,6 +1056,7 @@ function combine(a, b) {
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
+    basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
   };
 }
@@ -1041,7 +1078,8 @@ function mergeLiterals(held) {
         const s = h.segments[at];
         if (s === undefined) continue;
         any = true;
-        if (h.kind !== "rest" || s === null || s === "") continue;
+        // A basket's `checkout` and basket segments must stay in its template (behaviour 65).
+        if (h.kind !== "rest" || h.basket || s === null || s === "") continue;
         const others = h.segments.map((x, i) => (i === at ? "*" : x === null ? "{}" : x));
         const replyKey = `${h.replyTop} ${Object.keys(h.reply).sort().join(",")}`;
         const key = `${h.method} ${h.host} ${others.join("/")} ${replyKey}`;

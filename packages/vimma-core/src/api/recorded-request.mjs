@@ -29,7 +29,7 @@ import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
-import { readsAsPaying } from "./recorded-shape.mjs";
+import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
@@ -209,6 +209,16 @@ function routedAs(segment) {
  */
 function checkPathArgs(service, op, host, index, args) {
   const segments = op.path.split("/");
+  // A REST operation the index does not call a read is checked as a write whatever its method
+  // (a basket under checkout, a GET recorded as a write), so that its arguments cannot name an
+  // order.
+  const write =
+    !READ_METHODS.includes(op.method) ||
+    !isObj(op.recorded) ||
+    op.recorded.read !== true ||
+    isCheckoutBasket(op.path);
+  /** Each segment's forms as sent, a literal's alone. @type {string[][]} */
+  const sent = [];
   for (const [place, segment] of segments.entries()) {
     const m = /^\{([^{}]*)\}$/.exec(segment);
     if (!m) continue;
@@ -218,7 +228,7 @@ function checkPathArgs(service, op, host, index, args) {
       continue;
     }
     const forms = valueForms(String(value));
-    const write = !READ_METHODS.includes(op.method) || isCheckoutBasket(op.path);
+    sent[place] = forms;
     if (write && forms.some((f) => readsAsPaying(f))) {
       fail(
         `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
@@ -236,6 +246,26 @@ function checkPathArgs(service, op, host, index, args) {
       fail(
         `${name} is a segment of another operation of ${service} at that place, so the call ` +
           "would be that operation; nothing was sent. Call that operation instead",
+      );
+    }
+  }
+  if (write) return;
+  // A read's arguments may hold behaviour 8's words (a product's name), but not make the path
+  // one a recording leaves out where the template was not (behaviour 65): read as sent, and as
+  // a server that decodes it once or twice more reads it.
+  for (const deepest of [false, true]) {
+    const path = segments.map((seg, i) => {
+      const forms = sent[i];
+      return forms ? /** @type {string} */ (deepest ? forms.at(-1) : forms[0]) : seg;
+    });
+    const why = readPathRefusal(op.path, path);
+    if (why) {
+      fail(
+        why === "basket"
+          ? "the path arguments make a basket under checkout, which a read never sends; " +
+              "nothing was sent. Use the site's pages"
+          : "the path arguments make the path one of saved payment cards, which a read never " +
+              "sends; nothing was sent. Use the site's pages",
       );
     }
   }

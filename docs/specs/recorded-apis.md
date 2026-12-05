@@ -1289,7 +1289,14 @@ value is kept.
       holds another word or phrase of behaviour 8 leave no shape.
 
     The check of a call's path arguments (behaviour 23) does not change: a write's path
-    argument that holds a word of behaviour 8, `card` and `checkout` among them, is refused.
+    argument that holds a word of behaviour 8, `card` and `checkout` among them, is refused. A
+    basket under `checkout`, and any operation the index does not call a read, is checked
+    there as a write whatever its method. A read's path arguments are refused when they make
+    the path a basket under `checkout`, or turn a `card` of its template into one that this
+    behaviour still leaves out (`/api/{p1}/cards` with `me`). A basket's `checkout` segment and
+    the one after it **must** stay literal in the template (behaviour 9), and baskets are
+    never merged into a parameter (behaviour 64), so that the template shows the basket; a
+    basket whose segments would not stay literal leaves no shape.
 
 66. Two kinds of write are left out as telemetry. They leave no shape and get no id, and the
     seen list counts them apart from behaviour 8's (`4 requests not recorded (telemetry)`):
@@ -2584,7 +2591,10 @@ Facts of other tools:
     none of the other words is recorded as a write that asks, the limit decision 6 states
     for an operation worded otherwise, while the page's payment signal (M33) still leaves
     out what is sent from a page with card fields. The check of a call's path arguments is
-    unchanged. Rejected: no change, because product data and those baskets stay page steps.
+    unchanged for a write, and a read's arguments may not make the path one of the forms that
+    stay out, because the agent's value would otherwise reach what a recording leaves out; a
+    basket keeps its literal segments, because only then can a call and a label see that it
+    is one. Rejected: no change, because product data and those baskets stay page steps.
     Rejected: taking `card` off the list, because a saved card's path is most often worded
     with it. Rejected: recording every `checkout` path as a write that asks, because on
     most sites the order itself is under that word.
