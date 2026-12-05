@@ -27,7 +27,7 @@
  * (services/ApiRecorder.sys.mjs) does the observing.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
-import { isHeaderName } from "../config/apis-file.mjs";
+import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
@@ -84,8 +84,8 @@ const EXCLUDE_IRREGULAR = Object.freeze(["paid", "bought"]);
 const METHODS = Object.freeze(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 /**
  * I2's headers the browser sets, so that a script setting them says nothing about the site: the
- * Fetch standard's forbidden request headers, which no script can set (with its `proxy-` and
- * `sec-` prefixes, read where this is used), and those Firefox adds on its own: `alt-used` for an
+ * Fetch standard's forbidden request headers, which no script can set (its `proxy-` and `sec-`
+ * prefixes are browserSetsHeader's), and those Firefox adds on its own: `alt-used` for an
  * alternative service, and the HTTP cache's revalidation, `if-none-match` and
  * `if-modified-since`.
  */
@@ -115,6 +115,7 @@ const BROWSER_HEADERS = Object.freeze(
     "pragma",
     "priority",
     "referer",
+    "set-cookie",
     "te",
     "trailer",
     "transfer-encoding",
@@ -135,8 +136,13 @@ const LITERAL_SEGMENT = /^[A-Za-z_-]{1,32}$/;
  * to guess a value the site's program chose, and an id rarely reads as one.
  */
 const VERSION_SEGMENT = /^[vV]\d{1,3}(?:\.\d{1,3}){0,2}$/;
-/** recorded-description.mjs QUERY_NAME, which a kept query name must also pass. */
-const QUERY_NAME = /^[A-Za-z0-9._~[\]-]{1,128}$/;
+/**
+ * recorded-description.mjs QUERY_NAME, which a kept query name must also pass, at 64 characters:
+ * api-request.mjs PARAM_NAME's length, past which the operation could not be called.
+ */
+const QUERY_NAME = /^[A-Za-z0-9._~[\]-]{1,64}$/;
+/** The bracketed parts a query name may have (`filter[price][gte]` has two). */
+const MAX_BRACKETS = 3;
 /** GraphqlShape's name. */
 const GRAPHQL_NAME = /^[A-Za-z_]\w{0,63}$/;
 const SHA256 = /^[0-9a-fA-F]{64}$/;
@@ -211,8 +217,9 @@ const isFieldName = (name) =>
 
 /**
  * A query name to keep: a field name, or one with bracketed field names after it
- * (`filter[q]`, `page[size]`, `filter[price][gte]`), as JSON:API and Rails name theirs; each
- * part is held to isFieldName, so that `sort[<id>]` is not kept.
+ * (`filter[q]`, `page[size]`, `filter[price][gte]`), as JSON:API and Rails name theirs, at most
+ * MAX_BRACKETS of them; each part is held to isFieldName, and the name's letters and digits as
+ * a whole to looksLikeData, so that neither `sort[<id>]` nor an id split over parts is kept.
  * @param {string} name
  */
 function isQueryName(name) {
@@ -220,7 +227,11 @@ function isQueryName(name) {
   const parts = /^([^[\]]+)((?:\[[^[\]]+\])*)$/.exec(name);
   if (!parts) return false;
   const inner = [...(parts[2] ?? "").matchAll(/\[([^[\]]+)\]/g)].map((m) => m[1]);
-  return [parts[1], ...inner].every(isFieldName);
+  return (
+    inner.length <= MAX_BRACKETS &&
+    [parts[1], ...inner].every(isFieldName) &&
+    !looksLikeData(name.replace(/[[\]]/g, "_"))
+  );
 }
 
 /**
@@ -821,12 +832,8 @@ function heldOf(r) {
       const name = Array.isArray(pair) ? pair[0] : undefined;
       if (!isHeaderName(name)) continue;
       const lower = name.toLowerCase();
-      if (
-        BROWSER_HEADERS.has(lower) ||
-        lower.startsWith("sec-") ||
-        lower.startsWith("proxy-") ||
-        headers.has(lower)
-      ) {
+      // browserSetsHeader: the names readDescription refuses, which a call never sends.
+      if (BROWSER_HEADERS.has(lower) || browserSetsHeader(lower) || headers.has(lower)) {
         continue;
       }
       if (headers.size >= MAX_NAMES) break;

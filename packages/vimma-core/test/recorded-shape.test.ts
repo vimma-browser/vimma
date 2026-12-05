@@ -376,6 +376,18 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     ]);
   });
 
+  test("a bracketed name is held to a plain name's rules as a whole: length, data, parts", () => {
+    const long = `filter[${"a".repeat(60)}]`;
+    const shapes = record(
+      obs({
+        url:
+          `https://shop.example/api/products/1?${long}=1&p[ab12][cd34][ef56]=1` +
+          "&a[b1][c2][d3]=1&a[b][c][d][e]=1&a[b][c][d]=1&lang=fi",
+      }),
+    );
+    expect(byId(shapes, "get-api-products-p1").query).toEqual(["a[b][c][d]", "lang"]);
+  });
+
   test("a query name the description cannot hold is not kept ($ of OData)", () => {
     const shapes = record(obs({ url: "https://shop.example/api/products/1?$top=5&lang=fi" }));
     expect(byId(shapes, "get-api-products-p1").query).toEqual(["lang"]);
@@ -400,6 +412,23 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
       }),
     );
     expect(byId(shapes, "get-api-products-p1").headers).toEqual(["If-Match", "X-Requested-With"]);
+  });
+
+  test("a header a call may never send is not kept, so the recording still reads back", () => {
+    const shapes = record(
+      obs({
+        requestHeaders: [
+          ["Range", "bytes=0-99"],
+          ["X-HTTP-Method-Override", "GET"],
+          ["X-Forwarded-For", "10.0.0.1"],
+          ["X-Original-URL", "/admin"],
+          ["Content-Encoding", "gzip"],
+          ["X-Client-App", "web"],
+        ],
+      }),
+    );
+    expect(byId(shapes, "get-api-products-p1").headers).toEqual(["X-Client-App"]);
+    expect(() => readDescription(descriptionText(shapes.description(DAY)))).not.toThrow();
   });
 
   test("a JSON body's fields to three levels; status and reply", () => {
