@@ -70,6 +70,7 @@ import {
   callSave,
   noSiteCookie,
   signInAgain,
+  siteMessage,
 } from "../core/api-agent.mjs";
 import {
   derivedHeaders,
@@ -80,7 +81,7 @@ import {
 } from "../core/recorded-derive.mjs";
 import { buildRecordedRequest } from "../core/recorded-request.mjs";
 import { isJsonType } from "../core/recorded-shape.mjs";
-import { ApiReplyError, MAX_REPLY_BYTES, joinSave } from "../core/api-reply.mjs";
+import { ApiReplyError, MAX_REPLY_BYTES, joinSave, readsAsJson } from "../core/api-reply.mjs";
 import { followPages, pageFailure, pageRequest, remainText } from "../core/api-pages.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
@@ -95,7 +96,7 @@ import {
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
-import { recordedIndex } from "../core/recorded-index.mjs";
+import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
 import {
   diffDescriptions,
   droppedRelabels,
@@ -1513,7 +1514,8 @@ function recordedWrite(index, id) {
 /**
  * The service a recorded try holds (recorded-apis behaviour 18): what `:api keep` would write,
  * read back, with writes off, since a try reads only whatever its kept file would say.
- * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">} p
+ * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">
+ *   & Partial<Pick<RecordedProposal, "values">>} p
  * @returns {ApiService | null}
  */
 function recordedTriedService(p) {
@@ -1530,7 +1532,8 @@ function recordedTriedService(p) {
  * cannot be written. Only when neither file is there and the folder holds fewer than
  * MAX_SERVICES service files; the folder is then read again, so the service is in force for
  * every connection.
- * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">} p
+ * @param {Pick<RecordedProposal, "name" | "site" | "purpose" | "only" | "writes">
+ *   & Partial<Pick<RecordedProposal, "values">>} p
  * @param {RecordedDescription} description
  * @param {{ keeping?: Try, readOps?: readonly string[] }} [options]  `keeping`: the try
  *   `:api keep` writes, which alone may hold the name; `readOps`: the writes the user labelled
@@ -1567,7 +1570,10 @@ async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
     !back ||
     back.site !== p.site ||
     back.only.join() !== p.only.join() ||
-    back.readOps.join() !== readOps.join()
+    back.readOps.join() !== readOps.join() ||
+    // Behaviour 60: the values the question showed, and no other.
+    JSON.stringify(back.headers) !== JSON.stringify(p.values?.headers ?? []) ||
+    JSON.stringify(back.defaults ?? []) !== JSON.stringify(p.values?.defaults ?? [])
   ) {
     return { error: "the service would not read back as proposed; nothing was written" };
   }
@@ -1607,6 +1613,7 @@ function keptNotice(service, index) {
     writes,
     write: service.write,
     writeAllowance: service.writeAllowance,
+    values: service.headers.length + (service.defaults?.length ?? 0),
   });
 }
 
@@ -1793,10 +1800,28 @@ async function keptIndex(service, force) {
  * @param {RecordedDescription} description @param {ApiIndex} index
  * @param {readonly string[] | null} only @param {boolean | null} signIn  the file's
  *   `shared_sign_in`
+ * @param {{ headers: readonly (readonly [string, string])[],
+ *   defaults: readonly (readonly [string, string | number | boolean])[], more: number } | null}
+ *   [values]  the kept values: the seen list's, or the service's file's
  * @returns {RecordedView}
  */
-function recordedView(description, index, only, signIn) {
+function recordedView(description, index, only, signIn, values = null) {
+  // Behaviours 58 and 59: each kept value, and whether an operation's shape takes its name.
+  const takes = (/** @type {string} */ name, /** @type {boolean} */ header) =>
+    takesValue(description, name, header);
+  const kept = values
+    ? [
+        ...values.defaults.map(([name, value]) => ({
+          name,
+          value: String(value),
+          used: takes(name, false),
+        })),
+        ...values.headers.map(([name, value]) => ({ name, value, used: takes(name, true) })),
+      ]
+    : [];
   return {
+    ...(kept.length ? { values: kept } : {}),
+    ...(values?.more ? { more: values.more } : {}),
     site: description.site,
     day: description.recorded,
     excluded: description.excluded,
@@ -1809,6 +1834,7 @@ function recordedView(description, index, only, signIn) {
       read: !recordedWrite(index, op.id),
       seen: op.seen,
       approved: only === null || only.includes(op.id),
+      ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
     })),
   };
 }
@@ -2200,7 +2226,8 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
   }
   /** A map without a prototype, as a call's own headers are. @type {Record<string, string>} */
   const headers = Object.assign(Object.create(null), {
-    Accept: "application/json, text/*;q=0.5",
+    // recorded-apis behaviour 56: the source read's own media type, when the recording kept one.
+    Accept: request.recorded?.accept ?? "application/json, text/*;q=0.5",
   });
   for (const [header, value] of [...(request.headers ?? []), ...own]) headers[header] = value;
   let counted = 0;
@@ -2268,9 +2295,16 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
       ...(pause ? { pause } : {}),
     };
   }
-  if (net.status < 200 || net.status > 299 || !isJsonType(net.contentType ?? "")) return null;
+  if (net.status < 200 || net.status > 299) return null;
   try {
-    return { reply: JSON.parse(new TextDecoder("utf-8").decode(net.bytes)) };
+    const text = new TextDecoder("utf-8").decode(net.bytes);
+    if (
+      !isJsonType(net.contentType ?? "") &&
+      !readsAsJson(net.contentType, text, MAX_REPLY_BYTES)
+    ) {
+      return null;
+    }
+    return { reply: JSON.parse(text) };
   } catch {
     return null;
   }
@@ -2280,20 +2314,26 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * A recorded call's outcome as the agent gets it (recorded-apis behaviour 29, decision 14): its
  * reply read for drift, which marks the operation stale at once or at the third reply of another
  * status class in a row (driftStep) and is then the stale tool error; a 401 or 403 is the tool
- * error that says where to sign in, and marks nothing. A redirect counts as a reply of another
+ * error that says where to sign in, with what the site said when its JSON says why and holds
+ * nothing `keep` withholds (siteMessage), and marks nothing. A redirect counts as a reply of another
  * class, since none is followed (RA9). `fits` says whether the reply fits the description
  * (replyFits), which a covered write's allowance needs to stay (behaviour 39); a redirect never
- * does.
+ * does. The stale error of a write answered below 400 says first that the change was made (a
+ * JSON 2xx) or may have been (a redirect, or a page where JSON was expected), so that the agent
+ * does not make it again through the pages; a persisted-query error says nothing of it.
  * @param {CallOutcome} outcome  as `once` shaped it @param {NetResult | null} net
- * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {boolean} read
+ * @param {{ secrets: import("../core/api-reply.mjs").Secrets | undefined,
+ *   omit: readonly string[] }} keep  the values the call sent and the derived values' source
+ *   fields, which reach no agent (RA12)
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded) {
+function recordedReply(outcome, net, asked, recorded, read, keep) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
     /** @type {{ status: number, replyTop: "object" | "array" | "other",
-     *   replyAlways: string[], graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
+     *   replyAlways: string[], seen: number, graphql?: import("../core/recorded-description.mjs").GraphqlShape }} */ (
       operation.recorded
     );
   const drift =
@@ -2327,12 +2367,38 @@ function recordedReply(outcome, net, asked, recorded) {
     if (m && m.description === described) m.ids.add(operation.id);
     else staleMarks.set(asked.name, { description: described, ids: new Set([operation.id]) });
     saveRecorded();
-    return { net: "stale", error: staleError(asked.name, operation.id), sent: true, ...kept };
+    const stale = staleError(asked.name, operation.id);
+    // A JSON reply of 2xx answers a write that was carried out. A redirect, which is not
+    // followed (RA9), and a page where JSON was expected (a challenge may stand in front of the
+    // site) say less; a persisted-query error says the site ran nothing.
+    const made =
+      read || net.status >= 400 || drift?.signal === "persisted-query"
+        ? ""
+        : net.status < 300 && drift?.signal !== "not-json"
+          ? "was"
+          : "may have been";
+    return {
+      net: "stale",
+      error: made
+        ? `the service answered ${net.status}, so the change ${made} made` +
+          (made === "was" ? "" : " (check on the site's pages before you make it again)") +
+          `, but ${stale}`
+        : stale,
+      sent: true,
+      ...kept,
+    };
   }
   if (net.status === 401 || net.status === 403) {
     return {
       net: "sign-in",
-      error: signInAgain(asked.name, net.status, recorded.signIn),
+      error: signInAgain(
+        asked.name,
+        net.status,
+        recorded.signIn,
+        net.kind === "reply"
+          ? siteMessage(net.contentType, new TextDecoder("utf-8").decode(net.bytes), keep)
+          : null,
+      ),
       sent: true,
       ...kept,
     };
@@ -2685,6 +2751,8 @@ export const ApiHost = {
     let description;
     /** @type {ApiService | null} */
     let current = null;
+    /** The seen list's kept values: only a proposal of a seen list writes them (behaviour 60). */
+    let constants = null;
     if (kept) {
       if (!isRecorded(kept)) return taken;
       const r = await keptRecorded(kept);
@@ -2703,7 +2771,9 @@ export const ApiHost = {
     } else if (ApiHost.takenNames.includes(name)) {
       return taken;
     } else {
-      description = ApiRecorder.seen(name)?.description ?? null;
+      const seen = ApiRecorder.seen(name);
+      description = seen?.description ?? null;
+      constants = seen?.constants ?? null;
       if (description && rows.length >= MAX_SERVICES) {
         return {
           error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
@@ -2716,6 +2786,7 @@ export const ApiHost = {
         description,
         running: ApiRecorder.running?.name === name,
         inForce: current ? current.only : null,
+        constants,
       },
     );
     if ("error" in r) return { args: true, error: r.error };
@@ -2772,7 +2843,11 @@ export const ApiHost = {
       const t = prepared.tried;
       if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
         return changedNow;
-      const service = recordedTriedService(p);
+      // A widening's question showed no value: the try keeps the ones its first question did.
+      const service = recordedTriedService({
+        ...p,
+        values: { headers: t.service.headers, defaults: t.service.defaults ?? [], more: 0 },
+      });
       if (!service) return { error: "the service would not read back widened; nothing was tried" };
       t.service = service;
       return { operations };
@@ -2876,7 +2951,7 @@ export const ApiHost = {
     if (serviceNamed(name) || ApiHost.takenNames.includes(name)) {
       return { error: `Vimma has a service named ${name} now; nothing was written` };
     }
-    const r = checkPicked(picked, description);
+    const r = checkPicked(picked, description, ApiRecorder.seen(name)?.constants);
     if ("error" in r) return r;
     const written = await writeRecorded(r.proposal, description, { readOps: r.readOps });
     if ("error" in written) return written;
@@ -3311,6 +3386,8 @@ export const ApiHost = {
           purpose: t.service.purpose ?? "",
           only: t.service.only,
           writes: t.service.only.filter((id) => recordedWrite(t.entry.index, id)),
+          // Behaviour 60: the values the try's question showed, which its service holds.
+          values: { headers: t.service.headers, defaults: t.service.defaults ?? [], more: 0 },
         },
         t.description,
         { keeping: t },
@@ -3830,7 +3907,8 @@ export const ApiHost = {
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
    *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string,
-   *   saveAs?: string, follow?: SaveFollow, pace?: () => Promise<string | null>,
+   *   saveAs?: string, follow?: SaveFollow,
+   *   pace?: (last?: () => Promise<boolean>) => Promise<string | null | false>,
    *   recorded?: RecordedCallOptions }} options
    *   `asked`: the entry the request and its question were built from; `owner`: the connection
    *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
@@ -3840,7 +3918,9 @@ export const ApiHost = {
    *   docs/specs/agent-export.md behaviour 16, with the service's next pages in it (savePages),
    *   each counted and told through `follow`; `pace`: a batch's turn of decision 44, taken after
    *   every other wait, so that the second it counts starts when the request goes out; it
-   *   answers why nothing is to be sent after all, or null)
+   *   answers why nothing is to be sent after all, or null; given `last`, the recorded call's
+   *   second name lookup, it runs it after its wait and before its turn, and answers false when
+   *   that refused the name)
    * @returns {Promise<CallOutcome>}
    *   `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch sends
    *   the request once more (behaviour 51);
@@ -3889,7 +3969,8 @@ export const ApiHost = {
     // A map without a prototype, so that no header name can reach one (behaviour 52's review).
     /** @type {Record<string, string>} */
     const headers = Object.assign(Object.create(null), {
-      Accept: "application/json, text/*;q=0.5",
+      // recorded-apis behaviour 56: a recorded operation's own media type, when one was kept.
+      Accept: request.recorded?.accept ?? "application/json, text/*;q=0.5",
     });
     // Behaviour 52: a required header's fixed value and the user's `[headers]`, as buildRequest
     // made them from the entry asked; it left out the names the browser or the token sets.
@@ -3965,8 +4046,9 @@ export const ApiHost = {
     }
     if (pace && !recorded) {
       // Last of the waits: from here to the channel's open there is no await (ApiNet.send).
+      // Without a lookup to run, the pace never answers false.
       const stop = await pace();
-      if (stop !== null) return { net: "off", error: stop };
+      if (typeof stop === "string") return { net: "off", error: stop };
       if (!still()) return { net: "changed", error: changed(service) };
     }
     /** The derived values this recorded call sends, withheld from its reply (RA12). */
@@ -4029,16 +4111,22 @@ export const ApiHost = {
        * cap and the container's cookie again (step 5), the call counted as it passes the cap
        * with no wait between, so that calls made at the same time cannot all fit (RA10), and
        * the pace's second counts from the channel's open; it is taken back below when nothing
-       * was sent.
+       * was sent. The name's second lookup (`lookAgain`) is made after the pace's wait and before
+       * its turn, so that nothing waits between the turn and the open.
+       * @param {() => Promise<boolean>} lookAgain
        */
-      const ready = async () => {
+      const ready = async (lookAgain) => {
         if (!recorded) return true;
         if (pace) {
-          const stop = await pace();
+          const stop = await pace(lookAgain);
+          // The name was refused at its second lookup: ApiNet.send says why.
+          if (stop === false) return false;
           if (stop !== null) {
             hold.why = { net: "off", error: stop };
             return false;
           }
+        } else if (!(await lookAgain())) {
+          return false;
         }
         // The feature turned off, or the service's file changed, during the lookup or the pace.
         if (!recordedOn()) {
@@ -4144,7 +4232,12 @@ export const ApiHost = {
     };
     const startedAt = Date.now();
     const first = await once(request, url);
-    if (recorded) return recordedReply(first, lastNet, asked, recorded);
+    if (recorded) {
+      return recordedReply(first, lastNet, asked, recorded, request.read, {
+        secrets: shape.token,
+        omit: shape.omit ?? [],
+      });
+    }
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {
       request,
@@ -5384,7 +5477,13 @@ export const ApiHost = {
         file: "",
         description: null,
         error: null,
-        recorded: recordedView(seen.description, seenIndex(seen.description), null, null),
+        recorded: recordedView(
+          seen.description,
+          seenIndex(seen.description),
+          null,
+          null,
+          seen.constants,
+        ),
       };
     }
     if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
@@ -5394,7 +5493,13 @@ export const ApiHost = {
       const s = t.service;
       return {
         ...(t.description
-          ? { recorded: recordedView(t.description, t.entry.index, s.only, null) }
+          ? {
+              recorded: recordedView(t.description, t.entry.index, s.only, null, {
+                headers: s.headers,
+                defaults: s.defaults ?? [],
+                more: 0,
+              }),
+            }
           : {}),
         name,
         state: t.ended ? "tried, ended" : "tried",
@@ -5459,7 +5564,11 @@ export const ApiHost = {
         operations = countsOf(r.index, s, s.only);
         await loadRecorded();
         recorded = {
-          ...recordedView(r.description, r.index, s.only, s.sharedSignIn ?? null),
+          ...recordedView(r.description, r.index, s.only, s.sharedSignIn ?? null, {
+            headers: s.headers,
+            defaults: s.defaults ?? [],
+            more: 0,
+          }),
           // recorded-apis behaviours 29 and 31.
           stale: staleCount(s.name, r.description),
           age: ageWarning(s.name, r.description.recorded, today()),

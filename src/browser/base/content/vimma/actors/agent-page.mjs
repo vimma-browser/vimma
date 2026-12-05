@@ -14,6 +14,8 @@ import {
   AGENT_CONSOLE,
   agentUrl,
   consoleArgsText,
+  isExtensionError,
+  isExtensionScript,
   newestEntries,
   scriptErrorLevel,
   scriptErrorSource,
@@ -901,9 +903,10 @@ export class AgentPage {
    * process's console service and ConsoleAPIStorage, both of which Firefox fills whether or not
    * anyone asks, by this document's inner window id. Nothing runs in the page: a console call's
    * arguments are read only with `typeof` (consoleArgsText), and of a script error only its text
-   * and position, never its exception or stack. Only the newest `max` entries after `since` are
-   * answered, each string cut, with how many more there are, so a noisy page cannot make the
-   * parent copy everything it logged.
+   * and position, never its exception or stack. Only the page's own entries: an add-on's content
+   * script or injected code logs and throws under the page's window id, and is left out by its
+   * file. Only the newest `max` entries after `since` are answered, each string cut, with how many
+   * more there are, so a noisy page cannot make the parent copy everything it logged.
    * @param {{ since?: unknown, max?: unknown }} data
    */
   #agentConsole(data) {
@@ -921,6 +924,8 @@ export class AgentPage {
     const out = [];
     for (const m of Services.console.getMessageArray() ?? []) {
       if (!(m instanceof Ci.nsIScriptError) || m.innerWindowID !== id) continue;
+      const own = { file: m.sourceName, category: m.category, hasException: m.hasException };
+      if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
       const level = scriptErrorLevel(m.flags);
       if (!level) continue;
       out.push({
@@ -939,6 +944,17 @@ export class AgentPage {
       // only its `arguments` are the page's.
       const level = event?.level;
       if (level !== "error" && level !== "warn") continue;
+      // An add-on's call, not the page's: its content script logs through the page's console,
+      // under the page's window id, and only the call's file tells it apart (isExtensionScript).
+      // An add-on id, an add-on's console or Firefox's own code is left out the same way.
+      if (
+        isExtensionScript(event.filename) ||
+        event.addonId ||
+        String(event.consoleID ?? "").startsWith("addon/") ||
+        event.chromeContext
+      ) {
+        continue;
+      }
       out.push({
         level,
         source: "console",

@@ -301,7 +301,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      uuid instead until it loads, #1332.) `url` is http or
      https, at most 65,536 characters, with no spaces or control characters. `file:`,
      `about:`, `javascript:` and `data:` are `invalid-args`: an agent has no reason to load
-     local files or privileged pages through the browser.
+     local files or privileged pages through the browser. (Since changed: an agent's `url` is
+     at most 2,048 characters, decision 48.)
    - `agent-open` without `tab` opens a new background tab in the agent workspace; with `tab` it
      loads the URL in that agent tab. (Since changed: with `elements: true` it waits for the page
      to be ready and returns its `url`, `title` and element list too, because an agent's next
@@ -852,7 +853,8 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     (`isError`, "Invalid arguments for <tool>: <why>.") the model can correct, and nothing is
     asked: `tab` is 1 to 20 digits, as a string or a non-negative integer; `url` is http or https
     (any case), with no spaces or control characters, at most 65,536 UTF-16 code units (as the
-    browser counts); `format` is `markdown` or `text`; `max_chars` an integer from 1 to 500,000;
+    browser counts; since changed: 2,048, decision 48); `format` is `markdown` or `text`;
+    `max_chars` an integer from 1 to 500,000;
     an unknown argument is refused. (Since changed: `vimma_read_page` also takes `section`, a
     number from 1 to 50 as a string; `find`, 1 to 200 characters of one line; `offset`, an
     integer from 0 to 500,000; and `links`, a boolean, only with one of the other three; at most
@@ -1072,7 +1074,9 @@ at risk, and the number could not be changed.
       row (M23).
     - **Why these defaults.** 15 new tabs leaves room for a ten-item task's searches, each in
       its own tab, and its checkout within a minute; 60 loads is twice the 30 clicks a minute
-      an agent gets, so a click that loads a page is held by the click rate first.
+      an agent gets, so a click that loads a page is held by the click rate first. (Since
+      changed: the instructions now tell an agent to work in one tab, so such a task loads its
+      searches into one tab under the load rate; the defaults stay. Decision 47.)
     - **Always on, bounded.** Each key is an integer from 1 to 600. There is no off, because
       nothing else stops a granted agent in a loop; the user may raise or lower each limit.
       600 (ten a second) is above what an agent's own round trips reach, so a larger value
@@ -1090,6 +1094,74 @@ at risk, and the number could not be changed.
       for loads, `too many loads from this agent in the last minute (at most 60, [mcp] load_per_minute)`.
       An `agent-open` is refused for its rate before its question as well as after it, as before
       (M3).
+
+### M. One tab by default
+
+Issue [#2028](https://github.com/vimma-browser/vimma/issues/2028). agent-speed S6 put steps that
+do not depend on each other in one model turn and gave as its example opening each item's search
+in its own tab. The built-in agent, asked to shop for five items, opened five tabs in its
+conversation and left them all open; in another run the same task opened eleven tabs and went
+on. A tab per item is a bug: the instructions asked for it and never said to close a tab.
+
+47. **An agent works in one tab.** `INSTRUCTIONS` tell an agent to load each next page into the
+    tab it already uses, by passing that tab's id as `tab` to `vimma_open`, rather than opening a
+    new tab for each step; to open another tab only when it needs two pages at once, such as to
+    compare them; to close each tab it opened, and any its pages opened, with `vimma_close_tab`
+    once it is done with it; and to close them all before it ends the task, except one it leaves
+    for the user to see or finish, such as a checkout to pay, saying which tab it left open.
+    `vimma_open`'s `tab` says the same in its description. S6's advice to put independent calls
+    in one turn stays, with several API calls as its example, since those need no tab.
+    - **Closing is said outright.** The instructions name `vimma_close_tab` and say to close the
+      agent's tabs before it ends the task, because a model told only to work in one tab still
+      leaves its last tab and any compared page open. What the agent did stays in the site's own
+      state (a basket stays in the agent workspace's cookies), so closing a tab it is done with
+      loses nothing the user cannot open again.
+    - **Except the tab the user is to finish.** A tab the agent leaves for the user to see or
+      finish stays open, and the agent says which, because the instructions also send passwords,
+      payment details and what the user should check to the user, and a close under a grant is
+      unasked and skips the page's `beforeunload` (`agent-close` removes the tab with
+      `skipPermitUnload`), so closing a checkout would lose what the user typed there.
+    - **Why.** A tab per step leaves the user tabs to clean up after every task, and one tab is
+      one place to watch an agent work, in the agent workspace and when a page is shown. It also
+      sends a site one page at a time from the agent rather than a burst of searches, which sites'
+      rate limits and bot protection meet more kindly. Vimma's own rates point the same way: a
+      load into an existing tab takes a slot of 60 a minute, a new tab one of 15 (decision 46).
+    - **What it costs.** A list's searches now go one after another in the tab, where S6 put
+      them all in one turn: a shopping list takes about two model turns an item (the search,
+      opened by URL with `elements: true` as S2 says, then the basket button) rather than about
+      four for the whole list: on the bench's scripted floor, L10 took 24 model turns on the
+      search path against 5 with every search in one turn ([agent-bench.md](../agent-bench.md),
+      "Independent steps in one turn"). Without a grant, or with one call at a time allowed,
+      each close is one more question at the end of a task.
+    - **Rejected: a tab per search, closed afterwards.** It would keep S6's turns and also end
+      with no tabs left over, but while the task runs the user has a tab per item to watch
+      instead of one, and a site gets every search at once from the agent rather than one page
+      at a time. A tidy, watchable workspace and a light touch on sites weigh more than the
+      turns, which an unattended task spends while the user is elsewhere.
+    - **Advice, not a rule.** No limit changes: a model that opens a tab per step is held by the
+      same rates and questions as before, and the gate does not refuse a new tab while one is
+      open, because comparing two pages is a real need.
+    - **No new argument.** `vimma_open` already loads into an agent tab with `tab` (decision 46
+      counts it as a load), so the change is to the instructions and the description only.
+
+### N. An address an agent writes
+
+Decision 4 held an agent's `url` to the 65,536 characters of the user's own `open`. An address
+an agent writes is the agent's own text sent to a site, and under a grant it loads without a
+question, so its length bounds what one load can carry to any site.
+
+48. **An address an agent writes is at most 2,048 characters**, in UTF-16 code units as the
+    browser counts: `agent-open`'s `url` (core `MAX_AGENT_URL`), checked first by `vimma_open`
+    in vimma-ctl (`MAX_URL`, the tool's `maxLength`) and again by the browser, for MCP agents
+    and Vimma's own agent alike. The user's own `open` keeps 65,536.
+    - **Why 2,048.** No shop, search or article address comes near it, and it is the length a
+      link's href already gets in `f`'s link list (mcp-drive), so every address the agent
+      saw in a list still fits.
+    - **A longer link still works.** The refusal is a plain invalid argument that says what to
+      do instead: `url must be at most 2048 characters; follow a longer link by its label on the
+page`. Following a link by its label (`vimma_keys` with `f`, or `vimma_activate`) loads
+      the address the page holds, within the limits those steps already had, because that
+      address is the page's, not the agent's.
 
 ## Security and privacy
 

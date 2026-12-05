@@ -16,7 +16,7 @@ import {
 } from "../src/api/openapi-index.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { documentOperation, recordedIndex } from "../src/api/recorded-index.mjs";
+import { documentOperation, recordedIndex, takesValue } from "../src/api/recorded-index.mjs";
 import { callShape } from "../src/api/recorded-diff.mjs";
 
 // Read as the host reads a kept description.
@@ -111,6 +111,9 @@ describe("recordedIndex", () => {
       recorded: {
         read: false,
         bodyFields: ["productId", "quantity"],
+        // Seen twice: drift counts no field missing (recorded-drift.mjs FIELDS_SEEN).
+        replyAlways: ["items", "total"],
+        seen: 2,
         derived: [{ header: "X-CSRF-Token", from: { cookie: "csrf" } }],
       },
     });
@@ -268,6 +271,16 @@ describe("recordedIndex", () => {
       }
     });
 
+    test("read_ops never relabels a basket under checkout, whatever its method", () => {
+      for (const method of ["POST", "GET"]) {
+        const basket = rest({ id: "x", method, read: false, path: "/checkout/cart/add" });
+        expect(readOf(basket, ["x"]), method).toBe(false);
+      }
+      // Nor does a description's read flag, which a hand edit could set.
+      expect(readOf(rest({ method: "GET", read: true, path: "/checkout/cart/items" }))).toBe(false);
+      expect(readOf(rest({ id: "x", method: "POST", path: "/api/cart/add" }), ["x"])).toBe(true);
+    });
+
     test("isRead takes the recorded answer over the method and read_ops", () => {
       const [op] = recordedIndex(shop(rest({ id: "x", method: "POST", read: false }))).operations;
       // The relabel is applied when the index is made, not by a later read_ops.
@@ -418,5 +431,42 @@ describe("documentOperation", () => {
     "",
   ])("%j is refused", (document) => {
     expect(documentOperation(document)).toBeNull();
+  });
+});
+
+// recorded-apis behaviour 59: `:api` marks a kept value that no operation's shape takes.
+describe("takesValue", () => {
+  const op = (over: Partial<RecordedOperation>): RecordedOperation =>
+    ({ ...(SHOP.operations[0] as RecordedOperation), ...over }) as RecordedOperation;
+  const d = (...ops: RecordedOperation[]) => ({ ...SHOP, operations: ops });
+
+  test("a header by its name in any case, a default by a query, body or variable name", () => {
+    const shop = d(
+      op({ headers: ["X-Shop-Build"], query: ["storeId"], body: null }),
+      op({ id: "b", query: [], body: { type: "json", fields: { companyId: "number" } } }),
+      op({
+        id: "c",
+        query: [],
+        body: null,
+        kind: "graphql",
+        graphql: {
+          name: "S",
+          type: "query",
+          variables: { term: "string" },
+          hash: null,
+          document: "q",
+          transport: "post",
+        },
+      }),
+    );
+    expect(takesValue(shop, "x-shop-build", true)).toBe(true);
+    expect(takesValue(shop, "storeId", true)).toBe(false);
+    expect(takesValue(shop, "storeId", false)).toBe(true);
+    expect(takesValue(shop, "storeid", false)).toBe(false);
+    expect(takesValue(shop, "companyId", false)).toBe(true);
+    expect(takesValue(shop, "term", false)).toBe(true);
+    expect(takesValue(shop, "X-Shop-Build", false)).toBe(false);
+    // An inherited name is no field.
+    expect(takesValue(shop, "toString", false)).toBe(false);
   });
 });

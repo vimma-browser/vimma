@@ -212,7 +212,12 @@ async function grantedAgent() {
   const c = new Client(/** @type {number} */ (VimmaControl.port));
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "login-guard-agent" } });
-  const id = c.request("agent-tabs", {});
+  // The grant is made on a read of the agent's page, so its site is the task's and a later open
+  // of it runs under the grant (docs/specs/agent-task-sites.md T3).
+  const first = gBrowser.tabs.find((t) => t.userContextId === agent().userContextId);
+  const id = first
+    ? c.request("agent-read", { tab: String(first.linkedBrowser.browserId) })
+    : c.request("agent-tabs", {});
   await until(() => AgentGate.waiting.length > 0, "the first call asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",

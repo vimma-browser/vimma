@@ -9,6 +9,9 @@
 //   caches, which keep them whether or not anyone asks: each frame's child reads its process's
 //   nsIConsoleService and ConsoleAPIStorage by its document's inner window id, and the parent
 //   reads its own nsIConsoleService by the same ids, for what Firefox logs in the parent.
+// - Only the page's own: an add-on's content script logs, throws and fetches under the page's
+//   window id and tab, and is left out by its script's file (isExtensionError) and its
+//   request's principal; a frame of an add-on's in the page is not asked or read.
 // - Failed requests (HTTP status 400 and above, or a channel error) of the agent workspace's tabs
 //   are logged by an http-on-stop-request observer, one entry per channel (logFailedRequest), the
 //   last AGENT_CONSOLE.log per tab, in memory while MCP is on; a tab's log goes when the tab
@@ -19,6 +22,7 @@ import {
   AGENT_CONSOLE,
   agentUrl,
   consoleLists,
+  isExtensionError,
   logFailedRequest,
   newRequestLog,
   newestEntries,
@@ -29,6 +33,7 @@ import {
 } from "../core/agent-act.mjs";
 import { wrapUntrusted } from "../core/agent.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
+import { inExtensionFrame } from "../host/extension-frames.mjs";
 import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
@@ -104,6 +109,21 @@ const PRELOADS = new Set(
     .filter((value) => typeof value === "number"),
 );
 
+/** @param {nsIPrincipal | null | undefined} p */
+const isAddons = (p) =>
+  !!p && (p.isExpandedPrincipal || !!p.addonPolicy || !!p.precursorPrincipal?.addonPolicy);
+
+/**
+ * Whether an add-on made the request, not the page (F22; security.md M30): its content script
+ * (whose principal is an expanded one, the page's and the add-on's), a frame of its own in the
+ * page or one inside such a frame, or anything else an add-on's principal started.
+ * @param {nsILoadInfo} loadInfo
+ */
+const byAnAddon = (loadInfo) =>
+  isAddons(loadInfo.triggeringPrincipal) ||
+  isAddons(loadInfo.loadingPrincipal) ||
+  inExtensionFrame(loadInfo.browsingContext);
+
 /** @param {unknown} subject  an nsIHttpChannel, stopped */
 function onStopRequest(subject) {
   if (!McpHost.state.enabled) return;
@@ -121,6 +141,7 @@ function onStopRequest(subject) {
   const attrs = loadInfo?.originAttributes;
   // Never a private window's request, even one that carried the agent's container.
   if (!isAgentContainer(attrs?.userContextId) || attrs?.privateBrowsingId) return;
+  if (byAnAddon(loadInfo)) return;
   const browserId = loadInfo.browsingContext?.top?.browserId;
   // A tab that is gone gets no new log (F24).
   if (!browserId || !BrowsingContext.getCurrentTopByBrowserId(browserId)) return;
@@ -195,10 +216,10 @@ function observe(subject, topic) {
  * @returns {Promise<{ errors: ConsoleEntry[], omitted: number }>}
  */
 async function pageErrors(browser, since) {
-  const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? []).slice(
-    0,
-    AGENT_CONSOLE.frames,
-  );
+  // An add-on's frame in the page, and any frame inside one, is the add-on's, not the page's.
+  const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
+    .filter((bc) => !inExtensionFrame(bc))
+    .slice(0, AGENT_CONSOLE.frames);
   const ids = new Set(frames.map((bc) => bc.currentWindowGlobal?.innerWindowId).filter(Boolean));
   /** @type {ConsoleEntry[]} */
   const out = [];
@@ -207,6 +228,7 @@ async function pageErrors(browser, since) {
     since,
     max: AGENT_CONSOLE.errors,
     frames: AGENT_CONSOLE.frames,
+    skip: inExtensionFrame,
   });
   for (const answer of answers) {
     omitted += answer.omitted;
@@ -217,6 +239,8 @@ async function pageErrors(browser, since) {
   }
   for (const m of Services.console.getMessageArray() ?? []) {
     if (!(m instanceof Ci.nsIScriptError) || !ids.has(m.innerWindowID)) continue;
+    const own = { file: m.sourceName, category: m.category, hasException: m.hasException };
+    if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
     const level = scriptErrorLevel(m.flags);
     if (!level) continue;
     const entry = parseConsoleEntry({

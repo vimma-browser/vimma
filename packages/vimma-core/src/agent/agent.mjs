@@ -193,6 +193,7 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
   "agent-api-propose": "vimma_api_propose",
+  "agent-api-record": "vimma_api_record",
   "agent-save": "vimma_save",
 });
 /**
@@ -401,6 +402,7 @@ const API_LOG_TOOLS = new Set([
   AGENT_TOOLS["agent-api-find"],
   AGENT_TOOLS["agent-api-call"],
   AGENT_TOOLS["agent-api-propose"],
+  AGENT_TOOLS["agent-api-record"],
 ]);
 
 /**
@@ -1076,22 +1078,6 @@ export class AgentQueue {
       if (had) n++;
     }
     return n + writes;
-  }
-
-  /**
-   * Adds allowance keys to `conn`'s grant in force, which end with it (setGrant): the sites a
-   * task starts with and those the user answered yes for (docs/specs/agent-task-sites.md T3).
-   * Without a grant, or while muted, nothing is added.
-   * @param {ConnId} conn @param {string[]} keys @param {number} now
-   * @returns {boolean} whether they were added
-   */
-  allow(conn, keys, now) {
-    const c = this.conns.get(conn);
-    if (!c) return false;
-    if (c.grant && c.grant <= now) setGrant(c, 0);
-    if (!c.grant || c.mutedUntil > now) return false;
-    for (const key of keys) (c.allowed ??= new Set()).add(key);
-    return true;
   }
 
   /**

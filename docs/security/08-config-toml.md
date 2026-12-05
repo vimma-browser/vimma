@@ -645,6 +645,29 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   The picker's `k`, the diff's `y` and the sign-in question's answer:
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A recorded service's file is to hold two tables of the values a recording kept (RA15 and
+  RA16 of [23-recorded-apis.md](23-recorded-apis.md); spec behaviour 59, decision 40):
+  `[headers]`, F10's table, with at most 8 names, and `[defaults]`, a table of such a file
+  **only**, with at most 16 names whose values are a string of 1 to 256 printable ASCII
+  characters, an integer or a boolean. **Only** a keep, the user's `y` to a new recording's
+  diff and the user's own edit write a line of them, through F1's writer; no agent
+  command, proposal, agent text or page does, and a `y` to a diff removes no line and
+  writes none past a table's cap. The
+  reader **must** refuse in `[headers]` what F10 refuses there (a name the browser sets,
+  `Authorization`, `Cookie`, `Proxy-Authorization`, a name that reads as a credential's),
+  and in `[defaults]` a name that reads as a credential's by the same words and a
+  method-override name. A keep writes only values that passed RA15's filter, which keeps
+  no name this reader refuses; a line written by hand is held to the reader's rules alone. A change of either table ends every
+  standing allowance of the service (M89).
+  The reader and a keep's writing are built:
+  [`a recorded file reads [headers] and [defaults], each value in its own type`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[defaults] refuses a credential's name, a method override, and a value of another kind`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[headers] of a recorded file is held to a published one's rules`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[defaults] is a recorded service's table, and an error on a published one`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff's `y`
+  writes no value yet.
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,

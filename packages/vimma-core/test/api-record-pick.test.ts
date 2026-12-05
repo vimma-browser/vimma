@@ -128,6 +128,14 @@ describe("relabelRefusal (decision 20)", () => {
     }
   });
 
+  test("a basket under checkout stays a write, said so", () => {
+    for (const method of ["POST", "GET"]) {
+      expect(relabelRefusal(rest({ method, read: false, path: "/checkout/cart/add" }))).toBe(
+        "a basket under checkout stays a write: it is the nearest path to an order",
+      );
+    }
+  });
+
   test("a GraphQL shape Vimma cannot send stays a write, said so", () => {
     const op = gql(
       { read: false },
@@ -264,6 +272,31 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(pickKeepLabel(after([...to(BASKET), "space", ...to(POST), "space"]))).toBe(
       "keep shop (2 writes) for: ",
     );
+  });
+
+  test("k's purpose prompt lists the values the keep writes, as no question follows (behaviour 60)", () => {
+    const values = {
+      headers: [["X-Shop-Build", "25104"]] as [string, string][],
+      defaults: [["storeId", "K204"]] as [string, string | number | boolean][],
+      more: 0,
+    };
+    const s = pickState("shop", seen(), values);
+    expect(pickKeepLabel(after([...to(GET, s), "space"], s))).toBe(
+      "keep shop (1 read · keeps 2 values the site sent every time: storeId K204, " +
+        "X-Shop-Build 25104) for: ",
+    );
+    // As a question lists them: escaped and quoted when they hold more than an id's
+    // characters, six, and the rest counted.
+    const many = pickState("shop", seen(), {
+      headers: [],
+      defaults: [
+        ["odd‮", "a, b"],
+        ...Array.from({ length: 7 }, (_, i) => [`n${i}`, "x"] as [string, string]),
+      ],
+    });
+    const label = pickKeepLabel(after([...to(GET, many), "space"], many));
+    expect(label).toContain('keeps 8 values the site sent every time: "odd\\u202e" "a, b", n0 x,');
+    expect(label).toContain("n4 x and 2 more) for: ");
   });
 
   test("Esc and q go back to the view", () => {

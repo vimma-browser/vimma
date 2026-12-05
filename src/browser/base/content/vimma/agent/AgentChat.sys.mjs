@@ -58,6 +58,7 @@ import {
   AgentError,
   AgentTabOwners,
   builtinHello,
+  endRecordingOf,
   forgetAgentConnection,
   forgetListedSites,
   runAgentCommand,
@@ -961,6 +962,8 @@ export const AgentChat = {
       c.task = null;
       AgentGate.endGrant(c.conn);
       AgentGate.task(c.conn, false);
+      // docs/specs/recorded-apis.md behaviour 51: a recording the task asked for ends with it.
+      endRecordingOf(c.conn, "task-ended");
     };
     c.done = handle.done.then(
       (result) => {
@@ -1026,6 +1029,10 @@ export const AgentChat = {
     for (const withdraw of [...(c.state.cancels?.values() ?? [])]) withdraw();
     AgentGate.withdraw(c.conn);
     AgentGate.endGrant(c.conn);
+    // recorded-apis behaviour 51: the user's stop ends the task's recording at once, not when the
+    // stopped task's last step finishes, since a new task may start before that. Only a running
+    // task's: a conversation deleted while idle ends its recording as a connection does.
+    if (c.task) endRecordingOf(c.conn, "task-ended");
     changed();
   },
 

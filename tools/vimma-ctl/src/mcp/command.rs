@@ -5,7 +5,9 @@
 //! A checked [`ToolCall`]'s translation into one control-protocol agent command.
 
 use super::args::exact_f64;
-use super::types::{FillField, FillSubmit, FillValue, Format, ListFilters, ReadPart, ToolCall};
+use super::types::{
+    FillField, FillSubmit, FillValue, Format, ListFilters, ReadPart, RecordAction, ToolCall,
+};
 use super::{object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -234,6 +236,7 @@ impl ToolCall {
             ToolCall::ApiFind { .. } => "vimma_api_find",
             ToolCall::ApiCall { .. } | ToolCall::ApiBatch { .. } => "vimma_api_call",
             ToolCall::ApiPropose { .. } => "vimma_api_propose",
+            ToolCall::ApiRecord(_) => "vimma_api_record",
         }
     }
 
@@ -359,8 +362,25 @@ impl ToolCall {
             | ToolCall::ApiCall { .. }
             | ToolCall::ApiBatch { .. }
             | ToolCall::ApiPropose { .. } => api_command(self),
+            ToolCall::ApiRecord(action) => ("agent-api-record", record_args(action)),
         }
     }
+}
+
+/// `agent-api-record`'s arguments (docs/specs/recorded-apis.md behaviour 46): the tool's own.
+fn record_args(action: &RecordAction) -> Value {
+    let mut args = BTreeMap::new();
+    match action {
+        RecordAction::Start { name, tab } => {
+            args.insert("action".to_string(), text("start"));
+            args.insert("name".to_string(), text(name));
+            args.insert("tab".to_string(), text(tab));
+        }
+        RecordAction::Stop => {
+            args.insert("action".to_string(), text("stop"));
+        }
+    }
+    Value::Object(args)
 }
 
 /// A step's list (issue #584): `elements: true` and the list's own arguments when one is asked
@@ -962,6 +982,8 @@ mod tests {
             ("agent-api-find", "vimma_api_find"),
             ("agent-api-call", "vimma_api_call"),
             ("agent-api-propose", "vimma_api_propose"),
+            // recorded-apis behaviours 46 to 52: a start, answered, and a stop with its counts.
+            ("agent-api-record", "vimma_api_record"),
         ] {
             // The tools take the agent commands' own argument names.
             assert_eq!(fixture_maps(&mut p, command, tool, true), command);
@@ -986,6 +1008,7 @@ mod tests {
             ("agent-api-propose-recorded-id", "vimma_api_propose", false),
             ("agent-api-find-recorded", "vimma_api_find", true),
             ("agent-api-find-recorded-operations", "vimma_api_find", true),
+            ("agent-api-record-stop", "vimma_api_record", true),
             // agent-apis behaviour 21: a page tool's result naming the API set up for its site.
             ("agent-read-api", "vimma_read_page", true),
             // lean-page-reading Design 1 to 6, 10: the overview, which a read with only a tab

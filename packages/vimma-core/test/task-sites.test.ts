@@ -55,34 +55,25 @@ describe("hostsInText: the hosts a user's message names (T2)", () => {
   });
 });
 
-describe("the queue's task sites: allow and allows (T3, T4)", () => {
-  test("keys are added only under a grant in force, and end with it", () => {
+describe("the queue's task sites: allows (T3, T4)", () => {
+  test("a site's key is held only under the grant its y was given in", () => {
     const q = new AgentQueue();
     q.connect(1);
-    expect(q.allow(1, [siteKey("shop.example")], 1000)).toBe(false);
-    expect(q.allows(1, siteKey("shop.example"), 1000)).toBe(false);
+    q.connect(2);
+    const key = siteKey("shop.example");
+    expect(q.allows(1, key, 1000)).toBe(false);
     const asked = q.ask(1, "vimma_tabs", 1000);
     if (asked.kind !== "wait") throw new Error("asks");
     q.answer(asked.id, { kind: "grant", minutes: 10 }, 1000);
-    expect(q.allow(1, [siteKey("shop.example")], 2000)).toBe(true);
-    expect(q.allows(1, siteKey("shop.example"), 2000)).toBe(true);
+    const site = q.ask(1, "vimma_open", 2000, { always: true, covered: key });
+    if (site.kind !== "wait") throw new Error("the site asks under the grant");
+    q.answer(site.id, { kind: "here", key }, 2000);
+    expect(q.allows(1, key, 2000)).toBe(true);
     expect(q.allows(1, siteKey("evil.example"), 2000)).toBe(false);
     // Another connection's grant covers nothing of this one's.
-    q.connect(2);
-    expect(q.allows(2, siteKey("shop.example"), 2000)).toBe(false);
+    expect(q.allows(2, key, 2000)).toBe(false);
     // The grant ends: so do its sites.
-    expect(q.allows(1, siteKey("shop.example"), 1000 + 11 * 60_000)).toBe(false);
-    expect(q.allow(1, [siteKey("shop.example")], 1000 + 11 * 60_000)).toBe(false);
-  });
-
-  test("a muted connection adds none", () => {
-    const q = new AgentQueue();
-    q.connect(1);
-    q.grantConnection(1);
-    const asked = q.ask(1, "vimma_show", 0);
-    if (asked.kind !== "wait") throw new Error("asks");
-    q.answer(asked.id, { kind: "mute" }, 0);
-    expect(q.allow(1, [siteKey("shop.example")], 0)).toBe(false);
+    expect(q.allows(1, key, 1000 + 11 * 60_000)).toBe(false);
   });
 
   test("a site question under a grant: y (here) adds the site and lets its waiting calls run", () => {

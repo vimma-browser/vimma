@@ -85,6 +85,8 @@ describe("the tools", () => {
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
       "agent-api-propose": "vimma_api_propose",
+      // docs/specs/recorded-apis.md behaviour 46: a start asks; a stop is never asked.
+      "agent-api-record": "vimma_api_record",
       // Vimma's own agent's only (docs/specs/agent-export.md decision 13).
       "agent-save": "vimma_save",
     });

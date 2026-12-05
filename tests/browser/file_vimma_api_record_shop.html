@@ -8,7 +8,8 @@
      Each function hands back the status, the reply's media type and its text, for tests to call
      (head_vimma_api_record.js shopCall); the buttons call the same functions for a person or an
      agent's page tools. `?api=<host>` sends the API calls to another host of example.com;
-     `?pay=1` shows a card field from the start. -->
+     `?pay=1` shows a card field from the start; `?frame=plain|pay` adds this page from
+     example.org (another site, so another process) as a frame, with its card field for `pay`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -43,6 +44,8 @@
         SearchProducts: "f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9",
         Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467",
         PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85",
+        Category: "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d",
+        SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327",
       };
 
       /** The anti-forgery cookie, which the shop wants back in X-CSRF-Token. */
@@ -100,6 +103,59 @@
           xhr.send();
         });
       }
+      /** The search with a Content-Type and no body, as axios and fetch wrappers send one. */
+      function searchTyped(q) {
+        const query = new URLSearchParams({ q });
+        return send("GET", `/api/search?${query}`, undefined, {
+          "Content-Type": "application/json",
+        });
+      }
+      /** The list's line as a form, as a Magento shop posts one. */
+      async function formAdd(productId, quantity) {
+        const body = new URLSearchParams({
+          product: String(productId),
+          quantity: String(quantity),
+        });
+        const init = { method: "POST", body, credentials: "include" };
+        return result(await fetch(`${API}/api/list/form`, init));
+      }
+      /** JSON as a string, which fetch sends as text/plain. */
+      async function note(productId) {
+        const init = { method: "POST", body: JSON.stringify({ product: productId }) };
+        return result(await fetch(`${API}/api/list/note`, { ...init, credentials: "include" }));
+      }
+      /** A tRPC batch of one call. */
+      function trpcAdd(productId, quantity) {
+        return send("POST", "/api/trpc/list.add?batch=1", {
+          0: { json: { product: productId, quantity } },
+        });
+      }
+      /** The search as a JSON:API shop names it: a version in the path, bracketed names. */
+      function searchV2(q, size) {
+        return send("GET", `/api/v2/search?filter[q]=${encodeURIComponent(q)}&page[size]=${size}`);
+      }
+      /** The search in the shop's own media type, which its script asks for by Accept. */
+      function searchMedia(q) {
+        return send("GET", `/api/catalog/search?${new URLSearchParams({ q })}`, undefined, {
+          Accept: "application/x.shop.search+json; version=2",
+        });
+      }
+      /**
+       * A search that carries the reference `/api/ref` gave, a pick the page's script keeps as a
+       * cookie of a path no request has, and the shop's own source name.
+       */
+      async function refSearch(q) {
+        // A write's reply, which a recording never remembers as a read's.
+        const { ref } = JSON.parse((await send("POST", "/api/ref")).text);
+        const pick = "zpqmwkrtnvbx";
+        document.cookie = `shop_pick=${pick}; path=/nowhere; secure`;
+        const query = new URLSearchParams({ q, ref, pick, source: "webshop" });
+        const r = await send("GET", `/api/search?${query}`);
+        // The reference's cookie goes before the stop, so that only the reply's Set-Cookie,
+        // which the recording observed, tells it as a cookie's value.
+        document.cookie = "shop_ref=; path=/nowhere; max-age=0; secure";
+        return r;
+      }
       function session() {
         return send("GET", "/api/session");
       }
@@ -129,6 +185,12 @@
           { "X-Session-Token": token },
         );
       }
+      function productCards(...ids) {
+        return send("GET", `/api/products/card?${ids.map((id) => `products=${id}`).join("&")}`);
+      }
+      function addToCheckoutCart(productId, qty) {
+        return send("POST", "/checkout/cart/add", { product: productId, qty });
+      }
       function orders() {
         return send("GET", "/api/orders");
       }
@@ -137,6 +199,12 @@
       }
       function notice() {
         return send("GET", "/api/notice");
+      }
+      function suggest(q) {
+        return send("GET", `/api/suggest?q=${encodeURIComponent(q)}`);
+      }
+      function stores() {
+        return send("GET", "/api/stores");
       }
       /** Another site's request, which a recording of the shop ignores. */
       async function ads() {
@@ -170,6 +238,21 @@
       }
       function placeOrder(payment) {
         return persisted("PlaceOrder", HASHES.PlaceOrder, { payment });
+      }
+      /** A category listing sorted by `order`, by GET with its hash, as Apollo Client sends one. */
+      function categoryGraphqlGet(slug, order) {
+        const query = new URLSearchParams({
+          operationName: "Category",
+          variables: JSON.stringify({ slug, order, orderBy: "price" }),
+          extensions: JSON.stringify({
+            persistedQuery: { version: 1, sha256Hash: HASHES.Category },
+          }),
+        });
+        return send("GET", `/graphql?${query}`);
+      }
+      /** Sorts the shopping list: a mutation with an `order` variable. */
+      function sortList(order) {
+        return persisted("SortList", HASHES.SortList, { order });
       }
 
       /** Adds a payment card field to the page, as a checkout step does. */
@@ -206,6 +289,12 @@
 
       addEventListener("DOMContentLoaded", () => {
         if (QUERY.get("pay")) showCardField();
+        const frame = QUERY.get("frame");
+        if (frame === "plain" || frame === "pay") {
+          const f = document.createElement("iframe");
+          f.src = `https://example.org${location.pathname}${frame === "pay" ? "?pay=1" : ""}`;
+          document.body.append(f);
+        }
         document.getElementById("search").addEventListener("submit", async (e) => {
           e.preventDefault();
           const r = await search(document.getElementById("q").value);

@@ -68,6 +68,8 @@ const SHOP_HASHES = Object.freeze({
   Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467",
   PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85",
   AddToList: "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0",
+  Category: "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d",
+  SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327",
 });
 
 /**
@@ -126,6 +128,8 @@ async function shopLog() {
  * @property {string} origin
  * @property {string} referer
  * @property {string} fetchSite  Sec-Fetch-Site
+ * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
+ * @property {string} accept  the Accept header
  * @property {string} contentType
  * @property {string} body  the request body's text, cut at 2,000 characters
  * @property {number} status  what the shop answered
@@ -135,18 +139,21 @@ async function shopLog() {
  * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
  * `status`: a JSON error with `code` (default 404) and, with `retry`, a Retry-After header;
  * `field`: every JSON reply wrapped in `{ "result": … }`, so that each recorded top-level field
- * is missing; `html`: a 200 HTML challenge page; `html-error`: that page with `code` (default
- * 404), as a site's or a proxy's error page; `pq`: an unknown persisted query for every hash sent
- * without its document; `off`: as recorded. `path` limits it to paths that start with it.
- * @param {"status" | "field" | "html" | "html-error" | "pq" | "off"} mode
- * @param {{ code?: number, retry?: number, path?: string }} [options]
+ * is missing; `fewer`: every JSON object reply without its last top-level field; `html`: a 200
+ * HTML challenge page; `html-error`: that page with `code` (default 404), as a site's or a
+ * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
+ * `off`: as recorded. `path` limits it to paths that start with it; `said` makes `status`'s reply
+ * `{ "error": { "message": said } }`, or `{}` for "".
+ * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
+ * @param {{ code?: number, retry?: number, path?: string, said?: string }} [options]
  */
-async function setShopDrift(mode, { code, retry, path } = {}) {
+async function setShopDrift(mode, { code, retry, path, said } = {}) {
   /** @type {Record<string, string>} */
   const params = { drift: mode };
   if (code !== undefined) params.code = String(code);
   if (retry !== undefined) params.retry = String(retry);
   if (path !== undefined) params.path = path;
+  if (said !== undefined) params.said = said;
   await shopCase("drift", params);
 }
 

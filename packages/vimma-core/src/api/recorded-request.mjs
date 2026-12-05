@@ -13,7 +13,9 @@
  * - built by `buildRequest` with that address as `base`, so a path argument is one encoded
  *   segment and the address is confined exactly as a published service's is; a GraphQL call is
  *   built through it too, as a fixed operation whose only parameters are Vimma's;
- * - with a JSON body (GraphQL: variables) whose top-level names are among the recorded ones;
+ * - with a body of the recorded kind (a JSON object, sent as application/json or text/plain as
+ *   recorded, or a form of plain values; GraphQL: variables) whose top-level names are among
+ *   the recorded ones;
  * - with no path argument that names another operation's literal segment at its place, and, for
  *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
  *   recorded as a parameter takes any value the agent passes and may hold the action;
@@ -27,9 +29,10 @@
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
-import { graphqlSendable } from "./recorded-index.mjs";
+import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
+import { keptMediaType } from "./recorded-constants.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
-import { readsAsPaying } from "./recorded-shape.mjs";
+import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
@@ -199,15 +202,26 @@ function routedAs(segment) {
  * equal, without regard to case and as a server routes it (routedAs, valueForms), to a literal
  * segment that another operation of the index has
  * at that place for the same method and host (the whole index, not only `only`, since a recording
- * is nobody's approval), and, for a method other than GET or HEAD, one holding a word or phrase
- * of behaviour 8, whatever the operation's label, since `read_ops` is the user's word on what an
- * operation does and not on what an agent's value makes of it.
+ * is nobody's approval), and, for a method other than GET or HEAD or a basket under checkout
+ * (behaviour 65), one holding a word or phrase of behaviour 8, whatever the operation's label,
+ * since `read_ops` is the user's word on what an operation does and not on what an agent's value
+ * makes of it.
  * @param {string} service  its name, for the error
  * @param {Operation} op @param {string} host @param {ApiIndex} index
  * @param {Record<string, unknown>} args
  */
 function checkPathArgs(service, op, host, index, args) {
   const segments = op.path.split("/");
+  // A REST operation the index does not call a read is checked as a write whatever its method
+  // (a basket under checkout, a GET recorded as a write), so that its arguments cannot name an
+  // order.
+  const write =
+    !READ_METHODS.includes(op.method) ||
+    !isObj(op.recorded) ||
+    op.recorded.read !== true ||
+    isCheckoutBasket(op.path);
+  /** Each segment's forms as sent, a literal's alone. @type {string[][]} */
+  const sent = [];
   for (const [place, segment] of segments.entries()) {
     const m = /^\{([^{}]*)\}$/.exec(segment);
     if (!m) continue;
@@ -217,7 +231,8 @@ function checkPathArgs(service, op, host, index, args) {
       continue;
     }
     const forms = valueForms(String(value));
-    if (!READ_METHODS.includes(op.method) && forms.some((f) => readsAsPaying(f))) {
+    sent[place] = forms;
+    if (write && forms.some((f) => readsAsPaying(f))) {
       fail(
         `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
           "path; nothing was sent. Use the site's pages",
@@ -234,6 +249,26 @@ function checkPathArgs(service, op, host, index, args) {
       fail(
         `${name} is a segment of another operation of ${service} at that place, so the call ` +
           "would be that operation; nothing was sent. Call that operation instead",
+      );
+    }
+  }
+  if (write) return;
+  // A read's arguments may hold behaviour 8's words (a product's name), but not make the path
+  // one a recording leaves out where the template was not (behaviour 65): read as sent, and as
+  // a server that decodes it once or twice more reads it.
+  for (const deepest of [false, true]) {
+    const path = segments.map((seg, i) => {
+      const forms = sent[i];
+      return forms ? /** @type {string} */ (deepest ? forms.at(-1) : forms[0]) : seg;
+    });
+    const why = readPathRefusal(op.path, path);
+    if (why) {
+      fail(
+        why === "basket"
+          ? "the path arguments make a basket under checkout, which a read never sends; " +
+              "nothing was sent. Use the site's pages"
+          : "the path arguments make the path one of saved payment cards, which a read never " +
+              "sends; nothing was sent. Use the site's pages",
       );
     }
   }
@@ -274,6 +309,9 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   if (!isObj(rec) || !Array.isArray(rec.bodyFields) || !Array.isArray(rec.derived)) {
     return unusable();
   }
+  if (rec.accept !== undefined && keptMediaType(rec.accept, { list: true }) !== rec.accept) {
+    return unusable();
+  }
   if (rec.callable !== true) {
     fail(
       `${op.id} cannot be called: Vimma recorded too little of it to send it again; use the ` +
@@ -289,6 +327,9 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   }
   const host = /** @type {string} */ (rec.host);
   if (rec.read && NEVER_READ.includes(op.method)) unusable();
+  // A GET or HEAD sends no body (readDescription refuses one too).
+  const bodyless = op.method === "GET" || op.method === "HEAD";
+  if (bodyless && op.body !== null && rec.graphql === undefined) unusable();
   const derived = derivedOf(rec.derived, index, unusable);
   if (isObj(args)) checkPathArgs(service.name, op, host, index, args);
 
@@ -305,6 +346,16 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
             )
           : `${who} is not a field Vimma recorded for ${op.id}; it has none`,
       );
+    }
+    // A form's value that is an object or a list would be sent as names the page never sent.
+    if (op.body?.media === "form") {
+      for (const [k, v] of Object.entries(body)) {
+        if (v === null || typeof v === "object") {
+          fail(
+            `${SHOWN.test(k) ? `body.${k}` : "a body field"} is a string, a number or a boolean in a form`,
+          );
+        }
+      }
     }
   }
 
@@ -414,6 +465,8 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
       site,
       from: /** @type {string} */ (rec.from),
       derived,
+      // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
+      ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
       // What a GraphQL write's question names (behaviour 26): its name, and whether its type
       // is known; the variables are read back from the request itself.
       ...(rec.graphql === undefined

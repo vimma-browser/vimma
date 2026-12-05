@@ -387,6 +387,11 @@ describe("chrome code", () => {
       // The add-on picker's list: a type name, not the Extension object.
       `${OPS}: AddonManager.getAddonsByTypes(["extension"]),`,
       `${OPS}: const action = win.gUnifiedExtensions?.browserActionFor(policy);`,
+      // The popup of the button's press, looked up by its Extension to give it the keys once it
+      // has loaded (A5): only this lookup leaves pressButton, and it runs nothing of the
+      // extension.
+      `${OPS}: const extension = policy.extension;`,
+      `${OPS}: const popupOf = () => lazy.ViewPopup.for(extension, win);`,
       `${OPS}: action.triggerAction(win);`,
       `${OPS}: const shortcuts = policy?.extension?.shortcuts;`,
       `${OPS}: const shortcuts = policy.extension.shortcuts;`,

@@ -1753,6 +1753,13 @@ teal-black.
   as Vimma does. On Omarchy they follow your Omarchy theme's dark or light. Firefox's Settings →
   General → Website appearance, set to Dark or Light, wins over Vimma for web pages; Automatic
   (the default) leaves them to Vimma.
+- An add-on's toolbar popup (a password manager's vault, uBlock Origin's panel) follows it as
+  well: it opens in a panel with the theme's surface, edge and square corners, and the add-on is
+  told whether Vimma shows dark or light, so an add-on with a dark mode shows it while Vimma is
+  dark, on Omarchy too. Website appearance does not change these popups, as in Firefox, where
+  they follow the toolbar; with your system's high-contrast setting on, they keep Firefox's
+  high-contrast colours. What is inside the popup is the add-on's own page in its own colours:
+  Vimma does not recolour another add-on's page.
 
 **The built-in palette.** Vimma has one built-in palette, `"vimma"` (`[theme] name` in
 [config.toml](#configtoml), the default), in a dark and a light variant. `[theme.colors]`
@@ -2814,6 +2821,9 @@ agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `
 
 Each conversation has its own tabs in the agent workspace (those it opened, those you gave it,
 and those its pages opened); it cannot see another conversation's tabs or an MCP agent's.
+It works in one tab where it can: it loads each next page into the tab it already uses, opens
+another only to see two pages at once, and closes the tabs it opened before it ends the task,
+except one it leaves for you to see or finish, such as a checkout to pay, which it names.
 
 - **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
   workspace, where it is reopened in the conversation's own container, without its history and
@@ -3048,9 +3058,11 @@ model = "Qwen/Qwen3-14B"
   tools allow, so give a local model at least 32,768.
 - **Speed.** That shortest path takes 23 tool calls for ten items, and a model takes more. A
   model turn reads the whole conversation, so Vimma's instructions tell the model to put steps
-  that do not depend on each other in one turn: every item's search, then every basket button.
-  The calls of a turn still run one at a time, each asked and limited on its own, and a question
-  in the middle of a turn holds back the calls after it until you answer.
+  that do not depend on each other in one turn, such as several API calls. They also tell it to
+  work in one tab, loading each item's search into the tab it already uses, so a shopping list
+  leaves you one tab rather than one per item. The calls of a turn still run one at a time, each
+  asked and limited on its own, and a question in the middle of a turn holds back the calls after
+  it until you answer.
 
 The [model bench](agent-bench.md) is what Vimma knows about models, measured on one laptop CPU
 without a GPU. There, qwen2.5 at 1.5B and 7B completed no list, a 27B model reached the time
@@ -3140,6 +3152,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.           |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -3271,7 +3284,7 @@ messages mean.
   inside the AppImage, and `Vimma.app/Contents/MacOS/vimma-ctl` on macOS. A link to it on your
   `PATH` does not count. For a build from source, set the pref `vimma.agent.cli.vimmaCtl` in
   `about:config` to the full path of the `vimma-ctl` you built
-  (`tools/vimma-ctl/target/release/vimma-ctl`).
+  (`tools/vimma-ctl/target/release/vimma-ctl`); `npm start` builds it and sets the pref for you.
 - Agent CLIs are on by default. Setting `vimma.agent.cli.enabled` to `false` in `about:config`
   turns them all off: none is listed, set up or started.
 
@@ -4002,8 +4015,14 @@ inside an embedded frame that updates the page around it reads as no change.
   words are in a text field rather than a search field (`type=search`). The instructions limit this
   to searches; other forms ask as [Checkpoints](#checkpoints-sending-a-form-and-paying) says.
 - **Several steps at once are still asked one by one.** The instructions also tell an agent to
-  send steps that do not depend on each other in one turn, such as each item's search in its own
-  tab. Each of those calls is asked, limited and logged as if it came alone.
+  send steps that do not depend on each other in one turn, such as several API calls. Each of
+  those calls is asked, limited and logged as if it came alone.
+- **One tab by default.** The instructions tell an agent to load each next page into the tab it
+  already uses (`vimma_open` with that tab), to open another tab only when it needs two pages at
+  once, such as to compare them, and to close the tabs it opened (`vimma_close_tab`) once done
+  with them and before it ends the task, except one it leaves for you to see or finish, such as a
+  checkout to pay, which it names. You have one place to watch and fewer tabs to clean up, and a
+  site gets one page at a time from the agent.
 - **A click that may pay asks every time** too: on a page that shows a payment card field, or
   on a button that says it pays (`Pay now`, `Place order`, `Vahvista tilaus` and the like),
   even when the button sends no form.
@@ -4887,6 +4906,37 @@ Until Vimma has read a valid `config.toml` (while it starts, or while the file h
 every proposal is refused and the agent is told to try again, so the setting holds from the
 first moment.
 
+##### Telling an agent to record a site's API
+
+A site without a published API still has one: the JSON requests its own pages make. Recording
+them lets an agent later call the few it needs instead of driving pages. This is still being
+built and is off unless `vimma.feature.api_record` is on in `about:config`.
+
+Tell the agent in words, for example "search the shop for oat drink and record the site's API
+while you do it". The agent opens the site and asks for the recording with `vimma_api_record`;
+Vimma asks you every time, also under a grant:
+
+```text
+▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
+```
+
+- **`y` starts it.** The status bar shows `● rec shop 9` while it runs. It records the site's
+  requests in every agent tab: the agent workspace's own and each conversation's, so new tabs
+  the agent opens are recorded too, but never your other workspaces or a private window. Only
+  the shapes of the requests are kept, never their values, and order and payment requests
+  leave nothing.
+- **`n`** refuses it, and the agent is not asked again about that site until its task or
+  connection ends. `a`, `m`, `x` and a count are no answer.
+- The recording ends when the agent stops it, when its task ends or it disconnects, when you
+  type `:api record stop`, and at its caps. It does not end when a tab closes or with
+  `:mcp revoke`.
+- The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
+  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing.
+
+An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
+conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
+yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
+
 #### Keeping agents out of your Vimma profile
 
 Vimma's profiles are in `~/.config/vimma/vimma/` (`~/.vimma/vimma/` on older installs;
@@ -5020,7 +5070,7 @@ ending the one in force:
   the agent use that site until the grant ends; `n` refuses it. An address is the agent's own
   text, so it could carry what the agent has read; a link the page offers carries none, and the
   agent follows links without asking. A task starts with the sites you named in your message or
-  gave it a tab of, the page whose question you answered to grant, the sites of your
+  gave it a tab of, the addresses you answered yes to, the sites of your
   [APIs](#apis-for-agents) and your default search engine, so a shop you name asks nothing more.
   A redirect of the agent's own page load to another site is stopped; the agent may open that
   address, which asks.

@@ -108,17 +108,18 @@ default, and leaving it out would add a question to most tasks. An agent's reply
 followed link never add one, since each could be steered by a page. These live with the
 conversation (`ctl/agent-sites.mjs`), and end when it closes.
 
-**T3. A grant adds** the site of the address each question the user answers yes in the grant
-showed, the question that made the grant included (an MCP agent's first open or read of the
-shop's tab), and a site question's `y`, because the user saw that address. A show's or a
-checkpoint's yes adds nothing, since it is a yes to look at a page or to send one step, not to
-let the agent write to that site. The sites of the other tabs a connection sees when its grant is
-made are not added, because an earlier link the page offered may have taken a tab to any site.
-They are allowance keys `site:<site>` of the gate's `allowed` set (mcp-consequence K5), so they
-end with the grant, are never parked for a reconnect, and are held in memory only. A
-conversation's `Enter` makes its grant anew, also for a message sent while the task runs, and so
-starts its task's answered sites again, as it does its form allowances; the hosts the user named
-and the tabs the user gave stay (T2).
+**T3. The user's yes adds** the site of the address each question the user answers yes
+showed, with or without a grant, for as long as the connection lasts (an MCP agent's session, a
+conversation), because the user saw that address: an MCP agent's first open or read of the
+shop's page, answered `y` or `a`, makes the shop the task's. A show's or a checkpoint's yes adds
+nothing, since it is a yes to look at a page or to send one step, not to let the agent write to
+that site. A site question's `y` is an allowance key `site:<site>` of the gate's `allowed` set
+(mcp-consequence K5), so it ends with the grant and is never parked for a reconnect. The sites of
+the other tabs a connection sees when its grant is made are not added, because an earlier link
+the page offered may have taken a tab to any site; an MCP agent whose first call lists its tabs
+asks once for the shop. A conversation's `Enter` makes its grant anew and so ends its site
+questions' allowances, as it ends its form allowances; the hosts the user named, the tabs the
+user gave and the addresses answered yes stay. Everything is held in memory only.
 
 **T4. The check runs in the browser,** in `agent-commands.mjs` before the gate is asked
 (`askAddress`): a call whose site is not the task's goes to the gate with `always` and

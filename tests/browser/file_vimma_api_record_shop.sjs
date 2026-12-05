@@ -14,8 +14,9 @@
 //   SameSite=Lax) and the anti-forgery cookie `shop_csrf` (`<u>-csrf`, readable by the page's
 //   script, SameSite=Strict), both for every host of example.com;
 // - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
-// - `drift&drift=status|field|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`: how the API
-//   answers from now on, as a site that changed does (spec behaviour 29).
+// - `drift&drift=status|field|fewer|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`:
+//   how the API answers from now on, as a site that changed does (spec behaviour 29), or as one
+//   that sends fewer fields than its pages got (`fewer`).
 //
 // The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
 // `X-CSRF-Token` equal to the `shop_csrf` cookie, an Origin of an https host of example.com and
@@ -24,6 +25,15 @@
 //                                    (401 signed out)
 //   GET    /api/products/{1..20}     a product (public; 404 past 9); `lang` is accepted
 //   GET    /api/search?q=&first=     products whose name holds q
+//   GET    /api/v2/search?filter[q]=&page[size]=   the same search as JSON:API names it, with an
+//                                    ETag and `no-cache`, so that the browser revalidates it
+//   GET    /api/catalog/search?q=    the search in the shop's own media type, as a site that
+//                                    answers only its own type: 401 naming the type unless
+//                                    Accept is application/x.shop.search+json;version=2
+//                                    (spaces aside), and its reply under that type
+//   POST   /api/ref                  { ref }, a reference the shop also sets as the cookie
+//                                    `shop_ref` on a path no page has, so that only the
+//                                    reply's Set-Cookie carries it to the browser
 //   GET    /api/basket               the session's basket (401 signed out)
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
@@ -34,15 +44,36 @@
 //                                    guarded (as a site that guards only its checkout); 422 on
 //                                    a bad body, 401 signed out
 //   PATCH  /api/list/items/{id}      { quantity }; 404 without that line
+//   POST   /api/list/form            a form of product and quantity, added to the list
+//   POST   /api/list/note            JSON sent as text/plain (fetch's type for a string):
+//                                    { product }, which it marks on the list
+//   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
+//                                    a list of results
+//                                    These three answer 415 to a body of another type, as a
+//                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
+//   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
+//                                    them (public)
+//   POST   /checkout/cart/add        { product, qty } into the session's basket, as some shop
+//                                    software puts its basket under `checkout`; 422 on a bad body
 //   GET    /api/notice               text/plain
+//   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
+//   GET    /api/stores               the shop's stores, JSON sent as application/javascript
 //   GET    /api/ads?slot=            on example.org only: another site's JSON, for any origin
-//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutations
-//                                    PlaceOrder and AddToList (the list's, with `errors` and a
-//                                    200 for an unknown product); an unknown hash sent without
+//   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and Category (a
+//                                    listing sorted by its `order` variable), and the mutations
+//                                    PlaceOrder, AddToList (the list's, with `errors` and a 200
+//                                    for an unknown product) and SortList (the list's lines by
+//                                    its `order` variable); an unknown hash sent without
 //                                    its document answers 200 with PERSISTED_QUERY_NOT_FOUND, as
 //                                    Apollo does
 // Each logged request has `at`, the server's clock when it came in.
+
+/** The reference `/api/ref` hands out and sets as a cookie: letters only, as an opaque id is. */
+const SHOP_REF = "kqwnxzpltrab";
+
+/** The only type `/api/catalog/search` answers, as a site's own search API does. */
+const SEARCH_TYPE = "application/x.shop.search+json;version=2";
 
 /** The shop's products by id. */
 const PRODUCTS = [
@@ -74,6 +105,11 @@ const PERSISTED = {
   "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0":
     "mutation AddToList($product: Int!, $quantity: Int!) { addToList(product: $product, " +
     "quantity: $quantity) { count } }",
+  "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d":
+    "query Category($slug: String!, $order: String, $orderBy: String) { category(slug: $slug, " +
+    "order: $order, orderBy: $orderBy) { total items { id name } } }",
+  d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327:
+    "mutation SortList($order: String!) { sortList(order: $order) { count } }",
 };
 
 /** The log's length cap: a test reads a few requests. */
@@ -103,7 +139,7 @@ const REASONS = {
  * @property {number} minted  session tokens made so far
  * @property {Record<string, { id: string, lines: number }[]>} orders  by user
  * @property {number} placed  orders made so far
- * @property {{ mode: string, code: number, retry: number, path: string }} drift
+ * @property {{ mode: string, code: number, retry: number, path: string, said?: string }} drift
  */
 
 /** @returns {ShopState} */
@@ -180,7 +216,7 @@ function text(response, type, text) {
 
 /**
  * A reply an API handler answers with: its status and JSON, or a text of another type.
- * @typedef {{ status: number, json?: unknown, type?: string, text?: string }} Reply
+ * @typedef {{ status: number, json?: unknown, type?: string, text?: string, cookie?: string }} Reply
  */
 
 /** @param {number} status @param {unknown} value @returns {Reply} */
@@ -276,6 +312,21 @@ function runGraphql(state, user, document, variables) {
       },
     });
   }
+  if (name === "Category") {
+    // The products whose tags hold the slug, by price; `order` is `asc` or `desc`.
+    const slug = String(variables.slug ?? "");
+    const hits = PRODUCTS.filter((p) => p.tags.includes(slug)).sort(
+      (a, b) => (a.price.amount - b.price.amount) * (variables.order === "desc" ? -1 : 1),
+    );
+    return reply(200, {
+      data: {
+        category: {
+          items: hits.map((p) => ({ id: String(p.id), name: p.name })),
+          total: hits.length,
+        },
+      },
+    });
+  }
   if (!user)
     return reply(200, {
       errors: [{ message: "sign in", extensions: { code: "UNAUTHENTICATED" } }],
@@ -290,6 +341,11 @@ function runGraphql(state, user, document, variables) {
     const list = listOf(state, user);
     addLine(list.lines, Number(variables.product), Number(variables.quantity));
     return reply(200, { data: { addToList: { count: list.view().count } } });
+  }
+  if (name === "SortList") {
+    const list = listOf(state, user);
+    list.lines.sort((a, b) => (a.product - b.product) * (variables.order === "desc" ? -1 : 1));
+    return reply(200, { data: { sortList: { count: list.view().count } } });
   }
   return reply(200, { errors: [{ message: `Unknown operation "${name}"` }] });
 }
@@ -348,6 +404,13 @@ function api(request, state, body) {
     return runGraphql(state, user, document, sent.variables ?? {});
   }
 
+  if (path === "/api/products/card" && method === "GET") {
+    const ids = params.getAll("products").map(Number);
+    return reply(
+      200,
+      PRODUCTS.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name })),
+    );
+  }
   const product = /^\/api\/products\/(\d+)$/.exec(path);
   if (product && method === "GET") {
     const p = PRODUCTS.find((x) => x.id === Number(product[1]));
@@ -363,8 +426,45 @@ function api(request, state, body) {
       items: hits.slice(0, first),
     });
   }
+  if (path === "/api/v2/search" && method === "GET") {
+    const q = (params.get("filter[q]") ?? "").toLowerCase();
+    const size = Number(params.get("page[size]")) || 10;
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      data: hits.slice(0, size).map((p) => ({ type: "product", id: String(p.id), name: p.name })),
+      meta: { total: hits.length },
+    });
+  }
+  if (path === "/api/ref" && method === "POST") {
+    return {
+      ...reply(200, { ref: SHOP_REF }),
+      cookie: `shop_ref=${SHOP_REF}; Path=/nowhere; Secure`,
+    };
+  }
+  if (path === "/api/catalog/search" && method === "GET") {
+    if (header(request, "Accept").replace(/ /g, "") !== SEARCH_TYPE) {
+      return reply(401, { error: "unsupported media type", accepts: SEARCH_TYPE });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return {
+      status: 200,
+      type: SEARCH_TYPE,
+      text: JSON.stringify({ results: hits.map((p) => ({ id: p.id, name: p.name })) }),
+    };
+  }
   if (path === "/api/notice" && method === "GET") {
     return { status: 200, type: "text/plain", text: "Deliveries resume on Monday." };
+  }
+  // JSON under a text or script type, as some shops send their API's replies.
+  if (path === "/api/suggest" && method === "GET") {
+    const q = (params.get("q") ?? "").toLowerCase();
+    const names = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q)).map((p) => p.name);
+    return { status: 200, type: "text/plain; charset=utf-8", text: JSON.stringify(names) };
+  }
+  if (path === "/api/stores" && method === "GET") {
+    const stores = [{ id: 1, city: "Helsinki" }];
+    return { status: 200, type: "application/javascript", text: JSON.stringify({ stores }) };
   }
 
   // A guarded write is checked before its session, as frameworks' anti-forgery middleware runs
@@ -396,6 +496,15 @@ function api(request, state, body) {
     return reply(200, { favourites: list });
   }
 
+  if (path === "/checkout/cart/add" && method === "POST") {
+    const sent = parsed(body);
+    if (!sent || !PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.qty)) {
+      return reply(422, { error: "invalid", fields: ["product", "qty"] });
+    }
+    const basket = basketOf(state, user);
+    const l = addLine(basket.lines, sent.product, sent.qty);
+    return reply(200, { count: basket.view().count, line: line(l) });
+  }
   if (path === "/api/checkout" && method === "POST") {
     const sent = parsed(body);
     if (typeof sent?.paymentMethod !== "string") {
@@ -403,6 +512,8 @@ function api(request, state, body) {
     }
     return reply(200, { order: place(state, user) });
   }
+  const shaped = shapedList(request, state, user, body);
+  if (shaped) return shaped;
   const listed = /^\/api\/list\/items(?:\/(\d+))?$/.exec(path);
   if (listed) {
     const list = listOf(state, user);
@@ -450,6 +561,58 @@ function api(request, state, body) {
 }
 
 /**
+ * The list's writes in the request shapes real shops' scripts send (recorded-apis behaviour 9),
+ * or null for another path.
+ * @param {nsIHttpRequest} request @param {ShopState} state @param {string} user
+ * @param {string} body
+ * @returns {Reply | null}
+ */
+function shapedList(request, state, user, body) {
+  const type = header(request, "Content-Type").split(";")[0].trim().toLowerCase();
+  const list = listOf(state, user);
+  /** @type {unknown} */
+  let sent;
+  try {
+    sent = JSON.parse(body);
+  } catch {
+    sent = undefined;
+  }
+  const known = (/** @type {unknown} */ p) => PRODUCTS.some((x) => x.id === p);
+  const key = `${request.method} ${request.path}`;
+  if (key === "POST /api/list/form") {
+    if (type !== "application/x-www-form-urlencoded") return reply(415, { error: "a form" });
+    const form = new URLSearchParams(body);
+    const product = Number(form.get("product"));
+    const quantity = Number(form.get("quantity"));
+    if (!known(product) || !positive(quantity)) return reply(422, { error: "invalid" });
+    return reply(200, {
+      count: list.view().count,
+      line: line(addLine(list.lines, product, quantity)),
+    });
+  }
+  if (key === "POST /api/list/note") {
+    if (type !== "text/plain" || !parsed(body)) return reply(415, { error: "text" });
+    const product = /** @type {{ product?: unknown }} */ (sent).product;
+    if (!known(product)) return reply(422, { error: "invalid" });
+    return reply(200, { product, noted: true });
+  }
+  if (key === "POST /api/trpc/list.add") {
+    const call = /** @type {{ "0"?: { json?: { product?: unknown, quantity?: unknown } } }} */ (
+      parsed(body) ?? {}
+    )["0"]?.json;
+    if (type !== "application/json" || !call) return reply(415, { error: "a batch" });
+    if (!known(call.product) || !positive(call.quantity)) return reply(422, { error: "invalid" });
+    addLine(
+      list.lines,
+      /** @type {number} */ (call.product),
+      /** @type {number} */ (call.quantity),
+    );
+    return reply(200, [{ result: { data: { json: { count: list.view().count } } } }]);
+  }
+  return null;
+}
+
+/**
  * The reply as the drift switch changes it.
  * @param {Reply} r @param {ShopState} state @param {string} path
  * @returns {Reply}
@@ -457,7 +620,12 @@ function api(request, state, body) {
 function drifted(r, state, path) {
   const { mode, code, path: only } = state.drift;
   if (only && !path.startsWith(only)) return r;
-  if (mode === "status") return reply(code, { error: "this API has changed" });
+  if (mode === "status") {
+    // `said`: a reply that holds that message, as an API's error says why; "": none.
+    const { said } = state.drift;
+    if (said === undefined) return reply(code, { error: "this API has changed" });
+    return reply(code, said === "" ? {} : { error: { message: said } });
+  }
   if (mode === "html" || mode === "html-error") {
     return {
       status: mode === "html" ? 200 : code,
@@ -466,6 +634,11 @@ function drifted(r, state, path) {
     };
   }
   if (mode === "field" && r.json !== undefined) return reply(r.status, { result: r.json });
+  // A reply without its last top-level field, as a site sends one when an argument selects
+  // fewer fields (`include`, `sections`) or answers a write with less than its pages got.
+  if (mode === "fewer" && r.json && typeof r.json === "object" && !Array.isArray(r.json)) {
+    return reply(r.status, Object.fromEntries(Object.entries(r.json).slice(0, -1)));
+  }
   return r;
 }
 
@@ -487,6 +660,12 @@ function cors(request, response) {
 /** The handler of every API path. @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
 function handleApi(request, response) {
   response.setHeader("Cache-Control", "no-store", false);
+  if (request.path === "/api/v2/search") {
+    // Cached and revalidated: the browser sends If-None-Match itself, which is never the
+    // script's header. Always answered in full, as the log should see each request.
+    response.setHeader("Cache-Control", "no-cache", false);
+    response.setHeader("ETag", '"search-v2"', false);
+  }
   cors(request, response);
   if (request.method === "OPTIONS") {
     statusLine(response, 204);
@@ -514,6 +693,8 @@ function handleApi(request, response) {
     origin: header(request, "Origin"),
     referer: header(request, "Referer"),
     fetchSite: header(request, "Sec-Fetch-Site"),
+    ifNoneMatch: header(request, "If-None-Match"),
+    accept: header(request, "Accept"),
     contentType: header(request, "Content-Type"),
     body: body.slice(0, 2000),
     status: r.status,
@@ -523,6 +704,7 @@ function handleApi(request, response) {
   if (r.status === 429 && state.drift.retry) {
     response.setHeader("Retry-After", String(state.drift.retry), false);
   }
+  if (r.cookie) response.setHeader("Set-Cookie", r.cookie, true);
   if (r.json !== undefined) json(response, r.status, r.json);
   else {
     statusLine(response, r.status);
@@ -536,13 +718,23 @@ function apiPaths() {
   const paths = [
     "/api/session",
     "/api/search",
+    "/api/v2/search",
+    "/api/catalog/search",
+    "/api/ref",
     "/api/basket",
     "/api/basket/items",
     "/api/favourites",
     "/api/list/items",
+    "/api/list/form",
+    "/api/list/note",
+    "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
+    "/api/products/card",
+    "/checkout/cart/add",
     "/api/notice",
+    "/api/suggest",
+    "/api/stores",
     "/api/ads",
     "/graphql",
   ];
@@ -597,6 +789,7 @@ function handleRequest(request, response) {
       code: Number(params.get("code")) || 404,
       retry: Number(params.get("retry")) || 0,
       path: params.get("path") ?? "",
+      ...(params.has("said") ? { said: params.get("said") ?? "" } : {}),
     };
     save(state);
     json(response, 200, { drift: state.drift });

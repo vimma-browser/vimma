@@ -3,9 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/recorded-apis.md, behaviour 29, decision 14 (security RA11). A read of the
-// kept fixture shop (head_vimma_api_record.js) whose reply is not JSON, lacks a field the shape
-// holds or reports an unknown persisted query marks its operation stale at once; three replies
-// of another status class in a row mark it, HTML error pages included; one JSON 404 goes back to
+// kept fixture shop (head_vimma_api_record.js) whose reply is not JSON or reports an unknown
+// persisted query marks its operation stale at once; three replies in a row of another status
+// class, HTML error pages included, or that lack a field the shape holds mark it, the fields
+// only of an operation seen three times or more; one JSON 404 goes back to
 // the agent and marks nothing; a 401 says where to sign in, by the call's container, and marks nothing. A stale
 // operation is refused before anything is sent, and `:api` says `stale` with the count.
 // Behaviour 30 (security RA13): recording the kept shop again shows the diff at the stop, on
@@ -45,6 +46,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
 const { apiItems } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/api-list.mjs");
+const { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent.mjs",
+);
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
@@ -137,9 +141,9 @@ async function shopRow() {
   return items.find((i) => i.display === "shop")?.detail ?? "";
 }
 
-// Behaviour 29: a reply that is not JSON, a missing field and an unknown persisted query each
-// mark the operation stale at once; the call that found it is the stale tool error, the next is
-// refused before anything is sent, and `:api` says so with the count.
+// Behaviour 29: a reply that is not JSON and an unknown persisted query each mark the operation
+// stale at once, a missing field at the third reply in a row; the call that found it is the stale
+// tool error, the next is refused before anything is sent, and `:api` says so with the count.
 addShopTask(async function each_drift_signal_marks_the_operation_stale() {
   await withStaleShop(async (c) => {
     await setShopDrift("html", { path: "/api/products" });
@@ -153,7 +157,13 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     // Another operation still goes.
     Assert.equal((await read(c, "get-api-search", { q: "oat" })).result?.status, 200);
 
-    await setShopDrift("field", { path: "/api/basket" });
+    // An argument may select fewer fields: two replies without one mark nothing.
+    await setShopDrift("fewer", { path: "/api/basket" });
+    for (const n of [1, 2]) {
+      r = await read(c, "get-api-basket");
+      Assert.equal(r.result?.status, 200, `${n}: returned to the agent`);
+    }
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "two without a field: no mark");
     r = await read(c, "get-api-basket");
     Assert.stringContains(r.error?.message ?? "", "get-api-basket of shop no longer matches");
 
@@ -176,6 +186,19 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     }, "the marks are written");
     Assert.deepEqual(kept.shop?.ids, ids);
     Assert.equal(typeof kept.shop?.description, "string");
+  });
+});
+
+// Behaviour 29: the fields every reply of an operation seen fewer than three times held say too
+// little of what the site always sends, so a reply without them is no drift (the search was seen
+// twice).
+addShopTask(async function a_field_missing_from_an_operation_seen_twice_marks_nothing() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("field", { path: "/api/search" });
+    for (const q of ["oat", "rye", "tea", "jam"]) {
+      Assert.equal((await read(c, "get-api-search", { q })).result?.status, 200, q);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
   });
 });
 
@@ -230,7 +253,7 @@ addShopTask(async function an_html_error_page_counts_towards_the_three() {
 // call's container, and three of them mark nothing.
 addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
   await withStaleShop(async (c) => {
-    await setShopDrift("status", { code: 401, path: "/api/basket" });
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: "" });
     for (let i = 0; i < 3; i++) {
       const r = await read(c, "get-api-basket");
       Assert.equal(
@@ -240,6 +263,25 @@ addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
       );
     }
     Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
+    // A reply that says why is told, as untrusted content: the cause may be another than a
+    // sign-in (K-Ruoka's 409 and Lidl's 401 named a client too old and a type).
+    const why = "Client version is too old - reload";
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: why });
+    Assert.equal(
+      (await read(c, "get-api-basket")).error?.message,
+      `shop: the site answered 401 and said:\n${UNTRUSTED_OPEN}\n${why}\n${UNTRUSTED_CLOSE}\n` +
+        "If it asks you to sign in, sign in on the site's pages in the agent workspace, then " +
+        "call again; otherwise use the site's pages",
+    );
+    await setShopDrift("status", { code: 409, path: "/api/basket", said: why });
+    const conflict = await read(c, "get-api-basket");
+    Assert.equal(conflict.result?.status, 409);
+    Assert.equal(
+      conflict.result?.problem,
+      "the service refused the call (409): its reply says why",
+    );
+    Assert.stringContains(conflict.result?.body ?? "", why, "its body says why");
+    await setShopDrift("status", { code: 401, path: "/api/basket", said: "" });
     // A conversation's call made in its own container says so.
     const conn = "builtin:api-record-stale";
     const uid = Services.uuid.generateUUID().toString().slice(1, -1);

@@ -831,12 +831,6 @@ interface MozAddonInstalledNotification extends MozPopupNotification {
   readonly pinExtensionEl: XULElement & { checked: boolean };
 }
 
-// engine/dom/webidl/Window.webidl (chrome-only): runs `callback` once no style or layout flush
-// is pending, and resolves with what it returns.
-interface Window {
-  promiseDocumentFlushed<T>(callback: () => T): Promise<T>;
-}
-
 // engine/browser/components/customizableui/CustomizableUI.sys.mjs: a customizable toolbar that
 // overflows has its OverflowableToolbar as `overflowable` (registerToolbarNode sets it, and
 // unregistering the toolbar's window sets it back to null); isHandlingOverflow() is true while
