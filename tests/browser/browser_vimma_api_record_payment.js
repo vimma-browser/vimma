@@ -91,3 +91,39 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
     }
   });
 });
+
+// Behaviour 66, decision 44, RA18: a metrics batch whose reply holds no named field and an
+// anti-bot sensor's post leave no shape and are counted apart, as telemetry.
+addShopTask(async function telemetry_posts_leave_no_shape_and_are_counted() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    await shopCall(shop, "product", [1]);
+    Assert.equal((await shopCall(shop, "metrics")).status, 200, "the metrics batch answered");
+    Assert.equal((await shopCall(shop, "sensor")).status, 201, "the sensor's post answered");
+    await until(() => ApiRecorder.status()?.count === 1, "the read seen");
+    await until(() => ApiRecorder.running?.telemetry === 2, "two requests left out as telemetry");
+    Assert.equal(ApiRecorder.running?.excluded, 0, "not as order or payment");
+
+    await typeShopCommand("api record stop");
+    const seen = await untilShopStopped();
+    await until(
+      () =>
+        shopNoticeText() ===
+        "recording shop stopped: 1 operation seen, 2 requests not recorded (telemetry) " +
+          "(:api lists them)",
+      "the stop gives their number",
+    );
+    Assert.deepEqual(
+      seen.description.operations.map((op) => op.id),
+      ["get-api-products-p1"],
+      "no shape of either",
+    );
+    Assert.equal(seen.description.telemetry, 2, "the seen list counts them");
+    const text = JSON.stringify(seen);
+    for (const word of ["metrics", "EGO9X1Mg0", "sensor"]) {
+      Assert.ok(!text.includes(word), `the seen list does not hold "${word}"`);
+    }
+  });
+});

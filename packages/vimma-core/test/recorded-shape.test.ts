@@ -1252,3 +1252,145 @@ describe("review findings", () => {
     expect(ops(shapes)[0]?.query.length).toBeLessThanOrEqual(64);
   });
 });
+
+// Behaviour 66, decision 44, RA18: two kinds of write are left out as telemetry, counted apart.
+describe("telemetry and sensor writes", () => {
+  const post = (url: string, reply: unknown = {}, over: Partial<Observation> = {}) =>
+    obs({
+      method: "POST",
+      url,
+      requestContentType: "application/json",
+      requestBody: '{"sensor_data":"x"}',
+      replyBody: JSON.stringify(reply),
+      ...over,
+    });
+
+  test.each([
+    "https://shop.example/EGO9X1Mg0/t4k1/ZrW8nB",
+    "https://shop.example/Qx7Lm2Pa9/t4k1/x",
+    "https://shop.example/a1/b2/",
+    "https://shop.example/x9Yz12",
+  ])("a write with more segments that are not literal than literal ones %s", (url) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(post(url, { success: true }))).toBe("telemetry");
+    expect(shapes.telemetry).toBe(1);
+    expect(shapes.excluded).toBe(0);
+    expect(shapes.observed).toBe(1);
+    expect(ops(shapes)).toEqual([]);
+  });
+
+  test.each([
+    ["/v1/traces", {}],
+    ["/api/otlp", []],
+    ["/api/telemetry/batch", ""],
+    ["/api/metrics", [1, 2]],
+    ["/beacon", null],
+    ["/api/rum", 0],
+    ["/api/sentry/envelope", "ok"],
+    ["/api/analytics/events", {}],
+    ["/api/collect", {}],
+    ["/pixel", {}],
+    ["/api/impressions", {}],
+    ["/api/Metric-Batch", {}],
+  ])("a write to %s whose reply holds no named field", (path, reply) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(post(`https://shop.example${path}`, reply))).toBe("telemetry");
+    expect(ops(shapes)).toEqual([]);
+  });
+
+  test("a telemetry word in a host label left of the site counts", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(post("https://metrics.shop.example/api/events", {}))).toBe("telemetry");
+    // The site's own name is not read.
+    const own = new RecordingShapes({ site: "beacon.example" });
+    expect(
+      own.observe(post("https://beacon.example/api/events", {}, { pageHost: "beacon.example" })),
+    ).toBe("seen");
+  });
+
+  test("a reply with a named field keeps a write with a telemetry word", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(post("https://shop.example/api/metrics", { saved: 1 }))).toBe("seen");
+    expect(shapes.observe(post("https://shop.example/api/beacon", [{ id: 1 }]))).toBe("seen");
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("words are matched whole, alone or with a final s", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const path of [
+      "/api/collections",
+      "/api/tracer",
+      "/api/metrical",
+      "/api/drum",
+      "/api/pixelate",
+    ]) {
+      expect(shapes.observe(post(`https://shop.example${path}`, {})), path).toBe("seen");
+    }
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("a GET or HEAD is never telemetry", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const method of ["GET", "HEAD"]) {
+      expect(
+        shapes.observe(
+          obs({ method, url: "https://shop.example/EGO9X1Mg0/t4k1/ZrW8nB", replyBody: "{}" }),
+        ),
+      ).toBe("seen");
+      expect(
+        shapes.observe(obs({ method, url: "https://shop.example/api/metrics", replyBody: "{}" })),
+      ).toBe("seen");
+    }
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("GraphQL is never telemetry", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(
+      shapes.observe(
+        post(
+          "https://shop.example/a1b2/c3d4/graphql",
+          {},
+          {
+            requestBody: JSON.stringify({
+              operationName: "Track",
+              query: "mutation Track { track }",
+            }),
+          },
+        ),
+      ),
+    ).toBe("seen");
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("an empty segment is not counted, and a version is literal", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(post("https://shop.example/api/v2/items/123", {}))).toBe("seen");
+    expect(shapes.observe(post("https://shop.example/a/b2/", { id: 1 }))).toBe("seen");
+  });
+
+  test("an order word still leaves a request out as order or payment first", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(post("https://shop.example/api/order/metrics", {}))).toBe("excluded");
+    expect([shapes.excluded, shapes.telemetry]).toEqual([1, 0]);
+  });
+
+  test("the description counts them, and says nothing when there were none", () => {
+    const shapes = record(obs(), post("https://shop.example/api/metrics", {}));
+    const d = shapes.description(DAY);
+    expect(d.telemetry).toBe(1);
+    expect(descriptionText(d)).toContain('"telemetry": 1');
+    expect(descriptionText(d)).not.toContain("metrics");
+    const read = readDescription(descriptionText(d));
+    expect("description" in read && read.description.telemetry).toBe(1);
+    const none = record(obs()).description(DAY);
+    expect(none.telemetry).toBeUndefined();
+    expect(descriptionText(none)).not.toContain("telemetry");
+  });
+
+  test("clear forgets the count", () => {
+    const shapes = record(post("https://shop.example/api/metrics", {}));
+    shapes.clear();
+    expect(shapes.telemetry).toBe(0);
+  });
+});

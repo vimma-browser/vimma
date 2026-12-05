@@ -223,6 +223,17 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
     expect(recordStopResultText({ ...stopped, operations: 0, excluded: 0 })).toBe(
       "recording shop stopped: no operation seen. Do the task on the site's pages.",
     );
+    // Behaviour 66: the writes left out as telemetry are counted apart, after behaviour 8's.
+    expect(recordStopResultText({ ...stopped, telemetry: 4 })).toBe(
+      "recording shop stopped: 9 operations seen, 3 requests not recorded (order or payment), " +
+        "4 requests not recorded (telemetry). vimma_api_find with service shop lists them; " +
+        "propose the ones the task needs with vimma_api_propose.",
+    );
+    expect(recordStopResultText({ ...stopped, operations: 0, excluded: 0, telemetry: 1 })).toBe(
+      "recording shop stopped: no operation seen, 1 request not recorded (telemetry). Do the " +
+        "task on the site's pages.",
+    );
+    expect(recordStopResultText({ ...stopped, telemetry: 0 })).not.toContain("telemetry");
     expect(recordStopResultText({ ...stopped, reason: "time" })).toMatch(
       / It had stopped already: it reached its time cap\.$/,
     );

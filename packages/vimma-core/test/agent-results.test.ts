@@ -1633,6 +1633,40 @@ describe("vimma_api_record's results", () => {
     ]);
   });
 
+  // recorded-apis behaviour 66: the stop counts the writes left out as telemetry.
+  test("the stop counts the writes left out as telemetry", () => {
+    const stop = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "stopped",
+        operations: 2,
+        excluded: 1,
+        telemetry: 4,
+      },
+    );
+    expect(texts(stop)).toEqual([
+      "recording shop stopped: 2 operations seen, 1 request not recorded (order or payment), " +
+        "4 requests not recorded (telemetry). vimma_api_find with service shop lists them; " +
+        "propose the ones the task needs with vimma_api_propose.",
+    ]);
+    const bad = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "stopped",
+        operations: 2,
+        excluded: 0,
+        telemetry: -1,
+      },
+    );
+    expect(bad.isError).toBe(true);
+  });
+
   test("a bad state or reason is refused", () => {
     const base = { recording: "shop", site: "shop.example", operations: 1, excluded: 0 };
     for (const bad of [

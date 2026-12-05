@@ -1118,6 +1118,14 @@ describe("the recording's question and stop notices", () => {
     expect(recordStopText({ ...base, excluded: 1, reason: "command" })).toContain(
       "1 request not recorded (order or payment)",
     );
+    expect(recordStopText({ ...base, excluded: 2, telemetry: 4, reason: "command" })).toBe(
+      "recording shop stopped: 9 operations seen, 2 requests not recorded (order or payment), " +
+        "4 requests not recorded (telemetry) (:api lists them)",
+    );
+    expect(recordStopText({ ...base, operations: 0, telemetry: 1, reason: "command" })).toBe(
+      "recording shop stopped: no operation seen, 1 request not recorded (telemetry) " +
+        "(:api lists them)",
+    );
     const why = {
       "tab-closed": "the tab it started on closed",
       "workspace-closed": "the agent workspace was closed",

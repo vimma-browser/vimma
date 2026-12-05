@@ -4354,11 +4354,24 @@ mod tests {
                  needs with vimma_api_propose. It had stopped already: the user stopped it. The \
                  user is asked whether it replaces the kept description.",
             ),
+            // Behaviour 66: the writes left out as telemetry are counted apart.
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":2,"excluded":1,"telemetry":4}"#,
+                "recording shop stopped: 2 operations seen, 1 request not recorded (order or \
+                 payment), 4 requests not recorded (telemetry). vimma_api_find with service shop \
+                 lists them; propose the ones the task needs with vimma_api_propose.",
+            ),
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":0,"excluded":0,"telemetry":1}"#,
+                "recording shop stopped: no operation seen, 1 request not recorded (telemetry). Do \
+                 the task on the site's pages.",
+            ),
         ] {
             let t = texts(&tool_result(&call, Ok(&parse(result).unwrap())));
             assert_eq!(t, [says], "{result}");
         }
         for bad in [
+            r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"telemetry":-1}"#,
             r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"body":"x"}"#,
             r#"{"recording":"Shop!","site":"shop.example","state":"stopped","operations":1,"excluded":0}"#,
             r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":-1,"excluded":0}"#,
