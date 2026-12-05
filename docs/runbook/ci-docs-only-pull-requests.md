@@ -44,10 +44,11 @@ Markdown file of the repo through `new URL("../…/x.md", import.meta.url)` mean
 `if:` wiring of each required job.
 
 **Pull requests the browser jobs skip.** The mochitest jobs of `e2e.yml` (the artifact build, the mochitests, the e2e scenarios, the
-site snapshot gate and the agent bench, about 30 minutes, plus the two macOS shards) are the
-slowest checks, and most tooling and workflow changes cannot reach them. The same classifier
-answers a second question, `browser-tests`, with `needsBrowser`; the job `changes` passes it on,
-and both mochitest jobs skip with `if:` when it is `false`. The required check
+site snapshot gate and the agent bench, in four Linux jobs of about 10 to 16 minutes, plus the
+three macOS shards) are the slowest checks, and most tooling and workflow changes cannot reach
+them. The same classifier answers a second question, `browser-tests`, with `needsBrowser`; the
+job `changes` passes it on, and the Linux jobs, their aggregate check and the macOS shards skip
+with `if:` when it is `false`. The required check
 `mochitest (artifact build)` then reports success in seconds.
 
 Browser tests are skipped when the event is `pull_request` and every changed path is one of:

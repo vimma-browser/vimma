@@ -30,6 +30,7 @@ import { AgentPage } from "./agent-page.mjs";
 import { asUserGesture } from "./user-gesture.mjs";
 import { dispatchAsPage } from "./page-events.mjs";
 import { DocumentHover } from "./hover.mjs";
+import { loginFieldReply, openLoginList } from "./login-field.mjs";
 
 /** @import { EditableDescriptor } from "../core/editable.mjs" */
 
@@ -68,7 +69,7 @@ import { DocumentHover } from "./hover.mjs";
  *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
  *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards"
  *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
- *       | "Vimma:AgentText" | "Vimma:Painted"
+ *       | "Vimma:AgentText" | "Vimma:Painted" | "Vimma:LoginField" | "Vimma:LoginOpen"
  *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
  *   ChildMessage
  */
@@ -1162,6 +1163,10 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#focusLast();
       case "Vimma:SuggestionsOpen":
         return this.#suggestionsOpen();
+      case "Vimma:LoginField":
+        return loginFieldReply(this.document);
+      case "Vimma:LoginOpen":
+        return openLoginList(this.document, (el) => this.#focusAtEnd(el), this.manager);
       case "Vimma:Edit": {
         // ctrl+w, ctrl+u, ctrl+h after the page left them alone (key-handling-batch § 2): the
         // editor's own command on the focused text field, so undo works.

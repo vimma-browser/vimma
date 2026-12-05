@@ -101,7 +101,7 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
 /** @import { Find } from "./find.mjs" */
 /** @import { ElementFocus } from "./element-focus.mjs" */
 /** @import { Notice } from "../ui/notice.mjs" */
-/** @import { AddonPicker, ApiListPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
+/** @import { AddonPicker, ApiListPicker, CommandPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
 /** @import { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs" */
 /** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
@@ -246,6 +246,7 @@ const isRemoteBrowserTarget = (target) =>
  *   D14), all or a filter's (docs/specs/agent-apis.md behaviour 62)
  * @property {GotoPicker} messages  `:messages`, the window's last notices (issue #1686)
  * @property {AddonPicker} addonPicker  the prefix+e overlay (docs/specs/addon-manager.md)
+ * @property {CommandPicker} commandPicker  `:addoncommands` (docs/specs/keyboard-logins.md 11)
  * @property {PermissionPicker} permissionPicker  `:site` (docs/specs/site-permissions.md)
  * @property {PopupPicker} popups  the `:popups` overlay (docs/specs/popup-blocked.md)
  * @property {SplitPicker} splitPicker  the workspace's splits (docs/specs/multiple-splits.md)
@@ -296,6 +297,7 @@ function vimmaSurfaceOpen(s) {
     s.picker.isOpen ||
     s.wsPicker.isOpen ||
     s.addonPicker.isOpen ||
+    s.commandPicker.isOpen ||
     s.permissionPicker.isOpen ||
     s.popups.isOpen ||
     s.splitPicker.isOpen ||
@@ -1048,6 +1050,7 @@ export const VimmaHost = {
     state.picker.destroy();
     state.wsPicker.destroy();
     state.addonPicker.destroy();
+    state.commandPicker.destroy();
     state.permissionPicker.destroy();
     forgetSitePermissions(win);
     state.popups.destroy();
@@ -1630,6 +1633,7 @@ export const VimmaHost = {
   _mode(state) {
     if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
+    if (state.commandPicker.isOpen) return "help";
     if (state.request.isOpen || state.apiList.isOpen) return "help";
     if (state.messages.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
@@ -1786,6 +1790,7 @@ export const VimmaHost = {
       state.picker,
       state.wsPicker,
       state.addonPicker,
+      state.commandPicker,
       state.permissionPicker,
       state.popups,
       state.splitPicker,
@@ -2655,6 +2660,9 @@ export const VimmaHost = {
           // docs/specs/follow-link-switch.md: an upper-case last key, or the switching action.
           VimmaActors.openInNewTab(session.browser, result.target, { background: !result.switch });
         } else {
+          // A label over an extension's frame is the user's move into it, as their click would
+          // be: it ends Esc's hold, and the frame is theirs (keyboard-logins decision 9; K4).
+          if (result.target.frameHints) this.onUserClick(session.browser);
           VimmaActors.activateHint(result.target);
         }
     }

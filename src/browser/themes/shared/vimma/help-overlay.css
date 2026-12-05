@@ -124,5 +124,8 @@
 
   & .vimma-help-name {
     color: var(--vimma-fg-dim, inherit);
+    /* An [addons.keys] row is named after an add-on id, which can be one long word
+       (uBlock0@raymondhill.net) and would run into the description. */
+    overflow-wrap: anywhere;
   }
 }

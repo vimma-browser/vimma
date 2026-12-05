@@ -34,6 +34,9 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {Record<string, string | string[]>} [keys]
  * @property {{ leader?: string, timeout_ms?: number } & Record<string, unknown>} [modal]
  * @property {Record<string, string[]>} [unbind]
+ * @property {{ keys?: Record<string, string | string[]> }} [addons]  `[addons.keys]`: keys for an
+ *   add-on's popup or one of its commands, by `<id>` or `<id>/<command>`
+ *   (docs/specs/keyboard-logins.md behaviour 12)
  * @property {unknown} [schema]  ignored: older files carry it (spec m5-core-config-and-theme)
  * @property {Record<string, WorkspaceInput>} [workspaces]
  * @property {ThemeInput} [theme]
@@ -616,7 +619,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     grant_max_minutes: 480,
     max_read_chars: 200000,
     notify: true,
-    download_dir: "~/Downloads/vimma-agent",
+    // `<downloads>`: the system's downloads folder (XDG_DOWNLOAD_DIR on Linux), not a fixed
+    // `~/Downloads` (#1984).
+    download_dir: "<downloads>/vimma-agent",
     download_max_mb: 200,
     clamav_max_age_days: 7,
     // vimma-mcp decision 46: agent-open's two rates, from the agent gate's own defaults.

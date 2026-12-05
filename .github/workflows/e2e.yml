@@ -5,16 +5,17 @@
 # no secrets: safe for pull requests from forks once the repo is public (read-only token). So no
 # Google Safe Browsing key either: the build is keyless, as browser_vimma_safebrowsing.js checks
 # (spec m0-safebrowsing-key). Never add SAFEBROWSING_API_KEY here.
-# Spec m0-e2e-harness: the same job builds vimma-ctl and runs the e2e harness's own tests (fake
-# control server, real Xvfb) first, and the socket-driven scenarios on the artifact build last.
-# A scenario marked pending is reported as a notice and passes nothing.
+# Spec m0-e2e-harness: the e2e job of `suites` builds vimma-ctl and runs the e2e harness's own
+# tests (fake control server, real Xvfb) first, and the socket-driven scenarios on the artifact
+# build after them. A scenario marked pending is reported as a notice and passes nothing.
 # Spec m7-upstream-autopilot: upstream.yml calls this workflow (workflow_call) with a newer
-# Firefox version; the job then bumps surfer.json in its own checkout first and runs the same
-# suites on that release. Nothing is pushed from here: the token stays read-only.
+# Firefox version; each Linux job then bumps surfer.json in its own checkout first and runs the
+# same suites on that release. Nothing is pushed from here: the token stays read-only.
 # Spec upstream-beta-canary, decision 4: a Firefox Beta version (^\d+\.0b\d+$, from the canary or
 # a manual run) turns on Beta mode. The checks and suites then run with continue-on-error, so each
-# one runs and is reported, and suite-results.json records every failure; the job still fails at
-# the end. Any other version, PR CI and the release autopilot included, fails on the first failure.
+# one runs and is reported, and suite-results.json (combined by "mochitest (artifact build)")
+# records every failure; that job still fails at the end. Any other version, PR CI and the release
+# autopilot included, fails on the first failure.
 name: e2e
 
 on:
@@ -100,17 +101,45 @@ jobs:
             echo "No classifier on the base: running everything"
           fi
 
-  mochitest:
-    name: mochitest (artifact build)
+  # Issue #2005: the Linux suites as parallel jobs. As one job they took 47.7 of its 50 minutes
+  # in December 2026, the mochitests alone growing about 0.75 min a day. Three mochitest shards,
+  # split by file on the measured times as the macOS shards are (tools/mochitest-shards.ts): the
+  # same file lists on both, so an order dependency a split exposes shows on both. The fourth job
+  # runs the e2e harness tests, the scenarios, the site gate and the agent bench (about 7 min of
+  # its 10).
+  # Each repeats the setup and the artifact build, about 3 min. None of them is a required check:
+  # "mochitest (artifact build)" below needs them all. fail-fast: false, so one job's failure
+  # does not cancel the others' results.
+  suites:
+    name: ${{ matrix.name }}
     needs: changes
     # Issue #443: a push to a draft pull request skips it too (the release PR, rebuilt after each
     # merge), and reports success; marking it ready (ready_for_review above) runs it on the same
     # head. Only opened and synchronize skip: they bring a new head, so no real result is replaced.
     if: ${{ !cancelled() && needs.changes.outputs.browser-tests != 'false' && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}
     runs-on: ubuntu-24.04
-    # Passing runs took 35 to 44.4 min (60 runs, 2026-12-01 and 02) with the e2e step held to its
-    # 5-minute budget; that budget is now 7.5 min (tools/e2e/runner.ts), so the job gets 5 more.
-    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: mochitest-1
+            shard: 1
+            name: mochitest (artifact build, Linux, shard 1/3)
+          - part: mochitest-2
+            shard: 2
+            name: mochitest (artifact build, Linux, shard 2/3)
+          - part: mochitest-3
+            shard: 3
+            name: mochitest (artifact build, Linux, shard 3/3)
+          - part: e2e
+            name: e2e scenarios (artifact build, Linux)
+    # About 1.5 times a shard's run on the slowest measured runner (3 min of setup and a third of
+    # 38.2 min of mochitests, issue #2005), so a hung run still fails here with its own log. The
+    # e2e job takes about 10 min, its scenarios held to 7.5 by tools/e2e/runner.ts.
+    timeout-minutes: 25
+    # For the aggregate job: the same in every job of the matrix.
+    outputs:
+      beta: ${{ steps.mode.outputs.beta }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -175,6 +204,7 @@ jobs:
         run: rustup toolchain install && cargo build --locked
 
       - name: e2e harness tests (fake control server, real vimma-ctl and Xvfb)
+        if: matrix.part == 'e2e'
         env:
           E2E_REQUIRE_CTL: "1"
           E2E_REQUIRE_XVFB: "1"
@@ -252,16 +282,19 @@ jobs:
       # browser_vimma_control.js runs the vimma-ctl built above (target/debug) against the live
       # server; without it the task skips, and VIMMA_REQUIRE_CTL=1 makes that skip a failure.
       # Beta mode also writes mozlog's TBPL log for suite-results.json: mach prints its own format,
-      # without the TEST-UNEXPECTED-* lines.
-      - name: Mochitests (npm run mochitest -- --artifact tests/browser/)
+      # without the TEST-UNEXPECTED-* lines. --shard=N/3 runs this shard's files of tests/browser/
+      # (tools/mochitest-shards.ts), in alphabetical order as mach runs a list of paths.
+      - name: Mochitests (npm run mochitest -- --artifact --shard=N/3)
         id: mochitest
+        if: matrix.part != 'e2e'
         continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}
         env:
           BETA: ${{ steps.mode.outputs.beta }}
+          SHARD: ${{ matrix.shard }}
         run: |
           log=()
           if [ "$BETA" = true ]; then log=("--log-tbpl=$RUNNER_TEMP/mochitest.tbpl.log"); fi
-          npm run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 "${log[@]}" tests/browser/
+          npm run mochitest -- --artifact --setenv=VIMMA_REQUIRE_CTL=1 "${log[@]}" "--shard=$SHARD/3"
           df -h . | tail -1
           du -sh engine engine/obj-artifact ~/.mozbuild 2>/dev/null || true
 
@@ -271,6 +304,7 @@ jobs:
       # setup, so that a slow resolver shows in the log. It only reads, each lookup is bounded,
       # and every command that can fail ends in `||`, so it never fails the job.
       - name: Hostname lookup timing before the e2e scenarios (issue #901)
+        if: matrix.part == 'e2e'
         run: |
           lookup() {
             start=$(date +%s%N)
@@ -290,6 +324,7 @@ jobs:
       # --update-baselines is refused: a baseline changes only in a reviewed commit.
       - name: e2e scenarios (npm run e2e -- --artifact)
         id: e2e
+        if: matrix.part == 'e2e'
         continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}
         env:
           BETA: ${{ steps.mode.outputs.beta }}
@@ -303,6 +338,7 @@ jobs:
       # check that passed on the recording does not pass now. Never a live site from here.
       - name: Site snapshot gate (npm run sites -- --offline)
         id: sites-offline
+        if: matrix.part == 'e2e'
         continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}
         run: npm run sites -- --offline --artifact --out site-compat-offline/
 
@@ -314,11 +350,12 @@ jobs:
       # also fails when anything but a checkout asks or a result says that questions are waiting.
       - name: Agent bench, scripted provider (npm run agent-bench -- --artifact --check)
         id: agent-bench
+        if: matrix.part == 'e2e'
         continue-on-error: ${{ steps.mode.outputs.beta == 'true' }}
         run: npm run agent-bench -- --artifact --check --lists L04 --two-shops
 
       - name: Upload site-compat-offline/ (the snapshot gate's report and screenshots)
-        if: failure() || (steps.mode.outputs.beta == 'true' && steps.sites-offline.outcome == 'failure')
+        if: matrix.part == 'e2e' && (failure() || (steps.mode.outputs.beta == 'true' && steps.sites-offline.outcome == 'failure'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-compat-offline
@@ -329,7 +366,7 @@ jobs:
       # The actual and diff screenshots of a failed comparison (tools/e2e/screenshot.ts), for
       # judging a regression or taking a new baseline from the runner's fonts (runbook).
       - name: Upload e2e-output/ (screenshots of failed comparisons)
-        if: failure() || (steps.mode.outputs.beta == 'true' && steps.e2e.outcome == 'failure')
+        if: matrix.part == 'e2e' && (failure() || (steps.mode.outputs.beta == 'true' && steps.e2e.outcome == 'failure'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-output
@@ -338,22 +375,113 @@ jobs:
           retention-days: 7
 
       # Beta mode only, after every step (a failed build step skips the suites; that is recorded
-      # too). suite-results.ts exits 1 when any step did not succeed, so the run fails once
-      # everything reported, unless the caller passed fail-on-findings: false (the canary, whose
-      # findings go to its issue). A failed import or artifact build still fails the job.
-      - name: suite-results.json (Beta mode, tools/upstream/suite-results.ts)
-        id: suite-results
+      # too): this job's part of suite-results.json, which the aggregate job below combines.
+      - name: This job's results for suite-results.json (Beta mode)
         if: "!cancelled() && steps.mode.outputs.beta == 'true'"
         env:
-          VERSION: ${{ inputs.firefox-version }}
           STEPS: ${{ toJSON(steps) }}
+          PART: ${{ matrix.part }}
+        run: |
+          part="$RUNNER_TEMP/suite-parts/suite-part-$PART"
+          mkdir -p "$part"
+          printf '%s\n' "$STEPS" > "$part/steps.json"
+          for f in mochitest.tbpl.log e2e-report.json; do
+            if [ -f "$RUNNER_TEMP/$f" ]; then cp "$RUNNER_TEMP/$f" "$part/"; fi
+          done
+
+      - name: Upload this job's results (Beta mode)
+        if: "!cancelled() && steps.mode.outputs.beta == 'true'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suite-part-${{ matrix.part }}
+          # the folder above the part's: each artifact holds its suite-part-<part>/ at its root
+          path: ${{ runner.temp }}/suite-parts/
+          if-no-files-found: warn
+          retention-days: 1
+
+  # The required check (ruleset "main"), one name whatever the number of jobs above (issue #2005).
+  # It needs every Linux suite job and fails unless all of them succeeded. A skipped check counts
+  # as passed, and GitHub creates this one only once the suites end, so it skips only where they
+  # can never run (a change that cannot reach the browser, and then reports success):
+  # - on a draft (opened, synchronize) it runs and fails. Marked ready, the head then shows that
+  #   failure, not a skipped pass, until the new run's suites end (docs/runbook/ci-draft-pull-
+  #   requests.md);
+  # - on a cancelled run of the pinned version (a pull request's, or a manual run without a
+  #   version, cancelled by hand or by a newer push) it runs and fails, for the same reason. On a
+  #   cancelled run of another version (the upstream autopilot, the Beta canary) it does not run,
+  #   so that their callers still read the run as cancelled, not as failed suites.
+  # In Beta mode it combines the jobs' parts into suite-results.json.
+  mochitest:
+    name: mochitest (artifact build)
+    needs: [changes, suites]
+    if: ${{ ((inputs.firefox-version == '' && always()) || !cancelled()) && needs.changes.outputs.browser-tests != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # A matrix job's result is success only when every one of its jobs succeeded. A Beta-mode
+      # job succeeds after a failed suite (continue-on-error), never after a failed import or build.
+      # always(): on a cancelled run every other step skips, and a job of skipped steps succeeds.
+      - name: Every Linux suite job succeeded
+        if: always()
+        env:
+          RESULT: ${{ needs.suites.result }}
+        run: |
+          echo "The Linux suite jobs: $RESULT"
+          if [ "$RESULT" = skipped ]; then
+            echo "::error::The Linux suites did not run: on a draft pull request, mark it ready for review"
+            exit 1
+          fi
+          if [ "$RESULT" != success ]; then
+            echo "::error::A Linux suite job did not succeed ($RESULT): see this run's shard and e2e jobs"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: "!cancelled() && needs.suites.outputs.beta == 'true'"
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/upstream
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: "!cancelled() && needs.suites.outputs.beta == 'true'"
+        env:
+          YARN_IGNORE_PATH: "1" # its `yarn --version` ignores a .yarnrc yarn-path in the checkout
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false # no cache, even when package.json names npm
+
+      - name: Download the suite jobs' results (Beta mode)
+        if: "!cancelled() && needs.suites.outputs.beta == 'true'"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # Merged: download-artifact puts a lone matching artifact's files straight into path, without
+        # the folder of its name, so each artifact carries its own suite-part-<part>/ instead.
+        with:
+          pattern: suite-part-*
+          path: ${{ runner.temp }}/parts
+          merge-multiple: true
+
+      # suite-results.ts exits 1 when any step did not succeed, so the run fails once everything
+      # reported, unless the caller passed fail-on-findings: false (the canary, whose findings go
+      # to its issue). A job that handed nothing over (cancelled, timed out) is recorded as missing.
+      # One --part per job of the matrix above.
+      - name: suite-results.json (Beta mode, tools/upstream/suite-results.ts)
+        id: suite-results
+        if: "!cancelled() && needs.suites.outputs.beta == 'true'"
+        env:
+          VERSION: ${{ inputs.firefox-version }}
           FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
         run: |
+          parts="$RUNNER_TEMP/parts"
           status=0
           node tools/upstream/suite-results.ts --version "$VERSION" \
-            --mochitest-log "$RUNNER_TEMP/mochitest.tbpl.log" \
-            --e2e-report "$RUNNER_TEMP/e2e-report.json" --out "$RUNNER_TEMP/suite-results.json" ||
+            --part "mochitest=$parts/suite-part-mochitest-1" \
+            --part "mochitest=$parts/suite-part-mochitest-2" \
+            --part "mochitest=$parts/suite-part-mochitest-3" \
+            --part "e2e=$parts/suite-part-e2e" --out "$RUNNER_TEMP/suite-results.json" ||
             status=$?
+          if [ -f "$parts/suite-part-e2e/e2e-report.json" ]; then
+            cp "$parts/suite-part-e2e/e2e-report.json" "$RUNNER_TEMP/"
+          fi
           if [ "$status" -eq 1 ] && [ "$FAIL_ON_FINDINGS" = false ]; then
             echo "::notice::Findings recorded in suite-results.json; the caller reports them"
             status=0
@@ -361,7 +489,7 @@ jobs:
           exit "$status"
 
       - name: Upload suite-results.json (Beta mode)
-        if: "!cancelled() && steps.mode.outputs.beta == 'true'"
+        if: "!cancelled() && needs.suites.outputs.beta == 'true'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suite-results
@@ -378,22 +506,24 @@ jobs:
   # Not on a version run (upstream autopilot, Beta canary): macOS never blocks a Linux release
   # (decision 13). No vimma-ctl build (its macOS tests are in ci.yml) and no e2e scenarios
   # (sub-PR 4).
-  # Issue #1569: two parallel shards, split by file on the measured per-file times
+  # Issue #1569: parallel shards, split by file on the measured per-file times
   # (tools/mochitest-shards.ts, tools/mochitest-times.json), because one 35 to 44 minute job on a
   # shared 3-vCPU runner whose speed varies by 1.3 to 1.5 times left every test close to its
-  # limits. fail-fast: false, so one shard's failure does not cancel the other's results.
+  # limits. Issue #2005: three since December 2026, when two balanced shards of the grown suite
+  # reached their 37-minute limit (median 30.1, p95 34.7). fail-fast: false, so one shard's
+  # failure does not cancel the others' results.
   mochitest-macos:
-    name: mochitest (artifact build, macOS, shard ${{ matrix.shard }}/2)
+    name: mochitest (artifact build, macOS, shard ${{ matrix.shard }}/3)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.browser-tests != 'false' && inputs.firefox-version == '' }}
     runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-    # About 1.5 times a shard's measured run: 23.6 to 27.2 min, median 24.5, in three runs of
-    # November 2026, of which 16.4 min are mochitests (docs/runbook/ci-macos-mochitests.md). The
-    # growing suite does not hit the limit, while a hung run still fails here with its own log.
+        shard: [1, 2, 3]
+    # About 1.5 times a shard's expected run, about 21 to 24 min (issue #2005,
+    # docs/runbook/ci-macos-mochitests.md), so the growing suite does not hit the limit, while a
+    # hung run still fails here with its own log.
     timeout-minutes: 37
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -410,7 +540,9 @@ jobs:
         run: npm ci
 
       # The whole suite, unchanged: vimma-core is pure, so a failure is a test that assumes Linux.
+      # Once per run, in shard 1: each shard ran the same suite, 3 minutes apiece (issue #2005).
       - name: Vitest (npm test)
+        if: matrix.shard == 1
         run: npm test
 
       # Surfer's download needs GNU tar on macOS; verify-sha512.py needs gpgv. The image may
@@ -448,20 +580,20 @@ jobs:
       # tests that load and read hidden tabs timed out on every run (15 failures against 1 with
       # the pref off, docs/runbook/ci-macos-mochitests.md "macOS mochitests"). Agent commands raise their own tab
       # (agent-commands.mjs, raisePriority), which browser_vimma_mcp_agent.js checks either way.
-      # --shard=N/2 runs this shard's files of tests/browser/ (tools/mochitest-shards.ts).
+      # --shard=N/3 runs this shard's files of tests/browser/ (tools/mochitest-shards.ts).
       # Issue #1570: each file's time limit is 68 s here, 1.5 times the harness's 45 s (and a file's
       # requestLongerTimeout scales it alike), because this shared runner's speed varies by up to
       # 1.46 times between runs and its slowest file times in November 2026 reached 44 s of 45
       # (docs/runbook/ci-macos-mochitests.md, "Per-file time limit"). The pref, not mach's --timeout,
       # which also cuts the no-output limit of the whole run to that value plus 30 s.
-      - name: Mochitests (npm run mochitest -- --artifact --shard=N/2)
+      - name: Mochitests (npm run mochitest -- --artifact --shard=N/3)
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           npm run mochitest -- --artifact "--log-tbpl=$RUNNER_TEMP/mochitest.tbpl.log" \
             --setpref=threads.lower_mainthread_priority_in_background.enabled=false \
             --setpref=testing.browserTestHarness.timeout=68 \
-            "--shard=$SHARD/2"
+            "--shard=$SHARD/3"
           df -k .
 
       - name: Upload logs (TBPL log, configure log)

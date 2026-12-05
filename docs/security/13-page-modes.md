@@ -28,15 +28,17 @@ embed.
   [`i_falls_back_to_the_first_field_when_the_last_is_gone`](../../tests/browser/browser_vimma_insert_focus.js)
 - K4. After `Esc`, a page **must not** put the tab back in insert by focusing a field other than
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
-  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint) or another
-  top document ends this. A key the user pressed after `Esc`, that a page in a content process
-  handled before the blur arrived, keeps the focus it gave (insert-focus behaviour 8), and its
+  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, a run of an
+  extension's command or button through `runAddonTarget`) or another top document ends this. A
+  key the user pressed after `Esc`, that a page in a content process handled before the blur
+  arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
   generation and do not undo normal mode. This holds for an uncompromised content process: a report's `user` and
   `gen` fields and `Vimma:Click` come from the content process, so a compromised one can do what
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`a_run_ends_the_hold_of_esc`](../../tests/browser/browser_vimma_addon_run.js),
   [`after_esc_on_a_trapping_page_i_click_and_tab_enter_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_right_after_tab_into_a_cross_origin_frame_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_after_esc_on_a_busy_page_keeps_its_focus`](../../tests/browser/browser_vimma_insert_focus.js),
@@ -231,8 +233,8 @@ embed.
   **must** end it, returning the tab to normal mode and focus to the page, and K4's hold covers
   these frames too: after `Esc`, a script that focuses an extension's frame again does not put
   the tab back in insert until the user's next action (a mouse press in the tab, which the
-  chrome window sees before the page; a key the page gets; `i`, `gi`, a hint) or another top
-  document. The keys go to the extension's document, not to the page embedding it, which
+  chrome window sees before the page; a key the page gets; `i`, `gi`, a hint; a run of an
+  extension's command or button) or another top document. The keys go to the extension's document, not to the page embedding it, which
   cannot read them across the origin boundary. Accepted risk: a page can embed an extension's
   web-accessible page and focus it from script; the user's next keys then go to that
   extension's frame until `Esc`, and the status bar shows insert mode. Such a frame counts as
@@ -253,8 +255,10 @@ embed.
   [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js),
   [`with_the_feature_off_an_extension_frame_stays_normal`](../../tests/browser/browser_vimma_extension_frames.js)
 - K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
-  frame, **must** answer only in a frame embedded in a web page, and only two messages from
-  the parent: `VimmaFrameHints:Collect`, whose reply is the targets' rectangles and kinds
+  frame, **must** answer nothing in a top-level document, and the parent **must** ask it only in
+  a frame that `isEmbeddedExtensionFrame` names from its own principal and its top's (a frame of
+  an extension in a web page), which it reaches only through the page's own frames. It answers
+  only two messages from the parent: `VimmaFrameHints:Collect`, whose reply is the targets' rectangles and kinds
   (`click` or `input`) with an index id each, and no text, link address or field value; and
   `VimmaFrameHints:Press`, which presses one target of the last collection. It sends nothing
   unasked and listens to no event (spec [keyboard-logins](../specs/keyboard-logins.md),
@@ -262,7 +266,25 @@ embed.
   (`parseFrameHintsReply`: exactly those keys, at most 500 targets, unique ids, finite
   rectangles and a known kind; anything more refuses the whole reply), and asks the actor only
   for the user's own `f`, never for an agent's collection (M92) or for a hint action that needs
-  an address or text. The main content actor still never attaches to `moz-extension:`
-  documents (K7).
-  The reply's check: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  The actor: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  an address or text; no other module names the actor. The main content actor still never
+  attaches to `moz-extension:` documents (K7). Frame targets carry no text, so a filter of hints
+  by their text never reaches them. Accepted, as for a pointer: a page that hides the
+  extension's frame (`opacity: 0` on its own element, or a cover over it) does not hide it from
+  the labels, because the frame's place is the page's report of its box and the frame cannot
+  see the page's styles; a label over nothing the user can see is the sign of it.
+  The press, a label the user typed in chrome, gives the frame the user's activation as a hint
+  in a page does (M26); the actor's handler of `VimmaFrameHints:Press` is its only caller of
+  `actors/user-gesture.mjs`, and `VimmaActors.activateHint` its only sender.
+  [`a reply with a text, an address or a value is refused whole`](../../packages/vimma-core/test/frame-hints.test.ts),
+  [`one key more on the reply, a target or a rect refuses the whole reply`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
+  [`never throws, and no string of the input but a kind reaches the output`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
+  [`f_labels_the_buttons_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_label_presses_the_button`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_label_into_the_frame_after_esc_is_insert`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`the_reply_carries_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
+  [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).

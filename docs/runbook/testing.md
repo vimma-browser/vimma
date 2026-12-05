@@ -32,8 +32,11 @@ taskset -c 0,1 npm run mochitest -- --repeat=49 tests/browser/browser_vimma_<nam
 kill $(jobs -p)
 ```
 
-`--shard=N/M` runs shard N of M of the whole suite, as the macOS job does (`--shard=1/2`, "macOS
-mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md)), and takes no test paths.
+`--shard=N/M` runs shard N of M of the whole suite, as the Linux and macOS jobs do
+(`--shard=1/3`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
+mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md)), and takes no test paths. A file
+that fails only in CI may depend on the files before it in its shard: run that shard, not the file
+alone.
 
 Pass `--repeat=N` with `=`: `tools/mochitest.ts` treats a bare `N` as a test path. Under
 `--repeat`, the harness never resets a test's `unexpectedTimeouts`, so after one repetition runs

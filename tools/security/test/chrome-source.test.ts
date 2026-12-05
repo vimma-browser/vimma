@@ -362,6 +362,91 @@ describe("chrome code", () => {
     ]);
   });
 
+  // security.md A4 and A5 (docs/specs/keyboard-logins.md decision 13): an extension's button or
+  // command runs through one function, runAddonTarget, which makes the checks first; nothing else
+  // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
+  test("runs an extension's button or command only through runAddonTarget, from host/", () => {
+    const OPS = "src/browser/base/content/vimma/host/addon-ops.mjs";
+    const KEYS = "src/browser/base/content/vimma/host/firefox-keys.mjs";
+    const at = (h: string) => h.replace(/:\d+:/, ":");
+    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const ACTORS = "src/browser/base/content/vimma/actors/VimmaActors.sys.mjs";
+    // The names, not only their calls: an alias, a destructuring or a .call would hold them too.
+    // Every other way to an extension's commands (its shortcuts object, the "command" event it
+    // emits) goes through the Extension object, so any reach of `extension` is listed; and the
+    // toolbar button's node and the extensions' own keys are the ways in from the document.
+    const calls = hits(
+      /\b(triggerAction|browserActionFor|pageActionFor|sidebarActionFor)\b|\.extension\b|\bextension\s*[,}:]|\[\s*["'`]extension|\.shortcuts\b|-browser-action\b|ext-key(set)?-id|emit\(\s*["']command/,
+    );
+    // Comments name them too; the code's lines are what counts.
+    const code = calls.filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h));
+    expect(code.map(at)).toEqual([
+      // The hints actor of an extension's frame (K18): a URL scheme in a match pattern, not the
+      // Extension object.
+      `${ACTORS}: matches: ["moz-extension://*/*"],`,
+      // The add-on picker's list: a type name, not the Extension object.
+      `${OPS}: AddonManager.getAddonsByTypes(["extension"]),`,
+      `${OPS}: const action = win.gUnifiedExtensions?.browserActionFor(policy);`,
+      `${OPS}: action.triggerAction(win);`,
+      `${OPS}: const shortcuts = policy?.extension?.shortcuts;`,
+      `${OPS}: const shortcuts = policy.extension.shortcuts;`,
+      // shift+p hands the Extension to ExtensionPermissions, as about:addons does.
+      `${OPS}: const extension = globalThis.WebExtensionPolicy.getByID(id)?.extension;`,
+      // Firefox's keys Vimma lets through: the extensions' own keysets are left out of them.
+      `${KEYS}: ? [...this.win.document.querySelectorAll('keyset:not([id^="ext-keyset-id-"]) key')]`,
+      `${SETUP}: const addons = await lazy.AddonManager.getAddonsByTypes(["extension"]);`,
+    ]);
+    // The one call of a command, behind the last check.
+    expect(
+      hits(/\.onCommand\(/)
+        .filter((h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h))
+        .map(at),
+    ).toEqual([`${OPS}: shortcuts.onCommand(plan.command);`]);
+    const text = readFileSync(join(ROOT, OPS), "utf8");
+    // The button's helper has one caller, runAddonTarget, after planAddonRun's checks and the
+    // last look at the window, the tab and the extension.
+    expect(text.match(/\bpressButton\(/g)).toHaveLength(2);
+    expect(text.match(/\bstillTheSame\(/g)).toHaveLength(2);
+    const run = text.slice(text.indexOf("export async function runAddonTarget("));
+    const body = run.slice(0, run.indexOf("\n}\n"));
+    expect(body.indexOf("planAddonRun(target, state")).toBeGreaterThan(
+      body.indexOf("await listed("),
+    );
+    expect(body.indexOf("stillTheSame(")).toBeGreaterThan(
+      body.indexOf("planAddonRun(target, state"),
+    );
+    expect(body.indexOf("pressButton(")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    expect(body.indexOf(".onCommand(")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    expect(body.indexOf("beforeRun();")).toBeGreaterThan(body.indexOf("stillTheSame("));
+    // No await between the last check and the call.
+    expect(body.slice(body.indexOf("stillTheSame(")).includes("await")).toBe(false);
+    expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
+    // Only host/ names the functions that run something; outside it, addon-ops gives the pref.
+    const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName|runCommandRow)\b/;
+    const reach = sources().filter(({ path, text: t }) => path !== OPS && running.test(t));
+    expect(reach.map((r) => r.path).filter((p) => !p.includes("/vimma/host/"))).toEqual([]);
+    const outside = sources().filter(
+      ({ path, text: t }) => !path.includes("/vimma/host/") && /addon-ops\.mjs/.test(t),
+    );
+    expect(outside.map((o) => o.path)).toContain(
+      "src/browser/base/content/vimma/about/AboutVimma.sys.mjs",
+    );
+    for (const { path, text: t } of outside) {
+      // A namespace or dynamic import would hand over every export.
+      expect(t, path).not.toMatch(
+        /import\s+\*\s+as\s+\w+\s+from\s+"[^"]*addon-ops|import\([^)]*addon-ops|importESModule\([^)]*addon-ops/,
+      );
+      const imported = [...t.matchAll(/import \{([^}]*)\} from "[^"]*addon-ops\.mjs"/g)]
+        .flatMap((m) => (m[1] ?? "").split(","))
+        .map((n) => n.trim())
+        .filter(Boolean);
+      expect(
+        imported.filter((n) => !/^(keyboardLoginsOn|KEYBOARD_LOGINS_\w+)$/.test(n)),
+        path,
+      ).toEqual([]);
+    }
+  });
+
   // security.md P11: Firefox's primary password dialog, and the system login asked before it,
   // are opened only by the setup host.
   test("opens the primary password dialog only from the setup host", () => {
@@ -369,6 +454,20 @@ describe("chrome code", () => {
     const all = hits(/changemp\.xhtml|ensureLoggedIn\(/);
     expect(all.filter((h) => !h.startsWith(`${SETUP}:`))).toEqual([]);
     expect(all.some((h) => h.includes("ensureLoggedIn("))).toBe(true);
+  });
+
+  // security.md P14: Vimma reads saved logins only for its own keys (the agent's and the APIs'
+  // tokens, under their own origins); the login key counts a site's logins and never reads one.
+  test("reads saved logins only for its own keys, never a site's", () => {
+    const OWN = [
+      "src/browser/base/content/vimma/agent/AgentKeys.sys.mjs",
+      "src/browser/base/content/vimma/services/ApiKeys.sys.mjs",
+    ];
+    const code = hits(/searchLoginsAsync|getAllLogins|\.fillForm\(|decryptString/).filter(
+      (h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h),
+    );
+    expect(code.filter((h) => !OWN.some((own) => h.startsWith(`${own}:`)))).toEqual([]);
+    expect(hits(/countLoginsAsync/).some((h) => h.includes("host/login-ops.mjs"))).toBe(true);
   });
 
   // security.md O11 and P9: Make default and the import wizard are asked for only by the setup

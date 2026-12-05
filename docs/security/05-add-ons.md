@@ -44,10 +44,20 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   [keyboard-logins](../specs/keyboard-logins.md), decisions 10 and 13, Security and privacy).
   Every call in Vimma's code of an extension's `shortcuts.onCommand` or `triggerAction` goes
   through `runAddonTarget`, which has no caller outside `host/`.
-  The one path, with `Enter` in the add-on picker and `:addon`: **⚠ gap**
-  ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  The command picker: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  `[addons.keys]`: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The one path, with `Enter` in the add-on picker and `:addon`:
+  [`runs an extension's button or command only through runAddonTarget, from host/`](../../tools/security/test/chrome-source.test.ts),
+  [`colon_addon_and_enter_refuse_a_private_window_for_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addons.js),
+  [`a_run_whose_tab_changed_during_the_lookup_runs_nothing`](../../tests/browser/browser_vimma_addon_run.js).
+  The command picker, whose `Enter` runs the selected row's own id:
+  [`a row's id is a target the layer parses back to its command, or to the button`](../../packages/vimma-core/test/addons.test.ts),
+  [`enter_runs_a_command_without_a_shortcut`](../../tests/browser/browser_vimma_addon_commands.js),
+  [`a_private_window_lists_every_command_and_refuses_one_not_allowed`](../../tests/browser/browser_vimma_addon_commands.js).
+  `[addons.keys]`, whose target is fixed when `config.toml` loads:
+  [`[addons.keys] binds addons.run with the id and command`](../../packages/vimma-core/test/keymap.test.ts),
+  [`an_addons_keys_binding_runs_the_command`](../../tests/browser/browser_vimma_addon_keys.js),
+  [`an_addons_keys_binding_opens_the_popup`](../../tests/browser/browser_vimma_addon_keys.js),
+  [`a_binding_for_an_add_on_not_installed_says_so`](../../tests/browser/browser_vimma_addon_keys.js),
+  [`a_menu_the_command_focuses_after_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.js).
   The login key: **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
 - A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
   filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not
@@ -57,7 +67,22 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (�
   (the login key opens the popup instead, A6). The extension gets what its own shortcut would
   give it, and no more: the `commands.onCommand` event or its popup, with `activeTab` on the
   selected tab (spec [keyboard-logins](../specs/keyboard-logins.md), decisions 5 and 6,
-  behaviour 13). **⚠ gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964))
+  behaviour 13). Firefox gives `activeTab` to the most recent browser window's selected tab at
+  the moment of the call, so with no await between the last check and the call the key's window
+  **must** still be the most recent one, its selected tab the one of the key, and the running
+  extension the one looked up (still allowed there in a private window); otherwise nothing runs
+  and the notice asks for the key again. An add-on that is enabled but not running (blocklisted,
+  unsigned) runs nothing and says `<name> is not running`.
+  [`a disabled add-on is refused`](../../packages/vimma-core/test/addon-run.test.ts),
+  [`a private window refuses an add-on not allowed there`](../../packages/vimma-core/test/addon-run.test.ts),
+  [`a command the add-on does not declare is refused`](../../packages/vimma-core/test/addon-run.test.ts),
+  [`the checks come in the order of the table`](../../packages/vimma-core/test/addon-run.test.ts),
+  [`a_disabled_add_on_is_refused`](../../tests/browser/browser_vimma_addon_run.js),
+  [`a_private_window_refuses_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addon_run.js),
+  [`a_system_add_on_is_not_installed`](../../tests/browser/browser_vimma_addon_run.js),
+  [`a_command_the_add_on_does_not_declare_is_refused`](../../tests/browser/browser_vimma_addon_run.js),
+  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_addon_run.js),
+  [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.js)
 - A6. The table of password managers (core `page/logins.mjs`) **must** hold only, for each
   manager, its add-on id, the name of its fill command or none, the short name `config.toml`
   uses, its display name and the add-on version it was read at: Vimma ships no code of a
