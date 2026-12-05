@@ -19,7 +19,8 @@ time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the
 of behaviour 56 (Delivery 7.1's first half), behaviour 65 (Delivery 7.6) and behaviour 66
 (Delivery 7.7), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the keep
 of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice of
-behaviour 62, implemented behind the same pref; the diff's values, the sending of behaviour 61
+behaviour 62, and behaviour 67 with behaviour 70's rule for GraphQL by a bare id (Delivery 7.8),
+implemented behind the same pref; the diff's values, the sending of behaviour 61
 and the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -1465,11 +1466,14 @@ value is kept.
     host is counted (behaviour 69) and stays a page step. A body that is a JSON list is
     never covered by a standing allowance (behaviour 38). A tRPC route is recorded as the
     REST operation its path makes. GraphQL that is sent by a bare id is not read as
-    GraphQL and cannot be called: a request whose JSON body, each element of whose JSON
-    list body, or whose query string holds `variables` with no `query` and no
-    persisted-query hash is recorded as an operation that Vimma does not send and that no
-    proposal can name, whatever the id beside it is called (`id`, `doc_id`, `queryId`),
-    because that id would choose what runs. The cost is a REST operation that has a field
+    GraphQL and cannot be called: a request whose JSON body, any element of whose JSON
+    list body, whose form body or whose query string holds `variables` with no `query` (or
+    an empty one, or null) and no persisted-query hash is recorded as an operation that
+    Vimma does not send and that no proposal can name, whatever the id beside it is called
+    (`id`, `doc_id`, `queryId`), because that id would choose what runs. A form body counts
+    because one large site posts its ids that way (`doc_id=…&variables=…`), and a form that
+    posts a GraphQL document is a body Vimma does not send, as a JSON one is, because the
+    agent would otherwise write the document. The cost is a REST operation that has a field
     of that name for another reason, which stays a page step. No value is kept but as behaviours 56 to
     58 say, raw traffic is discarded at the stop, and an agent supplies no part of a
     description, a kept value or a label.
@@ -2750,7 +2754,11 @@ Facts of other tools:
 45. **A GraphQL operation only ever sent by `GET` is a read.** An operation of unknown type
     that was only ever sent by `GET`, with a hash and no document, is a read (behaviour
     67), because GraphQL over HTTP forbids a mutation by `GET` and clients send only
-    queries that way (Research). On a site that sends every query by `GET` with a persisted
+    queries that way (Research). A request that names the operation in any body, a batch,
+    a form, a text body or a definition among several included, counts as one sent by
+    `POST`, and a `GET` that repeats one of
+    its GraphQL parameters does not count as sent by its hash, because a server may run
+    the other one. On a site that sends every query by `GET` with a persisted
     hash, each search was otherwise a write: asked once in every grant, run at one request
     a second against the day's 200 writes (behaviour 33), and out of reach of a try. This
     is the rule a REST `GET` has, with the same limit: a server that changes state on a
