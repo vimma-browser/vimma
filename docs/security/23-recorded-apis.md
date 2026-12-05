@@ -693,10 +693,11 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     [`product_tiles_read_and_a_basket_under_checkout_asks`](../../tests/browser/browser_vimma_api_record_call.js).
   - A write (never a `GET` or `HEAD`, and never GraphQL) is left out as telemetry, counted
     apart, when its path has more segments that are not literal than literal ones, or when
-    its path or a host label holds otlp, trace, telemetry, metric, beacon, rum, sentry,
+    its path or a label of its host left of the site holds otlp, trace, telemetry, metric, beacon, rum, sentry,
     analytics, collect, pixel or impression, as a whole word alone or with a final `s`, and
     its reply holds no named field. Such a request gets no id, so no proposal or call can
-    name an anti-bot sensor's post. A reply too long to read is not judged empty. The count
+    name an anti-bot sensor's post. A reply too long to read, or that does not parse, is not
+    judged empty. The count
     is in the seen list, the kept description, `:api`'s view, the stop's notice and the
     result of an agent's stop, which hold no path or value of such a request.
     [`a write with more segments that are not literal than literal ones %s`](../../packages/vimma-core/test/recorded-shape.test.ts),

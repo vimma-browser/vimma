@@ -1665,6 +1665,19 @@ describe("vimma_api_record's results", () => {
       },
     );
     expect(bad.isError).toBe(true);
+    const started = toolResult(
+      "vimma_api_record",
+      { action: "start", name: "shop", tab: "3" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "recording",
+        minutes: 30,
+        requests: 1000,
+        telemetry: "4",
+      },
+    );
+    expect(started.isError).toBe(true);
   });
 
   test("a bad state or reason is refused", () => {

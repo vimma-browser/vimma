@@ -788,7 +788,8 @@ function readObservation(observation, site) {
  * Whether behaviour 66 leaves a request out as telemetry: a write, not read as GraphQL, whose
  * path has more segments that are not literal than literal ones (an anti-bot sensor's
  * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), or whose path or host label left of the site holds a telemetry word
- * and whose reply holds no named field. A reply that was too long to read is not judged empty.
+ * and whose reply holds no named field. A reply that was too long to read, or that does not
+ * parse, is not judged empty.
  * @param {NonNullable<ReturnType<typeof readObservation>>} r
  */
 function isTelemetry(r) {
@@ -805,6 +806,8 @@ function isTelemetry(r) {
   if (!words.some((w) => TELEMETRY_WORDS.some((t) => w === t || w === `${t}s`))) return false;
   if (typeof r.o.replyBody !== "string") return false;
   const reply = parseJson(r.o.replyBody);
+  // A reply that does not parse is not judged empty either: the classes stay narrow (decision 44).
+  if (reply === undefined) return false;
   const named = (/** @type {unknown} */ v) =>
     isRecord(v) && Object.keys(/** @type {object} */ (v)).length > 0;
   return !(named(reply) || (Array.isArray(reply) && reply.some(isRecord)));

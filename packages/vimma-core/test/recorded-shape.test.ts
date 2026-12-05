@@ -1315,6 +1315,22 @@ describe("telemetry and sensor writes", () => {
     expect(shapes.telemetry).toBe(0);
   });
 
+  test("a reply that cannot be read is not judged empty", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(
+      shapes.observe(
+        obs({
+          method: "POST",
+          url: "https://shop.example/api/metrics",
+          requestContentType: "application/json",
+          requestBody: "{}",
+          replyBody: "{not json",
+        }),
+      ),
+    ).not.toBe("telemetry");
+    expect(shapes.telemetry).toBe(0);
+  });
+
   test("words are matched whole, alone or with a final s", () => {
     const shapes = new RecordingShapes({ site: SITE });
     for (const path of [
