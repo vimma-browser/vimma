@@ -31,7 +31,7 @@ import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptMediaType } from "./recorded-constants.mjs";
-import { isOwnHost, siteProblem } from "./recorded-description.mjs";
+import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
@@ -109,8 +109,9 @@ function graphqlOf(rec, op, unusable) {
   if (op.params.some((p) => p.in !== "path")) unusable();
   if (!graphqlSendable(/** @type {GraphqlShape} */ (g))) unusable();
   // Only `read_ops` makes a write a read, and never a mutation, a subscription or an operation
-  // of unknown type.
-  if (rec.read && (type === "mutation" || type === "subscription" || type === "unknown")) {
+  // of unknown type; one of unknown type is a read only as a hash sent by GET (behaviour 67).
+  if (rec.read && (type === "mutation" || type === "subscription")) unusable();
+  if (rec.read && type === "unknown" && !hashByGet(op.method, /** @type {GraphqlShape} */ (g))) {
     unusable();
   }
   return g;
