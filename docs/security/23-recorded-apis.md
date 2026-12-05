@@ -185,8 +185,7 @@ are written.
   [`a_frame_that_answers_late_is_waited_for_once`](../../tests/browser/browser_vimma_api_record_payment.js),
   [`a_request_after_the_first_wait_starts_its_own_check`](../../tests/browser/browser_vimma_api_record_payment.js),
   [`agent_cards_waits_once_more_for_a_late_frame`](../../tests/browser/browser_vimma_api_record_payment.js).
-  RA18 reads `card` and `checkout` more narrowly in a path, and, not built yet, leaves
-  telemetry writes out.
+  RA18 reads `card` and `checkout` more narrowly in a path and leaves telemetry writes out.
 - RA8. A proposal **must** name only operations Vimma recorded, on the site's own hosts. An agent
   supplies no part of a recorded description: `vimma_api_propose` on a recorded name is refused
   before anything is asked when a recording of that name still runs, when an id is not in the
@@ -775,10 +774,22 @@ are written.
     [`product_tiles_read_and_a_basket_under_checkout_asks`](../../tests/browser/browser_vimma_api_record_call.js).
   - A write (never a `GET` or `HEAD`, and never GraphQL) is left out as telemetry, counted
     apart, when its path has more segments that are not literal than literal ones, or when
-    its path or a host label holds otlp, trace, telemetry, metric, beacon, rum, sentry,
+    its path or a label of its host left of the site holds otlp, trace, telemetry, metric, beacon, rum, sentry,
     analytics, collect, pixel or impression, as a whole word alone or with a final `s`, and
     its reply holds no named field. Such a request gets no id, so no proposal or call can
-    name an anti-bot sensor's post.
+    name an anti-bot sensor's post. A reply too long to read, or that does not parse, is not
+    judged empty. The count
+    is in the seen list, the kept description, `:api`'s view, the stop's notice and the
+    result of an agent's stop, which hold no path or value of such a request.
+    [`a write with more segments that are not literal than literal ones %s`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a write to %s whose reply holds no named field`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`words are matched whole, alone or with a final s`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a GET or HEAD is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`GraphQL is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`the description counts them, and says nothing when there were none`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`the stop's result gives the counts, a reason when it had ended, and the diff`](../../packages/vimma-core/test/record-ask.test.ts),
+    [`telemetry_posts_leave_no_shape_and_are_counted`](../../tests/browser/browser_vimma_api_record_payment.js),
+    [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js).
   - Literal segments seen with three values at one place (RA5) become a parameter only when
     the replies have the same top-level names, or, for replies that are lists, the same
     names in their elements; an operation whose lists were always empty joins siblings that
@@ -791,9 +802,9 @@ are written.
     the id beside it is called) **must** be recorded as an operation that is not sent and
     that no proposal can name, since that id would choose what runs.
 
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the first two
-  bullets are built; the last four are not. Until they are, RA5 and RA8 hold as they are
-  written, and RA7 for telemetry.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the first three
+  bullets are built; the last three are not. Until they are, RA5 and RA8 hold as they are
+  written.
 
 - RA19. Only you label a write as a read (RA8). The question of a proposal **may** offer the
   key `r`, which keeps as `k` does and writes to `read_ops` the ids of the proposed searches
@@ -905,11 +916,11 @@ are written.
 - A read of saved cards that the remaining forms of `card` miss can be recorded, and reaches an
   agent only when you approve that operation; an order placed at `/checkout/cart/<word>` with
   none of the other words is recorded as a write that asks, and `m` on its question lets up to
-  50 more of it run without a question (RA18, M89).
-- Once the rest of RA18 is built: a write that a task needs can be left out as telemetry,
-  which only the count shows; three values of data at one place whose replies differ in a name
-  stay literal; and a GraphQL server that changes state on a `GET` runs such an operation as a
-  read.
+  50 more of it run without a question (RA18, M89). A write that a task needs can be left
+  out as telemetry, which only the count shows (RA18).
+- Once the rest of RA18 is built: three values of data at one place whose replies differ in a
+  name stay literal; and a GraphQL server that changes state on a `GET` runs such an operation
+  as a read.
 - Once RA19 is built: a `POST` that reads like a search, changes something, and that you
   kept with `r` runs without a question from then on.
 - Once RA20 is built: the name of another company's host is shown to you and to the agent

@@ -90,7 +90,8 @@ export const recordEndWords = (reason) =>
 /**
  * @typedef {{ recording: string, site: string, state: "recording" | "stopped",
  *   minutes?: number, requests?: number, operations?: number, excluded?: number,
- *   reason?: string, replace_asked?: boolean }} RecordResult  `agent-api-record`'s result
+ *   telemetry?: number, reason?: string, replace_asked?: boolean }} RecordResult
+ *   `agent-api-record`'s result; `telemetry`: the writes left out as telemetry (behaviour 66)
  */
 
 /** @param {number} n */
@@ -110,17 +111,19 @@ export function recordStartText(r) {
 }
 
 /**
- * A stop's result (behaviours 52 and 53): the operations seen, the requests left out as
- * ordering or paying, why it had ended already, and whether the user is asked to replace a kept
- * description.
+ * A stop's result (behaviours 52, 53 and 66): the operations seen, the requests left out as
+ * ordering or paying and as telemetry, why it had ended already, and whether the user is asked
+ * to replace a kept description.
  * @param {RecordResult} r
  */
 export function recordStopResultText(r) {
   const n = r.operations ?? 0;
   const out = r.excluded ?? 0;
   const seen = n === 0 ? "no operation seen" : `${n} operation${n === 1 ? "" : "s"} seen`;
+  const noise = r.telemetry ?? 0;
   const left =
-    out > 0 ? `, ${out} request${out === 1 ? "" : "s"} not recorded (order or payment)` : "";
+    (out > 0 ? `, ${out} request${out === 1 ? "" : "s"} not recorded (order or payment)` : "") +
+    (noise > 0 ? `, ${noise} request${noise === 1 ? "" : "s"} not recorded (telemetry)` : "");
   const next =
     n === 0
       ? "Do the task on the site's pages."

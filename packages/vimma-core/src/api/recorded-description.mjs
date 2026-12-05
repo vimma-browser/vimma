@@ -117,6 +117,7 @@ export const AGE_WARNING_DAYS = 30;
  * @property {string} site  the registrable domain, lower case ASCII
  * @property {string} recorded  the local day the recording stopped, "2026-12-03"
  * @property {number} excluded  requests not recorded (order or payment), behaviour 8
+ * @property {number} [telemetry]  writes left out as telemetry, behaviour 66; absent for none
  * @property {number} dropped  operations past MAX_RECORDED_OPERATIONS
  * @property {RecordedOperation[]} operations  sorted by id
  */
@@ -316,6 +317,10 @@ export function descriptionText(description) {
     ["site", description.site],
     ["recorded", description.recorded],
     ["excluded", description.excluded],
+    // Written only when there were some, so that a description without any reads as before.
+    ...(description.telemetry
+      ? [/** @type {[string, unknown]} */ (["telemetry", description.telemetry])]
+      : []),
     ["dropped", description.dropped],
     ["operations", operations],
   ]);
@@ -748,13 +753,14 @@ export function readDescription(text) {
     } catch {
       refuse("the description is not JSON");
     }
-    const d = record(value, "the description", TOP_KEYS);
+    const d = record(value, "the description", TOP_KEYS, ["telemetry"]);
     if (d.format !== DESCRIPTION_FORMAT) refuse(`format is not ${DESCRIPTION_FORMAT}`);
     const problem = siteProblem(d.site);
     if (problem !== null) refuse(problem);
     const site = /** @type {string} */ (d.site);
     if (dayNumber(d.recorded) === null) refuse("recorded is not a day written YYYY-MM-DD");
     count(d.excluded, "excluded");
+    if (Object.hasOwn(d, "telemetry")) count(d.telemetry, "telemetry");
     count(d.dropped, "dropped");
     if (!Array.isArray(d.operations)) refuse("operations is not a list");
     if (d.operations.length > MAX_RECORDED_OPERATIONS) {

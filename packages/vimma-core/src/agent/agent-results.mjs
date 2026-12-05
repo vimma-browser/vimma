@@ -768,6 +768,7 @@ function success(name, args, result) {
         "requests",
         "operations",
         "excluded",
+        "telemetry",
         "reason",
         "replace_asked",
       ];
@@ -785,6 +786,8 @@ function success(name, args, result) {
       if (reason !== undefined && !RECORD_STOPS.includes(/** @type {string} */ (reason))) {
         throw new Broken("Vimma's result has a bad reason");
       }
+      // Checked in either state, as the control protocol checks it.
+      if (result?.telemetry !== undefined) count(result, "telemetry");
       const r = {
         recording: name,
         site: field(result, "site"),
@@ -807,6 +810,7 @@ function success(name, args, result) {
             ...r,
             operations: count(result, "operations"),
             excluded: count(result, "excluded"),
+            ...(result?.telemetry !== undefined ? { telemetry: count(result, "telemetry") } : {}),
             ...(typeof reason === "string" ? { reason } : {}),
             ...(result?.replace_asked === true ? { replace_asked: true } : {}),
           }),

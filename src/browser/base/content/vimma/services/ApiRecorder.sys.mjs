@@ -148,7 +148,7 @@ let recording = null;
  * The last recording each agent asked for, as it stopped (behaviour 52): a stop that comes after
  * a cap or the user's command answers with it. Forgotten with the connection.
  * @type {Map<string | number, { name: string, site: string, reason: StopReason, operations: number,
- *   excluded: number }>}
+ *   excluded: number, telemetry: number }>}
  */
 const lastBy = new Map();
 
@@ -860,6 +860,7 @@ export const ApiRecorder = {
         reason,
         operations,
         excluded: description?.excluded ?? 0,
+        telemetry: description?.telemetry ?? 0,
       });
     }
     const win = /** @type {BrowserWindow | null} */ (
@@ -873,6 +874,7 @@ export const ApiRecorder = {
           reason,
           operations,
           excluded: description?.excluded ?? 0,
+          telemetry: description?.telemetry ?? 0,
           minutes: r.minutes,
           requests: r.maxRequests,
         }),
@@ -894,7 +896,7 @@ export const ApiRecorder = {
    * The recording that runs, or null. `by`: the connection of the agent that asked for it, null
    * for the user's.
    * @returns {{ name: string, site: string, operations: number, excluded: number,
-   *   startedAt: number, endsAt: number, by: string | number | null } | null}
+   *   telemetry: number, startedAt: number, endsAt: number, by: string | number | null } | null}
    */
   get running() {
     const r = recording;
@@ -904,6 +906,7 @@ export const ApiRecorder = {
         site: r.site,
         operations: r.shapes.operations,
         excluded: r.shapes.excluded,
+        telemetry: r.shapes.telemetry,
         startedAt: r.startedAt,
         endsAt: r.endsAt,
         by: r.by?.conn ?? null,

@@ -191,6 +191,12 @@
       function addToCheckoutCart(productId, qty) {
         return send("POST", "/checkout/cart/add", { product: productId, qty });
       }
+      function metrics() {
+        return send("POST", "/api/metrics", { events: [{ name: "view" }] });
+      }
+      function sensor() {
+        return send("POST", "/EGO9X1Mg0/t4k1/ZrW8nB", { sensor_data: "2;0;x" });
+      }
       function orders() {
         return send("GET", "/api/orders");
       }

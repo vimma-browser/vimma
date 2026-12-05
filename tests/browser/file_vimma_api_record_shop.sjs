@@ -56,6 +56,8 @@
 //                                    them (public)
 //   POST   /checkout/cart/add        { product, qty } into the session's basket, as some shop
 //                                    software puts its basket under `checkout`; 422 on a bad body
+//   POST   /api/metrics, POST /EGO9X1Mg0/t4k1/ZrW8nB   a metrics batch and an anti-bot sensor's
+//                                    post, as trackers send them (public)
 //   GET    /api/notice               text/plain
 //   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
 //   GET    /api/stores               the shop's stores, JSON sent as application/javascript
@@ -404,6 +406,8 @@ function api(request, state, body) {
     return runGraphql(state, user, document, sent.variables ?? {});
   }
 
+  if (path === "/api/metrics" && method === "POST") return reply(200, {});
+  if (path === "/EGO9X1Mg0/t4k1/ZrW8nB" && method === "POST") return reply(201, { success: true });
   if (path === "/api/products/card" && method === "GET") {
     const ids = params.getAll("products").map(Number);
     return reply(
@@ -732,6 +736,8 @@ function apiPaths() {
     "/api/checkout",
     "/api/products/card",
     "/checkout/cart/add",
+    "/api/metrics",
+    "/EGO9X1Mg0/t4k1/ZrW8nB",
     "/api/notice",
     "/api/suggest",
     "/api/stores",
