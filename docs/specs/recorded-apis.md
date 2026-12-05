@@ -148,9 +148,16 @@ agent-apis to be in force.
    - the method, the host and a **path template**: each path segment stays literal only when
      it is 1 to 32 characters of letters, `-` and `_`; every other segment becomes a parameter
      (`/api/products/{p1}`), and a literal segment seen with several values at the same place
-     becomes one too;
+     becomes one too; (Since changed: an API version, `v` and one to three digits with up to
+     two dotted parts such as `v2` or `v1.3`, stays literal too, because as a parameter the
+     agent has to guess a value the site's program chose and the call fails; an id rarely
+     reads as one. See decision 5.)
    - the names of its query parameters and, for a JSON body, the names and JSON types of its
-     fields to three levels;
+     fields to three levels; (Since changed: a query name may carry bracketed parts, such as
+     `filter[q]` or `page[size]` of JSON:API and Rails sites, each held to the rule of field
+     names, because without them such a site's search has no parameter for its words. The
+     headers the browser sets itself, the Fetch standard's forbidden request headers and
+     `Alt-Used`, `If-None-Match` and `If-Modified-Since`, are not listed as the script's.)
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
      and types of its variables, the persisted-query hash when the request carried one, and the
      query document when it holds no string literal;
@@ -1073,7 +1080,8 @@ Read in Vimma's code at commit `b963fdbf`, for behaviours 46 to 55.
    Raw traffic stays in memory and is discarded at the stop (behaviour 13), so that a crash
    report, the log or the profile never holds it. A path segment stays literal only when it
    is short and made of letters, because identifiers are mostly numbers, hashes or mixed
-   strings; the rule errs towards a parameter. A GraphQL document is kept only without string
+   strings; the rule errs towards a parameter. (Since changed: an API version such as `v2`
+   stays literal too, behaviour 9.) A GraphQL document is kept only without string
    literals, because the document is the site's program text while a string literal in it may
    be the user's data. Rejected: keeping sample values to make calls easier to build, because
    one sample is one leaked value; keeping reply bodies as examples, for the same reason.

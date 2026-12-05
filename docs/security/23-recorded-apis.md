@@ -97,21 +97,25 @@ container's origin attributes carries that container's cookies and no other's (M
   parameters, the names and JSON types of body and reply fields to three levels, the reply's
   status, and for GraphQL the operation's name, type, variable names and types, the
   persisted-query hash, and the query document only when it holds no string literal. A path
-  segment stays literal only when it is 1 to 32 characters of letters, `-` and `_` and was seen
-  with one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
+  segment stays literal only when it is 1 to 32 characters of letters, `-` and `_`, or an API
+  version (`v2`, `v1.3`: `v`, one to three digits, up to two dotted parts), and was seen with
+  one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
   or reply value, a cookie, or the value of any header; of the headers a page's script set it
   keeps the names (behaviours 9 and 10, decision 5). A literal seen with three or more values
   at one place becomes a parameter. A field, query or variable name that reads as data (a dot,
   digits at two places or more than two, a run of hex with a digit, a mixed case no program
   name has, or more than 64 names in one object) is not kept: the object is the plain `object`
-  and the query name is dropped. A GraphQL document is kept only without a string or number
+  and the query name is dropped. A query name may carry bracketed parts (`filter[q]`), each
+  held to the same rule, so that `sort[<id>]` is dropped too. A GraphQL document is kept only without a string or number
   literal, a comment, or a name outside its definitions.
   [`markers in every value position never appear`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`markers at random depths of bodies and replies never appear`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`names that look like ids, addresses or tokens are not kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a map whose names are data is the plain object (gap G6)`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a document with a string or number literal is not kept; without a hash, not callable`](../../packages/vimma-core/test/recorded-shape.test.ts),
-  [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts).
+  [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`an API version stays literal: v and a number, with up to two dotted parts`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`bracketed query names are kept as names; data inside the brackets is not`](../../packages/vimma-core/test/recorded-shape.test.ts).
   The recorder's part, that nothing but these shapes leaves it:
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
 - RA6. Raw traffic (addresses with their values, headers, bodies) **must** stay in the parent
