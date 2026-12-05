@@ -5,14 +5,18 @@
 // The recorder of recorded site APIs (docs/specs/recorded-apis.md), behind
 // vimma.feature.api_record. `:api record <name>` (host/api-ops.mjs) checks the refusals of
 // behaviour 1, asks the question of behaviour 2, then starts a recording of the current tab's
-// site: a DevTools NetworkObserver that keeps only the script-made requests of the agent
-// workspace's own container whose top-level page and address are on the site (behaviour 7), and
+// site; an agent's `vimma_api_record` (ctl/agent-commands.mjs) starts one on its tab after the
+// user's `y` (behaviours 46 to 52). Either is a DevTools NetworkObserver that keeps only the
+// script-made requests of the agent containers, the agent workspace's own and each
+// conversation's own (decision 36), whose top-level page and address are on the site (behaviour
+// 7), and
 // hands each one, with its reply, to RecordingShapes (core recorded-shape.mjs), which keeps
 // shapes and drops the values. The raw traffic lives in this process's memory between a
 // request's start and its reply's end, and never reaches a file, the console or a model
-// (behaviour 13). A recording stops on the command, with its tab, with the agent workspace, at
-// quit, with MCP or the feature turned off, and at its caps of time and requests (behaviours 4,
-// 33 and 35). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
+// (behaviour 13). A recording stops on the command, with its tab (the user's only, behaviour 51),
+// with the agent workspace, at quit, with MCP or the feature turned off, at its caps of time and
+// requests (behaviours 4, 33 and 35), and, for an agent's, when its agent stops it or its task
+// or connection ends (behaviour 51). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
 // `:api remove <name>` or a new recording of the name (behaviour 14).
 //
 // What it needs of higher folders (MCP's state, the agent workspace, the config, a page's
@@ -44,7 +48,7 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
 /**
  * Why a recording stopped (behaviour 4).
  * @typedef {"command" | "tab-closed" | "workspace-closed" | "quit" | "mcp-off" | "feature-off"
- *   | "time" | "requests"} StopReason
+ *   | "time" | "requests" | "agent" | "task-ended" | "agent-gone"} StopReason
  */
 /**
  * A stopped recording's seen list (behaviour 14): shapes only, frozen.
@@ -60,7 +64,10 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {{ readonly state: { enabled: boolean } }} mcp
  * @property {string} [mcpTopic]  told of `:mcp off`'s hold and of `[mcp] enabled`
  * @property {string} [mcpPref]  `:mcp on|off`'s pref, whose change the topic does not tell
- * @property {{ readonly agent: { userContextId: number | null } | null }} [workspaces]
+ * @property {{ readonly agent: { userContextId: number | null } | null,
+ *   isConversationContainer(userContextId: number | undefined): boolean }} [workspaces]  the agent
+ *   workspace's own container, and whether a container is an agent's (its own or a
+ *   conversation's, M80)
  * @property {string} [workspacesTopic]
  * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
  *   recordMaxRequests?: number } } | null }} [configHost]
@@ -84,8 +91,11 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @typedef {object} Recording
  * @property {string} name
  * @property {string} site
- * @property {number} userContextId  the agent workspace's own container
+ * @property {number} userContextId  the container of the tab it started on: an agent's
+ * @property {number} agentAt  the agent workspace's own container as it started
  * @property {MozTabbrowserTab} tab  the tab it started on
+ * @property {{ conn: string | number, who: string } | null} by  the agent that asked for it, or null for
+ *   the user's `:api record` (behaviour 46)
  * @property {RecordingShapes} shapes
  * @property {InstanceType<typeof lazy.NetworkObserver>} observer
  * @property {Set<PendingRequest>} pending
@@ -125,6 +135,13 @@ const seenLists = new Map();
 const listeners = new Set();
 /** @type {Recording | null} */
 let recording = null;
+/**
+ * The last recording each agent asked for, as it stopped (behaviour 52): a stop that comes after
+ * a cap or the user's command answers with it. Forgotten with the connection.
+ * @type {Map<string | number, { name: string, site: string, reason: StopReason, operations: number,
+ *   excluded: number }>}
+ */
+const lastBy = new Map();
 
 const featureOn = () => Services.prefs.getBoolPref(API_RECORD_PREF, false);
 
@@ -164,6 +181,18 @@ function agentContainer() {
   return deps?.workspaces?.agent?.userContextId ?? 0;
 }
 
+/**
+ * Whether `userContextId` is an agent container: the agent workspace's own, or a conversation's
+ * (decision 36). Never 0, the container of no workspace.
+ * @param {number | undefined} userContextId
+ */
+function isAgentContainer(userContextId) {
+  if (!userContextId) return false;
+  return (
+    userContextId === agentContainer() || !!deps?.workspaces?.isConversationContainer(userContextId)
+  );
+}
+
 /** Every tab of every browser window. @returns {MozTabbrowserTab[]} */
 function allTabs() {
   /** @type {MozTabbrowserTab[]} */
@@ -197,8 +226,8 @@ function nameTaken(name, site) {
 
 /**
  * The tab and the host of the top-level page that made the request on `channel`, when the
- * request is one behaviour 7 observes: a page's `fetch` or `XMLHttpRequest`, in the recording's
- * container outside private browsing, made by a page (never Vimma's own channels, whose loading
+ * request is one behaviour 7 observes: a page's `fetch` or `XMLHttpRequest`, in an agent
+ * container outside private browsing (decision 36), made by a page (never Vimma's own channels, whose loading
  * principal is the system's, and never a service worker's own request, which has no tab), from a
  * tab whose top-level page is https on the site, to https on one of the site's own hosts. The
  * document that made it must be https on the site too, so that a frame of another site in the
@@ -240,11 +269,12 @@ function decide(r, channel) {
   const li = channel.loadInfo;
   if (!li) return null;
   const attrs = li.originAttributes;
-  if (attrs.userContextId !== r.userContextId || attrs.privateBrowsingId !== 0) return null;
+  // The cheap test first: the container's is a lookup, made for every request.
   const type = li.externalContentPolicyType;
   if (type !== Ci.nsIContentPolicy.TYPE_FETCH && type !== Ci.nsIContentPolicy.TYPE_XMLHTTPREQUEST) {
     return null;
   }
+  if (attrs.privateBrowsingId !== 0 || !isAgentContainer(attrs.userContextId)) return null;
   if (!ofSite(r.site, li.loadingPrincipal) || !ofSite(r.site, li.triggeringPrincipal)) {
     return null;
   }
@@ -260,7 +290,7 @@ function decide(r, channel) {
   const browser = /** @type {MozBrowser | null} */ (top.embedderElement);
   const win = /** @type {BrowserWindow | null} */ (top.topChromeWindow);
   const tab = browser && win?.gBrowser?.getTabForBrowser(browser);
-  if (!browser || !tab || tab.userContextId !== r.userContextId) return null;
+  if (!browser || !tab || tab.userContextId !== attrs.userContextId) return null;
   return { browser, pageHost };
 }
 
@@ -419,6 +449,8 @@ function minuteMs() {
 /**
  * The listeners that stop `r` (behaviour 4): its tab closing, the agent workspace closed or
  * removed, quit, MCP or the feature turned off, and its time cap; their removals go to `r.undo`.
+ * An agent's recording does not stop with a tab, since an agent closes tabs as it works
+ * (behaviour 51, decision 31): its agent's task or connection ends it (ctl/agent-commands.mjs).
  * @param {Recording} r
  */
 function watch(r) {
@@ -465,17 +497,20 @@ function watch(r) {
       lazy.setTimeout(() => (closedInTask = 0), 0);
     }
   };
-  for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    win.addEventListener("TabClose", onAnyTabClose);
-    undo.push(() => win.removeEventListener("TabClose", onAnyTabClose));
+  if (!r.by) {
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      win.addEventListener("TabClose", onAnyTabClose);
+      undo.push(() => win.removeEventListener("TabClose", onAnyTabClose));
+    }
+    r.tab.addEventListener("TabClose", onTabClose);
+    undo.push(() => r.tab.removeEventListener("TabClose", onTabClose));
   }
-  r.tab.addEventListener("TabClose", onTabClose);
-  undo.push(() => r.tab.removeEventListener("TabClose", onTabClose));
 
-  // Removed, or another workspace made the agent's: the container recorded is no longer its.
+  // Removed, or another workspace made the agent's: the containers recorded are no longer the
+  // agent's.
   if (deps?.workspacesTopic) {
     observe(deps.workspacesTopic, () => {
-      if (agentContainer() !== r.userContextId) ApiRecorder.stop("workspace-closed");
+      if (agentContainer() !== r.agentAt) ApiRecorder.stop("workspace-closed");
     });
   }
   const mcpOff = () => {
@@ -496,6 +531,79 @@ function watch(r) {
 
   const timer = lazy.setTimeout(() => ApiRecorder.stop("time"), r.endsAt - r.startedAt);
   undo.push(() => lazy.clearTimeout(timer));
+}
+
+/**
+ * Starts observing `site` from `tab`, checked already: the observer, then every stop, and only
+ * then the recording that the observer keeps requests for.
+ * @param {MozTabbrowserTab} tab @param {string} name @param {string} site
+ * @param {{ conn: string | number, who: string } | null} by
+ * @returns {{ ok: true, site: string } | { error: string }}
+ */
+function begin(tab, name, site, by) {
+  const { minutes, maxRequests } = caps();
+  const startedAt = Date.now();
+  /** @type {Recording} */
+  const r = /** @type {Recording} */ (
+    /** @type {unknown} */ ({
+      name,
+      site,
+      userContextId: tab.userContextId,
+      agentAt: agentContainer(),
+      tab,
+      by,
+      shapes: new RecordingShapes({ site }),
+      pending: new Set(),
+      decided: new WeakMap(),
+      cards: new WeakMap(),
+      startedAt,
+      endsAt: startedAt + minutes * minuteMs(),
+      minutes,
+      maxRequests,
+      undo: [],
+    })
+  );
+  r.observer = new lazy.NetworkObserver({
+    collectSecurityInfo: false,
+    bodyLimit: MAX_BODY_CHARS,
+    /** @param {nsIChannel} channel */
+    ignoreChannelFunction: (channel) => recording !== r || !observedBy(r, channel),
+    /** @param {unknown} event @param {nsIChannel} channel */
+    onNetworkEvent: (event, channel) => {
+      // A blocked request gets no reply listener, so it would never end: not observed.
+      const blocked = /** @type {{ blockedReason?: unknown } | null} */ (event)?.blockedReason;
+      const by = recording === r && blocked === undefined ? observedBy(r, channel) : null;
+      // The observer asks for an owner for each channel it did not ignore; one it hands back
+      // for a channel no longer observed records nothing.
+      const p = new PendingRequest(
+        r,
+        channel.QueryInterface(Ci.nsIHttpChannel),
+        by?.pageHost ?? "",
+        by ? cardsOf(r, by.browser) : Promise.resolve(true),
+      );
+      if (by) r.pending.add(p);
+      return p;
+    },
+  });
+  try {
+    watch(r);
+  } catch (e) {
+    // Not started: the observer goes with whatever listeners were added.
+    console.error("vimma: a recording could not watch its stops", /** @type {Error} */ (e)?.name);
+    for (const undo of r.undo) {
+      try {
+        undo();
+      } catch {
+        // a window already gone
+      }
+    }
+    r.observer.destroy();
+    return { error: "the recording could not start" };
+  }
+  // Only now does the observer keep anything: every stop is in place.
+  recording = r;
+  changed(name);
+  return { ok: true, site };
 }
 
 export const ApiRecorder = {
@@ -521,8 +629,9 @@ export const ApiRecorder = {
 
   /**
    * Behaviour 1's refusals, before the notice of behaviour 2, and behaviour 32's: the feature
-   * off, a private window, MCP off, a recording already running, a tab outside the agent
-   * workspace, a page that is not https or is on a local or unnamed host, and a name taken.
+   * off, a private window, MCP off, a recording already running, a tab outside every agent
+   * container (decision 36: the agent workspace's own, or a conversation's), a page that is not
+   * https or is on a local or unnamed host, and a name taken.
    * @param {BrowserWindow} win @param {string} name
    * @returns {{ site: string } | { error: string }}
    */
@@ -533,14 +642,35 @@ export const ApiRecorder = {
     }
     if (deps?.mcp.state.enabled !== true) return { error: "MCP is off: :mcp on, then record" };
     if (!isServiceName(name)) return { error: `a service cannot have the name ${name}` };
+    // The user is told which recording runs, before the tab's refusals, as behaviour 1 orders them.
     if (recording) {
       return {
         error: `${recording.name} is recording ${recording.site}: :api record stop first`,
       };
     }
     const tab = win.gBrowser?.selectedTab;
-    const container = agentContainer();
-    if (!tab || container === 0 || tab.userContextId !== container) {
+    if (!tab) {
+      return { error: "the current tab is not in the agent workspace: record in a tab of it" };
+    }
+    const checked = this.checkTab(tab, name);
+    return "error" in checked ? { error: checked.error } : checked;
+  },
+
+  /**
+   * The refusals that hold for a start on `tab`, whoever asks (behaviours 1 and 47): the feature
+   * or MCP off, a name that is no service's, a tab outside every agent container, a page that is
+   * not https or is on a local or unnamed host, a name taken, and last a recording already
+   * running (`busy`, with the tab's site). Busy comes last so that which refusal an agent gets
+   * never depends on whether something records (RA8). The private window is the user's check: an
+   * agent's tab is never in one.
+   * @param {MozTabbrowserTab} tab @param {string} name
+   * @returns {{ site: string } | { error: string } | { error: string, busy: true, site: string }}
+   */
+  checkTab(tab, name) {
+    if (!featureOn()) return { error: `recorded APIs are off (${API_RECORD_PREF})` };
+    if (deps?.mcp.state.enabled !== true) return { error: "MCP is off: :mcp on, then record" };
+    if (!isServiceName(name)) return { error: `a service cannot have the name ${name}` };
+    if (!isAgentContainer(tab.userContextId)) {
       return { error: "the current tab is not in the agent workspace: record in a tab of it" };
     }
     const uri = tab.linkedBrowser?.currentURI;
@@ -560,6 +690,9 @@ export const ApiRecorder = {
     }
     const taken = nameTaken(name, site);
     if (taken) return { error: taken };
+    if (recording) {
+      return { error: "a recording already runs in Vimma: one runs at a time", busy: true, site };
+    }
     return { site };
   },
 
@@ -571,69 +704,28 @@ export const ApiRecorder = {
   start(win, name) {
     const checked = this.check(win, name);
     if ("error" in checked) return checked;
-    const { site } = checked;
-    const tab = /** @type {MozTabbrowserTab} */ (win.gBrowser.selectedTab);
-    const { minutes, maxRequests } = caps();
-    const startedAt = Date.now();
-    /** @type {Recording} */
-    const r = /** @type {Recording} */ (
-      /** @type {unknown} */ ({
-        name,
-        site,
-        userContextId: agentContainer(),
-        tab,
-        shapes: new RecordingShapes({ site }),
-        pending: new Set(),
-        decided: new WeakMap(),
-        cards: new WeakMap(),
-        startedAt,
-        endsAt: startedAt + minutes * minuteMs(),
-        minutes,
-        maxRequests,
-        undo: [],
-      })
+    return begin(
+      /** @type {MozTabbrowserTab} */ (win.gBrowser.selectedTab),
+      name,
+      checked.site,
+      null,
     );
-    r.observer = new lazy.NetworkObserver({
-      collectSecurityInfo: false,
-      bodyLimit: MAX_BODY_CHARS,
-      /** @param {nsIChannel} channel */
-      ignoreChannelFunction: (channel) => recording !== r || !observedBy(r, channel),
-      /** @param {unknown} event @param {nsIChannel} channel */
-      onNetworkEvent: (event, channel) => {
-        // A blocked request gets no reply listener, so it would never end: not observed.
-        const blocked = /** @type {{ blockedReason?: unknown } | null} */ (event)?.blockedReason;
-        const by = recording === r && blocked === undefined ? observedBy(r, channel) : null;
-        // The observer asks for an owner for each channel it did not ignore; one it hands back
-        // for a channel no longer observed records nothing.
-        const p = new PendingRequest(
-          r,
-          channel.QueryInterface(Ci.nsIHttpChannel),
-          by?.pageHost ?? "",
-          by ? cardsOf(r, by.browser) : Promise.resolve(true),
-        );
-        if (by) r.pending.add(p);
-        return p;
-      },
-    });
-    try {
-      watch(r);
-    } catch (e) {
-      // Not started: the observer goes with whatever listeners were added.
-      console.error("vimma: a recording could not watch its stops", /** @type {Error} */ (e)?.name);
-      for (const undo of r.undo) {
-        try {
-          undo();
-        } catch {
-          // a window already gone
-        }
-      }
-      r.observer.destroy();
-      return { error: "the recording could not start" };
-    }
-    // Only now does the observer keep anything: every stop is in place.
-    recording = r;
-    changed(name);
-    return { ok: true, site };
+  },
+
+  /**
+   * After the user's `y` to an agent's start (behaviour 48): checks `tab` again and starts
+   * observing its site for that agent, which stops it, and whose task or connection ends it.
+   * @param {{ tab: MozTabbrowserTab, name: string, site: string,
+   *   by: { conn: string | number, who: string } }} start  `site`: the one the user was asked about
+   * @returns {{ ok: true, site: string } | { error: string }}
+   */
+  startFor({ tab, name, site, by }) {
+    const checked = this.checkTab(tab, name);
+    if ("error" in checked) return { error: checked.error };
+    // M8: the yes was for the site the question named; nothing starts on another.
+    if (checked.site !== site) return { error: `the tab is on ${checked.site} now, not ${site}` };
+    lastBy.delete(by.conn);
+    return begin(tab, name, checked.site, { conn: by.conn, who: by.who });
   },
 
   /**
@@ -692,6 +784,18 @@ export const ApiRecorder = {
         }),
       );
     }
+    const operations = "error" in read ? 0 : read.description.operations.length;
+    // Behaviour 52: the agent that asked for it is told the counts by its stop, also after a
+    // cap or the user's command ended it.
+    if (r.by) {
+      lastBy.set(r.by.conn, {
+        name: r.name,
+        site: r.site,
+        reason,
+        operations,
+        excluded: description?.excluded ?? 0,
+      });
+    }
     const win = /** @type {BrowserWindow | null} */ (
       Services.wm.getMostRecentWindow("navigator:browser")
     );
@@ -701,7 +805,7 @@ export const ApiRecorder = {
         recordStopText({
           name: r.name,
           reason,
-          operations: "error" in read ? 0 : read.description.operations.length,
+          operations,
           excluded: description?.excluded ?? 0,
           minutes: r.minutes,
           requests: r.maxRequests,
@@ -721,9 +825,10 @@ export const ApiRecorder = {
   },
 
   /**
-   * The recording that runs, or null.
+   * The recording that runs, or null. `by`: the connection of the agent that asked for it, null
+   * for the user's.
    * @returns {{ name: string, site: string, operations: number, excluded: number,
-   *   startedAt: number, endsAt: number } | null}
+   *   startedAt: number, endsAt: number, by: string | number | null } | null}
    */
   get running() {
     const r = recording;
@@ -735,8 +840,31 @@ export const ApiRecorder = {
         excluded: r.shapes.excluded,
         startedAt: r.startedAt,
         endsAt: r.endsAt,
+        by: r.by?.conn ?? null,
       }
     );
+  },
+
+  /**
+   * The last recording that agent `conn` asked for, as it stopped, or null (behaviour 52).
+   * @param {string | number} conn
+   */
+  lastOf(conn) {
+    return lastBy.get(conn) ?? null;
+  },
+
+  /**
+   * Agent `conn` is gone: its running recording stops with `reason`, and its last one is
+   * forgotten once that stop is told nobody (behaviour 51).
+   * @param {string | number} conn @param {StopReason} reason
+   */
+  endFor(conn, reason) {
+    if (recording?.by?.conn === conn) this.stop(reason);
+  },
+
+  /** @param {string | number} conn */
+  forgetAgent(conn) {
+    lastBy.delete(conn);
   },
 
   /**

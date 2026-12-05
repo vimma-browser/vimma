@@ -10,9 +10,10 @@
 // built-in agent runs. agent-results.test.ts fails when a sentence here is not in src/mcp/.
 
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.mjs";
-import { MAX_RETRY_AFTER } from "../control/control.mjs";
+import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.mjs";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.mjs";
 import { saveResultLine } from "./agent-save.mjs";
+import { recordStartText, recordStopResultText } from "../api/record-ask.mjs";
 
 /**
  * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
@@ -44,6 +45,7 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_api_find: "agent-api-find",
   vimma_api_call: "agent-api-call",
   vimma_api_propose: "agent-api-propose",
+  vimma_api_record: "agent-api-record",
   // Vimma's own agent's only (docs/specs/agent-export.md decision 13): vimma-ctl has no such tool.
   vimma_save: "agent-save",
 });
@@ -756,6 +758,61 @@ function success(name, args, result) {
       ];
     case "vimma_api_find":
       return apiFindItems(args, result);
+    case "vimma_api_record": {
+      // recorded-apis behaviours 48 and 52: a name, a site, caps or counts, never a value.
+      const keys = [
+        "recording",
+        "site",
+        "state",
+        "minutes",
+        "requests",
+        "operations",
+        "excluded",
+        "reason",
+        "replace_asked",
+      ];
+      if (Object.keys(result ?? {}).some((k) => !keys.includes(k))) {
+        throw new Broken("Vimma's result has more than a recording's name and counts");
+      }
+      const name = field(result, "recording");
+      if (!isServiceName(name))
+        throw new Broken("Vimma's result records a name that is not a service name");
+      const state = result?.state;
+      if (state !== "recording" && state !== "stopped") {
+        throw new Broken("Vimma's result has a bad recording state");
+      }
+      const reason = result?.reason;
+      if (reason !== undefined && !RECORD_STOPS.includes(/** @type {string} */ (reason))) {
+        throw new Broken("Vimma's result has a bad reason");
+      }
+      const r = {
+        recording: name,
+        site: field(result, "site"),
+        state: /** @type {"recording" | "stopped"} */ (state),
+      };
+      if (r.state === "recording") {
+        return [
+          item(
+            recordStartText({
+              ...r,
+              minutes: count(result, "minutes"),
+              requests: count(result, "requests"),
+            }),
+          ),
+        ];
+      }
+      return [
+        item(
+          recordStopResultText({
+            ...r,
+            operations: count(result, "operations"),
+            excluded: count(result, "excluded"),
+            ...(typeof reason === "string" ? { reason } : {}),
+            ...(result?.replace_asked === true ? { replace_asked: true } : {}),
+          }),
+        ),
+      ];
+    }
     case "vimma_api_propose": {
       // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
       const tried = result?.tried !== undefined;

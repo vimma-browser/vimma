@@ -1,0 +1,18 @@
+{
+  "description": "A stop's reason is one of the recorder's, words only",
+  "kind": "response",
+  "command": "agent-api-record",
+  "message": {
+    "type": "response",
+    "id": 41,
+    "ok": true,
+    "result": {
+      "recording": "shop",
+      "site": "shop.example",
+      "state": "stopped",
+      "operations": 9,
+      "excluded": 3,
+      "reason": "the page said so"
+    }
+  }
+}

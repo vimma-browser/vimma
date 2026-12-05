@@ -52,6 +52,8 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * services of `apis/`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
  * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22).
+ * `agent-api-record` asks the user to record a site's requests, or stops the recording the
+ * same connection asked for (docs/specs/recorded-apis.md behaviours 46 to 52).
  * `agent-save` writes one
  * file of the agent's content to the agent download folder after a question
  * (docs/specs/agent-export.md behaviour 6); the browser runs it for Vimma's own agent only.
@@ -76,7 +78,25 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-api-find",
   "agent-api-call",
   "agent-api-propose",
+  "agent-api-record",
   "agent-save",
+]);
+/**
+ * Why a recording ended, as `agent-api-record`'s stop gives it (docs/specs/recorded-apis.md
+ * behaviours 4, 51 and 52): the recorder's stop reasons, words only.
+ */
+export const RECORD_STOPS = Object.freeze([
+  "agent",
+  "command",
+  "task-ended",
+  "agent-gone",
+  "tab-closed",
+  "workspace-closed",
+  "quit",
+  "mcp-off",
+  "feature-off",
+  "time",
+  "requests",
 ]);
 /** The longest bookmark title `agent-bookmarklet` takes, in code points (bookmarklets B12). */
 export const MAX_BOOKMARKLET_NAME = 1024;
@@ -904,6 +924,28 @@ const RECORDED_ONLY =
   `only must be a list of ${MIN_PROPOSED_IDS} to ${MAX_PROPOSED_IDS} operation ids of the ` +
   "recording, from vimma_api_find: 1 to 100 of letters, digits, _ . / : and -";
 
+/**
+ * `agent-api-record` (docs/specs/recorded-apis.md behaviour 46, security M94): an `action`, and
+ * for a start a service name and one of the caller's tabs; a stop takes neither. Nothing sets a
+ * site, a host, a cap or a shape: the site is the tab's, read by Vimma.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkAgentApiRecordArgs(args, errors) {
+  noExtraFields(args, ["action", "name", "tab"], errors, "args.");
+  if (args.action === "start") {
+    if (!isApiService(args.name)) {
+      errors.push("name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter");
+    }
+    checkTabArg(args, errors);
+  } else if (args.action === "stop") {
+    if ("name" in args || "tab" in args) {
+      errors.push("a stop takes no name and no tab: it ends the recording you started");
+    }
+  } else {
+    errors.push('action must be "start" or "stop"');
+  }
+}
+
 /** @param {Obj} m @param {string[]} errors */
 function checkRequest(m, errors) {
   noExtraFields(m, ["type", "id", "command", "args"], errors);
@@ -928,6 +970,7 @@ function checkRequest(m, errors) {
   else if (command === "agent-api-find") checkAgentApiFindArgs(args, errors);
   else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
   else if (command === "agent-api-propose") checkAgentApiProposeArgs(args, errors);
+  else if (command === "agent-api-record") checkAgentApiRecordArgs(args, errors);
   else if (command === "agent-save") {
     // A base name and the content, never a folder (agent-export behaviour 6): the browser checks
     // the content against the name's type, and its size, before anything is asked.
@@ -1015,6 +1058,8 @@ function checkRequest(m, errors) {
  *   "agent-api-propose": { name: string, purpose: string }
  *     & ({ spec: string, base: string, only?: string[] }
  *     | { spec?: undefined, base?: undefined, only: string[] }),
+ *   "agent-api-record": { action: "start", name: string, tab: string }
+ *     | { action: "stop", name?: undefined, tab?: undefined },
  *   "agent-save": { name: string, content: unknown },
  * }} AgentArgs
  * @typedef {keyof AgentArgs} AgentCommand
@@ -1134,6 +1179,13 @@ export function parseAgentRequest(command, given) {
         ...(typeof save_as === "string" ? { save_as } : {}),
       },
     };
+  }
+  if (command === "agent-api-record") {
+    const { action, name } = args;
+    if (action === "stop") return { command, args: { action } };
+    return action === "start" && isApiService(name) && typeof tab === "string"
+      ? { command, args: { action, name, tab } }
+      : null;
   }
   if (command === "agent-api-propose") {
     const { name, spec, base, purpose, only } = args;
@@ -1905,6 +1957,45 @@ function checkApiProposeResult(result, errors) {
 }
 
 /**
+ * `agent-api-record`'s result (docs/specs/recorded-apis.md behaviours 48 and 52): the name, the
+ * site, whether it runs, its caps or its counts, and why it had ended; no value of the traffic.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiRecordResult(result, errors) {
+  noExtraFields(
+    result,
+    [
+      "recording",
+      "site",
+      "state",
+      "minutes",
+      "requests",
+      "operations",
+      "excluded",
+      "reason",
+      "replace_asked",
+    ],
+    errors,
+    "result.",
+  );
+  checkFields(result, "result", { strings: ["recording", "site"] }, errors);
+  if (result.state !== "recording" && result.state !== "stopped") {
+    errors.push('result.state must be "recording" or "stopped"');
+  }
+  for (const key of ["minutes", "requests", "operations", "excluded"]) {
+    if (key in result && !isCount(result[key])) {
+      errors.push(`result.${key} must be a non-negative integer`);
+    }
+  }
+  if ("reason" in result && !RECORD_STOPS.includes(/** @type {string} */ (result.reason))) {
+    errors.push(`result.reason must be one of ${RECORD_STOPS.join(", ")}`);
+  }
+  if ("replace_asked" in result && typeof result.replace_asked !== "boolean") {
+    errors.push("result.replace_asked must be a boolean");
+  }
+}
+
+/**
  * The agent commands whose result shows a page, which may name the services whose `sites` hold
  * the page's host (docs/specs/agent-apis.md behaviour 21).
  */
@@ -2072,6 +2163,8 @@ function checkPageResult(result, command, errors) {
     checkApiCallResult(result, errors);
   } else if (command === "agent-api-propose") {
     checkApiProposeResult(result, errors);
+  } else if (command === "agent-api-record") {
+    checkApiRecordResult(result, errors);
   } else if (command === "agent-save") {
     checkSaveResult(result, errors);
   }
