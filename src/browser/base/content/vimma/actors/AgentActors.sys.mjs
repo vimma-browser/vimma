@@ -550,19 +550,27 @@ export const AgentActors = {
    * Whether any frame of `browser` shows a payment card field (docs/specs/mcp-checkpoints.md C6),
    * payment providers' frames of other sites included: each frame answers in its own process.
    * A frame that fails or does not answer within `ms` counts as one, so that a doubt asks; one
-   * that navigated away mid-check, or has no actor (a data: or blob: document), does not.
+   * that navigated away mid-check, or has no actor (a data: or blob: document), does not. With
+   * `lateMs`, a frame still to answer at `ms` is waited for that much longer before it counts
+   * (docs/specs/recorded-apis.md behaviour 8), and its answer then counts as any other.
    * @param {MozBrowser} browser
    * @param {number} ms
+   * @param {{ lateMs?: number }} [options]
    * @returns {Promise<boolean>}
    */
-  async agentCards(browser, ms) {
+  async agentCards(browser, ms, { lateMs = 0 } = {}) {
     const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
-    /** @type {number | undefined} */
-    let timer;
-    /** @type {Promise<"late">} */
-    const late = new Promise((resolve) => {
-      timer = setTimeout(resolve, ms, "late");
-    });
+    /** @type {number[]} */
+    const timers = [];
+    const after = (/** @type {number} */ wait) =>
+      /** @type {Promise<"late">} */ (
+        new Promise((resolve) => {
+          timers.push(setTimeout(resolve, wait, "late"));
+        })
+      );
+    const late = after(ms);
+    /** @type {Promise<"late"> | null} the second wait, from the first frame found late */
+    let later = null;
     try {
       const answers = await Promise.all(
         frames
@@ -571,7 +579,11 @@ export const AgentActors = {
             const actor = actorFor(bc);
             if (!actor) return false;
             try {
-              const r = await Promise.race([actor.sendQuery("Vimma:AgentCards"), late]);
+              const query = actor.sendQuery("Vimma:AgentCards");
+              let r = await Promise.race([query, late]);
+              if (r === "late" && lateMs > 0) {
+                r = await Promise.race([query, (later ??= after(lateMs))]);
+              }
               return r !== false;
             } catch {
               return false; // the frame navigated or its process went away
@@ -580,7 +592,7 @@ export const AgentActors = {
       );
       return answers.includes(true);
     } finally {
-      clearTimeout(timer);
+      for (const t of timers) clearTimeout(t);
     }
   },
 

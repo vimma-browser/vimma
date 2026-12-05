@@ -9,6 +9,7 @@
 
 "use strict";
 
+/* global ContentTaskUtils -- the content task's own (SpecialPowers.spawn) */
 /* global installShop, signInShop, openShop, shopCall, addShopTask, shopAgentContainer,
    withShopRecording, startShopRecording, untilShopStopped, shopNoticeText, typeShopCommand
    -- from head_vimma_api_record.js */
@@ -63,5 +64,73 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
     for (const word of ["orders", "checkout", "PlaceOrder", "search", "session", "payment"]) {
       Assert.ok(!text.includes(word), `the seen list does not hold "${word}"`);
     }
+  });
+});
+
+/**
+ * Keeps the process of `bc` busy for `ms`, from before the next message Vimma sends there, as a
+ * heavy frame or a busy machine would (browser_vimma_login_fill.js has the same): once a spawn
+ * sent after it has come back from `other`, the busy one is on its way to `bc`'s process.
+ * @param {BrowsingContext} bc @param {number} ms @param {BrowsingContext} other
+ */
+async function busyFrame(bc, ms, other) {
+  const idle = SpecialPowers.spawn(bc, [ms], (/** @type {number} */ t) => {
+    const end = Date.now() + t;
+    let turns = 0;
+    while (Date.now() < end) turns++;
+    return turns;
+  });
+  await SpecialPowers.spawn(other, [], () => {});
+  return { idle };
+}
+
+/** The example.org frame of a shop page opened with `?frame=`, once it has loaded. @param {MozTabbrowserTab} tab */
+async function frameOf(tab) {
+  const top = /** @type {BrowsingContext} */ (tab.linkedBrowser.browsingContext);
+  await TestUtils.waitForCondition(
+    () => top.children[0]?.currentWindowGlobal?.documentURI?.host === "example.org",
+    "the frame of another site has loaded",
+  );
+  const frame = /** @type {BrowsingContext} */ (top.children[0]);
+  await SpecialPowers.spawn(frame, [], () =>
+    ContentTaskUtils.waitForCondition(() => content.document.readyState === "complete"),
+  );
+  return { top, frame };
+}
+
+// Behaviour 8's payment signal when a frame answers late (docs/security/23-recorded-apis.md
+// RA7): a frame of another site that has not said within 3 s whether it shows a card field is
+// waited for once more, so that a frame slow to answer on a busy machine does not leave out a
+// basket page's requests; one that then says yes, or still has not answered, leaves the request
+// out as before.
+addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const plain = await openShop({ query: "frame=plain" });
+    const card = await openShop({ query: "frame=pay" });
+    const p = await frameOf(plain);
+    const c = await frameOf(card);
+    await startShopRecording(plain);
+
+    // Busy past the first wait, within the second: no card field, so the request is kept.
+    let { idle } = await busyFrame(p.frame, 4500, p.top);
+    Assert.equal((await shopCall(plain, "product", [1])).status, 200, "the page's read");
+    await until(() => ApiRecorder.status()?.count === 1, "the read is seen");
+    await idle;
+    Assert.equal(ApiRecorder.running?.excluded, 0, "and nothing left out");
+
+    // As late, with a card field: left out.
+    ({ idle } = await busyFrame(c.frame, 4500, c.top));
+    Assert.equal((await shopCall(card, "basket")).status, 200, "a read beside a late card field");
+    await until(() => ApiRecorder.running?.excluded === 1, "left out");
+    await idle;
+
+    // Past both waits: counted as a card field, as a doubt always was.
+    ({ idle } = await busyFrame(p.frame, 8000, p.top));
+    Assert.equal((await shopCall(plain, "search", ["oat"])).status, 200, "a search");
+    await until(() => ApiRecorder.running?.excluded === 2, "a frame that never answers");
+    await idle;
+    Assert.equal(ApiRecorder.status()?.count, 1, "the basket and the search left no shape");
   });
 });

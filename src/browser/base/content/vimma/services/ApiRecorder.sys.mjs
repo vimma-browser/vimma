@@ -64,7 +64,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {string} [workspacesTopic]
  * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
  *   recordMaxRequests?: number } } | null }} [configHost]
- * @property {{ agentCards(browser: MozBrowser, ms: number): Promise<boolean> }} [actors]
+ * @property {{ agentCards(browser: MozBrowser, ms: number, options?: { lateMs?: number }):
+ *   Promise<boolean> }} [actors]
  * @property {RecorderHost} [host]
  * @property {(name: string, host: RecorderHost) => void} [stopped]  told, with `host`, of every
  *   stop but the command's and quit's that left a seen list, so that a new recording of a kept
@@ -109,7 +110,11 @@ const DEFAULT_REQUESTS = 1000;
 const MAX_BODY_CHARS = 512 * 1024;
 /** A stop the user did not ask for stays long enough to be read. */
 const STOP_NOTICE_MS = 8000;
-/** How long a page's frames have to say whether they show a payment card field. */
+/**
+ * How long a page's frames have to say whether they show a payment card field; a frame still to
+ * answer then gets as long again (behaviour 8), so that one slow to answer on a busy machine
+ * does not leave a basket page's requests out, while one that never answers still does.
+ */
 const CARDS_MS = 3000;
 /**
  * The most requests observed at once: past it a new request is not observed, so that a page
@@ -393,7 +398,9 @@ async function finish(p, cut) {
 function cardsOf(r, browser) {
   const running = r.cards.get(browser);
   if (running) return running;
-  const check = (deps?.actors?.agentCards(browser, CARDS_MS) ?? Promise.resolve(true))
+  const check = (
+    deps?.actors?.agentCards(browser, CARDS_MS, { lateMs: CARDS_MS }) ?? Promise.resolve(true)
+  )
     .catch(() => true)
     .finally(() => r.cards.delete(browser));
   r.cards.set(browser, check);
