@@ -285,6 +285,17 @@ describe("readDescription refuses", () => {
       expect(refusal(g((g) => (g.type = type))), type).toMatch(/read/);
       expect(refusal(g((g, o) => ((g.type = type), (o.read = false)))), type).toBeNull();
     }
+    // Behaviour 67: unknown type is a read only as a hash sent by GET, with no document.
+    const hashGet = (g: any, o: any) => {
+      g.type = "unknown";
+      g.transport = "get";
+      o.method = "GET";
+    };
+    expect(refusal(g(hashGet))).toBeNull();
+    expect(refusal(g((g, o) => (hashGet(g, o), (g.transport = "post"))))).toMatch(/read/);
+    expect(
+      refusal(g((g, o) => (hashGet(g, o), (g.document = "query SearchProducts { a }")))),
+    ).toMatch(/read/);
     expect(refusal(g((g) => (g.document = "x".repeat(64 * 1024 + 1))))).toMatch(/document/);
     const many = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`v${i}`, "string"]));
     expect(refusal(g((g) => (g.variables = many)))).toMatch(/variables/);

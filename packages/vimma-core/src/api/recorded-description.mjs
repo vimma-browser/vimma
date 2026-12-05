@@ -593,6 +593,22 @@ function checkBody(value, where) {
 }
 
 /**
+ * Behaviour 67, as a kept description holds it: a GraphQL operation of unknown type that is
+ * called by GET with its hash alone, which the recording calls a read only when every request
+ * of it was so (recorded-shape.mjs), since GraphQL over HTTP runs only queries from a GET.
+ * @param {string} method @param {GraphqlShape} g
+ */
+export function hashByGet(method, g) {
+  return (
+    g.type === "unknown" &&
+    g.transport === "get" &&
+    method === "GET" &&
+    g.document === null &&
+    typeof g.hash === "string"
+  );
+}
+
+/**
  * @param {unknown} value
  * @param {string} where
  */
@@ -721,9 +737,11 @@ function checkOperation(value, site, index) {
     if (op.callable && g.hash === null && g.document === null) {
       refuse(`${where} is callable with neither a graphql hash nor a document`);
     }
-    // A mutation, a subscription or an unknown type is a write however it is sent, even by GET.
-    if (op.read && g.type !== "query")
+    // A mutation, a subscription or an unknown type is a write however it is sent, even by GET,
+    // but for a hash that was only ever sent by GET (behaviour 67).
+    if (op.read && g.type !== "query" && !hashByGet(op.method, g)) {
       refuse(`${where} is a read but its graphql type is ${g.type}`);
+    }
   } else if (Object.hasOwn(op, "graphql")) {
     refuse(`${where} is rest but has a graphql shape`);
   }

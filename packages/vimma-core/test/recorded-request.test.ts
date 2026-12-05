@@ -806,6 +806,35 @@ describe("buildRecordedRequest: the review's findings", () => {
     expect(refusal(() => build("u", {}, {}, forged))).toContain("not usable");
   });
 
+  test("a read of unknown type is sent by GET only, and an index that calls one sent by POST a read is refused", () => {
+    const hashGet = { type: "unknown", transport: "get", document: null } as const;
+    const index = indexOf(gql({ id: "u", method: "GET", read: true }, hashGet));
+    expect(index.operations[0]?.recorded).toMatchObject({ read: true, callable: true });
+    const req = build("u", { body: { term: "oat" } }, {}, index);
+    expect(req).toMatchObject({ method: "GET", body: null, read: true });
+    const sent = new URL(req.url).searchParams;
+    expect(sent.get("operationName")).toBe("SearchProducts");
+    expect(sent.has("query")).toBe(false);
+    expect(JSON.parse(sent.get("extensions")!)).toEqual({
+      persistedQuery: { version: 1, sha256Hash: SEARCH.graphql!.hash },
+    });
+    const byPost = indexOf(gql({ id: "u", read: false }, { type: "unknown" }));
+    const forged = {
+      ...byPost,
+      operations: byPost.operations.map((o) => ({
+        ...o,
+        recorded: { ...o.recorded!, read: true },
+      })),
+    };
+    expect(refusal(() => build("u", {}, {}, forged))).toContain("not usable");
+    // An index whose entry says POST of a shape sent by GET is refused as well.
+    const moved = {
+      ...index,
+      operations: index.operations.map((o) => ({ ...o, method: "POST" })),
+    };
+    expect(refusal(() => build("u", {}, {}, moved))).toContain("not usable");
+  });
+
   test("a GraphQL operation without its shape is not callable", () => {
     const bare: RecordedOperation = { ...SEARCH };
     delete bare.graphql;
