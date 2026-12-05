@@ -1189,7 +1189,7 @@ mod tests {
         }
     }
 
-    // vimma-mcp decision 47 (security.md M6): an address the agent writes is at most 2,048
+    // vimma-mcp decision 48 (security.md M6): an address the agent writes is at most 2,048
     // UTF-16 code units, counted as the browser counts them.
     #[test]
     fn an_agent_written_url_is_at_most_2048_utf16_units() {

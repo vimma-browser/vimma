@@ -213,6 +213,23 @@ a checkpoint in the middle of a turn holds back every later call of it until the
 an MCP client that sends a turn's calls at once has them queued, asked and rated one by one as
 any other calls (M3's queue and rates).
 
+Under [vimma-mcp](../specs/vimma-mcp.md) decision 47, the instructions tell an agent to work in one
+tab: to load each next page into the tab it already uses (`vimma_open` with `tab`), to open
+another tab only when it needs two pages at once, and to close the tabs it opened, and any its
+pages opened, with `vimma_close_tab` once done with them and before it ends the task, except one
+it leaves for the user to see or finish, such as a checkout to pay; the same decision moved S6's
+example from opening each item's search in its own tab to several API calls. This is advice to
+the model and changes no rule of the gate: a load into an existing agent tab and a new tab are
+each asked, rated (M3's load and new-tab rates) and logged as before, and an agent that ignores
+the advice is held by the same limits. Closing adds no reach either. `vimma_close_tab` was
+already a tool: it is asked unless a grant covers it, and under a grant it runs unasked and
+removes the tab without the page's `beforeunload` prompt, which is why the instructions keep a
+tab the user is to finish. For an MCP agent the gate does not record which connection opened a
+tab, so a close reaches any agent-workspace tab no conversation owns (one another MCP session
+opened, or one the user put there), as before; "the tabs it opened"
+narrows what a model is told to close, not what it can close. A built-in agent's conversation
+closes only its own tabs.
+
 Under [agent-apis](../specs/agent-apis.md) decision 23 (since changed), the same instructions
 tell an agent to propose a service with `vimma_api_propose` when the user points it to the
 service's OpenAPI description or the task needs a service that has no API set up, and to save a
@@ -1440,10 +1457,25 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   `ConsoleAPIStorage` (the page's `console.error` and `console.warn` calls, whose arguments are
   copied only when they are strings, numbers, booleans, bigints, null or undefined, and are
   otherwise named by their `typeof` alone, so no getter, `toString` or proxy trap of the page
-  runs); the parent adds what its own console service logged for those documents. A frame's
-  answer is checked entry by entry (core's `parseConsoleEntry`) and cut, as any reply from a
-  content process; at most 100 frames are asked, and each answers only its newest 100 entries
-  after `since`, cut in the child and counted beyond, so a page that logs without end cannot
+  runs); the parent adds what its own console service logged for those documents. It reads only
+  the page's own entries, because an add-on's content script logs and throws under the page's
+  window id. A console call is left out, in the child, when its script file is an add-on's
+  (`moz-extension:`, or a name that is no URL, as Firefox names code an add-on injects as a
+  string or runs in the page's world; core's `isExtensionScript`), or it carries an add-on id or
+  comes from Firefox's own code. A script error is left out, in the child and in the parent, when
+  its file is an add-on's, Firefox's own code raised it, or it names no file and holds no thrown
+  value, as a content script's uncaught error or rejection with no script frame on the stack does:
+  Firefox hands the page's window only its own errors' values (core's `isExtensionError`). A
+  frame whose document is an extension's (its principal, or a sandboxed document's precursor, has
+  an add-on policy, or its address is `moz-extension:`), or that sits inside such a frame, is
+  neither asked nor read. Not covered, because Firefox records nothing that tells them from the
+  page's own: an add-on's console call that names no file (a console method passed as a
+  callback), whose primitive arguments show as the page's do; and code an add-on runs as the
+  page's own script (an inline or page-origin script it inserts, a document it writes into a
+  frame), with its console calls, errors and requests, which carry the page's URL and principal.
+  A frame's answer is checked entry by entry (core's `parseConsoleEntry`) and cut, as any reply
+  from a content process; at most 100 frames are asked, and each answers only its newest 100
+  entries after `since`, cut in the child and counted beyond, so a page that logs without end cannot
   make the parent copy and sort all of it. No user name or password of a script, file or
   request URL reaches the agent: each is removed, up to the authority's last `@` where a URL
   parser ends the authority, from the URL and from any URL inside a `view-source:`, `jar:` or
@@ -1488,10 +1520,20 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   named by its article without a user name or password in every reply, its title too. Failed requests (HTTP status 400 and above, or a channel error other than a
   cancel, a redirect or a load turned download) **must** be logged only for channels whose top
   browsing context is a live tab of the agent workspace's container outside private windows,
-  only while MCP is on, the last
-  100 per tab in memory, with the URL's user name and password removed; a tab's log goes when it
-  closes, and every log goes when MCP turns off.
+  and never one an add-on made: its triggering or loading principal is an add-on's or a content
+  script's expanded one, or its frame is an extension's or inside one, as above. Not covered,
+  because Firefox makes these as the page's own, with the page's principal and frame, so that
+  nothing in the channel tells them apart: a request a content script makes through the page's
+  own `fetch` or `XMLHttpRequest`, as a Manifest V3 content script's `fetch` is; the load of an
+  element a content script inserts with a relative URL or through markup; anything code in the
+  page's world makes; and the requests of a web page's frame a content script inserts, after the
+  frame's own document. The log is kept
+  only while MCP is on, the last 100 per tab in memory, with the URL's user name and password
+  removed; a tab's log goes when it closes, and every log goes when MCP turns off.
   [`test_console_runs_no_page_code`](../../tests/browser/browser_vimma_mcp_console.js),
+  [`test_console_keeps_the_pages_own_messages_not_an_addons`](../../tests/browser/browser_vimma_mcp_console_addons.js),
+  [`an add-on's script is told from the page's by its file`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`an add-on's script error: its file, Firefox's own code, or a sandbox's fileless error`](../../packages/vimma-core/test/agent-act.test.ts),
   [`test_console_returns_failed_requests_with_status`](../../tests/browser/browser_vimma_mcp_console.js),
   [`test_request_log_cleared_when_the_tab_closes_or_mcp_turns_off`](../../tests/browser/browser_vimma_mcp_console.js),
   [`a console call's arguments: primitives as text, anything else as its type`](../../packages/vimma-core/test/agent-act.test.ts),
@@ -3191,6 +3233,16 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
   A batch and a write raise the question with their questions (M89): **⚠ gap**
   ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  Beside its container's cookies, a recorded call is to carry the values its service kept
+  (RA15 and RA16 of [23-recorded-apis.md](23-recorded-apis.md)): a script-set header's
+  constant value, a parameter's default where the agent left the parameter out, and its
+  operation's own `Accept` and `Content-Type`, each **only** to the site's own hosts and
+  **never** in `Authorization`, `Cookie` or `Proxy-Authorization`, which the session channel
+  goes on refusing; and a parameter's value may be fetched fresh as a derived header's is,
+  under a grant before the call's own question and without a grant not at all (RA17).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
+  built. Until it is, a recorded call carries its container's cookies, a derived header's
+  value (RA12) and no other value of the recording.
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of
@@ -3362,6 +3414,18 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts),
   [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`an_allowance_fetches_each_token_and_ends_when_it_cannot`](../../tests/browser/browser_vimma_api_record_derived.js).
+  The question of a proposal of a recording is to gain one key, `r`, which keeps the
+  proposed searches that are sent by `POST` as reads; Vimma picks them, the agent's proposal
+  carries no label, and no agent command, agent key or page reaches the key (RA19). A
+  GraphQL operation of unknown type that was only ever sent by `GET` is to be a read, which
+  runs under a grant as M88 says, and one sent by `POST` stays a write (RA18). A change of
+  a kept value in the service's file ends an allowance as any change of the file does
+  (RA16), and a JSON list body stays outside every allowance
+  ([recorded-apis](../specs/recorded-apis.md) behaviours 67, 68 and 70, decisions 45, 46
+  and 48).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): `r` and the
+  read by `GET` are not built. Until they are, only the picker labels a write a read, and
+  every GraphQL operation of unknown type is a write.
 
 - M90. Operation ids, field names, path templates and GraphQL names of a recording come from
   the site and are untrusted content: in tool results they are inside the untrusted-content
@@ -3377,9 +3441,18 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a kept service lists every seen operation; those outside only end in not approved`](../../packages/vimma-core/test/api-agent.test.ts),
   [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
   [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
+  The names and values a recording kept (RA15, RA16) and the host names of what it did not
+  cover (RA20) come from the site too: in a question and in `:api` each is cut and escaped
+  as an id is, a host's name is inside the untrusted-content delimiters in a tool result,
+  and a kept value, like a parameter's fetched one (RA17), is **never** part of a tool
+  result, a tool error of Vimma's own wording, a conversation's record of earlier tasks or
+  any other text that Vimma sends a model.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
+  built; until it is, a recording holds neither.
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
-  behaviours 46 to 55, decisions 29 to 35; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
-  asks the user to record a site's requests in the caller's own tabs. It **must** take exactly
+  behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
+  asks the user to record a site's requests in the agents' tabs (every agent container, as
+  every recording observes). It **must** take exactly
   an `action`, `start` or `stop`, and for a start a `name` (a service's name, agent-apis
   behaviour 2) and a `tab` (M2); the socket's validator refuses any other argument, a start
   without both, and a stop with either. Nothing in it sets a site, a host, a cap, an

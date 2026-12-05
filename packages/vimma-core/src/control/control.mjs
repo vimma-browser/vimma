@@ -151,7 +151,7 @@ const MAX_CHORDS = 256;
 const MAX_URL = 65536;
 /**
  * An address an agent writes itself is held to the length a link on a page gets in its element
- * list (vimma-mcp decision 47): no shop or search address comes near it, and a longer link the
+ * list (vimma-mcp decision 48): no shop or search address comes near it, and a longer link the
  * page offers is still followed by its label.
  */
 export const MAX_AGENT_URL = 2048;

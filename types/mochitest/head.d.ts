@@ -342,14 +342,15 @@ type ShopLogEntry = {
  * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
  * `status`: a JSON error with `code` (default 404) and, with `retry`, a Retry-After header;
  * `field`: every JSON reply wrapped in `{ "result": … }`, so that each recorded top-level field
- * is missing; `html`: a 200 HTML challenge page; `html-error`: that page with `code` (default
- * 404), as a site's or a proxy's error page; `pq`: an unknown persisted query for every hash sent
- * without its document; `off`: as recorded. `path` limits it to paths that start with it.
- * @param {"status" | "field" | "html" | "html-error" | "pq" | "off"} mode
+ * is missing; `fewer`: every JSON object reply without its last top-level field; `html`: a 200
+ * HTML challenge page; `html-error`: that page with `code` (default 404), as a site's or a
+ * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
+ * `off`: as recorded. `path` limits it to paths that start with it.
+ * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
  * @param {{ code?: number, retry?: number, path?: string }} [options]
  */
 declare function setShopDrift(
-  mode: "status" | "field" | "html" | "html-error" | "pq" | "off",
+  mode: "status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off",
   {
     code,
     retry,
@@ -1035,6 +1036,8 @@ declare function fixtureBackground(click: boolean, fieldCommand: string | null):
  *   selected tab's page and focuses it before it reports its run
  * @param {boolean} [options.privateAllowed]  allowed in private windows
  * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
+ * @param {Record<string, string>} [options.files]  more files (a content script), or one that
+ *   replaces the fixture's own; a background script of its own sends `background-ready` too
  * @returns {Promise<FixtureAddon>}
  */
 declare function installFixtureAddon({
@@ -1046,6 +1049,7 @@ declare function installFixtureAddon({
   privateAllowed,
   fieldCommand,
   manifest,
+  files,
 }: {
   id: string;
   name?: string;
@@ -1055,6 +1059,7 @@ declare function installFixtureAddon({
   fieldCommand?: string;
   privateAllowed?: boolean;
   manifest?: Record<string, unknown>;
+  files?: Record<string, string>;
 }): Promise<FixtureAddon>;
 /**
  * Whether focus is inside an add-on's popup in `win`.

@@ -54,7 +54,7 @@ pub const UNSUPPORTED_VERSION: i64 = -32022;
 /// arguments fit in far less.
 pub const MAX_INPUT_LINE: usize = 1024 * 1024;
 /// Longest URL `vimma_open` passes on, in UTF-16 code units as the browser counts them
-/// (vimma-core's `MAX_AGENT_URL`, vimma-mcp decision 47).
+/// (vimma-core's `MAX_AGENT_URL`, vimma-mcp decision 48).
 pub const MAX_URL: usize = 2048;
 /// Most text one read may ask for (vimma-core's `MAX_READ_CHARS`).
 pub const MAX_READ_CHARS: u64 = 500_000;
