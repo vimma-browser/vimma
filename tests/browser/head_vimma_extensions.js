@@ -99,6 +99,8 @@ browser.test.sendMessage("background-ready");
  *   selected tab's page and focuses it before it reports its run
  * @param {boolean} [options.privateAllowed]  allowed in private windows
  * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
+ * @param {Record<string, string>} [options.files]  more files (a content script), or one that
+ *   replaces the fixture's own; a background script of its own sends `background-ready` too
  * @returns {Promise<FixtureAddon>}
  */
 async function installFixtureAddon({
@@ -110,6 +112,7 @@ async function installFixtureAddon({
   privateAllowed = false,
   fieldCommand,
   manifest = {},
+  files = {},
 }) {
   /** @type {Record<string, { description?: string, suggested_key?: { default: string } }>} */
   const declared = {};
@@ -138,6 +141,7 @@ async function installFixtureAddon({
       "background.js": fixtureBackground(button && !popup, fieldCommand ?? null),
       "popup.html": `<!doctype html><meta charset=utf-8><input id=i><script src=popup.js></script>`,
       "popup.js": `browser.test.sendMessage("popup-ready");`,
+      ...files,
     },
   });
   fixtureExtensions.push({ id, ext });
