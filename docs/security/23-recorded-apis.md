@@ -163,7 +163,8 @@ to RA8 and RA12 hold as they are written.
   words order, checkout, pay, payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
   proposal, picker or call can name it; the seen list gives only the number of such requests
   (behaviours 8 and 16, decision 6). A body is read for these names whatever its content type,
-  each request of a GraphQL batch is read, a write's whole GraphQL document is read, the host's
+  each request of a GraphQL batch and every element of a JSON list body is read, however long
+  the list (within the recorder's body limit of 512 KiB), a write's whole GraphQL document is read, the host's
   labels left of the site count as part of the path, and GraphQL whose kind cannot be told (a
   persisted query with no name) is left out too. A GraphQL read's variable names are not read,
   since they choose what to read (`order: "desc"`): a read is an operation whose document says
@@ -178,6 +179,7 @@ to RA8 and RA12 hold as they are written.
   [`every phrase of PAY_PHRASES in a path or a field name`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`a JSON body sent with another type is read for names`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`each request of a batch is read`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`every element of a list body is read, past the first hundred too`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`a persisted query without a name is left out: its kind cannot be told`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
   [`the payment signal of the page`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts).
   The recorder's part, the payment signal of the tab's page at the time of the request: each
@@ -295,7 +297,11 @@ to RA8 and RA12 hold as they are written.
   declared query parameters, and top-level body fields among the recorded ones, in the body shape
   recorded (a JSON object, sent as JSON or as `text/plain` as recorded, or a form of plain
   values): the agent cannot pick another shape or content type, and a form value that is an
-  object, a list or null, which would send names the page never sent, is refused. A write with a
+  object, a list or null, which would send names the page never sent, is refused. A body the
+  page sent as a JSON list (spec decision 53) is recorded only when it holds 1 to 100
+  elements, each an object of plain field names, never a GraphQL request; it is called only
+  with a list of 1 to 32 objects, each element's top-level names among the recorded ones, and
+  an object body is never sent where a list was recorded, nor a list where an object was. A write with a
   form body offers no standing allowance and asks every time. A GET or HEAD with a body, which a
   tampered file could hold, is refused when the file is read and again when the call is built.
   GraphQL sent as `text/plain` is never kept as a JSON body, so that the agent cannot write its
@@ -316,6 +322,11 @@ to RA8 and RA12 hold as they are written.
   [`a path argument is one encoded segment`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an argument the shape does not hold is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a form body is sent form-encoded, each value plain`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a JSON list body is not callable unless it is 1 to 100 objects with plain names`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a list body and an object body of one operation are not one shape to send`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a list body is sent as a list of objects whose names are among its elements' (decision 53)`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a list body is refused where the page sent an object, and in a form`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.js),
   [`a form body offers no m: each such write asks; JSON sent as text/plain does`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`each_request_shape_is_recorded_and_called_as_sent`](../../tests/browser/browser_vimma_api_record_bodies.js),
   [`a body key outside the recorded fields is refused before anything is built`](../../packages/vimma-core/test/recorded-request.test.ts),
@@ -800,8 +811,9 @@ to RA8 and RA12 hold as they are written.
   file's values, a tried one its try's, and so does the read that fetches a derived value; a
   kept header goes only with an operation whose shape names it and is left to a derived
   value of the same name, a kept default fills only a query parameter, a JSON body's
-  top-level field or a GraphQL variable that the agent left out, never a path segment or a
-  form's field, and a table that the reader would refuse refuses the call, naming no value.
+  top-level field or a GraphQL variable that the agent left out, never a path segment, a
+  form's field or a field of a JSON list body's elements (spec decision 53), and a table that
+  the reader would refuse refuses the call, naming no value.
   `vimma_api_find`'s signature marks such a parameter, and a call's result names it in its
   address as `[recorded]`, also for a redirect and a reply whose body is not shown. The rule
   against the same read again tells a filled value from the agent's own, so that its refusal
@@ -814,6 +826,7 @@ to RA8 and RA12 hold as they are written.
   [`fills a top-level field of a JSON body with the table's JSON type`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`fills a GraphQL variable, by POST and by GET`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`fills no path parameter, no form field and no name the shape does not hold`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a default never fills a list body, nor marks its elements' fields (decision 53)`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a table that holds a credential's name or another method refuses the call`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a call that leaves q out sends no q, and the store is still filled in`](../../packages/vimma-core/test/recorded-send.test.ts),
@@ -856,6 +869,7 @@ to RA8 and RA12 hold as they are written.
   description's half):
   [`a path parameter from a read's field, a query parameter and a body field from cookies`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a form's field is derived as a JSON body's top-level field is`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`the reader refuses one among its elements' fields`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`seen in two requests, a parameter is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a parameter that matched twice and not a third time is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a request whose value matched nothing counts against it, whatever its form`](../../packages/vimma-core/test/recorded-derive.test.ts),
@@ -885,7 +899,7 @@ to RA8 and RA12 hold as they are written.
   [`a_check_that_fails_after_the_yes_sends_nothing`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_batch_fetches_for_each_request_before_its_question`](../../tests/browser/browser_vimma_api_record_derived.js).
 - RA18. What a recording leaves out, merges and reads as a read changes in these places
-  (spec behaviours 64 to 67 and 70, decisions 42 to 45), and in no other:
+  (spec behaviours 64 to 67 and 70, decisions 42 to 45 and 54), and in no other:
   - `card` in the path of a `GET` or `HEAD` no longer leaves the request out by itself. It
     still **must** when the path also holds credit, debit, payment, bank or saved, when it
     is in the plural in a segment after one that holds account, profile, user, customer,
@@ -918,20 +932,37 @@ to RA8 and RA12 hold as they are written.
   - A write (never a `GET` or `HEAD`, and never GraphQL) is left out as telemetry, counted
     apart, when its path has more segments that are not literal than literal ones, or when
     its path or a label of its host left of the site holds otlp, trace, telemetry, metric, beacon, rum, sentry,
-    analytics, collect, pixel or impression, as a whole word alone or with a final `s`, and
-    its reply holds no named field. Such a request gets no id, so no proposal or call can
-    name an anti-bot sensor's post. A reply too long to read, or that does not parse, is not
-    judged empty. The count
+    analytics, collect, pixel or impression, as a whole word alone or with a final `s` that
+    leads its segment or label, in a path with no basket, cart, bag, list, wishlist,
+    favourite or favorite, and its reply holds no data (empty, a bare value, or objects
+    whose values are only booleans, `null` and empty objects or lists, four levels deep at
+    most), or when it is a `POST` whose body is JSON sent as `text/plain` to a host of the
+    site other than the page's with no header but those the browser sets (cookies included)
+    and `Content-Language`, and neither a top-level field of its body nor a literal segment
+    of its path is named for a search's words (decision 54). GraphQL by a bare id is never
+    telemetry, and an order or payment request in any of these forms is left out as one
+    (RA7), since that exclusion is read first. Such a request gets no id, so no
+    proposal or call can name an anti-bot sensor's post. A reply too long to read, or that
+    does not parse, is not judged empty. The count
     is in the seen list, the kept description, `:api`'s view, the stop's notice and the
     result of an agent's stop, which hold no path or value of such a request.
     [`a write with more segments that are not literal than literal ones %s`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a write to %s whose reply holds no named field`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a write to %s whose reply only acknowledges`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a reply with a value beside its acknowledgement keeps the write`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a tracker's text/plain JSON to another host, no script header %s`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`the site's own writes in the beacon's other forms are kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`the beacon's form is read only for a POST that is no search`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`an order or payment request in the beacon's form is left out as one`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a shop's write to %s is not telemetry by a product's name`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a shop's write %s is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`words are matched whole, alone or with a final s`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a GET or HEAD is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`GraphQL is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`the description counts them, and says nothing when there were none`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`the stop's result gives the counts, a reason when it had ended, and the diff`](../../packages/vimma-core/test/record-ask.test.ts),
     [`telemetry_posts_leave_no_shape_and_are_counted`](../../tests/browser/browser_vimma_api_record_payment.js),
+    [`acknowledged_exports_and_tracker_beacons_are_telemetry`](../../tests/browser/browser_vimma_api_record_payment.js),
     [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js).
   - Literal segments seen with three values at one place (RA5) become a parameter only when
     the replies have the same top-level names, or, for replies that are lists, the same
@@ -973,12 +1004,14 @@ to RA8 and RA12 hold as they are written.
     and no persisted-query hash, in an object body, in any element of a list body, in a form
     body or in the query string, whatever the id beside it is called) **must** be recorded as
     an operation that is not sent and that no proposal can name, since that id would choose
-    what runs.
+    what runs. Every element of a list body is read for it, however long the list, because a
+    list body can be called (RA9).
     [`GraphQL by a bare id in %s is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`GraphQL by a bare id under %s in a query string is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a bare id seen once keeps the operation one Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a bare id beside %s is an operation Vimma does not send`](../../packages/vimma-core/test/recorded-shape.test.ts),
-    [`a bare id beside a query of null or an empty string in a body, or in a form, is not sent`](../../packages/vimma-core/test/recorded-shape.test.ts).
+    [`a bare id beside a query of null or an empty string in a body, or in a form, is not sent`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a list body is read whole: the name past its hundredth element keeps it a write`](../../packages/vimma-core/test/recorded-shape.test.ts).
     A form that posts a GraphQL document is a body Vimma does not send, as a JSON one is:
     [`a form that sends a GraphQL document is a body Vimma does not send (gap G3)`](../../packages/vimma-core/test/recorded-shape.test.ts).
 
@@ -1020,21 +1053,32 @@ to RA8 and RA12 hold as they are written.
   (RA6): its reply's body is dropped unread and nothing of it is shaped, while the request
   still goes to RA15's filter, which keeps nothing of it but refuses a name it carried with
   another value, as before it was counted. The second is **never**
-  observed: Vimma reads its host name and its reply's media type, and **never** its address,
-  a header or a body. Of the second it holds the number for each host, at most 64 hosts by
-  name (a request to a host past them, or to one whose name is outside a host name's
-  characters, counts as gone elsewhere), and the description keeps the three hosts with the
-  most requests and the sum of the rest. The stop's notice, the seen list's view in `:api`,
+  observed: Vimma reads its host name and its reply's media type, and **never** a header or a
+  body. Its address is read once, in memory, only to tell whether it is a search's (a path
+  segment or a query name holding search, query, queries, suggest, suggestions or
+  autocomplete, or a query named `q`), and nothing of it is held but that answer for its host.
+  Of the second it holds the number for each host, at most 64 hosts by name (a request to a
+  host past them, or to one whose name is outside a host name's characters, counts as gone
+  elsewhere), and the description keeps three hosts, those a search went to first, then
+  those with the most requests, listed by their requests so that the file does not say which
+  was a search, and the sum of the rest (decision 55). The address is read only while its
+  answer can change the hosts named. A page can only choose
+  which of its own hosts are named, as it always could by sending more requests. The stop's notice, the seen list's view in `:api`,
   the head of what `vimma_api_find` returns for the name, the result of `vimma_api_record`'s
   stop and the kept description carry that line; a host's name is untrusted content there,
   held to the characters of a host name (lower-case letters, digits, `-` and `.`), cut at 60
   columns, inside the untrusted-content delimiters in a tool result (M90). The description's
   reader refuses a `notCovered` outside that form, so a hand-edited file cannot put other text
   in the line. A recording still observes, and a call still reaches, only the site's own
-  hosts (RA4, RA9; spec behaviours 69 and 70, decision 47).
+  hosts (RA4, RA9; spec behaviours 69 and 70, decisions 47 and 55).
   [`a_stop_says_what_the_recording_did_not_cover`](../../tests/browser/browser_vimma_api_record_uncovered.js),
   [`an_agents_stop_and_find_say_what_was_not_covered`](../../tests/browser/browser_vimma_api_record_uncovered.js),
   [`a_page_data_request_still_refuses_a_value_it_sent_otherwise`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`a_search_host_is_named_before_busier_ones`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`names the hosts a search went to before busier ones`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`%s is a search's`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`%s is not`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`a search is asked of an address only while its answer counts, and clear forgets it`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`a host outside a host name's characters is counted, never named`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`past MAX_COUNTED_HOSTS hosts a new one is counted without its name`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`anything outside its form is refused`](../../packages/vimma-core/test/recorded-description.test.ts),

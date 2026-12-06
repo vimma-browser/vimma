@@ -85,6 +85,8 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "tabs.close_last",
         "passwords.save",
         "passwords.fill_on_load",
+        "passwords.manager",
+        "passwords.fill_command",
         "updates.check",
         "mcp.enabled",
         "mcp.workspace",

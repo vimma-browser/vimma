@@ -426,30 +426,14 @@ describe("chrome code", () => {
     // No await between the last check and the call.
     expect(body.slice(body.indexOf("stillTheSame(")).includes("await")).toBe(false);
     expect(body).toContain('if ("refuse" in plan) return plan.refuse;');
-    // Only host/ names the functions that run something; outside it, addon-ops gives the pref.
+    // Only host/ names the functions that run something, and only host/ imports addon-ops at all.
     const running = /\b(runAddonTarget|runAddonKey|openAddonById|openAddonByName|runCommandRow)\b/;
     const reach = sources().filter(({ path, text: t }) => path !== OPS && running.test(t));
     expect(reach.map((r) => r.path).filter((p) => !p.includes("/vimma/host/"))).toEqual([]);
     const outside = sources().filter(
       ({ path, text: t }) => !path.includes("/vimma/host/") && /addon-ops\.mjs/.test(t),
     );
-    expect(outside.map((o) => o.path)).toContain(
-      "src/browser/base/content/vimma/about/AboutVimma.sys.mjs",
-    );
-    for (const { path, text: t } of outside) {
-      // A namespace or dynamic import would hand over every export.
-      expect(t, path).not.toMatch(
-        /import\s+\*\s+as\s+\w+\s+from\s+"[^"]*addon-ops|import\([^)]*addon-ops|importESModule\([^)]*addon-ops/,
-      );
-      const imported = [...t.matchAll(/import \{([^}]*)\} from "[^"]*addon-ops\.mjs"/g)]
-        .flatMap((m) => (m[1] ?? "").split(","))
-        .map((n) => n.trim())
-        .filter(Boolean);
-      expect(
-        imported.filter((n) => !/^(keyboardLoginsOn|KEYBOARD_LOGINS_\w+)$/.test(n)),
-        path,
-      ).toEqual([]);
-    }
+    expect(outside.map((o) => o.path)).toEqual([]);
   });
 
   // security.md P11: Firefox's primary password dialog, and the system login asked before it,

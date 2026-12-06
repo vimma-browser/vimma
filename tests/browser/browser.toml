@@ -869,7 +869,7 @@ support-files = ["file_vimma_login.html", "file_vimma_plain.html"]
 ["browser_vimma_passwords.js"]
 support-files = ["file_vimma_login.html"]
 
-["browser_vimma_login_fill_off.js"]
+["browser_vimma_login_keys.js"]
 
 ["browser_vimma_login_fill.js"]
 support-files = ["file_vimma_login_form.html"]

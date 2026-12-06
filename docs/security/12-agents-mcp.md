@@ -3353,7 +3353,18 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [recorded-apis](../specs/recorded-apis.md) behaviours 24 and 25), unless a standing
   allowance covers it. The question of a GraphQL write shows the operation's name and each
   variable as a field, sent by `POST` or by `GET`, and says of an operation of unknown type
-  that Vimma cannot tell whether it reads or writes. A batch of writes asks once for the
+  that Vimma cannot tell whether it reads or writes. The question of a write whose body is a
+  JSON list (recorded-apis decision 53) shows each field of every element, named by its place
+  (`[0].productId`), and an element with no field as `[1] {}`; more than 32 such fields in all
+  are refused before anything is asked, the sign-in question of behaviour 41 included, as a
+  body of more than 32 top-level fields is (M72).
+  Such a write offers no `m`, and no allowance covers it, so each one asks (decision 48).
+  [`a list body's write shows each field of every element, numbered (decision 53)`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a list body offers no m and fits no allowance: each such write asks (decision 48)`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a_write_too_wide_to_show_is_refused_before_the_sign_in_question`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`every name that is the same as another once cut is shown whole, three or more too`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.js).
+  A batch of writes asks once for the
   batch, as M85 does, with `y` and `n` only. `write` is `true` **only** by the user's act:
   `k` on a proposal whose question lists a write by id and whose hint says
   `k keep, writes on` (RA8), `r` on such a proposal whose hint says `writes on` for the writes
@@ -3630,6 +3641,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   other tab, because the key is the user's own and grants a site nothing (decision 19); an
   agent still cannot press it, read a password field or fill one (M25, M27).
   [`login.fill, addons.commands and addons.run are not agent actions`](../../packages/vimma-core/test/agent-keys.test.ts),
+  [`the login key's default keys gl and ctrl+b s are refused`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`test_keys_refuses_the_login_key`](../../tests/browser/browser_vimma_mcp_keys.js)
 - M92. An agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels)
   **must never** ask the `VimmaFrameHints` actor (K18) and holds nothing from a frame of an
@@ -3648,8 +3660,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
   about its fields and again as soon as the drawing is done, so that a frame added after the
-  first look discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
-  and says
+  first look discards the image. The refusal says
   `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
   It does not rest on F21, whose refusal of a frame without the main content actor (K7)
   would also cover such a frame, so that a change to that actor's matches or to F21 cannot

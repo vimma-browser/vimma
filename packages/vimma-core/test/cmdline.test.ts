@@ -1173,8 +1173,8 @@ describe(":api completion", () => {
   });
 });
 
-// docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, hidden by
-// their action ids while vimma.feature.keyboard_logins is off (host/addon-ops.mjs).
+// docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, and the
+// command line's `hidden` option, which hides an unfinished feature's commands by their ids.
 describe("parseCommandLine: keyboard logins' commands", () => {
   test(":login runs login.fill and :addoncommands runs addons.commands", () => {
     expect(parseCommandLine(":login")).toStrictEqual(run("login", "login.fill"));

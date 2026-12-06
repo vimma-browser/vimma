@@ -30,6 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
+import { searchName } from "./api-words.mjs";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
@@ -118,6 +119,20 @@ const TELEMETRY_WORDS = Object.freeze([
   "collect",
   "pixel",
   "impression",
+]);
+
+/**
+ * Behaviour 66: a path that holds one of these, whole or with a final `s`, is a basket's or a
+ * list's, whose write a telemetry word in a product's name does not make telemetry.
+ */
+const SHOP_LIST_WORDS = Object.freeze([
+  "basket",
+  "cart",
+  "bag",
+  "list",
+  "wishlist",
+  "favourite",
+  "favorite",
 ]);
 
 /** The methods a recorded operation may have; a request of any other is ignored. */
@@ -817,7 +832,10 @@ function readObservation(observation, site) {
   // (`fetch` sends a string as text/plain), each request of a batch, and an application/graphql
   // document, because leaving out too much is the safe direction.
   const anyJson = bodyText === null ? undefined : (jsonBody ?? parseJson(bodyText));
-  const sent = Array.isArray(anyJson) ? anyJson.slice(0, MAX_ARRAY_ELEMENTS) : [anyJson];
+  // Every element of a list, not the first MAX_ARRAY_ELEMENTS a shape merges: a list body can be
+  // called (decision 53), so a word or a bare id in its last element is as sent as in its first.
+  // The recorder's body limit (512 KiB) bounds the reading.
+  const sent = Array.isArray(anyJson) ? anyJson : [anyJson];
   // A form's fields as an object: GraphQL can be posted as one (`query=…&variables=…`), and
   // Facebook's form posts carry a bare id as `doc_id` beside `variables`.
   const form =
@@ -864,33 +882,102 @@ function readObservation(observation, site) {
   };
 }
 
+/** Behaviour 66: how deep an acknowledgement is read; a deeper reply holds data. */
+const MAX_ACK_DEPTH = 4;
+
+/**
+ * Whether an object of a telemetry write's reply holds data: a string, a number, a list with an
+ * element, or an object that holds data. `true`, `false`, `null`, `{}` and `[]` only acknowledge
+ * (OpenTelemetry's `{"partialSuccess":{}}`, `{"ok":true}`).
+ * @param {unknown} v @param {number} depth @returns {boolean}
+ */
+function holdsData(v, depth) {
+  if (v === null || typeof v === "boolean") return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (!isRecord(v)) return true;
+  if (depth >= MAX_ACK_DEPTH) return true;
+  return Object.values(/** @type {object} */ (v)).some((x) => holdsData(x, depth + 1));
+}
+
+/**
+ * Behaviour 66's third kind: JSON sent as text/plain, to a host of the site other than the page's,
+ * with no header but those the browser sets and the CORS-safelisted `Content-Language`: a request
+ * made so that it needs no CORS preflight, as `navigator.sendBeacon` sends a string and a tracker's
+ * script on a host of the site (Bloomreach's `br-api`) sends its events. Such a request carries the
+ * site's cookies all the same, so they do not tell it apart; a site's own API on another host sends
+ * a header of its script (an anti-forgery token, an Authorization), and needs a preflight anyway.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ */
+function isBeacon(r) {
+  // From another origin a PUT, PATCH or DELETE needs a preflight whatever its type.
+  if (r.method !== "POST") return false;
+  if (mediaType(r.contentType) !== "text/plain" || r.url.hostname === r.pageHost) return false;
+  const body = r.bodyText === null ? undefined : parseJson(r.bodyText);
+  if (!isRecord(body) && !Array.isArray(body)) return false;
+  // A search sent this way is a read the agent needs: its words in a top-level field (decision
+  // 51's names), or a search's word in a literal segment of its path.
+  const items = Array.isArray(body) ? body.slice(0, MAX_ARRAY_ELEMENTS) : [body];
+  if (items.some((b) => isRecord(b) && Object.keys(/** @type {object} */ (b)).some(searchName))) {
+    return false;
+  }
+  const segments = r.url.pathname.split("/").filter((seg) => seg !== "" && isLiteral(seg));
+  if (segments.some(searchName)) return false;
+  const headers = Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : [];
+  return headers.every((pair) => {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string") return true;
+    const lower = pair[0].toLowerCase();
+    return (
+      BROWSER_HEADERS.has(lower) || /^(?:sec|proxy)-/.test(lower) || lower === "content-language"
+    );
+  });
+}
+
 /**
  * Whether behaviour 66 leaves a request out as telemetry: a write, not read as GraphQL, whose
  * path has more segments that are not literal than literal ones (an anti-bot sensor's
- * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), or whose path or host label left of the site holds a telemetry word
- * and whose reply holds no named field. A reply that was too long to read, or that does not
- * parse, is not judged empty.
+ * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), that is sent as a beacon (isBeacon), or whose path or host label left
+ * of the site holds a telemetry word and whose reply holds no data. A reply that was too long to
+ * read, or that does not parse, is not judged empty; an empty one is.
  * @param {NonNullable<ReturnType<typeof readObservation>>} r
  */
 function isTelemetry(r) {
-  if (r.method === "GET" || r.method === "HEAD" || r.graphql || r.sentGraphql.length > 0) {
+  // GraphQL by a bare id (behaviour 70) is GraphQL too.
+  if (
+    r.method === "GET" ||
+    r.method === "HEAD" ||
+    r.graphql ||
+    r.sentGraphql.length > 0 ||
+    r.bareId
+  ) {
     return false;
   }
   const segments = r.url.pathname.split("/").filter((seg) => seg !== "");
   const literal = segments.filter(isLiteral).length;
   if (segments.length - literal > literal) return true;
-  const words = [
-    ...wordsOf(r.sub(r.url.hostname)),
-    ...segments.flatMap((seg) => wordsOf(decodeSegment(decodeSegment(seg)))),
+  if (isBeacon(r)) return true;
+  const segmentWords = segments.map((seg) => wordsOf(decodeSegment(decodeSegment(seg))));
+  const isWord = (/** @type {string} */ w, /** @type {readonly string[]} */ list) =>
+    list.some((t) => w === t || w === `${t}s`);
+  // A basket's or a list's write is the shop's, whatever its product is called.
+  if (segmentWords.flat().some((w) => isWord(w, SHOP_LIST_WORDS))) return false;
+  // A telemetry word leads its host label or path segment (`metrics`, `Metric-Batch`, `otlp`), so
+  // that a product's name with one inside (`google-pixel`, `dark-rum`) does not count.
+  const leading = [
+    ...r
+      .sub(r.url.hostname)
+      .split(".")
+      .map((label) => wordsOf(label)[0]),
+    ...segmentWords.map((words) => words[0]),
   ];
-  if (!words.some((w) => TELEMETRY_WORDS.some((t) => w === t || w === `${t}s`))) return false;
+  if (!leading.some((w) => w !== undefined && isWord(w, TELEMETRY_WORDS))) return false;
   if (typeof r.o.replyBody !== "string") return false;
+  if (r.o.replyBody.trim() === "") return true;
   const reply = parseJson(r.o.replyBody);
   // A reply that does not parse is not judged empty either: the classes stay narrow (decision 44).
   if (reply === undefined) return false;
-  const named = (/** @type {unknown} */ v) =>
-    isRecord(v) && Object.keys(/** @type {object} */ (v)).length > 0;
-  return !(named(reply) || (Array.isArray(reply) && reply.some(isRecord)));
+  // A bare value, or a list whose objects hold no data, at the top.
+  if (Array.isArray(reply)) return !reply.some((x) => isRecord(x) && holdsData(x, 1));
+  return !(isRecord(reply) && holdsData(reply, 0));
 }
 
 /** @param {NonNullable<ReturnType<typeof readObservation>>} r */
@@ -1055,6 +1142,20 @@ function bodyOf(r) {
       fields,
     };
   }
+  // Decision 53: a list of objects (K-Ruoka's basket lines) is kept by its elements' fields. A
+  // GraphQL batch, or a list whose elements a shape would not all read, is not sent again.
+  if (Array.isArray(json) && r.sentGraphql.length === 0) {
+    const fields = listFields(json);
+    return {
+      body: {
+        type: "json",
+        list: true,
+        fields: fields ?? {},
+        ...(plain ? { contentType: "text/plain" } : {}),
+      },
+      fields,
+    };
+  }
   // A form that sends GraphQL stays a body Vimma does not send, as a JSON one does (gap G3).
   if (r.bodyText !== null && type === FORM_TYPE && r.sentGraphql.length === 0) {
     const fields = formFields(r.bodyText);
@@ -1078,6 +1179,28 @@ function bodyFields(value) {
     Object.fromEntries(names.map((n) => [n, shapeAt(record[n], SHAPE_LEVELS - 1)])),
   );
   return isRecord(shape) ? /** @type {Record<string, FieldShape>} */ (shape) : null;
+}
+
+/**
+ * A JSON list body's fields: those of its elements, merged, when it holds 1 to
+ * MAX_ARRAY_ELEMENTS elements and each is an object whose names are plain field names (no batch
+ * index); null otherwise, since a list cut short or of other values is not one shape to send.
+ * @param {unknown[]} list
+ */
+function listFields(list) {
+  if (list.length === 0 || list.length > MAX_ARRAY_ELEMENTS) return null;
+  /** @type {Record<string, FieldShape> | null} */
+  let fields = null;
+  for (const element of list) {
+    if (!isRecord(element)) return null;
+    const names = Object.keys(/** @type {object} */ (element));
+    if (!names.every(isFieldName)) return null;
+    const own = bodyFields(/** @type {object} */ (element));
+    if (!own) return null;
+    fields = fields === null ? own : mergeFields(fields, own);
+    if (!fields) return null;
+  }
+  return fields;
 }
 
 /** A form body's names, each once and a plain field name. @param {string} text */
@@ -1335,13 +1458,14 @@ function mergeFields(a, b) {
 }
 
 /**
- * Whether two JSON or form bodies are sent alike: with the same type.
+ * Whether two JSON or form bodies are sent alike: with the same type, both a list or neither.
  * @param {import("./recorded-description.mjs").RecordedBody} a
  * @param {import("./recorded-description.mjs").RecordedBody} b
  */
 function sameSending(a, b) {
   if (a.type !== "json" || b.type !== "json") return true;
-  return a.contentType === b.contentType;
+  // A list and an object are not one body to send (decision 53).
+  return a.contentType === b.contentType && a.list === b.list;
 }
 
 /**

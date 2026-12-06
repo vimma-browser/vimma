@@ -1,7 +1,7 @@
 // docs/specs/password-storage.md, behaviours 1 and 2, decisions 8 and 9: `[passwords] save` and
 // `fill_on_load`, one Firefox pref each, both on by default as in Firefox.
 import { describe, expect, test } from "vitest";
-import { formatDefaultsToml } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
 import { mergeWithDefaults, parseConfig } from "../src/config/config.mjs";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
@@ -77,10 +77,12 @@ describe("[passwords] manager and fill_command", () => {
     expect(mergeWithDefaults({}).passwords).toMatchObject({ manager: "auto", fillCommand: "" });
   });
 
-  test("defaults.toml does not list them while their feature is unfinished", () => {
-    // CONTRIBUTING.md, "Unfinished features": the pull request that turns the login key on adds
-    // them to defaults.toml and the :config template.
-    expect(formatDefaultsToml()).not.toMatch(/^#? ?(manager|fill_command) =/m);
+  test("defaults.toml lists them under [passwords] with their defaults", () => {
+    // Delivery part 9: the login key is on, so the :config template shows both settings.
+    expect(DEFAULT_CONFIG.passwords).toMatchObject({ manager: "auto", fill_command: "" });
+    expect(formatDefaultsToml()).toMatch(
+      /^\[passwords\]\n(?:.*\n)*?manager = "auto" +# .*\nfill_command = "" +# /m,
+    );
   });
 
   test("a manager and a fill_command are kept as written", () => {
@@ -123,6 +125,24 @@ describe("[passwords] manager and fill_command", () => {
     expect(at("manager", "😀".repeat(129)).errors).toEqual([
       { line: 2, path: "passwords.manager", message: "must be 1 to 128 characters" },
     ]);
+  });
+
+  test("an invisible or bidi character in either is a config error, as in [addons.keys]", () => {
+    // The same characters parseAddonTarget refuses: each could make a notice naming the manager
+    // or its command read as something else.
+    for (const key of ["manager", "fill_command"]) {
+      for (const ch of ["\\u202E", "\\u200B", "\\u2028", "\\u0085"]) {
+        const r = parseConfig(toml("[passwords]", `${key} = "a${ch}b"`));
+        expect(r.config, `${key} with ${ch}`).toBeNull();
+        expect(r.errors).toEqual([
+          {
+            line: 2,
+            path: `passwords.${key}`,
+            message: "must not contain a control or invisible character",
+          },
+        ]);
+      }
+    }
   });
 
   test("a control character in either is a config error", () => {

@@ -102,7 +102,7 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
                 put("args", Value::Object(args.0.clone()));
             }
             if let Some(body) = body {
-                put("body", Value::Object(body.0.clone()));
+                put("body", body.value());
             }
             if let Some(save_as) = save_as {
                 put("save_as", text(save_as));
@@ -126,7 +126,7 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
                         item.insert("args".into(), Value::Object(args.0.clone()));
                     }
                     if let Some(body) = &c.body {
-                        item.insert("body".into(), Value::Object(body.0.clone()));
+                        item.insert("body".into(), body.value());
                     }
                     Value::Object(item)
                 })

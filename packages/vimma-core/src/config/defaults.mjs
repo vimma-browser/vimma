@@ -230,6 +230,9 @@ const keys = {
   agent_chat: ["prefix+i"],
   copy_mode: ["prefix+["],
   addon_picker: ["prefix+e"],
+  // docs/specs/keyboard-logins.md decision 14: s for sign in, in every mode, since the caret is
+  // often already in the login field; gl in [modal.normal] is the shorter way.
+  login_fill: ["prefix+s"],
   // docs/specs/downloads.md decision 2: the feature's initial, beside the other pickers.
   downloads_picker: ["prefix+d"],
 };
@@ -354,6 +357,8 @@ const modal = {
     p: "page.open_clipboard",
     P: "page.open_clipboard_new_tab",
     gi: "page.focus_input",
+    // docs/specs/keyboard-logins.md decision 14: the login key, beside gi.
+    gl: "login.fill",
     gu: "page.url_up",
     gU: "page.url_root",
     gf: "page.view_source",
@@ -609,7 +614,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true },
-  passwords: { save: true, fill_on_load: true },
+  passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
   mcp: {
@@ -1104,7 +1109,8 @@ export function configTables({ brief = false } = {}) {
     {
       name: "passwords",
       lines: [
-        "# Firefox's own saved passwords (about:logins); a change made in Settings wins over these.",
+        "# save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in",
+        "# Settings wins over them. manager and fill_command are for the login key (gl, ctrl+b s).",
         "[passwords]",
         ...annotate([
           set("save", c.passwords.save, "false: never offer to save, fill or list a saved login"),
@@ -1113,8 +1119,28 @@ export function configTables({ brief = false } = {}) {
             c.passwords.fill_on_load,
             "false: a saved login fills only when you pick it in the field's list",
           ),
+          set(
+            "manager",
+            c.passwords.manager,
+            '"browser", a manager such as "bitwarden", or an add-on id',
+          ),
+          set(
+            "fill_command",
+            c.passwords.fill_command,
+            "the add-on's command the key runs; empty: the known one, or its popup",
+          ),
         ]),
       ],
+    },
+    {
+      // docs/specs/keyboard-logins.md behaviour 12. None by default.
+      name: "addons.keys",
+      lines: annotate([
+        say("Keys for an add-on's popup or one of its commands, in Vimma's key notation."),
+        example("[addons.keys]"),
+        example('"uBlock0@raymondhill.net" = ["<leader>u"]', "the add-on's popup"),
+        example('"keepassxc-browser@keepassxc.org/fill_totp" = ["prefix+o"]', "one command"),
+      ]),
     },
     {
       name: "updates",

@@ -194,6 +194,54 @@ addShopTask(async function an_agents_stop_and_find_say_what_was_not_covered() {
   });
 });
 
+// Behaviour 69, decision 55: a search on another company's host is named before busier hosts
+// whose requests are no search (a chat, a video, a feature-flag service), so that the line names
+// the part of the site a task needs.
+addShopTask(async function a_search_host_is_named_before_busier_ones() {
+  await withShopRecording("", async ({ back }) => {
+    const tab = await openPage();
+    await startShopRecording(tab);
+    for (const [host, n] of /** @type {[string, number][]} */ ([
+      ["example.net", 4],
+      ["test1.example.org", 4],
+      ["test2.example.org", 3],
+    ])) {
+      for (let i = 0; i < n; i++) {
+        Assert.equal((await shopCall(tab, "widget", [host])).status, 200, `${host} answers`);
+      }
+    }
+    Assert.equal((await shopCall(tab, "search", ["example.org", WORDS])).status, 200);
+    await until(
+      () =>
+        Object.values(ApiRecorder.running?.notCovered?.hosts ?? {}).reduce((a, b) => a + b, 0) +
+          (ApiRecorder.running?.notCovered?.elsewhere ?? 0) ===
+        12,
+      "the recording counted the twelve requests",
+    );
+    await typeShopCommand("api record stop");
+    await until(() => shopNoticeText().startsWith("recording shop stopped"), "the stop's notice");
+    Assert.equal(
+      shopNoticeText(),
+      "recording shop stopped: no operation seen (:api lists them) · 4 requests went to " +
+        "example.net, 4 to test1.example.org, 1 to example.org and 3 elsewhere, which a " +
+        "recording does not cover",
+      "the search's host is named, a busier one counted among the rest",
+    );
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.description.notCovered,
+      {
+        pageData: 0,
+        hosts: { "example.org": 1, "example.net": 4, "test1.example.org": 4 },
+        elsewhere: 3,
+      },
+      "the seen list names the search's host first",
+    );
+    Assert.ok(!JSON.stringify(seen).includes(WORDS), "no search word is held");
+    back();
+  });
+});
+
 // Behaviour 57's filter still reads a request whose reply was page data: a name it carried with
 // another value is refused, as before behaviour 69, so that only the reply goes unread.
 addShopTask(async function a_page_data_request_still_refuses_a_value_it_sent_otherwise() {
