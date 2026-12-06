@@ -167,13 +167,14 @@ export const HINT_FILTER_MAX = 64;
 export const HINT_FILTER_MAX_TEXT = 128;
 
 /**
- * Text as the filter compares it (decision 7): lower case, decomposed (NFKD) with its combining
- * marks dropped, and each run of white space made one space. Not trimmed: a filter's last space
- * is part of it.
+ * Text as the filter compares it (decision 7): decomposed (NFKD), lower case, with its combining
+ * marks dropped, and each run of white space made one space. Lower case comes after NFKD, which
+ * can make capitals ("ℍ" to "H", "㎒" to "MHz"). Not trimmed: a filter's last space is part of
+ * it.
  * @param {string} s
  */
 export function foldHintText(s) {
-  return s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
+  return s.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "").replace(/\s+/g, " ");
 }
 
 /**
@@ -241,10 +242,13 @@ export function startHints(targets, { action, chars = DEFAULT_HINT_CHARS, filter
   if (!(/** @type {readonly string[]} */ (HINT_ACTIONS).includes(action))) {
     throw new HintError("bad-action", `not a hint action: "${action}"`);
   }
+  // hint_chars is not read in text filtering (decision 4), so its labels are not built.
+  if (filter === "text") {
+    if (targets.length === 0) throw new HintError("no-targets", "no hint targets");
+    return textState(/** @type {HintAction} */ (action), filterEntries(targets), "");
+  }
   const labels = hintLabels(targets.length, chars);
   if (targets.length === 0) throw new HintError("no-targets", "no hint targets");
-  if (filter === "text")
-    return textState(/** @type {HintAction} */ (action), filterEntries(targets), "");
   const hints = orderTargets(targets).map((target, i) =>
     Object.freeze({ label: /** @type {string} */ (labels[i]), target }),
   );
@@ -452,7 +456,11 @@ function textKey(state, chord) {
   if (!isFilterKey(chord)) return { state, result: IGNORED };
   const ch = chord.key === "space" ? " " : chord.key;
   if ([...filter].length >= HINT_FILTER_MAX) return { state, result: IGNORED };
-  if (ch === " " && (filter === "" || filter.endsWith(" "))) return { state, result: IGNORED };
+  // Any white space folds to one space, so a no-break space follows the space rules.
+  const folded = foldHintText(filter);
+  if (foldHintText(ch) === " " && (folded === "" || folded.endsWith(" "))) {
+    return { state, result: IGNORED };
+  }
   const next = textState(state.action, all, filter + ch);
   if (next.hints.length === 0) return { state, result: IGNORED };
   if (next.hints.length === 1) {

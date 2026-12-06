@@ -105,6 +105,8 @@ describe("hint text filter", () => {
   test("the filter ignores case, accents and runs of white space", () => {
     expect(foldHintText("Café  Crème\tÄÖ")).toBe("cafe creme ao");
     expect(foldHintText("ﬁle")).toBe("file");
+    // Compatibility characters that decompose to capitals are lower-cased too.
+    expect(foldHintText("ℍello ㎒")).toBe("hello mhz");
     const s = text(["Café menu", "Cafeteria", "Other"]);
     expect(shownTexts(type(s, "c a f e").state)).toEqual(["Café menu", "Cafeteria"]);
     // An accent typed on a Nordic layout over-matches, harmlessly.
@@ -234,6 +236,9 @@ describe("hint text filter", () => {
     const d = type(s, "r e a d space").state;
     expect(d.filter).toBe("read ");
     expect(hintKey(d, parseKey("space")).result).toEqual({ kind: "ignored" });
+    // A no-break space folds to a space and follows the same rules.
+    expect(hintKey(s, parseKey("\u00a0")).result).toEqual({ kind: "ignored" });
+    expect(hintKey(d, parseKey("\u00a0")).result).toEqual({ kind: "ignored" });
     expect(type(d, "m").result).toMatchObject({ kind: "select", target: { text: "Read more" } });
   });
 
