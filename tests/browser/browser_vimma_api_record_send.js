@@ -472,6 +472,7 @@ addShopTask(async function a_search_sent_once_keeps_its_editions_values() {
           ["locale", "fi-FI", [DISCLAIMER]],
           ["locale", "fi_FI", [EDITION]],
         ],
+        carried: [["locale", [DISCLAIMER, EDITION]]],
         more: 0,
       },
       "the edition's values are kept, and each locale with its own operation",

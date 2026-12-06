@@ -3360,12 +3360,17 @@ Facts of other tools:
       request of the recording carried that value before a reply held it, because a value
       the site hands out reaches the page through a reply first, and one the page sent
       first came from the page (its own setup, storage or address) and is judged by tests
-      3 and 4 as any other value is. The recorder hands requests over in the order their
-      replies end, and a page can send a value it read from a reply only after that reply
-      has ended, so the order is safe for the case the rule exists for. A per-visitor id that
-      the page made itself and a reply echoes is no longer refused for the echo; tests 3 and
-      4 judge it, as they judge such an id from page storage today (RA15 in
-      `docs/security/23-recorded-apis.md`).
+      3 and 4 as any other value is. A value that any earlier reply of the site's own hosts
+      held, a write's, one past the cap or one that is not JSON (its runs between quotes,
+      spaces and markup), is never counted as sent first, so a value handed out that way is
+      refused once a read echoes it, as before. The recorder hands requests over in the
+      order their replies end, and a page that waits for a whole reply can send a value from
+      it only after that reply has ended, so the order is safe for such replies. Costs: a
+      value the page read from a reply still streaming (a stream it reads as it comes), from
+      a redirect's address or from the page's own document, which the recorder does not
+      observe, and a per-visitor id that the page made itself, are no longer refused for a
+      reply's echo; tests 3 and 4 judge them, as they judge such an id from page storage
+      today (RA15 in `docs/security/23-recorded-apis.md`).
     - **An edition's value needs one request.** A parameter whose name holds locale, lang,
       language, version, build or assortment passes test 1 in one request, because the page
       sends such a value as part of its own setup, not as what the person typed or picked,
@@ -3373,15 +3378,18 @@ Facts of other tools:
       of test 4's list (store, region, country, catalog and the rest) still take three,
       because they are also what a person clicks in a filter, and a filter clicked once would
       narrow every later search of the agent. Headers keep three: a script sets one on every
-      request of its page. Cost: a language filter clicked once is kept the same way, and the
-      keep's question shows it.
+      request of its page. Cost: a language filter clicked once, a document version or a
+      translation's target language a person picked (`versionId`, `targetLang`) are kept
+      the same way, and the keep's question shows them.
     - **A name with two values is kept per operation.** When two operations sent one name
       with two values, each operation whose every request sent one value keeps it with that
       operation, in the count its name needs, unless a request that left no shape sent the
       name otherwise. The seen list holds such a value with its operations, `:api` shows them
       (`lang fi_FI · with get-q-api-search`), and a keep, a try, the picker and a new
-      recording's diff write it only when the operations they keep agree on one value, as
-      the one line of `[defaults]` for that name. The file's format does not change, because
+      recording's diff write it only when every operation they keep that sent the name kept
+      that one value, as the one line of `[defaults]` for that name; an operation that sent
+      the name without a kept value (too few requests, two values, or one a test refused)
+      disagrees. The cap of 16 values keeps or drops a name's values together. The file's format does not change, because
       a value then goes only with operations whose page sent it, and the file still holds
       one value a name. A widening still writes no value (behaviour 60), so an operation
       added later takes the file's line or none.

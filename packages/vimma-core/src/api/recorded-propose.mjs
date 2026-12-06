@@ -65,7 +65,8 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  * decision 60, each [name, value, ids] with the operations whose requests sent it, written only
  * by keptFor (recorded-constants.mjs); absent from a proposal's values, which keptFor made.
  * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   scoped?: [string, string | number | boolean, string[]][], more: number }} KeptValues
+ *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
+ *   more: number }} KeptValues
  */
 
 /** No kept value. @returns {KeptValues} */

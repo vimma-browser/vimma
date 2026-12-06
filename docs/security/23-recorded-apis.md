@@ -625,8 +625,10 @@ to RA8 and RA12 hold as they are written.
        (decision 60). A parameter's name that two operations sent with two values is kept
        with each operation whose own requests all sent one value, in as many requests as the
        name needs, and that no request outside the operations sent otherwise; a keep writes
-       it only when the operations it keeps agree on it, so that it goes only with an
-       operation that the site's own page sent it with.
+       it only when every operation it keeps that sent the name kept that one value (one that
+       sent the name without a kept value disagrees), and the cap keeps or drops a name's
+       values together, so that it goes only with an operation that the site's own page sent
+       it with.
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -716,9 +718,12 @@ to RA8 and RA12 hold as they are written.
   header's value that matched a cookie or an earlier reply, and every parameter's value that
   equalled a string of an earlier reply of a read, at any depth (past 16,384 such strings, every
   value of 8 characters or more), which is more than the values described as derived, unless a
-  request of the recording carried that value before any reply of a read held it: the page had
-  the value first and the reply names it back (a store's id that each reply's store carries), so
-  the site's reply did not hand it out (decision 60; past 16,384 such values, none is excused). A value
+  request of the recording carried that value before any reply of a read held it, and before any
+  other reply of the site's own hosts held it (a write's, one past the cap, or one that is not
+  JSON, read as its runs between quotes, spaces and markup): the page had the value first and the
+  reply names it back (a store's id that each reply's store carries), so the site's reply did not
+  hand it out (decision 60). Past 16,384 values sent first, or 16,384 strings of other replies, no
+  further value is counted as sent first. A value
   longer than 32 characters is never held, since test 4 refuses it. An own host's request that
   left no shape counts for no name, and refuses one it carried with another value. At most 1,024
   names are followed across hosts, and past that nothing is kept.
@@ -729,12 +734,15 @@ to RA8 and RA12 hold as they are written.
   [`past the bound on names across hosts, nothing is kept`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a value the page sent before any reply held it is kept, though later replies name it`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a value a reply held before the page first sent it is still refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value a write's reply, or a reply that is not JSON, handed out first is still refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a_store_id_the_replies_name_back_is_kept_and_sent`](../../tests/browser/browser_vimma_api_record_send.js).
   An edition's value from one request, and the values kept per operation, are built:
   [`a name of the site's edition needs one request; a filter, a page or a store three`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a name two operations send with two values is kept with each operation`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`an operation that sent two values of a name keeps none for it`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a request that left no shape and sent another value refuses the name for every operation`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`an operation that sent the name but kept no value for it disagrees with the others`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`the cap keeps or drops every value of one name together`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a search's words and the four tests hold for a value kept with an operation`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`the keep writes the value of the operations it names, and drops the rest`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`operations that sent two values of a name keep none of it`](../../packages/vimma-core/test/recorded-propose.test.ts),
@@ -1296,9 +1304,11 @@ to RA8 and RA12 hold as they are written.
   three requests with it, one under a name of the site's edition (decision 60), and a media type
   with one; the value is shown to you and goes back only to that site. A filter you clicked once
   under such a name (a language of a book shop's listing) is kept the same way, and you see it at
-  the keep. A per-visitor id that the page made itself and that a reply names back is no longer
-  refused for the reply's echo, so it is judged by its name and form alone, as a value from the
-  page's own storage is. A code under a word the filter's list does not hold (a discount code of a few letters
+  the keep. A per-visitor id that the page made itself, and a value the page read from a reply it
+  read while still streaming, from a redirect's address or from its own document, which the
+  recorder does not observe, is no longer refused when a later reply names it back, so it is
+  judged by its name and form alone, as a value from the page's own storage is. A document
+  version or a translation's language a person picked once is kept as an edition's value. A code under a word the filter's list does not hold (a discount code of a few letters
   that a checkout repeated) is judged by its form alone, and you see it at the keep. A site's reply
   may echo a kept value, which the agent then reads.
 - An identity value that a page keeps in its own storage, which no cookie and no reply

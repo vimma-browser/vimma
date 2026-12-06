@@ -8,6 +8,7 @@ import {
   keptMediaType,
   nameRefused,
   formRefused,
+  keptFor,
 } from "../src/api/recorded-constants.mjs";
 import { searchName } from "../src/api/api-words.mjs";
 
@@ -845,6 +846,7 @@ describe("an edition's values and values kept per operation (behaviour 57, decis
       headers: [],
       defaults: [],
       scoped: [["offset", "24", ["b"]]],
+      carried: [["offset", ["a", "b"]]],
       more: 0,
     });
   });
@@ -854,6 +856,37 @@ describe("an edition's values and values kept per operation (behaviour 57, decis
     const kept = track([disclaimer, disclaimer, disclaimer, search, none]);
     expect(kept.scoped ?? []).toEqual([]);
     expect(kept.defaults.map(([n]) => n)).not.toContain("locale");
+  });
+
+  test("an operation that sent the name but kept no value for it disagrees with the others", () => {
+    const a: Req = { op: "a", params: [["storeId", "111", "query"]] };
+    const c: Req = { op: "c", params: [["storeId", "222", "query"]] };
+    const kept = track([a, a, a, c]);
+    expect(kept.scoped).toEqual([["storeId", "111", ["a"]]]);
+    expect(kept.carried).toEqual([["storeId", ["a", "c"]]]);
+    expect(keptFor(kept, ["a", "c"]).defaults).toEqual([]);
+    expect(keptFor(kept, ["a"]).defaults).toEqual([["storeId", "111"]]);
+    const en: Req = { op: "c", params: [["lang", "en", "query"]] };
+    const sv: Req = { op: "c", params: [["lang", "sv", "query"]] };
+    const fi: Req = { op: "a", params: [["lang", "fi", "query"]] };
+    expect(keptFor(track([fi, en, sv]), ["a", "c"]).defaults).toEqual([]);
+  });
+
+  test("the cap keeps or drops every value of one name together", () => {
+    const many: Req[] = Array.from({ length: 16 }, (_, i) => ({
+      op: "x",
+      params: [[`n${i}`, "v", "query"]] as [string, unknown, "query"][],
+    }));
+    const reqs = [...many.flatMap((r) => [r, r, r, r, r, r]), ...Array(10).fill(fiA()), fiB()];
+    function fiA(): Req {
+      return { op: "a", params: [["lang", "fi", "query"]] };
+    }
+    function fiB(): Req {
+      return { op: "b", params: [["lang", "en", "query"]] };
+    }
+    const kept = track(reqs);
+    expect(kept.scoped ?? []).toEqual([]);
+    expect(keptFor(kept, ["a", "b"]).defaults.some(([n]) => n === "lang")).toBe(false);
   });
 
   test("a search's words and the four tests hold for a value kept with an operation", () => {

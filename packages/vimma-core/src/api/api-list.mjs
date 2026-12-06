@@ -974,7 +974,8 @@ export const PICK_KEY = "p";
  * @typedef {{ name: string, site: string, description: RecordedDescription,
  *   rows: readonly PickRow[], selected: number, marked: readonly string[],
  *   reads: readonly string[], values?: readonly string[],
- *   scoped?: readonly [string, string, string[]][] }} PickState  `values`: the kept values its
+ *   scoped?: readonly [string, string, string[]][],
+ *   carried?: readonly [string, string[]][] }} PickState  `values`: the kept values its
  *   keep writes, each as `name value`, shown in the purpose prompt (behaviour 60); `scoped`: the
  *   values kept per operation, name and value as shown, with their operations (decision 60)
  */
@@ -1016,8 +1017,8 @@ function pickDetail(op) {
  * @param {string} name @param {RecordedDescription} description
  * @param {{ headers: readonly (readonly [string, string])[],
  *   defaults: readonly (readonly [string, string | number | boolean])[],
- *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[] }
- *   | null} [values]  the seen list's kept values, which its keep writes (behaviour 60)
+ *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[],
+ *   carried?: readonly (readonly [string, readonly string[]])[] } | null} [values]  the seen list's kept values, which its keep writes (behaviour 60)
  * @returns {PickState}
  */
 export function pickState(name, description, values = null) {
@@ -1060,6 +1061,9 @@ export function pickState(name, description, values = null) {
           scoped: scoped.map(([k, v, ids]) => {
             return /** @type {[string, string, string[]]} */ ([cut(k), cut(String(v)), [...ids]]);
           }),
+          carried: (values?.carried ?? []).map(([k, ids]) => {
+            return /** @type {[string, string[]]} */ ([cut(k), [...ids]]);
+          }),
         }
       : {}),
   };
@@ -1073,7 +1077,10 @@ export function pickState(name, description, values = null) {
 function pickValues(state) {
   const scoped = state.scoped ?? [];
   if (!scoped.length) return state.values ?? [];
-  const chosen = keptFor({ headers: [], defaults: [], scoped, more: 0 }, state.marked);
+  const chosen = keptFor(
+    { headers: [], defaults: [], scoped, carried: state.carried ?? [], more: 0 },
+    state.marked,
+  );
   return [...(state.values ?? []), ...chosen.defaults.map(([k, v]) => `${k} ${v}`)];
 }
 

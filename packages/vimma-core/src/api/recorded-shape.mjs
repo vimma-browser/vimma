@@ -222,6 +222,8 @@ const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
 /** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
 const MAX_REPLY_STRINGS = 16_384;
+/** The characters of a reply that is not JSON read for decision 60's handed-out values. */
+const MAX_HANDED_TEXT = 262_144;
 const MAX_REPLY_NODES = 20_000;
 const MAX_REPLY_DEPTH = 16;
 /** The query and header names one operation keeps. */
@@ -1796,6 +1798,13 @@ export class RecordingShapes {
    * @type {Set<string>}
    */
   #sentFirst = new Set();
+  /**
+   * Strings of any own-host reply (#noteHandedOut): a value among them is never added to
+   * #sentFirst. Past the bound, no value is.
+   * @type {Set<string>}
+   */
+  #handedOut = new Set();
+  #handedFull = false;
   /** Behaviours 57 and 58: the values that may be kept beside shapes. */
   #constants = new ConstantsTracker({ origin: this.#origin });
 
@@ -1814,8 +1823,10 @@ export class RecordingShapes {
    */
   observe(observation) {
     if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
+    /** @type {ReturnType<typeof readObservation>} */
+    let r = null;
     try {
-      const r = readObservation(observation, this.#site);
+      r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
       if (!r) return "ignored";
       // Behaviour 67: a name sent in a body, also one left out or in a batch, was not only ever
@@ -1865,6 +1876,43 @@ export class RecordingShapes {
       return "seen";
     } catch {
       return "ignored";
+    } finally {
+      // After this request's own values were judged: a reply hands its values out to later ones.
+      if (r) this.#noteHandedOut(r);
+    }
+  }
+
+  /**
+   * Remembers the strings of 8 to 32 characters of any reply of one of the site's own hosts,
+   * a write's, one past the cap or one that is not JSON included (decision 60), so that a value
+   * the site handed out through such a reply is never excused as one the page sent first. A
+   * reply that is not JSON gives its runs between quotes, spaces and markup.
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r
+   */
+  #noteHandedOut(r) {
+    if (this.#handedFull || !isOwnHost(this.#site, r.url.hostname)) return;
+    const text = typeof r.o.replyBody === "string" ? r.o.replyBody : "";
+    if (!text) return;
+    /** @param {string} v */
+    const add = (v) => {
+      if (v.length < 8 || v.length > 32 || this.#handedOut.has(v)) return;
+      if (this.#handedOut.size >= MAX_REPLY_STRINGS) this.#handedFull = true;
+      else this.#handedOut.add(v);
+    };
+    const parsed = parseJson(text);
+    if (parsed !== undefined) {
+      let nodes = 0;
+      /** @param {unknown} v @param {number} depth */
+      const walk = (v, depth) => {
+        if (this.#handedFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
+        if (typeof v === "string") add(v);
+        else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
+        else if (isRecord(v))
+          for (const x of Object.values(/** @type {object} */ (v))) walk(x, depth + 1);
+      };
+      walk(parsed, 0);
+    } else {
+      for (const part of text.slice(0, MAX_HANDED_TEXT).split(/[\s"'<>=&,;(){}[\]`]+/)) add(part);
     }
   }
 
@@ -1985,7 +2033,12 @@ export class RecordingShapes {
       if (typeof value !== "string" || value.length < 8) continue;
       if (this.#replyFull || this.#replyStrings.has(value)) {
         if (!this.#sentFirst.has(value)) this.#origin.add(value);
-      } else if (value.length <= 32 && this.#sentFirst.size < MAX_REPLY_STRINGS) {
+      } else if (
+        value.length <= 32 &&
+        !this.#handedFull &&
+        !this.#handedOut.has(value) &&
+        this.#sentFirst.size < MAX_REPLY_STRINGS
+      ) {
         this.#sentFirst.add(value);
       }
     }
@@ -2222,6 +2275,8 @@ export class RecordingShapes {
     this.#replyStrings.clear();
     this.#replyFull = false;
     this.#sentFirst.clear();
+    this.#handedOut.clear();
+    this.#handedFull = false;
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;

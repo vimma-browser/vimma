@@ -2865,6 +2865,23 @@ describe("RecordingShapes.constants: an echoed value and values kept per operati
     expect(kept.constants().defaults).toEqual([]);
   });
 
+  test("a value a write's reply, or a reply that is not JSON, handed out first is still refused", () => {
+    const made = obs({
+      method: "POST",
+      url: "https://api.shop.example/session/store",
+      replyBody: JSON.stringify({ chosen: "513971200" }),
+    });
+    const page = obs({
+      url: "https://api.shop.example/store.txt",
+      replyContentType: "text/html",
+      replyBody: "<p data-store='513971200'>store</p>",
+    });
+    const echoed = (first: Observation) =>
+      record(first, products("maito"), products("kahvi"), products("leipä")).constants().defaults;
+    expect(echoed(made)).toEqual([]);
+    expect(echoed(page)).toEqual([]);
+  });
+
   test("a search sent once keeps its edition's values, and a locale with its own operation", () => {
     const search = obs({
       url:
@@ -2890,6 +2907,7 @@ describe("RecordingShapes.constants: an echoed value and values kept per operati
         ["locale", "fi-FI", [disclaimerId]],
         ["locale", "fi_FI", [searchId]],
       ],
+      carried: [["locale", [disclaimerId, searchId].sort()]],
       more: 0,
     });
   });

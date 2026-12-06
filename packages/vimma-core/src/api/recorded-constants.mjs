@@ -627,7 +627,9 @@ export class ConstantsTracker {
    * @param {ReadonlyMap<string, string>} [idOf]  each operation key's id in the description; a
    *   key without one is its own id
    * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][],
-   *   scoped?: [string, string | number | boolean, string[]][], more: number }}
+   *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
+   *   more: number }}  `carried`: for each name of `scoped`, every operation that sent it,
+   *   also one whose value was not kept, which keptFor reads as disagreeing
    */
   kept(idOf = new Map()) {
     if (this.#overflow) return { headers: [], defaults: [], more: 0 };
@@ -642,7 +644,8 @@ export class ConstantsTracker {
     const keepable = (/** @type {string} */ name) => DEFAULT_NAME.test(name) && !searchName(name);
     const service = this.#pass(this.#params, "p").filter(({ name }) => keepable(name));
     const named = new Set(service.map(({ name }) => name));
-    const scoped = this.#scoped(idOf).filter(({ name }) => keepable(name) && !named.has(name));
+    const found = this.#scoped(idOf);
+    const scoped = found.values.filter(({ name }) => keepable(name) && !named.has(name));
     /** @param {{ text: string, type: string | null }} v */
     const typed = ({ text, type }) =>
       type === "number" ? Number(text) : type === "boolean" ? text === "true" : text;
@@ -650,8 +653,11 @@ export class ConstantsTracker {
       .sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
       .slice(0, MAX_KEPT_DEFAULTS);
     const kept = new Set(defaults);
+    // The cap keeps or drops a name's values together, so that it never leaves one operation's
+    // value where another operation's was cut.
+    const cut = new Set(scoped.filter((d) => !kept.has(d)).map((d) => d.name));
     const out = scoped
-      .filter((d) => kept.has(d))
+      .filter((d) => kept.has(d) && !cut.has(d.name))
       .map(
         (d) =>
           /** @type {[string, string | number | boolean, string[]]} */ ([d.name, typed(d), d.ids]),
@@ -659,7 +665,15 @@ export class ConstantsTracker {
     return {
       headers: headers.slice(0, MAX_KEPT_HEADERS).map(({ name, text }) => [name, text]),
       defaults: service.filter((d) => kept.has(d)).map(({ name, ...v }) => [name, typed(v)]),
-      ...(out.length ? { scoped: out } : {}),
+      ...(out.length
+        ? {
+            scoped: out,
+            carried: [...new Set(out.map(([name]) => name))].map(
+              (name) =>
+                /** @type {[string, string[]]} */ ([name, [...(found.carried.get(name) ?? [])]]),
+            ),
+          }
+        : {}),
       more:
         Math.max(0, headers.length - MAX_KEPT_HEADERS) +
         Math.max(0, service.length + scoped.length - MAX_KEPT_DEFAULTS),
@@ -672,10 +686,12 @@ export class ConstantsTracker {
    * request outside the operations sent otherwise, and that tests 3 and 4 and test 2 pass. A name
    * followed past a host's bound is not kept, as #pass does not keep it.
    * @param {ReadonlyMap<string, string>} idOf
-   * @returns {{ name: string, text: string, type: string | null, count: number, ids: string[] }[]}
+   * @returns {{ values: { name: string, text: string, type: string | null, count: number,
+   *   ids: string[] }[], carried: Map<string, string[]> }}  `carried`: each name's operations,
+   *   whatever their values
    */
   #scoped(idOf) {
-    if (this.#opOverflow) return [];
+    if (this.#opOverflow) return { values: [], carried: new Map() };
     /** One operation id's merged value of each name. @type {Map<string, Map<string, Followed>>} */
     const byId = new Map();
     for (const [key, forOp] of this.#byOp) {
@@ -695,8 +711,11 @@ export class ConstantsTracker {
     /** name, then value's text and type, then its operations and count. */
     /** @type {Map<string, Map<string, { text: string, type: string | null, ids: string[], count: number }>>} */
     const values = new Map();
+    /** @type {Map<string, string[]>} */
+    const carried = new Map();
     for (const [id, merged] of byId) {
       for (const [name, f] of merged) {
+        carried.set(name, [...(carried.get(name) ?? []), id].sort());
         if (f.bad || f.text === null || f.count < minRequests(name)) continue;
         const outside = this.#outside.get(name);
         if (outside && (outside.bad || outside.text !== f.text)) continue;
@@ -718,7 +737,7 @@ export class ConstantsTracker {
         out.push({ name, ...v, ids: v.ids.sort() });
       }
     }
-    return out;
+    return { values: out, carried };
   }
 
   /**
@@ -771,11 +790,13 @@ export class ConstantsTracker {
 /**
  * The values a keep of the operations `ids` writes (decision 60): the seen list's headers and
  * defaults as they are, and of each name kept per operation, the value of the operations it
- * names, when they agree; a name they send with two values, or that none of them sends, is
- * not written, so that a value goes only with an operation whose requests sent it.
+ * names, when every one of them that sent the name kept that value; a name they send with two
+ * values, one that a kept operation sent without a kept value, and one that none of them
+ * sends, is not written, so that a value goes only with an operation whose requests sent it.
  * @param {{ headers: readonly (readonly [string, string])[],
  *   defaults: readonly (readonly [string, string | number | boolean])[],
  *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[],
+ *   carried?: readonly (readonly [string, readonly string[]])[],
  *   more: number } | null | undefined} values  the seen list's
  * @param {Iterable<string>} ids  the operations the keep names
  * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][],
@@ -786,12 +807,21 @@ export function keptFor(values, ids) {
   const named = new Set(ids);
   /** @type {Map<string, (string | number | boolean)[]>} */
   const byName = new Map();
+  /** The kept operations that sent each name with a kept value. @type {Map<string, Set<string>>} */
+  const valued = new Map();
   for (const [name, value, from] of values.scoped ?? []) {
     if (!from.some((id) => named.has(id))) continue;
     byName.set(name, [...(byName.get(name) ?? []), value]);
+    const set = valued.get(name) ?? new Set();
+    for (const id of from) if (named.has(id)) set.add(id);
+    valued.set(name, set);
   }
+  // A seen list without `carried` (none kept per operation) has nothing to compare.
+  const carried = new Map(values.carried ?? []);
+  const agree = (/** @type {string} */ name) =>
+    (carried.get(name) ?? []).every((id) => !named.has(id) || valued.get(name)?.has(id));
   const scoped = [...byName]
-    .filter(([, list]) => list.length === 1)
+    .filter(([name, list]) => list.length === 1 && agree(name))
     .map(([name, [value]]) => /** @type {[string, string | number | boolean]} */ ([name, value]));
   return {
     headers: values.headers.map(([k, v]) => /** @type {[string, string]} */ ([k, v])),
