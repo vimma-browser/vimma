@@ -30,7 +30,9 @@ import { tomlTypeName } from "./toml.mjs";
 
 /** @typedef {{ path: (string | number)[], message: string, suggestion?: string }} RouteProblem */
 
-const KEYS = ["domain", "url", "app", "workspace"];
+/** A `[[routes]]` rule's keys. */
+export const ROUTE_KEYS = Object.freeze(["domain", "url", "app", "workspace"]);
+const KEYS = ROUTE_KEYS;
 const LABEL = "[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?";
 const DOMAIN = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*$`);
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;

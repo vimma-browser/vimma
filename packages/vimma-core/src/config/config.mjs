@@ -38,7 +38,7 @@ import {
   isHexColor,
   normalizeHex,
 } from "./theme.mjs";
-import { resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
+import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
 import {
   formatPath,
   locateKeys,
@@ -63,7 +63,7 @@ import {
   quarantineProblem,
   resolveDownloadDir,
 } from "../agent/agent-downloads.mjs";
-import { resolveSearch, validateSearch } from "./search.mjs";
+import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.mjs";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
@@ -247,7 +247,8 @@ export const CONTAINER_ICONS = [
   "circle",
   "fence",
 ];
-const TOP_KEYS = [
+/** config.toml's top-level tables. */
+export const TOP_KEYS = [
   "keys",
   "modal",
   "unbind",
@@ -452,6 +453,36 @@ const AGENT_PROVIDER_KEYS = [
 ];
 /** An agent CLI provider's keys (docs/specs/builtin-agent-cli.md, Behaviour 2). */
 const AGENT_CLI_KEYS = ["name", "kind", "cli", "model", "max_minutes"];
+
+/**
+ * Every setting the parser takes, by table, from the same lists it checks against. docs/config.md
+ * must have a row for each (tools/config-reference). Tables whose keys you choose, such as
+ * `[keys]`, `[modal.<mode>]`, `[unbind]`, `[addons.keys]` and `[search.aliases]`, are not here.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const CONFIG_SETTINGS = Object.freeze({
+  modal: MODAL_KEYS,
+  firefox: FIREFOX_KEYS,
+  "workspaces.<name>": WORKSPACE_KEYS,
+  theme: THEME_KEYS.filter((k) => k !== "colors"),
+  panes: PANES_KEYS,
+  "sites.<host>": SITE_KEYS,
+  routes: ROUTE_KEYS,
+  routing: ROUTING_KEYS,
+  bookmarks: BOOKMARKS_KEYS,
+  private: PRIVATE_KEYS,
+  mcp: MCP_KEYS,
+  ui: UI_KEYS,
+  search: SEARCH_KEYS.filter((k) => k !== "aliases"),
+  updates: UPDATES_KEYS,
+  agent: AGENT_KEYS.filter((k) => k !== "providers"),
+  "agent.providers": [...new Set([...AGENT_PROVIDER_KEYS, ...AGENT_CLI_KEYS])],
+  panel: PANEL_KEYS,
+  scroll: SCROLL_KEYS,
+  statusbar: STATUSBAR_KEYS,
+  tabs: TABS_KEYS,
+  passwords: PASSWORDS_KEYS,
+});
 /**
  * Keys that would make config.toml name a program, its arguments or its environment: a file
  * users copy from others must never run a command (security.md F3; builtin-agent-cli C4).
