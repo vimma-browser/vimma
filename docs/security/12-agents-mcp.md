@@ -3048,7 +3048,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   text that reads as a number at a path where the write asked held none. A write asked whose path
   mixes a number, a list or an
   object with another kind, or a boolean with text, a body of more than 2,000 values or
-  eight levels, and a body not read as an object's fields (recorded-apis decision 54: JSON that
+  eight levels, and a body not read as an object's fields (recorded-apis decision 56: JSON that
   is not an object, such as a list, a string, a number, a boolean or null; JSON other than the
   text Vimma writes; a form whose names do not make one object or that a server may read
   otherwise, such as `a[b]x` or an index `00`; any other type), offer no `m`

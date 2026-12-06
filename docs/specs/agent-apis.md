@@ -623,7 +623,7 @@ left`, and `:mcp` lists each allowance in force with its count. The transcript l
     objects, and a payment question names the writes that ran under `m`; recorded-apis
     decisions 49 and 50. A body not read as an object's fields, such as a JSON list, offers no
     `m` and is never covered, and a form's bracketed names are read as the lists and objects
-    they were made from; recorded-apis decision 54.)
+    they were made from; recorded-apis decision 56.)
 
 ### A batch as it is sent
 

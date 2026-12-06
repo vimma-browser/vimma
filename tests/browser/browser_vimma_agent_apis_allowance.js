@@ -445,7 +445,7 @@ add_task(async function a_list_body_is_refused_unasked_and_keeps_the_allowance()
     const c = await agentClient();
     await grant(c);
     await allow(c, 1);
-    // recorded-apis decision 54: the standing allowance reads a published body as a JSON object;
+    // recorded-apis decision 56: the standing allowance reads a published body as a JSON object;
     // a list is refused before anything is asked, so no allowance can cover one.
     const r = await c.call("agent-api-call", {
       ...write(2),

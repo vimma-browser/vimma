@@ -788,7 +788,7 @@ export function writeShape(op, request, service) {
   };
   // recorded-apis decision 49: a body whose values are not all read is never covered.
   if (published.leaves === null) published.matched = false;
-  // recorded-apis decision 54: a body read otherwise than as an object's fields would be
+  // recorded-apis decision 56: a body read otherwise than as an object's fields would be
   // compared by nothing; it asks every time, as a recorded list body does (decision 48).
   if (!sent.ok) published.matched = false;
   // A form's object under brackets may be read as a list by its server (Rails reads
@@ -936,7 +936,7 @@ export function fitsAllowance(allowance, shape, container) {
     return false;
   }
   if (shape.args.length !== allowance.args.length) return false;
-  // recorded-apis decision 54: a form covers only a form with its field paths.
+  // recorded-apis decision 56: a form covers only a form with its field paths.
   const form = Array.isArray(allowance.formPaths);
   if (form !== Array.isArray(shape.formPaths)) return false;
   if (form && !sameList(shape.formPaths ?? null, allowance.formPaths ?? null)) return false;

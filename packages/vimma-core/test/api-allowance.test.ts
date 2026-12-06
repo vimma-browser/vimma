@@ -1862,7 +1862,7 @@ describe("a recorded service", () => {
   });
 });
 
-describe("a published write's body (recorded-apis decision 54)", () => {
+describe("a published write's body (recorded-apis decision 56)", () => {
   // buildRequest sends a published operation's body as a JSON object or a form; a request held
   // by the gate is checked as it is, whatever made it.
   const sent = (body: string) => ({ ...labels(31), body });
