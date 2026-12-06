@@ -1,6 +1,6 @@
 // growth() in budget.ts: the measurement the core's linear-time tests rest on (#1672).
 import { getHeapStatistics } from "node:v8";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { LINEAR_GROWTH, PAIRS, allocated, budget, collector, growth } from "./budget.ts";
 
 const MIB = 1024 * 1024;
@@ -27,10 +27,6 @@ function scanSeen(keys: string[]): number {
   }
   return hits;
 }
-
-/** The ratios growth() lists in its message, one per pair it ran. */
-const ratiosOf = (message: string) =>
-  message.replace(/^.*: /, "").split(", ").filter(Boolean).map(Number);
 
 describe("growth()", () => {
   // Each large run below leaves its objects dead behind it. Without a collection between runs,
@@ -122,7 +118,7 @@ describe("growth()", () => {
       const small = [...Array<string>(8).fill("build s"), ...Array<string>(8).fill("run s")];
       const large = ["build L", "run L"];
       const pair = [...small, ...large];
-      const pairs = ratiosOf(g.ratios).length;
+      const pairs = g.pairs.length;
       expect(steps).toEqual([
         ...large,
         ...small,
@@ -133,24 +129,36 @@ describe("growth()", () => {
   );
 
   // The smallest ratio counts, so the first pair under the limit settles a check: growth() stops
-  // there, and runs every pair only for code that reads over the limit in each.
-  test(
-    "stops at the first pair under the limit",
-    () => {
-      const g = growth((size) => {
-        const items = Array.from({ length: size }, (_, i) => i);
-        return () => sumOf(items);
-      }, 800_000);
-      const read = ratiosOf(g.ratios);
-      expect(read.length, g.ratios).toBeLessThanOrEqual(PAIRS);
+  // there, and runs every pair only for code that reads over the limit in each. The clocks are
+  // scripted, so that the pairs read 13, then 12 (the limit, so not under it), then 11.96, which
+  // the message shows as 12.0: timed for real, a pair of 11.95 to 12 once failed this check when
+  // it was read back from the message (#1873), so the check reads `pairs`, the ratios compared.
+  test("stops at the first pair under the limit", () => {
+    // Milliseconds per side, in growth()'s order: the large and small warm-up, then small and
+    // large per pair.
+    const sides = [10, 1, 1, 1.625, 1, 1.5, 1, 1.495];
+    const cpu = vi.spyOn(process, "cpuUsage").mockImplementation((since) => {
+      if (!since) return { user: 0, system: 0 };
+      return { user: (sides.shift() ?? 1) * 1000, system: 0 };
+    });
+    // The wall clock reads far longer than the CPU time, so the scripted CPU time counts.
+    let wall = 0;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => (wall += 1e6));
+    try {
+      const g = growth(() => () => 0, 800_000);
+      const read = g.pairs;
+      expect(sides, "every scripted side ran").toEqual([]);
+      expect(read.length, g.ratios).toBe(3);
       expect(
         read.slice(0, -1).every((r) => r >= LINEAR_GROWTH),
         g.ratios,
       ).toBe(true);
       expect(read.at(-1), g.ratios).toBeLessThan(LINEAR_GROWTH);
-    },
-    budget(60_000),
-  );
+    } finally {
+      cpu.mockRestore();
+      now.mockRestore();
+    }
+  });
 });
 
 describe("growth() and a quadratic part", () => {
@@ -166,7 +174,7 @@ describe("growth() and a quadratic part", () => {
         return () => scanSeen(keys);
       }, 8000);
       expect(g.smallest, g.ratios).toBeGreaterThan(LINEAR_GROWTH);
-      expect(ratiosOf(g.ratios)).toHaveLength(PAIRS);
+      expect(g.pairs, g.ratios).toHaveLength(PAIRS);
     },
     budget(60_000),
   );

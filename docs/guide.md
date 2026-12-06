@@ -5056,7 +5056,9 @@ question waits in its conversation for as long as the task runs:
   connection ends. `a`, `m`, `x` and a count are no answer.
 - The recording ends when the agent stops it, when its task ends or it disconnects, when you
   type `:api record stop`, and at its caps. It does not end when a tab closes or with
-  `:mcp revoke`.
+  `:mcp revoke`. When the agent stops it, the recording first waits a few seconds at most for
+  the replies to requests its pages already sent, such as the search a results page makes as
+  it loads, and records nothing sent after the stop.
 - The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
   for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
   own agent is given the API tools from the step after its recording starts, and in the
@@ -5092,15 +5094,17 @@ From each such request it keeps a shape:
 **Values the site sends every time** are the only values kept: a header or parameter value
 that the page sent unchanged in at least three requests and that does not look like a sign-in,
 an account or a person's details, such as a store's id or the build number of the site's
-script, without which a shop may answer "Client version is too old". No other query or body
-value, no reply, and no cookie or token is kept. What the site sent and received stays in
-memory while the recording runs and is dropped when it stops; it never reaches a log, an agent
-or a model, and a kept value reaches a file only through your keep
-([below](#keeping-what-an-agent-proposes)). The other exception is a word in the address
-itself: a part of the path made of letters only, such as `oat` in `/search/oat`, is kept as it
-is, and shows in the operation's id, until the recording has seen three different words in that
-place. That is what the three items above are for; look through the seen list
-before you keep anything from it.
+script, without which a shop may answer "Client version is too old". Your search words are
+never kept, even when you searched for the same word three times: a parameter named like `q`,
+`query`, `search` or `keywords` is always the agent's to fill, and a line of one already in the
+file is not sent. No other query or body value, no reply, and no cookie or token is kept. What
+the site sent and received stays in memory while the recording runs and is dropped when it
+stops; it never reaches a log, an agent or a model, and a kept value reaches a file only through
+your keep ([below](#keeping-what-an-agent-proposes)). The other exception is a word in the
+address itself: a part of the path made of letters only, such as `oat` in `/search/oat`, is kept
+as it is, and shows in the operation's id, until the recording has seen three different words
+in that place. That is what the three items above are for; look through the seen list before
+you keep anything from it.
 
 **Ordering and paying are left out.** A request whose address, GraphQL name or field names
 hold a word such as order, checkout, pay, payment, purchase, buy, billing or card is not

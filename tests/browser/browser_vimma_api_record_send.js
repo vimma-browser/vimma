@@ -34,6 +34,9 @@ const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
 const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
 
 // A task that fails before its end leaves no grant to the next file.
 registerCleanupFunction(() => AgentGate.revoke());
@@ -311,6 +314,78 @@ addShopTask(async function the_read_for_a_derived_value_carries_the_kept_values(
         "Vimma's own read carried the kept store and header, and so did the write",
       );
       holdsNoKeptValue(r, "the write's result");
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      forgetShopPermissions();
+    }
+  });
+});
+
+// Behaviour 57 and decision 51: a search's words are never a value the site sends every time.
+// The page searches for the same word three times; the keep writes the store and the build
+// header but not the word, and a call that leaves q out sends no q, rather than the old word.
+// A line of q that is already in the file (a keep's before this rule, or the user's) is not sent
+// either.
+addShopTask(async function a_search_word_searched_three_times_is_never_kept_or_sent() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (let i = 0; i < 3; i++) {
+      Assert.equal((await shopCall(shop, "storeSearch", ["oat"])).status, 200, `search ${i}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.constants,
+      { headers: [["X-Shop-Build", "25104"]], defaults: [["storeId", "K204"]], more: 0 },
+      "the store and the build header are kept, the search's word is not",
+    );
+    const c = await grantedAgent();
+    try {
+      const question = await proposeSearch(c, "k");
+      Assert.stringContains(
+        question,
+        "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
+        "the question lists the two values",
+      );
+      Assert.ok(!question.includes("q oat"), "and not the search's word");
+      const file = PathUtils.join(apisFolder(dir), "shop.toml");
+      const text = await IOUtils.readUTF8(file);
+      Assert.stringContains(text, '[defaults]\n"storeId" = "K204"\n', "the store is kept");
+      Assert.ok(!/^"?q"? = /m.test(text), "no line of q is written");
+
+      const left = await callSearch(c, {});
+      Assert.equal(left.r.error, undefined, "the call went through");
+      Assert.equal(left.sent.length, 1, "one request");
+      const query = new URLSearchParams(left.sent[0]?.query);
+      Assert.ok(!query.has("q"), "the call that left q out sent no q");
+      Assert.equal(query.get("storeId"), "K204", "the store is still filled in");
+
+      // A line of q already in the file is read, and never sent.
+      await IOUtils.writeUTF8(
+        file,
+        text.replace(
+          '[defaults]\n"storeId" = "K204"\n',
+          '[defaults]\n"q" = "oat"\n"storeId" = "K204"\n',
+        ),
+      );
+      await ConfigHost.reload();
+      const found = await c.call("agent-api-find", { service: "shop", operation: SEARCH });
+      Assert.stringContains(
+        JSON.stringify(found.result),
+        "q string\\n  storeId string (Vimma sends the recorded value when left out)",
+        "the signature marks the store and not q",
+      );
+      const again = await callSearch(c, {});
+      Assert.equal(again.r.error, undefined, "the file's q does not refuse the call");
+      const sent = new URLSearchParams(again.sent[0]?.query);
+      Assert.ok(!sent.has("q"), "the file's q is not sent");
+      Assert.equal(sent.get("storeId"), "K204", "and its store is");
     } finally {
       c.close();
       AgentGate.revoke();
