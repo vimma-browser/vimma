@@ -51,7 +51,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 );
 const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
-const { questionLine } = ChromeUtils.importESModule(
+const { questionLine, ranNotice } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 const { descriptionText } = ChromeUtils.importESModule(
@@ -292,10 +292,23 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
     const c = await agentClient();
     await grant(c);
     const asked = AgentGate.waiting.length;
+    // The user's notice says the call was not made, where, and why (behaviour 24).
+    /** @type {string[]} */
+    const ran = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "ran") ran.push(ranNotice(e, Infinity, 0));
+    };
+    AgentGate.addListener(onGate);
     const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    AgentGate.removeListener(onGate);
     Assert.equal(r.error?.code, "failed");
     Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
     Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
+    Assert.deepEqual(ran, [
+      "shop-agent did not call the shop API at example.com: not signed in on example.com in the " +
+        "agent workspace",
+    ]);
     const one = conversation("lone");
     try {
       await Assert.rejects(
@@ -312,6 +325,36 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
       await one.close();
     }
     c.close();
+  });
+});
+
+// Behaviour 24, M1: without a grant a refusal is said after the question; after a yes,
+// a notice of its own tells them the call was not made, where and why.
+addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
+  await withKeptShop({}, async () => {
+    const c = await agentClient();
+    /** @type {string[]} */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+    };
+    AgentGate.addListener(onGate);
+    try {
+      const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
+      await until(() => AgentGate.waiting.length > 0, "M1's question");
+      Assert.deepEqual(told, [], "nothing said before the answer");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.deepEqual(told, [
+        "the shop API at example.com was not called: not signed in on example.com in the agent " +
+          "workspace",
+      ]);
+    } finally {
+      AgentGate.removeListener(onGate);
+      c.close();
+    }
   });
 });
 
