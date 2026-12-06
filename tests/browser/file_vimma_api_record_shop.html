@@ -90,6 +90,33 @@
         if (first) query.set("first", String(first));
         return send("GET", `/api/search?${query}`);
       }
+      /**
+       * The visitor's session id, as a shop's script keeps it in its page storage (a JSON entry
+       * of store2's namespace, as Verkkokauppa's) and sends with its search: made on first use.
+       */
+      function visitorSession() {
+        let session = null;
+        try {
+          session = JSON.parse(localStorage.getItem("sessions.grs") ?? "null");
+        } catch {
+          session = null;
+        }
+        if (typeof session?.id !== "string") {
+          const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+            b.toString(16).padStart(2, "0"),
+          ).join("");
+          session = { id: `vs-${id}`, expires: Date.now() + 7200000 };
+          localStorage.setItem("sessions.grs", JSON.stringify(session));
+        }
+        return session.id;
+      }
+      /** The search that wants the visitor's session id, as /api/visitor/search does. */
+      function visitorSearch(q) {
+        return send(
+          "GET",
+          `/api/visitor/search?${new URLSearchParams({ q, sessionId: visitorSession() })}`,
+        );
+      }
       /** The search with XMLHttpRequest, as an older shop script makes it. */
       function searchXhr(q) {
         return new Promise((resolve, reject) => {

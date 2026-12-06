@@ -77,7 +77,22 @@ import {
  *   which test 2 of behaviour 57 alone reads
  * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
  *   reply ended (decision 57): a fetch a service worker answered shows no Cookie header
+ * @property {[string, string, string][]} [storage]  the values of the page storage of the
+ *   top-level page (`https://<pageHost>`) as the request went, as recorded-derive.mjs's
+ *   storageStrings gives them, which only the derived parameters of behaviour 71 read
  */
+
+/**
+ * An observation's page storage values as the tracker takes them: only well-formed entries, so
+ * that what a content process sent cannot reach it in another form.
+ * @param {unknown} storage @returns {[string, string, string][]}
+ */
+function storageOf(storage) {
+  if (!Array.isArray(storage)) return [];
+  return storage.filter(
+    (e) => Array.isArray(e) && e.length === 3 && e.every((x) => typeof x === "string"),
+  );
+}
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
 export const EXCLUDE_WORDS = Object.freeze([
@@ -1954,6 +1969,8 @@ export class RecordingShapes {
       cookie: cookies.join("; "),
       reply,
       params: derivableParams(r, h),
+      pageHost: typeof r.o.pageHost === "string" ? r.o.pageHost : "",
+      storage: storageOf(r.o.storage),
     });
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
     // every value that matched a source here counts, which is the stricter side.
@@ -2163,7 +2180,7 @@ export class RecordingShapes {
     }
     // A derived value whose source read was left out above cannot be fetched.
     const kept = new Set(operations.map((op) => op.id));
-    /** @param {{ from: import("./recorded-description.mjs").DerivedValue["from"] }} d */
+    /** @param {{ from: import("./recorded-description.mjs").DerivedParam["from"] }} d */
     const fetchable = (d) => !("operation" in d.from) || kept.has(d.from.operation);
     operations = operations.map((op) => {
       const { derivedParams, ...rest } = op;

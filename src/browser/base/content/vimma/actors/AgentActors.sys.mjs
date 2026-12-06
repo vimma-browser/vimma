@@ -10,6 +10,12 @@ import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { FRAME_CHANGES } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
+import {
+  MAX_STORAGE_ENTRIES,
+  MAX_STORAGE_ITEM_CHARS,
+  MAX_STORAGE_KEYS,
+  storageStrings,
+} from "../core/recorded-derive.mjs";
 import { NAME, actorFor } from "./actor-for.mjs";
 import {
   markOf,
@@ -599,6 +605,63 @@ export const AgentActors = {
       return answers.includes(true) || (doubt && answers.length === 0);
     } finally {
       for (const t of timers) clearTimeout(t);
+    }
+  },
+
+  /**
+   * The page storage of the top-level document `wg` (docs/specs/recorded-apis.md behaviour 71;
+   * security RA23), checked like any reply from a content process. Without `keys`, the values a
+   * recording compares (recorded-derive.mjs storageStrings, read again here so that a page's
+   * process cannot hand in more or other entries); with `keys`, the text of each of those entries
+   * or null. Null when the page did not answer within `ms`, navigated, or answered malformed.
+   * @param {WindowGlobalParent} wg @param {string[] | undefined} keys @param {number} ms
+   * @returns {Promise<[string, string, string][] | Map<string, string> | null>}
+   */
+  async agentStorage(wg, keys, ms) {
+    if (keys !== undefined && keys.length > MAX_STORAGE_KEYS) return null;
+    /** @type {number | undefined} */
+    let timer;
+    /** @type {Promise<"late">} */
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, "late");
+    });
+    try {
+      const raw = await Promise.race([
+        wg.getActor(NAME).sendQuery("Vimma:AgentStorage", keys === undefined ? {} : { keys }),
+        late,
+      ]);
+      if (raw === "late" || raw === null || typeof raw !== "object") return null;
+      if (keys === undefined) {
+        if (!Array.isArray(raw)) return null;
+        /** @type {[string, string][]} */
+        const whole = [];
+        /** @type {[string, string, string][]} */
+        const out = [];
+        for (const e of raw) {
+          if (!Array.isArray(e) || e.length !== 3 || !e.every((x) => typeof x === "string")) {
+            return null;
+          }
+          const [key, field, value] = /** @type {[string, string, string]} */ (e);
+          if (field === "") whole.push([key, value]);
+          else out.push([key, field, value]);
+        }
+        // A whole value is checked as the page's own text again; a field's, by the tracker.
+        return [...storageStrings(whole), ...out].slice(0, MAX_STORAGE_ENTRIES);
+      }
+      /** @type {Map<string, string>} */
+      const out = new Map();
+      for (const key of keys) {
+        const value = Object.hasOwn(raw, key)
+          ? /** @type {Record<string, unknown>} */ (raw)[key]
+          : null;
+        if (typeof value === "string" && value.length <= MAX_STORAGE_ITEM_CHARS)
+          out.set(key, value);
+      }
+      return out;
+    } catch {
+      return null; // the page navigated or its process went away
+    } finally {
+      clearTimeout(timer);
     }
   },
 

@@ -62,6 +62,7 @@ import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mj
  *   | { name: "Vimma:AgentElement", data: Parameters<AgentPage["element"]>[0] }
  *   | { name: "Vimma:AgentQuiet", data: Parameters<AgentPage["quiet"]>[0] }
  *   | { name: "Vimma:AgentConsole", data: Parameters<AgentPage["consoleEntries"]>[0] }
+ *   | { name: "Vimma:AgentStorage", data: Parameters<AgentPage["pageStorage"]>[0] }
  *   | { name: "Vimma:Caret", data: unknown }
  *   | { name: "Vimma:LinkUrls", data: { from?: unknown } | null | undefined }
  *   | { name: "Vimma:Block", data: BlockMessage }
@@ -1286,6 +1287,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.cards();
       case "Vimma:AgentSecretFields":
         return this.#agent.secretFields();
+      case "Vimma:AgentStorage":
+        return this.#agent.pageStorage(msg.data);
       case "Vimma:AgentTotal":
         return this.#agent.total();
       case "Vimma:AgentOutline":
