@@ -569,3 +569,26 @@ describe("droppedRelabels and narrowedReadOps (decision 20)", () => {
     );
   });
 });
+
+// Decision 57: a `y` to a new recording also replaces whether calls need a cookie, so the
+// question names a change of it, either way, as it names a changed operation.
+describe("a change of the cookie rule (decision 57)", () => {
+  const without = (): RecordedDescription => ({ ...shop(), withoutCookie: true });
+
+  test("is listed when the new recording sent no cookie and the kept one did, and back", () => {
+    const off = diffDescriptions(shop(), without(), []);
+    expect(off.cookie).toBe("not needed");
+    expect(diffText(off)).toBe("calls go without a cookie: the new recording sent none");
+    const on = diffDescriptions(without(), shop(), []);
+    expect(on.cookie).toBe("needed");
+    expect(diffText(on)).toBe("calls need a cookie for the site: the new recording sent one");
+  });
+
+  test("is not listed when it stays", () => {
+    expect(diffDescriptions(shop(), shop(), [])).not.toHaveProperty("cookie");
+    expect(diffDescriptions(without(), without(), [])).not.toHaveProperty("cookie");
+    expect(diffText(diffDescriptions(shop(), shop(), []))).toBe(
+      "no operation added, gone or changed",
+    );
+  });
+});

@@ -75,6 +75,8 @@ import {
  * @property {boolean} paymentSignal  the tab's page showed a payment signal of M33 at the time
  * @property {string[]} [replyCookies]  the values of the cookies the reply's `Set-Cookie` set,
  *   which test 2 of behaviour 57 alone reads
+ * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
+ *   reply ended (decision 57): a fetch a service worker answered shows no Cookie header
  */
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
@@ -1767,6 +1769,8 @@ export class RecordingShapes {
   #excluded = 0;
   #telemetry = 0;
   #observed = 0;
+  /** A request to one of the site's own hosts carried a cookie (decision 57). */
+  #cookie = false;
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
   #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
@@ -1797,6 +1801,7 @@ export class RecordingShapes {
    * @param {Observation} observation @returns {"seen" | "excluded" | "telemetry" | "ignored"}
    */
   observe(observation) {
+    if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
     try {
       const r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
@@ -1849,6 +1854,44 @@ export class RecordingShapes {
     } catch {
       return "ignored";
     }
+  }
+
+  /**
+   * Whether `observation` carried a cookie to one of the site's own hosts (decision 57): every
+   * request the recorder hands over counts, also one that leaves no shape (a page, a left-out
+   * checkout, a redirect). One whose address cannot be read counts when it carried any cookie,
+   * and so does one whose container held a cookie for the site (`jarCookie`), the safe
+   * direction: a call of a recording that sent one needs one.
+   * @param {Observation} observation
+   */
+  #sentCookie(observation) {
+    try {
+      if (observation?.jarCookie === true) return true;
+      const headers = /** @type {unknown} */ (observation?.requestHeaders);
+      if (!Array.isArray(headers)) return false;
+      const cookie = headers.some(
+        (pair) =>
+          Array.isArray(pair) &&
+          typeof pair[0] === "string" &&
+          pair[0].toLowerCase() === "cookie" &&
+          typeof pair[1] === "string" &&
+          pair[1].trim() !== "",
+      );
+      if (!cookie) return false;
+      const at = typeof observation.url === "string" ? observation.url : "";
+      if (!URL.canParse(at)) return true;
+      return isOwnHost(this.#site, new URL(at).hostname.toLowerCase());
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * The recording's container held a cookie for the site at its stop (decision 57): its calls
+   * then need one, whatever the observed requests' headers showed.
+   */
+  heldCookie() {
+    this.#cookie = true;
   }
 
   /**
@@ -2082,6 +2125,7 @@ export class RecordingShapes {
       recorded: day,
       excluded: this.#excluded,
       ...(this.#telemetry > 0 && { telemetry: this.#telemetry }),
+      ...(!this.#cookie && { withoutCookie: /** @type {true} */ (true) }),
       dropped,
       operations: list,
     });
@@ -2142,5 +2186,6 @@ export class RecordingShapes {
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;
+    this.#cookie = false;
   }
 }

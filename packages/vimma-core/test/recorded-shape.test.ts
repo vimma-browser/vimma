@@ -1745,6 +1745,84 @@ describe("review findings", () => {
   });
 });
 
+// Decision 57: a recording none of whose requests to the site's own hosts carried a cookie says
+// so in its description, and a service kept from it is called without one (behaviour 24).
+describe("a recording that sent no cookie (decision 57)", () => {
+  const plain: [string, string][] = [["Accept", "application/json"]];
+  const without = (over: Partial<Observation> = {}) => obs({ requestHeaders: plain, ...over });
+
+  test("says so when no request to the site's own hosts carried one", () => {
+    const shapes = record(
+      without(),
+      without({ url: "https://api.shop.example/api/search?q=oat" }),
+      // Another company's host is never the site's: its cookie is not the site's either.
+      without({
+        url: "https://search.other.example/api?q=oat",
+        requestHeaders: [["Cookie", "theirs=1"]],
+      }),
+    );
+    expect(shapes.description(DAY).withoutCookie).toBe(true);
+    const read = readDescription(descriptionText(shapes.description(DAY)));
+    expect("error" in read ? read.error : read.description.withoutCookie).toBe(true);
+  });
+
+  test("one cookie on any request to an own host takes it away", () => {
+    for (const cookied of [
+      obs(),
+      without({ url: "https://www.shop.example/api/x", requestHeaders: [["cookie", "a=1"]] }),
+      // A request that leaves no shape still went with the cookie: a page, a left-out checkout,
+      // a redirect, a name that reads as data.
+      without({
+        requestHeaders: [["Cookie", "a=1"]],
+        replyContentType: "text/html",
+        replyBody: "<p>hi</p>",
+      }),
+      without({
+        method: "POST",
+        url: "https://shop.example/api/checkout",
+        requestHeaders: [["Cookie", "a=1"]],
+      }),
+      without({ status: 302, replyBody: null, requestHeaders: [["Cookie", "a=1"]] }),
+      without({
+        url: "https://shop.example/" + "x/".repeat(40),
+        requestHeaders: [["Cookie", "a"]],
+      }),
+    ]) {
+      const shapes = record(without(), cookied);
+      expect(shapes.description(DAY).withoutCookie, JSON.stringify(cookied)).toBeUndefined();
+      expect(descriptionText(shapes.description(DAY))).not.toContain("withoutCookie");
+    }
+  });
+
+  test("an observation that cannot be read but carried a cookie takes it away", () => {
+    const shapes = record(without(), without({ url: "https://shop.example:bad/x" }));
+    expect(shapes.description(DAY).withoutCookie).toBe(true);
+    const bad = record(
+      without(),
+      without({ url: "not an address", requestHeaders: [["Cookie", "a=1"]] }),
+    );
+    expect(bad.description(DAY).withoutCookie).toBeUndefined();
+  });
+
+  // A fetch a service worker answers carries no Cookie header in the recorder's view (the
+  // internal redirect to the intercepted channel copies none), so the recorder also says when
+  // the request's container held a cookie for the site, and at the stop for the tab's.
+  test("a container that held a cookie for the site takes it away, header or not", () => {
+    expect(record(without({ jarCookie: true })).description(DAY).withoutCookie).toBeUndefined();
+    expect(record(without({ jarCookie: false })).description(DAY).withoutCookie).toBe(true);
+    const held = record(without());
+    held.heldCookie();
+    expect(held.description(DAY).withoutCookie).toBeUndefined();
+  });
+
+  test("clear forgets the cookie a recording saw", () => {
+    const shapes = record(obs());
+    shapes.clear();
+    shapes.observe(without());
+    expect(shapes.description(DAY).withoutCookie).toBe(true);
+  });
+});
+
 // Behaviour 66, decision 44, RA18: two kinds of write are left out as telemetry, counted apart.
 describe("telemetry and sensor writes", () => {
   const post = (url: string, reply: unknown = {}, over: Partial<Observation> = {}) =>
