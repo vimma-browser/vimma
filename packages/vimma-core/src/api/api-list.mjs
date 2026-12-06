@@ -1110,7 +1110,8 @@ const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
  * The label of `k`'s purpose prompt (recorded-apis behaviour 20): the service and what the keep
  * holds, a write the user labelled counted as a read, as the keep's notice counts it. The values
  * the keep writes go on the line above it (pickKeptValues), so that this line keeps its room for
- * the purpose however many there are.
+ * the purpose however many there are; it counts them, so that the count shows however far that
+ * line scrolls.
  * @param {PickState} state
  */
 export function pickKeepLabel(state) {
@@ -1123,7 +1124,9 @@ export function pickKeepLabel(state) {
     ...(nReads ? [counted(nReads, "read")] : []),
     ...(nWrites ? [counted(nWrites, "write")] : []),
   ].join(", ");
-  return `keep ${shownName(state.name)} (${what}) for: `;
+  const values = state.values?.length ?? 0;
+  const above = values ? ` · ${counted(values, "value")} above` : "";
+  return `keep ${shownName(state.name)} (${what}${above}) for: `;
 }
 
 /**

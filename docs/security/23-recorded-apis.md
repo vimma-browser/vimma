@@ -724,13 +724,16 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   writes them as `[headers]` and `[defaults]`, read back before the file is written; the
   question lists them before the agent's purpose, cut and escaped, with the rest counted,
   `:mcp request` shows each whole, the picker lists every one on a line above its purpose
-  prompt, which leaves the prompt's own line its room for the purpose, the keep's notice counts
-  them and `:api` lists them, marking one no operation takes.
+  prompt, which leaves the prompt's own line its room for the purpose and counts them there (the
+  line above is at most half the window, so its start and the field stay on screen, and the
+  seen list's view behind the picker lists every one too), the keep's notice counts them and
+  `:api` lists them, marking one no operation takes.
   [`a proposal of a seen list carries its values; a widening carries none`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a proposal names the values a keep writes, cut and escaped, before the media types`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the values the keep writes are listed above k's purpose prompt, every one (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
   [`the_purpose_prompt_lists_the_values_the_keep_writes`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`the_most_values_a_keep_writes_stay_on_screen_above_the_prompt`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts),
   [`a header by its name in any case, a default by a query, body or variable name`](../../packages/vimma-core/test/recorded-index.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).

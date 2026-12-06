@@ -193,11 +193,7 @@ export class RenamePrompt {
     this.submit = this.completer = this.cycle = this.escape = null;
     this.dropHeld = false;
     /** @type {HTMLElement} */ (this.label).textContent = label;
-    // The line above is the one `prompt` that asked for it, and no other question's.
-    const above = /** @type {HTMLElement} */ (this.above);
-    above.hidden = true;
-    above.textContent = "";
-    input.removeAttribute("aria-describedby");
+    this.clearAbove();
     input.placeholder = placeholder;
     input.setAttribute("aria-label", ariaLabel);
     // A non-modal dialog at the window's foot, named as its input: a screen reader says what
@@ -221,6 +217,7 @@ export class RenamePrompt {
    */
   close({ restoreFocus = true, tabChanged = false } = {}) {
     if (!this.isOpen) return;
+    this.clearAbove();
     const no = this.no;
     this.no = null;
     const opener = this.opener;
@@ -353,6 +350,19 @@ export class RenamePrompt {
         this.close({ restoreFocus: false });
       }
     }, 0);
+  }
+
+  /**
+   * Empties and hides the line above: it is the one `prompt` that asked for it, and no other
+   * question's, and a page's text in it (the picker's kept values) does not stay in the window
+   * once the line closes.
+   * @private
+   */
+  clearAbove() {
+    if (!this.above) return;
+    this.above.hidden = true;
+    this.above.textContent = "";
+    this.input?.removeAttribute("aria-describedby");
   }
 
   /**

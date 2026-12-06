@@ -283,8 +283,9 @@ describe("the picker of a seen list (behaviour 20)", () => {
     };
     const picker = pickState("shop", seen(), values);
     const s = after([...to(GET, picker), "space"], picker);
-    // The prompt's own line keeps room for the purpose: the values go on the line above it.
-    expect(pickKeepLabel(s)).toBe("keep shop (1 read) for: ");
+    // The prompt's own line keeps room for the purpose: the values go on the line above it, and
+    // the label counts them, so that the count shows however the list above scrolls.
+    expect(pickKeepLabel(s)).toBe("keep shop (1 read · 2 values above) for: ");
     expect(pickKeptValues(s)).toBe(
       "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
     );

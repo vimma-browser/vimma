@@ -434,8 +434,8 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
       );
       Assert.equal(
         document.querySelector("#vimma-rename .vimma-cmdline-prompt")?.textContent,
-        "keep shop (1 read) for: ",
-        "the prompt's own line keeps its room for the purpose",
+        "keep shop (1 read · 1 value above) for: ",
+        "the prompt's own line counts it and keeps its room for the purpose",
       );
       EventUtils.sendString(PURPOSE);
       EventUtils.synthesizeKey("KEY_Enter");
@@ -466,6 +466,53 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
       }
       await ApiHost.forgetRecordedForTests();
     }
+  });
+});
+
+// Security review: the most a recording keeps, 8 headers and 16 defaults with names cut at 48
+// characters, stays on screen above the purpose prompt: the line scrolls within half the window,
+// its first line and the field below it in view, and the label counts the values, which the seen
+// list's view lists too. A close takes the site's text off the line.
+addShopTask(async function the_most_values_a_keep_writes_stay_on_screen_above_the_prompt() {
+  const name = (/** @type {string} */ kind, /** @type {number} */ i) =>
+    `${kind}${String(i).padStart(2, "0")}${"n".repeat(60)}`;
+  const value = (/** @type {number} */ i) => `${i}~${"v".repeat(29)}`;
+  await withSeenShop(async ({ toml }) => {
+    seedShopSeen("shop", seenShop(), {
+      headers: Array.from({ length: 8 }, (_, i) => [name("X-H", i), value(i)]),
+      defaults: Array.from({ length: 16 }, (_, i) => [name("d", i), value(i)]),
+      more: 0,
+    });
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(READ)?.marked, "marked");
+    EventUtils.synthesizeKey("k");
+    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+    Assert.equal(
+      document.querySelector("#vimma-rename .vimma-cmdline-prompt")?.textContent,
+      "keep shop (1 read · 24 values above) for: ",
+    );
+    const above = /** @type {HTMLElement} */ (
+      document.querySelector("#vimma-rename .vimma-cmdline-above")
+    );
+    Assert.stringContains(String(above.textContent), "keeps 24 values the site sent every time: ");
+    Assert.stringContains(String(above.textContent), value(15), "every one is listed");
+    const box = above.getBoundingClientRect();
+    const input = /** @type {HTMLInputElement} */ (promptInput()).getBoundingClientRect();
+    Assert.greaterOrEqual(box.top, 0, "the line's start is in the window");
+    Assert.lessOrEqual(box.height, window.innerHeight / 2 + 1, "within half the window");
+    // In a smaller window than the harness's, the line stops at half its height and scrolls.
+    const style = getComputedStyle(above);
+    Assert.lessOrEqual(parseFloat(style.maxHeight), window.innerHeight / 2 + 1, "at most half");
+    Assert.equal(style.overflowY, "auto", "and the rest scrolls");
+    Assert.lessOrEqual(input.bottom, window.innerHeight, "the field is in the window");
+    Assert.greater(input.width, 100, "with room to type");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => shown(pickList()), "Esc goes back to the picker");
+    Assert.equal(above.textContent, "", "the closed line holds none of the site's text");
+    Assert.equal(promptInput()?.getAttribute("aria-describedby"), null);
+    Assert.equal(await IOUtils.readUTF8(toml).catch(() => null), null, "nothing was kept");
   });
 });
 

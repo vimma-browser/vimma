@@ -146,8 +146,12 @@
 
 /* A line above the prompt's row (ui/rename-prompt.mjs `above`): what a prompt shows besides its
    label, such as the values the picker's keep writes (docs/specs/recorded-apis.md behaviour 60),
-   on its own lines, so that the field beside the label keeps its room however long it is. */
+   on its own lines, so that the field beside the label keeps its room however long it is. At
+   most half the window, as `:mcp request`'s body, so that its first line and the field stay on
+   screen in a small window; the rest scrolls (security review). */
 .vimma-cmdline-above {
+  max-height: 50vh;
+  overflow-y: auto;
   padding: 0.15rem 0.5rem 0;
   color: var(--vimma-fg-dim, GrayText);
   overflow-wrap: anywhere;
