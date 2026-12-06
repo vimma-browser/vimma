@@ -440,6 +440,29 @@ add_task(async function a_write_with_another_body_key_or_repository_asks_and_kee
   });
 });
 
+add_task(async function a_list_body_is_refused_unasked_and_keeps_the_allowance() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    await allow(c, 1);
+    // recorded-apis decision 56: the standing allowance reads a published body as a JSON object;
+    // a list is refused before anything is asked, so no allowance can cover one.
+    const r = await c.call("agent-api-call", {
+      ...write(2),
+      body: [{ labels: ["triage"] }],
+    });
+    Assert.equal(r.error?.code, "invalid-args");
+    Assert.stringContains(String(r.error?.message), "body is an object");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.deepEqual(allowances(), ["fixture addLabels 10"], "the allowance stays");
+    Assert.deepEqual(
+      (await served()).map((s) => s.n),
+      [1],
+    );
+    c.close();
+  });
+});
+
 add_task(async function covered_writes_count_towards_the_write_rate() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();

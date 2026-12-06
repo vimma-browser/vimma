@@ -541,7 +541,7 @@ describe("what a recording did not cover", () => {
   });
 });
 
-// Decision 56: a description whose recording sent no cookie to the site's own hosts says
+// Decision 57: a description whose recording sent no cookie to the site's own hosts says
 // `withoutCookie`, and only then is a call of it made from a container without one. A file kept
 // before the key, or one that holds any other value, needs a cookie, the safe direction.
 describe("a recording that sent no cookie", () => {

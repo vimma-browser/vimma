@@ -139,7 +139,7 @@ export const AGE_WARNING_DAYS = 30;
  * @property {import("./recorded-uncovered.mjs").NotCovered} [notCovered]  what the recording did
  *   not cover, behaviour 69: counts and at most NAMED_HOSTS host names; absent for nothing
  * @property {true} [withoutCookie]  no request of the recording to the site's own hosts carried a
- *   cookie (decision 56): a call of it is then made from a container that holds none; absent
+ *   cookie (decision 57): a call of it is then made from a container that holds none; absent
  *   when one did, and in every description kept before the key, which then needs a cookie
  * @property {number} dropped  operations past MAX_RECORDED_OPERATIONS
  * @property {RecordedOperation[]} operations  sorted by id
@@ -394,7 +394,7 @@ export function descriptionText(description) {
 /**
  * Whether a call of the service `description` describes needs a cookie for the site in the call's
  * container (behaviour 24, decision 21): always, but when its recording sent none to the site's
- * own hosts (decision 56). Anything but `true` needs one, the safe direction.
+ * own hosts (decision 57). Anything but `true` needs one, the safe direction.
  * @param {RecordedDescription} description
  */
 export function needsCookie(description) {

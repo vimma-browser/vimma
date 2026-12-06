@@ -2142,7 +2142,7 @@ function recordedRefusal(request, asked, recorded, saveAs) {
 /**
  * Step 5 of recorded-apis behaviour 24, after every wait: the operation's stale mark, the day's
  * cap of the call's kind and the container's cookie, read again, since each can change while a
- * question or the pace waits; a service whose recording sent no cookie needs none (decision 56).
+ * question or the pace waits; a service whose recording sent no cookie needs none (decision 57).
  * Null when the call may be sent.
  * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {number} userContextId
  * @param {"read" | "write"} kind

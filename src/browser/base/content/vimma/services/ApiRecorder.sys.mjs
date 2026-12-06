@@ -505,7 +505,7 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
     replyBody: cut || redirect || pageData ? null : replyBody,
     paymentSignal,
     replyCookies,
-    // Decision 56: a fetch a service worker answered shows no Cookie header (the internal
+    // Decision 57: a fetch a service worker answered shows no Cookie header (the internal
     // redirect to the intercepted channel copies none, HttpBaseChannel.cpp
     // IsHeaderBlacklistedForRedirectCopy), so the container's jar is read too.
     jarCookie: jarValues(r.site, channel.loadInfo?.originAttributes?.userContextId ?? 0).length > 0,
@@ -938,7 +938,7 @@ export const ApiRecorder = {
       // a page's script, a navigation or a redirect, which no observed reply carried.
       const held = jarValues(r.site, r.userContextId);
       r.shapes.addOrigin(held);
-      // Decision 56: a cookie that no observed request carried still means the site sets one,
+      // Decision 57: a cookie that no observed request carried still means the site sets one,
       // so its calls need one.
       if (held.length) r.shapes.heldCookie();
       description = r.shapes.description(today());

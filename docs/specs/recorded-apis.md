@@ -23,9 +23,9 @@ and body `Content-Type` of behaviour 56 (Delivery 7.1), behaviour 64 (Delivery 7
 keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
-behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, and decision 56's call of a
-service recorded without a cookie, implemented behind the same pref;
-the rest not built:
+behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, and decision 57's call of a
+service recorded without a cookie, implemented behind the same pref; decision 56's rule for a
+published body, implemented in every build; the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -453,7 +453,7 @@ agent-apis to be in force.
     call of it goes from a container that holds no cookie for the site, carrying none, as
     the recording's requests did; the question of behaviour 41 is then never asked, since
     no call of it is refused for no cookie. A description without the key, every one kept
-    before it included, needs a cookie as before; decision 56.)
+    before it included, needs a cookie as before; decision 57.)
 
 25. A read of a recorded service is asked as every agent command is (M1): under a grant it
     runs without a question, and the first call of a service on a connection asks no
@@ -1976,7 +1976,7 @@ Facts of other tools:
     an exception to M80 and gives a conversation a sign-in its pages do not have, which only
     the user can accept, and only for a service they name. A container that holds no
     cookie for the site sends nothing (decision 21; since changed: unless the service was
-    recorded without one, decision 56). The request is made by the parent, not
+    recorded without one, decision 57). The request is made by the parent, not
     by a script in the page, so that the page's scripts cannot see or change it and the
     address rules are enforced where a page has no say. This holds only if phase 0
     shows that such a request carries the session (SameSite cookies, `Origin`, anti-forgery
@@ -2186,7 +2186,7 @@ Facts of other tools:
     status. Rejected: asking decision 25's question when the service is kept, because the
     user cannot yet know whether a conversation will ever call it signed out, and a question
     about a case that has not come up is answered by habit. (Since changed: a service whose
-    recording sent no cookie is called without one; decision 56.)
+    recording sent no cookie is called without one; decision 57.)
 22. **A recorded write has the standing allowance of agent-apis, with a count of 50.** Under a
     grant, `m` on a write's question sends it and allows 50 more writes of that operation
     (behaviours 36 to 40), because the task this feature exists for cannot be done with a
@@ -3212,7 +3212,29 @@ Facts of other tools:
     hosts, because the line is read in a notice and at the head of a find. The accepted
     risk: a host whose calls are named as a search's (`/query` of an analytics service)
     takes a place from a busier one, which is then counted among the rest.
-56. **A service recorded without a cookie is called without one.** S-kaupat, answered with
+56. **A published write whose body is not a JSON object asks every time, as a recorded list
+    body does.** Decision 49's rules read a body by its fields, and a list, a string or a number
+    has none, so an allowance made on such a body would compare nothing of what a later one
+    holds. Vimma builds a published operation's body from an object today, a JSON object or a
+    form's fields, and refuses a list before anything is asked; the allowance now checks the
+    body it is given for itself, because the gate holds the request as it is, whatever made
+    it, and a rule that rests on another module's check stops holding when that module
+    changes. So the body is read by the type it is sent with: a JSON body only as the object
+    Vimma writes (the text `JSON.stringify` makes, since a byte order mark, spacing or a name
+    sent twice may read otherwise on a server than in Vimma), and a form body as the object its
+    fields were made from, `items[0][price]` as a list of lines and `metadata[key]` as an
+    object, so that decision 49's bounds hold for a form's lines as for a JSON body's. A covered
+    form also has the field paths of the one asked, at every depth, because some servers read
+    an object under brackets as a list too (`items[new_1]`), so new keys there would be new
+    lines. A JSON body that is not an object, a form whose names do not make one object (a name
+    that is a value in one field and holds fields in another, a bracket outside the form
+    `name[a][b]`, an index of digits that Vimma does not write such as `00`), and a body of
+    another type offer no `m` and are never covered, for decision 48's reason: a write that can
+    carry many lines at once is shown each time. Form bodies keep `m`, because services such as
+    payment providers' APIs send their writes that way. Rejected: extending decision 49's kinds
+    to a top-level list, because a list's elements are the lines whose number changes, the same
+    open question decision 48 leaves.
+57. **A service recorded without a cookie is called without one.** S-kaupat, answered with
     only the necessary cookies, sets no cookie on its own hosts (it keeps the consent in the
     page's storage), and its search and product reads answer JSON to a request that carries
     none; decision 21's check refused every call of it all the same, because the agent
@@ -3349,7 +3371,7 @@ conversation too once the user allowed that for the service. Both are bounded as
   caller; decision 21 says what this does not stop. The refusal tells the agent only that
   the call's container holds no cookie for the site. (Since changed: a service whose
   recording sent no cookie and whose container held none is called without one, so such a
-  caller's signed-out reply can mark it stale, as decision 56 accepts.)
+  caller's signed-out reply can mark it stale, as decision 57 accepts.)
 - **The local network is out of reach, for the call and for the origin's pages.** A recorded
   call **must not** reach a loopback or local network address (behaviour 23). Its triggering
   principal is the site's origin in the call's container, and that origin holds a
@@ -3991,7 +4013,15 @@ fields on the question, more than 32 refused), `api-allowance.test.ts` (no `m`, 
 argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 (`a_list_body_is_callable_and_asks_every_time`).
 
-Decision 56 (a service recorded without a cookie): `recorded-shape.test.ts` (`withoutCookie`
+Decision 56 (a published body that is not a JSON object): `api-allowance.test.ts` (a list, a
+string, a number, a boolean or null offers no `m`, and an allowance held for a list covers no
+later list; a form's numbered fields held to a list's bound and its bracketed names to an
+object's fields, a covered form with the field paths asked, and names a server reads
+otherwise refused; a body read by its type, as JSON exactly as Vimma writes it), and
+`browser_vimma_agent_apis_allowance.js` (`a_list_body_is_refused_unasked_and_keeps_the_allowance`:
+the list refused before anything is asked, which the decision builds on).
+
+Decision 57 (a service recorded without a cookie): `recorded-shape.test.ts` (`withoutCookie`
 only when no request to an own host carried a cookie, one that left no shape included; another
 company's host's cookie does not count; an unreadable address with a cookie counts; a container
 that held a cookie counts, header or not), `recorded-diff.test.ts` (the diff names a change of

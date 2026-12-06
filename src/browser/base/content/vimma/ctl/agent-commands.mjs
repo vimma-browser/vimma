@@ -1261,7 +1261,7 @@ async function withFetched(conn, service, rc, call, request, how) {
  * step 1: the call's container, and its cookie for the site, with the sign-in question of
  * behaviour 41 in the refusal's place when it is due. A write's standing allowance ends with that
  * refusal (behaviour 39), under `key`. A service whose recording sent no cookie needs none
- * (decision 56), so its call is never refused for none and never asks.
+ * (decision 57), so its call is never refused for none and never asks.
  * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
  * @param {{ service: ApiService, rev: number, tried: boolean,
  *   request: Readonly<import("../core/api-request.mjs").ApiRequest>, key: string | null,
