@@ -510,7 +510,7 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`, and in
     Vimma's chat a transcript line of the same text. While an allowance is in force, the status
     bar's agent segment shows it with the writes it has left, `▲ github issues/add-labels 7
-left` (since changed: `▲ github 7 more writes`, recorded-apis decision 66), and `:mcp`
+left` (since changed: `▲ github 7 more writes`, recorded-apis decision 69), and `:mcp`
     lists each allowance in force with its count. The transcript line of the
     question answered with `m` ends `→ you allowed this and 10 more of issues/add-labels`, as
     its `:mcp log` row says `allowed, and 10 more of its operation`, because a plain yes would

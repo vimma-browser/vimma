@@ -151,7 +151,9 @@ to RA8 and RA12 hold as they are written.
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   The seen list also holds the values RA15's filter kept, beside the shapes and never in the
   description, and is dropped with them; the counts and host names of what a recording did not
-  cover (RA20) are kept with the shapes, and in the description.
+  cover (RA20) are kept with the shapes, and in the description. (Since changed: a seen list
+  that no service file holds also waits in the profile for 7 days, its shapes and RA15's
+  values in a file of its own, mode 0600; RA24.)
 - RA7. Order, checkout and payment requests leave no shape: a request whose path, GraphQL
   operation name, top-level body field names or GraphQL write's variable names hold one of the
   words order, checkout, pay, payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
@@ -407,6 +409,11 @@ to RA8 and RA12 hold as they are written.
   imitates it inside the untrusted delimiters can only send an agent to the pages, and the
   refusal is what holds. A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
+  The user is told of the mark once, by the call that made it, and of each refusal in the
+  call's own notice (spec decision 66). Both texts are Vimma's: the reason a refused call gives
+  is chosen by the check that refused it, never taken from the agent's arguments or error, and
+  the operation is named by the method and path of the recording, cleaned of control and bidi
+  characters and cut to one line as any recorded name is.
   A reply of the recorded status class that is not JSON and an unknown persisted query mark the
   operation at once; replies of another status class or without a field the shape holds mark it
   at the third in a row, JSON or not, so that one wrong id or argument, one or two calls with an
@@ -710,6 +717,17 @@ to RA8 and RA12 hold as they are written.
   anywhere (`searchterm`), in a query, a top-level body field or a GraphQL variable; unless its
   last word names a setting of the search (spec behaviour 57's list: `searchType`, `queryId`,
   `textFormat`), which stays to the four tests.
+  A paging parameter **must never** be kept either (decision 68), because a page number or an
+  offset kept would page every later call that leaves it out: a name that, split into words as
+  M86 splits an id, has offset, page, limit, first or skip as a whole word (`pageSize`,
+  `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 68),
+  because a write's body is what the agent fills (`quantity 1` of three basket adds): at least
+  one request that carried it **must** be a read's, a search's sent by `POST` (a path whose last
+  literal segment, or the one before a last word that names no change or payment, holds a
+  search's word), or carry it in its query; a write's body still counts
+  for test 1 and still refuses another value. A value kept with one operation is never a
+  write's body's alone, and a write whose body sent the same value is named with it, so that a
+  keep of both writes it.
   **Never** kept: a path segment's value, a field below a body's top level, a list, an
   object, a number that is not an integer, any value of a reply, and any value of a request
   that RA7 or RA18 left out. A name is kept **only** when no request on any of the site's
@@ -738,6 +756,12 @@ to RA8 and RA12 hold as they are written.
   [`past 64 header and 256 parameter names a host, a name is not followed`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`q oat searched three times is not kept; storeId K204 sent with it still is`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`the words are not counted among the values past the caps`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`quantity 1 of three basket adds is not kept; the store's id the searches sent is`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a write's body still counts towards a read's value, and still refuses another one`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a value kept with an operation is never a write's alone; a write that agrees keeps it`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`the paging name %s is never kept`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a name a write's request sent in its query and its body is the query's`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a write's body is not kept, a POST search's is; a paging name is never kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a_search_word_searched_three_times_is_never_kept_or_sent`](../../tests/browser/browser_vimma_api_record_send.js),
   [`no credential form planted in any position is ever returned (property)`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a request left out (order or payment) is not read, nor is a reply's value`](../../packages/vimma-core/test/recorded-shape.test.ts),
@@ -799,8 +823,9 @@ to RA8 and RA12 hold as they are written.
     question showed them, and a keep after it writes those. A keep,
     or your `y` to a new recording's diff (RA13), writes them to `apis/<name>.toml` as the
     tables `[headers]` and `[defaults]`, mode 0600, through F1's writer (F11). The recorded
-    description (`<name>.recorded.json`) holds **no** kept value, and neither does the
-    profile or an OpenAPI export; the description holds the two media types of RA15, with
+    description (`<name>.recorded.json`) holds **no** kept value, and neither does an
+    OpenAPI export, nor the profile but for the waiting file of a recording not kept yet
+    (RA24); the description holds the two media types of RA15, with
     their operation. No agent command, proposal, agent text or page writes a line of the
     tables; you may edit them by hand, and a line you write is held to the reader's rules
     (F11), not to RA15's filter. The reader refuses in `[headers]` a name the browser sets,
@@ -1066,7 +1091,7 @@ to RA8 and RA12 hold as they are written.
     element held stay literal in the description, as one or two such values always did (decision
     42). Literals right after an API version or the segment `api` stay apart when each one's
     requests carry a set of query names of its own and none of them shows in the address of a page
-    that sent it (decision 65), because there they name the API's resources; a search's words, user
+    that sent it (decision 64), because there they name the API's resources; a search's words, user
     names and slugs there usually share their query names or show in the page's address, and then
     still merge. Only whether each literal showed in the address is held, and the address is never
     kept. This is a heuristic: words of data at that place that were each sent with query names of
@@ -1286,6 +1311,51 @@ to RA8 and RA12 hold as they are written.
   [`a_recording_derives_the_session_id_from_page_storage`](../../tests/browser/browser_vimma_api_record_storage.js),
   [`a_call_reads_the_value_from_the_sites_page_in_its_container`](../../tests/browser/browser_vimma_api_record_storage.js),
   [`without_the_sites_page_open_nothing_is_sent`](../../tests/browser/browser_vimma_api_record_storage.js).
+
+- RA24. A stopped recording that was not kept **may** wait in the profile, so that a quit does
+  not lose it (spec behaviour 14, decision 67). Its seen list, the shapes of RA5 and the values
+  RA15's filter kept, is written to `vimma/api-recordings/<name>.json` in the profile, the
+  profile's own so that another profile never shows it, in a file made empty with mode 0600
+  before any text is in it and moved into place, in a folder of mode 0700 (a wider folder is
+  narrowed), and **never** in `apis/`, where it would read as a service. It holds nothing a
+  kept service's two files do not hold together: no raw traffic (RA6), no value the filter
+  refused, and no address, header or body value outside RA15's; the values are the same ones a
+  keep would write to `apis/<name>.toml` with the same mode, and still go to no model (RA16).
+  The file goes when you forget the recording (`:api remove <name>`, or `d` in `:api`, which
+  now ask y/N, since nothing brings it back), when a keep writes the service's files, when a
+  new recording of the name replaces it, within an hour after its 7 days (or at the next start
+  when Vimma was not running), when 20 others stopped later, and at a start with the feature
+  off, when nothing could show or forget it. A list read back whose name a service file holds
+  by then (a keep whose removal a crash cut short) is a stale copy: it is dropped with its file
+  and never compared with the kept description. A file is read back only at the start, and
+  only when it holds to the format: a service's name that is its file's name, one of the stop
+  reasons, a stop time no later than a day ahead and within 7 days, a description that
+  `readDescription` accepts whose site is the file's, and values within RA15's caps and types
+  (8 headers, 16 parameters, 4,096 characters each, a header's at most 256), with no control
+  or direction character, a header name that is a token the browser does not set, and no name
+  that RA15's test 3 refuses, with no other field; anything else, an expired file and a write
+  cut short are removed, and a file of another name is left alone. Firefox's "Clear recent
+  history" and `privacy.clearOnShutdown` do not remove these files, as they do not remove
+  `apis/`; `:api remove` does. An agent under a grant sees the recording in
+  `vimma_api_find`'s list of seen lists (gap G4) for as long as it waits, as it did until a
+  quit before, and never as a recording it asked for itself (RA14). A file read back gives nothing an agent
+  could not already use: a proposal still asks and names each operation, and a keep still
+  shows every value before it writes it (RA8, RA16). A stop at quit is written before the
+  profile closes. The accepted threat is RA16's: a value the filter does not recognise as a
+  credential or a personal id is on disk for up to 7 days, in your profile, without a keep;
+  it is shown in `:api`'s view of the recording, and `:api remove` takes it away:
+  [`its text reads back as it was written`](../../packages/vimma-core/test/recorded-waiting.test.ts),
+  [`an expired one is not read`](../../packages/vimma-core/test/recorded-waiting.test.ts),
+  [`anything else that does not hold to the format is refused`](../../packages/vimma-core/test/recorded-waiting.test.ts),
+  [`a stray field is refused, so that nothing else is carried in the file`](../../packages/vimma-core/test/recorded-waiting.test.ts),
+  [`a_recording_that_was_not_kept_comes_back_after_a_restart`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`an_expired_or_unreadable_file_is_removed_at_the_start`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`at_most_twenty_wait_and_a_newer_stop_drops_the_oldest`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`api_remove_asks_before_it_forgets_a_recording`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`a_start_with_the_feature_off_removes_the_waiting_files`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`a value the filter would never keep is refused, whatever the file says`](../../packages/vimma-core/test/recorded-waiting.test.ts),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js),
+  [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
 
 **Limits.** These rules do not cover:
 

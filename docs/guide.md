@@ -4565,7 +4565,7 @@ services after the ones that take a name.
 | `:api set <name> write on`    | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
 | `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base`.                |
-| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
+| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token, or forgets a recording not kept.      |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
 | `:api refresh [<name>]`       | Downloads the service's description again (every kept one without a name) and says what changed.       |
@@ -5046,14 +5046,22 @@ question waits in its conversation for as long as the task runs:
   own agent is given the API tools from the step after its recording starts, and in the
   conversation's later tasks while that recording waits to be proposed, so "propose what you
   recorded" in a new message works too.
-- **Until you keep it, a recording waits in memory** and is gone when Vimma quits. Its stop
-  says so and names the two ways to keep it:
+- **Until you keep it, a recording waits for 7 days**, also across a restart, so quitting
+  Vimma does not lose it. Its stop says so and names the two ways to keep it:
 
   ```text
-  recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+  recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
   ```
 
-  Until then the status bar keeps a quiet mark, `○ shop not kept`, in every window.
+  It waits in your profile, in a file only you can read, with the values it kept, and goes
+  when you keep it, record that name again, or after 7 days. `:api remove shop` forgets it
+  sooner; it asks first, since nothing brings a forgotten recording back:
+
+  ```text
+  forget the recording shop (3 operations, not kept)? it cannot be brought back y/N
+  ```
+
+  While it waits, the status bar keeps a quiet mark, `○ shop not kept`, in every window.
 
 - **Values the site sends every time** let the agent's calls work where the shapes alone
   would be refused: a store's id, or the build number of the site's script, without which a
@@ -5065,7 +5073,9 @@ question waits in its conversation for as long as the task runs:
   When two of the site's requests send one name with two values, each value stays with the
   requests that sent it, and a keep writes the one its operations use. Your search words are never kept, even when you searched for
   the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
-  always the agent's to fill, and a line of one already in the file is not sent. The
+  always the agent's to fill, and a line of one already in the file is not sent. Neither is
+  kept what only a basket's or another write's body sent, such as `quantity 1`, nor a page's
+  number, size or offset (`offset`, `pageSize`): the agent fills those for each call. The
   proposal's question lists each one before the agent's purpose
   (`keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104`); `t`
   holds them for the try, and `k` writes them to the service's file as `[headers]` and
@@ -5106,7 +5116,7 @@ question waits in its conversation for as long as the task runs:
   those, and its stop says so, as the agent's result and `:api`'s view of it do:
 
   ```text
-  recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+  recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
   ```
 
   The agent then uses the site's pages for that part. Of a request to another host Vimma
@@ -5145,6 +5155,22 @@ To add or drop kept operations without recording again, open the service in `:ap
 and press `p`: the picker shows every recorded operation with the kept ones marked. `space`
 marks or unmarks one, `r` lets a search run without a question, and `Enter` keeps the marks at
 once. Marking a write turns writes on for the service, and keeping none turns them off.
+
+You see when a recorded request cannot be used. A call that Vimma refuses before anything is
+sent says so in its notice, with the site and the reason, so that you can fix what only you can,
+such as signing in on the site's page in the agent workspace:
+
+```text
+claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
+```
+
+When the site changes, the call whose reply no longer matches the recording says so once,
+naming the request by its method and path; agents then use the site's pages for it until you
+record the site again:
+
+```text
+shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
+```
 
 ##### Exporting a recorded API as OpenAPI
 

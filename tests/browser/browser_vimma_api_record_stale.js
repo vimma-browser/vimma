@@ -48,6 +48,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
 const { apiItems } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/api-list.mjs");
+const { ranNotice } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
 const { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent.mjs",
 );
@@ -201,6 +204,71 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
   });
 });
 
+// Behaviours 24 and 29: the user is told. The call whose reply marks the operation stale says so
+// once, by its method and path, with what to do next; each later call is refused before anything
+// is sent, and its notice says it was not called, where and why, never that it called.
+addShopTask(async function the_user_is_told_of_the_mark_and_of_each_refusal() {
+  await withStaleShop(async (c) => {
+    /** @type {string[]} what the user was told: each notice, and each call's under the grant */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+      if (e?.kind === "ran") told.push(ranNotice(e, Infinity, 0));
+    };
+    AgentGate.addListener(onGate);
+    try {
+      await setShopDrift("html", { path: "/api/products" });
+      await productRead(c);
+      const marked =
+        "shop: GET /api/products/{p1} no longer matches example.com, so agents use the site's " +
+        "pages for it. Record shop again: :api record shop";
+      Assert.deepEqual(
+        told,
+        ["shop-agent called the shop API at example.com (grant)", marked],
+        "the call, then the mark once, in plain words",
+      );
+      told.length = 0;
+      await productRead(c);
+      Assert.deepEqual(told, [
+        "shop-agent did not call the shop API at example.com: GET /api/products/{p1} no longer " +
+          "matches the site; record shop again: :api record shop",
+      ]);
+    } finally {
+      AgentGate.removeListener(onGate);
+    }
+  });
+});
+
+// Behaviour 29: two calls sent before either reply marked the operation both come back stale;
+// the user is told of the mark once.
+addShopTask(async function two_calls_that_find_the_drift_together_say_it_once() {
+  await withStaleShop(async (c) => {
+    /** @type {string[]} */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+    };
+    AgentGate.addListener(onGate);
+    try {
+      await setShopDrift("html", { path: "/api/products" });
+      const [a, b] = await Promise.all([
+        read(c, PRODUCT, { p1: "1" }),
+        read(c, PRODUCT, { p1: "2" }),
+      ]);
+      for (const r of [a, b]) Assert.stringContains(r.error?.message ?? "", "no longer matches");
+      Assert.equal(
+        told.filter((t) => t.startsWith("shop: GET /api/products")).length,
+        1,
+        `${told}`,
+      );
+    } finally {
+      AgentGate.removeListener(onGate);
+    }
+  });
+});
+
 // Behaviour 29: a find marks a stale operation's line with the next step, so that the next agent
 // uses the pages instead of a call that is refused; a fresh one is not marked.
 addShopTask(async function a_find_marks_a_stale_operation() {
@@ -219,6 +287,25 @@ addShopTask(async function a_find_marks_a_stale_operation() {
     const sig = await c.call("agent-api-find", { service: "shop", operation: PRODUCT });
     const signature = String(/** @type {{ signature?: string }} */ (sig.result ?? {}).signature);
     Assert.stringContains(signature, mark, "its signature too");
+    // The list of services counts the stale operations on the service's row.
+    const list = await c.call("agent-api-find", {});
+    const rows = /** @type {{ services?: { name: string, stale?: number }[] }} */ (
+      list.result ?? {}
+    ).services;
+    Assert.equal(rows?.find((r) => r.name === "shop")?.stale, 1, "the row counts it");
+
+    // After a restart the mark comes from the profile: a find with the service named is the
+    // first thing an agent does, before any call or `:api` reads the marks.
+    await until(async () => {
+      const kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
+      return kept.shop?.ids.includes(PRODUCT);
+    }, "the mark is written");
+    await ApiHost.reloadRecordedForTests();
+    const again = await c.call("agent-api-find", { service: "shop", query: "products search" });
+    const after = String(/** @type {{ operations?: string }} */ (again.result ?? {}).operations)
+      .split("\n")
+      .find((l) => l.startsWith(`${PRODUCT}  `));
+    Assert.ok(after?.endsWith(mark), `still marked after a restart: ${after}`);
   });
 });
 

@@ -207,7 +207,7 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
       () =>
         shopNoticeText() ===
         "recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, " +
-          "or pick them in :api (Enter, p) · gone when Vimma quits",
+          "or pick them in :api (Enter, p) · it waits 7 days",
       "the stop says what it saw",
     );
     await until(() => !shopStatusText().includes("● rec"), "the mark goes");
@@ -271,7 +271,7 @@ async function stopsWith(reason, words, stopIt, back) {
     () =>
       shopNoticeText() ===
       `recording shop stopped, ${words}: 1 operation seen · not kept yet: ask an agent to use ` +
-        "shop, or pick them in :api (Enter, p) · gone when Vimma quits",
+        "shop, or pick them in :api (Enter, p) · it waits 7 days",
     `${reason}: the notice names the reason`,
   );
   Assert.equal(ApiRecorder.seen("shop")?.reason, reason, `${reason}: kept with its reason`);
@@ -362,7 +362,7 @@ addShopTask(async function the_caps_stop_a_recording() {
           shopNoticeText() ===
           "recording shop stopped, it observed 10 requests ([mcp] record_max_requests): " +
             "2 operations seen · not kept yet: ask an agent to use shop, or pick them in :api " +
-            "(Enter, p) · gone when Vimma quits",
+            "(Enter, p) · it waits 7 days",
         "the notice names the cap",
       );
       Assert.deepEqual(

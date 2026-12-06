@@ -43,6 +43,7 @@ import {
   askForgetUnused,
   askKeepPicked,
   keepRepicked,
+  askForgetRecording,
   askRemove,
   runApiRowKey,
 } from "./api-ops.mjs";
@@ -566,12 +567,18 @@ export function newWindowState(host, win, keymap, env) {
           });
           return;
         }
-        // docs/specs/recorded-apis.md behaviour 14: a seen list has no file to move aside.
+        // docs/specs/recorded-apis.md behaviour 14, decision 67: a recording that was not kept
+        // has no file to move aside; `d` asks before it forgets it, as `:api remove` does.
         if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
           const name = id.slice(SEEN_ID.length);
-          state.notice.show(`${name} is recorded, not kept: :api remove ${name} forgets it`, {
-            error: true,
-          });
+          state.apiList.close();
+          const said = askForgetRecording(
+            name,
+            (text, options) => state.notice.show(text, options),
+            (question, yes, no) => state.rename.ask(question, yes, no),
+            () => state.apiList.open(),
+          );
+          if (said) state.notice.show(said.text, { error: said.error, ms: said.ms });
           return;
         }
         state.apiList.close();

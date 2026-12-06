@@ -123,8 +123,8 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       () =>
         shopNoticeText() ===
         "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment)" +
-          " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone " +
-          "when Vimma quits",
+          " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it " +
+          "waits 7 days",
       "the stop says what it saw",
     );
     await until(() => shopStatusText().includes("○ shop not kept"), "it waits to be kept");
@@ -599,6 +599,10 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(seen.constants.defaults, [["source", "webshop"]], "one value kept");
+    // Decision 64: until the keep, the recording waits in the profile with its value.
+    const waiting = PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings", "shop.json");
+    await ApiRecorder.saved();
+    Assert.stringContains(await IOUtils.readUTF8(waiting), "webshop", "it waits with its value");
 
     const c = new Client(/** @type {number} */ (VimmaControl.port));
     await c.handshake({ protocol: 2, role: "agent" });
@@ -641,6 +645,8 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
       Assert.equal(await modeOf(toml), "600");
       const json = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.recorded.json"));
       Assert.ok(!json.includes("webshop"), "and not in the description");
+      await ApiRecorder.saved();
+      Assert.ok(!(await IOUtils.exists(waiting)), "the keep took its waiting file away");
       Assert.deepEqual(
         ApiHost.service("shop")?.defaults,
         [["source", "webshop"]],
