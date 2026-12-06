@@ -1019,21 +1019,32 @@ to RA8 and RA12 hold as they are written.
   (RA6): its reply's body is dropped unread and nothing of it is shaped, while the request
   still goes to RA15's filter, which keeps nothing of it but refuses a name it carried with
   another value, as before it was counted. The second is **never**
-  observed: Vimma reads its host name and its reply's media type, and **never** its address,
-  a header or a body. Of the second it holds the number for each host, at most 64 hosts by
-  name (a request to a host past them, or to one whose name is outside a host name's
-  characters, counts as gone elsewhere), and the description keeps the three hosts with the
-  most requests and the sum of the rest. The stop's notice, the seen list's view in `:api`,
+  observed: Vimma reads its host name and its reply's media type, and **never** a header or a
+  body. Its address is read once, in memory, only to tell whether it is a search's (a path
+  segment or a query name holding search, query, queries, suggest, suggestions or
+  autocomplete, or a query named `q`), and nothing of it is held but that answer for its host.
+  Of the second it holds the number for each host, at most 64 hosts by name (a request to a
+  host past them, or to one whose name is outside a host name's characters, counts as gone
+  elsewhere), and the description keeps three hosts, those a search went to first, then
+  those with the most requests, listed by their requests so that the file does not say which
+  was a search, and the sum of the rest (decision 55). The address is read only while its
+  answer can change the hosts named. A page can only choose
+  which of its own hosts are named, as it always could by sending more requests. The stop's notice, the seen list's view in `:api`,
   the head of what `vimma_api_find` returns for the name, the result of `vimma_api_record`'s
   stop and the kept description carry that line; a host's name is untrusted content there,
   held to the characters of a host name (lower-case letters, digits, `-` and `.`), cut at 60
   columns, inside the untrusted-content delimiters in a tool result (M90). The description's
   reader refuses a `notCovered` outside that form, so a hand-edited file cannot put other text
   in the line. A recording still observes, and a call still reaches, only the site's own
-  hosts (RA4, RA9; spec behaviours 69 and 70, decision 47).
+  hosts (RA4, RA9; spec behaviours 69 and 70, decisions 47 and 55).
   [`a_stop_says_what_the_recording_did_not_cover`](../../tests/browser/browser_vimma_api_record_uncovered.js),
   [`an_agents_stop_and_find_say_what_was_not_covered`](../../tests/browser/browser_vimma_api_record_uncovered.js),
   [`a_page_data_request_still_refuses_a_value_it_sent_otherwise`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`a_search_host_is_named_before_busier_ones`](../../tests/browser/browser_vimma_api_record_uncovered.js),
+  [`names the hosts a search went to before busier ones`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`%s is a search's`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`%s is not`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
+  [`a search is asked of an address only while its answer counts, and clear forgets it`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`a host outside a host name's characters is counted, never named`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`past MAX_COUNTED_HOSTS hosts a new one is counted without its name`](../../packages/vimma-core/test/recorded-uncovered.test.ts),
   [`anything outside its form is refused`](../../packages/vimma-core/test/recorded-description.test.ts),
