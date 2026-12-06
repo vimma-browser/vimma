@@ -4977,7 +4977,9 @@ question waits in its conversation for as long as the task runs:
   would be refused: a store's id, or the build number of the site's script, without which a
   shop may answer "Client version is too old". A recording keeps such a value only when the
   page sent the same one in at least three requests and it does not look like a sign-in, an
-  account or a person's details. The proposal's question lists each one before the agent's
+  account or a person's details. Your search words are never kept, even when you searched for
+  the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
+  always the agent's to fill, and a line of one already in the file is not sent. The proposal's question lists each one before the agent's
   purpose (`keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104`); `t`
   holds them for the try, and `k` writes them to the service's file as `[headers]` and
   `[defaults]`, where `:api` shows them and you can correct one by hand, such as a build

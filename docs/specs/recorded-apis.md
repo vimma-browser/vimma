@@ -1116,6 +1116,20 @@ value is kept.
     4, in place of tests 3 and 4 on the whole value, and by its own operation's requests in
     place of test 1.
 
+    A parameter named for a search's words is never kept, whatever the four tests say,
+    because a word searched three times is the person's, not the site's (decision 51). Its
+    name, in any case and split into words as agent-apis behaviour 50 splits them, holds `q`,
+    `s`, `k` or `kw` as a whole word, or search, query, queries, keyword, term, text, phrase,
+    find, lookup, suggest or autocomplete with an ending as behaviour 50 matches it; or its
+    letters, in lower case and without breaks, hold search, query, queries, keyword, phrase,
+    lookup, suggest or autocomplete anywhere (`searchterm`, `querystring`). The rule holds for
+    a query parameter, a top-level field of a JSON body and a GraphQL variable alike, and for
+    a bracketed part of a name (`filter[q]`). So `q`, `Q`, `searchTerm`, `search_term`,
+    `keywords`, `text` and `filter[q]` are never kept, and `storeId`, `source`, `context`,
+    `qty` and `page[size]` are judged by the four tests. A search's words in a path, such as
+    those of a search sent by `POST` that behaviour 68 offers to keep as a read
+    (`/api/product-search/{p1}`), are a path segment's value, which behaviour 58 never keeps.
+
     How the tests are read, where their words leave room:
     - **Names.** A header's name is compared without regard to case, a parameter's as it is
       written. A name that one request carries twice with two values is not constant.
@@ -1217,7 +1231,10 @@ value is kept.
       query parameter, a field or a variable, with a value that is a string of 1 to 256
       printable ASCII characters, an integer or a boolean. It refuses a name that reads as a
       credential's by the words of agent-apis behaviour 52 and a method-override name of
-      behaviour 37.
+      behaviour 37. A line named for a search's words (behaviour 57) is read and is no
+      error, but no call sends it (behaviour 61), and `:api` marks it
+      (`q oat · never sent: a search's words are the agent's`), so that the user can delete
+      it (decision 51).
 
     A keep writes only values that passed the filter, and the filter keeps no name that the
     reader refuses (behaviour 57), so a keep never writes a line that is an error. A line
@@ -1270,7 +1287,9 @@ value is kept.
       holds one, when the agent's arguments leave it out. An argument the agent passes is
       sent as it is, and a parameter that the description names as derived (behaviour 63)
       takes no default. In a query the value is sent as its text, and a body field or a
-      variable is filled with the JSON type the table gives.
+      variable is filled with the JSON type the table gives. A line named for a search's
+      words (behaviour 57) fills nothing: a call that leaves such a parameter out sends none,
+      and `vimma_api_find` does not mark it (decision 51).
 
     A kept value **must** be sent only in a request of its own service, built as behaviour
     23 builds every recorded request: to `https` on one of the site's own hosts. It **must
@@ -2952,6 +2971,34 @@ Facts of other tools:
     ends, in place of one line each (agent-chat-v2 V32): a task keeps its first 50 record
     lines, and 43 lines of writes would leave a payment's line among the `and N more`, so that
     the model would not know next week that the order was paid.
+51. **A search's words are never a value the site sends every time.** A parameter named for
+    a search's words (behaviour 57) is never kept, and a line of one in `[defaults]` is never
+    sent, because the words are the person's choice in each search, not a constant of the
+    site: a recording in which the user searched for `oat` three times passed all four tests
+    with `q oat`, and a keep then wrote it, so that every later call that left `q` out
+    searched for oat without the agent asking for it. The four tests cannot tell such a value
+    from a store's code, since both are short words repeated on one host, so the rule is by
+    name: sites name a search's words with a small set of words (`q`, `s`, `query`,
+    `search`, `searchTerm`, `keywords`, `text`), and refusing one of them costs a call at
+    most a value that the agent passes itself, while keeping one sends the person's old
+    words with the agent's next search and shows them in a file of constants. The short
+    names are matched as whole words only, because as part of a word they are part of many
+    names by chance (`qty`, `sku`), and `term`, `text` and `find` are matched as words only,
+    because `determined` and `context` hold them. A header is not held to the rule, because
+    a header's value is set by the page's script and is not a field a person types into;
+    behaviour 58's tests judge it. A search's words in a path are already never kept
+    (behaviour 58). A line of a search's words that a file already holds, written by a keep
+    before this rule or by the user, is read and not sent, and `:api` marks it, because an
+    error at that line would put the whole service out of use for a line that is harmless
+    once it is not sent, and because a new recording's `y` removes no line of the tables
+    (behaviour 60), so a later keep could not drop it. Rejected: refusing every parameter of
+    an operation that reads as a search, because a search also carries the site's own
+    constants (`storeId`, `source`), which the call needs and the agent cannot guess.
+    Rejected: an error at the line, for the reason above. Rejected: dropping the line at the
+    next keep, because that keep may never come and the line is sent until then. The
+    accepted risk: a search's words under a name the list does not hold (`w`, `input`) pass
+    the tests when the same words were searched three times; the question of the keep shows
+    them (decision 40), and a line the user deletes is not sent.
 
 ## Security and privacy
 
@@ -3517,7 +3564,10 @@ Vitest (`packages/vimma-core`):
   and beside each word of its list, joined or not (`authCode`, `otp_code`, `verificationcode`,
   `pinCode`, `discountCode`, `postCode`, `zipcode`, `code_verifier`, `code_challenge`), and is not
   refused for `code` beside another word (`storeCode`, `countryCode`, `langCode`, `shippingCode`); a
-  name the file's reader refuses is never kept (`keyword`, `apikey`); a value constant in two
+  name the file's reader refuses is never kept (`keyword`, `apikey`); a name of a search's words
+  (`q`, `Q`, `s`, `k`, `kw`, `searchTerm`, `search_term`, `searchterm`, `keywords`, `text`,
+  `filter[q]`) is never kept, in a query or a body, while `storeId` sent with it is, and
+  `context`, `qty` and `page[size]` are judged by the four tests; a value constant in two
   requests is not kept, in three it is, and a fourth request with
   another value drops it; a name carried twice in one request with two values is not
   constant; requests are counted across the operations of one host, and a name that another
@@ -3573,7 +3623,9 @@ Vitest (`packages/vimma-core`):
   its name; a default fills only a parameter the agent left out, as text in a query and
   with the table's JSON type in a body, and never a derived parameter; a kept `Accept` and
   `Content-Type` take the place of Vimma's own; whatever the tables hold, every request is
-  `https` on an own host (property); a read of unknown type is sent by `GET` only, and an
+  `https` on an own host (property); a `[defaults]` line of a search's words fills nothing,
+  in a query, a body or a GraphQL variable, and no signature marks it
+  (`recorded-send.test.ts`); a read of unknown type is sent by `GET` only, and an
   index that calls one sent by `POST` a read is refused; a derived parameter that the agent
   passes is sent as it is, one left out without a grant is refused, and a fetched value
   that holds a word of behaviour 8 or equals another operation's literal is refused.
@@ -3594,7 +3646,7 @@ Vitest (`packages/vimma-core`):
 - `agent-store.test.ts`: a record line of a call names a parameter that Vimma filled in or
   fetched without its value, so that `modelMessages` sends a later task's model none.
 - `api-list.test.ts`: the view lists kept values escaped and marks one that no operation
-  takes; an operation's row shows its kept media types; a seen list's view shows its kept
+  takes, and one of a search's words as never sent; an operation's row shows its kept media types; a seen list's view shows its kept
   values, the telemetry count and the line of behaviour 69.
 - `api-services.test.ts`: a stop's notice with the telemetry count and the line of
   behaviour 69, with at most three hosts.
@@ -3624,7 +3676,10 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
   sends the values its question showed; an edit of a line by hand changes what is sent and
   ends a standing allowance; a new recording's diff shows a changed build number and its
   `y` writes it; a kept value goes to no other host, and the fixture's redirect is not
-  followed; a conversation's later task is sent no kept value in its record.
+  followed; a conversation's later task is sent no kept value in its record. A search for
+  the same word three times keeps the store and the build header but not the word, the
+  question and the file do not hold it, and a call that leaves `q` out sends no `q`, also
+  with a line of `q` written into the file by hand (`browser_vimma_api_record_send.js`).
 - `browser_vimma_api_record_shop.js`: the fixture's own media type is recorded, named in
   the question and sent, and without it the fixture answers 401; a JSON body the page sent
   as `text/plain` is sent as `text/plain`; sibling endpoints with list replies are separate

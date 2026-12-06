@@ -22,7 +22,8 @@
  * - with the service's kept values (behaviour 61): a `[headers]` value only with an operation
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
  *   parameter, a JSON body's top-level field or a GraphQL variable of its name that the agent
- *   left out; so they go only where this request goes;
+ *   left out, and never one named for a search's words (decision 51); so they go only where this
+ *   request goes;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
@@ -40,7 +41,7 @@ import {
   MAX_DEFAULTS,
   MAX_HEADERS,
 } from "../config/apis-file.mjs";
-import { DEFAULT_NAME, METHOD_OVERRIDE } from "./api-words.mjs";
+import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptMediaType } from "./recorded-constants.mjs";
 import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
@@ -202,7 +203,9 @@ function keptOf(headers, defaults, unusable) {
   if (h.length > MAX_HEADERS || d.length > MAX_DEFAULTS) unusable();
   if (new Set(h.map(([name]) => name.toLowerCase())).size !== h.length) unusable();
   if (new Set(d.map(([name]) => name)).size !== d.length) unusable();
-  return { headers: h, defaults: d };
+  // Decision 51: a search's words are the agent's own, so a line of them is read and never sent,
+  // and a call that leaves them out searches for nothing rather than for an old word.
+  return { headers: h, defaults: d.filter(([name]) => !searchName(name)) };
 }
 
 /**

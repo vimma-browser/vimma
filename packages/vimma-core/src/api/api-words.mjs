@@ -3,10 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * How Vimma reads the words of a name, an id or a path (agent-apis behaviour 50), and the account
- * and method-override names of recorded-apis behaviour 37. A leaf: api-allowance.mjs, which offers
- * a write's standing allowance, and recorded-constants.mjs, the filter of the values a recording
- * keeps, both read names by them. Pure.
+ * How Vimma reads the words of a name, an id or a path (agent-apis behaviour 50), the account
+ * and method-override names of recorded-apis behaviour 37, and the names of a search's words
+ * (recorded-apis decision 51). A leaf: api-allowance.mjs, which offers a write's standing
+ * allowance, recorded-constants.mjs, the filter of the values a recording keeps, and the code that
+ * sends a recorded service's `[defaults]` all read names by them. Pure.
  */
 /**
  * Words a recorded write's names must not hold for `m` (recorded-apis behaviour 37, decision 24):
@@ -130,3 +131,55 @@ export function holds(words, phrase) {
  * a field or a variable, with up to three bracketed parts (`filter[q]`).
  */
 export const DEFAULT_NAME = /^[A-Za-z_$][\w$-]{0,63}(?:\[[\w$-]{0,32}\]){0,3}$/;
+
+/**
+ * The short names sites give a search's words (`q`, WordPress's `s`, `k`, `kw`), matched as a
+ * whole word of the name, since as part of a word they are part of many names by chance.
+ */
+const SEARCH_SHORT = Object.freeze(["q", "s", "k", "kw"]);
+/** The words of a search's words' name, matched as holds matches them (recorded-apis decision 51). */
+const SEARCH_NAME_WORDS = Object.freeze([
+  "search",
+  "query",
+  "queries",
+  "keyword",
+  "term",
+  "text",
+  "phrase",
+  "find",
+  "lookup",
+  "suggest",
+  "autocomplete",
+]);
+/**
+ * Those matched anywhere in a name's letters as well, since sites write `searchterm` and
+ * `querystring` as often as `searchTerm`: the words of five letters or more, none of which is
+ * part of a common name by chance. `term` and `text` are (`determined`, `context`), and so is
+ * `find`, so the three are matched as words only.
+ */
+const SEARCH_INSIDE = Object.freeze([
+  "search",
+  "query",
+  "queries",
+  "keyword",
+  "phrase",
+  "lookup",
+  "suggest",
+  "autocomplete",
+]);
+
+/**
+ * Whether a parameter's name, in any case, reads as the name of a search's words (recorded-apis
+ * behaviour 57 and decision 51): a search's words are the person's, so the same word searched
+ * three times is never a value the site sends every time, and a call never sends one the agent
+ * left out. A query parameter, a top-level body field or a GraphQL variable alike, and a bracketed
+ * part too (`filter[q]`).
+ * @param {string} name
+ */
+export function searchName(name) {
+  const words = wordsOf(name);
+  if (words.some((w) => SEARCH_SHORT.includes(w))) return true;
+  if (SEARCH_NAME_WORDS.some((w) => holds(words, w))) return true;
+  const letters = name.toLowerCase().replace(/[^a-z]/g, "");
+  return SEARCH_INSIDE.some((w) => letters.includes(w));
+}
