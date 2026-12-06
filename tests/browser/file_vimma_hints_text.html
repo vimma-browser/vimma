@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_hints_text.js (docs/specs/hint-text-filter.md): links with text,
+   - an icon link named by aria-label, an image link named by its alt, an image link with no
+   - text, a button, a field with a placeholder and a value, seven links with the same text and
+   - a cross-origin frame. Every target is on screen at once. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma hints text</title>
+    <style>
+      body {
+        margin: 8px;
+        font: 14px/1.4 sans-serif;
+      }
+      nav a,
+      .more a {
+        margin-right: 12px;
+      }
+      img {
+        width: 16px;
+        height: 16px;
+        vertical-align: middle;
+      }
+      iframe {
+        width: 200px;
+        height: 40px;
+        border: 0;
+      }
+      #notes {
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <a id="guide" href="#guide-page">Guide</a>
+      <a id="download" href="#download-page">Download</a>
+      <a id="settings" href="#settings-page">Settings</a>
+      <input id="field" placeholder="search the docs" value="secret-value-xyz" />
+    </nav>
+    <div>
+      <a id="started" href="#started-page">Getting started</a>
+      <a id="reference" href="#reference-page">Settings reference</a>
+      <a id="release" href="#notes">Release notes</a>
+      <a id="problem" href="#problem-page">Report a problem</a>
+    </div>
+    <div>
+      <a id="mail" href="#mail-page" aria-label="Zebra mail"
+        ><svg width="16" height="16"><rect width="16" height="16" /></svg
+      ></a>
+      <a id="zebra" href="#zebra-page"
+        ><img alt="Zebra stripes" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="
+      /></a>
+      <a id="bare" href="#bare-page"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" /></a>
+      <button id="button" type="button">Quokka button</button>
+    </div>
+    <div class="more">
+      <a id="m1" href="#more-1">Read more</a>
+      <a id="m2" href="#more-2">Read more</a>
+      <a id="m3" href="#more-3">Read more</a>
+      <a id="m4" href="#more-4">Read more</a>
+      <a id="m5" href="#more-5">Read more</a>
+      <a id="m6" href="#more-6">Read more</a>
+      <a id="m7" href="#more-7">Read more</a>
+    </div>
+    <iframe id="frame"></iframe>
+    <p id="notes">Notes of this release.</p>
+    <script>
+      // The frame from another origin, so another process (file_vimma_hints_frame.html).
+      const frame = document.getElementById("frame");
+      frame.src = location.href
+        .replace("example.com", "example.org")
+        .replace(/file_vimma_hints_text\.html.*$/, "file_vimma_hints_frame.html");
+      document.getElementById("button").addEventListener("click", () => {
+        document.title = "pressed";
+      });
+    </script>
+  </body>
+</html>

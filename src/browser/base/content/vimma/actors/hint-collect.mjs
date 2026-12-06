@@ -11,6 +11,7 @@ import {
   HINT_REPLY_MAX_FRAMES,
   HINT_REPLY_MAX_HREF,
   HINT_REPLY_MAX_TARGETS,
+  HINT_FILTER_MAX_TEXT,
   HINT_REPLY_MAX_TEXT,
   innermostHover,
 } from "../core/hints.mjs";
@@ -804,4 +805,111 @@ export function linkText(el) {
     el.querySelector("img[alt]")?.getAttribute("alt") ||
     "";
   return raw.replace(/\s+/g, " ").trim().slice(0, HINT_REPLY_MAX_TEXT);
+}
+
+/** Inputs that are buttons and show their `value` (hint-text-filter decision 6). */
+const VALUE_BUTTONS = new Set(["button", "submit", "reset"]);
+/**
+ * Elements whose text nodes the filter's walk skips: not shown, or a field's default value or
+ * choices.
+ */
+const UNSHOWN = new Set(["script", "style", "noscript", "template", "textarea", "option"]);
+
+/**
+ * Whether `el` holds what the user writes: a text field, a text area, a list box or an editable
+ * region. Its value is never read for the filter (hint-text-filter decision 6).
+ * @param {Element} el
+ */
+function isField(el) {
+  const name = el.localName;
+  if (name === "textarea" || name === "select") return true;
+  if (name === "input") return !VALUE_BUTTONS.has(/** @type {HTMLInputElement} */ (el).type);
+  return isHTMLElement(el) && el.isContentEditable;
+}
+
+/**
+ * The first text inside `el`, in document order, collapsed, up to `max` code units: a walk over
+ * its text nodes that stops there, because a text block can hold a whole article and only its
+ * start is matched (hint-text-filter decision 6, Limits).
+ * @param {Element} el
+ * @param {number} max
+ */
+function leadingText(el, max) {
+  const walker = el.ownerDocument.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */);
+  let out = "";
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const parent = /** @type {Element | null} */ (n.parentNode);
+    if (!parent || UNSHOWN.has(parent.localName)) continue;
+    // What the user writes in an editable region stays in the page (decision 6).
+    if (isHTMLElement(parent) && parent.isContentEditable) continue;
+    // A slice bounds the work on one huge text node; past it this node adds nothing more.
+    out = (out + /** @type {Text} */ (n).data.slice(0, max * 4)).replace(/\s+/g, " ");
+    if (out.trimStart().length >= max) break;
+  }
+  return out;
+}
+
+/**
+ * What a target says, for the user's text filter (docs/specs/hint-text-filter.md decision 6):
+ * the first of these that is not empty, what is drawn before what is only announced. Its
+ * rendered text unless it is a field; a button input's value; a field's placeholder; the
+ * rendered text of the labels of a field, a check box or a radio button; its `aria-label`, its
+ * `title`, the alt of an image inside. A text block, and a hover target that is one or was found
+ * by its listeners, is read by its first text nodes. Never a field's value. White space
+ * collapsed, at most HINT_FILTER_MAX_TEXT code units; the parent checks the bound again.
+ * @param {Element} el
+ * @param {string} kind  the target's kind
+ * @param {string} [hoverKind]  a hover target's
+ * @returns {string}
+ */
+export function targetText(el, kind, hoverKind) {
+  const max = HINT_FILTER_MAX_TEXT;
+  /** @param {string | null | undefined} s */
+  const clean = (s) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  const field = isField(el);
+  // A target that wraps an editable region (a card around an editor) is read by the walk too,
+  // which skips that region's text, as innerText would not.
+  const walked =
+    !field &&
+    (kind === "block" ||
+      hoverKind === "block" ||
+      hoverKind === "listener" ||
+      !!el.querySelector('[contenteditable]:not([contenteditable="false"])'));
+  if (walked) {
+    const text = clean(leadingText(el, max));
+    if (text) return text;
+  }
+  const html = isHTMLElement(el) ? el : null;
+  if (!walked && !field) {
+    const text = clean(html ? html.innerText : el.textContent);
+    if (text) return text;
+  }
+  if (isHTML(el, "input")) {
+    if (VALUE_BUTTONS.has(el.type)) {
+      const text = clean(el.value);
+      if (text) return text;
+    }
+    if (field) {
+      const text = clean(el.placeholder);
+      if (text) return text;
+    }
+    for (const label of el.labels ?? []) {
+      const text = clean(/** @type {HTMLElement} */ (label).innerText);
+      if (text) return text;
+    }
+  } else if (isHTML(el, "textarea")) {
+    const text = clean(el.placeholder);
+    if (text) return text;
+  }
+  if (isHTML(el, "textarea") || isHTML(el, "select")) {
+    for (const label of el.labels ?? []) {
+      const text = clean(/** @type {HTMLElement} */ (label).innerText);
+      if (text) return text;
+    }
+  }
+  return clean(
+    el.getAttribute("aria-label") ||
+      el.getAttribute("title") ||
+      el.querySelector("img[alt]")?.getAttribute("alt"),
+  );
 }
