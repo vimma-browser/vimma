@@ -3584,10 +3584,12 @@ export const ApiHost = {
    * What a find of a recorded service or a seen list reads (recorded-apis behaviours 15 and 22,
    * I13): the description's whole index, `only` for a service in force for `owner` (null for a
    * seen list nobody approved), its `read_ops` and what its recording did not cover (behaviour
-   * 69); null when `name` is neither.
+   * 69) and the ids marked stale under its description (behaviour 29); null when `name` is
+   * neither.
    * @param {string} name @param {ConnId | null} owner
    * @returns {Promise<{ index: ApiIndex, only: readonly string[] | null,
-   *   readOps: readonly string[], notCovered: NotCovered | null } | { error: string } | null>}
+   *   readOps: readonly string[], notCovered: NotCovered | null, stale: string[] }
+   *   | { error: string } | null>}
    */
   async recordedFind(name, owner) {
     const kept = serviceNamed(name);
@@ -3600,6 +3602,7 @@ export const ApiHost = {
         only: (liveWidening(name, owner)?.service ?? kept).only,
         readOps: kept.readOps,
         notCovered: r.description.notCovered ?? null,
+        stale: [...staleOf(name, r.description)],
       };
     }
     const t = liveTry(name, owner);
@@ -3610,6 +3613,7 @@ export const ApiHost = {
             only: t.service.only,
             readOps: [],
             notCovered: t.description.notCovered ?? null,
+            stale: [...staleOf(name, t.description)],
           }
         : null;
     }
@@ -3620,6 +3624,7 @@ export const ApiHost = {
           only: null,
           readOps: [],
           notCovered: seen.description.notCovered ?? null,
+          stale: [],
         }
       : null;
   },
@@ -3995,6 +4000,19 @@ export const ApiHost = {
    */
   isTried(name, owner) {
     return !serviceNamed(name) && !!liveTry(name, owner);
+  },
+
+  /**
+   * Whether the recorded operation `id`, in force for a caller, is outside the kept file of
+   * `name`: only a widening that caller tries adds such an operation, and it reads only until
+   * `:api keep` writes it (recorded-apis behaviour 19), as a try's do. Read from the file rather
+   * than from the widening, so that a widening that ends while a call waits still counts.
+   * `isTried` is false for a widening of a kept file, so a call checks this as well.
+   * @param {string} name @param {string} id
+   */
+  outsideKept(name, id) {
+    const kept = serviceNamed(name);
+    return !!kept && isRecorded(kept) && !(kept.only ?? []).includes(id);
   },
 
   /**

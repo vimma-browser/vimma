@@ -201,6 +201,27 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
   });
 });
 
+// Behaviour 29: a find marks a stale operation's line with the next step, so that the next agent
+// uses the pages instead of a call that is refused; a fresh one is not marked.
+addShopTask(async function a_find_marks_a_stale_operation() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("html", { path: "/api/products" });
+    Assert.stringContains((await productRead(c)).error?.message ?? "", "no longer matches");
+    const found = await c.call("agent-api-find", { service: "shop", query: "products search" });
+    const lines = String(
+      /** @type {{ operations?: string }} */ (found.result ?? {}).operations,
+    ).split("\n");
+    const line = (/** @type {string} */ id) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
+    const mark = "  stale: use the site's pages until the user records shop again";
+    Assert.ok(line(PRODUCT).endsWith(mark), `the stale one is marked: ${line(PRODUCT)}`);
+    Assert.ok(line("get-api-search").length > 0, "the fresh one is listed");
+    Assert.ok(!line("get-api-search").includes("stale"), "the fresh one is not marked");
+    const sig = await c.call("agent-api-find", { service: "shop", operation: PRODUCT });
+    const signature = String(/** @type {{ signature?: string }} */ (sig.result ?? {}).signature);
+    Assert.stringContains(signature, mark, "its signature too");
+  });
+});
+
 // Behaviour 29: the fields every reply of an operation seen fewer than three times held say too
 // little of what the site always sends, so a reply without them is no drift (the search was seen
 // twice).

@@ -177,6 +177,80 @@ describe("status bar segments", () => {
     expect(hint?.text).not.toContain("go there");
   });
 
+  // docs/specs/hint-text-filter.md decision 11: the filter, and how many targets it leaves.
+  test("text filtering shows the filter and the targets it leaves", () => {
+    const seg = (hint: StatusInput["hint"]) =>
+      statusSegments({ mode: "hint", hint }).find((s) => s.id === "hint");
+    const f = { action: "hint.follow" as const, label: "1", text: true as const };
+    expect(seg({ ...f, filter: "set", shown: 2, all: 9 })).toMatchObject({
+      text: '"set" · 2 of 9',
+      fg: "--vimma-fg-bright",
+      priority: 1,
+      cut: "end",
+    });
+    // gF's outcome follows the count; a number has no upper case, so only the background half.
+    const gF = { ...f, action: "hint.follow_new_tab" as const, filter: "set", shown: 2, all: 9 };
+    expect(seg(gF)?.text).toBe('"set" · 2 of 9 · 1 background');
+    const fg = { ...gF, action: "hint.follow_new_tab_fg" as const };
+    expect(seg(fg)?.text).toBe('"set" · 2 of 9 · 1 go there');
+    // An empty filter shows what label typing shows: nothing for f, the outcome for gF.
+    expect(seg({ ...f, filter: "", shown: 9, all: 9 })).toBeUndefined();
+    expect(seg({ ...gF, filter: "", shown: 9, all: 9 })?.text).toBe("1 background");
+    // The quotes show a trailing space.
+    expect(seg({ ...f, filter: "read ", shown: 3, all: 9 })?.text).toBe('"read " · 3 of 9');
+  });
+
+  test("a filter wider than 24 columns shows an ellipsis and its last 23", () => {
+    const filter = "abcdefghij".repeat(3);
+    const hint = { action: "hint.follow" as const, label: "1", text: true as const };
+    const text = statusSegments({ mode: "hint", hint: { ...hint, filter, shown: 1, all: 9 } }).find(
+      (s) => s.id === "hint",
+    )?.text;
+    expect(text).toBe(`"…${filter.slice(-23)}" · 1 of 9`);
+    const fits = "x".repeat(24);
+    expect(
+      statusSegments({ mode: "hint", hint: { ...hint, filter: fits, shown: 1, all: 9 } }).find(
+        (s) => s.id === "hint",
+      )?.text,
+    ).toBe(`"${fits}" · 1 of 9`);
+    // Wide characters count two columns each.
+    const wide = "漢".repeat(13);
+    expect(
+      statusSegments({ mode: "hint", hint: { ...hint, filter: wide, shown: 1, all: 9 } }).find(
+        (s) => s.id === "hint",
+      )?.text,
+    ).toBe(`"…${"漢".repeat(11)}" · 1 of 9`);
+  });
+
+  test("a hint session with text filtering says how to type, once", () => {
+    let last: Announced = { mode: "normal", notFound: null };
+    const said: string[] = [];
+    const speak = (input: Parameters<typeof statusAnnouncement>[1]) => {
+      const r = statusAnnouncement(last, input);
+      if (r.text !== null) said.push(r.text);
+      last = r.last;
+    };
+    const f = { action: "hint.follow" as const, label: "1", text: true as const };
+    speak({ mode: "hint", hint: { ...f, filter: "", shown: 9, all: 9 } });
+    speak({ mode: "hint", hint: { ...f, filter: "s", shown: 4, all: 9 } });
+    speak({ mode: "normal" });
+    const gF = { ...f, action: "hint.follow_new_tab" as const };
+    speak({ mode: "hint", hint: { ...gF, filter: "", shown: 9, all: 9 } });
+    speak({ mode: "normal" });
+    // The status may arrive after the mode was said: the sentence comes then.
+    speak({ mode: "hint", hint: null });
+    speak({ mode: "hint", hint: { ...f, filter: "", shown: 9, all: 9 } });
+    speak({ mode: "hint", hint: { ...f, filter: "", shown: 9, all: 9 } });
+    expect(said).toEqual([
+      "hint mode: type text to filter, a number to pick",
+      "normal mode",
+      "hint mode: type text to filter, a number to pick. new tab: opens in the background",
+      "normal mode",
+      "hint mode",
+      "type text to filter, a number to pick",
+    ]);
+  });
+
   test("starting gF's hints announces both outcomes once", () => {
     let last: Announced = { mode: "normal", notFound: null };
     const said: string[] = [];
