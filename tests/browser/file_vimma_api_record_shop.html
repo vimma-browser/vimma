@@ -176,6 +176,22 @@
           },
         );
       }
+      /** A store's products by the store's long id, which the reply names back (S-kaupat). */
+      function storeProducts(q) {
+        return send(
+          "GET",
+          `/api/store/products?${new URLSearchParams({ q, storeId: "513971200" })}`,
+        );
+      }
+      /** A search with the page's own setup, as Lidl's page sends it on a filter's click. */
+      function editionSearch(q) {
+        const setup = { assortment: "FI", locale: "fi_FI", version: "2.1.0", offset: "0" };
+        return send("GET", `/api/edition/search?${new URLSearchParams({ q, ...setup })}`);
+      }
+      /** A text the page loads with its locale spelt otherwise than its search spells it. */
+      function disclaimer() {
+        return send("GET", `/api/disclaimer?${new URLSearchParams({ locale: "fi-FI" })}`);
+      }
       /** A store's favourite, with the token the store hands out to its page. */
       async function storeFavourite(productId) {
         const build = { "X-Shop-Build": "25104" };

@@ -13,6 +13,7 @@ import {
   recordedWriteOnNotice,
 } from "../src/api/recorded-propose.mjs";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
+import { keptFor } from "../src/api/recorded-constants.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 
@@ -510,6 +511,57 @@ describe("kept values in a proposal (behaviours 59 and 60)", () => {
     expect(back.service?.defaults).toEqual(VALUES.defaults);
     // Without values, no table.
     expect(recordedFileText(accepted().proposal)).not.toMatch(/\[headers\]|\[defaults\]/);
+  });
+});
+
+// Decision 60: a value kept with the operations that sent it is written only when the operations
+// a keep names agree on it, so that it goes only where the site's own page sent it.
+describe("values kept per operation in a proposal (decision 60)", () => {
+  const SCOPED = {
+    headers: [] as [string, string][],
+    defaults: [["assortment", "FI"]] as [string, string | number | boolean][],
+    scoped: [
+      ["lang", "fi-FI", ["post-api-basket-items"]],
+      ["lang", "fi_FI", [READ, GQL]],
+    ] as [string, string | number | boolean, string[]][],
+    more: 0,
+  };
+
+  test("the keep writes the value of the operations it names, and drops the rest", () => {
+    const { proposal } = accepted({ only: [READ, GQL] }, { constants: SCOPED });
+    expect(proposal.values).toEqual({
+      headers: [],
+      defaults: [
+        ["assortment", "FI"],
+        ["lang", "fi_FI"],
+      ],
+      more: 0,
+    });
+    const text = recordedFileText(proposal);
+    expect(text).toContain('\n[defaults]\n"assortment" = "FI"\n"lang" = "fi_FI"\n');
+    expect(parseServiceFile("shop.toml", text, { recorded: true }).errors).toEqual([]);
+    expect(recordedProposeWhat(proposal, { signIn: "conversation" as const }).values).toEqual([
+      ["assortment", "FI"],
+      ["lang", "fi_FI"],
+    ]);
+  });
+
+  test("operations that sent two values of a name keep none of it", () => {
+    const { proposal } = accepted({ only: [READ, WRITE] }, { constants: SCOPED });
+    expect(proposal.values?.defaults).toEqual([["assortment", "FI"]]);
+  });
+
+  test("keptFor: none of an operation outside the keep, and the service's values as they are", () => {
+    expect(keptFor(SCOPED, [WRITE])).toEqual({
+      headers: [],
+      defaults: [
+        ["assortment", "FI"],
+        ["lang", "fi-FI"],
+      ],
+      more: 0,
+    });
+    expect(keptFor(SCOPED, ["get-other"]).defaults).toEqual([["assortment", "FI"]]);
+    expect(keptFor(null, [READ])).toEqual({ headers: [], defaults: [], more: 0 });
   });
 });
 

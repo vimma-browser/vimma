@@ -26,6 +26,7 @@ import {
   RECORDED_ID,
   isOwnHost,
 } from "./recorded-description.mjs";
+import { keptFor } from "./recorded-constants.mjs";
 import { isCheckoutBasket, relabelRefusal } from "./recorded-index.mjs";
 import { readsAsPaying } from "./recorded-shape.mjs";
 
@@ -60,9 +61,11 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  */
 
 /**
- * The values the filter of behaviours 57 and 58 kept beside a seen list.
+ * The values the filter of behaviours 57 and 58 kept beside a seen list. `scoped`: the values of
+ * decision 60, each [name, value, ids] with the operations whose requests sent it, written only
+ * by keptFor (recorded-constants.mjs); absent from a proposal's values, which keptFor made.
  * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   more: number }} KeptValues
+ *   scoped?: [string, string | number | boolean, string[]][], more: number }} KeptValues
  */
 
 /** No kept value. @returns {KeptValues} */
@@ -359,7 +362,7 @@ function proposalOf(name, purpose, description, named, values = noValues()) {
     writes,
     total: description.operations.length,
     recorded: description.recorded,
-    values: structuredClone(values),
+    values: keptFor(values, named),
     media: [...reads, ...writes].flatMap((id) => {
       const op = chosen.find((o) => o.id === id);
       /** @type {MediaEntry[]} */

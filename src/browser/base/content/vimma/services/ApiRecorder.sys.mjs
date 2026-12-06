@@ -63,7 +63,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @typedef {{ name: string, site: string, description: RecordedDescription, stoppedAt: number,
  *   reason: StopReason, constants: ConstantValues }} SeenRecording
  * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   more: number }} ConstantValues
+ *   scoped?: [string, string | number | boolean, string[]][], more: number }} ConstantValues
+ *   `scoped`: the values kept with the operations that sent them (decision 60)
  */
 /**
  * What the recorder needs of higher folders, handed to `init` by vimma.js: whether MCP is on and

@@ -2636,7 +2636,11 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
       api("/api/checkout?storeId=K204"),
       api("/api/checkout?storeId=K204"),
       api("/api/checkout?storeId=K204"),
-      obs({ replyBody: JSON.stringify({ storeId: "K204" }) }),
+      // Without the fixture's lang=fi, an edition's value that one request keeps (decision 60).
+      obs({
+        url: "https://shop.example/api/products/17",
+        replyBody: JSON.stringify({ storeId: "K204" }),
+      }),
     );
     expect(shapes.constants().defaults).toEqual([]);
   });
@@ -2744,7 +2748,10 @@ describe("RecordingShapes.constants: the review's findings", () => {
     );
     many.push("qwkzmxnbvcpl");
     expect(
-      record(obs({ replyCookies: many }), ...thrice(q("ref=qwkzmxnbvcpl"))).constants().defaults,
+      record(
+        obs({ url: "https://shop.example/api/products/17", replyCookies: many }),
+        ...thrice(q("ref=qwkzmxnbvcpl")),
+      ).constants().defaults,
     ).toEqual([]);
   });
 
@@ -2826,5 +2833,64 @@ describe("RecordingShapes.constants: the review's findings", () => {
         expect(JSON.stringify(record(o, o, o).constants())).not.toContain(value);
       }),
     );
+  });
+});
+
+// Decision 60: values the page always sends, which real shops' recordings left out. S-kaupat's
+// GraphQL reads send storeId, which each reply names back; Lidl's search, sent once on a filter's
+// click, needs assortment, locale and version, and another of its reads sends locale otherwise.
+describe("RecordingShapes.constants: an echoed value and values kept per operation (decision 60)", () => {
+  const HASH = "85a4eed2f0a1e3269ac49b94276ca952922568369d85ddd5dcee34481e4c0f91";
+  const ext = encodeURIComponent(JSON.stringify({ persistedQuery: { sha256Hash: HASH } }));
+  const products = (queryString: string) =>
+    obs({
+      url:
+        `https://api.shop.example/?operationName=RemoteFilteredProducts&variables=` +
+        `${encodeURIComponent(JSON.stringify({ storeId: "513971200", queryString }))}` +
+        `&extensions=${ext}`,
+      replyBody: JSON.stringify({ data: { store: { id: "513971200", products: { total: 3 } } } }),
+    });
+
+  test("a value the page sent before any reply held it is kept, though later replies name it", () => {
+    const kept = record(products("maito"), products("kahvi"), products("leipä")).constants();
+    expect(kept.defaults).toEqual([["storeId", "513971200"]]);
+  });
+
+  test("a value a reply held before the page first sent it is still refused", () => {
+    const store = obs({
+      url: "https://api.shop.example/store/current",
+      replyBody: JSON.stringify({ store: { id: "513971200" } }),
+    });
+    const kept = record(store, products("maito"), products("kahvi"), products("leipä"));
+    expect(kept.constants().defaults).toEqual([]);
+  });
+
+  test("a search sent once keeps its edition's values, and a locale with its own operation", () => {
+    const search = obs({
+      url:
+        "https://shop.example/q/api/search?q=kahvi&category=Ruoka%20ja%20juoma&fetchsize=48" +
+        "&locale=fi_FI&assortment=FI&offset=0&version=2.1.0",
+      replyBody: JSON.stringify({ numFound: 5, items: [] }),
+    });
+    const disclaimer = obs({
+      url: "https://shop.example/n/disclaimer-text/Basic?locale=fi-FI",
+      replyBody: JSON.stringify({ text: "Hinnat sisältävät arvonlisäveron" }),
+    });
+    const shapes = record(disclaimer, disclaimer, disclaimer, disclaimer, search);
+    const ids = ops(shapes).map((o) => o.id);
+    const searchId = ids.find((id) => id.includes("search")) as string;
+    const disclaimerId = ids.find((id) => id.includes("disclaimer")) as string;
+    expect(shapes.constants()).toEqual({
+      headers: [],
+      defaults: [
+        ["assortment", "FI"],
+        ["version", "2.1.0"],
+      ],
+      scoped: [
+        ["locale", "fi-FI", [disclaimerId]],
+        ["locale", "fi_FI", [searchId]],
+      ],
+      more: 0,
+    });
   });
 });

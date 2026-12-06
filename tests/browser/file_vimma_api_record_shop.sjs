@@ -43,6 +43,14 @@
 //                                    version is too old" unless `X-Shop-Build` is 25104, 400
 //                                    unless storeId is one of STORES, and for `q=moved` a 302 to
 //                                    example.org, another site; the reply never holds the store
+//   GET    /api/store/products?q=&storeId=   a store's products, as S-kaupat's reads: 400
+//                                    unless storeId is SHOP_STORE_ID, and a reply whose store
+//                                    names that id back
+//   GET    /api/edition/search?q=&assortment=&locale=&version=&offset=   a search as Lidl's
+//                                    page sends it once, on a filter's click: 400 "Assortment
+//                                    'null' is not supported" unless assortment is FI, and 400
+//                                    unless locale is fi_FI and version is 2.1.0
+//   GET    /api/disclaimer?locale=   a text the page loads with its own spelling, fi-FI
 //   GET    /api/store/token?storeId=  { storeToken }, the store's token for its favourites, with
 //                                    the same checks as the store's search
 //   POST   /api/store/favourites     { product }, needs `X-Shop-Build` and `X-Store-Token` equal
@@ -109,6 +117,9 @@ const SHOP_REF = "kqwnxzpltrab";
 
 /** The build number `/api/store/search` wants in `X-Shop-Build`, as a shop's script sends it. */
 const SHOP_BUILD = "25104";
+/** The one store `/api/store/products` knows, a long number as S-kaupat's are. */
+const SHOP_STORE_ID = "513971200";
+
 /** The stores `/api/store/search` knows. */
 const STORES = ["K204", "N106"];
 /** A store's token for its favourites, as `/api/store/token` hands it out. @param {string} store */
@@ -566,6 +577,35 @@ function api(request, state, body) {
     const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
     return reply(200, { total: hits.length, items: hits.map((p) => ({ id: p.id, name: p.name })) });
   }
+  if (path === "/api/store/products" && method === "GET") {
+    if (params.get("storeId") !== SHOP_STORE_ID) {
+      return reply(400, { error: "a store is required" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      store: { id: SHOP_STORE_ID, products: hits.map((p) => ({ id: p.id, name: p.name })) },
+    });
+  }
+  if (path === "/api/edition/search" && method === "GET") {
+    if (params.get("assortment") !== "FI") {
+      return reply(400, {
+        error: `Assortment '${params.get("assortment") ?? "null"}' is not supported`,
+      });
+    }
+    if (params.get("locale") !== "fi_FI" || params.get("version") !== "2.1.0") {
+      return reply(400, { error: "Locale or version is not supported" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      numFound: hits.length,
+      items: hits.map((p) => ({ code: String(p.id), title: p.name, price: p.price.amount })),
+    });
+  }
+  if (path === "/api/disclaimer" && method === "GET") {
+    return reply(200, { locale: params.get("locale") ?? "", text: "Prices include VAT" });
+  }
   if (path === "/api/store/token" && method === "GET") {
     if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
       return reply(409, { error: "Client version is too old" });
@@ -919,6 +959,9 @@ function apiPaths() {
     "/api/v2/search",
     "/api/catalog/search",
     "/api/store/search",
+    "/api/store/products",
+    "/api/edition/search",
+    "/api/disclaimer",
     "/api/store/token",
     "/api/store/favourites",
     "/api/ref",

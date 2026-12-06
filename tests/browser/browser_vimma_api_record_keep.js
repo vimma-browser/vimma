@@ -165,9 +165,11 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       agentLineText(),
       "shop-agent proposes shop (recorded) on example.com · 3 of 5 operations: " +
         "get-api-basket, get-api-search (reads); post-api-basket-items (writes, asked) · " +
+        // Decision 60: a language the page sent with one request is the site's edition.
+        "keeps 1 value the site sent every time: lang en · " +
         'the agent says "' +
         `${PURPOSE}"`,
-      "the question names the site, each operation and the purpose",
+      "the question names the site, each operation, the kept value and the purpose",
     );
     Assert.stringContains(
       agentLineText(),
@@ -191,8 +193,9 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     Assert.equal(
       await IOUtils.readUTF8(toml),
       `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
-        `only = ["get-api-basket", "get-api-search", "post-api-basket-items"]\nwrite = true\n`,
-      "no proposed line, and writes on: the keep listed one",
+        `only = ["get-api-basket", "get-api-search", "post-api-basket-items"]\nwrite = true\n` +
+        `\n[defaults]\n"lang" = "en"\n`,
+      "no proposed line, writes on: the keep listed one, and the value it showed",
     );
     Assert.equal(await modeOf(toml), "600");
     const text = await IOUtils.readUTF8(json);
