@@ -106,6 +106,15 @@ const LINKS = "a[href]";
 const LISTENER_TYPES = ["click", "mousedown"];
 
 /**
+ * Listener types on an ancestor that make a pointer-cursor element a target (delegatedTargets):
+ * those a label's press sends (VimmaChild #press), so that following the label reaches them.
+ */
+const DELEGATED_TYPES = ["click", "mousedown"];
+
+/** Rows with a roving tabindex: one has `0`, the others `-1`, and a key or click moves it. */
+const ROVING_ROWS = "[role=row][tabindex]";
+
+/**
  * Listener types that say hovering an element does something (docs/specs/hover.md decision 4),
  * read as LISTENER_TYPES are; with the attributes that declare it.
  */
@@ -458,6 +467,8 @@ export function collectTargets(
   const inferred = new Set();
   /** @type {Element[]} */
   const frameEls = [];
+  /** @type {Element[]} on screen and none of the above: looked at for a delegated handler */
+  const rest = [];
   const strongSelector = linksOnly ? LINKS : STRONG;
   for (const el of onScreenElements(win, vw, vh)) {
     const name = el.localName;
@@ -473,7 +484,24 @@ export function collectTargets(
         LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))
       ) {
         inferred.add(el);
+      } else {
+        rest.push(el);
       }
+    }
+  }
+  // Rows and pills whose click handler is on an ancestor (a list's, the body's, the
+  // document's): no role, tabindex or listener of their own, so they are found by their roving
+  // tabindex or their pointer cursor (docs/specs/m1-hints.md, "Follow-up: delegated click
+  // handlers"). Each yields its label to no ancestor that is a target only by inference: the
+  // list's listener is what handles them, and its own label clicked whatever its centre held.
+  const delegated = rest.length ? delegatedTargets(win, rest) : new Set();
+  /** @type {Set<Element>} ancestors already made to yield: each is walked past once */
+  const yielded = new Set();
+  for (const el of delegated) {
+    inferred.add(el);
+    for (let p = parentOf(el); p && !yielded.has(p); p = parentOf(p)) {
+      yielded.add(p);
+      if (!delegated.has(p)) inferred.delete(p);
     }
   }
   if (inferred.size) {
@@ -531,6 +559,83 @@ export function collectTargets(
   const kept = dropped.size ? targets.filter((t) => !dropped.has(t.el)) : targets;
 
   return { targets: kept, frames: visibleFrames(win, frameEls) };
+}
+
+/**
+ * The elements among `rest` (on screen, and targets by nothing else) that a click handler on an
+ * ancestor handles: a row with a roving tabindex (`role=row` with any `tabindex`), and the
+ * outermost element of a run with the pointer cursor, when a click or mousedown listener is on
+ * it, an ancestor, the document or the window. The cursor is read only for these,
+ * and a parent's once.
+ * @param {Window} win
+ * @param {Element[]} rest
+ * @returns {Set<Element>}
+ */
+function delegatedTargets(win, rest) {
+  const els = Services.els;
+  /** @type {Map<Element, boolean>} */
+  const pointer = new Map();
+  /** @param {Element} el */
+  const isPointer = (el) => {
+    let p = pointer.get(el);
+    if (p === undefined) {
+      p = win.getComputedStyle(el)?.cursor === "pointer";
+      pointer.set(el, p);
+    }
+    return p;
+  };
+  /** @type {Map<EventTarget, boolean>} */
+  const listens = new Map();
+  /** @param {EventTarget} t */
+  const listensItself = (t) => {
+    let l = listens.get(t);
+    if (l === undefined) {
+      l = DELEGATED_TYPES.some((type) => els.hasListenersFor(t, type));
+      listens.set(t, l);
+    }
+    return l;
+  };
+  const top = listensItself(win.document) || listensItself(win);
+  /** @type {Map<Element, boolean>} whether a listener is on the element or an ancestor */
+  const handledMemo = new Map();
+  /**
+   * Shared between elements, so the pass is linear in the elements on screen and their
+   * ancestors however deep the page nests them.
+   * @param {Element} el
+   */
+  const handled = (el) => {
+    /** @type {Element[]} */
+    const chain = [];
+    let found = top;
+    for (let p = /** @type {Element | null} */ (el); p; p = parentOf(p)) {
+      const known = handledMemo.get(p);
+      if (known !== undefined) {
+        found = known;
+        break;
+      }
+      chain.push(p);
+      if (listensItself(p)) {
+        found = true;
+        break;
+      }
+    }
+    // Every element walked shares the answer: a listener at or above the one where it stopped.
+    for (const p of chain) handledMemo.set(p, found);
+    return found;
+  };
+  /** @type {Set<Element>} */
+  const out = new Set();
+  for (const el of rest) {
+    if (el.matches(ROVING_ROWS)) {
+      if (handled(el)) out.add(el);
+      continue;
+    }
+    if (!isPointer(el)) continue;
+    const parent = parentOf(el);
+    if (parent && isPointer(parent)) continue;
+    if (handled(el)) out.add(el);
+  }
+  return out;
 }
 
 /**

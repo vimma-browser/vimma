@@ -9,8 +9,11 @@ Issues: [#165](https://github.com/vimma-browser/vimma/issues/165),
 [#850](https://github.com/vimma-browser/vimma/issues/850) (the second follow-up),
 [#1522](https://github.com/vimma-browser/vimma/issues/1522) (the third follow-up),
 [#1873](https://github.com/vimma-browser/vimma/issues/1873) (the fourth follow-up),
-[#2060](https://github.com/vimma-browser/vimma/issues/2060) (the fifth follow-up),
-[#2020](https://github.com/vimma-browser/vimma/issues/2020) (the sixth follow-up)
+[#2060](https://github.com/vimma-browser/vimma/issues/2060) (the fifth follow-up)
+
+The sixth follow-up, "Chat-style pages", is built. Its issue,
+[#2020](https://github.com/vimma-browser/vimma/issues/2020), also tracks two hint fixes that
+belong to [m1-hints](m1-hints.md), so it is not on the `Issues:` line and stays open for them.
 
 ## Summary
 
