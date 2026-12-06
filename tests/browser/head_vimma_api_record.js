@@ -470,9 +470,11 @@ function shopListOperations({ unknown }) {
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.
  * @param {string} [name] @param {ShopRecordedDescription} [description]
+ * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} [constants]  the values the recording kept; none by default
  */
-function seedShopSeen(name = "shop", description = shopDescription()) {
-  ShopRecorder.setSeenForTests(name, description);
+function seedShopSeen(name = "shop", description = shopDescription(), constants = undefined) {
+  ShopRecorder.setSeenForTests(name, description, constants);
   shopLeftovers.seen.add(name);
 }
 

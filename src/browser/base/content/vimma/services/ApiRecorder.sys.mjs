@@ -1058,10 +1058,12 @@ export const ApiRecorder = {
   /**
    * Automation only: seeds the seen list `name` as a recording's stop by the command leaves
    * it, so that tests of the proposal need no recording. The description must pass
-   * readDescription, as a written one must.
+   * readDescription, as a written one must. `constants`: the values it kept, none by default.
    * @param {string} name @param {RecordedDescription} description
+   * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+   *   more: number }} [constants]
    */
-  setSeenForTests(name, description) {
+  setSeenForTests(name, description, constants = { headers: [], defaults: [], more: 0 }) {
     if (!Cu.isInAutomation) throw new Error("setSeenForTests runs only in automation");
     if (!isServiceName(name)) throw new Error(`a service cannot have the name ${name}`);
     const read = readDescription(JSON.stringify(description));
@@ -1074,7 +1076,7 @@ export const ApiRecorder = {
         description: read.description,
         stoppedAt: Date.now(),
         reason: /** @type {StopReason} */ ("command"),
-        constants: { headers: [], defaults: [], more: 0 },
+        constants,
       }),
     );
     changed(name);

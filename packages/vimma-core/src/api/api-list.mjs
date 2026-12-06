@@ -1115,9 +1115,15 @@ export function pickKey(state, key) {
   return null;
 }
 
+/** @param {number} n @param {string} noun */
+const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
+
 /**
  * The label of `k`'s purpose prompt (recorded-apis behaviour 20): the service and what the keep
- * holds, a write the user labelled counted as a read, as the keep's notice counts it.
+ * holds, a write the user labelled counted as a read, as the keep's notice counts it. The values
+ * the keep writes go on the line above it (pickKeptValues), so that this line keeps its room for
+ * the purpose however many there are; it counts them, so that the count shows however far that
+ * line scrolls.
  * @param {PickState} state
  */
 export function pickKeepLabel(state) {
@@ -1126,19 +1132,27 @@ export function pickKeepLabel(state) {
   const kept = state.rows.filter((r) => marked.has(r.id));
   const nReads = kept.filter((r) => r.read || reads.has(r.id)).length;
   const nWrites = kept.length - nReads;
-  /** @param {number} n @param {string} noun */
-  const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
   const what = [
     ...(nReads ? [counted(nReads, "read")] : []),
     ...(nWrites ? [counted(nWrites, "write")] : []),
   ].join(", ");
+  const values = state.values?.length ?? 0;
+  const above = values ? ` · ${counted(values, "value")} above` : "";
+  return `keep ${shownName(state.name)} (${what}${above}) for: `;
+}
+
+/**
+ * The line above `k`'s purpose prompt (recorded-apis behaviour 60): every value the keep writes,
+ * each escaped as a question shows it, or "" when the seen list kept none. Every one, where a
+ * question lists six and counts the rest, because no question follows the picker's keep and
+ * `:mcp request` shows a proposal's whole, not a picker's.
+ * @param {PickState} state
+ */
+export function pickKeptValues(state) {
   const values = state.values ?? [];
-  // As a question lists them (behaviour 60): six, and the rest counted.
-  const keeps = values.length
-    ? ` · keeps ${counted(values.length, "value")} the site sent every time: ` +
-      `${values.slice(0, 6).join(", ")}${values.length > 6 ? ` and ${values.length - 6} more` : ""}`
+  return values.length
+    ? `keeps ${counted(values.length, "value")} the site sent every time: ${values.join(", ")}`
     : "";
-  return `keep ${shownName(state.name)} (${what}${keeps}) for: `;
 }
 
 /**
