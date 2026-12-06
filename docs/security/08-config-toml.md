@@ -20,7 +20,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   user's `:api confirm`, `:api set` and `:api token` on a service without
   `auth = "token"` (or `c`, `w` and `t` on its row of `:api` or in its view, which run those
   commands), which each rewrite one line of a service's file in place, and the user's
-  `:api keep` of a widening, which rewrites its `only` and `purpose` lines (F10), each run
+  `:api keep` of a widening (or `k` on a kept recorded service's widening), which rewrites its
+  `only` and `purpose` lines (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
@@ -524,9 +525,12 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     with the new entries after it, each a tag or path of the description (12-agents-mcp.md
     M73), and the new purpose held to its fixed shape; for this edit alone a list written over
     several lines becomes one line, and one the scan cannot read (a multi-line string in it) is
-    refused with the line to set by hand. No answer to an agent's question rewrites a file: a
-    widening's question offers `t` and `n` alone, and the gate refuses `k` on it. One exception
-    (F11, M87): the user's `y` or `n` to the sign-in question of
+    refused with the line to set by hand. No answer to an agent's question rewrites a published
+    service's file: a widening's question offers `t` and `n` alone, and the gate refuses `k` on
+    it. A kept recorded service's widening also offers `k`, which makes this same edit (and
+    `write`'s, RA8 in 23-recorded-apis.md), with the ids its question named, each one Vimma
+    recorded (recorded-apis decision 70). One exception (F11, M87): the user's `y` or `n` to the
+    sign-in question of
     a recorded service adds or rewrites that file's `shared_sign_in` line alone, a boolean
     whose text Vimma chooses, so no value of an agent's is written; it goes through this same
     edit and its checks. `shared_sign_in` is one of the keys `editServiceFile` changes, and
@@ -622,7 +626,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
 - F11. A kept recorded service ([recorded-apis](../specs/recorded-apis.md) behaviour 21,
   decision 10; 23-recorded-apis.md) is two files in `apis/`, `<name>.toml` and
   `<name>.recorded.json` (its shapes and the date of the recording), each mode 0600 and written
-  through F1's writer, **only** after the user's `k` to a proposal of the service, `:api keep <name>` of a proposal or a widening the user tried, `k` in the picker of its seen list, or `y` to the diff of a new recording of it (RA13, which may also remove ids from `only`); `:api set` changes its `.toml` as F10 allows, and the user's `y` or `n` to the sign-in question of M87 writes its `shared_sign_in` line, a boolean Vimma chooses the text of. No agent text reaches them but `purpose` and the ids of approved
+  through F1's writer, **only** after the user's `k` to a proposal of the service, `:api keep <name>` of a proposal or a widening the user tried, Enter in the picker of its seen list, or `y` to the diff of a new recording of it (RA13, which may also remove ids from `only`); `:api set` changes its `.toml` as F10 allows, and the user's `y` or `n` to the sign-in question of M87 writes its `shared_sign_in` line, a boolean Vimma chooses the text of. No agent text reaches them but `purpose` and the ids of approved
   operations; the shapes are Vimma's own, from the traffic. A file with `source = "recorded"`
   **must not** hold `spec`, `base`, `auth`, `token_header`, `token_query` or a `[headers]`
   table, and `site` takes the place of `base`. Its `write_allowance` is F10's key, with the same default and the
@@ -642,9 +646,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`k_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`enter_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.js).
-  The diff's `y` and the sign-in question's answer:
+  The picker's Enter, the diff's `y` and the sign-in question's answer:
   [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),

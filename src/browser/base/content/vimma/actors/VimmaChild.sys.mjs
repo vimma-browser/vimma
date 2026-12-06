@@ -12,7 +12,7 @@ import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
 import { inputIndex } from "../core/pageurl.mjs";
 import { suggestionListOpen } from "../core/suggestions.mjs";
 import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
-import { collectTargets, linkText, parentOf, viewportSize } from "./hint-collect.mjs";
+import { collectTargets, linkText, parentOf, targetText, viewportSize } from "./hint-collect.mjs";
 import { describeAgentElements } from "./agent-fields.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
@@ -53,7 +53,8 @@ import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mj
  *   | { name: "Vimma:GrepPreview", data: Parameters<GrepPage["preview"]>[0] }
  *   | { name: "Vimma:GrepJump", data: Parameters<GrepPage["jump"]>[0] }
  *   | { name: "Vimma:CollectHints", data: { gen: number, linksOnly: boolean, blocks?: boolean,
- *       texts?: boolean, elements?: boolean, hover?: boolean, hoverToo?: boolean } }
+ *       texts?: boolean, elements?: boolean, hover?: boolean, hoverToo?: boolean,
+ *       filterTexts?: boolean } }
  *   | { name: "Vimma:HintsMoved", data: { gen?: unknown, x?: unknown, y?: unknown,
  *       dx?: unknown, dy?: unknown, shift?: unknown, other?: unknown } | undefined }
  *   | { name: "Vimma:ActivateHint", data: { gen: number, id: number } }
@@ -62,6 +63,7 @@ import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mj
  *   | { name: "Vimma:AgentElement", data: Parameters<AgentPage["element"]>[0] }
  *   | { name: "Vimma:AgentQuiet", data: Parameters<AgentPage["quiet"]>[0] }
  *   | { name: "Vimma:AgentConsole", data: Parameters<AgentPage["consoleEntries"]>[0] }
+ *   | { name: "Vimma:AgentStorage", data: Parameters<AgentPage["pageStorage"]>[0] }
  *   | { name: "Vimma:Caret", data: unknown }
  *   | { name: "Vimma:LinkUrls", data: { from?: unknown } | null | undefined }
  *   | { name: "Vimma:Block", data: BlockMessage }
@@ -1286,6 +1288,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.cards();
       case "Vimma:AgentSecretFields":
         return this.#agent.secretFields();
+      case "Vimma:AgentStorage":
+        return this.#agent.pageStorage(msg.data);
       case "Vimma:AgentTotal":
         return this.#agent.total();
       case "Vimma:AgentOutline":
@@ -1413,9 +1417,11 @@ export class VimmaChild extends JSWindowActorChild {
    * A smooth scroll this frame started is finished first; one taken over since is waited for
    * (m1-hints, issues #1308 and #1337).
    * @param {{ gen: number, linksOnly: boolean, blocks?: boolean, texts?: boolean,
-   *   elements?: boolean, hover?: boolean, hoverToo?: boolean }} data  `hoverToo`: an agent's
-   *   list asked with the kind hover also lists what only hovering does something with
-   *   (docs/specs/hover.md decision 10)
+   *   elements?: boolean, hover?: boolean, hoverToo?: boolean, filterTexts?: boolean }} data
+   *   `hoverToo`: an agent's list asked with the kind hover also lists what only hovering does
+   *   something with (docs/specs/hover.md decision 10); `filterTexts`: the user's collection
+   *   with `hint_filter = "text"` gets each target's text for the filter, never a field's value
+   *   (docs/specs/hint-text-filter.md decision 6)
    */
   async #collectHints(data) {
     const gen = data?.gen;
@@ -1423,6 +1429,7 @@ export class VimmaChild extends JSWindowActorChild {
     if (!isIndex(gen) || !win) return null;
     const elements = data.elements === true;
     const texts = data.texts === true && !elements;
+    const filterTexts = data.filterTexts === true && !elements && !texts;
     // A wheel before these labels answers for none of them (PageScroll.wheelSeen).
     if (!elements && !texts) this.#scroll.forgetWheels();
     // Collections that wait can end out of order. Generations only grow, so a stored newer
@@ -1477,7 +1484,11 @@ export class VimmaChild extends JSWindowActorChild {
         rect: t.rect,
         kind: t.kind,
         href: t.href,
-        text: texts ? linkText(t.el) : undefined,
+        text: texts
+          ? linkText(t.el)
+          : filterTexts
+            ? targetText(t.el, t.kind, t.hoverKind)
+            : undefined,
         blockKind: t.blockKind,
         box: t.box,
         hoverKind: t.hoverKind,

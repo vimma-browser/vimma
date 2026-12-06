@@ -26,6 +26,7 @@ import {
   moreNotice,
   noGrant,
   offersMore,
+  offersKeep,
   offersReads,
   promptKey,
   questionLine,
@@ -514,9 +515,9 @@ export const AgentUi = {
       // agent-apis behaviour 50: a single API write under a grant may offer `m`.
       more: offersMore(q),
       // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`); a widening is only
-      // tried (decision 48).
+      // tried (decision 48), but a kept recorded service's (recorded-apis decision 70).
       propose: isProposal(q),
-      tryOnly: q.what?.widen === true,
+      tryOnly: !offersKeep(q),
       // recorded-apis behaviour 68: `r` keeps a recorded proposal with its searches sent by
       // POST labelled reads, where the question offers it.
       reads: offersReads(q),

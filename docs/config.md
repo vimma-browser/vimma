@@ -26,6 +26,7 @@ how, and [Default bindings](bindings.md) lists every action with its default key
 | `leader`         | `" "`         | what `<leader>` means in bindings such as `"<leader>ff"` (" " is space) |
 | `timeout_ms`     | `800`         | how long a sequence like gg waits for its next key (0–10000 ms)         |
 | `hint_chars`     | `"asdfghjkl"` | link-hint letters, the first ones most used (2 or more, no capitals)    |
+| `hint_filter`    | `"label"`     | "text": letters filter hints by their text, numbers pick                |
 | `insert_editing` | `true`        | in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl+j, ctrl+m: Enter     |
 
 ### `[modal.normal]`

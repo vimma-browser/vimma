@@ -2744,7 +2744,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   says (a widened kept service keeps its file's token and writes, every write still asked but
   for those a standing allowance covers, M86), and the purpose last; `:mcp request` shows the
   whole list. Only `t` answers it: the gate refuses
-  `k`, so **no answer to an agent's question rewrites a file**. After `t` the widened service is
+  `k`, so **no answer to an agent's question rewrites a published service's file**. A kept
+  recorded service's widening is the exception: its operations are ones Vimma recorded, its
+  question names each, and its `k` writes what `:api keep` would (23-recorded-apis.md RA8,
+  recorded-apis decision 70). After `t` the widened service is
   in force for the proposing connection alone, as a try is, and ends with the connection,
   `:mcp revoke`, `:api drop <name>` and a restart; it applies only while the file still reads as
   it did when the user answered, and once the folder is read with the file otherwise (an edit,
@@ -3084,7 +3087,7 @@ unknown`), and when Vimma quits: it lives in the gate's queue in memory beside t
 https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for a
   conversation of Vimma's own agent, whose transcript shows the same text, and the status
   bar's agent segment shows the allowance with the writes it has left
-  (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
+  (`▲ github 7 more writes`); `:mcp` lists each allowance with its count. No agent
   command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
   proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
   notice that says what it lets an agent do. The agent instructions and `vimma_api_call`'s
@@ -3380,9 +3383,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.js).
   A batch of writes asks once for the
   batch, as M85 does, with `y` and `n` only. `write` is `true` **only** by the user's act:
-  `k` on a proposal whose question lists a write by id and whose hint says
-  `k keep, writes on` (RA8), `r` on such a proposal whose hint says `writes on` for the writes
-  it leaves unlabelled (RA19), `:api keep` of such a proposal after a try, `k` in the picker
+  `k` on a proposal whose question lists a write by its method and path under `changes, asked
+each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlabelled with
+  writes on (RA19), `:api keep` of such a proposal after a try, Enter in the picker
   with a write marked, a kept widening that adds a write to an `only` that held none, or
   `:api set <name> write on`, or by an edit of the file; while it is `false` a write is
   refused before anything is asked. A try reads only, a widening's added write included, and a kept widening
@@ -3478,7 +3481,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     still hold, and a write withdrawn while it waits is not sent.
   - **Shown.** The notice after `m` names whose sign-in the writes use, and the notice of
     `:api set <name> write on` says that `m` allows 50 more writes of an operation and that
-    `write_allowance off` turns that off. The operation's id is shown as M90 shows one.
+    `write_allowance off` turns that off. The question's `m` says `this and 50 more to this address, any values` (`with any last id` when the last path argument is free),
+    after the method and address it covers; the status bar and the log name the operation's
+    id as M90 shows one. Each covered write's notice and transcript line name its body's
+    fields as its question would have shown them, escaped and cut by the same code, so that
+    the user sees what each write sent:
+    [`a recorded write's m says what it covers, without the id`](../../packages/vimma-core/test/agent-prompt.test.ts),
+    [`each field shown, the rest counted`](../../packages/vimma-core/test/api-allowance.test.ts).
 
   Accepted threat, beside M86's: the requests go with the user's sign-in, so what a page that
   steers the agent after `m` can choose is the values of up to 50 requests of that operation
@@ -3549,6 +3558,20 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the site and are untrusted content: in tool results they are inside the untrusted-content
   delimiters (M7), and in a question an id is cut and escaped as other untrusted text in a
   question is ([recorded-apis](../specs/recorded-apis.md) behaviour 15, Security and privacy).
+  A proposal's question names each operation by its method and its path template, each its
+  own bidi run, cut and escaped as an id is, and a GraphQL operation by its name after them;
+  two operations that read the same are each followed by their id, and one without a path by
+  its id alone, so that the question never shows two operations as one. The agent's purpose
+  comes first, in quotes and escaped, so that a quote it holds shows as `\"` and any other
+  quote mark (typographic, full-width, guillemets) as a `\u` escape, and cut at 60 columns.
+  Two operations are told apart on the text the question shows, after the cuts.
+  `:mcp request` shows the purpose and every operation whole, each with its id:
+  [`the proposal leads with the purpose and names each request by method and path`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`two requests of the same method and path are told apart by their ids`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`an operation without a route is named by its id, and a long purpose is cut`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`two long paths that differ only where the cut falls are told apart by their ids`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`quote look-alikes in the purpose are escaped, so it cannot close its own quotes`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the proposal and its what carry the method, the path and a GraphQL name`](../../packages/vimma-core/test/recorded-propose.test.ts).
   `:api`'s view escapes each of them as it escapes a file's name, and `vimma_api_find` marks an
   operation outside `only` after its line, where an id, which holds no space, cannot forge the
   mark:

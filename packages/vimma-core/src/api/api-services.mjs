@@ -34,6 +34,7 @@ import {
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 import { exportOpenApi, exportText } from "./recorded-export.mjs";
+import { WAIT_DAYS } from "./recorded-waiting.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { NotCovered } from "./recorded-uncovered.mjs" */
@@ -988,7 +989,8 @@ const STOP_REASONS = {
 /**
  * What a recording's stop says (recorded-apis behaviours 4, 8, 14 and 69): its reason unless the
  * user stopped it, the operations seen, the requests left out as ordering or paying, by number
- * only, and what the recording did not cover.
+ * only, what the recording did not cover, and, with operations seen, that they are not kept yet
+ * and how to keep them.
  * @param {{ name: string, reason: string, operations: number, excluded: number,
  *   telemetry?: number, notCovered?: NotCovered | null, minutes: number, requests: number }} stop
  *   `minutes` and `requests`: the caps it ran with; `telemetry`: the writes left out as
@@ -1018,9 +1020,19 @@ export function recordStopText({
       : []),
   ];
   const uncovered = notCoveredText(notCovered);
-  const listed =
-    operations > 0 || excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";
-  return `${head}: ${parts.join(", ")}${listed}${uncovered ? ` · ${uncovered}` : ""}`;
+  const tail = uncovered ? ` · ${uncovered}` : "";
+  // A user who reads "seen" takes it as saved, so the stop says that it is not kept, how to
+  // keep it and how long it waits (decision 67). At quit nobody reads it.
+  if (operations > 0) {
+    const keep =
+      reason === "quit"
+        ? ""
+        : ` · not kept yet: ask an agent to use ${name}, or pick them in :api (Enter, p) · ` +
+          `it waits ${WAIT_DAYS} days`;
+    return `${head}: ${parts.join(", ")}${tail}${keep}`;
+  }
+  const listed = excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";
+  return `${head}: ${parts.join(", ")}${listed}${tail}`;
 }
 
 /**

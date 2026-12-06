@@ -301,13 +301,13 @@ add_task(async function each_covered_write_is_a_log_row_a_notice_and_a_status_ba
     const c = await agentClient();
     await grant(c);
     await allow(c, 1);
-    Assert.equal(AgentUi.status()?.allowance, "▲ fixture addLabels 10 left");
+    Assert.equal(AgentUi.status()?.allowance, "▲ fixture 10 more writes");
     await unasked(c, write(2));
     await unasked(c, write(3));
     const url = `${BASE}/${FOLDER}/${SCRIPT}?n=3`;
     await until(
-      () => noticeText() === `fixture POST ${url} (allowed, 2 of 10)`,
-      "each covered write is a notice with its number",
+      () => noticeText() === `fixture POST ${url} labels ["triage"] (allowed, 2 of 10)`,
+      "each covered write is a notice with its fields and its number",
     );
     const rows = AgentGate.log.filter(
       (/** @type {GateLogRow} */ e) =>
@@ -328,12 +328,12 @@ add_task(async function each_covered_write_is_a_log_row_a_notice_and_a_status_ba
       AgentGate.log.some((/** @type {GateLogRow} */ e) => e.outcome === "more"),
       "the m is a row of its own",
     );
-    Assert.equal(AgentUi.status()?.allowance, "▲ fixture addLabels 8 left");
+    Assert.equal(AgentUi.status()?.allowance, "▲ fixture 8 more writes");
     await until(
       () =>
         document
           .getElementById("vimma-statusbar")
-          ?.textContent?.includes("fixture addLabels 8 left"),
+          ?.textContent?.includes("▲ fixture 8 more writes"),
       "the status bar shows the writes left",
     );
     // `:mcp` lists it with its count.

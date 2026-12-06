@@ -46,6 +46,9 @@ const { questionLine } = ChromeUtils.importESModule(
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
+const { apiCompletions } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/api-ops.mjs",
+);
 
 const READ = "get-api-basket";
 /** The shopping list's write (shopDescription's `list`), which needs no derived value. */
@@ -184,13 +187,13 @@ addShopTask(async function y_lets_every_conversation_use_the_agent_workspaces_si
       const text = textOf(q);
       Assert.stringContains(
         text,
-        "wants to call shop with the agent workspace's sign-in on example.com: this " +
-          "conversation has none of its own",
+        "wants to use your sign-in on example.com for shop in every chat: it is the agent " +
+          "workspace's, and this chat's own tabs are not signed in",
       );
       Assert.stringContains(text, "GET");
       Assert.stringContains(
         questionLine(q, { grantMinutes: 0 }).hint,
-        "y allow · n no, each conversation signs in itself",
+        "y yes, in every chat · n no, sign in in this chat's own tab",
       );
       // `a` and a count are no answer to it (behaviour 41); `y` is one yes and makes no grant.
       const grantsBefore = AgentGate.grants().length;
@@ -538,5 +541,49 @@ addShopTask(async function api_set_shared_sign_in_with_its_notices() {
       () => shopNoticeText().includes("shared_sign_in is for a service recorded"),
       "refused for a published service",
     );
+  });
+});
+
+// agent-apis decision 62 with recorded-apis behaviour 42: `:api ` lists every subcommand first,
+// each once, `record` and `export` after `add`, so that they are found before any service exists
+// and in the list's first rows; then the names, `shared_sign_in` for a recorded service among
+// them, in every build.
+addShopTask(async function api_completes_every_subcommand_and_the_recorded_keys() {
+  await withSignInShop({}, async () => {
+    const verbs = [
+      "list",
+      "add ",
+      "record ",
+      "export ",
+      "refresh",
+      "token ",
+      "set ",
+      "rename ",
+      "log ",
+      "confirm ",
+      "keep ",
+      "drop ",
+      "remove ",
+      "restore ",
+    ];
+    const words = apiCompletions();
+    Assert.deepEqual(words.slice(0, verbs.length), verbs, "every subcommand first");
+    for (const w of [
+      "export shop",
+      "set shop shared_sign_in on",
+      "set shop shared_sign_in off",
+      "set shop write_allowance off",
+      "set shop write on",
+      "token shop --forget",
+    ]) {
+      Assert.ok(words.includes(w), w);
+    }
+    // A vimma.feature.api_record pref left in a profile by an earlier build changes nothing.
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+    try {
+      Assert.deepEqual(apiCompletions(), words, "the same words with the old pref set to false");
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
   });
 });

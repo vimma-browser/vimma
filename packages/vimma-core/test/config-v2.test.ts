@@ -222,6 +222,45 @@ describe("[panes] layout and main_size", () => {
   });
 });
 
+// docs/specs/hint-text-filter.md, behaviour 1 and decision 16
+describe("[modal] hint_filter", () => {
+  test('defaults to "label"', () => {
+    expect(ok(cfg("")).hintFilter).toBe("label");
+  });
+
+  test.each([["label"], ["text"]])(
+    'hint_filter = "%s" is accepted; the keymap ignores the key',
+    (v) => {
+      const r = parseConfig(cfg("[modal]", `hint_filter = "${v}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.hintFilter).toBe(v);
+      expect(r.keymap).not.toBeNull();
+    },
+  );
+
+  test("any other string is an error with the nearest value", () => {
+    expect(errors(cfg("[modal]", 'hint_filter = "txt"'))).toEqual([
+      {
+        line: 3,
+        path: "modal.hint_filter",
+        message: 'must be "label" or "text"',
+        suggestion: "text",
+      },
+    ]);
+  });
+
+  test("a value that is not a string is a type error", () => {
+    expect(errors(cfg("[modal]", "hint_filter = 1"))[0]).toMatchObject({
+      path: "modal.hint_filter",
+      message: "expected a string, got an integer",
+    });
+  });
+
+  test("defaults.toml shows the key with its default", () => {
+    expect(formatDefaultsToml()).toMatch(/^hint_filter = "label"(?: +#.*)?$/m);
+  });
+});
+
 describe("[modal] hint_chars", () => {
   test("a valid charset is resolved; the keymap ignores the key", () => {
     const r = parseConfig(

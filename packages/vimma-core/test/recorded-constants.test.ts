@@ -8,6 +8,7 @@ import {
   keptMediaType,
   nameRefused,
   formRefused,
+  keptFor,
 } from "../src/api/recorded-constants.mjs";
 import { searchName } from "../src/api/api-words.mjs";
 
@@ -725,8 +726,6 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
     "lang",
     "context",
     "contextId",
-    "pageSize",
-    "page[size]",
     "filter[brand]",
     "status",
     "sku",
@@ -745,7 +744,6 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
     "queryId",
     "queryHash",
     "searchVersion",
-    "searchLimit",
     // A digit inside a token makes it another word, not a short name of a search.
     "k8s",
     "s3Bucket",
@@ -756,6 +754,14 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
     expect(track([[name, "web", "query"]]).defaults).toEqual([[name, "web"]]);
   });
 
+  test.each(["pageSize", "page[size]", "searchLimit"])(
+    "%s is no search's words; a paging name, it is not kept either (decision 68)",
+    (name) => {
+      expect(searchName(name)).toBe(false);
+      expect(track([[name, "web", "query"]]).defaults).toEqual([]);
+    },
+  );
+
   test("the words are not counted among the values past the caps", () => {
     const params: [string, unknown, "query"][] = Array.from({ length: 16 }, (_, i) => [
       `p${String.fromCharCode(97 + i)}`,
@@ -764,4 +770,290 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
     ]);
     expect(track([...params, ["q", "oat", "query"]]).more).toBe(0);
   });
+});
+
+// Behaviour 57's test 1 for a name of the site's edition, and values kept per operation
+// (decision 61): a search the page sends once, on a filter's click, with `assortment=FI`,
+// `locale=fi_FI` and `version=2.1.0`, while another operation sends `locale=fi-FI`.
+describe("an edition's values and values kept per operation (behaviour 57, decision 61)", () => {
+  type Req = { op: string; params: [string, unknown, "query" | "json"][]; counts?: boolean };
+  const track = (reqs: Req[], idOf?: Map<string, string>) => {
+    const t = new ConstantsTracker({ origin: new OriginValues() });
+    for (const r of reqs) {
+      t.request({
+        host: "shop.example",
+        op: r.op,
+        headers: [],
+        params: r.params,
+        ...(r.counts === false ? { counts: false } : {}),
+      });
+    }
+    return t.kept(idOf);
+  };
+  const search: Req = {
+    op: "search",
+    params: [
+      ["q", "kahvi", "query"],
+      ["assortment", "FI", "query"],
+      ["locale", "fi_FI", "query"],
+      ["version", "2.1.0", "query"],
+      ["fetchsize", "48", "query"],
+      ["offset", "0", "query"],
+      ["storeId", "K204", "query"],
+    ],
+  };
+  const disclaimer: Req = { op: "disclaimer", params: [["locale", "fi-FI", "query"]] };
+
+  test("a name of the site's edition needs one request; a filter, a page or a store three", () => {
+    expect(track([search])).toEqual({
+      headers: [],
+      // One request each, so by name.
+      defaults: [
+        ["assortment", "FI"],
+        ["locale", "fi_FI"],
+        ["version", "2.1.0"],
+      ],
+      more: 0,
+    });
+  });
+
+  test("a name two operations send with two values is kept with each operation", () => {
+    const kept = track([disclaimer, disclaimer, disclaimer, disclaimer, search]);
+    expect(kept.defaults).toEqual([
+      ["assortment", "FI"],
+      ["version", "2.1.0"],
+    ]);
+    expect(kept.scoped).toEqual([
+      ["locale", "fi-FI", ["disclaimer"]],
+      ["locale", "fi_FI", ["search"]],
+    ]);
+    // An operation's id is the description's, which names the observations merged into it.
+    const ids = new Map([
+      ["search", "get-q-api-search"],
+      ["disclaimer", "get-n-disclaimer-text-basic"],
+    ]);
+    expect(track([disclaimer, disclaimer, disclaimer, search], ids).scoped).toEqual([
+      ["locale", "fi-FI", ["get-n-disclaimer-text-basic"]],
+      ["locale", "fi_FI", ["get-q-api-search"]],
+    ]);
+  });
+
+  test("an operation that sent two values of a name keeps none for it", () => {
+    const other: Req = { op: "search", params: [["locale", "sv_FI", "query"]] };
+    const kept = track([disclaimer, disclaimer, disclaimer, search, other]);
+    expect(kept.scoped).toEqual([["locale", "fi-FI", ["disclaimer"]]]);
+  });
+
+  test("a value of another name than an edition's, sent by one operation fewer than 3 times, is not kept", () => {
+    // Not a paging name, which is never kept (decision 68).
+    const a: Req = { op: "a", params: [["region", "0", "query"]] };
+    const b: Req = { op: "b", params: [["region", "24", "query"]] };
+    expect(track([a, a, b, b, b])).toEqual({
+      headers: [],
+      defaults: [],
+      scoped: [["region", "24", ["b"]]],
+      carried: [["region", ["a", "b"]]],
+      more: 0,
+    });
+  });
+
+  test("a request that left no shape and sent another value refuses the name for every operation", () => {
+    const none: Req = { op: "page", params: [["locale", "en_GB", "query"]], counts: false };
+    const kept = track([disclaimer, disclaimer, disclaimer, search, none]);
+    expect(kept.scoped ?? []).toEqual([]);
+    expect(kept.defaults.map(([n]) => n)).not.toContain("locale");
+  });
+
+  test("an operation that sent the name but kept no value for it disagrees with the others", () => {
+    const a: Req = { op: "a", params: [["storeId", "111", "query"]] };
+    const c: Req = { op: "c", params: [["storeId", "222", "query"]] };
+    const kept = track([a, a, a, c]);
+    expect(kept.scoped).toEqual([["storeId", "111", ["a"]]]);
+    expect(kept.carried).toEqual([["storeId", ["a", "c"]]]);
+    expect(keptFor(kept, ["a", "c"]).defaults).toEqual([]);
+    expect(keptFor(kept, ["a"]).defaults).toEqual([["storeId", "111"]]);
+    const en: Req = { op: "c", params: [["lang", "en", "query"]] };
+    const sv: Req = { op: "c", params: [["lang", "sv", "query"]] };
+    const fi: Req = { op: "a", params: [["lang", "fi", "query"]] };
+    expect(keptFor(track([fi, en, sv]), ["a", "c"]).defaults).toEqual([]);
+  });
+
+  test("the cap keeps or drops every value of one name together", () => {
+    const many: Req[] = Array.from({ length: 16 }, (_, i) => ({
+      op: "x",
+      params: [[`n${i}`, "v", "query"]] as [string, unknown, "query"][],
+    }));
+    const reqs = [...many.flatMap((r) => [r, r, r, r, r, r]), ...Array(10).fill(fiA()), fiB()];
+    function fiA(): Req {
+      return { op: "a", params: [["lang", "fi", "query"]] };
+    }
+    function fiB(): Req {
+      return { op: "b", params: [["lang", "en", "query"]] };
+    }
+    const kept = track(reqs);
+    expect(kept.scoped ?? []).toEqual([]);
+    expect(keptFor(kept, ["a", "b"]).defaults.some(([n]) => n === "lang")).toBe(false);
+  });
+
+  test("a search's words and the four tests hold for a value kept with an operation", () => {
+    const a: Req = {
+      op: "a",
+      params: [
+        ["q", "oat", "query"],
+        ["customerRef", "x1", "query"],
+        ["locale", "abcdef0123456789", "query"],
+      ],
+    };
+    const b: Req = {
+      op: "b",
+      params: [
+        ["q", "rye", "query"],
+        ["customerRef", "x2", "query"],
+        ["locale", "fi", "query"],
+      ],
+    };
+    const kept = track([a, a, a, b, b, b]);
+    expect(kept.scoped).toEqual([["locale", "fi", ["b"]]]);
+  });
+});
+
+// Decision 68: a value no read sent, and a paging name, are not values the site sends every
+// time. A write's body is what the agent fills (`quantity 1` of three basket adds), and a page
+// number or offset, once kept, would page every later call the agent leaves it out of.
+describe("a write's body and paging names are never kept (behaviour 57, decision 68)", () => {
+  type Req = { op: string; params: [string, unknown, "query" | "json"][]; counts?: boolean };
+  const track = (reqs: Req[], writes: string[] = [], idOf?: Map<string, string>) => {
+    const t = new ConstantsTracker({ origin: new OriginValues() });
+    for (const r of reqs) {
+      t.request({
+        host: "shop.example",
+        op: r.op,
+        headers: [],
+        params: r.params,
+        ...(r.counts === false ? { counts: false } : {}),
+      });
+    }
+    return t.kept(idOf, new Set(writes));
+  };
+  const add = (product: number): Req => ({
+    op: "basket",
+    params: [
+      ["product", product, "json"],
+      ["quantity", 1, "json"],
+      ["storeId", "N106", "json"],
+    ],
+  });
+  const search = (words: string): Req => ({
+    op: "search",
+    params: [
+      ["query", words, "json"],
+      ["storeId", "N106", "json"],
+    ],
+  });
+
+  test("quantity 1 of three basket adds is not kept; the store's id the searches sent is", () => {
+    const kept = track(
+      [add(1), add(2), add(3), search("oat"), search("rye"), search("tea")],
+      ["basket"],
+    );
+    expect(kept).toEqual({ headers: [], defaults: [["storeId", "N106"]], more: 0 });
+  });
+
+  test("a value only writes' bodies sent is not kept, however many there were", () => {
+    expect(track([add(1), add(2), add(3), add(4)], ["basket"])).toEqual({
+      headers: [],
+      defaults: [],
+      more: 0,
+    });
+  });
+
+  test("a write's body still counts towards a read's value, and still refuses another one", () => {
+    const read: Req = { op: "search", params: [["storeId", "N106", "query"]] };
+    // Two reads and one write: three requests carried N106, and a read was among them.
+    expect(track([read, read, add(1)], ["basket"]).defaults).toEqual([["storeId", "N106"]]);
+    const other: Req = {
+      op: "basket",
+      params: [["storeId", "N200", "json"]],
+    };
+    expect(track([read, read, read, other], ["basket"]).defaults).toEqual([]);
+  });
+
+  test("a write's query is not its body: a value it sent there is kept as before", () => {
+    const post: Req = { op: "basket", params: [["storeId", "N106", "query"]] };
+    expect(track([post, post, post], ["basket"]).defaults).toEqual([["storeId", "N106"]]);
+  });
+
+  test("a name a write's request sent in its query and its body is the query's", () => {
+    const both: Req = {
+      op: "basket",
+      params: [
+        ["storeId", "N106", "query"],
+        ["storeId", "N106", "json"],
+      ],
+    };
+    expect(track([both, both, both], ["basket"]).defaults).toEqual([["storeId", "N106"]]);
+    expect(track([both], ["basket"]).scoped ?? []).toEqual([]);
+  });
+
+  test("an operation that is no write keeps its body's values", () => {
+    expect(track([add(1), add(2), add(3)]).defaults).toEqual([
+      ["quantity", 1],
+      ["storeId", "N106"],
+    ]);
+  });
+
+  test("a value kept with an operation is never a write's alone; a write that agrees keeps it", () => {
+    const lang = (op: string, value: string): Req => ({
+      op,
+      params: [["lang", value, "json"]],
+    });
+    const reqs = [lang("basket", "fi"), lang("search", "fi"), lang("other", "sv")];
+    const kept = track(reqs, ["basket"]);
+    expect(kept.scoped).toEqual([
+      ["lang", "fi", ["basket", "search"]],
+      ["lang", "sv", ["other"]],
+    ]);
+    expect(keptFor(kept, ["basket", "search"]).defaults).toEqual([["lang", "fi"]]);
+    const alone = track([lang("basket", "fi"), lang("other", "sv")], ["basket"]);
+    expect(alone.scoped).toEqual([["lang", "sv", ["other"]]]);
+    // The write sent the name with no kept value, so a keep with it writes none.
+    expect(keptFor(alone, ["basket", "other"]).defaults).toEqual([]);
+  });
+
+  test.each([
+    "offset",
+    "page",
+    "limit",
+    "first",
+    "skip",
+    "pageSize",
+    "page_size",
+    "pageNumber",
+    "perPage",
+    "per_page",
+    "page[size]",
+    "page[number]",
+    "resultOffset",
+    "itemsLimit",
+  ])("the paging name %s is never kept", (name) => {
+    const r: Req = {
+      op: "search",
+      params: [
+        [name, "24", "query"],
+        ["storeId", "K204", "query"],
+      ],
+    };
+    expect(track([r, r, r]).defaults).toEqual([["storeId", "K204"]]);
+    // Nor kept with one operation, where another sends it otherwise.
+    const o: Req = { op: "other", params: [[name, "48", "query"]] };
+    expect(track([r, r, r, o, o, o]).scoped ?? []).toEqual([]);
+  });
+
+  test.each(["storeId", "locale", "version", "assortment", "pages", "skipper"])(
+    "%s is no paging name",
+    (name) => {
+      const r: Req = { op: "search", params: [[name, "FI", "query"]] };
+      expect(track([r, r, r]).defaults).toEqual([[name, "FI"]]);
+    },
+  );
 });

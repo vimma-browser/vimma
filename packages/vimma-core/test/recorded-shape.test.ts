@@ -360,6 +360,97 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
     expect(three.operations).toBe(1);
   });
 
+  // Behaviour 64, decision 64: right after an API version or `api`, a segment names a resource,
+  // which a JSON:API site's siblings share their top-level names with (Verkkokauppa).
+  const jsonApi = JSON.stringify({ data: [], included: [], meta: { total: 0 } });
+  const sibling = (path: string, pageUrl = "https://shop.example/fi/etusivu") =>
+    obs({ url: `https://search.shop.example${path}`, replyBody: jsonApi, pageUrl });
+
+  test("siblings right after an API version or api stay literal when they are resources", () => {
+    const versioned = record(
+      sibling("/fi/api/v1/product-search?filter[q]=hiiri&page[size]=48&sort=-score"),
+      sibling("/fi/api/v1/autocomplete?filter[q]=hii&sessionId=x"),
+      sibling("/fi/api/v1/popular-search-terms?page[size]=5"),
+      sibling("/fi/api/v1/product-search?filter[q]=hiiri&page[size]=48&sort=-score"),
+    );
+    expect(ops(versioned).map((o) => [o.id, o.path, o.seen])).toEqual([
+      ["search:get-fi-api-v1-autocomplete", "/fi/api/v1/autocomplete", 1],
+      ["search:get-fi-api-v1-popular-search-terms", "/fi/api/v1/popular-search-terms", 1],
+      ["search:get-fi-api-v1-product-search", "/fi/api/v1/product-search", 2],
+    ]);
+    // The search's id is the one a recording that saw it alone gave it.
+    expect(ops(record(sibling("/fi/api/v1/product-search?filter[q]=x"))).map((o) => o.id)).toEqual([
+      "search:get-fi-api-v1-product-search",
+    ]);
+    const bare = record(
+      sibling("/API/search?q=x"),
+      sibling("/API/suggest?p=x"),
+      sibling("/API/trending"),
+    );
+    expect(ops(bare).map((o) => o.path)).toEqual(["/API/search", "/API/suggest", "/API/trending"]);
+    // One place further on, the rule of decision 42 alone decides.
+    const deeper = record(
+      sibling("/api/v1/users/alice?a=1"),
+      sibling("/api/v1/users/bob?b=1"),
+      sibling("/api/v1/users/carol"),
+    );
+    expect(ops(deeper).map((o) => o.path)).toEqual(["/api/v1/users/{p1}"]);
+  });
+
+  test("words right after an API version or api that are data still become a parameter", () => {
+    // A search's words or user names come with the same query names, whatever the page.
+    const typed = record(
+      sibling("/api/v1/oat?page=1"),
+      sibling("/api/v1/rye?page=1"),
+      sibling("/api/v1/milk?page=1"),
+    );
+    expect(ops(typed).map((o) => o.path)).toEqual(["/api/v1/{p1}"]);
+    const names = record(
+      sibling("/v2/alice/repos"),
+      sibling("/v2/bob/repos"),
+      sibling("/v2/carol/repos"),
+    );
+    expect(ops(names).map((o) => o.path)).toEqual(["/v2/{p1}/repos"]);
+    // With other query names, a word the page's address shows is data too: in its query or path.
+    const shown = record(
+      sibling("/api/oat?page=2", "https://shop.example/search?q=Oat+drink"),
+      sibling("/api/rye", "https://shop.example/search?q=rye"),
+      sibling("/api/milk?sort=price", "https://shop.example/search?q=milk"),
+    );
+    expect(ops(shown).map((o) => o.path)).toEqual(["/api/{p1}"]);
+    const visited = record(
+      sibling("/api/acme/projects?page=2", "https://shop.example/org/acme"),
+      sibling("/api/globex/projects", "https://shop.example/org/globex"),
+      sibling("/api/initech/projects?sort=name", "https://shop.example/org/initech"),
+    );
+    expect(ops(visited).map((o) => o.path)).toEqual(["/api/{p1}/projects"]);
+    // Their address words are never kept.
+    expect(JSON.stringify(visited.description(DAY))).not.toContain("globex");
+  });
+
+  test("one search paged or sorted, a hash route or a joined slug keeps no word literal", () => {
+    // One sibling with a name more is not a form of its own for each word.
+    const paged = record(
+      sibling("/api/v1/oat"),
+      sibling("/api/v1/rye"),
+      sibling("/api/v1/milk?offset=20"),
+    );
+    expect(ops(paged).map((o) => o.path)).toEqual(["/api/v1/{p1}"]);
+    // A hash route's words, and a slug's parts joined by - or _, show in the address too.
+    const hashed = record(
+      sibling("/api/oat?a=1", "https://shop.example/#/search?q=oat"),
+      sibling("/api/rye?b=1", "https://shop.example/#/search/rye"),
+      sibling("/api/milk", "https://shop.example/#/search;q=MILK"),
+    );
+    expect(ops(hashed).map((o) => o.path)).toEqual(["/api/{p1}"]);
+    const joined = record(
+      sibling("/api/oat-drink?a=1", "https://shop.example/search?q=oat+drink"),
+      sibling("/api/rye_bread?b=1", "https://shop.example/search?q=rye%20bread"),
+      sibling("/api/acme", "https://shop.example/org-acme"),
+    );
+    expect(ops(joined).map((o) => o.path)).toEqual(["/api/{p1}"]);
+  });
+
   // Behaviour 64, decision 42: a list has no top-level names, so the merge reads its elements'.
   const listAt = (slug: string, reply: unknown) =>
     obs({
@@ -2604,10 +2695,11 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
     expect(shapes.constants()).toEqual({
       headers: [["X-Shop-Build", "25104"]],
       // storeId K204 is a cookie's value, but under 8 characters it is not compared (test 2).
-      // Three requests each, so by name; a query's "1" and a body's 1 are one number.
+      // Three requests each, so by name; a query's "1" and a body's 1 are one number, and the
+      // write's body counts with the reads' queries. `source` only the list's POST sent, a
+      // write's body, which is the agent's to fill (decision 68).
       defaults: [
         ["companyId", 1],
-        ["source", "webshop"],
         ["storeId", "K204"],
       ],
       more: 0,
@@ -2631,12 +2723,46 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
     expect(shapes.constants()).toEqual({ headers: [], defaults: [["storeId", "N106"]], more: 0 });
   });
 
+  // Decision 68: K-Ruoka's search is a POST whose body sends the store's id and an offset, and
+  // its basket a POST whose body sends a quantity of 1 at each add.
+  test("a write's body is not kept, a POST search's is; a paging name is never kept", () => {
+    const post = (path: string, body: object) =>
+      obs({
+        method: "POST",
+        url: `https://shop.example${path}`,
+        requestContentType: "application/json",
+        requestBody: JSON.stringify(body),
+      });
+    const search = (words: string) =>
+      post(`/kr-api/v2/product-search/${words}`, { storeId: "N106", offset: 0 });
+    const add = (product: number) => post("/api/basket/items", { product, quantity: 1 });
+    const shapes = record(search("oat"), search("rye"), search("tea"), add(1), add(2), add(3));
+    expect(shapes.constants()).toEqual({ headers: [], defaults: [["storeId", "N106"]], more: 0 });
+    // Fewer than three words keep the word literal in the path: still a search.
+    expect(record(search("oat"), search("oat"), search("oat")).constants().defaults).toEqual([
+      ["storeId", "N106"],
+    ]);
+    expect(record(search("oat"), search("oat"), search("rye")).constants().defaults).toEqual([
+      ["storeId", "N106"],
+    ]);
+    // A change after the search's word is a write's path.
+    const changes = () => post("/api/search/add-to-cart", { storeId: "N106" });
+    expect(record(changes(), changes(), changes()).constants().defaults).toEqual([]);
+    // A name in a write's query is kept from there, though its body sent it too.
+    const both = () => post("/api/basket/items?storeId=N106", { storeId: "N106", quantity: 1 });
+    expect(record(both(), both(), both()).constants().defaults).toEqual([["storeId", "N106"]]);
+  });
+
   test("a request left out (order or payment) is not read, nor is a reply's value", () => {
     const shapes = record(
       api("/api/checkout?storeId=K204"),
       api("/api/checkout?storeId=K204"),
       api("/api/checkout?storeId=K204"),
-      obs({ replyBody: JSON.stringify({ storeId: "K204" }) }),
+      // Without the fixture's lang=fi, an edition's value that one request keeps (decision 61).
+      obs({
+        url: "https://shop.example/api/products/17",
+        replyBody: JSON.stringify({ storeId: "K204" }),
+      }),
     );
     expect(shapes.constants().defaults).toEqual([]);
   });
@@ -2744,7 +2870,10 @@ describe("RecordingShapes.constants: the review's findings", () => {
     );
     many.push("qwkzmxnbvcpl");
     expect(
-      record(obs({ replyCookies: many }), ...thrice(q("ref=qwkzmxnbvcpl"))).constants().defaults,
+      record(
+        obs({ url: "https://shop.example/api/products/17", replyCookies: many }),
+        ...thrice(q("ref=qwkzmxnbvcpl")),
+      ).constants().defaults,
     ).toEqual([]);
   });
 
@@ -2826,5 +2955,82 @@ describe("RecordingShapes.constants: the review's findings", () => {
         expect(JSON.stringify(record(o, o, o).constants())).not.toContain(value);
       }),
     );
+  });
+});
+
+// Decision 61: values the page always sends, which real shops' recordings left out. S-kaupat's
+// GraphQL reads send storeId, which each reply names back; Lidl's search, sent once on a filter's
+// click, needs assortment, locale and version, and another of its reads sends locale otherwise.
+describe("RecordingShapes.constants: an echoed value and values kept per operation (decision 61)", () => {
+  const HASH = "85a4eed2f0a1e3269ac49b94276ca952922568369d85ddd5dcee34481e4c0f91";
+  const ext = encodeURIComponent(JSON.stringify({ persistedQuery: { sha256Hash: HASH } }));
+  const products = (queryString: string) =>
+    obs({
+      url:
+        `https://api.shop.example/?operationName=RemoteFilteredProducts&variables=` +
+        `${encodeURIComponent(JSON.stringify({ storeId: "513971200", queryString }))}` +
+        `&extensions=${ext}`,
+      replyBody: JSON.stringify({ data: { store: { id: "513971200", products: { total: 3 } } } }),
+    });
+
+  test("a value the page sent before any reply held it is kept, though later replies name it", () => {
+    const kept = record(products("maito"), products("kahvi"), products("leipä")).constants();
+    expect(kept.defaults).toEqual([["storeId", "513971200"]]);
+  });
+
+  test("a value a reply held before the page first sent it is still refused", () => {
+    const store = obs({
+      url: "https://api.shop.example/store/current",
+      replyBody: JSON.stringify({ store: { id: "513971200" } }),
+    });
+    const kept = record(store, products("maito"), products("kahvi"), products("leipä"));
+    expect(kept.constants().defaults).toEqual([]);
+  });
+
+  test("a value a write's reply, or a reply that is not JSON, handed out first is still refused", () => {
+    const made = obs({
+      method: "POST",
+      url: "https://api.shop.example/session/store",
+      replyBody: JSON.stringify({ chosen: "513971200" }),
+    });
+    const page = obs({
+      url: "https://api.shop.example/store.txt",
+      replyContentType: "text/html",
+      replyBody: "<p data-store='513971200'>store</p>",
+    });
+    const echoed = (first: Observation) =>
+      record(first, products("maito"), products("kahvi"), products("leipä")).constants().defaults;
+    expect(echoed(made)).toEqual([]);
+    expect(echoed(page)).toEqual([]);
+  });
+
+  test("a search sent once keeps its edition's values, and a locale with its own operation", () => {
+    const search = obs({
+      url:
+        "https://shop.example/q/api/search?q=kahvi&category=Ruoka%20ja%20juoma&fetchsize=48" +
+        "&locale=fi_FI&assortment=FI&offset=0&version=2.1.0",
+      replyBody: JSON.stringify({ numFound: 5, items: [] }),
+    });
+    const disclaimer = obs({
+      url: "https://shop.example/n/disclaimer-text/Basic?locale=fi-FI",
+      replyBody: JSON.stringify({ text: "Hinnat sisältävät arvonlisäveron" }),
+    });
+    const shapes = record(disclaimer, disclaimer, disclaimer, disclaimer, search);
+    const ids = ops(shapes).map((o) => o.id);
+    const searchId = ids.find((id) => id.includes("search")) as string;
+    const disclaimerId = ids.find((id) => id.includes("disclaimer")) as string;
+    expect(shapes.constants()).toEqual({
+      headers: [],
+      defaults: [
+        ["assortment", "FI"],
+        ["version", "2.1.0"],
+      ],
+      scoped: [
+        ["locale", "fi-FI", [disclaimerId]],
+        ["locale", "fi_FI", [searchId]],
+      ],
+      carried: [["locale", [disclaimerId, searchId].sort()]],
+      more: 0,
+    });
   });
 });

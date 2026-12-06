@@ -63,6 +63,14 @@ support-files = ["file_vimma_hints.html"]
 ["browser_vimma_hints_activation.js"]
 support-files = ["file_vimma_agent_press.html", "file_vimma_hints_activation.html"]
 
+["browser_vimma_hints_text.js"]
+support-files = [
+  "file_vimma_hints_text.html",
+  "file_vimma_hints_text_fields.html",
+  "file_vimma_hints_frame.html",
+  "file_vimma_hints_many.html",
+]
+
 ["browser_vimma_hints_scroll.js"]
 support-files = ["file_vimma_hints_many.html", "file_vimma_hints_scroll.html"]
 
@@ -1104,6 +1112,15 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_api_record_storage.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_api_record_export.js"]
 support-files = [
   "file_vimma_api_record_shop.html",
@@ -1231,4 +1248,11 @@ support-files = [
   "file_vimma_api_record_uncovered.sjs",
   "head_vimma_api_record.js",
   "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_waiting.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
 ]

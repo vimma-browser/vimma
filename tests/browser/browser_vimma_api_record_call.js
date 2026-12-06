@@ -51,7 +51,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 );
 const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
-const { questionLine } = ChromeUtils.importESModule(
+const { questionLine, ranNotice } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 const { descriptionText } = ChromeUtils.importESModule(
@@ -292,10 +292,23 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
     const c = await agentClient();
     await grant(c);
     const asked = AgentGate.waiting.length;
+    // The user's notice says the call was not made, where, and why (behaviour 24).
+    /** @type {string[]} */
+    const ran = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "ran") ran.push(ranNotice(e, Infinity, 0));
+    };
+    AgentGate.addListener(onGate);
     const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    AgentGate.removeListener(onGate);
     Assert.equal(r.error?.code, "failed");
     Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
     Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
+    Assert.deepEqual(ran, [
+      "shop-agent did not call the shop API at example.com: not signed in on example.com in the " +
+        "agent workspace",
+    ]);
     const one = conversation("lone");
     try {
       await Assert.rejects(
@@ -312,6 +325,36 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
       await one.close();
     }
     c.close();
+  });
+});
+
+// Behaviour 24, M1: without a grant a refusal is said after the question; after a yes,
+// a notice of its own tells them the call was not made, where and why.
+addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
+  await withKeptShop({}, async () => {
+    const c = await agentClient();
+    /** @type {string[]} */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+    };
+    AgentGate.addListener(onGate);
+    try {
+      const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
+      await until(() => AgentGate.waiting.length > 0, "M1's question");
+      Assert.deepEqual(told, [], "nothing said before the answer");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.deepEqual(told, [
+        "the shop API at example.com was not called: not signed in on example.com in the agent " +
+          "workspace",
+      ]);
+    } finally {
+      AgentGate.removeListener(onGate);
+      c.close();
+    }
   });
 });
 
@@ -606,7 +649,7 @@ addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_
         );
         Assert.equal(
           questionLine(q, { grantMinutes: 0 }).hint,
-          "y send it · m this and 50 more post-api-list-items · n stop · :mcp request shows it whole",
+          "y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole",
         );
         AgentGate.answer(q.id, { kind: "once" });
         Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);
@@ -760,6 +803,57 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
   });
 });
 
+// Behaviour 19, agent-apis behaviour 55: a widening tried on a kept file with writes on reads
+// only until it is kept: a write it adds is refused alone and in a batch, before anything is
+// asked or sent, while the kept file's own write still asks and is sent after a yes.
+addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
+  await withKeptShop(
+    { keep: { only: [...READS, LIST_WRITE], write: true, list: true } },
+    async () => {
+      await signInShop(shopAgentContainer(), "ann");
+      const c = await agentClient();
+      await grant(c);
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: "weekly groceries",
+        only: [LIST_PATCH],
+      });
+      const q = await proposalQuestion(c, id);
+      Assert.ok(q, "the widening is asked");
+      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      Assert.equal((await c.response(id)).result?.widened, "shop");
+      const patch = { operation: LIST_PATCH, args: { p1: "1" }, body: { quantity: 2 } };
+      // Requested, not awaited: a write that were asked would wait for an answer, and the task
+      // would time out instead of failing here.
+      const refused = async (/** @type {Record<string, unknown>} */ call) => {
+        const rid = c.request("agent-api-call", { service: "shop", ...call });
+        /** @type {{ r: { error?: { code?: string, message?: string } } | null }} */
+        const got = { r: null };
+        c.response(rid).then((x) => (got.r = x));
+        await until(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
+        Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
+        return got.r ?? {};
+      };
+      const one = await refused(patch);
+      Assert.equal(one.error?.code, "invalid-args");
+      Assert.stringContains(one.error?.message ?? "", "reads only");
+      Assert.stringContains(one.error?.message ?? "", ":api keep shop");
+      const batch = await refused({ calls: [listWrite(1), patch] });
+      Assert.equal(batch.error?.code, "invalid-args");
+      Assert.stringContains(batch.error?.message ?? "", "calls[1]: ");
+      Assert.stringContains(batch.error?.message ?? "", "reads only");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+      // The kept file's own write is as it was: asked, and sent after the yes.
+      const kept = c.request("agent-api-call", { service: "shop", ...listWrite(1) });
+      await until(() => AgentGate.waiting.length > 0, "the kept write asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      Assert.equal((await c.response(kept)).result?.status, 200);
+      Assert.deepEqual(await usersSeen(), ["ann"], "the kept write was sent");
+      c.close();
+    },
+  );
+});
+
 // Behaviour 65, decision 59, RA9: a read's path arguments are read for behaviour 8's words as
 // the address they make, as a recording reads an address: one that a recording would leave out
 // is refused before anything is asked or sent, under a grant too; a product's id still reads.
@@ -829,7 +923,11 @@ addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks()
         only: ["get-api-products-card", "post-checkout-cart-add"],
       });
       const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
-      Assert.stringContains(textOf(q), "post-checkout-cart-add", "the question names the write");
+      Assert.stringContains(
+        textOf(q),
+        "1 change, asked each time (POST /checkout/cart/add)",
+        "the question names the write",
+      );
       AgentGate.answer(q.id, { kind: "once", choice: "keep" });
       Assert.equal((await c.response(id)).result?.added, "shop", "kept");
       const before = (await shopLog()).length;
@@ -915,7 +1013,11 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         only: ["graphql-AddToList", "graphql-Category", "graphql-SearchProducts"],
       });
       const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
-      Assert.stringContains(textOf(q), "graphql-AddToList", "the question names the write");
+      Assert.stringContains(
+        textOf(q),
+        "1 change, asked each time (POST /graphql AddToList)",
+        "the question names the write",
+      );
       AgentGate.answer(q.id, { kind: "once", choice: "keep" });
       Assert.equal((await c.response(id)).result?.added, "shop", "kept");
       const before = (await shopLog()).length;

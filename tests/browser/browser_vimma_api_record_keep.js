@@ -122,10 +122,12 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     await until(
       () =>
         shopNoticeText() ===
-        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment) " +
-          "(:api lists them)",
+        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment)" +
+          " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it " +
+          "waits 7 days",
       "the stop says what it saw",
     );
+    await until(() => shopStatusText().includes("○ shop not kept"), "it waits to be kept");
 
     // An agent finds the seen list and proposes three of its operations.
     const c = new Client(/** @type {number} */ (VimmaControl.port));
@@ -163,15 +165,16 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     await until(() => agentLineText() !== "", "the question line opens");
     Assert.stringContains(
       agentLineText(),
-      "shop-agent proposes shop (recorded) on example.com · 3 of 5 operations: " +
-        "get-api-basket, get-api-search (reads); post-api-basket-items (writes, asked) · " +
-        'the agent says "' +
-        `${PURPOSE}"`,
-      "the question names the site, each operation and the purpose",
+      `shop-agent asks to use example.com as shop for "${PURPOSE}": 2 reads (GET ` +
+        "/api/basket, GET /api/search) · 1 change, asked each time (POST /api/basket/items) · " +
+        // Decision 61: a language the page sent with one request is the site's edition.
+        "always sends lang en, as the site did · 3 of the 5 requests recorded",
+      "the question names the purpose, the site, each operation by its method and path, and " +
+        "the kept value",
     );
     Assert.stringContains(
       agentLineText(),
-      "t try until this agent quits, reads only · k keep, writes on · n no",
+      "k keep · t try, reads only, until this agent quits · n no",
     );
     await until(() => {
       const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
@@ -184,6 +187,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       { added: "shop", operations: 3, recorded: true, sign_in: "workspace" },
       "k keeps the service",
     );
+    await until(() => !shopStatusText().includes("not kept"), "a kept recording has no mark");
 
     // The two files, mode 0600: the service's lines and every seen operation's shape.
     const toml = PathUtils.join(apisFolder(dir), "shop.toml");
@@ -191,8 +195,9 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     Assert.equal(
       await IOUtils.readUTF8(toml),
       `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
-        `only = ["get-api-basket", "get-api-search", "post-api-basket-items"]\nwrite = true\n`,
-      "no proposed line, and writes on: the keep listed one",
+        `only = ["get-api-basket", "get-api-search", "post-api-basket-items"]\nwrite = true\n` +
+        `\n[defaults]\n"lang" = "en"\n`,
+      "no proposed line, writes on: the keep listed one, and the value it showed",
     );
     Assert.equal(await modeOf(toml), "600");
     const text = await IOUtils.readUTF8(json);
@@ -321,6 +326,36 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
         }
       }
     }
+  });
+});
+
+// Behaviour 64, decision 64: on a JSON:API shop the search's siblings right after the version
+// answer with the same top-level names, and each still stays its own operation, so that the
+// search keeps the id a recording of it alone gives and an agent finds it by its word.
+addShopTask(async function a_versioned_searchs_siblings_stay_apart_with_their_words() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+      ["searchV2", ["oat", 5]],
+      ["autocompleteV2", ["oa"]],
+      ["popularV2", []],
+    ])) {
+      Assert.equal((await shopCall(shop, fn, args)).status, 200, `the page's ${fn}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.description.operations.map((o) => [o.id, o.path]),
+      [
+        ["get-api-v2-autocomplete", "/api/v2/autocomplete"],
+        ["get-api-v2-popular-search-terms", "/api/v2/popular-search-terms"],
+        ["get-api-v2-search", "/api/v2/search"],
+      ],
+      "each sibling is its own operation, with its word in its path and id",
+    );
   });
 });
 
@@ -463,9 +498,9 @@ addShopTask(async function a_search_in_the_sites_own_media_type_is_kept_and_call
       await until(() => agentLineText() !== "", "the question line opens");
       Assert.stringContains(
         agentLineText(),
-        "1 of 1 operation: get-api-catalog-search (reads) · sends Accept " +
-          `${TYPE} with get-api-catalog-search · the agent says "${PURPOSE}"`,
-        "the question names the media type before the agent's purpose",
+        `for "${PURPOSE}": 1 read (GET /api/catalog/search) · sends Accept ${TYPE} with each ` +
+          "· 1 of the 1 request recorded",
+        "the question names the media type",
       );
       await until(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
@@ -563,6 +598,10 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(seen.constants.defaults, [["source", "webshop"]], "one value kept");
+    // Decision 64: until the keep, the recording waits in the profile with its value.
+    const waiting = PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings", "shop.json");
+    await ApiRecorder.saved();
+    Assert.stringContains(await IOUtils.readUTF8(waiting), "webshop", "it waits with its value");
 
     const c = new Client(/** @type {number} */ (VimmaControl.port));
     await c.handshake({ protocol: 2, role: "agent" });
@@ -585,9 +624,8 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
       await until(() => agentLineText() !== "", "the question line opens");
       Assert.stringContains(
         agentLineText(),
-        "get-api-search (reads) · keeps 1 value the site sent every time: source webshop · " +
-          `the agent says "${PURPOSE}"`,
-        "the question shows the value before the agent's purpose",
+        "1 read (GET /api/search) · always sends source webshop, as the site did ·",
+        "the question shows the value",
       );
       await until(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
@@ -605,6 +643,8 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
       Assert.equal(await modeOf(toml), "600");
       const json = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.recorded.json"));
       Assert.ok(!json.includes("webshop"), "and not in the description");
+      await ApiRecorder.saved();
+      Assert.ok(!(await IOUtils.exists(waiting)), "the keep took its waiting file away");
       Assert.deepEqual(
         ApiHost.service("shop")?.defaults,
         [["source", "webshop"]],
@@ -671,9 +711,9 @@ addShopTask(async function api_keep_after_a_try_writes_the_values_its_question_s
         await until(() => agentLineText() === "", "the line closes");
         return shown;
       };
-      Assert.stringContains(await tryIt(["get-api-search"]), "keeps 1 value", "the try's question");
+      Assert.stringContains(await tryIt(["get-api-search"]), "always sends", "the try's question");
       const widened = await tryIt(["get-api-search", "post-api-ref"]);
-      Assert.ok(!widened.includes("value"), `a widening's question shows none: ${widened}`);
+      Assert.ok(!widened.includes("always sends"), `a widening's question shows none: ${widened}`);
       await typeShopCommand("api keep shop");
       await until(() => !!ApiHost.service("shop"), "kept");
       const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
@@ -765,14 +805,14 @@ addShopTask(async function r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_
       await until(() => agentLineText() !== "", "the question line opens");
       Assert.stringContains(
         agentLineText(),
-        `3 of 3 operations: ${PRODUCT} (reads); ${BASKET} (writes, asked); ${SEARCH} POST ` +
-          "/api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read)",
+        "1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · " +
+          "1 search sent by POST, asked each time unless r keeps it as a read (POST " +
+          "/api/product-search/{p1}) ·",
         "the question names the search with its method and path, apart from the other write",
       );
       Assert.stringContains(
         agentLineText(),
-        "t try until this agent quits, reads only · r keep, the search as a read, writes on · " +
-          "k keep, writes on · n no",
+        "k keep · r keep, the search as a read · t try, reads only, until this agent quits · n no",
       );
       await until(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");

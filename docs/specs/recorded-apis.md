@@ -6,8 +6,8 @@ with drift, the daily caps and the age, and the sign-in question of behaviour 41
 `shared_sign_in`; writes, asked unless the standing allowance of `m` covers them, and batches;
 derived values fetched fresh for each call, and a kept service recorded again with its diff; a
 recording an agent asks for, behaviours 46 to 55 (Delivery 6); the values a site sends every
-time and the other rules for real sites, behaviours 56 to 70 (Delivery 7), with decisions 53 and
-56 to 59. The last pull request removed `vimma.feature.api_record`, so the feature is on in every
+time and the other rules for real sites, behaviours 56 to 72 (Delivery 7), with decisions 53 and
+56 to 71. The last pull request removed `vimma.feature.api_record`, so the feature is on in every
 build. The OpenAPI export is no part of this spec: it is
 [#1940](https://github.com/vimma-browser/vimma/issues/1940) and
 [recorded-api-export](recorded-api-export.md), decision 10) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
@@ -125,12 +125,18 @@ force.
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
-   request is observed.
+   request is observed. (Since changed: the mark reads `● rec shop 9 seen`, and a stopped
+   recording that is not kept yet has a quiet mark of its own, `○ shop not kept`; decision 69.)
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP is turned off (and, while the
    feature had a pref, when that was turned off); and at a cap of time or of observed requests
-   (behaviour 33). A stop for any reason but the
-   command shows a notice that names the reason.
+   (behaviour 33). A stop for any reason but the command shows a notice that names the reason.
+   (Since changed: a stop that saw operations ends its notice by saying that they are not kept
+   yet, how to keep them and that they are gone when Vimma quits, as behaviour 51's example
+   shows, because the seen list waits in memory only and a user who reads "seen" takes the
+   recording as saved; the stop at quit, which no one reads, leaves it out. Since changed again:
+   the last part says how long it waits, `it waits 7 days`, since the seen list waits in the
+   profile, decision 67.)
 5. Only the user starts, stops and approves a recording. No agent tool, page or control-socket
    command does: `vimma_api_propose` for a name that is not recorded, and any tool argument
    that asks for a recording, is a tool error that says the user starts one with
@@ -244,7 +250,15 @@ force.
     `recorded, not kept`, and its view shows every seen operation with its id, method, host,
     path template, `read` or `write`, and the number of times it was seen. (Since changed:
     the kept values stay in memory with the seen list, and the view shows them, the count of
-    telemetry writes and what the recording did not cover; behaviours 58, 66 and 69.)
+    telemetry writes and what the recording did not cover; behaviours 58, 66 and 69. Since
+    changed again: a seen list that no service file holds also waits in the profile and comes
+    back after a restart, for 7 days after its stop, and `:api remove <name>` asks before it
+    forgets one; decision 67.)
+
+    (Since changed: a row of the view leads with the method and the path, as behaviour 17's
+    question names an operation, and ends with the id, `operation  GET /api/basket · read ·
+seen 4 times · id get-api-basket`, because the method and the path are what the user can
+    check and the id is what an agent names.)
 
 ### The proposal
 
@@ -279,6 +293,30 @@ force.
     (`try until this agent quits` for an MCP agent). The full seen list stays in the
     service's view. (Since changed: the question also lists the values a keep writes, and
     offers `r` for searches sent by `POST`; behaviours 60 and 68.)
+
+    (Since changed: the question names each operation by its method and path, not its id, and
+    leads with the agent's purpose, because this is the one question that decides what an
+    agent may do on the user's account, and an id such as `post-api-basket-items` is a slug
+    Vimma made that the user cannot check, while a method and a path can be checked against
+    the address bar.)
+
+    ```text
+    ▲ agent asks to use shop.example as shop for "weekly groceries": 3 reads (GET /api/search, GET /api/products/{p1}, GET /api/basket) · 2 changes, asked each time (POST /api/basket/items, PUT /api/basket/items/{p1}) · always sends storeId K204, as the site did · 5 of the 9 requests recorded   k keep · t try, reads only, in this conversation · n no
+    ```
+
+    (Since changed, with it: the path is shown without the host when the host is the site or its `www.`, and with it
+    otherwise (`POST api.shop.example/graphql SearchProducts`, a GraphQL operation followed by
+    its name). Two operations that read the same in the question, after its cuts, are each followed by their id, so
+    that no two read alike, and an operation is named by its id when the question holds no
+    path for it. The purpose stays in quotes and escaped, so that it cannot pass for Vimma's
+    words: a quote it holds shows as `\"` and any other quote mark as a `\u` escape, and it is cut at 60 columns, so that it leaves room
+    for the facts after it, with `:mcp request` showing it whole. Writes read
+    `changes, asked each time`, and the kept values `always sends … as the site did`, which
+    say plainly what each does. `k` comes first in the hint, since the user who recorded the site
+    means to keep it, and `t` says that a try reads only, so `k` no longer adds `writes on`:
+    the list says that each change is asked. `:mcp request` lists each operation by its
+    method and path with its id after it. The ids stay in what the agent reads, which names
+    operations by them.)
 
 18. `t` puts the proposed operations in force in memory, for the proposing agent, as a tried
     service is (agent-apis behaviour 31); a tried recorded service reads only. `k` writes the
@@ -319,7 +357,13 @@ force.
     calls from that caller use (behaviour 24). When that is the agent workspace's own for a
     conversation (behaviour 43), the widening's question says so after the operations,
     `· its calls use the agent workspace's sign-in`, because a `t` then lets that
-    conversation read through the added operations with that sign-in.
+    conversation read through the added operations with that sign-in. (Since changed: a
+    widening's question reads `▲ agent asks to add to shop on shop.example for "weekly
+groceries": 1 change, asked each time (PUT /api/basket/items/{p1}) · adds 1 of the 9
+requests recorded`, and its hint ends `:api keep shop then keeps it, changes asked each
+time`, in the words of behaviour 17's.) (Since changed: a widening of a kept recorded service
+    offers `k keep` as the first proposal does, lists the kept values its added requests send,
+    and says when a keep leaves its changes off, decision 70.)
 
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
@@ -331,7 +375,14 @@ force.
     `proposed` line, and `write = true` when a marked operation is a write after the labels.
     (Since changed: the picker lists the kept values above its purpose prompt, behaviour 60;
     a proposal still carries no label, and `r` on its question is the user's key, behaviour
-    68.)
+    68.) (Since changed: `p` in a kept recorded service's view opens the same picker with its
+    operations marked, and `k` there keeps the marks at once, with no purpose prompt; decision
+    63.) (Since changed: `j` and `k` move in the picker and Enter keeps; `r` says that the
+    operation will run without a question and that `r` again undoes it, and on a write that
+    Vimma does not read as a search it labels only at a second `r`; an empty purpose keeps with
+    the site and the day of the recording; decision 65.) (Since changed: `p` on the seen list's row in `:api`
+    opens the picker too, and the picker names each operation by its method and path, its id in
+    the selected row's detail; decision 71.)
 
 ### A kept recorded service
 
@@ -403,6 +454,20 @@ force.
     is a conversation's own, `sign in on the site's page in the agent workspace first` when
     it is the agent workspace's own. The refusal marks nothing stale and counts towards no
     daily cap (decision 21). `:api token` is refused on a recorded service.
+
+    A call refused before anything is asked, by a check of steps 1 to 3 below (behaviour 29's
+    stale mark among them), says so to the user, with the site and the reason in a few words,
+    never that it called:
+    under a grant in the notice of the call, in a conversation in its line, and after M1's
+    question in a notice of its own (decision 66):
+
+    ```text
+    claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
+    ```
+
+    A call refused by the checks made again after a yes (step 5) is told to the agent only: the
+    gate's notice of the call was shown when it let the call through, and such a refusal needs a
+    change in the moment between the two, such as another call's reply marking the operation.
 
     A container holds a cookie for the site when its jar has an unexpired cookie set for one
     of the site's own hosts that is not partitioned under another site (one the site set
@@ -527,7 +592,19 @@ force.
     challenge may stand in front of the site), and nothing after an unknown persisted query, for
     which the site ran nothing. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
-    service as `stale` with the number of stale operations.
+    service as `stale` with the number of stale operations. `vimma_api_find` ends a stale
+    operation's line, and the first line of its signature, with
+    `stale: use the site's pages until the user records <name> again`, because an agent that
+    sees the operation unmarked calls it, is refused, and only then turns to the pages; with no
+    arguments it counts them on the service's row (`1 operation is stale`), for the same reason.
+    (Since changed: until a new recording sees it again; an operation a new recording does not
+    see keeps its mark, decision 62.) The call whose reply marks the operation says so to the
+    user once, in a notice that names the operation by its method and path and says what to do
+    next (decision 66):
+
+    ```text
+    shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
+    ```
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
@@ -569,7 +646,10 @@ force.
     or is new are listed as `no longer labelled reads` and, on `y`, removed from `read_ops`, so
     those operations ask as writes again until the user labels them anew (decision 20); no id
     is added to `read_ops` by a new recording. (Since changed: the diff also lists the kept
-    values a new recording adds or changes, and `y` writes them; behaviour 60.)
+    values a new recording adds or changes, and `y` writes them; behaviour 60.) (Since changed:
+    a new recording replaces only the operations it saw, and an operation it did not see stays
+    in the description, in `only` and in `read_ops` as it was, with its stale mark; the
+    question names what changes and counts what stays; decision 62.)
 31. A kept description older than 30 days shows a warning in `:api` and in every question
     of the service's calls (a read's when no grant is in force, a write's, a batch's), with
     its age and the remedy (`recorded 34 days ago; record it
@@ -622,7 +702,12 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     every path argument that is fixed and the name of the last when it is free (behaviour
     38). A recorded path's arguments are named `p1`, `p2` by their place (behaviour 9), which
     is also where the id shows them. The id is shown as M90 shows one, in the hint, the
-    notices, the status bar and the log.
+    notices, the status bar and the log. (Since changed: the hint reads `m this and 50 more
+to this address, any values`, and `to this address with any last id, any values` when the
+    last path argument is free; the notice after `m` and the chat's line after it say the
+    same. The id is a word Vimma made, the question shows the address just before the hint,
+    and the words say what may differ in the writes it allows: the body's values and, when it
+    is free, the last path argument.)
 
 37. `m` is offered only when all of these hold:
     - the body is a JSON object (GraphQL: its variables), or there is none (behaviour 23);
@@ -727,9 +812,14 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     `allowed (writes of post-api-basket-lines, 3 of 50)`, a notice with the method, the whole
     address and its number, `shop POST https://shop.example/api/basket/lines (allowed, 3 of
 50)`, the same text as a transcript line in Vimma's chat, the status bar's
-    `▲ shop post-api-basket-lines 47 left`, and a line in `:mcp`. (Since changed: a line
+    `▲ shop post-api-basket-lines 47 left` (since changed: `▲ shop 47 more writes`, decision
+    69), and a line in `:mcp`. (Since changed: a line
     that is stored with the conversation names a parameter that Vimma filled in or fetched
-    without its value; behaviours 61 and 63.) The notice after `m` says
+    without its value; behaviours 61 and 63.) (Since changed: the notice and the transcript
+    line name the body's fields as the write's question shows them, `shop POST
+https://shop.example/api/basket/lines productId "772", quantity 1 (allowed, 3 of 50)`,
+    because after `m` that line is the only place the user sees what each covered write
+    sent.) The notice after `m` says
     whose sign-in the writes use, in the words of behaviour 25:
 
     ```text
@@ -768,6 +858,14 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 
     ```text
     ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
+    ```
+
+    (Since changed: the question is said from the user's side, since a user who recorded the
+    site signed in expects the chat to use that sign-in, and the setting's name moves to the
+    notice after the answer, which already names it.)
+
+    ```text
+    ▲ agent wants to use your sign-in on shop.example for shop in every chat: it is the agent workspace's, and this chat's own tabs are not signed in · first call GET shop.example/api/products?q=oat+drink   y yes, in every chat · n no, sign in in this chat's own tab
     ```
 
     `y` writes `shared_sign_in = true` to the service's file, and the call that raised the
@@ -1004,8 +1102,8 @@ the agent containers of decision 36.
     notice with the reason, as behaviour 4 says:
 
     ```text
-    recording shop stopped, its agent stopped it: 9 operations seen (:api lists them)
-    recording shop stopped, its agent's task ended: 9 operations seen (:api lists them)
+    recording shop stopped, its agent stopped it: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
+    recording shop stopped, its agent's task ended: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
     recording shop stopped, its agent disconnected: no operation seen
     ```
 
@@ -1121,7 +1219,10 @@ value is kept.
     1. **Constant.** The same value in every request of the recording that carried that
        header or parameter name on that host, in at least 3 requests. The requests are
        counted across operations, so that an operation seen once still gets a value that
-       the site's other requests carried.
+       the site's other requests carried. (Since changed: a parameter whose name holds a
+       word of the site's edition needs one request, and a name that two operations sent
+       with two values is kept with each operation; decision 61. A paging name is never kept,
+       nor a value that only writes' bodies sent; decision 68.)
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -1197,7 +1298,9 @@ value is kept.
       recording's container holds for the site's hosts at the stop, which covers a cookie
       that a page's script, a navigation or a redirect set. A parameter's value that equals
       a string of an earlier reply of a read, at any depth, is refused as a derived value is
-      (behaviour 63), whether or not it is described as derived. A request on one of the
+      (behaviour 63), whether or not it is described as derived. (Since changed: not when a
+      request of the recording carried that value before any reply of a read held it;
+      decision 61.) A request on one of the
       site's own hosts that left no shape (its reply was not JSON, or its operation was
       past the cap) adds nothing to test 1's count, and its value of a name that differs
       refuses that name.
@@ -1236,7 +1339,9 @@ value is kept.
     any of the site's own hosts, carried it with another value: it passes test 1 on one host
     at least, and every other own host that carried the name carried that value, because a
     service's file holds one value for a name and a value **must** go only where the site's
-    own page sent it. At most 64 header names and 256 parameter names are followed for a
+    own page sent it. (Since changed: a name that two operations sent with two values is
+    kept with each operation, and a keep writes the value its operations agree on;
+    decision 61.) At most 64 header names and 256 parameter names are followed for a
     host, and a name beyond that is not kept. At most 8 header values and 16 parameter
     values are kept for a recording; when more pass, those that the most requests carried
     are kept, the first by name among equals, and the seen list says how many were not
@@ -1246,6 +1351,7 @@ value is kept.
     values of behaviour 27 are, and the raw traffic is discarded at the stop as before
     (behaviour 13). The values that passed stay in memory with the seen list for as long as
     behaviour 14 keeps it, and are dropped with it; `:api`'s view of a seen list shows them.
+    (Since changed: they wait with the seen list in its file in the profile too; decision 67.)
 
 59. A keep (behaviours 18 to 20) writes every kept value of the seen list to the service's
     own file, in two tables, through the writer of F1 as the rest of the file is written:
@@ -1427,6 +1533,8 @@ get-cart when left out)`);
     - a derived parameter is not kept: test 2 of behaviour 57 refuses its value.
 
     A GraphQL variable is not derived this way: it is below the body's top level.
+    (Since changed: a parameter may also come from an entry of the site's page storage;
+    behaviour 71, decision 60.)
 
 64. A literal path segment seen with three or more values at one place (behaviour 9)
     becomes a parameter only across requests whose replies have the same shape at the top:
@@ -1439,6 +1547,9 @@ get-cart when left out)`);
     data, maps beside strings) compare as alike. An operation whose list replies never held
     an element says nothing of its shape: it joins the merge of its siblings whose replies
     are lists when all of those have the same names, and stays separate otherwise.
+    (Since changed: literals right after an API version or the segment `api` stay apart
+    when each one's requests carry query names of their own and no page's address shows
+    them, whatever the replies hold; decision 64.)
 
 65. Two of behaviour 8's words are read more narrowly in a path. Every other word and
     phrase, an operation's name, the field names and the payment signal leave a request out
@@ -1608,7 +1719,7 @@ get-cart when left out)`);
     With several hosts the line lists them with the most requests first, ties by name, and
     sums the rest: `… · 9 requests went to a.example, 4 to b.example, 2 to c.example and 3
 elsewhere, which a recording does not cover`. The stop's notice puts it after the counts
-    (`recording shop stopped: 1 operation seen (:api lists them) · 7 replies were …`), and the
+    (`recording shop stopped: 1 operation seen · 7 replies were …`), and the
     result of the tool's stop after a sentence that sends the agent to the site's pages for
     that part and says that the host names are the page's, untrusted content. The kept
     description holds the counts as `notCovered` (`pageData`, `hosts` with at most three
@@ -1638,6 +1749,61 @@ elsewhere, which a recording does not cover`. The stop's notice puts it after th
     of that name for another reason, which stays a page step. No value is kept but as behaviours 56 to
     58 say, raw traffic is discarded at the stop, and an agent supplies no part of a
     description, a kept value or a label.
+
+71. A parameter's value may come from the site's own page storage (`localStorage`), read at
+    call time as a derived value is (behaviours 27 and 63). A query parameter, a path
+    parameter or a top-level field of a JSON object or form body is described as coming from
+    page storage when its operation carried it in at least 3 requests and, in every one of
+    them, its value equalled an entry of the page storage of the top-level page that sent
+    the request, as the request went: the entry's whole text, or a string field of an entry
+    that is a JSON object, to three levels, read as a reply's fields are. The rules of
+    behaviour 63 hold: a value of 8 to 4,096 printable characters without a space, a request
+    counted once, one that matched nothing counting against it, and the value never kept
+    (test 2 of behaviour 57). A cookie of the same value is named before page storage, and
+    page storage before a read's field, because neither of the first two needs a request.
+    The description names the entry's key, the page's host and the field, never the value:
+    `{"storage": "sessions.grs", "host": "www.shop.example", "field": "id"}` in
+    `derivedParams`, and the signature an agent reads says `sessionId string (Vimma
+fetches it from field id of page storage sessions.grs on www.shop.example when left
+out)`. And:
+    - the recording reads only the page storage of the top-level page of the request, an
+      `https` page on one of the site's own hosts in the agent container the request came
+      from, in that page's own process, and only the values that can be a derived value;
+      what it reads lives where behaviour 63's compared values live, in the parent process
+      during the recording only (behaviour 13). A key is named only when its characters are
+      a name's (letters, digits and `_ $ @ . : / -`, at most 128) and none of its parts
+      separated by `.`, `:` or `/`, nor any name of its field, reads as data, by the rule of
+      a cookie's name (gap G6); the parent holds each entry a page's process hands over to
+      these rules, and takes at most 256 of them;
+    - a header is never described as coming from page storage, because a header a page
+      copies from its storage is often a bearer credential, which agent-apis keeps out of
+      every agent call;
+    - the reader refuses a description whose page storage source names a host that is not
+      one of the site's own, a key outside those characters, a field of more than three
+      names, or more than 16 entries of one page, as it refuses any other malformed source;
+    - when the agent leaves the parameter out and the caller has a grant, Vimma reads the
+      entry where behaviour 63 fetches a value, after step 3 of behaviour 24 and before the
+      call's own question, from the first tab of the call's container that shows a
+      top-level page of `https://<host>`, in that page's process, and sends it only in that
+      call's request, to the operation's own host. A page that does not answer within 2
+      seconds gives no entry, and the call ends as a missing value without trying another
+      tab. Without such a tab nothing is read or
+      sent, and the tool error says where to open the site: `open https://<host> in the agent
+workspace first, or pass it` (in this conversation, for a conversation's call). An
+      entry that is gone, is not JSON where a field is named, or holds no value that can be
+      sent as it is, is a missing value, as behaviour 63 says;
+    - no new question is asked: the value is the site's own, read from the site's own page in
+      the container the call already uses, and sent only to the site; a write still asks
+      (behaviour 26) and its question shows the request whole, the value included, as
+      behaviour 63 says of a fetched value;
+    - every other rule of behaviour 63 holds: the agent may pass the parameter itself,
+      without a grant the call is refused as a wrong argument is, and Vimma sends the value to
+      no model.
+
+72. The bindings overlay (`ctrl+b ?`) lists recording as its own row, `api_record`, "Record a
+    site's own requests as an API for agents (:api record)", with no default key, because a
+    user who filters the overlay for `record` or `api` looks there before the guide. Bound to
+    a key in `config.toml`, the action does what `:api record` does.
 
 ## Research
 
@@ -2497,6 +2663,7 @@ Facts of other tools:
     `:api keep <name>` after a try and the picker's `k` keep in the same way, because each
     is the user's own act on the list they were shown or marked, and a keep that left
     writes off on one route of three would send the user to `:api set` on that route alone.
+    (Since changed: the picker keeps with Enter, decision 65.)
     The cost on that route is that `:api keep` is typed after the question has gone: the
     question's hint said `k keep, writes on`, a widening's hint names `:api keep` with
     `writes on` (behaviour 19), and the keep's notice says what it turned on. A kept
@@ -3365,6 +3532,392 @@ Facts of other tools:
     (`order`, `buy`, a payment phrase) is read through the pages; `card` alone is still a
     product's tile, as behaviour 65 says. Rejected: asking for such a read, because it would add
     a question to reads that no other read has, for an address the recording itself left out.
+60. **A parameter may come from the site's own page storage.** On Verkkokauppa the search
+    answers `400 Invalid user` without a session id that the site's page makes and keeps in
+    its own page storage (`localStorage`, a JSON entry whose `id` field the search sends), so
+    an agent's search always failed, although every other part of the recording worked. The
+    value is of the same kind as a cookie's that behaviour 63 already fetches: the site's own,
+    made by its page, sent only back to the site. So the recorder compares a parameter with the
+    page storage of the page that sent it, as it compares one with the request's cookies, and
+    a call reads the entry fresh from the site's page in the call's container (behaviour 71),
+    with no new question, because the user's grant already lets the agent call the site with
+    that container's sign-in, which is the stronger credential. The bounds follow the cookie's:
+    only the site's own origin's storage, only in the call's container, only a value the
+    recording saw sent in every one of at least three requests, never shown to the agent, and
+    sent only to the operation's own host, which the recording sent it to. The parent process
+    cannot open a page's `localStorage` without a document of that origin: LocalStorage checks
+    each client against a live window of the same principal (`dom/localstorage/
+ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turning that pref
+    off would weaken the check for every site. So the entry is read in the site's page itself,
+    through Vimma's actor, which costs a call made with no page of the site open in the
+    container: it fails with an error that says to open the site, and the agent does so with
+    one `vimma_open`. Only `localStorage` is read, because `sessionStorage` belongs to one tab
+    and a call belongs to none. Rejected: loading a hidden page of the site for each such call,
+    because it would make page requests the user did not see and load the site's scripts for a
+    read. Rejected: a chrome document with a content principal of the site in the parent
+    process, because it would run a site's storage outside its process, against Fission's
+    model. Rejected: keeping the value at the stop as a kept value, because it is a session's
+    and changes, and test 2 of behaviour 57 refuses a value that matched a source. Rejected: a
+    question before the first read of a page's storage, because the user already allowed the call
+    and the site, and it would add a question for every service that needs one.
+
+61. **The values a shop's page always sends are kept, also from one request or with one
+    operation.** Two shops' recordings kept too little for an agent's call to work with only
+    its words. S-kaupat's GraphQL reads send the store's id (`storeId 513971200`) with every
+    request, and each reply's store names it back; test 2 refused it, because a later request's
+    value equalled a string of an earlier reply, although the page sent the same id before any
+    reply held it. Lidl's search is sent only when a filter is clicked, so a recording sees it
+    once, with `assortment=FI`, `locale=fi_FI` and `version=2.1.0`, which the site requires
+    (`400 Assortment 'null' is not supported`); test 1 asked three requests, and another read
+    sends `locale=fi-FI`, so the name had two values on the host and was kept for neither.
+    Three changes, each the smallest that makes those calls work:
+    - **A value the page had first is not refused for a reply's echo.** Test 2 refuses a
+      parameter's value that equals a string of an earlier reply of a read only when no
+      request of the recording carried that value before a reply held it, because a value
+      the site hands out reaches the page through a reply first, and one the page sent
+      first came from the page (its own setup, storage or address) and is judged by tests
+      3 and 4 as any other value is. A value that any earlier reply of the site's own hosts
+      held, a write's, one past the cap or one that is not JSON (its runs between quotes,
+      spaces and markup), is never counted as sent first, so a value handed out that way is
+      refused once a read echoes it, as before. The recorder hands requests over in the
+      order their replies end, and a page that waits for a whole reply can send a value from
+      it only after that reply has ended, so the order is safe for such replies. Costs: a
+      value the page read from a reply still streaming (a stream it reads as it comes), from
+      a redirect's address or from the page's own document, which the recorder does not
+      observe, and a per-visitor id that the page made itself, are no longer refused for a
+      reply's echo; tests 3 and 4 judge them, as they judge such an id from page storage
+      today (RA15 in `docs/security/23-recorded-apis.md`).
+    - **An edition's value needs one request.** A parameter whose name holds locale, lang,
+      language, version, build or assortment passes test 1 in one request, because the page
+      sends such a value as part of its own setup, not as what the person typed or picked,
+      and a search the page sends only on a click is otherwise never kept. The other words
+      of test 4's list (store, region, country, catalog and the rest) still take three,
+      because they are also what a person clicks in a filter, and a filter clicked once would
+      narrow every later search of the agent. Headers keep three: a script sets one on every
+      request of its page. Cost: a language filter clicked once, a document version or a
+      translation's target language a person picked (`versionId`, `targetLang`) are kept
+      the same way, and the keep's question shows them.
+    - **A name with two values is kept per operation.** When two operations sent one name
+      with two values, each operation whose every request sent one value keeps it with that
+      operation, in the count its name needs, unless a request that left no shape sent the
+      name otherwise. The seen list holds such a value with its operations, `:api` shows them
+      (`lang fi_FI · with get-q-api-search`), and a keep, a try, the picker and a new
+      recording's diff write it only when every operation they keep that sent the name kept
+      that one value, as the one line of `[defaults]` for that name; an operation that sent
+      the name without a kept value (too few requests, two values, or one a test refused)
+      disagrees. The cap of 16 values keeps or drops a name's values together. The file's format does not change, because
+      a value then goes only with operations whose page sent it, and the file still holds
+      one value a name. A widening still writes no value (behaviour 60), so an operation
+      added later takes the file's line or none.
+
+    Rejected: lowering test 1 to one request for every name, because a filter, a page number
+    or a sort clicked once would then narrow every later call. Rejected: `[defaults]` tables
+    per operation in the service's file, because a keep of the operations that agree writes
+    the same calls with no new format for the reader, the writer, the diff and `:api`.
+    Rejected: deriving these values (behaviour 63), because the store's id is first sent
+    before any reply holds it, and a locale or version is under 8 characters, which behaviour
+    27 does not match.
+
+62. **A new recording of a kept service replaces what it saw and leaves the rest as it was.**
+    Behaviour 30 replaced the whole description, so an operation the new recording did not see
+    counted as gone and left `only`. A user who records again to repair one stale operation
+    uses that part of the site, the one the view's remedy names, and so lost every other kept
+    operation on `y`, while `n` left the stale one stale; the only way back was a second full
+    recording and a new keep. A `y` now writes the kept description with each operation the new
+    recording saw replaced by its new shape and its new operations added, by id, and every
+    operation it did not see kept as it was, because the user did not use that part of the
+    site this time and so said nothing about it. Such an operation stays in `only` and keeps
+    its label in `read_ops`; its stale mark stays too, moved to the new description, because
+    nothing showed that it matches the site again, and drift (behaviour 29) still marks one
+    that the site changed. The stale mark of an operation the new recording saw goes. The day,
+    the counts and what the recording did not cover are the new recording's, so the age warning
+    of behaviour 31 goes as before; an operation not seen keeps its shape, and drift is what
+    tells whether it still matches. The description goes without a cookie (decision 57) only
+    when every operation it holds was recorded without one. The two may hold at most 500
+    operations together, the cap of one description; past it the stop says so and the kept
+    description stays. The question names what a `y` changes and counts what stays:
+
+    ```text
+    shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
+    ```
+
+    A stale operation the new recording did not see is named
+    (`still stale, not seen this time: get-api-basket`), and `n` names what is still stale
+    (`shop: the kept description stays; still stale: get-api-search`). New operations are
+    named `new, not kept`, and an id of `only` that the kept description does not hold
+    `agents can no longer call`. What RA13 requires holds: a new recording adds nothing to
+    `only` or `read_ops`, drops the label of an operation that changed or is new (decision 20),
+    every `y` ends each standing allowance (decision 23), writes are still asked, and every
+    value a `y` writes is still shown (behaviour 60). Removing an operation stays a deliberate
+    act: `:api set <name> only -<id>`, or the picker of decision 63. Rejected: asking per
+    operation whether to drop it, because a recording that does not see an operation says
+    nothing about it, and a question for each would bring back the loss as a default.
+
+63. **`p` in a kept recorded service's view opens its picker, so operations are added or dropped
+    without a new recording.** After a keep, the operations left out showed as not approved,
+    and no key kept one: `p` worked only on a seen list, and `c` had nothing to confirm, so the
+    way back was an agent's new proposal followed by `:api keep`, or an edit of the file. `p`
+    now opens the picker of behaviour 20 on the kept description, with the operations of
+    `only` marked and the labels of `read_ops` shown, and its title counts them as kept. The
+    keys are the picker's: `space` marks or unmarks, `r` labels a write a read where
+    `read_ops` applies, and `k` keeps the marks at once, with no purpose prompt, because the
+    purpose is the file's and stays, and no question, because marking them is the choice, as at
+    the first keep. The rules are the first keep's: the checks of the picker's keep (ids the
+    description holds, on the site's own hosts, that Vimma can send, at most 100), and `write`
+    by what is marked: a write that `only` did not hold turns writes on, as marking it at the
+    first keep would have, no write left turns them off, and otherwise `write` stays as the
+    user set it with `:api set <name> write`; taking a read label off an operation `only` holds
+    marks no write anew, so it leaves `write` as it is. The keep's notice is the first keep's
+    (behaviour 18), and the service's view shows again. `k` with nothing changed says so, and
+    `k` with nothing marked is refused, since `only` cannot be empty and `:api remove` is the
+    way to remove a service. The keep is refused when the file, its `only` or `read_ops`, or
+    the description changed after the picker opened, while a recording of the name runs, and
+    for a file with a hand-written `proposed = true`, which `:api confirm` approves first. The
+    picker is the user's alone, as behaviour 20's is: no agent command reaches it. The view's
+    rows say `not kept` where they said `not approved`, the word of the key that keeps one.
+    Rejected: offering `p` only for operations not kept, because dropping an operation is the
+    same choice and has no other key but a typed command.
+64. **Resources right after an API version or `api` stay literal.** Verkkokauppa's search,
+    `GET /fi/api/v1/product-search`, and its siblings `autocomplete` and `popular-search-terms`
+    answer in JSON:API, whose replies all have the top-level names `data`, `included` and `meta`, so
+    behaviour 64 merged the three into `get-fi-api-v1-{p1}`: the agent had to pass `product-search`
+    as `p1`, a word that neither `vimma_api_find`'s text nor its signature gave it, and a recording
+    that saw the search alone had kept it as `get-fi-api-v1-product-search`. So literals at the
+    place right after a version (`v1`, `v2.1`, as behaviour 9 reads one) or after `api` in any case
+    of letters stay apart when they read as the API's own resources: each literal's requests carry a
+    set of query names that no other literal of the group has, and no literal shows in the address
+    of a page that sent it, each of its parts between `-` and `_` being a word of the address's
+    path, query or fragment (the runs of letters and digits, decoded, in lower case). Otherwise the
+    merge of behaviour 64 applies as before. Both tests are needed, because each alone lets data
+    through: a search's words, a user's name or a workspace's slug at that place usually come with
+    one form of request, and a search paged or sorted once differs from the others in a name only;
+    resources differ in their parameters, and a page's address rarely names the API's endpoints,
+    while it usually shows what the person searched for or visited. Each such sibling is then its
+    own operation with its own reply shape, its word is in its id and in `vimma_api_find`'s text,
+    and its id is the same whichever siblings a recording happened to see. The address is read only
+    for this comparison, while the request is read, and only whether each literal showed in it is
+    held; it is never kept. This is a reading of the traffic, not a proof, and its costs are these.
+    Resources at that place that share their query names (three that take none), or whose name is a
+    word of the page's address (`/api/search` from the page `/search`), still merge, as before this
+    decision. Words of data at that place stay literal, and are written into the description and the
+    operations' ids, when each was sent with a set of query names of its own and no page's address
+    showed it: a user name that a list page fetches for each row with differing parameters, or
+    search words that a page sends while the address stays as it was, each with other parameters.
+    That departs from decision 51 for those words, and is accepted because it needs three such
+    requests at a place where an API almost always names its resources, and the alternative leaves
+    the agent guessing a word on every site whose resources share a reply's names. A service kept
+    before this decision with a merged operation at that place keeps it after a new recording, which
+    no longer sees it (decision 62), beside the resources that recording adds, until the user drops
+    it in the picker (decision 63). Rejected: never merging at that place, because every search word
+    or user name typed or visited there would then be written into the description, which decision
+    42 rejected for the merge as a whole and decision 51 rules out for a search's words. Rejected:
+    keeping the merge and showing the words seen at the place as the parameter's allowed values,
+    because the description would then hold the values of every merge, user names among them, and
+    the search's id would still change with what a recording saw. Rejected: comparing the replies
+    more deeply (a JSON:API element's `type`), because that is a value, which the merge never reads,
+    and it holds only for one protocol.
+65. **The picker moves with `j` and `k`, keeps with Enter, says what `r` does, and needs no typed
+    purpose.** The picker's keys now follow the list and the view it opens from: `j` and `k`
+    move (with the arrows and `ctrl+j`/`ctrl+k`), `space` marks, Enter keeps, and Esc or `q`
+    goes back; its hint reads `j/k move · space mark · r no question for a search · Enter keep ·
+Esc back`. `k` kept before, so a user who pressed `k` to move up, as the list and the view
+    had just taught, started the keep; Enter is the key every other picker uses to take what is
+    selected, and no other key of the picker uses it. These are keys inside `:api`'s picker, not
+    default keys of the keymap, so `config.toml` does not list them. `r` says what the label
+    does: `<id> will run without a question: only for a request that reads, such as a search.
+r again undoes it`, and the row reads `no question (your choice) · POST`, because a label
+    that took every question away showed only `read, your label`, and a user who pressed `r` on
+    a basket's `POST` was not told that its writes would then run unasked. On a write that
+    Vimma does not read as a search sent by `POST` (the reading of decision 46 that offers `r`
+    on a proposal), the first `r` labels nothing and says `<id> does not look like a search: if
+it changes something, such as a basket, it would change it without a question. r again to
+label it anyway`; a second `r` at once labels it, a held `r` counts as one press, and any
+    other key in between, the purpose prompt's Enter and Esc among them, drops the
+    pending `r`. A search Vimma reads as one is labelled at the first `r`, so the common case
+    costs no extra key, and the user can still label what Vimma cannot read, because the user
+    is looking at the request (decision 20). An empty purpose keeps with `<site>, recorded
+<day>`, the site and the day of the recording (the service's name in place of a site too
+    long for a purpose), which the prompt's placeholder names, because the purpose is a note
+    for the user and agents, and an error at an empty Enter stopped a keep the user had already
+    chosen. The label of the purpose prompt counts the values a keep writes as `sends 2 fixed
+values`, in place of `2 values above`, which named where they were and not what they are.
+    Rejected: keeping `k` and dropping `j` and `k` as moves, because the list and the view move
+    with them and a key that means "up" one screen earlier must not mean "keep" here; a
+    question after every `r`, because a search, the case the label exists for, would then ask
+    twice; and skipping the purpose prompt, because a user who wants to say what the service is
+    for still has the one place to do so.
+
+66. **The user is told when a call was refused and when an operation went stale.** The notice of
+    a call under a grant is shown when the gate lets it through, before Vimma's own checks, so a
+    call refused for a stale operation or a missing sign-in read as one that was made, with no
+    site. A refused call's notice and its line in a conversation now say that it was not
+    called, where, and why, because the user learnt that the site changed or that the agent
+    workspace is signed out only if the model chose to say so, and signing in is something only
+    the user can do. The service's row in `vimma_api_find` counts its stale operations for the
+    same reason on the agent's side. The reason is Vimma's
+    own text, never the agent's, so an agent cannot write the user's notice. The call whose
+    reply marks an operation stale has a notice of its own, once, naming the operation by its
+    method and path rather than its id, because the method and path are what a person can match
+    against the site, and the id is a word Vimma made of them. Rejected: a notice for each
+    refused call of a stale operation in place of the one at the mark, because an agent that
+    retries would repeat it; each refused call's own notice already says why.
+
+67. **A recording that was not kept waits in the profile for 7 days.** Behaviour 14 kept the
+    seen list in memory only, so a quit lost it: a user who stops a recording reads "seen",
+    takes it as saved, and quits with `ctrl+q`, which asks nothing, after up to 30 minutes of
+    careful use of a real shop. The stop's notice said `gone when Vimma quits`, which states
+    the loss without preventing it. A stopped recording's seen list is now also written to
+    the profile, `vimma/api-recordings/<name>.json`, whenever no service file holds its name,
+    and the next start reads it back, so that `:api` lists it as `recorded, not kept` and
+    the picker and a proposal work on it as they did before the quit. The file holds what the
+    seen list holds and nothing else: the shapes (behaviour 13 still keeps raw traffic in
+    memory only) and the values the filter of behaviour 57 kept, because a keep after the
+    restart must write the values a keep before it would have, or the service's calls fail
+    for want of a value the site sends every time; those are the values a keep writes to
+    `apis/<name>.toml` with the same mode 0600, and the profile is the user's own. The file
+    is made 0600 before any text is in it, in a folder of mode 0700, outside `apis/`, where it
+    would read as a service. It is read back only when it holds to the format of a
+    description and to the caps of the values, and anything else is removed. A recording
+    waits 7 days after its stop, because a recording is made for a task the user means to set
+    up soon, and a week covers a weekend and a few days away while bounding how long values
+    that nobody kept stay on disk; an expired one is not listed, and its file is removed
+    within the hour, or at the next start. At most 20 wait, the newest, so that the folder stays small. The file goes
+    with a keep, which wrote what is kept, with a new recording of the name, which replaces
+    it, and with `:api remove <name>`. Since a forget can no longer be told from a loss at
+    quit, and nothing brings a recording back, `:api remove <name>` and `d` in `:api` ask
+    first, as removing a kept service does:
+
+    ```text
+    forget the recording shop (3 operations, not kept)? it cannot be brought back y/N
+    ```
+
+    The stop's notice ends `it waits 7 days` in place of `gone when Vimma quits`. Rejected:
+    asking before a quit while a recording waits, because the quit question would come on
+    every quit for a week and be learnt as a key press; and keeping the shapes only, because
+    a keep after a restart would then write a service whose calls lack the values its
+    recording saw.
+
+68. **A write's body and a paging name are never kept as a value the site sends every time.**
+    Three products added to a basket kept `quantity 1`, and the keep's question read `keeps 1
+value the site sent every time: quantity 1`, as if an agent could only add one; K-Ruoka's
+    search kept `offset 0`. Neither makes a call work: a write's body is what the agent fills
+    for each change, and a paging value is where the page happened to start. Kept, they are
+    noise in the one question that should be short, and a page number or an offset clicked
+    three times would page every later call that leaves it out. So:
+    - **A value that only writes' bodies sent is not kept.** At least one request that carried
+      it must be a read's, a search's sent by `POST`, or carry it in its query (also when its
+      body sent it too); a write's body
+      still counts for test 1 and still refuses another value, so a store's id that the
+      searches and the basket both send is kept as before, and one the basket sends otherwise
+      is refused as before. A value kept with one operation (decision 61) is never a write's
+      body's alone; a write whose body sent the same value is named with it, so that a keep of
+      both still writes it. A search sent by `POST` is read here by its path alone (the last
+      literal segment, or the one before a last word that names no change or payment, holds a
+      search's word, behaviour 68), not by all of decision 46's checks,
+      because its body carries what the shop needs with every search (K-Ruoka's `storeId`),
+      and a POST that reads as a search and changes something keeps only what it kept before.
+    - **A paging name is never kept.** A parameter whose name has offset, page, limit, first or
+      skip as a whole word (`pageSize`, `per_page`, `page[number]`, GraphQL's `first`), as a
+      search's words are not (decision 51). A call that leaves it out sends none, and the site
+      uses its own first page and size.
+
+    Costs: a site that refuses a search without a page's size answers the first call with an
+    error, and the agent passes the size, which `vimma_api_find` lists; a value of a GraphQL
+    operation that Vimma cannot read as a query (a persisted one by a bare hash sent by `POST`, or
+    by `GET` when its name was also sent otherwise) is a write's and is kept only when a read sent
+    it too; and names such as `firstVisit`, `pageType` or `landingPage` are read as paging ones. Rejected: no default for any body field, because K-Ruoka's search sends its
+    store's id only in its body; and a default for paging only when its value is the first page
+    (`0`, `1`), because the question would still show it and a size is no first page.
+
+69. **The status bar's marks say what they count and what waits.** A running recording's mark
+    reads `● rec shop 3 seen`, because a bare number beside a name was read as a step, a tab
+    or a time. A stopped recording that is not kept yet shows `○ shop not kept` in every
+    window until it is kept or forgotten, with `+1`, `+2` and so on for the others, because
+    the stop's notice goes after a few seconds and the recording is forgotten after 7 days
+    (decision 67). The hollow dot and the dim colour keep it quiet beside the running mark's red;
+    it gives way before the running mark, the cues and the agent segment, and outlasts the
+    page title, as the pop-up cue does. A kept recording's file ends the mark at the next read
+    of the folder, and `:api remove` ends it with the recording. A new recording of a kept
+    service has no such mark, since a file of its name is kept and decision 62 says what its
+    stop does with it. A standing allowance reads `▲ shop 49 more writes` (`+1 allowance` when
+    there are others), not `▲ shop post-api-basket-items 49 left`, because the
+    operation's id is Vimma's word, not the user's, and the question that made the allowance
+    showed its address; `:mcp` still lists each allowance with its operation. Rejected:
+    listing every unkept name, because names of up to 32 characters would push the page out
+    of a 1280-pixel bar.
+
+70. **A widening of a kept recorded service offers `k`.** Behaviour 19 made every widening a
+    try, after agent-apis decision 48, so a user who had kept `shop` pressed `t` and then had
+    to type `:api keep shop` at the one point where `k` had already meant "keep". Decision 48
+    holds for a published API, whose operations come from a description the agent named. A
+    recording is the user's own: every operation a widening adds is one Vimma recorded, and
+    the question names each by its method and path, which is the ground `k` stands on in the
+    first proposal. So the widening's question reads as the first one does:
+
+    ```text
+    ▲ claude-code asks to add to shop on shop.example for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · always sends lang fi, as the site did · adds 2 of the 9 requests recorded   k keep · t try, reads only, until this agent quits · n no
+    ```
+
+    - **`k` keeps as `:api keep` does** (behaviour 19): the file's `only` and `purpose` lines
+      are rewritten, `write = true` only when the widening adds a write to an `only` that held
+      none, the notice is the keep's (behaviour 18), and the agent is told the service is kept.
+      The write it adds then asks as any write of the file does.
+    - **The question says what the keep turns on.** A widening that adds a write beside writes
+      the user turned off leaves them off, so its list reads
+      `1 change, off until :api set shop write on` instead of `asked each time`. It lists the
+      kept values of the file that its added requests send (behaviour 61), `always sends lang fi, as the site did`, as the
+      first question lists the values its keep writes; a `t` sends them too.
+    - **`k` is offered only when the keep writes exactly what the question lists.** `k` writes
+      the proposal's whole `only`, so a widening over one the agent tried with `t` would also
+      keep the first widening's operations, which this question does not name; it offers `t`
+      alone, as does a widening of an agent's own try, which has no file yet. The gate takes
+      `k` only where the question it froze offers it, and checks again at the keep that the
+      file, the agent's widening and what the keep adds are as asked.
+    - **`t` is unchanged:** the added operations read only until kept (behaviour 19), and
+      `:api keep <name>` after a `t` still writes the widening.
+
+    Rejected: keeping the typed `:api keep` as the only way, because it costs a command at
+    the point where a key already has that meaning, and the command writes no more than the
+    question shows. Rejected: `k` over a tried widening with the earlier operations added to
+    the question, because one question would then answer for operations the user tried
+    under another.
+
+71. **`:api` names only the keys that act where the user is, and a row leads with its next
+    step.** The list's hint named twelve keys on every row, and on a recorded one `t`, `r` and
+    `c` only said why they did nothing; a seen list's row ended in its step, which the dialog
+    cut at 1280 pixels while the name column left an empty middle. So:
+    - **The hint follows the selected row, and the view's its service.** It names the keys
+      that act, in the order of behaviour 61 of agent-apis: a seen list `Enter`, `p`, `l`, `y`
+      and `d` (which forgets it); a kept recorded service `p`, `w`, `l`, `o`, `y`, `Y` and `d`,
+      with `c` only while `proposed = true` holds; a service with a description adds `t` and
+      `r` in place of `p`, `r` only while it is on, and `c` while it is proposed or has
+      operations added or gone to mark as seen; a try `Enter`, `l`, `y`, and `t` on a running
+      try of `:api add` that takes a token; a file with an error `Enter`, `l`, `o`, `y`, `Y` and
+      `d`; a token without a service `d`. `w` says what it does now (`w turn writes on`), and a
+      proposal with writes off has none until `c`, since writes are turned on only after the
+      confirmation (agent-apis behaviour 43). A key the hint leaves out still says why when
+      pressed, because a habit from another row should not fail in silence.
+    - **`p` on a seen list's or a kept recorded service's row opens its picker,** as `Enter`
+      then `p` would, and `Esc` there shows the view: one key from the list to the choice the
+      row asks for.
+    - **A seen list's row starts with its step:**
+      `p picks the operations to keep, or an agent proposes them`, then the count, the site and
+      the day. The list's name column is as wide as the longest name shown, up to its cap, so
+      that the row's text starts after the name, and the view's word column as wide as its
+      longest word.
+    - **Requests are named by method and path wherever the user decides or reads,** as
+      behaviour 17's question names them: `:api confirm`'s question on a recorded file, such as
+      `confirm API shop on shop.example for "weekly groceries"? 2 of 9 operations · 1 read ...`,
+      the count first where a cut line still shows it and the purpose escaped as the proposal
+      escapes it; the view's `only` line and its
+      values' operations; the picker's rows and notices; and the purpose prompt, which reads
+      `keep shop (1 read, 1 change, asked each time) for:` under
+      `always sends storeId K204, as the site did`. The id stays where an agent's name for it is
+      needed: last on each operation line of the view and in the selected picker row's detail.
+
+    Rejected: a fixed hint with the keys that never apply greyed out, because the line is the
+    same length and still asks the user to tell live keys from dead ones; and dropping the
+    refusals of keys the hint leaves out, because a key pressed out of habit should say why.
 
 ## Security and privacy
 
@@ -3405,7 +3958,8 @@ conversation too once the user allowed that for the service. Both are bounded as
 - **Nothing sensitive is stored.** Only shapes reach the files, the tools and the
   model; raw traffic lives in memory and is discarded at the stop (behaviours 10 and 13).
   (Since changed: a few constant values are kept too, under the filter of behaviour 57; see
-  the bullets on kept values below.)
+  the bullets on kept values below. Since changed again: a seen list not kept yet waits in a
+  file of the profile, mode 0600, for 7 days; decision 67.)
 - **Paying is out of reach** of a recorded service (decision 6), and a write asks (decision
   9).
 - **Writes are on only by the user's act.** `k` on a proposal turns on the writes its
@@ -3497,7 +4051,9 @@ conversation too once the user allowed that for the service. Both are bounded as
   types whose parts are held to the filter (a script-set `Accept`, a JSON body's
   `Content-Type`), and the values of script-set headers and of parameters that
   pass all four tests of behaviour 57. The values are in memory with the seen list and, after
-  a keep, in the service's own file of mode 0600; the description holds none. The question of
+  a keep, in the service's own file of mode 0600; the description holds none. (Since changed:
+  until a keep they also wait with the seen list in its file in the profile, mode 0600, for 7
+  days; decision 67.) The question of
   the keep shows them, `:api` lists them, and Vimma sends none to a model, in a tool
   result or in a conversation's record. A call sends them only to the site's own hosts,
   with an operation whose shape holds the name. The accepted threat: a credential or a
@@ -3517,6 +4073,14 @@ conversation too once the user allowed that for the service. Both are bounded as
   fetched before a write's question, so that the question shows the request whole, and it
   passes the checks of a path argument; without a grant nothing is fetched and the
   parameter is required.
+- **A parameter from page storage is the site's own, read in the site's page** (behaviour
+  71, decision 60). Only the `localStorage` of a top-level `https` page on one of the site's
+  own hosts, in the call's container, is read, in that page's own process, for a parameter
+  the recording saw equal to that entry in every one of at least three requests; the value
+  goes only to the operation's own host, as a cookie's would, and to no model. A header is
+  never taken from page storage, since such a header is often a bearer credential. A page
+  of the site can make the recorder name an entry of its own storage, as it can a cookie;
+  its value still goes only to that site.
 - **What is left out, and what is no longer.** Telemetry and sensor writes leave no shape
   (behaviour 66). `card` alone in a read's path and a basket under `checkout` are recorded,
   the second as a write that asks and is never labelled a read (behaviour 65); every other
@@ -3734,7 +4298,9 @@ Written first and seen to fail, in the phase that builds each part.
 - `browser_vimma_api_record_picker.js`: `r` marks a seen write as a read and `r` again takes
   the mark off; a kept relabelled operation runs as a read; no key renames an id; the values a
   recording kept are listed above the purpose prompt, which keeps its own line for the purpose,
-  and the keep writes them as `[defaults]`.
+  and the keep writes them as `[defaults]`; `j` and `k` move and Enter keeps, `r` on a write
+  that does not read as a search labels only at a second `r`, and an empty purpose keeps with
+  the site and the day (decision 65).
 - `browser_vimma_api_record_scope.js`: requests of another workspace, another site, a private
   window, a document load and a non-JSON reply are not observed.
 - `browser_vimma_api_record_payment.js`: a request on a page with a card field leaves no shape.
@@ -3747,8 +4313,11 @@ Written first and seen to fail, in the phase that builds each part.
   asks with no command typed; `:api keep` after a try writes the same; a kept widening
   that adds a write turns writes on when `only` held none, one that adds a read leaves
   `write = false` as the user set it, and one that adds a write beside writes the user
-  turned off leaves them off and names `:api set <name> write on`; a write a tried
-  widening adds is refused until it is kept; the picker's keep with a write marked;
+  turned off leaves them off and names `:api set <name> write on`; `k` on a kept service's
+  widening writes what `:api keep` would, with the keep's notice, lists the kept value an
+  added read sends and the agent is told the service is kept, while a widening over one the
+  agent tried offers no `k` and the gate takes none (decision 70); the picker's keep with a
+  write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.
 - `browser_vimma_api_record_chat.js`: a conversation with a scripted model is offered the
@@ -3756,7 +4325,9 @@ Written first and seen to fail, in the phase that builds each part.
   its proposal asks with `t try in this conversation`; `k` keeps it; with nothing recorded,
   with MCP off, with `[mcp] api_propose = "off"`, for a seen list whose name a service file
   holds and for a task sent with `ctrl+Enter`, no API tool is offered (behaviour 45).
-- `browser_vimma_api_record_call.js`: a read with the container's cookies; under a grant no
+- `browser_vimma_api_record_call.js`: a write a widening tried on a kept file with writes on
+  adds is refused alone and in a batch, before anything is asked or sent, until it is kept,
+  while the file's own write still asks; a read with the container's cookies; under a grant no
   read asks, the first of a connection included, and without a grant a read's question
   names the sign-in; a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the
   cookies of its own container and none of the agent workspace's or of a second
@@ -3966,14 +4537,14 @@ Vitest (`packages/vimma-core`):
   fails test 3, two values in one operation and one that holds a cookie's value are not;
   siblings whose list replies hold other names stay apart with their literal segments, with
   the same names they merge, and an operation whose lists were empty joins siblings that
-  agree; a write with more segments that are not literal than literal ones, and one with a
-  telemetry word and a reply without a named field, are counted as telemetry and leave no
-  shape, a `GET` never is, and `/collections/` is not read as `collect`; a GraphQL operation
-  of unknown type is a read when every request was a `GET` with a hash and no document, and
-  a write when one was a `POST` or carried a document; GraphQL by a bare id (`variables`
-  with no `query` and no hash), in an object, a list and a query string and under any name
-  of the id, is an operation Vimma does not send; no kept value is in the
-  description.
+  agree, while resources right after an API version or `api` stay apart and data there
+  still merges (decision 64); a write with more segments that are not literal than literal ones, and
+  one with a telemetry word and a reply without a named field, are counted as telemetry and leave no
+  shape, a `GET` never is, and `/collections/` is not read as `collect`; a GraphQL operation of
+  unknown type is a read when every request was a `GET` with a hash and no document, and a write
+  when one was a `POST` or carried a document; GraphQL by a bare id (`variables` with no `query` and
+  no hash), in an object, a list and a query string and under any name of the id, is an operation
+  Vimma does not send; no kept value is in the description.
 - `recorded-shape-exclude.test.ts`: `card` alone in a `GET`'s path is recorded, and so is
   `cards` without an account word before it; `card` with credit, debit, payment, bank or
   saved, `cards` in any segment after an account word, `card` in a `POST`'s path, in a host
@@ -3987,6 +4558,16 @@ Vitest (`packages/vimma-core`):
   that matched twice and not a third time, are not; a source read that needs an argument is
   none; a GraphQL variable is not derived; a derived parameter is never also a kept value;
   a fetched value that cannot be sent as it is is missing.
+- `recorded-storage.test.ts` (behaviour 71): a query parameter that equalled a field of a
+  page storage entry's JSON in each of three requests is described by the entry's key, the
+  page's host and the field; two requests, a request whose page held no such entry, the
+  same key on another host of the site and a key that reads as data name none; a cookie of
+  the same value is named first; a header is never described as coming from page storage;
+  the reader refuses another site's host, a key outside a name's characters and a field of
+  four names; the value read at call time is the entry's field, and a missing entry, text
+  that is not JSON and a value that cannot be sent are missing; the request builder leaves
+  the parameter pending, sends a read value to the operation's own host, tells the agent
+  `[fetched]`, and refuses a source on another site's host.
 - `apis-file.test.ts`: `[headers]` and `[defaults]` in a recorded file with their caps,
   value types and lengths; the names each refuses; `[defaults]` is an error in a published
   file; the writer adds and replaces a line of either table, removes none, and writes none
@@ -4077,6 +4658,12 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
   tool result and never goes to another host; without a grant the call is refused before
   anything is fetched or sent; a check that fails after the yes sends nothing; a batch
   fetches for each request before its question.
+- `browser_vimma_api_record_storage.js` (behaviour 71): a recording of three visitor searches
+  describes the session id as the `id` of the page storage entry `sessions.grs` on the
+  shop's host, and neither the description nor the kept values hold it; under a grant the
+  call reads it from the shop's page in the agent workspace, not from the same page in
+  another container, sends it to the shop's host and tells the agent nothing of it; with no
+  page of the shop open in the container nothing is sent and the error says to open it.
 - `browser_vimma_api_record_propose.js`: `r` on the question keeps the searches as reads,
   a search then runs under a grant without a question, and `k` keeps them as writes that
   ask; a proposal without a candidate has no `r`; an agent command cannot press `r`.
@@ -4092,6 +4679,14 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 - `browser_vimma_api_record_memory.js`: after a stop no marker value of the traffic is in
   the profile folder, the log or the console, and after a keep the service's file holds
   only values that passed the filter.
+- `recorded-waiting.test.ts` (new module `api/recorded-waiting.mjs`) and
+  `browser_vimma_api_record_waiting.js` (decision 67): a waiting file reads back as it was
+  written, values included; an expired file, one stopped in the future and one outside the
+  format are refused; a restart, as the start reads the folder, brings back a recording not
+  kept with its shapes, values and stop time, in a file of mode 0600 in a folder of mode
+  0700; an expired or unreadable file is removed at the start and a file of another kind is
+  left alone; at most 20 wait; `:api remove` asks y/N and `n` keeps the recording and its
+  file; a forget and a keep remove the file.
 
 Tests that pin a rule these behaviours change are replaced by their counterparts above, not
 loosened: `a literal seen with three values at one place becomes a parameter (gap G1)`

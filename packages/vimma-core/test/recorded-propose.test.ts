@@ -13,6 +13,7 @@ import {
   recordedWriteOnNotice,
 } from "../src/api/recorded-propose.mjs";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
+import { keptFor } from "../src/api/recorded-constants.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 
@@ -74,6 +75,11 @@ describe("checkRecordedProposal (behaviour 16)", () => {
       total: 3,
       recorded: "2026-12-03",
       values: { headers: [], defaults: [], more: 0 },
+      routes: [
+        [GQL, "POST", "api.shop.example/graphql", "SearchProducts"],
+        [READ, "GET", "/api/products/{p1}", ""],
+        [WRITE, "POST", "/api/basket/items", ""],
+      ],
       media: [],
     });
     expect(adds).toEqual([GQL, READ, WRITE]);
@@ -234,11 +240,16 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       only: [GQL, READ, WRITE],
       media: [],
       values: [],
+      routes: [
+        [GQL, "POST", "api.shop.example/graphql", "SearchProducts"],
+        [READ, "GET", "/api/products/{p1}", ""],
+        [WRITE, "POST", "/api/basket/items", ""],
+      ],
       lifetime: "connection",
       detail:
-        "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
-        "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · " +
-        'the agent says "weekly groceries"',
+        'shop on shop.example for "weekly groceries": 2 reads (POST api.shop.example/graphql ' +
+        "SearchProducts, GET /api/products/{p1}) · 1 change, asked each time (POST " +
+        "/api/basket/items) · 3 of the 3 requests recorded",
     });
   });
 
@@ -257,15 +268,16 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
     expect(what.media).toEqual(proposal.media);
     expect(what.detail).toBe(
-      "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
-        "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · sends Accept " +
-        "application/x.shop+json;version=2 with get-api-products-p1 · sends Accept " +
-        'application/json with post-api-basket-items · the agent says "weekly groceries"',
+      'shop on shop.example for "weekly groceries": 2 reads (POST api.shop.example/graphql ' +
+        "SearchProducts, GET /api/products/{p1}) · 1 change, asked each time (POST " +
+        "/api/basket/items) · sends Accept application/x.shop+json;version=2 with GET " +
+        "/api/products/{p1} · sends Accept application/json with POST /api/basket/items · 3 of " +
+        "the 3 requests recorded",
     );
     const widen = recordedProposeWhat(proposal, { adds: [WRITE], signIn: "conversation" as const });
     // The what holds every id's, for `:mcp request`; the detail names only what is added.
     expect(widen.media).toEqual(proposal.media);
-    expect(widen.detail).toContain("· sends Accept application/json with post-api-basket-items ·");
+    expect(widen.detail).toContain("· sends Accept application/json with each ·");
     expect(widen.detail).not.toContain("x.shop");
   });
 
@@ -284,9 +296,8 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
     expect(what.media).toEqual(proposal.media);
     expect(what.detail).toContain(
-      " · sends Accept application/x.shop+json;version=2 with get-api-products-p1 · sends " +
-        "Content-Type application/vnd.shop+json with post-api-basket-items · the agent says " +
-        '"weekly groceries"',
+      " · sends Accept application/x.shop+json;version=2 with GET /api/products/{p1} · sends " +
+        "Content-Type application/vnd.shop+json with POST /api/basket/items · 3 of the 3",
     );
   });
 
@@ -309,8 +320,9 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       only: [GQL, READ, WRITE],
     });
     expect(what.detail).toBe(
-      "shop (recorded) on shop.example · adds 2 of 3 operations: api:query-SearchProducts " +
-        '(reads); post-api-basket-items (writes, asked) · the agent says "weekly groceries"',
+      'adds to shop on shop.example for "weekly groceries": 1 read (POST ' +
+        "api.shop.example/graphql SearchProducts) · 1 change, asked each time (POST " +
+        "/api/basket/items) · adds 2 of the 3 requests recorded",
     );
   });
 
@@ -319,14 +331,15 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       recordedProposeWhat(accepted({ only: [READ] }).proposal, { signIn: "conversation" as const })
         .detail,
     ).toBe(
-      'shop (recorded) on shop.example · 1 of 3 operations: get-api-products-p1 (reads) · the agent says "weekly groceries"',
+      'shop on shop.example for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 of the ' +
+        "3 requests recorded",
     );
     expect(
       recordedProposeWhat(accepted({ only: [WRITE] }).proposal, { signIn: "conversation" as const })
         .detail,
     ).toBe(
-      "shop (recorded) on shop.example · 1 of 3 operations: post-api-basket-items (writes, " +
-        'asked) · the agent says "weekly groceries"',
+      'shop on shop.example for "weekly groceries": 1 change, asked each time (POST ' +
+        "/api/basket/items) · 1 of the 3 requests recorded",
     );
   });
 });
@@ -404,6 +417,29 @@ describe("keptWrite: what a kept widening does to write (behaviour 19, decision 
     expect(
       recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
     ).not.toHaveProperty("keepWrites");
+    // Decision 70: a widening Vimma may keep with `k` says so; one whose keep leaves writes off
+    // says that; the kept values its added requests send are listed as a keep's are.
+    const keeps = recordedProposeWhat(r.proposal, {
+      adds: r.adds,
+      keeps: true,
+      writesOff: true,
+      carried: { headers: [["X-Shop", "1"]], defaults: [["lang", "fi"]] },
+      signIn: "conversation" as const,
+    });
+    expect(keeps).toMatchObject({
+      widen: true,
+      keeps: true,
+      writesOff: true,
+      values: [
+        ["lang", "fi"],
+        ["X-Shop", "1"],
+      ],
+    });
+    expect(keeps.detail).toContain("off until :api set shop write on");
+    expect(keeps.detail).toContain("always sends lang fi, X-Shop 1, as the site did");
+    expect(
+      recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
+    ).not.toHaveProperty("keeps");
     // The added operations are called with the agent workspace's sign-in (behaviour 19).
     expect(recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "workspace" })).toMatchObject({
       signIn: "workspace",
@@ -494,8 +530,8 @@ describe("kept values in a proposal (behaviours 59 and 60)", () => {
       ["X-Shop-Build", "25104"],
     ]);
     expect(what.detail).toContain(
-      "(writes, asked) · keeps 3 values the site sent every time: storeId K204, companyId 1, " +
-        'X-Shop-Build 25104 · the agent says "weekly groceries"',
+      "(POST /api/basket/items) · always sends storeId K204, companyId 1, X-Shop-Build 25104, " +
+        "as the site did · 3 of the 3",
     );
   });
 
@@ -510,6 +546,57 @@ describe("kept values in a proposal (behaviours 59 and 60)", () => {
     expect(back.service?.defaults).toEqual(VALUES.defaults);
     // Without values, no table.
     expect(recordedFileText(accepted().proposal)).not.toMatch(/\[headers\]|\[defaults\]/);
+  });
+});
+
+// Decision 61: a value kept with the operations that sent it is written only when the operations
+// a keep names agree on it, so that it goes only where the site's own page sent it.
+describe("values kept per operation in a proposal (decision 61)", () => {
+  const SCOPED = {
+    headers: [] as [string, string][],
+    defaults: [["assortment", "FI"]] as [string, string | number | boolean][],
+    scoped: [
+      ["lang", "fi-FI", ["post-api-basket-items"]],
+      ["lang", "fi_FI", [READ, GQL]],
+    ] as [string, string | number | boolean, string[]][],
+    more: 0,
+  };
+
+  test("the keep writes the value of the operations it names, and drops the rest", () => {
+    const { proposal } = accepted({ only: [READ, GQL] }, { constants: SCOPED });
+    expect(proposal.values).toEqual({
+      headers: [],
+      defaults: [
+        ["assortment", "FI"],
+        ["lang", "fi_FI"],
+      ],
+      more: 0,
+    });
+    const text = recordedFileText(proposal);
+    expect(text).toContain('\n[defaults]\n"assortment" = "FI"\n"lang" = "fi_FI"\n');
+    expect(parseServiceFile("shop.toml", text).errors).toEqual([]);
+    expect(recordedProposeWhat(proposal, { signIn: "conversation" as const }).values).toEqual([
+      ["assortment", "FI"],
+      ["lang", "fi_FI"],
+    ]);
+  });
+
+  test("operations that sent two values of a name keep none of it", () => {
+    const { proposal } = accepted({ only: [READ, WRITE] }, { constants: SCOPED });
+    expect(proposal.values?.defaults).toEqual([["assortment", "FI"]]);
+  });
+
+  test("keptFor: none of an operation outside the keep, and the service's values as they are", () => {
+    expect(keptFor(SCOPED, [WRITE])).toEqual({
+      headers: [],
+      defaults: [
+        ["assortment", "FI"],
+        ["lang", "fi-FI"],
+      ],
+      more: 0,
+    });
+    expect(keptFor(SCOPED, ["get-other"]).defaults).toEqual([["assortment", "FI"]]);
+    expect(keptFor(null, [READ])).toEqual({ headers: [], defaults: [], more: 0 });
   });
 });
 
@@ -545,10 +632,10 @@ describe("searches sent by POST (behaviour 68)", () => {
     const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
     expect(what.searches).toEqual([[SEARCH, "POST", "/api/product-search/{p1}"]]);
     expect(what.detail).toBe(
-      "shop (recorded) on shop.example · 3 of 4 operations: get-api-products-p1 (reads); " +
-        "post-api-basket-items (writes, asked); post-api-product-search-p1 POST " +
-        "/api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a " +
-        'read) · the agent says "weekly groceries"',
+      'shop on shop.example for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 ' +
+        "change, asked each time (POST /api/basket/items) · 1 search sent by POST, asked each " +
+        "time unless r keeps it as a read (POST /api/product-search/{p1}) · 3 of the 4 " +
+        "requests recorded",
     );
   });
 
@@ -564,7 +651,8 @@ describe("searches sent by POST (behaviour 68)", () => {
     );
     expect(proposal.searches?.map(([id]) => id)).toEqual(["post-api-filters-search", SEARCH]);
     expect(recordedProposeWhat(proposal, { signIn: "conversation" as const }).detail).toContain(
-      "(searches sent by POST: writes, asked, unless kept as reads)",
+      "· 2 searches sent by POST, asked each time unless r keeps them as reads (POST " +
+        "/api/filters/search, POST /api/product-search/{p1}) ·",
     );
     const plain = accepted({ only: [READ, WRITE] }, { description: d }).proposal;
     expect(plain).not.toHaveProperty("searches");
@@ -704,6 +792,26 @@ describe("searches sent by POST (behaviour 68)", () => {
     ).toBe(
       "kept shop: 2 reads, 1 of them a search sent by POST (:api shows them), 1 write · each " +
         "write asks (:api set shop write off)",
+    );
+  });
+});
+
+// Behaviour 17: the question names each operation by its method and path, which a person can
+// check against the address bar; the host only when it is not the site or its www.
+describe("each proposed operation's route", () => {
+  test("the proposal and its what carry the method, the path and a GraphQL name", () => {
+    const { proposal } = accepted();
+    expect(proposal.routes).toEqual([
+      [GQL, "POST", "api.shop.example/graphql", "SearchProducts"],
+      [READ, "GET", "/api/products/{p1}", ""],
+      [WRITE, "POST", "/api/basket/items", ""],
+    ]);
+    const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
+    expect(what.routes).toEqual(proposal.routes);
+    expect(what.detail).toBe(
+      'shop on shop.example for "weekly groceries": 2 reads (POST api.shop.example/graphql ' +
+        "SearchProducts, GET /api/products/{p1}) · 1 change, asked each time (POST " +
+        "/api/basket/items) · 3 of the 3 requests recorded",
     );
   });
 });

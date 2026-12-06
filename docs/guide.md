@@ -20,6 +20,8 @@ What works today. Each line links to the section that explains it.
 - **[Link hints](#link-hints):** `f` labels every link, button and field, and a label's letters
   follow it. `gF` opens a link in a new tab: in the background, or with an upper-case last key,
   switching to it. `gh` [hovers](#hovering-an-element) what a page shows only under the mouse.
+  With `hint_filter = "text"` you [type a link's text instead](#typing-link-text-instead-of-labels)
+  and a number picks.
 - **Copying:** `F` ([element focus](#copying-a-paragraph-element-focus)) copies a paragraph,
   list item or code block with `y`. `v` is [copy mode](#copy-mode), with Vim motions and `y`.
   `gy` copies the address of the link at the caret, in the selection or that a find landed on.
@@ -130,7 +132,8 @@ What works today. Each line links to the section that explains it.
   as a grocery shop, `:api record shop` records the shapes of the requests its own pages make
   while you use it in the agent workspace, and of their values only the few the site sends
   every time; an agent can ask to record too, and only your `y` starts it. An agent then
-  proposes the few operations a task needs, `k` keeps them, and later tasks call them with the
+  proposes the few operations a task needs and `k` keeps them, or you pick them yourself with
+  `p` in `:api`; a recording not kept waits 7 days. Later tasks call them with the
   sign-in you made on the site: reads under the agent's grant, each change asked, with `m` for
   50 more of the same operation. Requests that read as ordering or paying are left out.
 - **[Vimma's own agent](#vimmas-own-agent):** `ctrl+b i` opens a chat window where you write a
@@ -1126,6 +1129,43 @@ caret stays in the field.
 The labels are drawn by the browser, over the page, not inside it: the page cannot see them,
 restyle them or hide them. Apps that draw their own controls on a canvas (Google Docs, Figma,
 maps, games) have nothing to label.
+
+#### Typing link text instead of labels
+
+If you would rather type the words you are already reading than look for a label, as in
+Vimperator, Tridactyl or qutebrowser, set `hint_filter` under `[modal]` in `config.toml`:
+
+```toml
+[modal]
+hint_filter = "text"   # letters filter hints by their text, numbers pick
+```
+
+`f`, `gF`, `F` and `gh` then draw numbers instead of letters, in reading order: up to ten targets
+get one digit each (`1` to `9`, then `0`), and with more some get two, chosen so that no number is
+the start of another, so a number is complete at its last digit. Letters and spaces filter the
+targets by what they say: a link's text, a button's text, a field's placeholder or label, or the
+`aria-label`, `title` or image `alt` of an icon link. Case, accents and runs of spaces do not
+matter (`cafe` finds "Café"). The targets that do not match lose their hint and the rest are
+numbered again from `1`, so after a letter or two the one you want usually has a single digit.
+When a letter leaves exactly one target, it is picked at once: on a documentation page, `rel` may
+be enough for "Release notes". The letters you go on typing for the rest of the word, up to a
+short pause, do nothing, so they never run as commands on the next page or land in the field you
+picked; `Esc`, a key with `ctrl` or `alt` (the prefix) or a click ends that pause at once.
+
+A digit picks the target with that number, `Enter` picks the first one shown, `Backspace` takes
+back a digit and then a letter, and `Esc` leaves. A letter that would leave no target is ignored,
+so a typo does not empty the page. `gF` opens in the background with text filtering (case does
+not matter in the filter); bind `hint.follow_new_tab_fg` to open and switch. While you filter, the
+status bar shows the filter and how many targets it leaves, such as `"set" · 2 of 9`. Scrolling
+with the wheel keeps the filter and numbers the targets again where the scroll ends.
+
+What a target says is read only when this setting is on, and only up to its first 128
+characters; the value you typed into a field is never read. Targets with no text at all (an image
+link without `alt`, a link in the PDF viewer, an entry of an add-on's menu such as a password
+manager's list) are picked by their number before you type a letter. Digits in a link's text
+cannot be typed as a filter, since digits pick: type a word of it instead. `gb` and the keys an AI
+agent uses keep their letter labels. `hint_filter = "label"`, the default, is the label typing
+described above.
 
 #### Cookie banners
 
@@ -4525,6 +4565,9 @@ never asks for your primary password or keyring.
 
 ##### The `:api` commands
 
+Type `:api ` and press `Tab` to see every subcommand with what it does, then the names of your
+services after the ones that take a name.
+
 | Command                             | What it does                                                                                           |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `:api`, `:api list`                 | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.        |
@@ -4538,7 +4581,7 @@ never asks for your primary password or keyring.
 | `:api set <name> off`               | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
 | `:api set <name> <key> …`           | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base`.                |
 | `:api set <name> shared_sign_in on` | For a recorded service: every conversation's calls use the agent workspace's sign-in; `off` ends it.   |
-| `:api remove <name>`                | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
+| `:api remove <name>`                | Asks, then moves the service's file aside and forgets its token, or forgets a recording not kept.      |
 | `:api restore <name>`               | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`          | Renames a kept service: its file and its token move together.                                          |
 | `:api refresh [<name>]`             | Downloads the service's description again (every kept one without a name) and says what changed.       |
@@ -4546,7 +4589,7 @@ never asks for your primary password or keyring.
 | `:api token <name> --forget`        | Removes the service's token.                                                                           |
 | `:api log <name>`                   | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
 | `:api record <name>`                | Asks, then records the site of the current agent tab ([below](#recording-a-sites-api)).                |
-| `:api record stop`                  | Ends the recording and lists what it saw.                                                              |
+| `:api record stop`                  | Ends the recording and says what it saw.                                                               |
 | `:api export <name>`                | Writes a recorded service as an OpenAPI document to your download folder (recorded APIs only).         |
 | `:mcp request`                      | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
@@ -4579,8 +4622,10 @@ scroll it, and `Esc` or `q` returns to the list. The view shows:
 - the file. A file with an error shows what could still be read, then the error with its line.
 
 These keys act on the selected service, in the list and in its view, so you need not type its
-name. Each does what its command does, with the same question and notice, and a key that does
-not apply says why:
+name. The hint at the top names only the keys that act on the selected row or the service shown:
+a recorded service has no token to enter or description to download, and `c` is there only
+while there is something to confirm. Each key does what its command does, with the same
+question and notice, and a key that does not apply says why:
 
 | Key | What it does                                                                                        |
 | --- | --------------------------------------------------------------------------------------------------- |
@@ -4794,9 +4839,10 @@ other labels on other issues of that repository.
 
 **Where you see them:**
 
-- in a notice, `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`;
+- in a notice with what it sent,
+  `github POST https://api.github.com/repos/o/r/issues/32/labels labels ["triage"] (allowed, 3 of 10)`;
 - in a `:mcp log` row and a line of Vimma's chat;
-- in the status bar, which shows the writes left (`▲ github issues/add-labels 7 left`);
+- in the status bar, which shows the writes left (`▲ github 7 more writes`);
 - in `:mcp`, which lists each allowance;
 - in the question before a payment, which counts them:
   `… on shop.example · 43 writes ran under m`, or, when the payment is on another site,
@@ -5042,8 +5088,8 @@ letter, as for any [service](#the-service-file). Vimma asks first, in its own pr
 Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
 ```
 
-`y` starts the recording, and the status bar of every window shows `● rec shop 9`, with the
-number of operations seen so far, for as long as anything is observed. Now use the site, by
+`y` starts the recording, and the status bar of every window shows `● rec shop 9 seen`, with
+the number of operations seen so far, for as long as anything is observed. Now use the site, by
 hand or by letting an agent drive its pages. The recording observes every agent tab on the
 site: the agent workspace's own and those of each conversation of
 [Vimma's own agent](#vimmas-own-agent), so tabs an agent opens meanwhile are recorded too, but
@@ -5059,15 +5105,15 @@ never your other workspaces or a private window.
 - **Leave out the checkout.** Requests that read as ordering or paying are not recorded
   (below), so there is nothing to gain from going there.
 
-`:api record stop` ends it and says what was seen:
-`recording shop stopped: 9 operations seen (:api lists them)`. A recording also ends by itself,
-with a notice that names the reason, when:
+`:api record stop` ends it and says what was seen and how to keep it:
+`recording shop stopped: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days`.
+A recording also ends by itself, with a notice that names the reason, when:
 
 - the tab it started on closes, or the agent workspace is closed;
 - agents are turned off (`:mcp off`);
 - it has run 30 minutes or observed 1,000 requests ([the caps](#the-caps-in-mcp)).
 
-Quitting Vimma ends it too, and what it saw goes with it.
+Quitting Vimma ends it too, and what it saw waits for you ([below](#what-is-recorded)).
 
 One recording runs at a time. `:api record` is refused, with the reason, in a tab outside the
 agent workspace and the conversations of Vimma's own agent, on a page that is not `https` or is
@@ -5086,8 +5132,8 @@ question waits in its conversation for as long as the task runs:
 ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
 ```
 
-- **`y` starts it.** The status bar shows `● rec shop 9` while it runs. It records what your
-  own recording would ([above](#recording)), in every agent tab.
+- **`y` starts it.** The status bar shows `● rec shop 9 seen` while it runs. It records what
+  your own recording would ([above](#recording)), in every agent tab.
 - **`n`** refuses it, and the agent is not asked again about that site until its task or
   connection ends. `a`, `m`, `x` and a count are no answer.
 - The recording ends when the agent stops it, when its task ends or it disconnects, when you
@@ -5107,6 +5153,7 @@ question waits in its conversation for as long as the task runs:
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
+`ctrl+b ?` filtered with `record` lists it, and `api_record` in `[keys]` gives it a key.
 
 ##### What is recorded
 
@@ -5130,10 +5177,16 @@ From each such request it keeps a shape:
 **Values the site sends every time** are the only values kept: a header or parameter value
 that the page sent unchanged in at least three requests and that does not look like a sign-in,
 an account or a person's details, such as a store's id or the build number of the site's
-script, without which a shop may answer "Client version is too old". Your search words are
-never kept, even when you searched for the same word three times: a parameter named like `q`,
-`query`, `search` or `keywords` is always the agent's to fill, and a line of one already in the
-file is not sent. No other query or body value, no reply, and no cookie or token is kept. What
+script, without which a shop may answer "Client version is too old". A value of the site's
+edition, its language, version or assortment (`locale=fi_FI`, `assortment=FI`), is kept from a
+single request, so a search that the page sends only when you click a filter still works with
+the agent's words alone. When two of the site's requests send one name with two values, each
+value stays with the requests that sent it. Your search words are never kept, even when you
+searched for the same word three times: a parameter named like `q`, `query`, `search` or
+`keywords` is always the agent's to fill, and a line of one already in the file is not sent.
+Neither is what only a basket's or another write's body sent, such as `quantity 1`, nor a
+page's number, size or offset: the agent fills those for each call. No other query or body
+value, no reply, and no cookie or token is kept. What
 the site sent and received stays in memory while the recording runs and is dropped when it
 stops; it never reaches a log, an agent or a model, and a kept value reaches a file only through
 your keep ([below](#keeping-what-an-agent-proposes)). The other exception is a word in the
@@ -5162,7 +5215,7 @@ framework's React Server Components) or search on another company's server. A re
 use those, and its stop says so, as `:api`'s view of it does:
 
 ```text
-recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
+recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
 ```
 
 An agent then uses the site's pages for that part. Of a request to another host Vimma reads only
@@ -5175,9 +5228,11 @@ Requests to the same address pattern are one **operation**, with an id made from
 GraphQL operation the page only ever sent by `GET` with its stored query's hash, and a
 **write** otherwise.
 
-After the stop the operations wait in memory as a **seen list**, until Vimma quits,
-`:api remove shop` or a new recording of `shop`, so keep the ones you want before you quit.
-`:api` lists it as `recorded, not kept`, and `Enter` shows each operation:
+After the stop the operations wait as a **seen list** for 7 days, also across a restart, in a
+file in your profile that only you can read. It goes when you keep it, record that name again,
+or after 7 days; `:api remove shop` forgets it sooner, and asks first, since nothing brings it
+back. While it waits, the status bar shows a quiet mark, `○ shop not kept`. `:api` lists it as
+`recorded, not kept`, and `Enter` shows each operation:
 
 ```text
 operation  get-api-products-p1 · GET shop.example/api/products/{p1} · read · seen 4
@@ -5190,11 +5245,12 @@ Ask an agent for the task: "add my usual groceries to the basket at shop.example
 the seen list, and proposes the operations it needs with one line that says what for:
 
 ```text
-▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-api-search, get-api-basket (reads); post-api-basket-lines (writes, asked) · keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104 · the agent says "weekly groceries"   t try until this agent quits, reads only · k keep, writes on · n no
+▲ claude-code asks to use shop.example as shop for "weekly groceries": 2 reads (GET /api/basket, GET /api/search) · 1 change, asked each time (POST /api/basket/lines) · always sends storeId K204, X-Shop-Build 25104, as the site did · 3 of the 9 requests recorded   k keep · t try, reads only, until this agent quits · n no
 ```
 
-The question names the site and every operation by id, reads first, then the values a keep
-writes, and the agent's own words last, in quotes. It asks every time, under any grant.
+The question leads with the agent's purpose in quotes, names each request by its method and
+path, which you can check against the address bar, reads first, and then lists the values a
+keep writes. It asks every time, under any grant.
 
 | Answer | What it does                                                                                    |
 | ------ | ----------------------------------------------------------------------------------------------- |
@@ -5205,7 +5261,7 @@ writes, and the agent's own words last, in quotes. It asks every time, under any
 After `k` nothing more is needed, and the notice says what is on and how to turn it off:
 
 ```text
-kept shop: 2 reads, 1 write · each write asks, and m on its question allows 50 more of its operation (:api set shop write off · :api set shop write_allowance off)
+kept shop: 2 reads, 1 write · 2 values (:api shows them) · each write asks, and m on its question allows 50 more of its operation (:api set shop write off · :api set shop write_allowance off)
 ```
 
 - **An agent names only what Vimma recorded.** A proposal of an operation the list does not
@@ -5213,8 +5269,17 @@ kept shop: 2 reads, 1 write · each write asks, and m on its question allows 50 
   supplies no part of the description.
 - **`t` reads only.** A write is refused during a try. `:api keep shop` keeps the tried
   operations later, as `k` would have.
-- **More operations later.** An agent that needs one more proposes again, and the question
-  shows what it adds. That is always a try; `:api keep shop` then writes it.
+- **More operations later.** An agent that needs one more of a kept service asks again with
+  what it adds, and `k` keeps that too:
+
+  ```text
+  ▲ claude-code asks to add to shop on shop.example for "weekly groceries": 1 change, asked each time (POST /api/basket/items) · adds 1 of the 9 requests recorded   k keep · t try, reads only, until this agent quits · n no
+  ```
+
+  `t` lets that agent read through what it adds, and `:api keep shop` keeps it later. When you
+  turned the service's writes off, a keep leaves them off, and the question says so:
+  `1 change, off until :api set shop write on`.
+
 - **Read the list before `k`.** `k` turns on the writes the question lists. Each still asks
   before it is sent, and `:api set shop write off` refuses them all.
 - **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
@@ -5224,7 +5289,7 @@ kept shop: 2 reads, 1 write · each write asks, and m on its question allows 50 
   and path and offers `r`:
 
   ```text
-  ▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read) · the agent says "weekly groceries"   t try until this agent quits, reads only · r keep, the search as a read, writes on · k keep, writes on · n no
+  ▲ claude-code asks to use shop.example as shop for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · 1 search sent by POST, asked each time unless r keeps it as a read (POST /api/product-search/{p1}) · 3 of the 9 requests recorded   k keep · r keep, the search as a read · t try, reads only, until this agent quits · n no
   ```
 
   `r` keeps the service as `k` does and labels those searches reads, so the agent searches
@@ -5242,22 +5307,32 @@ kept shop: 2 reads, 1 write · each write asks, and m on its question allows 50 
 
 ##### Picking operations yourself
 
-You can keep operations without an agent. In `:api`, press `Enter` on the seen list and then
-`p`:
+You can keep operations without an agent. In `:api`, select the seen list and press `p`, in the
+list or in its view. The picker names each request by its method and path, such as
+`GET /api/basket`; the selected row adds its host, its fields and the id agents call it by.
 
-| Key                            | What it does                                                    |
-| ------------------------------ | --------------------------------------------------------------- |
-| `↓` / `↑`, `ctrl+j` / `ctrl+k` | Move. The selected row shows its method, path and field names.  |
-| `space`                        | Marks or unmarks the operation.                                 |
-| `r`                            | Labels a write as a read, and marks it; `r` again takes it off. |
-| `k`                            | Keeps the marked operations, after you type what they are for.  |
-| `Esc`, `q`                     | Back to the seen list.                                          |
+| Key                  | What it does                                                         |
+| -------------------- | -------------------------------------------------------------------- |
+| `j` / `k`, `↓` / `↑` | Move.                                                                |
+| `space`              | Marks or unmarks the operation.                                      |
+| `r`                  | Lets a write run without a question, and marks it; `r` again undoes. |
+| `Enter`              | Keeps the marked operations.                                         |
+| `Esc`, `q`           | Back to the seen list.                                               |
+
+The purpose prompt that follows is optional: `Enter` alone keeps the service with the site and
+the day you recorded it, such as `shop.example, recorded 2026-12-06`. The values a keep writes
+are counted in that prompt (`sends 2 fixed values`) and listed above it, since no question
+follows.
 
 `r` is for a request that only reads although it is not a `GET`, such as a search sent by
-`POST`: labelled a read, it runs under the grant instead of asking each time. Only you can give
-that label, here, while you look at the operation's shape. A `DELETE`, `PUT` or `PATCH` and a
-GraphQL mutation cannot be labelled, and an operation's id cannot be renamed. The values a keep
-writes are listed above the prompt for what the operations are for, since no question follows.
+`POST`: it then runs under the grant instead of asking each time. On a `POST` that does not look
+like a search, such as a basket's, the first `r` warns you and only a second `r` labels it,
+since a write labelled that way would change things without asking. A `DELETE`, `PUT` or
+`PATCH` and a GraphQL mutation cannot be labelled, and an operation's id cannot be renamed.
+
+`p` on a kept recorded service opens the same picker with the kept operations marked, so you can
+add or drop operations without recording again: `Enter` keeps the marks at once. Marking a write
+turns writes on for the service, and leaving none turns them off.
 
 ##### The recorded service's files
 
@@ -5387,6 +5462,11 @@ another operation's reply, such as the field `csrfToken` of `get-api-session`.
 - **When it cannot be fetched,** the call fails and the agent is told to use the site's pages.
   That also happens on a site whose page computes or signs the value, which Vimma does not
   imitate.
+- **Values the page keeps in its own storage,** such as a visitor's session id that a shop's
+  search wants, are handled the same way: the recording notes only the entry's name and its
+  page, and a call that leaves the value out reads it from that page, open in the agent
+  workspace (or the conversation). When no such page is open, nothing is sent and the agent is
+  told to open the site first.
 
 ##### Whose sign-in a call uses
 
@@ -5445,17 +5525,22 @@ recorded operation no longer fits:
   can hold what the site shows you when you are signed in: a failed one comes back as its
   status alone, and a successful one as an error. For a write, that error says that the change
   was made, so that the agent does not send it again.
-- **Recording again** is the remedy. Run `:api record shop` on the same site, do everything
-  there that you did the first time, and stop. Vimma then shows what changed and asks:
+- **You are told.** A call that Vimma refuses before anything is sent says so in its notice,
+  with the reason, so you can fix what only you can, such as signing in on the site's page:
+  `claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace`.
+  An operation that goes stale says so once:
+  `shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop`.
+- **Recording again** is the remedy. Run `:api record shop` on the same site, use the part that
+  changed, and stop. Vimma then shows what changes and asks:
 
   ```text
-  shop was recorded again on shop.example: 1 added: get-api-offers · 1 changed: post-api-basket-lines. Replace the kept description? Nothing is added to only.   y replace · n keep the old one
+  shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
   ```
 
-  `y` replaces the description, clears the stale marks and ends every allowance of `m` for the
-  service. An operation the new recording did not see counts as gone, and `y` removes it from
-  `only` (the question lists them after `removed from only:`), so a recording that only
-  searched leaves an agent the search alone. Nothing is ever added to `only`. A write you
+  `y` replaces only what the new recording saw and ends every allowance of `m` for the
+  service. The operations you did not use this time stay kept as they were, so you can record
+  only the part that changed, such as the search; one that was stale stays stale until a
+  recording sees it again. Nothing is ever added to `only`. A write you
   labelled a read with `r` loses that label when its operation changed, went away or is new
   in this recording, because a changed request may no longer only read: the question lists
   them after `no longer labelled reads:`, `y` removes them from `read_ops`, and they ask as

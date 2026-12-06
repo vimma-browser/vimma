@@ -2,12 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 13 and 14 and Delivery. The recorder's seen
-// lists: a stopped recording's shapes stay in the parent's memory until Vimma quits, `:api remove`
-// or a new recording of the name, and nothing of them reaches the profile folder or the folder of
-// config.toml. No pref turns the feature on or off: a recording needs MCP on and nothing else.
-// The list here is seeded as a recording of the fixture shop leaves it
-// (head_vimma_api_record.js).
+// Spec: docs/specs/recorded-apis.md, behaviours 13 and 14, decision 67 and Delivery. The
+// recorder's seen lists: a stopped recording's shapes stay in the parent's memory until a keep,
+// `:api remove` or a new recording of the name, and of the profile folder and the folder of
+// config.toml only the list's own waiting file holds them (browser_vimma_api_record_waiting.js).
+// No pref turns the feature on or off: a recording needs MCP on and nothing else. The list here
+// is seeded as a recording of the fixture shop leaves it (head_vimma_api_record.js).
 
 "use strict";
 
@@ -187,7 +187,7 @@ async function filesHolding(dir, marker) {
   return found;
 }
 
-addShopTask(async function nothing_of_a_seen_list_reaches_a_file() {
+addShopTask(async function a_seen_list_reaches_no_file_but_its_waiting_file() {
   await setMcp(true);
   const marker = "seenmarker_7f3a9c";
   seedShopSeen("markershop", shopDescription({ marker }));
@@ -205,14 +205,20 @@ addShopTask(async function nothing_of_a_seen_list_reaches_a_file() {
     "moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs",
   );
   await SessionSaver.run();
+  await ApiRecorder.saved();
 
   const profile = PathUtils.profileDir;
+  const waiting = PathUtils.join(profile, "vimma", "api-recordings", "markershop.json");
   // The control: the walk finds a marker that is in a file.
   const control = PathUtils.join(profile, "record-seen-control.txt");
   await IOUtils.writeUTF8(control, "controlmarker_2b8e");
   Assert.deepEqual(await filesHolding(profile, "controlmarker_2b8e"), [control], "the walk works");
   await IOUtils.remove(control);
-  Assert.deepEqual(await filesHolding(profile, marker), [], "nothing in the profile folder");
+  Assert.deepEqual(
+    await filesHolding(profile, marker),
+    [waiting],
+    "in the profile folder, only its waiting file",
+  );
   const { ConfigHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
   );

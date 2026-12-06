@@ -607,13 +607,26 @@ describe("what each covered write shows (behaviour 42)", () => {
     );
     expect(
       allowanceStatus([{ left: 7, data: { service: "github", op: "issues/add-labels" } }]),
-    ).toBe("▲ github issues/add-labels 7 left");
+    ).toBe("▲ github 7 more writes");
+    // One left is one write; the operation is not named, since its id is not the user's word
+    // and the question that made the allowance named its address.
+    expect(
+      allowanceStatus([{ left: 1, data: { service: "shop", op: "post-api-basket-items" } }]),
+    ).toBe("▲ shop 1 more write");
     expect(
       allowanceStatus([
         { left: 7, data: { service: "github", op: "issues/add-labels" } },
         { left: 2, data: { service: "github", op: "issues/create" } },
       ]),
-    ).toBe("▲ github issues/create 2 left +1");
+    ).toBe("▲ github 2 more writes +1 allowance");
+    // The others are counted as allowances, so that `+2` is not read as two more writes.
+    expect(
+      allowanceStatus([
+        { left: 7, data: { service: "github", op: "issues/add-labels" } },
+        { left: 2, data: { service: "github", op: "issues/create" } },
+        { left: 9, data: { service: "shop", op: "post-api-basket-items" } },
+      ]),
+    ).toBe("▲ github 2 more writes +2 allowances");
     expect(allowanceStatus([])).toBeNull();
     const row = logCells({
       at: 0,
@@ -647,9 +660,9 @@ describe("what each covered write shows (behaviour 42)", () => {
     // The status bar's agent segment shows it while it is in force.
     const bar = statusSegments({
       mode: "normal",
-      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github issues/add-labels 7 left" },
+      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github 7 more writes" },
     });
-    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github issues/add-labels 7 left");
+    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github 7 more writes");
   });
 });
 
@@ -1375,7 +1388,7 @@ describe("a recorded service", () => {
         },
       ).hint,
     ).toBe(
-      "y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · " +
+      "y send it · m this and 50 more to this address with any last id, any values · n stop · " +
         ":mcp request shows it whole",
     );
   });
@@ -1955,5 +1968,47 @@ describe("a published write's body (recorded-apis decision 56)", () => {
   test("an object body still offers m, as a form body does (above)", () => {
     expect(offerFor(labels(31))).not.toBeNull();
     expect(offerFor(sent('{"labels":["triage"]}'))).not.toBeNull();
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 42: a covered write's notice says what it sends, so that
+// the user sees each write an allowance lets through without opening the site.
+describe("a covered write's notice names its fields", () => {
+  const request = {
+    service: "shop",
+    method: "POST",
+    url: "https://shop.example/api/basket/items",
+  };
+  test("each field shown, the rest counted", () => {
+    expect(
+      allowanceNotice(request, 2, 50, {
+        fields: [
+          { name: "product", value: "3" },
+          { name: "quantity", value: "1" },
+        ],
+        more: 0,
+      }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 2, 50, { fields: [{ name: "product", value: "3" }], more: 2 }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, + 2 more (allowed, 2 of 50)",
+    );
+    expect(allowanceNotice(request, 1, 50, { fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    // A GraphQL write names its operation, then its variables, as its question does.
+    expect(allowanceNotice(request, 1, 50, { graphql: "AddToList", fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items AddToList no variables (allowed, 1 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 1, 50, {
+        graphql: "AddToList",
+        fields: [{ name: "id", value: "7" }],
+        more: 0,
+      }),
+    ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
   });
 });

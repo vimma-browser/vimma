@@ -16,8 +16,10 @@
 // at its caps of time and requests (behaviours 4, 33 and 35), and, for an agent's, when its agent
 // stops it or its task or connection ends (behaviour 51); its agent's stop first waits, briefly,
 // for the requests already observed (behaviour 52, decision 52). A stopped recording's shapes
-// stay in memory as its seen list until Vimma quits, `:api remove <name>` or a new recording of
-// the name (behaviour 14).
+// stay as its seen list until a keep, `:api remove <name>`, a new recording of the name or 7 days
+// after its stop (behaviour 14): in memory, and while no service file has its name, also in the
+// profile's vimma/api-recordings/<name>.json, mode 0600, which the next start reads back
+// (decision 67).
 // Two kinds of script request it does not record are counted (behaviour 69, core
 // recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
 // another company's host with a JSON reply, by host, of which only the reply's media type is read.
@@ -31,14 +33,23 @@ import { isOwnHost, readDescription, siteProblem } from "../core/recorded-descri
 import { RecordingShapes, isJsonType } from "../core/recorded-shape.mjs";
 import { Uncovered, isPageData, isSearchAddress } from "../core/recorded-uncovered.mjs";
 import { recordStopText } from "../core/api-services.mjs";
+import {
+  MAX_WAITING,
+  MAX_WAITING_CHARS,
+  WAIT_MS,
+  readWaiting,
+  waitingText,
+} from "../core/recorded-waiting.mjs";
 
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
 /** @import { Observation } from "../core/recorded-shape.mjs" */
 /** @import { NotCovered } from "../core/recorded-uncovered.mjs" */
 
 const lazy =
-  /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "setTimeout" | "clearTimeout">} */ ({});
+  /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "AsyncShutdown" | "setInterval" | "setTimeout" | "clearTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
+  AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+  setInterval: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -58,7 +69,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * @typedef {{ name: string, site: string, description: RecordedDescription, stoppedAt: number,
  *   reason: StopReason, constants: ConstantValues }} SeenRecording
  * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   more: number }} ConstantValues
+ *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
+ *   more: number }} ConstantValues  `scoped`: the values kept with the operations that sent
+ *   them, and `carried` every operation that sent each such name (decision 61)
  */
 /**
  * What the recorder needs of higher folders, handed to `init` by vimma.js: whether MCP is on and
@@ -77,7 +90,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
  *   recordMaxRequests?: number } } | null }} [configHost]
  * @property {{ agentCards(browser: MozBrowser, ms: number, options?: { lateMs?: number }):
- *   Promise<boolean> }} [actors]
+ *   Promise<boolean>,
+ *   agentStorage(wg: WindowGlobalParent, keys: string[] | undefined, ms: number):
+ *   Promise<[string, string, string][] | Map<string, string> | null> }} [actors]  also the page
+ *   storage of a top-level page, for behaviour 71
  * @property {RecorderHost} [host]
  * @property {(name: string, host: RecorderHost) => void} [stopped]  told, with `host`, of every
  *   stop but the command's and quit's that left a seen list, so that a new recording of a kept
@@ -108,10 +124,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   whose reply has yet to come, never observed: only the reply's media type is read
  * @property {InstanceType<typeof lazy.NetworkObserver>} observer
  * @property {Set<PendingRequest>} pending
- * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string } | null>} decided
+ * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string, pageUrl: string } | null>} decided
  *   whether each channel seen is observed, as first decided
  * @property {WeakMap<MozBrowser, { check: Promise<boolean>, at: number }>} cards  a tab's
  *   latest card-field check in flight, and when it started
+ * @property {WeakMap<WindowGlobalParent, { read: Promise<[string, string, string][]>,
+ *   at: number }>} stored  a page's latest read of its page storage, and when it started
  * @property {number} startedAt
  * @property {number} endsAt
  * @property {number} minutes  the caps it started with (behaviour 35)
@@ -150,8 +168,33 @@ const MAX_PENDING = 64;
  */
 const SETTLE_MS = 2 * CARDS_MS;
 
+/**
+ * How long a page has to hand over its page storage's values (behaviour 71); one that does not
+ * answer by then adds none, so the request counts against a parameter from it.
+ */
+const STORAGE_MS = 2000;
+/**
+ * How long one read of a page's storage serves the requests made after it: short, since a page
+ * writes an entry right before the first request that sends it.
+ */
+const STORAGE_SHARE_MS = 100;
+
 /** @type {RecorderDeps | null} */
 let deps = null;
+/**
+ * Where the recordings that were not kept wait (decision 67): a file a name, the profile's own,
+ * so that one profile's recordings never show in another's.
+ */
+const waitingDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings");
+/** The files hold the values the filter kept: the user's alone, as a kept service's file is. */
+const FILE_MODE = 0o600;
+const DIR_MODE = 0o700;
+/** A write cut short leaves `.<name>.json.<8 hex>`, removed at the next start. */
+const PARTIAL = /^\.[a-z][a-z0-9-]*\.json\.[0-9a-f]{8}$/;
+/** The reads and writes of the waiting files, one after another, in the order asked. */
+let saving = Promise.resolve();
+/** Whether the start's read was queued and the quit's wait for the writes is in place. */
+let waitingStarted = false;
 /** @type {Map<string, SeenRecording>} by name */
 const seenLists = new Map();
 /** @type {Set<(name: string) => void>} */
@@ -191,6 +234,176 @@ function deepFreeze(value) {
     for (const v of Object.values(value)) deepFreeze(v);
   }
   return value;
+}
+
+/** @param {SeenRecording} list */
+const expired = (list) => Date.now() - list.stoppedAt > WAIT_MS;
+
+/**
+ * Holds `list` as its name's seen list and writes its waiting file; an expired list goes, and
+ * past MAX_WAITING the lists that stopped first go with their files (decision 67).
+ * @param {SeenRecording} list
+ */
+function hold(list) {
+  seenLists.set(list.name, list);
+  persist(list.name);
+  trim(list);
+}
+
+/**
+ * Drops the expired lists and, past MAX_WAITING, those that stopped first, with their files;
+ * `keep` stays whatever its age, since it was just held.
+ * @param {SeenRecording | null} [keep]
+ */
+function trim(keep = null) {
+  const old = [...seenLists.values()].filter((l) => l !== keep && expired(l));
+  const rest = [...seenLists.values()]
+    .filter((l) => !old.includes(l))
+    .sort((a, b) => b.stoppedAt - a.stoppedAt || (a.name < b.name ? -1 : 1));
+  for (const l of [...old, ...rest.slice(MAX_WAITING)]) {
+    seenLists.delete(l.name);
+    persist(l.name);
+    changed(l.name);
+  }
+}
+
+/** How often a running Vimma removes the recordings that expired, with their files. */
+const SWEEP_MS = 60 * 60 * 1000;
+
+/**
+ * The lists read back from the profile: one whose name a service file holds by now (a keep
+ * whose removal of the file a crash cut short, or a file the user added) is a stale copy, never
+ * the recording that behaviour 30 compares with the kept description.
+ * @type {WeakSet<SeenRecording>}
+ */
+const restored = new WeakSet();
+
+/**
+ * Whether a service file holds `name`: its seen list then only waits for the diff of behaviour
+ * 30 in this session, and a keep wrote what is kept.
+ * @param {string} name
+ */
+function filed(name) {
+  try {
+    const fileName = serviceFileName(name);
+    return lazy.ApiHost.rows.some((r) => r.fileName === fileName);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Queues the write of `name`'s waiting file as its seen list is now, or its removal when it has
+ * none or a service file holds the name. The text is made now, so that the files follow the
+ * order of the changes.
+ * @param {string} name
+ */
+function persist(name) {
+  if (!isServiceName(name)) return;
+  const list = seenLists.get(name);
+  const text = list && !filed(name) ? waitingText(list) : null;
+  const path = PathUtils.join(waitingDir(), `${name}.json`);
+  saving = saving
+    .then(() =>
+      text === null ? IOUtils.remove(path, { ignoreAbsent: true }) : writeWaiting(path, text),
+    )
+    .catch((e) => {
+      console.error("vimma: a recording's waiting file could not be written", e?.name);
+    });
+}
+
+/**
+ * Writes `text` to `path` through a file made empty with mode 0600 before any text is in it, so
+ * that the values are never readable more widely, even for a moment, then moved into place.
+ * @param {string} path @param {string} text
+ */
+async function writeWaiting(path, text) {
+  const dir = waitingDir();
+  await IOUtils.makeDirectory(dir, { createAncestors: true, permissions: DIR_MODE });
+  // A folder made more widely by hand is narrowed: the values are the user's alone.
+  await IOUtils.setPermissions(dir, DIR_MODE, false);
+  const tmp = PathUtils.join(
+    dir,
+    `.${PathUtils.filename(path)}.${Services.uuid.generateUUID().toString().slice(1, 9)}`,
+  );
+  try {
+    await IOUtils.writeUTF8(tmp, "", { mode: "create" });
+    await IOUtils.setPermissions(tmp, FILE_MODE, false);
+    await IOUtils.writeUTF8(tmp, text, { mode: "overwrite" });
+    await IOUtils.move(tmp, path);
+  } catch (e) {
+    await IOUtils.remove(tmp, { ignoreAbsent: true }).catch(() => {});
+    throw e;
+  }
+}
+
+/**
+ * The start's read of the waiting files (decision 67): each one that reads back and is not
+ * expired becomes its name's seen list, unless a recording of this session already left one;
+ * an expired or unreadable file and a write cut short are removed, and past MAX_WAITING the
+ * oldest. A file of another name is left alone, since the folder is in the user's profile.
+ */
+async function loadWaiting() {
+  const dir = waitingDir();
+  /** @type {string[]} */
+  let paths;
+  try {
+    paths = await IOUtils.getChildren(dir);
+  } catch {
+    return; // no folder: nothing waits
+  }
+  const now = Date.now();
+  /** @type {{ path: string, list: SeenRecording }[]} */
+  const found = [];
+  for (const path of paths) {
+    const file = PathUtils.filename(path);
+    if (PARTIAL.test(file)) {
+      await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+      continue;
+    }
+    const name = file.endsWith(".json") ? file.slice(0, -".json".length) : "";
+    if (!isServiceName(name)) continue;
+    /** @type {ReturnType<typeof readWaiting>} */
+    let read = { error: "unreadable" };
+    try {
+      // The type first: a FIFO in its place would block the read. UTF-8 is at most 4 bytes a
+      // character, and readWaiting holds the text to its cap.
+      const stat = await IOUtils.stat(path);
+      if (stat.type === "regular" && (stat.size ?? 0) <= 4 * MAX_WAITING_CHARS) {
+        read = readWaiting(await IOUtils.readUTF8(path), now);
+      }
+    } catch {
+      // Unreadable: removed below.
+    }
+    if ("error" in read || read.waiting.name !== name) {
+      await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+      continue;
+    }
+    const w = read.waiting;
+    found.push({
+      path,
+      list: {
+        name: w.name,
+        site: w.site,
+        description: w.description,
+        stoppedAt: w.stoppedAt,
+        reason: /** @type {StopReason} */ (w.reason),
+        constants: w.constants,
+      },
+    });
+  }
+  found.sort((a, b) => b.list.stoppedAt - a.list.stoppedAt);
+  for (const { path } of found.slice(MAX_WAITING)) {
+    await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+  }
+  for (const { list } of found.slice(0, MAX_WAITING)) {
+    if (seenLists.has(list.name)) continue;
+    const frozen = deepFreeze(list);
+    restored.add(frozen);
+    seenLists.set(list.name, frozen);
+    changed(list.name);
+  }
+  trim();
 }
 
 /** Today as "YYYY-MM-DD", in local time, as a kept service's age is counted. */
@@ -261,7 +474,7 @@ function nameTaken(name, site) {
  * that every later one agrees; and turned away while MAX_PENDING requests are open, and once an
  * agent's stop waits for the requests it observed already.
  * @param {Recording} r @param {nsIChannel} channel
- * @returns {{ browser: MozBrowser, pageHost: string } | null}
+ * @returns {{ browser: MozBrowser, pageHost: string, pageUrl: string } | null}
  */
 function observedBy(r, channel) {
   if (r.decided.has(channel)) return r.decided.get(channel) ?? null;
@@ -326,7 +539,7 @@ function decide(r, channel) {
     r.others.set(channel, host);
     return null;
   }
-  return { browser, pageHost };
+  return { browser, pageHost, pageUrl: page.spec };
 }
 
 /**
@@ -339,13 +552,18 @@ class PendingRequest {
 
   /**
    * @param {Recording} r @param {nsIHttpChannel} channel @param {string} pageHost
+   * @param {string} pageUrl  the top page's address, which only the merge of literals reads
    * @param {Promise<boolean>} payment  whether the page showed a card field at the request
+   * @param {Promise<[string, string, string][]>} storage  the top page's storage values as the
+   *   request went (behaviour 71)
    */
-  constructor(r, channel, pageHost, payment) {
+  constructor(r, channel, pageHost, pageUrl, payment, storage) {
     this.recording = r;
     this.channel = channel;
     this.pageHost = pageHost;
+    this.pageUrl = pageUrl;
     this.payment = payment;
+    this.storage = storage;
   }
 
   /** Whether the recording it belongs to still runs: after the stop nothing more is kept. */
@@ -416,9 +634,10 @@ async function finish(p, cut) {
   if (recording !== r || !r.pending.has(p)) return;
   // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
+  const storage = await p.storage;
   if (!r.pending.delete(p)) return;
   try {
-    if (recording === r) shape(r, p, paymentSignal, requestBody, replyBody, cut);
+    if (recording === r) shape(r, p, paymentSignal, requestBody, replyBody, cut, storage);
   } finally {
     // Once its observation is in the shapes, so that a stop that waited for it keeps it.
     for (const settled of r.settlers) settled();
@@ -430,8 +649,9 @@ async function finish(p, cut) {
  * @param {Recording} r @param {PendingRequest} p @param {boolean} paymentSignal
  * @param {string | null} requestBody @param {string | null} replyBody
  * @param {boolean} cut  the reply was truncated or blocked
+ * @param {[string, string, string][]} storage  the top page's storage values (behaviour 71)
  */
-function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
+function shape(r, p, paymentSignal, requestBody, replyBody, cut, storage) {
   const channel = p.channel;
   /** @type {[string, string][]} */
   const requestHeaders = [];
@@ -489,6 +709,7 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
     method: channel.requestMethod,
     url: channel.URI.spec,
     pageHost: p.pageHost,
+    pageUrl: p.pageUrl,
     requestHeaders,
     requestContentType,
     requestBody,
@@ -502,6 +723,7 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
     // redirect to the intercepted channel copies none, HttpBaseChannel.cpp
     // IsHeaderBlacklistedForRedirectCopy), so the container's jar is read too.
     jarCookie: jarValues(r.site, channel.loadInfo?.originAttributes?.userContextId ?? 0).length > 0,
+    storage,
   };
   const before = r.shapes.operations;
   const outcome = r.shapes.observe(observation);
@@ -536,6 +758,91 @@ function settled(r, ms) {
     }, ms);
     r.settlers.add(check);
   });
+}
+
+/**
+ * Whether `wg` is a top-level page of `https://<host>` in the container `userContextId`, outside
+ * private browsing, whose page storage is the site's own for that container (behaviour 71).
+ * @param {WindowGlobalParent | null | undefined} wg @param {string} host
+ * @param {number} userContextId
+ */
+function ownTopPage(wg, host, userContextId) {
+  const principal = wg?.documentPrincipal;
+  if (!wg || wg.browsingContext?.parent || !principal?.isContentPrincipal) return false;
+  const attrs = /** @type {{ userContextId: number, privateBrowsingId: number,
+    firstPartyDomain?: string, partitionKey?: string }} */ (principal.originAttributes);
+  try {
+    return (
+      principal.schemeIs("https") &&
+      principal.asciiHost === host &&
+      // The default port only: nsIPrincipal has no port of its own, its hostPort names one.
+      !/:\d+$/.test(principal.hostPort) &&
+      attrs.userContextId === userContextId &&
+      attrs.privateBrowsingId === 0 &&
+      attrs.firstPartyDomain === "" &&
+      attrs.partitionKey === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The page storage values of `browser`'s top-level page on `pageHost` now (behaviour 71), for a
+ * request it is sending: one read in flight for a page at a time, which the requests of its first
+ * STORAGE_SHARE_MS share. A page that does not answer, or is not such a page, gives none.
+ * @param {Recording} r @param {MozBrowser} browser @param {string} pageHost
+ * @returns {Promise<[string, string, string][]>}
+ */
+function storageOf(r, browser, pageHost) {
+  const wg = browser.browsingContext?.currentWindowGlobal;
+  const reader = deps?.actors?.agentStorage;
+  // The request's own container, which decide() checked against the tab's.
+  const userContextId = browser.browsingContext?.originAttributes?.userContextId ?? 0;
+  if (
+    !wg ||
+    !reader ||
+    !isAgentContainer(userContextId) ||
+    !ownTopPage(wg, pageHost, userContextId)
+  ) {
+    return Promise.resolve([]);
+  }
+  const running = r.stored.get(wg);
+  const now = ChromeUtils.now();
+  if (running && now - running.at < STORAGE_SHARE_MS) return running.read;
+  const read = reader(wg, undefined, STORAGE_MS)
+    .then((got) => (Array.isArray(got) ? got : []))
+    .catch(() => /** @type {[string, string, string][]} */ ([]));
+  r.stored.set(wg, { read, at: now });
+  return read;
+}
+
+/**
+ * The text of the page storage entries `keys` of a top-level page of `https://<host>` in the
+ * container `userContextId` (behaviour 71), read from the first tab that shows one, for a call's
+ * derived parameter: null when no tab shows such a page, else the entries it holds by key (none
+ * when it did not answer in STORAGE_MS). Read in
+ * the page's own process, since the parent cannot open a page's storage without a document of it.
+ * @param {number} userContextId @param {string} host @param {string[]} keys
+ * @returns {Promise<Map<string, string> | null>}
+ */
+async function pageStorage(userContextId, host, keys) {
+  const reader = deps?.actors?.agentStorage;
+  if (!reader) return null;
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    const browserWin = /** @type {BrowserWindow} */ (win);
+    if (lazy.PrivateBrowsingUtils.isWindowPrivate(browserWin)) continue;
+    for (const tab of browserWin.gBrowser?.tabs ?? []) {
+      if (tab.userContextId !== userContextId) continue;
+      const wg = tab.linkedBrowser?.browsingContext?.currentWindowGlobal;
+      if (!ownTopPage(wg, host, userContextId)) continue;
+      // The first such page only: one that does not answer gives no entry, and the call ends
+      // as a missing value, rather than waiting on page after page.
+      const got = await reader(/** @type {WindowGlobalParent} */ (wg), keys, STORAGE_MS);
+      return got instanceof Map ? got : new Map();
+    }
+  }
+  return null;
 }
 
 /**
@@ -715,6 +1022,7 @@ function begin(tab, name, site, by) {
       pending: new Set(),
       decided: new WeakMap(),
       cards: new WeakMap(),
+      stored: new WeakMap(),
       startedAt,
       endsAt: startedAt + minutes * minuteMs(),
       minutes,
@@ -740,7 +1048,9 @@ function begin(tab, name, site, by) {
         r,
         channel.QueryInterface(Ci.nsIHttpChannel),
         by?.pageHost ?? "",
+        by?.pageUrl ?? "",
         by ? cardsOf(r, by.browser) : Promise.resolve(true),
+        by ? storageOf(r, by.browser, by.pageHost) : Promise.resolve([]),
       );
       if (by) r.pending.add(p);
       return p;
@@ -777,11 +1087,34 @@ export const ApiRecorder = {
   limits: { minuteMs: null, settleMs: null },
 
   /**
+   * The page storage entries `keys` of the site's page on `host` in the container
+   * `userContextId`, for a recorded call's derived parameter (behaviour 71): null when no tab of
+   * that container shows a top-level page of `https://<host>`.
+   */
+  pageStorage,
+
+  /**
    * Once per process (vimma.js); later calls change nothing.
    * @param {RecorderDeps} d
    */
   init(d) {
     deps ??= d;
+    if (waitingStarted) return;
+    waitingStarted = true;
+    saving = saving.then(loadWaiting);
+    // A Vimma left running removes an expired recording's values within the hour too.
+    lazy.setInterval(trim, SWEEP_MS);
+    try {
+      // A stop at quit writes its file after quit-application-granted; the profile must still
+      // be there for it.
+      lazy.AsyncShutdown.profileBeforeChange.addBlocker(
+        "Vimma: the recordings that wait are written",
+        () => saving,
+      );
+    } catch (e) {
+      // Already shutting down: nothing more is written.
+      console.error("vimma: the recordings' writes are not awaited at quit", e);
+    }
   },
 
   /** MCP is on: only then may a recording start. */
@@ -959,7 +1292,7 @@ export const ApiRecorder = {
         reason,
         constants,
       });
-      seenLists.set(r.name, list);
+      hold(list);
     }
     const operations = "error" in read ? 0 : read.description.operations.length;
     const notCovered = "error" in read ? null : (read.description.notCovered ?? null);
@@ -1104,22 +1437,62 @@ export const ApiRecorder = {
    * @returns {SeenRecording | null}
    */
   seen(name) {
-    return seenLists.get(name) ?? null;
+    const list = seenLists.get(name);
+    if (!list || expired(list)) return null;
+    if (restored.has(list) && filed(name)) {
+      seenLists.delete(name);
+      persist(name);
+      return null;
+    }
+    return list;
   },
 
   /** The names of the seen lists, sorted. */
   get seenNames() {
-    return [...seenLists.keys()].sort();
+    return [...seenLists.values()]
+      .filter((list) => !expired(list))
+      .map((list) => list.name)
+      .sort();
   },
 
   /**
-   * Drops the seen list `name` (`:api remove`); whether there was one.
+   * Drops the seen list `name` (`:api remove`) and its waiting file; whether there was one.
    * @param {string} name
    */
   forget(name) {
     if (!seenLists.delete(name)) return false;
+    persist(name);
     changed(name);
     return true;
+  },
+
+  /**
+   * Writes or removes the waiting file of `name` as things are now (decision 67): the file goes
+   * once a service file holds the name, so a keep leaves no copy of the seen list behind.
+   * @param {string} name
+   */
+  resave(name) {
+    persist(name);
+  },
+
+  /** The writes and removals asked so far, done. */
+  saved() {
+    return saving;
+  },
+
+  /**
+   * Automation only: what a restart does to the seen lists. Memory is emptied and the waiting
+   * files are read again, as the start reads them.
+   */
+  async reloadForTests() {
+    if (!Cu.isInAutomation) throw new Error("reloadForTests runs only in automation");
+    await saving;
+    const names = [...seenLists.keys()];
+    seenLists.clear();
+    lastBy.clear();
+    for (const name of names) changed(name);
+    saving = saving.then(loadWaiting);
+    await saving;
   },
 
   /**
@@ -1139,19 +1512,24 @@ export const ApiRecorder = {
    * @param {string} name @param {RecordedDescription} description
    * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
    *   more: number }} [constants]
+   * @param {{ stoppedAt?: number }} [options]  when it stopped: now unless given
    */
-  setSeenForTests(name, description, constants = { headers: [], defaults: [], more: 0 }) {
+  setSeenForTests(
+    name,
+    description,
+    constants = { headers: [], defaults: [], more: 0 },
+    { stoppedAt = Date.now() } = {},
+  ) {
     if (!Cu.isInAutomation) throw new Error("setSeenForTests runs only in automation");
     if (!isServiceName(name)) throw new Error(`a service cannot have the name ${name}`);
     const read = readDescription(JSON.stringify(description));
     if ("error" in read) throw new Error(read.error);
-    seenLists.set(
-      name,
+    hold(
       deepFreeze({
         name,
         site: read.description.site,
         description: read.description,
-        stoppedAt: Date.now(),
+        stoppedAt,
         reason: /** @type {StopReason} */ ("command"),
         constants,
       }),

@@ -153,13 +153,15 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   your `y` started, whose mark the status bar shows for as long as it observes (RA1, RA2). The
   raw traffic is held in the parent process's memory and dropped at the stop (RA6). The seen
   list, shapes only (RA5), is held in memory until Vimma quits, `:api remove` or a new
-  recording of that name. Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
+  recording of that name. (Since changed: a seen list not kept yet also waits in the profile
+  for 7 days, mode 0600, with the values RA15 kept, and comes back after a restart; Firefox's
+  history clearing does not remove it, `:api remove` does; RA24.) Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
   hold shapes, the approved ids, the purpose and the date of the recording. Besides those, the daily caps (RA10) keep the times of a recorded service's calls across restarts, never a value.
   What a recording reads and holds:
   [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   What a seen list, a keep and the daily caps write:
-  [`nothing_of_a_seen_list_reaches_a_file`](../../tests/browser/browser_vimma_api_record_seen.js),
+  [`a_seen_list_reaches_no_file_but_its_waiting_file`](../../tests/browser/browser_vimma_api_record_seen.js),
   [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`the description reads back and holds no value`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`text keeps times only, pruned to 24 hours, services in name order, and reads back`](../../packages/vimma-core/test/recorded-caps.test.ts),

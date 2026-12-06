@@ -44,7 +44,7 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §11     | [Out of scope and trust boundaries](11-out-of-scope-and-trust-boundaries.md)    | none                                   |
 | §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M97 |
 | §12     | [Agents (MCP): the built-in agent](12-agents-mcp-built-in-agent.md)             | M35 to M61, M74, M76 to M80            |
-| §13     | [Page modes](13-page-modes.md)                                                  | K1 to K19                              |
+| §13     | [Page modes](13-page-modes.md)                                                  | K1 to K20                              |
 | §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B23                              |
 | §15     | [Live grep](15-live-grep.md)                                                    | L1 to L8                               |
 | §16     | [Update check](16-update-check.md)                                              | UP1 to UP15                            |
@@ -54,4 +54,4 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §20     | [The PDF viewer](20-pdf-viewer.md)                                              | V1 to V12                              |
 | §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D6                               |
 | §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG7                             |
-| §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA22                            |
+| §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA24                            |

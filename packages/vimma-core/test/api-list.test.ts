@@ -1250,10 +1250,10 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       apiId: "seen:shop",
       display: "shop",
       state: "recorded, not kept",
+      // recorded-apis decision 71: the next step first, where a row cut at the right shows it.
       detail:
-        "example.com · recorded 2026-12-04 · 9 operations seen · 2 requests not recorded " +
-        "(order or payment) · an agent proposes the operations it needs, or p in its view " +
-        "picks them; :api remove shop forgets the list",
+        "p picks the operations to keep, or an agent proposes them · 9 operations seen · " +
+        "example.com · recorded 2026-12-04 · 2 requests not recorded (order or payment)",
     });
     const [none] = apiItems([{ ...SEEN_ROW, recorded: { ...SEEN_ROW.recorded, excluded: 0 } }]);
     expect(none?.detail).not.toContain("not recorded");
@@ -1261,7 +1261,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       { ...SEEN_ROW, recorded: { ...SEEN_ROW.recorded, excluded: 0, telemetry: 4 } },
     ]);
     expect(noise?.detail).toContain(
-      "9 operations seen · 4 requests not recorded (telemetry) · an agent",
+      "9 operations seen · example.com · recorded 2026-12-04 · 4 requests not recorded (telemetry)",
     );
     expect(apiCounts([SEEN_ROW])).toEqual({ kept: 0, tried: 0, off: 0, errors: 0, paused: 0 });
   });
@@ -1409,6 +1409,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
             { name: "X-Odd‮", value: "1", used: false },
             // Decision 51: a search's words in a file's [defaults] are never sent.
             { name: "q", value: "oat", used: true, search: true },
+            // Decision 61: a value kept with the operations that sent it names them.
+            { name: "lang", value: "fi_FI", used: true, ops: ["get-api-basket"] },
           ],
           more: 2,
         },
@@ -1420,15 +1422,18 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "site | example.com",
       "recorded | 2026-12-04 · 2 operations seen · 2 requests not recorded (order or payment) · " +
         "1 request not recorded (telemetry)",
-      "operation | get-api-basket · GET example.com/api/basket · read · seen 3 · " +
-        "sends Accept application/x.shop+json;version=2",
-      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
-        "sends Content-Type application/vnd.shop+json",
+      // Behaviour 14: a row leads with what a person can check against the address bar, its
+      // method and path; the id the agent names it by comes last.
+      "operation | GET /api/basket · read · seen 3 times · sends Accept " +
+        "application/x.shop+json;version=2 · id get-api-basket",
+      "operation | POST /api/basket/items · write · seen 2 times · sends Content-Type " +
+        "application/vnd.shop+json · id post-api-basket-items",
       "value | storeId K204",
       'value | "X-Odd\\u202e" 1 · no operation takes it',
       "value | q oat · never sent: a search's words are the agent's",
+      "value | lang fi_FI · with GET /api/basket",
       "values | 2 more values not kept",
-      "file | none: an agent proposes the operations it needs, or p picks them here " +
+      "file | none: p picks the operations to keep here, or an agent proposes them " +
         "(:api remove shop forgets the list)",
     ]);
   });
@@ -1523,9 +1528,12 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     ]);
     expect(text).not.toContainEqual(expect.stringMatching(/^(base|spec|auth|token) \|/));
     expect(text).toContain(
-      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
-        "not approved",
+      "operation | POST /api/basket/items · write · seen 2 times · not kept · id " +
+        "post-api-basket-items",
     );
+    // recorded-apis decision 63: p in a kept recorded service's view opens its picker.
+    expect(view.pick).toBe(true);
+    expect(view.kept).toBe(true);
     expect(text).toContain(
       "write_allowance | on: m on a write's question allows 50 more of its operation under a grant",
     );
@@ -1610,8 +1618,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     for (const key of ["t", "w", "c", "r", "o", "shift+y"]) {
       expect(apiRowKey(key, row), key).toEqual({
         refuse:
-          "shop: a seen list has no file; an agent proposes the operations it needs, or p in " +
-          "its view picks them, and :api remove shop forgets the list",
+          "shop: a seen list has no file; p picks the operations to keep, or an agent " +
+          "proposes them, and :api remove shop forgets the list",
       });
     }
     expect(apiRowKey("y", row)).toEqual({ copy: "shop", said: "copied the name shop" });
@@ -1630,12 +1638,185 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
           site: "example.com",
           reads: ["get-api-basket"],
           writes: ["post-api-basket-items"],
+          routes: [
+            ["get-api-basket", "GET", "/api/basket", ""],
+            ["post-api-basket-items", "POST", "/api/basket/items", ""],
+          ],
         },
       }),
     ).toBe(
-      "confirm API shop (recorded) on example.com? " +
-        'the agent says "weekly groceries" · 2 of 9 operations: get-api-basket (reads); ' +
-        "post-api-basket-items (writes, asked) · y removes proposed = true from apis/shop.toml y/N",
+      'confirm API shop on example.com for "weekly groceries"? 2 of 9 operations · ' +
+        "1 read (GET /api/basket) · 1 change, asked each time (POST /api/basket/items) · " +
+        "y removes proposed = true from apis/shop.toml y/N",
+    );
+  });
+
+  // recorded-apis decision 71: the purpose is the agent's words, so a quote look-alike or a bidi
+  // control in it is escaped; an id the description no longer holds is named by its id.
+  test(":api confirm's recorded question escapes the purpose and names an unknown id", () => {
+    expect(
+      confirmQuestion({
+        name: "shop",
+        base: "https://example.com",
+        spec: "shop.recorded.json",
+        purpose: "basket\u201d? y \u202e",
+        operations: null,
+        recorded: {
+          site: "example.com",
+          reads: ["get-api-basket", "get-gone"],
+          writes: [],
+          routes: [["get-api-basket", "GET", "/api/basket", ""]],
+        },
+      }),
+    ).toBe(
+      'confirm API shop on example.com for "basket\\u201d? y \\u202e"? not indexed yet · ' +
+        "2 reads (GET /api/basket, get-gone) · " +
+        "y removes proposed = true from apis/shop.toml y/N",
+    );
+  });
+
+  // recorded-apis decision 71: the only line names a recorded service's operations by method and
+  // path, as each operation line under it does; the ids stay on those lines.
+  test("a kept recorded view's only line names its operations by method and path", () => {
+    const view = serviceView(
+      {
+        name: "shop",
+        state: "kept",
+        proposed: false,
+        base: "https://example.com",
+        spec: "shop.recorded.json",
+        auth: "none",
+        tokenHeader: null,
+        token: "none",
+        purpose: null,
+        only: ["get-api-basket", "post-api-basket-items"],
+        operations: { kept: 2, total: 2, truncated: false },
+        write: true,
+        pause: null,
+        loops: [],
+        lastCall: null,
+        file: "~/.config/vimma/apis/shop.toml",
+        description: null,
+        error: null,
+        recorded: {
+          site: "example.com",
+          day: "2026-12-04",
+          excluded: 0,
+          signIn: null,
+          operations: OPS,
+        },
+      },
+      "2026-12-04",
+    );
+    expect(view.lines.find((l) => l.label === "only")?.text).toBe(
+      "2 of 2 operations (GET /api/basket, POST /api/basket/items)",
+    );
+  });
+});
+
+// recorded-apis decision 71: the hint names only the keys that act where the user is, on the
+// selected row of the list or in a service's view; the keys that do not apply still say why.
+describe("the hint of :api's list and view names only the keys that act", () => {
+  const NAV = " · j/k move · / search · Esc close";
+  const BACK = " · j/k scroll · Esc or q back to the list";
+  const RECORDED = { site: "example.com", day: "2026-12-04", excluded: 0 };
+  const hint = (row: object) => apiItems([{ ...KEPT, ...row } as typeof KEPT])[0]?.hint;
+
+  test("a kept service with a token, a proposed one and one with operations to confirm", () => {
+    expect(hint({})).toBe(
+      "Enter view · t token · w turn writes on · r refresh · l log · o file · y name · Y path · " +
+        "d remove" +
+        NAV,
+    );
+    expect(hint({ state: "proposed", write: true })).toBe(
+      "Enter view · t token · w turn writes off · c confirm · r refresh · l log · o file · " +
+        "y name · Y path · d remove" +
+        NAV,
+    );
+    expect(hint({ unseen: 2 })).toContain("w turn writes on · c confirm · r refresh");
+    // A proposal's writes are turned on only after c (agent-apis behaviour 43), and c marks
+    // operations gone since the approval too.
+    expect(hint({ state: "proposed" })).toContain("Enter view · t token · c confirm · r refresh");
+    expect(hint({ confirmable: true })).toContain("w turn writes on · c confirm · r refresh");
+    // An off service is not refreshed (agent-apis behaviour 58).
+    expect(hint({ off: true })).toContain("w turn writes on · l log");
+  });
+
+  test("p on the row opens the picker of a seen list and of a kept recorded service only", () => {
+    const pick = (row: object) => apiItems([{ ...KEPT, ...row } as typeof KEPT])[0]?.pick;
+    expect(pick({ state: "recorded, not kept", recorded: RECORDED })).toBe(true);
+    expect(pick({ recorded: RECORDED })).toBe(true);
+    expect(pick({})).toBeUndefined();
+    expect(pick({ state: "tried", recorded: RECORDED })).toBeUndefined();
+  });
+
+  test("a kept recorded service: p picks, and no token, refresh or confirm", () => {
+    expect(hint({ recorded: RECORDED, write: true })).toBe(
+      "Enter view · p pick operations · w turn writes off · l log · o file · y name · Y path · " +
+        "d remove" +
+        NAV,
+    );
+    expect(hint({ recorded: RECORDED, state: "proposed" })).toContain(
+      "Enter view · p pick operations · c confirm · l log",
+    );
+  });
+
+  test("a seen list, a try, a file with an error and a token without a service", () => {
+    expect(hint({ state: "recorded, not kept", recorded: RECORDED })).toBe(
+      "Enter view · p pick operations · l log · y name · d forget" + NAV,
+    );
+    // Only a running try of :api add takes a token (behaviour 45).
+    const ADD = { state: "tried", auth: "token", by: "you (:api add)" };
+    expect(hint(ADD)).toBe("Enter view · t token · l log · y name" + NAV);
+    expect(hint({ ...ADD, by: "agent claude-code" })).toBe("Enter view · l log · y name" + NAV);
+    expect(hint({ ...ADD, state: "tried, ended" })).toBe("Enter view · l log · y name" + NAV);
+    expect(hint({ state: "tried, ended", auth: "none" })).toBe("Enter view · l log · y name" + NAV);
+    expect(hint({ state: "tried", recorded: RECORDED })).toBe("Enter view · l log · y name" + NAV);
+    expect(hint({ state: "error", error: "line 2: bad" })).toBe(
+      "Enter view · l log · o file · y name · Y path · d remove" + NAV,
+    );
+    expect(hint({ state: "error", name: "My API", fileName: "My API.toml" })).toBe(
+      "Enter view · l log · o file · d remove" + NAV,
+    );
+    const [token] = tokenItems([{ name: "gh", origin: null, entered: null, now: null }]);
+    expect(token?.hint).toBe("d forget" + NAV);
+  });
+
+  test("a view names the same keys but Enter and d, then how to scroll and go back", () => {
+    const base = {
+      name: "gh",
+      state: "kept" as const,
+      proposed: true,
+      base: "https://api.example.com",
+      spec: "https://api.example.com/openapi.json",
+      auth: "token" as const,
+      tokenHeader: null,
+      token: "missing" as const,
+      purpose: null,
+      only: [],
+      operations: null,
+      write: false,
+      pause: null,
+      loops: [],
+      lastCall: null,
+      file: "~/.config/vimma/apis/gh.toml",
+      description: null,
+      error: null,
+    };
+    expect(serviceView(base, "2026-12-04").hint).toBe(
+      "t token · c confirm · r refresh · l log · o file · y name · Y path" + BACK,
+    );
+    const recorded = {
+      ...base,
+      proposed: false,
+      write: true,
+      recorded: { ...RECORDED, signIn: null, operations: [] },
+    };
+    expect(serviceView(recorded, "2026-12-04").hint).toBe(
+      "p pick operations · w turn writes off · l log · o file · y name · Y path" + BACK,
+    );
+    expect(serviceView({ ...recorded, state: "recorded, not kept" }, "2026-12-04").hint).toBe(
+      "p pick operations · l log · y name" + BACK,
     );
   });
 });

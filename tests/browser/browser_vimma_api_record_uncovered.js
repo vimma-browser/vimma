@@ -121,7 +121,8 @@ addShopTask(async function a_stop_says_what_the_recording_did_not_cover() {
     await until(() => shopNoticeText().startsWith("recording shop stopped"), "the stop's notice");
     Assert.equal(
       shopNoticeText(),
-      `recording shop stopped: 1 operation seen (:api lists them) · ${LINE}`,
+      `recording shop stopped: 1 operation seen · ${LINE} · not kept yet: ask an agent to use ` +
+        "shop, or pick them in :api (Enter, p) · it waits 7 days",
       "the notice says what the recording did not cover",
     );
     const seen = await untilShopStopped();

@@ -16,7 +16,14 @@
  */
 import { hasInvisible } from "../agent/agent-act.mjs";
 import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.mjs";
-import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
+import {
+  ACCOUNT_RAW,
+  ACCOUNT_WORDS,
+  METHOD_OVERRIDE,
+  holds,
+  searchSegment,
+  wordsOf,
+} from "./api-words.mjs";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import {
@@ -25,7 +32,11 @@ import {
   MIN_PROPOSED_IDS,
   RECORDED_ID,
   isOwnHost,
+  changesWord,
+  routeOf,
+  routeTexts,
 } from "./recorded-description.mjs";
+import { keptFor } from "./recorded-constants.mjs";
 import { isCheckoutBasket, relabelRefusal } from "./recorded-index.mjs";
 import { readsAsPaying } from "./recorded-shape.mjs";
 
@@ -53,6 +64,9 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  *   `only` (behaviour 56): the question names them
  * @property {KeptValues} values  the values the site sent every time that a keep writes
  *   (behaviours 59 and 60): the seen list's, none for a widening, whose keep writes none
+ * @property {[string, string, string, string][]} routes  each proposed operation as a person
+ *   reads it, [id, method, where, GraphQL name or ""] (routeOf), in the order of `only`: the
+ *   question names each operation by it (behaviour 17)
  * @property {[string, string, string][]} [searches]  the proposed writes that Vimma reads as
  *   searches sent by `POST` (behaviour 68, isPostSearch), as [id, method, path template], in
  *   the order of `writes`; absent when there is none, and always for a widening, whose
@@ -60,8 +74,11 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  */
 
 /**
- * The values the filter of behaviours 57 and 58 kept beside a seen list.
+ * The values the filter of behaviours 57 and 58 kept beside a seen list. `scoped`: the values of
+ * decision 61, each [name, value, ids] with the operations whose requests sent it, written only
+ * by keptFor (recorded-constants.mjs); absent from a proposal's values, which keptFor made.
  * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
  *   more: number }} KeptValues
  */
 
@@ -206,20 +223,6 @@ function idProblem(description, byId, id, verb) {
 }
 
 /**
- * The words that make a search (behaviour 68), matched whole in the last literal segment of a
- * path: `product-search` and `autocomplete` hold one; `filters`, `searches` and `suggestions`,
- * the usual names of a collection a POST adds to, and `research` do not.
- */
-const SEARCH_WORDS = Object.freeze([
-  "search",
-  "autocomplete",
-  "suggest",
-  "lookup",
-  "query",
-  "find",
-  "filter",
-]);
-/**
  * Field names that choose what a request does (`{ q, action: "delete" }`): a body with one is no
  * search, since the agent would choose the action by its value (behaviour 68).
  */
@@ -272,8 +275,7 @@ export function isPostSearch(op) {
   // The search word is the last literal segment's, whole: no literal after it names what else
   // the request does (`/search/history`, `/search/addtocart`), and a plural is a collection.
   const literals = op.path.split("/").filter((seg) => seg !== "" && !/[{}]/.test(seg));
-  const last = wordsOf(literals.at(-1) ?? "");
-  if (!SEARCH_WORDS.some((word) => last.includes(word))) return false;
+  if (!searchSegment(literals.at(-1) ?? "")) return false;
   for (const text of [op.id, op.path]) {
     if (readsAsPaying(text) || changeText(text)) return false;
   }
@@ -359,7 +361,14 @@ function proposalOf(name, purpose, description, named, values = noValues()) {
     writes,
     total: description.operations.length,
     recorded: description.recorded,
-    values: structuredClone(values),
+    values: keptFor(values, named),
+    routes: [...reads, ...writes].map((id) => {
+      const op = /** @type {RecordedOperation} */ (chosen.find((o) => o.id === id));
+      return /** @type {[string, string, string, string]} */ ([
+        id,
+        ...routeOf(op, description.site),
+      ]);
+    }),
     media: [...reads, ...writes].flatMap((id) => {
       const op = chosen.find((o) => o.id === id);
       /** @type {MediaEntry[]} */
@@ -399,31 +408,36 @@ export function mediaGroups(media) {
 const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
- * The operations a question lists, as `:mcp log` shows them: reads, then writes, which ask each
- * time (behaviour 26), then the searches sent by `POST` that `r` would keep as reads, each with
- * its method and path (behaviour 68).
+ * The operations a question lists, as `:mcp log` shows them: reads, then changes, which ask each
+ * time (behaviour 26), then the searches sent by `POST` that `r` would keep as reads (behaviour
+ * 68), each by its method and path.
  * @param {readonly string[]} reads @param {readonly string[]} writes
- * @param {readonly (readonly [string, string, string])[]} [searches]
+ * @param {readonly (readonly [string, string, string])[]} searches
+ * @param {Map<string, string>} shown  routeTexts
+ * @param {string | null} [off]  the service's name when its changes stay off once kept
+ *   (decision 70)
  */
-const listed = (reads, writes, searches = []) =>
-  [
-    ...(reads.length ? [`${reads.join(", ")} (reads)`] : []),
-    ...(writes.length ? [`${writes.join(", ")} (writes, asked)`] : []),
+const listed = (reads, writes, searches, shown, off = null) => {
+  const of = (/** @type {readonly string[]} */ ids) => ids.map((id) => shown.get(id)).join(", ");
+  const changes = off
+    ? `${counted(writes.length, "change")}, off until :api set ${off} write on`
+    : changesWord(writes.length);
+  return [
+    ...(reads.length ? [`${counted(reads.length, "read")} (${of(reads)})`] : []),
+    ...(writes.length ? [`${changes} (${of(writes)})`] : []),
     ...(searches.length
-      ? [
-          `${searches.map(([id, method, path]) => `${id} ${method} ${path}`).join(", ")} ` +
-            `(${searchesWord(searches.length)})`,
-        ]
+      ? [`${searchesWord(searches.length)} (${of(searches.map(([id]) => id))})`]
       : []),
-  ].join("; ");
+  ].join(" · ");
+};
 
 /**
  * What a question says of its searches sent by `POST` (behaviour 68). @param {number} n
  */
-const searchesWord = (n) =>
+export const searchesWord = (n) =>
   n === 1
-    ? "a search sent by POST: a write, asked, unless kept as a read"
-    : "searches sent by POST: writes, asked, unless kept as reads";
+    ? "1 search sent by POST, asked each time unless r keeps it as a read"
+    : `${grouped(n)} searches sent by POST, asked each time unless r keeps them as reads`;
 
 /**
  * The question's `what` (behaviours 17 and 19): the name, the site, the purpose, and every id it
@@ -432,15 +446,30 @@ const searchesWord = (n) =>
  * `only`, `reads` and `writes` are the whole proposal's, which `:mcp request` shows.
  * @param {RecordedProposal} proposal
  * @param {{ lifetime?: "conversation" | "connection", adds?: readonly string[],
- *   keepWrites?: boolean, signIn: "conversation" | "workspace" }} options
+ *   keepWrites?: boolean, keeps?: boolean, writesOff?: boolean,
+ *   carried?: { headers?: readonly (readonly [string, string])[],
+ *     defaults?: readonly (readonly [string, string | number | boolean])[] } | null,
+ *   signIn: "conversation" | "workspace" }} options
  *   `lifetime`: how long a try lasts (agent-apis behaviour 55); `keepWrites`: a widening adds a
  *   write and `write` is true after `:api keep` (keptWrite), so that its hint says the keep gives
- *   writes; `signIn`: whose sign-in the calls of the operations it adds use, said on the question
- *   when it is the agent workspace's (behaviour 19)
+ *   writes; `keeps`: a widening of a kept file whose `k` writes exactly what it adds (decision
+ *   70); `writesOff`: a widening that adds a write and leaves `write = false` once kept, which its
+ *   list says; `carried`: the values of the service in force that the added requests send
+ *   (behaviour 61), which a widening's question lists as a keep's lists those it writes;
+ *   `signIn`: whose sign-in the calls of the operations it adds use, said on the question when it
+ *   is the agent workspace's (behaviour 19)
  */
 export function recordedProposeWhat(
   proposal,
-  { lifetime = "connection", adds, keepWrites = false, signIn },
+  {
+    lifetime = "connection",
+    adds,
+    keepWrites = false,
+    keeps = false,
+    writesOff = false,
+    carried = null,
+    signIn,
+  },
 ) {
   const asked = adds === undefined ? null : new Set(adds);
   // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp
@@ -452,25 +481,30 @@ export function recordedProposeWhat(
   const writes = (asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes).filter(
     (id) => !searchIds.has(id),
   );
-  // Behaviour 60: the values a keep writes, before the media types and the agent's words.
-  const values = asked ? [] : valuesShown(proposal.values);
-  const keeps = values.length
-    ? ` · keeps ${grouped(values.length)} value${values.length === 1 ? "" : "s"} the site sent ` +
-      `every time: ${values
+  // Behaviour 60: the values a keep writes, before the media types and the agent's words; a
+  // widening's, those of the service in force that its added requests send (decision 70).
+  const values = valuesShown(asked ? carried : proposal.values);
+  const sendsText = values.length
+    ? ` · always sends ${values
         .slice(0, SHOWN_VALUES)
         .map(([k, v]) => `${k} ${v}`)
         .join(
           ", ",
-        )}${values.length > SHOWN_VALUES ? ` and ${values.length - SHOWN_VALUES} more` : ""}`
+        )}${values.length > SHOWN_VALUES ? ` and ${values.length - SHOWN_VALUES} more` : ""}, as the site did`
     : "";
+  const routes = proposal.routes ?? [];
+  const listedIds = [...reads, ...writes, ...searches.map(([id]) => id)];
+  const shown = routeTexts(listedIds, routes);
   // A widening names the media types of the operations it adds (behaviour 60).
   const media = (proposal.media ?? []).filter(([id]) => !asked || asked.has(id));
   const sends = mediaGroups(media)
-    .map(([sent, ids]) => ` · sends ${sent} with ${ids.join(", ")}`)
+    .map(
+      ([sent, ids]) =>
+        ` · sends ${sent} with ${ids.length === listedIds.length ? "each" : ids.map((id) => shown.get(id) ?? id).join(", ")}`,
+    )
     .join("");
-  const count =
-    `${asked ? "adds " : ""}${grouped(reads.length + writes.length + searches.length)} of ` +
-    `${grouped(proposal.total)} operation${proposal.total === 1 ? "" : "s"}`;
+  const n = reads.length + writes.length + searches.length;
+  const count = `${asked ? "adds " : ""}${grouped(n)} of the ${counted(proposal.total, "request")} recorded`;
   return {
     proposal: true,
     recorded: true,
@@ -485,15 +519,19 @@ export function recordedProposeWhat(
     // Every id of `only`, as `:mcp request` lists them all; the question names what it adds.
     media: (proposal.media ?? []).map((entry) => [...entry]),
     values,
+    routes: routes.map((r) => [...r]),
     ...(searches.length ? { searches: searches.map((s) => [...s]) } : {}),
     lifetime,
-    // The purpose last and in quotes, after Vimma's own facts (agent-apis review of Delivery 11).
+    // The purpose first, in quotes and escaped, as the question has it (behaviour 17).
     detail:
-      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ` +
-      `${listed(reads, writes, searches)}` +
-      `${keeps}${sends} · the agent says ${JSON.stringify(proposal.purpose)}`,
+      `${asked ? "adds to " : ""}${proposal.name} on ${proposal.site} for ` +
+      `${JSON.stringify(proposal.purpose)}: ` +
+      `${listed(reads, writes, searches, shown, asked && writesOff ? proposal.name : null)}` +
+      `${sendsText}${sends} · ${count}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
+    ...(asked && keeps ? { keeps: true } : {}),
+    ...(asked && writesOff && writes.length ? { writesOff: true } : {}),
     ...(signIn === "workspace" ? { signIn } : {}),
   };
 }
@@ -555,7 +593,10 @@ function table(name, entries) {
 /**
  * A proposal's kept values as its question lists them (behaviour 60): the defaults, then the
  * headers, each as [name, value as text].
- * @param {KeptValues | undefined} values @returns {[string, string][]}
+ * @param {{ headers?: readonly (readonly [string, string])[],
+ *   defaults?: readonly (readonly [string, string | number | boolean])[] } | null | undefined}
+ *   values
+ * @returns {[string, string][]}
  */
 const valuesShown = (values) => [
   ...(values?.defaults ?? []).map(([k, v]) => /** @type {[string, string]} */ ([k, String(v)])),

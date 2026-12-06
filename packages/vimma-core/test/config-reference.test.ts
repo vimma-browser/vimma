@@ -47,6 +47,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "modal.leader",
         "modal.timeout_ms",
         "modal.hint_chars",
+        "modal.hint_filter",
         "modal.insert_editing",
         "unbind.normal",
         "firefox.disable",

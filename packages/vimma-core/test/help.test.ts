@@ -106,6 +106,14 @@ describe("help table", () => {
     expect(filterBindings(rows, "zzzz")).toEqual([]);
   });
 
+  test("a filter for record or api finds recording a site's requests (#1716)", () => {
+    const rows = bindingTable(compileKeymap());
+    for (const query of ["record", "api"]) {
+      expect(filterBindings(rows, query).map((r) => r.name)).toContain("api_record");
+    }
+    expect(rows.find((r) => r.name === "api_record")?.description).toContain(":api record");
+  });
+
   test("help text for defaults matches the snapshot", () => {
     expect(renderHelpText(bindingTable(compileKeymap()))).toMatchSnapshot();
   });

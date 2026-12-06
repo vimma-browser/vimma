@@ -270,6 +270,7 @@ function apply(next, text) {
   VimmaHost.configure({
     keymap,
     hintChars: config.hintChars,
+    hintFilter: config.hintFilter,
     sites: config.sites,
     firefox: config.firefox,
     insertEditing: config.insertEditing,

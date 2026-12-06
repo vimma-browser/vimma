@@ -76,6 +76,10 @@ describe("compileKeymap", () => {
     ).toThrow(KeymapError);
   });
 
+  test("hint_filter in [modal] is a setting, not a mode (hint-text-filter decision 16)", () => {
+    expect(() => compileKeymap({ modal: { hint_filter: "text" } })).not.toThrow();
+  });
+
   test("an unknown mode table is an error", () => {
     expect(() => compileKeymap({ modal: { nromal: { j: "scroll.down" } } })).toThrow(/normal/);
   });
