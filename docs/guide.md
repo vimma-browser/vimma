@@ -3811,9 +3811,10 @@ with the rest of your computer.
   itself; a change through an API; and saving a file, among others. A grant
   given for a read therefore also means "let it fetch any address", and an address can carry what
   the agent has read elsewhere. `a always here` on a form's question lets that button on that site
-  send its later forms without asking until the grant ends, whatever text or personal details they
-  carry; a payment, a password, card, one-time-code or file field, a form with more than 64 fields
-  besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a form
+  send up to 50 later forms without asking until the grant ends, whatever text or personal details
+  they carry; a payment, a password, card, one-time-code or file field, a form with more than 64
+  fields besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a
+  form
   whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
   card field on screen and a button worded otherwise, such as `Continue` or an icon) runs under the
   grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
@@ -4044,7 +4045,8 @@ inside an embedded frame that updates the page around it reads as no change.
   on a button that is not a form's, or on a link that leads nowhere but runs the page's script,
   asks as such a form would, showing what was typed
   (`▲ … wants to send what it typed: "Save" on shop.example  street "…"`), with
-  `a always here` for that button on that site; once you allow it, those values do not ask again. A search box (`type=search`) and a small
+  `a always here` for that button on that site, which covers its next 50 sends as on a form;
+  once you allow it, those values do not ask again. A search box (`type=search`) and a small
   quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
   as soon as it changes is not covered.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
@@ -5155,9 +5157,9 @@ ending the one in force:
   is where sign-ups and messages happen. A form that sends only the page's own values, such as a
   basket's product and quantity, runs under the grant like any other click; so does a button whose
   script sends what the agent typed without a form, judged by the same rule. Two gaps:
-  `a always here` on a form's question lets that button on that site send its later forms without
-  asking until the grant ends; and a checkout Vimma does not recognise as one runs under the grant
-  ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
+  `a always here` on a form's question lets that button on that site send up to 50 later forms
+  without asking until the grant ends; and a checkout Vimma does not recognise as one runs under the
+  grant ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
 - **An address on a site the task has not used**: the first time the agent opens an address it
   wrote itself, types into a page, or names a service's description on a site outside its task,
   the question names the site (`· a site this task has not used`), and `y allow this site` lets
@@ -5216,8 +5218,9 @@ grant it had:
   sends no password, card, one-time-code or file field and that Vimma read whole ends its hint
   with `a always here` (`y send it · a always here · n stop`). `a` sends this form and lets the same
   button (the same text, sending to the same address) on the same site send its form without asking
-  until the grant ends, for example a basket button whose form also sends a delivery postcode. The
-  notice says `allowed "Lisää" on shop.example for this grant`, and `:mcp log` marks the row
+  until the grant ends, up to 50 times, for example a basket button whose form also sends a
+  delivery postcode; the next send after those asks again and offers `a` again. The notice says
+  `allowed "Lisää" on shop.example for 50 sends in this grant`, and `:mcp log` marks the row
   `allowed (checkpoint, for the grant)`. A payment never offers `a`, nor does a form with a value
   too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
@@ -5248,8 +5251,12 @@ grant it had:
   `place order`, `confirm order`, `complete purchase` and their Finnish, Swedish, German, French
   and Spanish counterparts (`maksa`, `osta`, `tilaa`, `vahvista tilaus`, `betala`, `köp`,
   `jetzt kaufen`, `zahlungspflichtig bestellen`, `payer`, `commander`, `pagar`, `comprar`, …),
-  as whole words. A button such as `Buy now` that only leads to a checkout asks too; that costs
-  one key. Adding to a basket (`Add to basket`, `Lisää ostoskoriin`) does not ask.
+  and the words of a purchase's last step such as `place my order`, `complete checkout`,
+  `vahvista ostos`, `slutför beställning`, `bestellung abschicken`, `confirmer le paiement` and
+  `confirmar compra`, as whole words. A button such as `Buy now` that only leads to a checkout
+  asks too; that costs one key. A shop's way to its checkout (`Checkout`, `Siirry kassalle`,
+  `Zur Kasse`) does not ask by its words: the step that pays does. Adding to a basket
+  (`Add to basket`, `Lisää ostoskoriin`) does not ask.
 - **What is not recognised.** A page that hides its checkout: no card field on screen and a
   button worded otherwise (`Continue`, an icon with no name). A load of another site is not
   stopped, so a payment provider's or bank's own page, reached through such a button, stops the

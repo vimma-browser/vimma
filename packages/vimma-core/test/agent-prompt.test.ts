@@ -1315,7 +1315,7 @@ describe("a form allowed for the grant (mcp-consequence K5)", () => {
 
   test("the allowance's notice and log outcome", () => {
     expect(checkpointNotice(form, true)).toBe(
-      'allowed "Lisää koriin" on shop.example for this grant',
+      'allowed "Lisää koriin" on shop.example for 50 sends in this grant',
     );
     expect(checkpointNotice(form)).toBe("allowed sending the form to shop.example");
     // A queue's entry, its connection included: the row leaves it out.

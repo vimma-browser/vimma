@@ -81,7 +81,8 @@ shows them. The site is the tab's, since a script sends from the page the user w
 **Y3. `a` allows the button on the site,** with the form allowance's key (K5) made of the site,
 `script` for the method, the page's address without its query, and the button's text, because a
 task that saves an address on one page usually saves it more than once; a value cut short, as on a
-form, offers no `a`.
+form, offers no `a`. (Since changed: like a form's, the allowance covers 50 sends;
+[mcp-form-count](mcp-form-count.md) FC1.)
 
 **Y4. A yes allows the values it showed,** because the user judged them; a new value after it is
 new text and asks. The child keeps each field's allowed value, and the click names the

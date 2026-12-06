@@ -11,6 +11,7 @@
 
 import { nfkc } from "../text/strings.mjs";
 import { CLI_IDS } from "./agent-cli.mjs";
+import { isSiteKey } from "./task-sites.mjs";
 
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
@@ -205,6 +206,12 @@ export const AGENT_TOOLS = Object.freeze({
  * (a submission, a dangerous or unscanned download) do the same.
  */
 export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
+/**
+ * How many later sends `a` on a form covers under a grant (docs/specs/mcp-form-count.md FC1): a
+ * count, as `m`'s write allowance has, because a grant can last hours and one answer should not
+ * stand for every later send of a button whatever each carries.
+ */
+export const FORM_ALLOWANCE_SENDS = 50;
 /**
  * Questions that may wait: per connection and in all (decision 17), and of those, how many may
  * wait without a time limit (agent-chat-v2 V2), so half the places always free up in time for
@@ -615,14 +622,15 @@ export function mcpClientName(name) {
  *   docs/specs/agent-apis.md behaviour 16); `untimed`: a conversation's checkpoint, which waits
  *   without the ask timeout (docs/specs/agent-chat-v2.md V1)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
- *   allowed?: Set<string>,
+ *   allowed?: Set<string>, sends?: Map<string, number>,
  *   writes?: Map<string, { used: number, of: number, data: unknown, gen: number }>,
  *   task?: true, tasks?: number }}
  *   ConnState  `task`: a conversation's task runs, so its
  *   checkpoints wait without a time limit (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
  *   had it; `allowed`: the allowances `a` made under the grant in force, which end with it
- *   (setGrant); `writes`: the standing write allowances `m` made under it, by key, with how many
+ *   (setGrant); `sends`: how many more sends each form allowance of `allowed` covers
+ *   (mcp-form-count FC1); `writes`: the standing write allowances `m` made under it, by key, with how many
  *   writes each has covered (docs/specs/agent-apis.md behaviours 39 to 42), which end with it too
  * @typedef {{ conn: ConnId, until: number }} AgentGrant  one per connection, for every tool but
  *   ALWAYS_ASK (mcp-grants G1, G5)
@@ -633,8 +641,9 @@ export function mcpClientName(name) {
  *   | { kind: "grant", minutes: number }
  *   | { kind: "here", key: string }
  *   | { kind: "more", key: string, data: unknown }} Answer  `here`: `a` on a form checkpoint, which allows that
- *   step and, under a grant, every later one with the same allowance `key` until the grant ends
- *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question, a yes
+ *   step and, under a grant, the next FORM_ALLOWANCE_SENDS with the same allowance `key` until the
+ *   grant ends (docs/specs/mcp-consequence.md K5, mcp-form-count FC1), or `y` on a task's new site, which allows
+ *   it until the grant ends (agent-task-sites T5); `choice`: `t` or `k` on a proposal's question, a yes
  *   to the queue (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded one
  *   (docs/specs/recorded-apis.md behaviour 68); `more`: `m` on an API write's question,
  *   which allows that write and, under a grant, the next writes the caller finds covered by
@@ -649,12 +658,14 @@ export function mcpClientName(name) {
 /**
  * A connection's grant starts or ends: the allowances `a` made under the one before go with it
  * (docs/specs/mcp-consequence.md K5), and so do the write allowances `m` made.
- * @param {{ grant: number, allowed?: Set<string>, writes?: Map<string, unknown> }} c
+ * @param {{ grant: number, allowed?: Set<string>, sends?: Map<string, number>,
+ *   writes?: Map<string, unknown> }} c
  * @param {number} until
  */
 function setGrant(c, until) {
   c.grant = until;
   delete c.allowed;
+  delete c.sends;
   // docs/specs/agent-apis.md behaviour 41: a write allowance never outlasts the grant it was
   // made under, nor carries over to the next one.
   delete c.writes;
@@ -697,6 +708,24 @@ function allowanceCount(data) {
  */
 const isCovered = (c, covered) =>
   covered === true || (typeof covered === "string" && !!c.allowed?.has(covered));
+
+/**
+ * `n` sends a form allowance covered (mcp-form-count FC1): the allowance ends with its last, so
+ * that the next send asks and offers `a` again. A key with no count (a token service's read
+ * cover, a task's site) is left as it is.
+ * @param {{ allowed?: Set<string>, sends?: Map<string, number> }} c @param {string} key
+ * @param {number} [n]
+ */
+function countSends(c, key, n = 1) {
+  const left = c.sends?.get(key);
+  if (left === undefined) return;
+  if (left > n) {
+    c.sends?.set(key, left - n);
+    return;
+  }
+  c.sends?.delete(key);
+  c.allowed?.delete(key);
+}
 
 /**
  * The questions agents wait on, oldest first across connections, and each connection's grant
@@ -818,6 +847,7 @@ export class AgentQueue {
     if (c.grant && c.grant <= now) setGrant(c, 0);
     const cover = ALWAYS_ASK.includes(tool) ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
+      if (always && typeof cover === "string") countSends(c, cover);
       return { kind: "run", grant: { conn, until: c.grant } };
     }
     const mine = this.queue.filter((r) => r.conn === conn).length;
@@ -926,8 +956,12 @@ export class AgentQueue {
       // Without a grant there is nothing for the allowance to last with: a yes to this step.
       if (!c.grant || request.covered !== answer.key) return { resolved: [{ id, allow: true }] };
       (c.allowed ??= new Set()).add(answer.key);
+      // mcp-form-count FC1: a form's allowance gets a new count, never added to one, and the waiting sends it
+      // releases are counted; a task's site lasts for the rest of the grant (agent-task-sites T5).
+      if (!isSiteKey(answer.key)) (c.sends ??= new Map()).set(answer.key, FORM_ALLOWANCE_SENDS);
       const same = this.queue.filter((r) => r.conn === request.conn && r.covered === answer.key);
       for (const r of same) this.#drop(r.id);
+      if (same.length) countSends(c, answer.key, same.length);
       return {
         resolved: [
           { id, allow: true },
