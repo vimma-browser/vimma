@@ -55,7 +55,8 @@ import { tomlTypeName } from "./toml.mjs";
  */
 /** @typedef {{ path: Path, message: string, suggestion?: string }} SearchProblem */
 
-const SEARCH_KEYS = ["default", "aliases"];
+/** `[search]`'s keys; `aliases` is a table of its own. */
+export const SEARCH_KEYS = Object.freeze(["default", "aliases"]);
 const ALIAS = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 const ALIAS_MESSAGE = "an alias is a letter or digit, then up to 31 of a-z 0-9 . _ -";
 const TEMPLATE_MESSAGE =

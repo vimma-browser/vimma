@@ -35,8 +35,8 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 - `npm run lint`: eslint, prettier, the Markdown and comment wording checks (`tools/md-wording`),
   spec-lint, and arch-lint (`ARCHITECTURE.md` names every `vimma/` folder, `tools/` folder and
   workflow).
-- `npm run gen-docs`: regenerate `docs/bindings.md`, `docs/bindings.json` and `defaults.toml`
-  after changing `actions.mjs` or `defaults.mjs`.
+- `npm run gen-docs`: regenerate `docs/bindings.md`, `docs/bindings.json`, `docs/config.md` and
+  `defaults.toml` after changing `actions.mjs` or `defaults.mjs`.
 - `npm run gen-agent-tools`: regenerate the built-in agent's tool list and system text
   (`packages/vimma-core/src/agent/agent-tools-data.mjs`) after changing vimma-ctl's MCP tool fixture
   (`tools/vimma-ctl/tests/fixtures/mcp/tools-list.json`) or `INSTRUCTIONS` in
