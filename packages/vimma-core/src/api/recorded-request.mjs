@@ -50,7 +50,7 @@ import { changeText } from "./api-allowance.mjs";
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
-/** @import { DerivedValue } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
 /** @import { GraphqlShape } from "./recorded-description.mjs" */
 /** @import { RecordedCall } from "./recorded-index.mjs" */
 
@@ -166,6 +166,53 @@ function derivedOf(list, index, unusable) {
 
 /** What the address an agent is told holds in place of a value Vimma filled in (behaviour 61). */
 const FILLED = "[recorded]";
+/** What it holds in place of a query value Vimma fetched for the call (behaviour 63). */
+const FETCHED = "[fetched]";
+
+/**
+ * The derived parameters of an entry (behaviour 63), checked and copied: each a path parameter,
+ * a query parameter or a top-level field of the JSON or form body of the operation itself, named
+ * once, each source as a derived header's (derivedOf). A GraphQL operation has none.
+ * @param {unknown} list @param {Operation} op @param {RecordedCall} rec @param {ApiIndex} index
+ * @param {() => never} unusable
+ * @returns {readonly DerivedParam[]}
+ */
+function derivedParamsOf(list, op, rec, index, unusable) {
+  if (list === undefined) return Object.freeze([]);
+  if (!Array.isArray(list) || rec.graphql !== undefined) return unusable();
+  const seen = new Set();
+  return Object.freeze(
+    list.map((d) => {
+      if (!isObj(d) || !isObj(d.from)) return unusable();
+      const { in: place, name } = d;
+      if (typeof name !== "string" || seen.has(`${place} ${name}`)) return unusable();
+      seen.add(`${place} ${name}`);
+      const holds =
+        place === "path" || place === "query"
+          ? op.params.some((p) => p.in === place && p.name === name)
+          : place === "body" &&
+            (op.body?.media === "json" || op.body?.media === "form") &&
+            rec.bodyFields.includes(name);
+      if (!holds) unusable();
+      // The source is held to a derived header's rules, under a stand-in header's name.
+      const [checked] = derivedOf([{ header: "X-Derived", from: d.from }], index, unusable);
+      const { from } = /** @type {DerivedValue} */ (checked);
+      return Object.freeze({ in: /** @type {DerivedParam["in"]} */ (place), name, from });
+    }),
+  );
+}
+
+/**
+ * A request's derived parameters that the agent's arguments leave out (behaviour 63): what Vimma
+ * fetches for the call under a grant, and what a call without one must pass.
+ * @param {readonly DerivedParam[]} params @param {unknown} args @param {unknown} body
+ */
+const leftOut = (params, args, body) =>
+  params.filter((d) =>
+    d.in === "body"
+      ? !(isObj(body) && Object.hasOwn(body, d.name))
+      : !(isObj(args) && Object.hasOwn(args, d.name)),
+  );
 
 /**
  * The service's kept values, checked again as the file's reader checks them (recorded-apis
@@ -215,12 +262,23 @@ const withField = (object, name, value) =>
 
 /**
  * The address an agent is told (behaviour 61, addressForAgent): `url` with the value of each
- * query parameter in `filled` read as FILLED, and a GraphQL query's `variables` as `variables`.
+ * query parameter in `filled` read as FILLED, and a GraphQL query's `variables` as `variables`;
+ * and each value Vimma fetched for the call (behaviour 63) named without it: a query value as
+ * FETCHED, a path segment as its `{pN}`.
  * @param {string} url @param {readonly string[]} filled
  * @param {Record<string, unknown> | null} variables  the variables, each filled one as FILLED;
  *   null when no variable was filled in the address
+ * @param {{ query: readonly string[], path: ReadonlyMap<number, string> }} [fetched]  the
+ *   fetched query names, and the fetched path parameters by their segment's index
  */
-function agentAddress(url, filled, variables) {
+function agentAddress(url, filled, variables, fetched = { query: [], path: new Map() }) {
+  // Behaviour 63: a fetched path parameter is named by its `{pN}`.
+  if (fetched.path.size) {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split("/");
+    for (const [i, name] of fetched.path) if (i < segments.length) segments[i] = `{${name}}`;
+    url = `${parsed.origin}${segments.join("/")}${parsed.search}`;
+  }
   const at = url.indexOf("?");
   if (at < 0) return url;
   const pairs = url
@@ -236,12 +294,30 @@ function agentAddress(url, filled, variables) {
         return pair;
       }
       if (filled.includes(name)) return `${raw}=${FILLED}`;
+      if (fetched.query.includes(name)) return `${raw}=${FETCHED}`;
       if (variables && name === "variables") {
         return `${raw}=${encodeURIComponent(JSON.stringify(variables))}`;
       }
       return pair;
     });
   return `${url.slice(0, at + 1)}${pairs.join("&")}`;
+}
+
+/**
+ * The tool error of a call that leaves a derived parameter out without a grant (recorded-apis
+ * behaviour 63): Vimma fetches a value before the call's question only for an agent the user
+ * allowed, since the read would otherwise be a request nobody allowed (M1).
+ * @param {Readonly<ApiRequest>} request  built with `recorded.pending`
+ */
+export function pendingRefusal(request) {
+  const names = (request.recorded?.pending ?? []).map((d) => d.name);
+  const list =
+    names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : `${names[0]}`;
+  return (
+    `${request.operation} needs ${list}, which Vimma fetches from the site only for an agent ` +
+    "the user allowed with a grant: pass " +
+    `${names.length > 1 ? "them" : "it"}, or use the site's pages; nothing was sent`
+  );
 }
 
 /** Methods whose path arguments may hold behaviour 8's words: those that are reads by method. */
@@ -392,11 +468,15 @@ function checkPathArgs(service, op, host, index, args) {
  *   `headers` and `defaults`: the values its file keeps, or its try holds (behaviour 61)
  * @param {ApiIndex} index  recordedIndex's, whole; `only` is applied here
  * @param {unknown} operationId
- * @param {{ args?: unknown, body?: unknown }} [input]  for GraphQL, `body` is the variables
+ * @param {{ args?: unknown, body?: unknown, fetched?: ReadonlyMap<string, string> }} [input]  for
+ *   GraphQL, `body` is the variables; `fetched`: the values Vimma fetched for the derived
+ *   parameters the agent left out, keyed `<in> <name>` (derivedParamValues, behaviour 63). A
+ *   derived parameter left out and not fetched makes the request pending (`recorded.pending`):
+ *   it is built for the checks of step 1 of behaviour 24, with a stand-in, and never sent
  * @returns {Readonly<ApiRequest>}
  * @throws {ApiRequestError}
  */
-export function buildRecordedRequest(service, index, operationId, { args, body } = {}) {
+export function buildRecordedRequest(service, index, operationId, { args, body, fetched } = {}) {
   const shownId = typeof operationId === "string" && SHOWN.test(operationId) ? operationId : "";
   // A recording holds every operation seen, sign-out and deletes included, so only the ids in
   // the service file's `only` are callable: never all of them for an empty `only`, nor a path
@@ -442,6 +522,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   const bodyless = op.method === "GET" || op.method === "HEAD";
   if (bodyless && op.body !== null && rec.graphql === undefined) unusable();
   const derived = derivedOf(rec.derived, index, unusable);
+  const derivedParams = derivedParamsOf(rec.derivedParams, op, rec, index, unusable);
   if (rec.headers !== undefined) {
     if (!Array.isArray(rec.headers) || !rec.headers.every(isHeaderName)) unusable();
   }
@@ -451,7 +532,33 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
         "the [headers] and [defaults] of its file",
     ),
   );
+  // Behaviour 63: a derived parameter the agent left out takes the value Vimma fetched for it,
+  // which is then checked as the agent's own argument is; one not fetched is pending.
+  // Arguments or a body that are no object are refused below, as they are without one.
+  const shaped =
+    (args === undefined || args === null || isObj(args)) &&
+    (body === undefined || body === null || isObj(body));
+  const missing = shaped ? leftOut(derivedParams, args, body) : [];
+  /** @type {{ in: DerivedParam["in"], name: string, from: DerivedParam["from"], value: string }[]} */
+  const filledIn = [];
+  /** @type {DerivedParam[]} */
+  const pending = [];
+  for (const d of missing) {
+    const value = fetched?.get(`${d.in} ${d.name}`);
+    if (typeof value !== "string") {
+      pending.push(d);
+      continue;
+    }
+    filledIn.push({ ...d, value });
+    if (d.in === "body") body = withField(isObj(body) ? body : {}, d.name, value);
+    else args = withField(isObj(args) ? args : {}, d.name, value);
+  }
   if (isObj(args)) checkPathArgs(service.name, op, host, index, args);
+  // A pending path parameter's stand-in, after the checks: such a request is never sent
+  // (ApiHost's recordedRefusal), and the stand-in names the parameter as the agent sees it.
+  for (const d of pending) {
+    if (d.in === "path") args = withField(isObj(args) ? args : {}, d.name, `{${d.name}}`);
+  }
 
   if (body !== undefined && body !== null) {
     if (!isObj(body)) return fail("body is an object");
@@ -500,8 +607,14 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   const filledQuery = [];
   /** Body fields or variables filled in. @type {string[]} */
   const filledFields = [];
+  // Behaviour 63: a derived parameter takes no default; its value is fetched for the call.
+  /** @param {DerivedParam["in"]} place @param {string} name */
+  const isDerived = (place, name) => derivedParams.some((d) => d.in === place && d.name === name);
   for (const [name, value] of kept.defaults) {
-    const inQuery = !graphqlNames && op.params.some((p) => p.in === "query" && p.name === name);
+    const inQuery =
+      !graphqlNames &&
+      !isDerived("query", name) &&
+      op.params.some((p) => p.in === "query" && p.name === name);
     if (inQuery && (args === undefined || args === null || isObj(args))) {
       const given = isObj(args) ? args : {};
       if (!Object.hasOwn(given, name)) {
@@ -511,6 +624,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
     }
     if (
       jsonBody &&
+      !isDerived("body", name) &&
       rec.bodyFields.includes(name) &&
       (body === undefined || body === null || isObj(body))
     ) {
@@ -623,7 +737,16 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
         ]),
       )
     : null;
-  const addressFilled = filledQuery.length > 0 || variablesInAddress;
+  // Behaviour 63: where each fetched value sits in the address, so that the agent's is told
+  // without it: a query name, or a path parameter by its segment's index.
+  const fetchedQuery = filledIn.filter((d) => d.in === "query").map((d) => d.name);
+  /** @type {Map<number, string>} */
+  const fetchedPath = new Map();
+  for (const d of filledIn) {
+    if (d.in === "path") fetchedPath.set(op.path.split("/").indexOf(`{${d.name}}`), d.name);
+  }
+  const addressFilled =
+    filledQuery.length > 0 || variablesInAddress || fetchedQuery.length > 0 || fetchedPath.size > 0;
   const parsed = URL.canParse(request.url) ? new URL(request.url) : null;
   if (
     !parsed ||
@@ -646,8 +769,19 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
       ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
       // Behaviour 61: the address an agent is told, without the values filled in it.
       ...(addressFilled
-        ? { agentUrl: agentAddress(request.url, filledQuery, shownVariables) }
+        ? {
+            agentUrl: agentAddress(request.url, filledQuery, shownVariables, {
+              query: fetchedQuery,
+              path: fetchedPath,
+            }),
+          }
         : {}),
+      // Behaviour 63: the operation's derived parameters, those Vimma fetched for this request
+      // with their values (withheld from its reply), and those left out and not fetched, which
+      // make it a request that is never sent.
+      ...(derivedParams.length ? { params: derivedParams } : {}),
+      ...(filledIn.length ? { fetched: Object.freeze(filledIn.map((d) => Object.freeze(d))) } : {}),
+      ...(pending.length ? { pending: Object.freeze(pending) } : {}),
       // The names it filled in, which the rule against the same read again tells apart from an
       // agent's own value (readKey).
       ...(filledQuery.length || filledFields.length

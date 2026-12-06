@@ -1265,6 +1265,51 @@ function paramsOf(r, h) {
   return out;
 }
 
+/**
+ * The values of one request that behaviour 63 may derive, as DerivedTracker takes them: each
+ * path segment by its index, decoded, each query parameter the shape holds, and each top-level
+ * string field of a JSON or form body the shape holds. None of a GraphQL request, whose variables
+ * are below the body's top level (decision 41).
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
+ * @returns {["path" | "query" | "body", string, string][]}
+ */
+function derivableParams(r, h) {
+  /** @type {["path" | "query" | "body", string, string][]} */
+  const out = [];
+  if (h.graphql || r.graphql || h.kind !== "rest") return out;
+  r.url.pathname
+    .split("/")
+    .slice(1)
+    .forEach((segment, i) => {
+      if (segment.length < 8) return;
+      try {
+        out.push(["path", String(i), decodeURIComponent(segment)]);
+      } catch {
+        // A segment that does not decode is no value a call could send again.
+      }
+    });
+  for (const [name, value] of r.url.searchParams) {
+    if (out.length >= MAX_NAMES * 2) break;
+    if (h.query.has(name)) out.push(["query", name, value]);
+  }
+  /** @param {[string, unknown][]} entries @param {readonly string[]} names */
+  const fields = (entries, names) => {
+    const held = new Set(names);
+    for (const [name, value] of entries.slice(0, MAX_NAMES)) {
+      if (held.has(name) && typeof value === "string") out.push(["body", name, value]);
+    }
+  };
+  if (h.body?.type === "json") {
+    const json =
+      r.jsonBody === undefined && r.bodyText !== null ? parseJson(r.bodyText) : r.jsonBody;
+    if (isRecord(json))
+      fields(Object.entries(/** @type {object} */ (json)), Object.keys(h.body.fields));
+  } else if (h.body?.type === "form" && r.bodyText !== null) {
+    fields([...new URLSearchParams(r.bodyText)], Object.keys(h.body.fields));
+  }
+  return out;
+}
+
 /** One operation's Accept from two of its parts. @param {Held["accept"]} a @param {Held["accept"]} b */
 const joinAccept = (a, b) => (a === undefined ? b : b === undefined || a === b ? a : null);
 
@@ -1676,6 +1721,7 @@ export class RecordingShapes {
       headers,
       cookie: cookies.join("; "),
       reply,
+      params: derivableParams(r, h),
     });
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
     // every value that matched a source here counts, which is the stricter side.
@@ -1827,11 +1873,18 @@ export class RecordingShapes {
       return operationOf(h, id, this.#notByGet);
     });
     const derived = this.#derive.sources(operations, idOf);
+    const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
       const { accept, ...rest } = op;
       // Test 2 for a kept media type, against every value the recording saw (behaviour 56).
       const kept = accept !== undefined && !this.#origin.taints(accept) ? { accept } : {};
-      return { ...rest, ...kept, derived: derived.get(op.id) ?? [] };
+      const derivedParams = params.get(op.id);
+      return {
+        ...rest,
+        ...kept,
+        derived: derived.get(op.id) ?? [],
+        ...(derivedParams ? { derivedParams } : {}),
+      };
     });
     operations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     let dropped = this.#dropped.size;
@@ -1874,10 +1927,17 @@ export class RecordingShapes {
     }
     // A derived value whose source read was left out above cannot be fetched.
     const kept = new Set(operations.map((op) => op.id));
-    operations = operations.map((op) => ({
-      ...op,
-      derived: op.derived.filter((d) => !("operation" in d.from) || kept.has(d.from.operation)),
-    }));
+    /** @param {{ from: import("./recorded-description.mjs").DerivedValue["from"] }} d */
+    const fetchable = (d) => !("operation" in d.from) || kept.has(d.from.operation);
+    operations = operations.map((op) => {
+      const { derivedParams, ...rest } = op;
+      const still = (derivedParams ?? []).filter(fetchable);
+      return {
+        ...rest,
+        derived: op.derived.filter(fetchable),
+        ...(still.length ? { derivedParams: still } : {}),
+      };
+    });
     return make(operations);
   }
 
