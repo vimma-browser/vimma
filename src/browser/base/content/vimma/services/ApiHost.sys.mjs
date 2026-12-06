@@ -99,6 +99,7 @@ import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drif
 import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
 import {
   diffDescriptions,
+  diffValues,
   droppedRelabels,
   narrowedOnly,
   narrowedReadOps,
@@ -161,7 +162,7 @@ import {
 /** @import { Secrets } from "../core/api-reply.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
 /** @import { Proposal, ProposalValues, SignIn, SignInKeys, Widening } from "../core/api-propose.mjs" */
-/** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
+/** @import { KeptValueLines, ServiceLineEdit } from "../core/apis-file.mjs" */
 /**
  * @typedef {ReturnType<typeof callSave> & { save?: undefined } | { header: string, status: number,
  *   save: { file: import("../core/agent-save.mjs").PreparedSave, columns: string[] | null,
@@ -453,7 +454,9 @@ let revokes = 0;
  * for the user's `y` (recorded-apis behaviour 30, RA13): the service as its file read when the
  * question was asked, both descriptions, their diff, and `only` and `read_ops` as a `y` leaves
  * them, which hold no id the old ones did not; `dropped`, the ids of `read_ops` whose label a `y`
- * drops (an operation changed, gone or new: decision 20), which the question names.
+ * drops (an operation changed, gone or new: decision 20), which the question names. The diff's
+ * `values` are the lines of `[defaults]` and `[headers]` a `y` writes (behaviour 60), each of
+ * which the question shows.
  * @typedef {{ name: string, service: ApiService, kept: RecordedDescription,
  *   fresh: RecordedDescription, diff: RecordedDiff, only: string[], readOps: string[],
  *   dropped: string[] }} PreparedReplace
@@ -1339,22 +1342,26 @@ function triedService(p, { proposed, signIn = NO_SIGN_IN }) {
  */
 const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader, tokenQuery: s.tokenQuery });
 
+/** `2 values written`, for the `y` to a new recording's diff (behaviour 60). @param {number} n */
+const valuesWritten = (n) => `${n} value${n === 1 ? "" : "s"} written`;
+
 /**
  * Rewrites lines of the kept service `asRead.name`'s file (behaviours 43 to 45, decision 38)
  * through ConfigHost's writer, in its one queue, only while the file still reads as `asRead`, the
  * service the user's command or question was about, and then reads the folder again.
  * @param {ApiService} asRead @param {readonly ServiceLineEdit[]} edits
- * @param {{ joinLists?: boolean }} [options]  as editServiceFile takes it
+ * @param {{ joinLists?: boolean, values?: KeptValueLines }} [options]  as editServiceFile takes
+ *   them
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
-async function editKept(asRead, edits, { joinLists = false } = {}) {
+async function editKept(asRead, edits, { joinLists = false, values } = {}) {
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(asRead.name);
   const r = await writer.edit(fileName, (text) => {
     if (!sameService(parseFile(fileName, text).service, asRead)) {
       return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
     }
-    return editServiceFile(fileName, text, edits, { joinLists, recorded: recordedOn() });
+    return editServiceFile(fileName, text, edits, { joinLists, recorded: recordedOn(), values });
   });
   if ("error" in r) return r;
   await writer.reload();
@@ -1454,6 +1461,17 @@ function seenIndex(description) {
 }
 
 /**
+ * A try's index (recorded-apis behaviour 60): the seen list's, or, when the try holds values its
+ * site sends every time, one whose signatures mark the names of its `[defaults]` (behaviour 61).
+ * @param {RecordedDescription} description @param {ApiService} service  the try's
+ * @returns {ApiIndex}
+ */
+function triedIndex(description, service) {
+  const defaults = (service.defaults ?? []).map(([name]) => name);
+  return defaults.length ? recordedIndex(description, { defaults }) : seenIndex(description);
+}
+
+/**
  * A kept recorded service's description and index (recorded-apis behaviours 21 and 22): read
  * from `apis/<name>.recorded.json` beside its file, through the same byte cap a description
  * file has, and refused when it does not read (recorded-description.mjs readDescription) or
@@ -1476,7 +1494,15 @@ async function keptRecorded(service) {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   file.initWithPath(path);
   if (file.isSymlink()) return { error: `${shown} is a link; Vimma reads only the file it wrote` };
-  const stamp = JSON.stringify([info.lastModified, info.size, service.site, service.readOps]);
+  // recorded-apis behaviour 61: the signatures mark the names of `[defaults]`.
+  const defaults = (service.defaults ?? []).map(([name]) => name);
+  const stamp = JSON.stringify([
+    info.lastModified,
+    info.size,
+    service.site,
+    service.readOps,
+    defaults,
+  ]);
   const memo = recordedKept.get(service.name);
   if (memo?.stamp === stamp) return memo;
   const got = await readDescription(path, MAX_RECORDED_CHARS);
@@ -1496,7 +1522,7 @@ async function keptRecorded(service) {
   const entry = {
     stamp,
     description: r.description,
-    index: recordedIndex(r.description, { readOps: service.readOps }),
+    index: recordedIndex(r.description, { readOps: service.readOps, defaults }),
   };
   recordedKept.set(service.name, entry);
   return entry;
@@ -2205,7 +2231,16 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
   let request;
   try {
     request = buildRecordedRequest(
-      { name, site, only: [id], write: false },
+      // recorded-apis behaviour 61: the read carries the service's kept values as any call of
+      // that operation does.
+      {
+        name,
+        site,
+        only: [id],
+        write: false,
+        headers: asked.headers,
+        defaults: asked.defaults ?? [],
+      },
       recordedIndex(description),
       id,
       {},
@@ -2893,7 +2928,7 @@ export const ApiHost = {
         key: `recorded:${p.name}`,
         etag: null,
         checked: Date.now(),
-        index: seenIndex(prepared.description),
+        index: triedIndex(prepared.description, service),
       },
       owner,
       by,
@@ -3098,7 +3133,11 @@ export const ApiHost = {
     if (!sameService(serviceNamed(name), service) || ApiRecorder.seen(name) !== seen) {
       return { error: `${name} changed meanwhile; record it again` };
     }
-    const diff = diffDescriptions(kept.description, seen.description, service.only);
+    // Behaviour 60: the values the new recording kept, against the file's lines.
+    const diff = {
+      ...diffDescriptions(kept.description, seen.description, service.only),
+      ...diffValues(service, seen.constants),
+    };
     const only = narrowedOnly(service.only, diff);
     if (!only.length) {
       return {
@@ -3193,8 +3232,18 @@ export const ApiHost = {
       // rewritten too (joinLists); a line can be removed only when it is one line.
       narrowing.push({ key: "read_ops", value: prepared.readOps });
     }
-    if (narrowing.length) {
-      const r = await editKept(service, narrowing, { joinLists: true });
+    // Behaviour 60: the values the question listed, in the same edit of the file, so that the
+    // file is narrowed and gains them at once, while it still reads as the service compared.
+    const changes = prepared.diff.values ?? [];
+    /** @type {KeptValueLines} */
+    const values = {
+      defaults: changes.filter((c) => c.table === "defaults").map((c) => [c.name, c.value]),
+      headers: changes
+        .filter((c) => c.table === "headers")
+        .map((c) => [c.name, /** @type {string} */ (c.value)]),
+    };
+    if (narrowing.length || changes.length) {
+      const r = await editKept(service, narrowing, { joinLists: true, values });
       if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     }
     const written = await writer.edit(
@@ -3214,7 +3263,8 @@ export const ApiHost = {
       const narrowed = narrowing.length
         ? `; ${narrowing.map((e) => e.key).join(" and ")} ${narrowing.length > 1 ? "were" : "was"} narrowed`
         : "";
-      return { text: `${name}: ${written.error}${narrowed}`, error: true };
+      const wrote = changes.length ? `; ${valuesWritten(changes.length)}` : "";
+      return { text: `${name}: ${written.error}${narrowed}${wrote}`, error: true };
     }
     recordedKept.delete(name);
     widenings.delete(name);
@@ -3230,7 +3280,8 @@ export const ApiHost = {
         (removed.length ? `; removed from only: ${removed.join(", ")}` : "") +
         (prepared.dropped.length
           ? `; no longer labelled reads: ${prepared.dropped.join(", ")}`
-          : ""),
+          : "") +
+        (changes.length ? `; ${valuesWritten(changes.length)} (:api shows them)` : ""),
       error: false,
     };
   },

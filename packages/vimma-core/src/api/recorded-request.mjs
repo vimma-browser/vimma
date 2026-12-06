@@ -19,6 +19,10 @@
  * - with no path argument that names another operation's literal segment at its place, and, for
  *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
  *   recorded as a parameter takes any value the agent passes and may hold the action;
+ * - with the service's kept values (behaviour 61): a `[headers]` value only with an operation
+ *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
+ *   parameter, a JSON body's top-level field or a GraphQL variable of its name that the agent
+ *   left out; so they go only where this request goes;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
@@ -28,7 +32,15 @@
 
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiRequestError, PLAIN_JSON, buildRequest } from "./api-request.mjs";
-import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
+import {
+  browserSetsHeader,
+  isCredentialHeader,
+  isHeaderName,
+  isHeaderValue,
+  MAX_DEFAULTS,
+  MAX_HEADERS,
+} from "../config/apis-file.mjs";
+import { DEFAULT_NAME, METHOD_OVERRIDE } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
 import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
@@ -150,6 +162,86 @@ function derivedOf(list, index, unusable) {
       });
     }),
   );
+}
+
+/** What the address an agent is told holds in place of a value Vimma filled in (behaviour 61). */
+const FILLED = "[recorded]";
+
+/**
+ * The service's kept values, checked again as the file's reader checks them (recorded-apis
+ * behaviour 59), since they go beside the container's cookies: each `[headers]` name a page may
+ * set and not a credential's, with 1 to 256 printable ASCII characters; each `[defaults]` name
+ * one a request can carry and neither a credential's nor another method's, with such a string,
+ * a whole number or a boolean; at most MAX_HEADERS and MAX_DEFAULTS names, none twice (a header's
+ * in any case). A table that breaks one refuses the call, naming no value.
+ * @param {unknown} headers @param {unknown} defaults @param {() => never} unusable
+ * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][] }}
+ */
+function keptOf(headers, defaults, unusable) {
+  const pairs = (/** @type {unknown} */ table) => {
+    if (table === undefined) return [];
+    if (!Array.isArray(table)) return unusable();
+    return table.map((p) => (Array.isArray(p) && p.length === 2 ? p : unusable()));
+  };
+  const h = pairs(headers).map(([name, value]) => {
+    if (!isHeaderName(name) || browserSetsHeader(name) || isCredentialHeader(name)) unusable();
+    if (/^(?:authorization|cookie2?|host|origin|referer)$/i.test(name)) unusable();
+    if (!isHeaderValue(value) || value === "") unusable();
+    return /** @type {[string, string]} */ ([name, value]);
+  });
+  const d = pairs(defaults).map(([name, value]) => {
+    if (typeof name !== "string" || !DEFAULT_NAME.test(name)) unusable();
+    if (isCredentialHeader(name) || METHOD_OVERRIDE.test(name)) unusable();
+    const plain =
+      typeof value === "boolean" ||
+      Number.isSafeInteger(value) ||
+      (isHeaderValue(value) && value !== "");
+    if (!plain) unusable();
+    return /** @type {[string, string | number | boolean]} */ ([name, value]);
+  });
+  if (h.length > MAX_HEADERS || d.length > MAX_DEFAULTS) unusable();
+  if (new Set(h.map(([name]) => name.toLowerCase())).size !== h.length) unusable();
+  if (new Set(d.map(([name]) => name)).size !== d.length) unusable();
+  return { headers: h, defaults: d };
+}
+
+/**
+ * `object` with `name` set to `value` as an own property, a copy: `__proto__` is a name a page
+ * may send, and an assignment would set the prototype instead.
+ * @param {Record<string, unknown>} object @param {string} name @param {unknown} value
+ */
+const withField = (object, name, value) =>
+  Object.fromEntries([...Object.entries(object), [name, value]]);
+
+/**
+ * The address an agent is told (behaviour 61, addressForAgent): `url` with the value of each
+ * query parameter in `filled` read as FILLED, and a GraphQL query's `variables` as `variables`.
+ * @param {string} url @param {readonly string[]} filled
+ * @param {Record<string, unknown> | null} variables  the variables, each filled one as FILLED;
+ *   null when no variable was filled in the address
+ */
+function agentAddress(url, filled, variables) {
+  const at = url.indexOf("?");
+  if (at < 0) return url;
+  const pairs = url
+    .slice(at + 1)
+    .split("&")
+    .map((pair) => {
+      const eq = pair.indexOf("=");
+      const raw = eq < 0 ? pair : pair.slice(0, eq);
+      let name;
+      try {
+        name = decodeURIComponent(raw);
+      } catch {
+        return pair;
+      }
+      if (filled.includes(name)) return `${raw}=${FILLED}`;
+      if (variables && name === "variables") {
+        return `${raw}=${encodeURIComponent(JSON.stringify(variables))}`;
+      }
+      return pair;
+    });
+  return `${url.slice(0, at + 1)}${pairs.join("&")}`;
 }
 
 /** Methods whose path arguments may hold behaviour 8's words: those that are reads by method. */
@@ -295,8 +387,9 @@ function checkPathArgs(service, op, host, index, args) {
 /**
  * A recorded operation's request (behaviour 23). Same errors and same frozen result as
  * buildRequest, which it calls with `base: "https://" + recorded.host`.
- * @param {Pick<ApiService, "name" | "only" | "write"> & { site: string }} service
- *   source "recorded"
+ * @param {Pick<ApiService, "name" | "only" | "write"> & { site: string }
+ *   & Partial<Pick<ApiService, "headers" | "defaults">>} service  source "recorded";
+ *   `headers` and `defaults`: the values its file keeps, or its try holds (behaviour 61)
  * @param {ApiIndex} index  recordedIndex's, whole; `only` is applied here
  * @param {unknown} operationId
  * @param {{ args?: unknown, body?: unknown }} [input]  for GraphQL, `body` is the variables
@@ -371,6 +464,15 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   const bodyless = op.method === "GET" || op.method === "HEAD";
   if (bodyless && op.body !== null && rec.graphql === undefined) unusable();
   const derived = derivedOf(rec.derived, index, unusable);
+  if (rec.headers !== undefined) {
+    if (!Array.isArray(rec.headers) || !rec.headers.every(isHeaderName)) unusable();
+  }
+  const kept = keptOf(service.headers, service.defaults, () =>
+    fail(
+      `a kept value of ${service.name} is not usable; nothing was sent. Tell the user to check ` +
+        "the [headers] and [defaults] of its file",
+    ),
+  );
   if (isObj(args)) checkPathArgs(service.name, op, host, index, args);
 
   if (body !== undefined && body !== null) {
@@ -398,6 +500,51 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
       }
     }
   }
+
+  // Behaviour 61: a kept header goes with an operation whose shape names it, in any case, unless
+  // the description derives it, whose value is fetched for the call instead (behaviour 27).
+  const named = new Set((rec.headers ?? []).map((h) => h.toLowerCase()));
+  const derivedNames = new Set(derived.map((d) => d.header.toLowerCase()));
+  const keptHeaders = kept.headers.filter(
+    ([name]) => named.has(name.toLowerCase()) && !derivedNames.has(name.toLowerCase()),
+  );
+  // Behaviour 61: a kept default fills a parameter of its name, as it is written, that the
+  // agent left out: a query parameter as its text, a JSON body's top-level field or a GraphQL
+  // variable with its own JSON type. Never a path segment or a form's field, whose values a
+  // recording does not keep (behaviour 58).
+  const graphqlNames = rec.graphql !== undefined;
+  const jsonBody = graphqlNames || op.body?.media === "json";
+  /** @type {unknown} */
+  let filledArgs = args;
+  /** @type {unknown} */
+  let filledBody = body;
+  /** Query parameters filled in. @type {string[]} */
+  const filledQuery = [];
+  /** Body fields or variables filled in. @type {string[]} */
+  const filledFields = [];
+  for (const [name, value] of kept.defaults) {
+    const inQuery = !graphqlNames && op.params.some((p) => p.in === "query" && p.name === name);
+    if (inQuery && (args === undefined || args === null || isObj(args))) {
+      const given = isObj(args) ? args : {};
+      if (!Object.hasOwn(given, name)) {
+        filledArgs = withField(isObj(filledArgs) ? filledArgs : {}, name, value);
+        filledQuery.push(name);
+      }
+    }
+    if (
+      jsonBody &&
+      rec.bodyFields.includes(name) &&
+      (body === undefined || body === null || isObj(body))
+    ) {
+      const given = isObj(body) ? body : {};
+      if (!Object.hasOwn(given, name)) {
+        filledBody = withField(isObj(filledBody) ? filledBody : {}, name, value);
+        filledFields.push(name);
+      }
+    }
+  }
+  args = filledArgs;
+  body = filledBody;
 
   /** The entry as buildRequest takes it: only what a recorded entry holds. @type {Operation} */
   const entry = {
@@ -481,12 +628,24 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
       only: [],
       readOps: [],
       write: service.write === true,
+      headers: keptHeaders,
     },
     { ...index, operations: [entry] },
     op.id,
     { args: sentArgs ?? args, body: sentBody },
   );
 
+  // A GraphQL query by GET carries its variables in the address.
+  const variablesInAddress = graphqlNames && entry.body === null && filledFields.length > 0;
+  const shownVariables = variablesInAddress
+    ? Object.fromEntries(
+        Object.entries(isObj(body) ? body : {}).map(([k, v]) => [
+          k,
+          filledFields.includes(k) ? FILLED : v,
+        ]),
+      )
+    : null;
+  const addressFilled = filledQuery.length > 0 || variablesInAddress;
   const parsed = URL.canParse(request.url) ? new URL(request.url) : null;
   if (
     !parsed ||
@@ -512,6 +671,15 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
       // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
       ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
       ...(contentType === undefined ? {} : { contentType }),
+      // Behaviour 61: the address an agent is told, without the values filled in it.
+      ...(addressFilled
+        ? { agentUrl: agentAddress(request.url, filledQuery, shownVariables) }
+        : {}),
+      // The names it filled in, which the rule against the same read again tells apart from an
+      // agent's own value (readKey).
+      ...(filledQuery.length || filledFields.length
+        ? { filled: Object.freeze([...filledQuery, ...filledFields]) }
+        : {}),
       // What a GraphQL write's question names (behaviour 26): its name, and whether its type
       // is known; the variables are read back from the request itself.
       ...(rec.graphql === undefined

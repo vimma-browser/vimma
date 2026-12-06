@@ -53,7 +53,9 @@ export function buildBatch(service, index, calls) {
  * A recorded service's batch (docs/specs/recorded-apis.md behaviour 26): each item built and
  * checked as a single recorded call is (buildRecordedRequest, behaviour 23), with the same
  * refusals as buildBatch's.
- * @param {Pick<ApiService, "name" | "only" | "write"> & { site: string }} service
+ * @param {Pick<ApiService, "name" | "only" | "write"> & { site: string }
+ *   & Partial<Pick<ApiService, "headers" | "defaults">>} service  `headers` and `defaults`: its
+ *   kept values (recorded-apis behaviour 61)
  * @param {ApiIndex} index  the recorded description's (recorded-index.mjs)
  * @param {readonly { operation: unknown, args?: unknown, body?: unknown }[]} calls
  * @returns {readonly Readonly<ApiRequest>[]}

@@ -491,7 +491,7 @@ export function recordedProposeWhat(
     detail:
       `${proposal.name} (recorded) on ${proposal.site} · ${count}: ` +
       `${listed(reads, writes, searches)}` +
-      `${keeps}${sends} · for ${JSON.stringify(proposal.purpose)}`,
+      `${keeps}${sends} · the agent says ${JSON.stringify(proposal.purpose)}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
     ...(signIn === "workspace" ? { signIn } : {}),

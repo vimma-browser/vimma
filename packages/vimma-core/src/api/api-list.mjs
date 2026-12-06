@@ -107,6 +107,16 @@ export const SEEN_ID = "seen:";
 /** A seen list's row state (recorded-apis behaviour 14). */
 const SEEN_STATE = "recorded, not kept";
 
+/**
+ * What a row's purpose is shown behind (agent-apis behaviour 36): an agent's proposal, kept and
+ * not yet confirmed or still a try of an agent's, shows it as the agent's words; a service the
+ * user added or confirmed shows it as what the service is for. `by` is Vimma's own record of who
+ * tried it, never the agent's name alone.
+ * @param {ApiListRow} r
+ */
+const purposeLead = (r) =>
+  r.state === "proposed" || r.by?.startsWith("agent ") ? "the agent says" : "for";
+
 /** The requests a recording left out (recorded-apis behaviour 8), or "". @param {number} n */
 const excludedText = (n) =>
   n ? `${n} request${n === 1 ? "" : "s"} not recorded (order or payment)` : "";
@@ -182,7 +192,7 @@ export function apiItems(rows, today = "") {
       // first-strong isolate (U+2068 to U+2069), so that right-to-left letters in it do not
       // reorder the row's other fields.
       if (typeof r.purpose === "string") {
-        after.push(`for \u2068${JSON.stringify(r.purpose)}\u2069`);
+        after.push(`${purposeLead(r)} \u2068${JSON.stringify(r.purpose)}\u2069`);
       }
       /** @type {string[]} */
       let parts;
@@ -492,7 +502,8 @@ export function addQuestion(p, operations, signIn = "no token", outside = 0) {
  *   writes: readonly string[] } }} s
  */
 export function confirmQuestion(s) {
-  const purpose = s.purpose === null ? "" : `for ${JSON.stringify(s.purpose)} · `;
+  // Only a service an agent proposed is confirmed, so its purpose is the agent's words.
+  const purpose = s.purpose === null ? "" : `the agent says ${JSON.stringify(s.purpose)} · `;
   if (s.recorded) {
     const { site, reads, writes } = s.recorded;
     const ids = [
@@ -780,7 +791,8 @@ export function serviceView(v, today) {
       ? notRead
       : v.purpose === null
         ? "none"
-        : shownName(JSON.stringify(v.purpose)),
+        : `${v.proposed || v.by?.startsWith("agent ") ? "the agent says " : ""}` +
+          shownName(JSON.stringify(v.purpose)),
   );
   const ops = v.operations;
   const cut = ops?.truncated ? ", the description had more" : "";

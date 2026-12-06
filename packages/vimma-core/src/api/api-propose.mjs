@@ -355,7 +355,7 @@ export function proposeWhat(p, { lifetime = "connection", operations, widen, acc
   const list = widen ? widen.only : p.only;
   // The agent's purpose comes after Vimma's own facts, so that it cannot pass for the base or the
   // description (review of Delivery 11).
-  const purpose = p.purpose === null ? "" : ` · purpose ${JSON.stringify(p.purpose)}`;
+  const purpose = p.purpose === null ? "" : ` · the agent says ${JSON.stringify(p.purpose)}`;
   return {
     proposal: true,
     name: p.name,

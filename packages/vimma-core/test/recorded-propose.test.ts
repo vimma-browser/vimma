@@ -238,7 +238,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       detail:
         "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
         "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · " +
-        'for "weekly groceries"',
+        'the agent says "weekly groceries"',
     });
   });
 
@@ -260,7 +260,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
         "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · sends Accept " +
         "application/x.shop+json;version=2 with get-api-products-p1 · sends Accept " +
-        'application/json with post-api-basket-items · for "weekly groceries"',
+        'application/json with post-api-basket-items · the agent says "weekly groceries"',
     );
     const widen = recordedProposeWhat(proposal, { adds: [WRITE], signIn: "conversation" as const });
     // The what holds every id's, for `:mcp request`; the detail names only what is added.
@@ -285,7 +285,8 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     expect(what.media).toEqual(proposal.media);
     expect(what.detail).toContain(
       " · sends Accept application/x.shop+json;version=2 with get-api-products-p1 · sends " +
-        'Content-Type application/vnd.shop+json with post-api-basket-items · for "weekly groceries"',
+        "Content-Type application/vnd.shop+json with post-api-basket-items · the agent says " +
+        '"weekly groceries"',
     );
   });
 
@@ -309,7 +310,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     });
     expect(what.detail).toBe(
       "shop (recorded) on shop.example · adds 2 of 3 operations: api:query-SearchProducts " +
-        '(reads); post-api-basket-items (writes, asked) · for "weekly groceries"',
+        '(reads); post-api-basket-items (writes, asked) · the agent says "weekly groceries"',
     );
   });
 
@@ -318,14 +319,14 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       recordedProposeWhat(accepted({ only: [READ] }).proposal, { signIn: "conversation" as const })
         .detail,
     ).toBe(
-      'shop (recorded) on shop.example · 1 of 3 operations: get-api-products-p1 (reads) · for "weekly groceries"',
+      'shop (recorded) on shop.example · 1 of 3 operations: get-api-products-p1 (reads) · the agent says "weekly groceries"',
     );
     expect(
       recordedProposeWhat(accepted({ only: [WRITE] }).proposal, { signIn: "conversation" as const })
         .detail,
     ).toBe(
       "shop (recorded) on shop.example · 1 of 3 operations: post-api-basket-items (writes, " +
-        'asked) · for "weekly groceries"',
+        'asked) · the agent says "weekly groceries"',
     );
   });
 });
@@ -494,7 +495,7 @@ describe("kept values in a proposal (behaviours 59 and 60)", () => {
     ]);
     expect(what.detail).toContain(
       "(writes, asked) · keeps 3 values the site sent every time: storeId K204, companyId 1, " +
-        'X-Shop-Build 25104 · for "weekly groceries"',
+        'X-Shop-Build 25104 · the agent says "weekly groceries"',
     );
   });
 
@@ -547,7 +548,7 @@ describe("searches sent by POST (behaviour 68)", () => {
       "shop (recorded) on shop.example · 3 of 4 operations: get-api-products-p1 (reads); " +
         "post-api-basket-items (writes, asked); post-api-product-search-p1 POST " +
         "/api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a " +
-        'read) · for "weekly groceries"',
+        'read) · the agent says "weekly groceries"',
     );
   });
 

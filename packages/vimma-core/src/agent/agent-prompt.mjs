@@ -353,11 +353,14 @@ function proposalParts(w) {
     // A widening says what the service in force may do, its file's token and writes included
     // (behaviour 55); a new service always reads only, without a token.
     { text: ` · ${clean(w.access) || "reads only, no token"}` },
-    // Last, after Vimma's own facts, so that the agent's words cannot pass for them (review of
-    // Delivery 11).
+    // Last, after Vimma's own facts, and labelled as the agent's words, so that they cannot pass
+    // for Vimma's (review of Delivery 11; behaviour 36).
     ...(purpose === null
       ? []
-      : [{ text: " · purpose " }, { text: purpose, isolate: /** @type {const} */ ("auto") }]),
+      : [
+          { text: " · the agent says " },
+          { text: purpose, isolate: /** @type {const} */ ("auto") },
+        ]),
   ];
 }
 
@@ -601,8 +604,8 @@ function recordedParts(w) {
           ];
         }),
       ]),
-      // In quotes and escaped (agent-apis behaviour 36).
-      { text: " · for " },
+      // In quotes and escaped, labelled as the agent's words (agent-apis behaviour 36).
+      { text: " · the agent says " },
       { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
     ],
     cut,
