@@ -640,6 +640,36 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
   });
 });
 
+// Behaviour 65, decision 57, RA9: a read's path arguments are read for behaviour 8's words as
+// the address they make, as a recording reads an address: one that a recording would leave out
+// is refused before anything is asked or sent, under a grant too; a product's id still reads.
+addShopTask(async function a_reads_path_argument_that_names_orders_or_payment_is_refused() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const product = await c.call("agent-api-call", {
+      service: "shop",
+      operation: "get-api-products-p1",
+      args: { p1: "1" },
+    });
+    Assert.equal(product.result?.status, 200, "a product's id still reads");
+    const before = (await shopLog()).length;
+    for (const p1 of ["orders", "saved-cards", "payment-methods", "%6Frders"]) {
+      const r = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-products-p1",
+        args: { p1 },
+      });
+      Assert.equal(r.error?.code, "invalid-args", `${p1} is refused`);
+      Assert.stringContains(String(r.error?.message), "nothing was sent", p1);
+      Assert.equal(AgentGate.waiting.length, 0, `${p1}: nothing was asked`);
+    }
+    Assert.equal((await shopLog()).length, before, "the shop saw nothing");
+    c.close();
+  });
+});
+
 // Behaviour 65, decision 43, RA18: a shop's product tiles under `/products/card` are recorded as
 // a read, which runs under a grant without a question, and a basket under `checkout` as a write,
 // which asks; a checkout of any other path still leaves no shape.
