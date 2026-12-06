@@ -146,7 +146,7 @@ agent-apis to be in force.
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
    request is observed. (Since changed: the mark reads `● rec shop 9 seen`, and a stopped
-   recording that is not kept yet has a quiet mark of its own, `○ shop not kept`; decision 65.)
+   recording that is not kept yet has a quiet mark of its own, `○ shop not kept`; decision 66.)
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
    at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
@@ -764,7 +764,7 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     address and its number, `shop POST https://shop.example/api/basket/lines (allowed, 3 of
 50)`, the same text as a transcript line in Vimma's chat, the status bar's
     `▲ shop post-api-basket-lines 47 left` (since changed: `▲ shop 47 more writes`, decision
-    65), and a line in `:mcp`. (Since changed: a line
+    66), and a line in `:mcp`. (Since changed: a line
     that is stored with the conversation names a parameter that Vimma filled in or fetched
     without its value; behaviours 61 and 63.) The notice after `m` says
     whose sign-in the writes use, in the words of behaviour 25:
@@ -3637,7 +3637,7 @@ values`, in place of `2 values above`, which named where they were and not what 
     twice; and skipping the purpose prompt, because a user who wants to say what the service is
     for still has the one place to do so.
 
-65. **The status bar's marks say what they count and what waits.** A running recording's mark
+66. **The status bar's marks say what they count and what waits.** A running recording's mark
     reads `● rec shop 3 seen`, because a bare number beside a name was read as a step, a tab
     or a time. A stopped recording that is not kept yet shows `○ shop not kept` in every
     window until it is kept or forgotten, with `+1`, `+2` and so on for the others, because
