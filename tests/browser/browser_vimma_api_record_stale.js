@@ -514,3 +514,79 @@ addShopTask(async function a_kept_service_records_again_only_on_its_site() {
     });
   });
 });
+
+// Behaviour 60, decision 40 (RA16): the diff of a new recording lists each value the site sent
+// every time that it adds or changes, with the old value; `n` writes none; `y` writes those
+// lines, a changed one in place with its comment and a new one after its table's last line,
+// removes no line (the user's own stays), and the service in force reads them.
+addShopTask(async function a_new_recordings_diff_shows_its_values_and_a_yes_writes_them() {
+  const tables =
+    '\n[defaults]\n"source" = "webshop" # the page\'s\nmine = "by hand"\n\n' +
+    '[headers]\nX-Shop-Build = "25103"\n';
+  await withStaleShop(async (_c, folder) => {
+    const shop = await openShop();
+    /** The page's searches with a new build number, another source and a language. */
+    const recordAgain = async () => {
+      await showShopTab(shop);
+      await typeShopCommand("api record shop");
+      await until(() => shopPromptText().includes("Record example.com"), "asked to record");
+      EventUtils.synthesizeKey("y");
+      await until(() => ApiRecorder.running?.name === "shop", "the kept name records again");
+      for (const q of ["oat", "rye", "tea"]) {
+        const query = new URLSearchParams({ q, source: "app", lang: "fi" });
+        const r = await shopCall(shop, "send", [
+          "GET",
+          `/api/search?${query}`,
+          undefined,
+          { "X-Shop-Build": "25104" },
+        ]);
+        Assert.equal(r.status, 200, `the page's search for ${q}`);
+      }
+      await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+      await typeShopCommand("api record stop");
+      await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked at the stop");
+      return shopPromptText();
+    };
+    const toml = await IOUtils.readUTF8(SHOP_TOML(folder));
+    Assert.stringContains(toml, tables, "the kept file holds the old values");
+
+    const asked = await recordAgain();
+    Assert.stringContains(
+      asked,
+      "3 values the site sent every time: lang fi (new), source app (was webshop), " +
+        "X-Shop-Build 25104 (was 25103)",
+      "the question lists each value added or changed, with the old one",
+    );
+    Assert.stringContains(asked, "Replace the kept description and write the values?");
+    Assert.ok(!asked.includes("by hand"), "a line the new recording lacks is not listed");
+    EventUtils.synthesizeKey("n");
+    await until(() => shopNoticeText() === "shop: the kept description stays", "n keeps it");
+    Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "n writes no value");
+
+    await recordAgain();
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+      "y replaces it",
+    );
+    Assert.stringContains(shopNoticeText(), "; 3 values written (:api shows them)");
+    const now = await IOUtils.readUTF8(SHOP_TOML(folder));
+    Assert.stringContains(
+      now,
+      '\n[defaults]\n"source" = "app" # the page\'s\nmine = "by hand"\nlang = "fi"\n\n' +
+        '[headers]\nX-Shop-Build = "25104"\n',
+      "y writes the values in place and after the table's last line, and removes none",
+    );
+    const service = ApiHost.service("shop");
+    Assert.deepEqual(service?.defaults, [
+      ["source", "app"],
+      ["mine", "by hand"],
+      ["lang", "fi"],
+    ]);
+    Assert.deepEqual(service?.headers, [["X-Shop-Build", "25104"]]);
+    const json = await IOUtils.readUTF8(SHOP_JSON(folder));
+    for (const value of ["25104", '"app"', "by hand"]) {
+      Assert.ok(!json.includes(value), `the description holds no kept value: ${value}`);
+    }
+  }, tables);
+});

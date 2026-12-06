@@ -8,9 +8,10 @@ recorded service's reads in the call's container with drift, the daily caps and 
 the sign-in question of behaviour 41 with `shared_sign_in`; phase 3, writes, implemented behind
 the same pref: a write asked unless the standing allowance of `m` covers it, batches asked once
 and sent at one request a second, `recorded_writes_per_day`, and the notice of `:api set <name>
-write on`; phase 4 in part, behind the same pref: derived values fetched fresh for each call
-(behaviour 27) and a kept service recorded again with its diff (behaviour 30); the picker of
-seen operations (behaviour 20) and the guide's section of "Docs and changelog" not built yet; a
+write on`; phase 4, implemented behind the same pref: derived values fetched fresh for each
+call (behaviour 27), a kept service recorded again with its diff (behaviour 30), and the picker
+of seen operations (behaviour 20), with the values its keep writes listed above its purpose
+prompt (behaviour 60); the guide's section of "Docs and changelog" not built yet; a
 recording an agent asks for, behaviours 46 to 55 and Delivery 6, implemented behind the same
 pref: the tool for MCP agents, agent CLIs and the built-in agent with a model, and the
 observation of every agent container (decision 36),
@@ -19,11 +20,11 @@ time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the
 of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behaviour 65
 (Delivery 7.6), behaviour 66 (Delivery 7.7), behaviour 68 (Delivery 7.10) and behaviour 69
 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the
-keep of behaviour 59, the showing of behaviour 60 but in a new recording's diff, the sending of
-behaviour 61 and the notice of behaviour 62, and behaviour 67 with behaviour 70's rule for
-GraphQL by a bare id (Delivery 7.8), and decision 51's JSON list bodies, implemented behind the
-same pref; the diff's values and the
-rest not built:
+keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
+`y` writes, the sending of behaviour 61 and the notice of behaviour 62, and behaviour 67 with
+behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), and decision 51's JSON list
+bodies, implemented behind the same pref;
+the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -3345,7 +3346,9 @@ Written first and seen to fail, in the phase that builds each part.
 - `browser_vimma_api_record.js`: start and stop, the mark, each refusal of behaviour 1, the
   notice, each stop reason, the caps of behaviour 33 and lowered caps from `config.toml`.
 - `browser_vimma_api_record_picker.js`: `r` marks a seen write as a read and `r` again takes
-  the mark off; a kept relabelled operation runs as a read; no key renames an id.
+  the mark off; a kept relabelled operation runs as a read; no key renames an id; the values a
+  recording kept are listed above the purpose prompt, which keeps its own line for the purpose,
+  and the keep writes them as `[defaults]`.
 - `browser_vimma_api_record_scope.js`: requests of another workspace, another site, a private
   window, a document load and a non-JSON reply are not observed.
 - `browser_vimma_api_record_payment.js`: a request on a page with a card field leaves no shape.

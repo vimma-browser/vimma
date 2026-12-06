@@ -490,7 +490,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   changed one may no longer be a read (decision 20); this is the one edit of `read_ops` that
   Vimma makes, it never adds an id, and the line editor of service files refuses any edit of
   `read_ops` that adds an id or touches a published service's file (agent-apis decision 50); a
-  list written over several lines is rewritten on one line, without the comments inside it. `write`, the site and every other line stay as you wrote them; when the new
+  list written over several lines is rewritten on one line, without the comments inside it. `write`, the site and every other line stay as you wrote them, but for the lines of
+  `[headers]` and `[defaults]` that the question listed (RA16); when the new
   recording holds none of
   the ids `only` names, nothing is asked or replaced. The description is never written through a
   link, checked again in the writer's queue. A stop that is not `:api record stop` makes the diff
@@ -691,7 +692,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   - **What you see.** The question of a proposal lists the values a keep writes, by name
     and value, after the operations and before the agent's purpose, with the number of those
     that did not fit, and names a proposed operation's kept media types; `:mcp request`
-    shows each whole; the picker lists them above its purpose prompt; the diff of a new
+    shows each whole; the picker lists every one above its purpose prompt; the diff of a new
     recording lists each value it adds or changes with the old and the new one. `:api` lists
     a service's kept values. Each name and value comes from the site and is cut and escaped
     as an id is (M90). The notice before a recording says that a few values the site sends
@@ -734,15 +735,39 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   list's values (a widening none), a try holds them with its proposal, and a keep or `:api keep`
   writes them as `[headers]` and `[defaults]`, read back before the file is written; the
   question lists them before the agent's purpose, cut and escaped, with the rest counted,
-  `:mcp request` shows each whole, the picker lists them in its purpose prompt, the keep's
-  notice counts them and `:api` lists them, marking one no operation takes.
+  `:mcp request` shows each whole, the picker lists every one on a line above its purpose
+  prompt, which leaves the prompt's own line its room for the purpose and counts them there (the
+  line above is at most half the window, so its start and the field stay on screen, and the
+  seen list's view behind the picker lists every one too), the keep's notice counts them and
+  `:api` lists them, marking one no operation takes.
   [`a proposal of a seen list carries its values; a widening carries none`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a proposal names the values a keep writes, cut and escaped, before the media types`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`k's purpose prompt lists the values the keep writes, as no question follows (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`the values the keep writes are listed above k's purpose prompt, every one (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`the_purpose_prompt_lists_the_values_the_keep_writes`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`the_most_values_a_keep_writes_stay_on_screen_above_the_prompt`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts),
   [`a header by its name in any case, a default by a query, body or variable name`](../../packages/vimma-core/test/recorded-index.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  The diff of a new recording is built for the values too: it lists every value the new
+  recording adds or changes by name, with the new value and the old one or `(new)`, each
+  escaped as an id is (M90) but never cut and none left to count, because no other surface
+  shows a new recording's values of a kept service and a `y` writes each whole; a default's
+  string that reads as a number or a boolean is quoted. It counts the values a full table
+  leaves out (`1 value not written: [defaults] is full`) and those whose line the file's reader
+  would refuse (`[headers] refuses its name`), so that a `y` never fails on them; and the `y`
+  writes exactly the lines listed, in the same edit of the file as the narrowing of `only` and
+  `read_ops` and only while the file still reads as the service the question was about,
+  removing none. When the description cannot be written after that edit, the values stay
+  written beside the old description and the notice says so. The agent that stopped the
+  recording is told only that the question was asked (`replace_asked`), never the values.
+  [`lists each value added or changed with the old one, and removes none`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a value past a full table's cap is not written and is counted`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`every value is listed whole, none counted, each name and value escaped (M90)`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a value whose line the file's reader refuses is counted, never written`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a name or value is shown whole, and a string that reads as a number in quotes`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`the y to a new recording's diff writes the kept values it listed, line by line`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.js).
   Where they are sent and what no model is sent are built: a call of a kept service sends its
   file's values, a tried one its try's, and so does the read that fetches a derived value; a
   kept header goes only with an operation whose shape names it and is left to a derived
@@ -774,8 +799,6 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js),
   [`a_try_sends_the_values_its_question_showed`](../../tests/browser/browser_vimma_api_record_send.js),
   [`the_read_for_a_derived_value_carries_the_kept_values`](../../tests/browser/browser_vimma_api_record_send.js).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff of a new
-  recording does not yet list or write values, so a `y` to it leaves the tables as they were.
 
 - RA17. A query parameter, a path parameter or a top-level field of a JSON object body may
   be derived as RA12 derives a header: described by its source, a cookie's name or a field

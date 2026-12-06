@@ -666,8 +666,13 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`[defaults] is a recorded service's table, and an error on a published one`](../../packages/vimma-core/test/apis-file.test.ts),
   [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff's `y`
-  writes no value yet.
+  The diff's `y` is built too: it writes, in the same edit as the narrowing of `only` and
+  `read_ops`, each value its question listed, a line the table has rewritten in place with its
+  comment and a new one after the table's last line or in a table added at the file's end, and
+  only in a recorded service's file; it removes no line, refuses a table written inline, and
+  writes nothing when the result would not read as the service, a table past its cap included:
+  [`the y to a new recording's diff writes the kept values it listed, line by line`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.js).
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,

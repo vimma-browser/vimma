@@ -23,6 +23,7 @@ import {
   locateKeys,
   parseToml,
   sameTomlValue,
+  setTomlKeys,
   tomlLiteral,
   valueEnd,
 } from "./toml.mjs";
@@ -958,6 +959,24 @@ function readRecorded(raw, name, recordedOn, problems) {
   };
 }
 
+/**
+ * Whether the service file's reader refuses `name = value` as a line of `table` on its own (its
+ * name, its value; not the table's cap or a second spelling of the name), so that the `y` to a new
+ * recording's diff never offers a line that would make the file an error (recorded-apis
+ * behaviour 60).
+ * @param {"headers" | "defaults"} table @param {string} name
+ * @param {string | number | boolean} value @param {string | null} [tokenHeader]
+ */
+export function keptLineRefused(table, name, value, tokenHeader = null) {
+  /** @type {{ path: Path, message: string }[]} */
+  const problems = [];
+  // A computed key is an own property, `__proto__` included, as the TOML parser makes it.
+  const raw = { [name]: typeof value === "number" ? BigInt(value) : value };
+  if (table === "headers") readHeaders(raw, tokenHeader, problems);
+  else readDefaults(raw, problems);
+  return problems.length > 0;
+}
+
 /** The most names `[defaults]` holds (recorded-apis behaviour 59). */
 export const MAX_DEFAULTS = 16;
 
@@ -1391,19 +1410,21 @@ function headersStart(text) {
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
  * @param {readonly ServiceLineEdit[]} edits
- * @param {{ joinLists?: boolean, recorded?: boolean }} [options]  `joinLists`: a list written
- *   over several lines becomes one line, for `:api keep` of a widening (behaviour 55), which
- *   writes the list the question showed; every other command refuses such a line (decision 50).
- *   `recorded`: as parseServiceFile takes it, so that a recorded service's file (its `write`,
- *   `shared_sign_in`: recorded-apis behaviours 26 and 42) reads as a service while
- *   vimma.feature.api_record is on
+ * @param {{ joinLists?: boolean, recorded?: boolean, values?: KeptValueLines }} [options]
+ *   `joinLists`: a list written over several lines becomes one line, for `:api keep` of a
+ *   widening (behaviour 55), which writes the list the question showed; every other command
+ *   refuses such a line (decision 50). `recorded`: as parseServiceFile takes it, so that a
+ *   recorded service's file (its `write`, `shared_sign_in`: recorded-apis behaviours 26 and 42)
+ *   reads as a service while vimma.feature.api_record is on. `values`: the lines of `[defaults]`
+ *   and `[headers]` that the `y` to a new recording's diff writes (recorded-apis behaviour 60),
+ *   a recorded file's alone
  * @returns {{ text: string } | { error: string }}
  */
 export function editServiceFile(
   fileName,
   text,
   edits,
-  { joinLists = false, recorded = false } = {},
+  { joinLists = false, recorded = false, values } = {},
 ) {
   const file = `${APIS_DIR}/${fileName}`;
   /** @param {string} key */
@@ -1485,6 +1506,11 @@ export function editServiceFile(
     if (value === null) delete want[key];
     else want[key] = typeof value === "object" ? [...value] : value;
   }
+  if (values) {
+    const r = setValueLines(file, out, service.source === "recorded", values, want);
+    if ("error" in r) return r;
+    out = r.text;
+  }
   const after = parseToml(out, { integersAsBigInt: true });
   if (
     !after.ok ||
@@ -1494,4 +1520,48 @@ export function editServiceFile(
     return { error: `${file} would not read as a service with that change; nothing was written` };
   }
   return { text: out };
+}
+
+/**
+ * Lines of a recorded service's `[defaults]` and `[headers]` to set: each [name, value], the name
+ * as the line holds it.
+ * @typedef {{ defaults?: readonly (readonly [string, string | number | boolean])[],
+ *   headers?: readonly (readonly [string, string])[] }} KeptValueLines
+ */
+
+/**
+ * `text` with the lines of `values` set, each by its line alone (setTomlKeys): a line the table
+ * has rewritten in place, its comment kept; a new one after the table's last line; a table the
+ * file lacks added at its end. No line is removed, because a line may be the user's own
+ * (recorded-apis decision 40). `want` (the file as parsed with integersAsBigInt) gains each value,
+ * for editServiceFile's check that the result is the old file with those values and reads as a
+ * service, which also holds the tables to their caps and names.
+ * @param {string} file  `apis/<name>.toml`, which a refusal names
+ * @param {string} text @param {boolean} recordedFile  whether the file is a recorded service's
+ * @param {KeptValueLines} values @param {Record<string, unknown>} want
+ * @returns {{ text: string } | { error: string }}
+ */
+function setValueLines(file, text, recordedFile, values, want) {
+  /** @type {{ table: "defaults" | "headers", key: string, value: string | number | boolean }[]} */
+  const edits = [];
+  for (const table of /** @type {const} */ (["defaults", "headers"])) {
+    for (const [key, value] of values[table] ?? []) edits.push({ table, key, value });
+  }
+  if (!edits.length) return { text };
+  const first = /** @type {{ table: string }} */ (edits[0]).table;
+  // Only a keep and the `y` to a diff write these tables, and only a recorded service has them.
+  if (!recordedFile)
+    return { error: `${file}: [${first}] is not set by a command; change it in the file` };
+  const r = setTomlKeys(text, edits, { quotedKeys: true });
+  if (!r.ok) {
+    const table = edits.find((e) => r.error.message.startsWith(e.table))?.table ?? first;
+    return { error: `${file}: [${table}] is not a plain table; change it in the file` };
+  }
+  for (const { table, key, value } of edits) {
+    want[table] = {
+      .../** @type {Record<string, unknown> | undefined} */ (want[table]),
+      [key]: typeof value === "number" ? BigInt(value) : value,
+    };
+  }
+  return { text: r.text };
 }
