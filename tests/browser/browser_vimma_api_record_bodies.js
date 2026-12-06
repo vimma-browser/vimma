@@ -2,10 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 9 and 23. The request shapes real shops' scripts
-// send are recorded as sent and called again in the same shape: a GET with a Content-Type and no
-// body, a form, JSON sent as text/plain and a tRPC batch keyed "0". The
-// fixture shop (file_vimma_api_record_shop.sjs) answers 415 to a body of another type.
+// Spec: docs/specs/recorded-apis.md, behaviours 9, 23 and 56. The request shapes real shops'
+// scripts send are recorded as sent and called again in the same shape: a GET with a Content-Type
+// and no body, a form, JSON sent as text/plain, JSON in the shop's own media type and a tRPC
+// batch keyed "0". The fixture shop (file_vimma_api_record_shop.sjs) answers 415 to a body of
+// another type.
 
 "use strict";
 
@@ -63,6 +64,9 @@ registerCleanupFunction(clearDenies);
 /** The media type of a logged Content-Type. @param {string | null | undefined} t */
 const media = (t) => (t ?? "").split(";")[0].trim().toLowerCase();
 
+/** The shop's own JSON type, which `/api/list/pin` alone takes (behaviour 56). */
+const LIST_TYPE = "application/vnd.shop.list+json;version=1";
+
 /** Each page call and the operation it is recorded as, with the body it shapes. */
 const CALLS = /** @type {const} */ ([
   ["searchTyped", ["oat"], "get-api-search", null],
@@ -78,6 +82,7 @@ const CALLS = /** @type {const} */ ([
     "post-api-list-note",
     { type: "json", contentType: "text/plain", fields: { product: "number" } },
   ],
+  ["pin", [5], "post-api-list-pin", { type: "json", fields: { product: "number" } }],
   [
     "trpcAdd",
     [4, 1],
@@ -101,7 +106,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
     }
     /** What the page sent, by path. */
     const pageSent = new Map((await shopLog()).map((e) => [e.path, e]));
-    await until(() => shopStatusText().includes("● rec shop 4"), "the mark counts four");
+    await until(() => shopStatusText().includes("● rec shop 5"), "the mark counts five");
     await typeShopCommand("api record stop");
     const seen = await untilShopStopped();
     for (const [fn, , id, body] of CALLS) {
@@ -110,6 +115,16 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
       Assert.equal(op?.callable, true, `${id} can be called`);
       Assert.deepEqual(op?.body, body, `${id} keeps its body as the page sent it`);
     }
+    // Behaviour 56: the shop's own type is kept with its operation, its space dropped.
+    Assert.equal(
+      pageSent.get("/api/list/pin")?.contentType,
+      "application/vnd.shop.list+json; version=1",
+      "the page sent the shop's own type",
+    );
+    const pinOp = seen.description.operations.find(
+      (/** @type {{ id: string }} */ o) => o.id === "post-api-list-pin",
+    );
+    Assert.equal(pinOp?.contentType, LIST_TYPE, "the recording keeps the body's own type");
 
     // Kept with writes on, then called by an agent under a grant, each write asked once.
     const folder = apisFolder(dir);
@@ -157,6 +172,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
         { operation: "get-api-search", args: { q: "rye" } },
         { operation: "post-api-list-form", body: { product: "6", quantity: "2" } },
         { operation: "post-api-list-note", body: { product: 7 } },
+        { operation: "post-api-list-pin", body: { product: 9 } },
         {
           operation: "post-api-trpc-p1",
           args: { p1: "list.add", batch: "1" },
@@ -181,6 +197,12 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
       Assert.equal(last("/api/search")?.contentType, "", "a read without a body has no type");
       Assert.equal(last("/api/list/form")?.body, "product=6&quantity=2");
       Assert.equal(last("/api/list/note")?.body, '{"product":7}');
+      Assert.equal(last("/api/list/pin")?.body, '{"product":9}');
+      Assert.equal(
+        last("/api/list/pin")?.contentType,
+        LIST_TYPE,
+        "the call sends the body under the kept type, whole",
+      );
       Assert.equal(last("/api/trpc/list.add")?.body, '{"0":{"json":{"product":8,"quantity":1}}}');
     } finally {
       c.close();

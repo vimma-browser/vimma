@@ -269,6 +269,26 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     expect(widen.detail).not.toContain("x.shop");
   });
 
+  test("the what names each kept Content-Type after the Accept of its operation", () => {
+    // Behaviour 60: a body's kept type comes from the site's traffic too.
+    const d = shop();
+    for (const op of d.operations) {
+      if (op.id === READ) op.accept = "application/x.shop+json;version=2";
+      if (op.id === WRITE) op.contentType = "application/vnd.shop+json";
+    }
+    const { proposal } = accepted({}, { description: d });
+    expect(proposal.media).toEqual([
+      [READ, "application/x.shop+json;version=2"],
+      [WRITE, "application/vnd.shop+json", "Content-Type"],
+    ]);
+    const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
+    expect(what.media).toEqual(proposal.media);
+    expect(what.detail).toContain(
+      " · sends Accept application/x.shop+json;version=2 with get-api-products-p1 · sends " +
+        'Content-Type application/vnd.shop+json with post-api-basket-items · for "weekly groceries"',
+    );
+  });
+
   test("a conversation's proposal says how long its try lasts", () => {
     const { proposal } = accepted();
     expect(

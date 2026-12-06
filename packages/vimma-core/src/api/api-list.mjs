@@ -634,7 +634,8 @@ export function baseQuestion(b) {
  *   notCovered?: NotCovered | null, signIn: boolean | null,
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
- *   read: boolean, seen: number, approved: boolean, accept?: string }[],
+ *   read: boolean, seen: number, approved: boolean, accept?: string,
+ *   contentType?: string }[],
  *   values?: readonly { name: string, value: string, used: boolean }[], more?: number }}
  *   RecordedView  `values`: the kept values (behaviours 58 and 59), the seen list's or the
  *   file's, `used` false for one no operation's shape takes; `more`: those past the caps;
@@ -877,7 +878,7 @@ function recordedHead(rec, line) {
 /**
  * One line for each seen operation (recorded-apis behaviour 14): its id, method, host and path
  * template, read or write, and how often it was seen; one outside a kept `only` says it is not
- * approved, and one with a kept `Accept` names it (behaviour 56). Each escaped: a page's requests
+ * approved, and one with a kept `Accept` or `Content-Type` names it (behaviour 56). Each escaped: a page's requests
  * made them.
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
@@ -889,7 +890,8 @@ function recordedOperations(rec, line) {
         `${op.id} · ${op.method} ${op.host}${op.path} · ${op.read ? "read" : "write"} · ` +
           `seen ${op.seen}${op.approved ? "" : " · not approved"}` +
           // Behaviour 56: the media type a call of it sends, which came from the site's traffic.
-          `${typeof op.accept === "string" ? ` · sends Accept ${op.accept}` : ""}`,
+          `${typeof op.accept === "string" ? ` · sends Accept ${op.accept}` : ""}` +
+          `${typeof op.contentType === "string" ? ` · sends Content-Type ${op.contentType}` : ""}`,
       ),
     );
   }
@@ -977,6 +979,7 @@ function pickDetail(op) {
     if (fields.length) parts.push(`body ${sorted(fields)}`);
   } else if (op.body?.type === "other") parts.push(`body ${op.body.contentType}`);
   if (typeof op.accept === "string") parts.push(`sends Accept ${op.accept}`);
+  if (typeof op.contentType === "string") parts.push(`sends Content-Type ${op.contentType}`);
   // A page's requests made every part of it (the spec's "A page can plant only shapes").
   return shownName(parts.join(" · "));
 }

@@ -688,6 +688,22 @@ describe("a write's whole request (Delivery 8)", () => {
     expect(requestText(sent)).toBe("Accept: application/x.a+json;v=2\n\n{}");
   });
 
+  test("a recorded call's kept Content-Type is shown after its Accept, as it is sent", () => {
+    const sent = Object.freeze({
+      ...writer("application/vnd.a+json", "{}"),
+      recorded: {
+        site: "x",
+        from: "x",
+        derived: [],
+        accept: "application/x.a+json;v=2",
+        contentType: "application/vnd.a+json",
+      },
+    });
+    expect(requestText(sent)).toBe(
+      "Accept: application/x.a+json;v=2\nContent-Type: application/vnd.a+json\n\n{}",
+    );
+  });
+
   test("a JSON body is indented, nested values whole, invisible characters escaped", () => {
     const body = JSON.stringify({
       name: "Rex\u200b",
@@ -1363,7 +1379,11 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     const TYPE = "application/x.shop+json;version=2";
     const kept = recordedIndex({
       ...SHOP,
-      operations: SHOP.operations.map((op) => ({ ...op, accept: TYPE })),
+      operations: SHOP.operations.map((op) => ({
+        ...op,
+        accept: TYPE,
+        ...(op.body?.type === "json" ? { contentType: "application/x.shop+json" } : {}),
+      })),
     });
     for (const op of SHOP.operations) {
       const one = JSON.stringify(
@@ -1371,6 +1391,7 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
       );
       expect(one).not.toContain("x.shop");
       expect(one).not.toContain("Accept");
+      expect(one).not.toContain("Content-Type");
     }
     const listed = JSON.stringify(
       recordedFindResult("shop", kept, { query: "products" }, { only: null }),

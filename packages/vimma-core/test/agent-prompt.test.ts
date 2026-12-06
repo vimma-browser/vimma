@@ -2561,6 +2561,30 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     );
   });
 
+  test("a proposal names each kept Content-Type, grouped apart from an Accept of the same type", () => {
+    const withMedia = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        media: [
+          ["get-api-products-p1", "application/json"],
+          ["post-api-basket-items", "application/json", "Content-Type"],
+          ["api:query-SearchProducts", "application/json", "Content-Type"],
+          ["bad", "x/y", "X-Other"],
+          ["bad", "x/y", 1],
+        ],
+      },
+    };
+    expect(text(questionLine(withMedia, { grantMinutes: 0 }))).toContain(
+      "· sends Accept application/json with get-api-products-p1 · sends Content-Type " +
+        "application/json with post-api-basket-items, api:query-SearchProducts · for ",
+    );
+    expect(text(questionLine(withMedia, { grantMinutes: 0 }))).not.toContain("x/y");
+    expect(requestView(withMedia)?.body).toContain(
+      '"post-api-basket-items" (write), sends Content-Type "application/json"',
+    );
+  });
+
   test("a proposal names the values a keep writes, cut and escaped, before the media types", () => {
     // Behaviour 60: the user sees every value of the traffic before it is written.
     const withValues = {

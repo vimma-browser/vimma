@@ -1375,6 +1375,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
             approved: true,
             // Behaviour 56: a kept media type is shown in its operation's row.
             ...(i === 0 ? { accept: "application/x.shop+json;version=2" } : {}),
+            ...(i === 1 ? { contentType: "application/vnd.shop+json" } : {}),
           })),
           // Behaviours 58 and 59: the kept values, one that no operation takes marked, and
           // the count of those past the caps.
@@ -1394,7 +1395,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
         "1 request not recorded (telemetry)",
       "operation | get-api-basket · GET example.com/api/basket · read · seen 3 · " +
         "sends Accept application/x.shop+json;version=2",
-      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2",
+      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
+        "sends Content-Type application/vnd.shop+json",
       "value | storeId K204",
       'value | "X-Odd\\u202e" 1 · no operation takes it',
       "values | 2 more values not kept",

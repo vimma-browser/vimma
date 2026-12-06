@@ -44,6 +44,8 @@ import { hashByGet } from "./recorded-description.mjs";
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
  * @property {string} [accept]  the `Accept` a call sends in place of Vimma's own (behaviour 56)
+ * @property {string} [contentType]  the `Content-Type` a call sends its body under in place of
+ *   Vimma's own (behaviour 56)
  * @property {readonly DerivedValue[]} derived
  * @property {string} shape  the operation as the diff of behaviour 30 compares it (callShape),
  *   with the same of each read its derived values come from: a standing allowance keeps it, and
@@ -392,6 +394,7 @@ function entryOf(op, readOps, byId) {
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
       : {}),
     ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
+    ...(typeof op.contentType === "string" ? { contentType: op.contentType } : {}),
     derived: structuredClone(op.derived),
     shape: shapeOf(op, byId),
   };

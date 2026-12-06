@@ -105,11 +105,12 @@ export class ApiRequestError extends Error {
  *   content type, the token and Vimma's own: a required header's fixed value from the index, and
  *   the service's `[headers]` (behaviour 52); left out when there are none
  * @property {{ site: string, from: string, derived: readonly DerivedValue[],
- *   graphql?: { name: string, type: string }, accept?: string }} [recorded]
+ *   graphql?: { name: string, type: string }, accept?: string, contentType?: string }} [recorded]
  *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
  *   agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
  *   name and type of a GraphQL operation, which its write's question shows (recorded-apis
- *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own (behaviour 56)
+ *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own, and `contentType` the
+ *   body's type, which is also the request's own `contentType` (behaviour 56)
  */
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */

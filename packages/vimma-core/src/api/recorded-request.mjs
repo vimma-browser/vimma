@@ -27,10 +27,10 @@
  */
 
 import { wrapUntrusted } from "../agent/agent.mjs";
-import { ApiRequestError, buildRequest } from "./api-request.mjs";
+import { ApiRequestError, PLAIN_JSON, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
-import { keptMediaType } from "./recorded-constants.mjs";
+import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
 import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 import { changeText } from "./api-allowance.mjs";
@@ -330,6 +330,28 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   if (rec.accept !== undefined && keptMediaType(rec.accept, { list: true }) !== rec.accept) {
     return unusable();
   }
+  // Behaviour 56: the body's kept type, held to the format the entry sends, as the description's
+  // reader holds it (recorded-description.mjs bodyFormat).
+  const format =
+    rec.graphql !== undefined
+      ? isObj(rec.graphql) && rec.graphql.transport === "post"
+        ? "json"
+        : null
+      : op.body?.media === "json"
+        ? op.body.contentType === PLAIN_JSON
+          ? "text"
+          : "json"
+        : op.body?.media === "form"
+          ? "form"
+          : null;
+  if (
+    rec.contentType !== undefined &&
+    (format === null ||
+      typeof rec.contentType !== "string" ||
+      keptBodyType(rec.contentType, format) !== rec.contentType)
+  ) {
+    return unusable();
+  }
   if (rec.callable !== true) {
     fail(
       `${op.id} cannot be called: Vimma recorded too little of it to send it again; use the ` +
@@ -477,14 +499,19 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   ) {
     return fail(`the address of ${op.id} would leave ${site}'s own hosts; nothing was sent`);
   }
+  // Behaviour 56: the body under the type its page sent it with, in place of Vimma's own.
+  const contentType =
+    typeof rec.contentType === "string" && request.body !== null ? rec.contentType : undefined;
   return Object.freeze({
     ...request,
+    ...(contentType === undefined ? {} : { contentType }),
     recorded: Object.freeze({
       site,
       from: /** @type {string} */ (rec.from),
       derived,
       // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
       ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
+      ...(contentType === undefined ? {} : { contentType }),
       // What a GraphQL write's question names (behaviour 26): its name, and whether its type
       // is known; the variables are read back from the request itself.
       ...(rec.graphql === undefined

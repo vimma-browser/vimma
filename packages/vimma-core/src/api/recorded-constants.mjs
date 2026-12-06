@@ -318,6 +318,59 @@ export function keptMediaType(value, { list }) {
   return kept.join(",");
 }
 
+/**
+ * The formats of a body Vimma sends again (behaviour 56): a JSON object or GraphQL by POST
+ * (`json`), JSON sent as text (`text`), and a form. Each has the type a call sends it with when
+ * no other was kept, as buildRequest sends it.
+ * @typedef {"json" | "text" | "form"} BodyFormat
+ */
+/** @type {Readonly<Record<BodyFormat, string>>} */
+export const OWN_BODY_TYPES = Object.freeze({
+  json: "application/json",
+  text: "text/plain;charset=UTF-8",
+  form: "application/x-www-form-urlencoded",
+});
+
+/**
+ * A request body's `Content-Type` as behaviour 56 keeps it, or null: one media type by
+ * keptMediaType's rule, whose own type is that of the format the body was read as
+ * (`application/json` or `application/<subtype>+json`, `text/plain`, a form's). The type tells
+ * the server which parser reads the body a call builds, so a type of another format (multipart,
+ * XML, a `+json` under another top type) is never kept: it would hand that text to a parser that
+ * reads it otherwise. For the same reason a `charset` is kept only as UTF-8, the encoding a call
+ * writes every body in (a server that honours UTF-7 reads `+ACI-` as a quote), a `boundary` is
+ * never kept, and neither is a parameter named twice or in RFC 2231's extended form (`name*`),
+ * which servers resolve differently.
+ * @param {unknown} value @param {BodyFormat} format
+ * @returns {string | null}
+ */
+export function keptBodyType(value, format) {
+  const kept = keptMediaType(value, { list: false });
+  if (kept === null) return null;
+  const [bare = "", ...params] = kept.split(";");
+  const type = bare.toLowerCase();
+  const fits =
+    format === "json"
+      ? type === "application/json" || /^application\/[a-z0-9.!#$&^_+-]+\+json$/.test(type)
+      : format === "text"
+        ? type === "text/plain"
+        : type === OWN_BODY_TYPES.form;
+  if (!fits) return null;
+  /** @type {Set<string>} */
+  const names = new Set();
+  for (const param of params) {
+    const at = param.indexOf("=");
+    const name = param.slice(0, at).toLowerCase();
+    const v = param.slice(at + 1).toLowerCase();
+    // RFC 2231's `name*` reads as `name` to some servers (Django's parse_header_parameters),
+    // so it would slip past the checks below; a format's type has no use for one.
+    if (name.includes("*") || names.has(name) || name === "boundary") return null;
+    if (name === "charset" && v !== "utf-8") return null;
+    names.add(name);
+  }
+  return kept;
+}
+
 /** Test 1: the requests on one host that must carry the same value (behaviour 57). */
 const MIN_CONSTANT_REQUESTS = 3;
 /** The names followed for a host (behaviour 58): a name beyond is not kept. */

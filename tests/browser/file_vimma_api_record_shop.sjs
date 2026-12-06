@@ -52,7 +52,9 @@
 //                                    { product }, which it marks on the list
 //   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
 //                                    a list of results
-//                                    These three answer 415 to a body of another type, as a
+//   POST   /api/list/pin             { product } in the shop's own JSON type, LIST_TYPE, which it
+//                                    pins on the list
+//                                    These four answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
@@ -81,6 +83,8 @@ const SHOP_REF = "kqwnxzpltrab";
 
 /** The only type `/api/catalog/search` answers, as a site's own search API does. */
 const SEARCH_TYPE = "application/x.shop.search+json;version=2";
+/** The only body type `/api/list/pin` takes (spaces aside), as a JSON:API-style server does. */
+const LIST_TYPE = "application/vnd.shop.list+json;version=1";
 
 /** The shop's products by id. */
 const PRODUCTS = [
@@ -631,6 +635,15 @@ function shapedList(request, state, user, body) {
     if (!known(product)) return reply(422, { error: "invalid" });
     return reply(200, { product, noted: true });
   }
+  if (key === "POST /api/list/pin") {
+    // The whole type, parameters and all: no other JSON type will do.
+    if (header(request, "Content-Type").replace(/ /g, "") !== LIST_TYPE || !parsed(body)) {
+      return reply(415, { error: "unsupported media type", expected: LIST_TYPE });
+    }
+    const product = /** @type {{ product?: unknown }} */ (sent).product;
+    if (!known(product)) return reply(422, { error: "invalid" });
+    return reply(200, { pinned: product, at: list.view().count });
+  }
   if (key === "POST /api/trpc/list.add") {
     const call = /** @type {{ "0"?: { json?: { product?: unknown, quantity?: unknown } } }} */ (
       parsed(body) ?? {}
@@ -762,6 +775,7 @@ function apiPaths() {
     "/api/list/items",
     "/api/list/form",
     "/api/list/note",
+    "/api/list/pin",
     "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
