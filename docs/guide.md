@@ -124,10 +124,11 @@ What works today. Each line links to the section that explains it.
   earlier question, and `:mcp request` shows the whole request.
 - **[Recording a site's API](#recording-a-sites-api):** for a site that publishes no API, such
   as a grocery shop, `:api record shop` records the shapes of the requests its own pages make
-  while you use it in the agent workspace, not their values. An agent then proposes the few
-  operations a task needs, `k` keeps them, and later tasks call them with the sign-in you made
-  on the site: reads under the agent's grant, each change asked, with `m` for 50 more of the
-  same operation. Requests that read as ordering or paying are left out.
+  while you use it in the agent workspace, and of their values only the few the site sends
+  every time; an agent can ask to record too, and only your `y` starts it. An agent then
+  proposes the few operations a task needs, `k` keeps them, and later tasks call them with the
+  sign-in you made on the site: reads under the agent's grant, each change asked, with `m` for
+  50 more of the same operation. Requests that read as ordering or paying are left out.
 - **[Vimma's own agent](#vimmas-own-agent):** `ctrl+b i` opens a chat window where you write a
   task and watch every step. It runs a local model (Ollama, LM Studio, llama.cpp), a hosted one
   by API key, or the
@@ -5016,8 +5017,9 @@ never your other workspaces or a private window.
   product, changing a quantity.
 - **Do it with three different items** where an address names the item in words. Vimma tells
   the fixed parts of an address from the changing ones by seeing them change; a part with
-  digits in it is taken as changing at once, except an API version such as `v2`. A word seen in an address fewer than three times
-  is kept as part of the address ([below](#what-is-recorded)).
+  digits in it is taken as changing at once, except an API version such as `v2`. A word seen
+  in an address fewer than three times is kept as part of the address
+  ([below](#what-is-recorded)).
 - **Leave out the checkout.** Requests that read as ordering or paying are not recorded
   (below), so there is nothing to gain from going there.
 
@@ -5072,8 +5074,9 @@ yourself with `:api record <name>` on a tab of the agent workspace or of a conve
 
 Vimma watches only the requests that the site's own pages make with scripts, in the agent tabs
 (the agent workspace's and each conversation's), to the site itself (`shop.example` and the
-hosts under it), and only those answered with JSON. Images, documents, fonts, requests to other sites, and everything in your
-other workspaces and in private windows are never looked at.
+hosts under it), and only those answered with JSON. Images, documents, fonts, requests to
+other sites, and everything in your other workspaces and in private windows are never looked
+at.
 
 From each such request it keeps a shape:
 
@@ -5094,9 +5097,9 @@ value, no reply, and no cookie or token is kept. What the site sent and received
 memory while the recording runs and is dropped when it stops; it never reaches a log, an agent
 or a model, and a kept value reaches a file only through your keep
 ([below](#keeping-what-an-agent-proposes)). The other exception is a word in the address
-itself: a part of the path made of letters only, such as `oat` in `/search/oat`, is
-kept as it is, and shows in the operation's id, until the recording has seen three different
-words in that place. That is what the three items above are for; look through the seen list
+itself: a part of the path made of letters only, such as `oat` in `/search/oat`, is kept as it
+is, and shows in the operation's id, until the recording has seen three different words in that
+place. That is what the three items above are for; look through the seen list
 before you keep anything from it.
 
 **Ordering and paying are left out.** A request whose address, GraphQL name or field names
@@ -5126,7 +5129,8 @@ tell a search from a tracker.
 
 Requests to the same address pattern are one **operation**, with an id made from it:
 `get-api-products-p1` for `GET /api/products/{p1}`, `post-api-basket-lines`,
-`query-SearchProducts`. An operation is a **read** when it is a `GET` or a GraphQL query, and a
+`query-SearchProducts`. An operation is a **read** when it is a `GET`, a GraphQL query, or a
+GraphQL operation the page only ever sent by `GET` with its stored query's hash, and a
 **write** otherwise.
 
 After the stop the operations wait in memory as a **seen list**, until Vimma quits,
