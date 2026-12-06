@@ -143,10 +143,11 @@ async function runCommand(line) {
 }
 
 /**
- * `:api`, the shop's row, Enter for its view, then `p` for the picker.
- * @param {{ kept?: boolean }} [options]  `kept`: the shop is a kept service (decision 63)
+ * `:api`, the shop's row, Enter for its view, then `p` for the picker; or `p` on the row itself.
+ * @param {{ kept?: boolean, fromRow?: boolean }} [options]  `kept`: the shop is a kept service
+ *   (decision 63); `fromRow`: `p` on the list's row (decision 70)
  */
-async function openPicker({ kept = false } = {}) {
+async function openPicker({ kept = false, fromRow = false } = {}) {
   await runCommand("api");
   await until(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
   const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
@@ -154,6 +155,12 @@ async function openPicker({ kept = false } = {}) {
     const selected = rows().find((r) => r.getAttribute("aria-selected") === "true");
     if (selected?.querySelector(".vimma-picker-title")?.textContent === "shop") break;
     EventUtils.synthesizeKey("j");
+  }
+  if (fromRow) {
+    Assert.stringContains(hint(), "p pick", "the row's hint names p");
+    EventUtils.synthesizeKey("p");
+    await until(() => shown(pickList()), "p on the row opens the picker");
+    return;
   }
   EventUtils.synthesizeKey("KEY_Enter");
   await until(() => shown(view()), "Enter shows the seen list's view");
@@ -243,7 +250,7 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
     );
     await selectPick(SEARCH);
     Assert.equal(pickRow(SEARCH)?.kind, "write");
-    // Decision 69: the row names it by method and path; its id ends the detail.
+    // Decision 70: the row names it by method and path; its id ends the detail.
     Assert.equal(pickRow(SEARCH)?.text, "POST /api/search");
     Assert.equal(
       pickRow(SEARCH)?.detail,
@@ -325,7 +332,7 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
   });
 });
 
-// Decision 69: a seen list's row leads with its step and its hint names only the keys that act
+// Decision 70: a seen list's row leads with its step and its hint names only the keys that act
 // on it; `p` on the row opens the picker at once, and Esc there shows the seen list's view.
 addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list() {
   await withSeenShop(async () => {
@@ -346,7 +353,7 @@ addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list()
     );
     Assert.equal(
       hint(),
-      "Enter view · p pick operations · y name · d forget · j/k move · / search · Esc close",
+      "Enter view · p pick operations · l log · y name · d forget · j/k move · / search · Esc close",
       "the hint names only the keys that act on a seen list",
     );
     // The step is on screen at the window's width: the row's text is not cut before it ends.
@@ -359,6 +366,17 @@ addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list()
       cell.getBoundingClientRect().right + 0.5,
       "the step is inside the row's cell",
     );
+    // While a search is typed, p is a letter of the query.
+    EventUtils.synthesizeKey("/");
+    EventUtils.synthesizeKey("p");
+    await until(
+      () => list()?.querySelector(".vimma-picker-query")?.textContent === "/p",
+      "p goes into the search",
+    );
+    Assert.ok(!shown(pickList()), "and opens no picker");
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(list()?.querySelector(".vimma-picker-query")), "the search ends");
     EventUtils.synthesizeKey("p");
     await until(() => shown(pickList()), "p on the row opens the picker");
     Assert.equal(heading(), "Pick from shop on example.com · 0 of 10 marked");
@@ -367,7 +385,7 @@ addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list()
     await until(() => shown(view()), "Esc shows the seen list's view");
     Assert.equal(
       hint(),
-      "p pick operations · y name · j/k scroll · Esc or q back to the list",
+      "p pick operations · l log · y name · j/k scroll · Esc or q back to the list",
       "the view's hint names only the keys that act there",
     );
   });
@@ -456,7 +474,7 @@ addShopTask(async function p_on_a_kept_service_adds_and_drops_operations() {
     await until(() => noticeText() === "kept shop: 1 read", "the first keep");
     const head = `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n`;
 
-    await openPicker({ kept: true });
+    await openPicker({ kept: true, fromRow: true });
     Assert.equal(heading(), "Pick from shop on example.com · 1 of 10 kept");
     Assert.ok(pickRow(READ)?.marked, "the kept operation is marked");
     EventUtils.synthesizeKey("KEY_Enter");

@@ -647,6 +647,8 @@ export function routeTexts(ids, routes) {
   }
   const counts = new Map();
   for (const t of shown.values()) counts.set(t, (counts.get(t) ?? 0) + 1);
+  // One pass is enough: a path holds no space, so a text with its id after it has a word more
+  // than any text without one, and ids are unique.
   for (const [id, t] of shown) if (counts.get(t) > 1 && t !== id) shown.set(id, `${t} ${id}`);
   return shown;
 }

@@ -3828,14 +3828,16 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     `c` only said why they did nothing; a seen list's row ended in its step, which the dialog
     cut at 1280 pixels while the name column left an empty middle. So:
     - **The hint follows the selected row, and the view's its service.** It names the keys
-      that act, in the order of behaviour 61 of agent-apis: a seen list `Enter`, `p`, `y` and
-      `d` (which forgets it); a kept recorded service `p`, `w`, `l`, `o`, `y`, `Y` and `d`, with
-      `c` only while `proposed = true` holds; a service with a description adds `t` and `r` in
-      place of `p`, and `c` while it is proposed or has operations to mark as seen; a try
-      `Enter`, `l`, `y` and `t` when it takes a token; a file with an error `Enter`, `l`, `o`,
-      `y`, `Y` and `d`; a token without a service `d`. `w` says what it does now:
-      `w turn writes on`. A key the hint leaves out still says why when pressed, because a
-      habit from another row should not fail in silence.
+      that act, in the order of behaviour 61 of agent-apis: a seen list `Enter`, `p`, `l`, `y`
+      and `d` (which forgets it); a kept recorded service `p`, `w`, `l`, `o`, `y`, `Y` and `d`,
+      with `c` only while `proposed = true` holds; a service with a description adds `t` and
+      `r` in place of `p`, `r` only while it is on, and `c` while it is proposed or has
+      operations added or gone to mark as seen; a try `Enter`, `l`, `y`, and `t` on a running
+      try of `:api add` that takes a token; a file with an error `Enter`, `l`, `o`, `y`, `Y` and
+      `d`; a token without a service `d`. `w` says what it does now (`w turn writes on`), and a
+      proposal with writes off has none until `c`, since writes are turned on only after the
+      confirmation (agent-apis behaviour 43). A key the hint leaves out still says why when
+      pressed, because a habit from another row should not fail in silence.
     - **`p` on a seen list's or a kept recorded service's row opens its picker,** as `Enter`
       then `p` would, and `Esc` there shows the view: one key from the list to the choice the
       row asks for.
@@ -3846,8 +3848,9 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
       longest word.
     - **Requests are named by method and path wherever the user decides or reads,** as
       behaviour 17's question names them: `:api confirm`'s question on a recorded file, such as
-      `confirm API shop on shop.example for "weekly groceries"? 1 read (GET /api/basket) · ...`,
-      with the purpose escaped as the proposal escapes it; the view's `only` line and its
+      `confirm API shop on shop.example for "weekly groceries"? 2 of 9 operations · 1 read ...`,
+      the count first where a cut line still shows it and the purpose escaped as the proposal
+      escapes it; the view's `only` line and its
       values' operations; the picker's rows and notices; and the purpose prompt, which reads
       `keep shop (1 read, 1 change, asked each time) for:` under
       `always sends storeId K204, as the site did`. The id stays where an agent's name for it is

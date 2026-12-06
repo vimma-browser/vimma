@@ -5818,6 +5818,7 @@ export const ApiHost = {
         let operations = null;
         let wider = "";
         let unseen = 0;
+        let confirmable = false;
         /** @type {string | null} */
         let error = null;
         /** @type {number | null} */
@@ -5834,7 +5835,10 @@ export const ApiHost = {
             const count = (only) => operationsText(countsOf(entry.index, s, only));
             operations = count(s.only);
             if (w) wider = count(w.service.only);
-            unseen = (await opsSinceApproved(s, entry.index))?.added.length ?? 0;
+            const since = await opsSinceApproved(s, entry.index);
+            unseen = since?.added.length ?? 0;
+            // recorded-apis decision 70: `c` marks operations gone since too (confirmPlan).
+            confirmable = !!since && (since.added.length > 0 || since.gone.length > 0);
           }
           // Behaviour 65: since when; why, too, when no index says what the service has.
           unreachable = problem?.since ?? null;
@@ -5858,6 +5862,7 @@ export const ApiHost = {
           off: !s.enabled,
           operations,
           unseen,
+          ...(confirmable ? { confirmable } : {}),
           unreachable,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
           paused: rates.servicePause(s, Date.now()),

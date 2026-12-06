@@ -478,8 +478,8 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
     const listHint = () => list()?.querySelector(".vimma-picker-hint")?.textContent;
     Assert.equal(
       listHint(),
-      "Enter view · t token · w turn writes on · c confirm · r refresh · l log · o file · " +
-        "y name · Y path · d remove · j/k move · / search · Esc close",
+      "Enter view · t token · c confirm · r refresh · l log · o file · y name · Y path · " +
+        "d remove · j/k move · / search · Esc close",
       "the hint names the keys of the proposed service's row",
     );
     EventUtils.synthesizeKey("k");

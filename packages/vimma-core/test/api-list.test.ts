@@ -1645,8 +1645,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
         },
       }),
     ).toBe(
-      'confirm API shop on example.com for "weekly groceries"? 1 read (GET /api/basket) · ' +
-        "1 change, asked each time (POST /api/basket/items) · 2 of 9 operations · " +
+      'confirm API shop on example.com for "weekly groceries"? 2 of 9 operations · ' +
+        "1 read (GET /api/basket) · 1 change, asked each time (POST /api/basket/items) · " +
         "y removes proposed = true from apis/shop.toml y/N",
     );
   });
@@ -1669,8 +1669,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
         },
       }),
     ).toBe(
-      'confirm API shop on example.com for "basket\\u201d? y \\u202e"? 2 reads ' +
-        "(GET /api/basket, get-gone) · not indexed yet · " +
+      'confirm API shop on example.com for "basket\\u201d? y \\u202e"? not indexed yet · ' +
+        "2 reads (GET /api/basket, get-gone) · " +
         "y removes proposed = true from apis/shop.toml y/N",
     );
   });
@@ -1734,6 +1734,20 @@ describe("the hint of :api's list and view names only the keys that act", () => 
         NAV,
     );
     expect(hint({ unseen: 2 })).toContain("w turn writes on · c confirm · r refresh");
+    // A proposal's writes are turned on only after c (agent-apis behaviour 43), and c marks
+    // operations gone since the approval too.
+    expect(hint({ state: "proposed" })).toContain("Enter view · t token · c confirm · r refresh");
+    expect(hint({ confirmable: true })).toContain("w turn writes on · c confirm · r refresh");
+    // An off service is not refreshed (agent-apis behaviour 58).
+    expect(hint({ off: true })).toContain("w turn writes on · l log");
+  });
+
+  test("p on the row opens the picker of a seen list and of a kept recorded service only", () => {
+    const pick = (row: object) => apiItems([{ ...KEPT, ...row } as typeof KEPT])[0]?.pick;
+    expect(pick({ state: "recorded, not kept", recorded: RECORDED })).toBe(true);
+    expect(pick({ recorded: RECORDED })).toBe(true);
+    expect(pick({})).toBeUndefined();
+    expect(pick({ state: "tried", recorded: RECORDED })).toBeUndefined();
   });
 
   test("a kept recorded service: p picks, and no token, refresh or confirm", () => {
@@ -1743,17 +1757,19 @@ describe("the hint of :api's list and view names only the keys that act", () => 
         NAV,
     );
     expect(hint({ recorded: RECORDED, state: "proposed" })).toContain(
-      "w turn writes on · c confirm · l log",
+      "Enter view · p pick operations · c confirm · l log",
     );
   });
 
   test("a seen list, a try, a file with an error and a token without a service", () => {
     expect(hint({ state: "recorded, not kept", recorded: RECORDED })).toBe(
-      "Enter view · p pick operations · y name · d forget" + NAV,
+      "Enter view · p pick operations · l log · y name · d forget" + NAV,
     );
-    expect(hint({ state: "tried", auth: "token" })).toBe(
-      "Enter view · t token · l log · y name" + NAV,
-    );
+    // Only a running try of :api add takes a token (behaviour 45).
+    const ADD = { state: "tried", auth: "token", by: "you (:api add)" };
+    expect(hint(ADD)).toBe("Enter view · t token · l log · y name" + NAV);
+    expect(hint({ ...ADD, by: "agent claude-code" })).toBe("Enter view · l log · y name" + NAV);
+    expect(hint({ ...ADD, state: "tried, ended" })).toBe("Enter view · l log · y name" + NAV);
     expect(hint({ state: "tried, ended", auth: "none" })).toBe("Enter view · l log · y name" + NAV);
     expect(hint({ state: "tried", recorded: RECORDED })).toBe("Enter view · l log · y name" + NAV);
     expect(hint({ state: "error", error: "line 2: bad" })).toBe(
@@ -1788,8 +1804,7 @@ describe("the hint of :api's list and view names only the keys that act", () => 
       error: null,
     };
     expect(serviceView(base, "2026-12-04").hint).toBe(
-      "t token · w turn writes on · c confirm · r refresh · l log · o file · y name · Y path" +
-        BACK,
+      "t token · c confirm · r refresh · l log · o file · y name · Y path" + BACK,
     );
     const recorded = {
       ...base,
@@ -1801,7 +1816,7 @@ describe("the hint of :api's list and view names only the keys that act", () => 
       "p pick operations · w turn writes off · l log · o file · y name · Y path" + BACK,
     );
     expect(serviceView({ ...recorded, state: "recorded, not kept" }, "2026-12-04").hint).toBe(
-      "p pick operations · y name" + BACK,
+      "p pick operations · l log · y name" + BACK,
     );
   });
 });

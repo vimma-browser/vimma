@@ -420,7 +420,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     }
   });
 
-  // Decision 69: a row leads with its method and path, which a person checks against the address
+  // Decision 70: a row leads with its method and path, which a person checks against the address
   // bar; the id, which agents name it by, ends the selected row's detail.
   test("the lines: the mark, the route and its kind; the selected row adds host, fields, id", () => {
     const s = after([...to(POST), "r", ...to(GET), "space"]);

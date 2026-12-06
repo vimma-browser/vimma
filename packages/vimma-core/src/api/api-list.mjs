@@ -66,6 +66,8 @@ import { quoteLikes } from "../text/strings.mjs";
  *   last good index staying in force, until one succeeds (behaviour 65)
  * @property {number} [unseen]  the operations a refresh added under `only` since the user last
  *   approved (behaviour 56)
+ * @property {boolean} [confirmable]  operations were added or are gone under `only` since the
+ *   user last approved, which `:api confirm` marks as seen (recorded-apis decision 70)
  * @property {{ site: string, day: string, excluded: number, telemetry?: number, stale?: number,
  *   age?: string | null } | null} [recorded]  a recorded service's or a seen list's site, the day
  *   its recording stopped and the requests it left out (docs/specs/recorded-apis.md behaviours 8
@@ -153,8 +155,10 @@ const seenUse = ({ here = false } = {}) =>
  * @property {string} name
  * @property {boolean} recorded  a recorded service, a seen list or a recorded try
  * @property {boolean} write
- * @property {boolean} tokenTry  a try that takes a token (behaviour 45)
+ * @property {boolean} tokenTry  a running try of `:api add` of a service that takes a token:
+ *   the one try `:api token` takes (behaviour 45)
  * @property {boolean} unseen  operations added or gone since they were approved (behaviour 56)
+ * @property {boolean} off  turned off (behaviour 58), which `:api refresh` refuses
  */
 
 /**
@@ -171,20 +175,22 @@ function keysOf(f, row) {
   /** @type {string[]} */
   let keys;
   if (f.state === "token") return row ? ["d"] : [];
-  if (f.state === SEEN_STATE) keys = ["enter", PICK_KEY, ...copy, "d"];
+  if (f.state === SEEN_STATE) keys = ["enter", PICK_KEY, "l", ...copy, "d"];
   else if (f.state === "error") keys = ["enter", "l", "o", ...copy, ...path, "d"];
   else if (f.state === "tried" || f.state === "tried, ended") {
     keys = ["enter", ...(f.tokenTry && !f.recorded ? ["t"] : []), "l", ...copy];
   } else {
     // A recorded service takes no token and is refreshed by a new recording (behaviours 24 and
     // 29); `c` confirms a proposal, or records the operations a refresh added as seen.
+    // `w` cannot turn writes on before `c` confirms a proposal (agent-apis behaviour 43), and
+    // an off service is not refreshed (behaviour 58).
     const confirms = f.state === "proposed" || (!f.recorded && f.unseen);
     keys = [
       "enter",
       ...(f.recorded ? [PICK_KEY] : ["t"]),
-      "w",
+      ...(f.state !== "proposed" || f.write ? ["w"] : []),
       ...(confirms ? ["c"] : []),
-      ...(f.recorded ? [] : ["r"]),
+      ...(f.recorded || f.off ? [] : ["r"]),
       "l",
       "o",
       ...copy,
@@ -226,6 +232,13 @@ const KEY_WORDS = {
   o: "file",
   y: "name",
 };
+
+/**
+ * Whether a row or view is a running try of `:api add`, whose token `:api token` takes: an
+ * agent's try or an ended one takes none (ApiHost.tryTokenTarget).
+ * @param {string} state @param {string | undefined} by  the row's `by`
+ */
+const addTry = (state, by) => state === "tried" && !!by && !by.startsWith("agent ");
 
 /** The list's own keys, after a row's. */
 const LIST_NAV = "j/k move · / search · Esc close";
@@ -310,7 +323,7 @@ export function apiItems(rows, today = "") {
       let parts;
       const rec = r.recorded;
       if (r.state === SEEN_STATE && rec) {
-        // recorded-apis behaviour 14: shapes in memory, not a file. Decision 69: the next step
+        // recorded-apis behaviour 14: shapes in memory, not a file. Decision 70: the next step
         // first, so that a row cut at the dialog's width still shows it.
         parts = [
           seenUse(),
@@ -396,8 +409,9 @@ export function apiItems(rows, today = "") {
         name: r.name,
         recorded: !!rec,
         write: r.write,
-        tokenTry: r.auth === "token" || r.auth === "basic",
-        unseen: !!r.unseen,
+        tokenTry: addTry(r.state, r.by) && (r.auth === "token" || r.auth === "basic"),
+        unseen: !!(r.confirmable ?? r.unseen),
+        off: !!r.off,
       };
       return {
         kind: /** @type {const} */ ("api"),
@@ -412,7 +426,7 @@ export function apiItems(rows, today = "") {
         detail: parts.join(" · "),
         active: false,
         hint: hintOf(facts, true),
-        // Decision 69: PICK_KEY on the row opens the picker its view opens.
+        // Decision 70: PICK_KEY on the row opens the picker its view opens.
         ...(keysOf(facts, true).includes(PICK_KEY) ? { pick: /** @type {const} */ (true) } : {}),
       };
     });
@@ -640,10 +654,11 @@ export function confirmQuestion(s) {
     // question escapes it, so that it cannot seem to end the quotes before Vimma's facts.
     const forWhat =
       s.purpose === null ? "" : ` for ${shownName(quoteLikes(JSON.stringify(s.purpose)))}`;
+    // The count first, where a line cut at the bar's width still shows it.
     const listed = [
+      s.operations ?? "not indexed yet",
       ...(reads.length ? [`${counted(reads.length, "read")} (${of(reads)})`] : []),
       ...(writes.length ? [`${changesWord(writes.length)} (${of(writes)})`] : []),
-      s.operations ?? "not indexed yet",
     ].join(" · ");
     return (
       `confirm API ${s.name} on ${shownName(site)}${forWhat}? ${listed} · y removes ` +
@@ -847,8 +862,9 @@ export function serviceView(v, today) {
     name: v.name,
     recorded: !!rec,
     write: !!v.write,
-    tokenTry: v.auth === "token" || v.auth === "basic",
+    tokenTry: addTry(v.state, v.by) && (v.auth === "token" || v.auth === "basic"),
     unseen: !!(v.seen?.added.length || v.seen?.gone.length),
+    off: !!v.off,
   };
   const state =
     v.state === "error"
@@ -1096,7 +1112,7 @@ const valueText = (s) =>
  */
 function recordedValues(rec, line) {
   const plain = valueText;
-  // Decision 69: the operations a value goes with by method and path, as the lines above name them.
+  // Decision 70: the operations a value goes with by method and path, as the lines above name them.
   const routes = routeTexts(
     rec.operations.map((op) => op.id),
     rec.operations.map((op) => [op.id, ...routeOf(op, rec.site)]),
@@ -1187,7 +1203,7 @@ function pickDetail(op) {
   } else if (op.body?.type === "other") parts.push(`body ${op.body.contentType}`);
   if (typeof op.accept === "string") parts.push(`sends Accept ${op.accept}`);
   if (typeof op.contentType === "string") parts.push(`sends Content-Type ${op.contentType}`);
-  // Decision 69: the id last, which agents name the operation by and the row no longer shows.
+  // Decision 70: the id last, which agents name the operation by and the row no longer shows.
   parts.push(`id ${op.id}`);
   // A page's requests made every part of it (the spec's "A page can plant only shapes").
   return shownName(parts.join(" · "));
@@ -1435,7 +1451,7 @@ export function pickKeepLabel(state) {
   const nWrites = kept.length - nReads;
   const what = [
     ...(nReads ? [counted(nReads, "read")] : []),
-    // Decision 69: in the words of a proposal's question (behaviour 17).
+    // Decision 70: in the words of a proposal's question (behaviour 17).
     ...(nWrites ? [changesWord(nWrites)] : []),
   ].join(", ");
   const values = pickValues(state).length;
@@ -1590,6 +1606,7 @@ export function tokenItems(tokens) {
           write: false,
           tokenTry: false,
           unseen: false,
+          off: false,
         },
         true,
       ),
