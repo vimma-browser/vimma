@@ -29,6 +29,10 @@
 //                                    (401 signed out)
 //   GET    /api/products/{1..20}     a product (public; 404 past 9); `lang` is accepted
 //   GET    /api/search?q=&first=     products whose name holds q
+//   GET    /api/visitor/search?q=&sessionId=   the search with a visitor's session id that the
+//                                    page keeps in its own storage (`sessions.grs`, a JSON entry
+//                                    whose `id` is `vs-` and 16 hex digits): 400 "Invalid user"
+//                                    without one, as Verkkokauppa's search answers
 //   GET    /api/v2/search?filter[q]=&page[size]=   the same search as JSON:API names it, with an
 //                                    ETag and `no-cache`, so that the browser revalidates it
 //   GET    /api/catalog/search?q=    the search in the shop's own media type, as a site that
@@ -530,6 +534,15 @@ function api(request, state, body) {
       items: hits.slice(0, first),
     });
   }
+  if (path === "/api/visitor/search" && method === "GET") {
+    // A visitor's session id from the page's own storage, as Verkkokauppa's search wants it.
+    if (!/^vs-[0-9a-f]{16}$/.test(params.get("sessionId") ?? "")) {
+      return reply(400, { error: "Invalid user" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, { total: hits.length, items: hits.slice(0, 10) });
+  }
   if (path === "/api/v2/search" && method === "GET") {
     const q = (params.get("filter[q]") ?? "").toLowerCase();
     const size = Number(params.get("page[size]")) || 10;
@@ -917,6 +930,7 @@ function apiPaths() {
     "/api/session",
     "/api/search",
     "/api/v2/search",
+    "/api/visitor/search",
     "/api/catalog/search",
     "/api/store/search",
     "/api/store/token",

@@ -46,14 +46,14 @@ import {
 import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
-import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
+import { STORAGE_KEY, hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 import { changeText } from "./api-allowance.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
-/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.mjs" */
 /** @import { GraphqlShape } from "./recorded-description.mjs" */
 /** @import { RecordedCall } from "./recorded-index.mjs" */
 
@@ -178,14 +178,35 @@ const FILLED = "[recorded]";
 const FETCHED = "[fetched]";
 
 /**
+ * A page storage source of a derived parameter (behaviour 71), checked and copied: a key
+ * STORAGE_KEY allows, one of the site's own hosts, and a field of one to three names or none.
+ * @param {Record<string, unknown>} from @param {string} site @param {() => never} unusable
+ * @returns {Readonly<StorageSource>}
+ */
+function storageSourceOf(from, site, unusable) {
+  const keys = Object.keys(from).sort().join(",");
+  if (keys !== "host,storage" && keys !== "field,host,storage") return unusable();
+  const { storage, host, field } = from;
+  if (typeof storage !== "string" || !STORAGE_KEY.test(storage)) return unusable();
+  if (typeof host !== "string" || !HOST.test(host) || !ownHost(site, host)) return unusable();
+  if (field === undefined) return Object.freeze({ storage, host });
+  if (typeof field !== "string") return unusable();
+  if (!field.split(".").every((n) => FIELD_PART.test(n)) || field.split(".").length > 3) {
+    return unusable();
+  }
+  return Object.freeze({ storage, host, field });
+}
+
+/**
  * The derived parameters of an entry (behaviour 63), checked and copied: each a path parameter,
  * a query parameter or a top-level field of the JSON or form body of the operation itself, named
- * once, each source as a derived header's (derivedOf). A GraphQL operation has none.
+ * once, each source as a derived header's (derivedOf) or an entry of the page storage of one of
+ * the site's own hosts (behaviour 71). A GraphQL operation has none.
  * @param {unknown} list @param {Operation} op @param {RecordedCall} rec @param {ApiIndex} index
- * @param {() => never} unusable
+ * @param {string} site @param {() => never} unusable
  * @returns {readonly DerivedParam[]}
  */
-function derivedParamsOf(list, op, rec, index, unusable) {
+function derivedParamsOf(list, op, rec, index, site, unusable) {
   if (list === undefined) return Object.freeze([]);
   if (!Array.isArray(list) || rec.graphql !== undefined) return unusable();
   const seen = new Set();
@@ -202,6 +223,10 @@ function derivedParamsOf(list, op, rec, index, unusable) {
             (op.body?.media === "json" || op.body?.media === "form") &&
             rec.bodyFields.includes(name);
       if (!holds) unusable();
+      if (Object.hasOwn(d.from, "storage")) {
+        const from = storageSourceOf(d.from, site, unusable);
+        return Object.freeze({ in: /** @type {DerivedParam["in"]} */ (place), name, from });
+      }
       // The source is held to a derived header's rules, under a stand-in header's name.
       const [checked] = derivedOf([{ header: "X-Derived", from: d.from }], index, unusable);
       const { from } = /** @type {DerivedValue} */ (checked);
@@ -568,7 +593,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   const bodyless = op.method === "GET" || op.method === "HEAD";
   if (bodyless && op.body !== null && rec.graphql === undefined) unusable();
   const derived = derivedOf(rec.derived, index, unusable);
-  const derivedParams = derivedParamsOf(rec.derivedParams, op, rec, index, unusable);
+  const derivedParams = derivedParamsOf(rec.derivedParams, op, rec, index, site, unusable);
   if (rec.headers !== undefined) {
     if (!Array.isArray(rec.headers) || !rec.headers.every(isHeaderName)) unusable();
   }
