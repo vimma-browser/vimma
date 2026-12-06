@@ -5004,6 +5004,13 @@ question waits in its conversation for as long as the task runs:
   own agent is given the API tools from the step after its recording starts, and in the
   conversation's later tasks while that recording waits to be proposed, so "propose what you
   recorded" in a new message works too.
+- **Until you keep it, a recording waits in memory** and is gone when Vimma quits. Its stop
+  says so and names the two ways to keep it:
+
+  ```text
+  recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+  ```
+
 - **Values the site sends every time** let the agent's calls work where the shapes alone
   would be refused: a store's id, or the build number of the site's script, without which a
   shop may answer "Client version is too old". A recording keeps such a value only when the
@@ -5055,7 +5062,7 @@ question waits in its conversation for as long as the task runs:
   those, and its stop says so, as the agent's result and `:api`'s view of it do:
 
   ```text
-  recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
+  recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
   ```
 
   The agent then uses the site's pages for that part. Of a request to another host Vimma

@@ -1132,25 +1132,30 @@ describe("the recording's question and stop notices", () => {
 
   test("each stop names its reason, the operations seen and those left out", () => {
     const base = { name: "shop", operations: 9, excluded: 0, minutes: 30, requests: 1000 };
+    // Walk-through item 2: a recording waits in memory only, so its stop says so and names
+    // the way to keep it.
+    const keep =
+      " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when " +
+      "Vimma quits";
     expect(recordStopText({ ...base, reason: "command" })).toBe(
-      "recording shop stopped: 9 operations seen (:api lists them)",
+      `recording shop stopped: 9 operations seen${keep}`,
     );
     expect(recordStopText({ ...base, operations: 1, excluded: 3, reason: "command" })).toBe(
-      "recording shop stopped: 1 operation seen, 3 requests not recorded (order or payment) " +
-        "(:api lists them)",
+      `recording shop stopped: 1 operation seen, 3 requests not recorded (order or payment)${keep}`,
     );
     expect(recordStopText({ ...base, excluded: 1, reason: "command" })).toContain(
       "1 request not recorded (order or payment)",
     );
     expect(recordStopText({ ...base, excluded: 2, telemetry: 4, reason: "command" })).toBe(
       "recording shop stopped: 9 operations seen, 2 requests not recorded (order or payment), " +
-        "4 requests not recorded (telemetry) (:api lists them)",
+        `4 requests not recorded (telemetry)${keep}`,
     );
+    // Nothing to keep: the left-out requests are still listed in :api.
     expect(recordStopText({ ...base, operations: 0, telemetry: 1, reason: "command" })).toBe(
       "recording shop stopped: no operation seen, 1 request not recorded (telemetry) " +
         "(:api lists them)",
     );
-    // Behaviour 69: what the recording did not cover, after the counts.
+    // Behaviour 69: what the recording did not cover, after the counts; the way to keep it last.
     expect(
       recordStopText({
         ...base,
@@ -1159,8 +1164,8 @@ describe("the recording's question and stop notices", () => {
         notCovered: { pageData: 7, hosts: { "a81f-dsn.search.example": 9 }, elsewhere: 0 },
       }),
     ).toBe(
-      "recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, " +
-        "not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover",
+      "recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · " +
+        `9 requests went to a81f-dsn.search.example, which a recording does not cover${keep}`,
     );
     expect(
       recordStopText({
@@ -1181,7 +1186,6 @@ describe("the recording's question and stop notices", () => {
     const why = {
       "tab-closed": "the tab it started on closed",
       "workspace-closed": "the agent workspace was closed",
-      quit: "Vimma quit",
       "mcp-off": "MCP was turned off",
       "feature-off": "recorded APIs were turned off",
       time: "it ran 30 minutes ([mcp] record_max_minutes)",
@@ -1189,9 +1193,13 @@ describe("the recording's question and stop notices", () => {
     } as const;
     for (const [reason, text] of Object.entries(why)) {
       expect(recordStopText({ ...base, reason: reason as keyof typeof why })).toBe(
-        `recording shop stopped, ${text}: 9 operations seen (:api lists them)`,
+        `recording shop stopped, ${text}: 9 operations seen${keep}`,
       );
     }
+    // At quit the operations are already gone, so nothing offers to keep them.
+    expect(recordStopText({ ...base, reason: "quit" })).toBe(
+      "recording shop stopped, Vimma quit: 9 operations seen",
+    );
     expect(recordStopText({ ...base, minutes: 1, reason: "time" })).toContain("it ran 1 minute ");
     expect(recordStopText({ ...base, operations: 0, reason: "command" })).toBe(
       "recording shop stopped: no operation seen",

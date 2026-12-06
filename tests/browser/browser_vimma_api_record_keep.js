@@ -122,8 +122,9 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     await until(
       () =>
         shopNoticeText() ===
-        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment) " +
-          "(:api lists them)",
+        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment)" +
+          " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone " +
+          "when Vimma quits",
       "the stop says what it saw",
     );
 
