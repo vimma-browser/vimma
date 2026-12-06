@@ -32,7 +32,9 @@ import {
   MIN_PROPOSED_IDS,
   RECORDED_ID,
   isOwnHost,
+  changesWord,
   routeOf,
+  routeTexts,
 } from "./recorded-description.mjs";
 import { keptFor } from "./recorded-constants.mjs";
 import { isCheckoutBasket, relabelRefusal } from "./recorded-index.mjs";
@@ -406,26 +408,6 @@ export function mediaGroups(media) {
 const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
- * Each id as `:mcp log` names it (behaviour 17): its method and path (routeOf), the id after it
- * when two ids share both, and the id alone when the proposal holds no route for it.
- * @param {readonly string[]} ids @param {readonly (readonly string[])[]} routes
- * @returns {Map<string, string>}
- */
-function routeTexts(ids, routes) {
-  const byId = new Map(routes.map(([id, method, where, name]) => [id, [method, where, name]]));
-  /** @type {Map<string, string>} */
-  const shown = new Map();
-  for (const id of ids) {
-    const r = byId.get(id);
-    shown.set(id, r ? `${r[0]} ${r[1]}${r[2] ? ` ${r[2]}` : ""}` : id);
-  }
-  const counts = new Map();
-  for (const t of shown.values()) counts.set(t, (counts.get(t) ?? 0) + 1);
-  for (const [id, t] of shown) if (counts.get(t) > 1 && t !== id) shown.set(id, `${t} ${id}`);
-  return shown;
-}
-
-/**
  * The operations a question lists, as `:mcp log` shows them: reads, then changes, which ask each
  * time (behaviour 26), then the searches sent by `POST` that `r` would keep as reads (behaviour
  * 68), each by its method and path.
@@ -443,9 +425,6 @@ const listed = (reads, writes, searches, shown) => {
       : []),
   ].join(" · ");
 };
-
-/** What a question says of its writes (behaviour 26). @param {number} n */
-export const changesWord = (n) => `${counted(n, "change")}, asked each time`;
 
 /**
  * What a question says of its searches sent by `POST` (behaviour 68). @param {number} n

@@ -257,8 +257,13 @@ to RA8 and RA12 hold as they are written.
   [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   A recording that still runs is refused in core alone until the recorder runs one.
-  The picker is yours alone: `p` in a seen list's view in `:api` opens it, and no agent command
-  reaches it, within what `:control on` grants (S13). Its Enter keeps the operations you marked with the purpose you type (empty: the site and the day of the recording) and asks nothing
+  The picker is yours alone: `p` on a seen list's row or in its view in `:api` opens it, and no
+  agent command reaches it, within what `:control on` grants (S13). Its rows and notices name
+  each operation by its method and path, the host shown when it is not the site's, two that
+  share both told apart by their ids, and the selected row's detail adds its full host and its
+  id (decision 69):
+  [`two operations on the same method and path are told apart by their ids`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`p_on_a_seen_list_row_opens_the_picker_from_the_list`](../../tests/browser/browser_vimma_api_record_picker.js). Its Enter keeps the operations you marked with the purpose you type (empty: the site and the day of the recording) and asks nothing
   more, since marking them is the choice (decision 8); it checks what a proposal's keep checks
   (ids the seen list holds, on the site's own hosts, that Vimma can send, at most 100, a
   service file's cap), writes
@@ -284,6 +289,12 @@ to RA8 and RA12 hold as they are written.
   [`the picker of a kept service may label an id of the edited only, and no other`](../../packages/vimma-core/test/apis-file.test.ts),
   [`p_on_a_kept_service_adds_and_drops_operations`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`taking_a_label_off_leaves_writes_off`](../../tests/browser/browser_vimma_api_record_picker.js). A label taken off turns no write on, and a picker keep and a `y` to a new recording of the same name never run at once.
+  `:api confirm` on a file with a hand-written `proposed = true` asks with the purpose first, in
+  quotes with quote look-alikes and bidi controls escaped as a proposal's are, then each
+  operation by its method and path, reads before changes, and an id the description does not
+  hold by its id, so that nothing in it reads as Vimma's own words (decision 69):
+  [`:api confirm's recorded question escapes the purpose and names an unknown id`](../../packages/vimma-core/test/api-list.test.ts),
+  [`api_commands_on_a_recorded_service`](../../tests/browser/browser_vimma_api_record_propose.js).
   No key renames an id, because a new recording's diff compares ids (RA13):
   [`the refusal agrees with the index: a label is refused exactly when read_ops would not apply`](../../packages/vimma-core/test/api-record-pick.test.ts),
   [`a label the index would not apply is refused, as is one outside only`](../../packages/vimma-core/test/api-record-pick.test.ts),

@@ -487,9 +487,11 @@ add_task(async function api_commands_on_a_recorded_service() {
     await until(() => promptText().includes("confirm API shop"), "the question");
     Assert.stringContains(
       promptText(),
-      `confirm API shop (recorded) on example.com? the agent says "${PURPOSE}" · ` +
-        `2 operations (of 9; only): ` +
-        `${READ} (reads); ${WRITE} (writes, asked)`,
+      // recorded-apis decision 69: the purpose first and each operation by method and path,
+      // as the proposal's question named them.
+      `confirm API shop on example.com for "${PURPOSE}"? 1 read (GET /api/basket) · ` +
+        "1 change, asked each time (POST /api/basket/items) · 2 operations (of 9; only) · " +
+        "y removes proposed = true from apis/shop.toml y/N",
     );
     EventUtils.synthesizeKey("n", {});
     await until(() => !promptText(), "answered");

@@ -4603,8 +4603,10 @@ scroll it, and `Esc` or `q` returns to the list. The view shows:
 - the file. A file with an error shows what could still be read, then the error with its line.
 
 These keys act on the selected service, in the list and in its view, so you need not type its
-name. Each does what its command does, with the same question and notice, and a key that does
-not apply says why:
+name. The hint at the top names only the keys that act on the selected row or the service shown:
+a recorded service has no token to enter or description to download, and `c` is there only
+while there is something to confirm. Each key does what its command does, with the same
+question and notice, and a key that does not apply says why:
 
 | Key | What it does                                                                                        |
 | --- | --------------------------------------------------------------------------------------------------- |
@@ -5138,8 +5140,10 @@ An agent asks at most 3 times a minute and 10 times on one connection (or in one
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
 
-To keep a recording yourself, stop it, open it in `:api` (`Enter`) and press `p`. In the
-picker, `j` and `k` move, `space` marks an operation, and `Enter` keeps the marked ones. The
+To keep a recording yourself, stop it, select it in `:api` and press `p` (in the list or in its
+view). The picker names each request by its method and path, such as `GET /api/basket`, as the
+address bar would; the selected row adds its host, its fields and the id agents call it by. In
+the picker, `j` and `k` move, `space` marks an operation, and `Enter` keeps the marked ones. The
 purpose prompt that follows is optional: `Enter` alone keeps the service with the site and the
 day you recorded it, such as `shop.example, recorded 2026-12-06`. A search the site sends as
 a `POST` counts as a write and asks before each call; `r` on it lets it run without a question
@@ -5162,8 +5166,8 @@ shop was recorded again on shop.example: 1 changed: get-api-search · no longer 
 kept as they were, and one that was stale stays stale until a recording sees it again. `n`
 keeps everything as it was. Writes still ask, and every value a `y` writes is listed first.
 
-To add or drop kept operations without recording again, open the service in `:api` (`Enter`)
-and press `p`: the picker shows every recorded operation with the kept ones marked. `space`
+To add or drop kept operations without recording again, select the service in `:api` and press
+`p`: the picker shows every recorded operation with the kept ones marked. `space`
 marks or unmarks one, `r` lets a search run without a question, and `Enter` keeps the marks at
 once. Marking a write turns writes on for the service, and keeping none turns them off.
 

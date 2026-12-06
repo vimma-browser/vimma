@@ -621,7 +621,8 @@ export function isOwnHost(site, host) {
  * `api.shop.example`), and a GraphQL operation's name or "". A question names an operation this
  * way, since a person can check a method and a path against the address bar, and an id is a
  * slug Vimma made of them.
- * @param {Pick<RecordedOperation, "method" | "host" | "path" | "graphql">} op
+ * @param {{ method: string, host: string, path: string,
+ *   graphql?: { name?: string | null } | null }} op
  * @param {string} site
  * @returns {[string, string, string]}  method, where, GraphQL name
  */
@@ -629,6 +630,33 @@ export function routeOf(op, site) {
   const where = op.host === site || op.host === `www.${site}` ? op.path : `${op.host}${op.path}`;
   return [op.method, where, op.graphql?.name ?? ""];
 }
+
+/**
+ * Each id as `:mcp log` names it (behaviour 17): its method and path (routeOf), the id after it
+ * when two ids share both, and the id alone when the proposal holds no route for it.
+ * @param {readonly string[]} ids @param {readonly (readonly string[])[]} routes
+ * @returns {Map<string, string>}
+ */
+export function routeTexts(ids, routes) {
+  const byId = new Map(routes.map(([id, method, where, name]) => [id, [method, where, name]]));
+  /** @type {Map<string, string>} */
+  const shown = new Map();
+  for (const id of ids) {
+    const r = byId.get(id);
+    shown.set(id, r ? `${r[0]} ${r[1]}${r[2] ? ` ${r[2]}` : ""}` : id);
+  }
+  const counts = new Map();
+  for (const t of shown.values()) counts.set(t, (counts.get(t) ?? 0) + 1);
+  for (const [id, t] of shown) if (counts.get(t) > 1 && t !== id) shown.set(id, `${t} ${id}`);
+  return shown;
+}
+
+/**
+ * What a question says of its writes (behaviour 26): `:api confirm`'s and a proposal's alike.
+ * @param {number} n
+ */
+export const changesWord = (n) =>
+  `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} change${n === 1 ? "" : "s"}, asked each time`;
 
 /**
  * The days since 1970 of a "YYYY-MM-DD" that names a real day, or null.

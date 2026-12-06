@@ -18,6 +18,7 @@ import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.mjs";
 import { RECORD_SENTENCES } from "../api/api-services.mjs";
+import { quoteLikes } from "../text/strings.mjs";
 import { textWidth } from "../text/textwidth.mjs";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.mjs";
 
@@ -609,18 +610,6 @@ function shownPurpose(purpose) {
   const text = truncate(whole, PURPOSE_COLUMNS, "end");
   return { text: exact(quoteLikes(JSON.stringify(text))), cut: text !== whole };
 }
-
-/**
- * Quote marks other than `"` (typographic, guillemets, full-width, CJK corner brackets) as
- * \u escapes: the purpose comes before Vimma's facts, and one of them could look like the end
- * of its quotes. Letters outside ASCII stay as they are.
- * @param {string} s
- */
-const quoteLikes = (s) =>
-  s.replace(
-    /[\p{Pi}\p{Pf}\uFF02\uFF07\u2033\u2036\u3003\u300C-\u300F\u301D-\u301F]/gu,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
 
 /**
  * A recorded service's proposal as its question shows it (docs/specs/recorded-apis.md behaviours

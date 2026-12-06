@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The picker of a seen list's operations (docs/specs/recorded-apis.md behaviour 20, decisions 8
-// and 20), drawn in `:api`'s dialog in place of the seen list's view: a row a seen operation,
-// with its mark, its id and whether it reads or writes, and the selected row's method, path
-// template and field names under it. What the keys do is core api-list.mjs (pickKey); this module
+// The picker of a seen list's operations (docs/specs/recorded-apis.md behaviour 20, decisions 8,
+// 20 and 69), drawn in `:api`'s dialog in place of the seen list's view: a row a seen operation,
+// with its mark, its method and path and whether it reads or writes, and the selected row's
+// host, path template, field names and id under it. What the keys do is core api-list.mjs (pickKey); this module
 // only draws a PickState, as text, never markup: every id, path and name came from a page's
 // requests.
 
@@ -14,10 +14,6 @@ import { pickLines } from "../core/api-list.mjs";
 /** @import { PickState } from "../core/api-list.mjs" */
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-
-/** The hint of a seen list's view: `p` opens the picker; the keys of a service do not apply. */
-export const SEEN_VIEW_HINT =
-  "j/k scroll · p pick operations to keep · l log · y name · Esc or q back to the list";
 
 /**
  * The picker's hint (decision 65): `j` and `k` move as in the list and the view, and Enter keeps.
@@ -75,6 +71,8 @@ export class ApiRecordPick {
       ...rows.map((r, i) => {
         const li = el("li", `vimma-picker-row${r.problem ? " vimma-picker-problem" : ""}`);
         li.id = `vimma-api-pick-${i}`;
+        // The row's text is its method and path (decision 69); the id stays on the element.
+        li.dataset.id = r.id;
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", String(r.selected));
         // The mark, said to a screen reader as a checked option.
