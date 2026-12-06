@@ -40,6 +40,7 @@ import {
   confirmQuestion,
   forgetTokenQuestion,
   pickKeepLabel,
+  pickKeptValues,
   pickState,
   removeQuestion,
   serviceView,
@@ -195,13 +196,15 @@ export async function apiPick(id) {
  * @param {PickState} pick  the picker as it was
  * @param {{ say: Say, prompt: (options: { label: string, value?: string,
  *   placeholder?: string, submit: (text: string) => void, escape?: () => void,
- *   dropHeld?: boolean }) => boolean,
+ *   dropHeld?: boolean, above?: string }) => boolean,
  *   back: () => void }} ui  `back`: the picker again, as it was
  * @param {string} [value]  the purpose typed before, when it is asked for again
  */
 export function askKeepPicked(keep, pick, ui, value = "") {
   ui.prompt({
     label: pickKeepLabel(pick),
+    // Behaviour 60: no question follows, so the values the keep writes are listed here.
+    above: pickKeptValues(pick),
     value,
     placeholder: "what agents may use it for",
     submit: (purpose) => {

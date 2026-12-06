@@ -14,7 +14,8 @@
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, shopDescription,
-   seedShopSeen, withShopRecording, addShopTask -- from head_vimma_api_record.js */
+   seedShopSeen, withShopRecording, addShopTask, openShop, shopCall, startShopRecording,
+   untilShopStopped -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -385,6 +386,86 @@ addShopTask(async function no_key_renames_an_id() {
       ids,
       "every id as it was recorded",
     );
+  });
+});
+
+// Behaviours 59 and 60: no question follows the picker's `k`, so the values the site sent every
+// time are listed above its purpose prompt, whose own line keeps its room for the purpose; the
+// keep writes them as the file's [defaults], and its notice counts them. A real recording, so
+// that the value is the filter's own.
+addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye", "tea"]) {
+      Assert.equal((await shopCall(shop, "refSearch", [q])).status, 200, `the page's ${q}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(seen.constants.defaults, [["source", "webshop"]], "one value kept");
+    const toml = PathUtils.join(apisFolder(dir), "shop.toml");
+    try {
+      await openPicker();
+      await selectPick("get-api-search");
+      EventUtils.synthesizeKey(" ");
+      await until(() => pickRow("get-api-search")?.marked, "the search is marked");
+      EventUtils.synthesizeKey("k");
+      await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+      const above = document.querySelector("#vimma-rename .vimma-cmdline-above");
+      Assert.equal(
+        above?.textContent,
+        "keeps 1 value the site sent every time: source webshop",
+        "the value is listed above the prompt",
+      );
+      Assert.ok(shown(above), "and shown");
+      const input = /** @type {HTMLInputElement} */ (promptInput());
+      Assert.equal(
+        input.getAttribute("aria-describedby"),
+        above?.id ?? null,
+        "a screen reader says it with the prompt",
+      );
+      Assert.ok(
+        /** @type {Element} */ (above).getBoundingClientRect().bottom <=
+          input.getBoundingClientRect().top + 1,
+        "above the purpose's field",
+      );
+      Assert.equal(
+        document.querySelector("#vimma-rename .vimma-cmdline-prompt")?.textContent,
+        "keep shop (1 read) for: ",
+        "the prompt's own line keeps its room for the purpose",
+      );
+      EventUtils.sendString(PURPOSE);
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => noticeText().startsWith("kept shop"), "k keeps");
+      Assert.equal(noticeText(), "kept shop: 1 read · 1 value (:api shows them)");
+      const text = await IOUtils.readUTF8(toml);
+      Assert.stringContains(text, '\n[defaults]\n"source" = "webshop"\n', "the value is written");
+      Assert.ok(!text.includes("proposed"), "with no proposed line");
+      // The line above is the keep's alone: the next prompt on the line has none.
+      await focusContent(gBrowser.selectedBrowser);
+      EventUtils.synthesizeKey("b", { ctrlKey: true });
+      EventUtils.synthesizeKey("T", { shiftKey: true });
+      await until(() => promptText().startsWith("rename tab"), "the tab's rename prompt opens");
+      Assert.ok(
+        !shown(document.querySelector("#vimma-rename .vimma-cmdline-above")),
+        "with no line above it",
+      );
+      Assert.equal(promptInput()?.getAttribute("aria-describedby"), null);
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !promptText(), "Esc closes it");
+      const json = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.recorded.json"));
+      Assert.ok(!json.includes("webshop"), "and not in the description");
+      Assert.deepEqual(ApiHost.service("shop")?.defaults, [["source", "webshop"]]);
+    } finally {
+      for (let i = 0; i < 3 && list()?.open; i++) {
+        EventUtils.synthesizeKey("KEY_Escape");
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      await ApiHost.forgetRecordedForTests();
+    }
   });
 });
 

@@ -14,6 +14,7 @@ import { loadCmdlineSheet } from "./cmdline.mjs";
 
 export const RENAME_ID = "vimma-rename";
 export const RENAME_INPUT_ID = "vimma-rename-input";
+const ABOVE_ID = "vimma-rename-above";
 const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const RENAME_LABEL = "rename tab: ";
@@ -50,6 +51,8 @@ export class RenamePrompt {
     this.opener = null;
     /** @type {HTMLElement | null} the prompt text before the input */
     this.label = null;
+    /** @type {HTMLElement | null} a `prompt`'s line above the input's row */
+    this.above = null;
     /** @type {(() => void) | null} a y/N question's yes, while one is open */
     this.yes = null;
     /** @type {(() => void) | null} a y/N question's no: any answer but y, or the prompt closed */
@@ -132,11 +135,14 @@ export class RenamePrompt {
    * the text after it.
    * @param {{ label: string, value?: string, caret?: number, placeholder?: string,
    *   complete?: (before: string) => string[], submit: (text: string) => void,
-   *   escape?: () => void, dropHeld?: boolean }} options  `escape`: Esc alone, not a close for
+   *   escape?: () => void, dropHeld?: boolean, above?: string }} options  `escape`: Esc alone,
+   *   not a close for
    *   any other reason (focus moving away, a tab switch, another question taking the line), so
    *   that what it reopens never stands over a question or a tab the user went to; `dropHeld`:
    *   a key still held from before the prompt (the key that opened it, repeating) types nothing
-   *   until a key is pressed afresh
+   *   until a key is pressed afresh; `above`: text on its own line above the input's row, said
+   *   with the prompt (aria-describedby), for what a long label would leave no room to type
+   *   beside
    * @returns {boolean} whether it opened
    */
   prompt({
@@ -148,9 +154,16 @@ export class RenamePrompt {
     submit,
     escape,
     dropHeld = false,
+    above = "",
   }) {
     if (!this.show(label, placeholder, label.trim())) return false;
     const input = /** @type {HTMLInputElement} */ (this.input);
+    if (above) {
+      const line = /** @type {HTMLElement} */ (this.above);
+      line.textContent = above;
+      line.hidden = false;
+      input.setAttribute("aria-describedby", ABOVE_ID);
+    }
     input.value = value;
     input.setSelectionRange(caret, caret);
     this.escape = escape ?? null;
@@ -180,6 +193,11 @@ export class RenamePrompt {
     this.submit = this.completer = this.cycle = this.escape = null;
     this.dropHeld = false;
     /** @type {HTMLElement} */ (this.label).textContent = label;
+    // The line above is the one `prompt` that asked for it, and no other question's.
+    const above = /** @type {HTMLElement} */ (this.above);
+    above.hidden = true;
+    above.textContent = "";
+    input.removeAttribute("aria-describedby");
     input.placeholder = placeholder;
     input.setAttribute("aria-label", ariaLabel);
     // A non-modal dialog at the window's foot, named as its input: a screen reader says what
@@ -357,6 +375,9 @@ export class RenamePrompt {
     container.id = RENAME_ID;
     container.hidden = true;
     const panel = el("div", "vimma-cmdline-panel");
+    const above = el("div", "vimma-cmdline-above");
+    above.id = ABOVE_ID;
+    above.hidden = true;
     const row = el("div", "vimma-cmdline-row");
     const prompt = el("span", "vimma-cmdline-prompt");
     prompt.textContent = RENAME_LABEL;
@@ -369,11 +390,12 @@ export class RenamePrompt {
     input.placeholder = RENAME_PLACEHOLDER;
     input.setAttribute("aria-label", "Rename tab");
     this.label = prompt;
+    this.above = above;
     input.addEventListener("keydown", (e) => this.onKeyDown(e));
     input.addEventListener("input", () => (this.cycle = null));
     input.addEventListener("focusout", () => this.onFocusOut());
     row.append(prompt, input);
-    panel.append(row);
+    panel.append(above, row);
     container.append(panel);
     const statusBar = doc.getElementById(STATUSBAR_ID);
     const browser = doc.getElementById("browser");

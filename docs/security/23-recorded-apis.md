@@ -680,7 +680,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   - **What you see.** The question of a proposal lists the values a keep writes, by name
     and value, after the operations and before the agent's purpose, with the number of those
     that did not fit, and names a proposed operation's kept media types; `:mcp request`
-    shows each whole; the picker lists them above its purpose prompt; the diff of a new
+    shows each whole; the picker lists every one above its purpose prompt; the diff of a new
     recording lists each value it adds or changes with the old and the new one. `:api` lists
     a service's kept values. Each name and value comes from the site and is cut and escaped
     as an id is (M90). The notice before a recording says that a few values the site sends
@@ -723,12 +723,14 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   list's values (a widening none), a try holds them with its proposal, and a keep or `:api keep`
   writes them as `[headers]` and `[defaults]`, read back before the file is written; the
   question lists them before the agent's purpose, cut and escaped, with the rest counted,
-  `:mcp request` shows each whole, the picker lists them in its purpose prompt, the keep's
-  notice counts them and `:api` lists them, marking one no operation takes.
+  `:mcp request` shows each whole, the picker lists every one on a line above its purpose
+  prompt, which leaves the prompt's own line its room for the purpose, the keep's notice counts
+  them and `:api` lists them, marking one no operation takes.
   [`a proposal of a seen list carries its values; a widening carries none`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a proposal names the values a keep writes, cut and escaped, before the media types`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`k's purpose prompt lists the values the keep writes, as no question follows (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`the values the keep writes are listed above k's purpose prompt, every one (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`the_purpose_prompt_lists_the_values_the_keep_writes`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts),
   [`a header by its name in any case, a default by a query, body or variable name`](../../packages/vimma-core/test/recorded-index.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).

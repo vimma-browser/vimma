@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest";
 import {
   PICK_KEY,
   pickKeepLabel,
+  pickKeptValues,
   pickKey,
   pickLines,
   pickState,
@@ -274,29 +275,33 @@ describe("the picker of a seen list (behaviour 20)", () => {
     );
   });
 
-  test("k's purpose prompt lists the values the keep writes, as no question follows (behaviour 60)", () => {
+  test("the values the keep writes are listed above k's purpose prompt, every one (behaviour 60)", () => {
     const values = {
       headers: [["X-Shop-Build", "25104"]] as [string, string][],
       defaults: [["storeId", "K204"]] as [string, string | number | boolean][],
       more: 0,
     };
-    const s = pickState("shop", seen(), values);
-    expect(pickKeepLabel(after([...to(GET, s), "space"], s))).toBe(
-      "keep shop (1 read · keeps 2 values the site sent every time: storeId K204, " +
-        "X-Shop-Build 25104) for: ",
+    const picker = pickState("shop", seen(), values);
+    const s = after([...to(GET, picker), "space"], picker);
+    // The prompt's own line keeps room for the purpose: the values go on the line above it.
+    expect(pickKeepLabel(s)).toBe("keep shop (1 read) for: ");
+    expect(pickKeptValues(s)).toBe(
+      "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
     );
-    // As a question lists them: escaped and quoted when they hold more than an id's
-    // characters, six, and the rest counted.
+    // Escaped and quoted when they hold more than an id's characters, as a question shows them,
+    // and every one listed: no question follows the picker's keep to show the rest.
     const many = pickState("shop", seen(), {
       headers: [],
       defaults: [
-        ["odd‮", "a, b"],
+        ["odd\u202e", "a, b"],
         ...Array.from({ length: 7 }, (_, i) => [`n${i}`, "x"] as [string, string]),
       ],
     });
-    const label = pickKeepLabel(after([...to(GET, many), "space"], many));
-    expect(label).toContain('keeps 8 values the site sent every time: "odd\\u202e" "a, b", n0 x,');
-    expect(label).toContain("n4 x and 2 more) for: ");
+    const listed = pickKeptValues(after([...to(GET, many), "space"], many));
+    expect(listed).toContain('keeps 8 values the site sent every time: "odd\\u202e" "a, b", n0 x,');
+    expect(listed).toContain("n5 x, n6 x");
+    expect(listed).not.toContain("more");
+    expect(pickKeptValues(pickState("shop", seen()))).toBe("");
   });
 
   test("Esc and q go back to the view", () => {
