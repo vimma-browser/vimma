@@ -26,6 +26,7 @@ const MENU = DIR + "file_vimma_hints_menu.html";
 const OVERLINK = DIR + "file_vimma_hints_overlink.html";
 const CONSENT = DIR + "file_vimma_consent.html";
 const CLIPPED = DIR + "file_vimma_hints_clipped.html";
+const DELEGATED = DIR + "file_vimma_hints_delegated.html";
 const { compileKeymap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/keymap.mjs",
 );
@@ -1085,5 +1086,59 @@ add_task(async function a_container_with_many_children_keeps_the_collection_with
       `200,000 children: child ${VimmaActors._lastCollectMs.toFixed(1)} ms; all: ${times.map((t) => t.toFixed(1)).join(", ")}`,
     );
     Assert.less(times[1], 250, "collection under 250 ms");
+  });
+});
+
+/** Controls of file_vimma_hints_delegated.html whose click handler is on an ancestor. */
+const DELEGATED_TARGETS = ["chat-1", "chat-2", "chat-3", "row-1", "row-2", "pill"];
+
+// #2020: rows and pills whose click handler is delegated to their list, the body or the document
+// get a label each, the list gets none, and a label clicks its row.
+add_task(async function rows_with_a_delegated_click_handler_get_labels() {
+  await withPage(DELEGATED, async (browser) => {
+    const hints = await startHints();
+    const at = await pageCentres(browser, [...DELEGATED_TARGETS, "chat-1-text"]);
+    for (const id of DELEGATED_TARGETS) Assert.ok(labelAt(hints, at[id]), `${id} has a label`);
+    Assert.equal(hints.hints.length, DELEGATED_TARGETS.length, "one label per row and pill");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await waitForMode(browser, "normal");
+
+    /** @param {string} id */
+    const labelOf = async (id) => {
+      const label = labelAt(await startHints(), (await pageCentres(browser, [id]))[id]);
+      Assert.ok(label, `${id} has a label`);
+      return /** @type {string} */ (label);
+    };
+    for (const id of ["chat-2", "row-1", "pill"]) {
+      type(await labelOf(id));
+      await TestUtils.waitForCondition(
+        () =>
+          SpecialPowers.spawn(
+            browser,
+            [id],
+            (i) => content.document.getElementById(i)?.dataset.clicks === "1",
+          ),
+        `${id} got a click`,
+      );
+    }
+  });
+});
+
+// The style read for delegated rows stays within budget: 2,000 pointer rows on screen.
+add_task(async function many_delegated_rows_stay_within_budget() {
+  await withPage(DELEGATED + "?many", async (browser) => {
+    const times = [];
+    let count = 0;
+    for (let i = 0; i < 5; i++) {
+      const t0 = performance.now();
+      count = (await VimmaActors.collectHints(browser, "hint.follow")).length;
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    info(
+      `2000 pointer rows: ${count} targets, child ${VimmaActors._lastCollectMs.toFixed(1)} ms; all: ${times.map((t) => t.toFixed(1)).join(", ")}`,
+    );
+    Assert.equal(count, DELEGATED_TARGETS.length + 2000, "every row has a label");
+    Assert.less(times[2], 1000, "collection under 1000 ms");
   });
 });
