@@ -3473,12 +3473,12 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
     still hold, and a write withdrawn while it waits is not sent.
   - **Shown.** The notice after `m` names whose sign-in the writes use, and the notice of
     `:api set <name> write on` says that `m` allows 50 more writes of an operation and that
-    `write_allowance off` turns that off. The question's `m` says `this and 50 more like it`,
+    `write_allowance off` turns that off. The question's `m` says `this and 50 more to this address, any values` (`with any last id` when the last path argument is free),
     after the method and address it covers; the status bar and the log name the operation's
     id as M90 shows one. Each covered write's notice and transcript line name its body's
     fields as its question would have shown them, escaped and cut by the same code, so that
     the user sees what each write sent:
-    [`a recorded write's m covers more like it, without the id`](../../packages/vimma-core/test/agent-prompt.test.ts),
+    [`a recorded write's m says what it covers, without the id`](../../packages/vimma-core/test/agent-prompt.test.ts),
     [`each field shown, the rest counted`](../../packages/vimma-core/test/api-allowance.test.ts).
 
   Accepted threat, beside M86's: the requests go with the user's sign-in, so what a page that
@@ -3554,11 +3554,15 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   own bidi run, cut and escaped as an id is, and a GraphQL operation by its name after them;
   two operations that read the same are each followed by their id, and one without a path by
   its id alone, so that the question never shows two operations as one. The agent's purpose
-  comes first, in quotes and escaped, so that a quote it holds shows as `\"`, and cut at 60
-  columns; `:mcp request` shows it and every operation whole, each with its id:
+  comes first, in quotes and escaped, so that a quote it holds shows as `\"` and any other
+  quote mark (typographic, full-width, guillemets) as a `\u` escape, and cut at 60 columns.
+  Two operations are told apart on the text the question shows, after the cuts.
+  `:mcp request` shows the purpose and every operation whole, each with its id:
   [`the proposal leads with the purpose and names each request by method and path`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`two requests of the same method and path are told apart by their ids`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`an operation without a route is named by its id, and a long purpose is cut`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`two long paths that differ only where the cut falls are told apart by their ids`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`quote look-alikes in the purpose are escaped, so it cannot close its own quotes`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the proposal and its what carry the method, the path and a GraphQL name`](../../packages/vimma-core/test/recorded-propose.test.ts).
   `:api`'s view escapes each of them as it escapes a file's name, and `vimma_api_find` marks an
   operation outside `only` after its line, where an id, which holds no space, cannot forge the

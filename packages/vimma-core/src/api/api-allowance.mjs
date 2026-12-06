@@ -1023,7 +1023,9 @@ export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES, write = undef
  */
 function fieldsText(write) {
   if (!write || typeof write !== "object") return "";
-  const w = /** @type {{ fields?: unknown, more?: unknown }} */ (write);
+  const w = /** @type {{ fields?: unknown, more?: unknown, graphql?: unknown }} */ (write);
+  // A GraphQL write names its operation, then its variables, as its question does.
+  const gql = typeof w.graphql === "string" ? ` ${w.graphql}` : "";
   const fields = Array.isArray(w.fields)
     ? w.fields.filter(
         (f) =>
@@ -1033,7 +1035,8 @@ function fieldsText(write) {
   const more = Number(w.more) || 0;
   const shown = fields.map((f) => `${f.name} ${f.value}`);
   if (more) shown.push(`+ ${more} more`);
-  return shown.length ? ` ${shown.join(", ")}` : " no body";
+  if (!shown.length) return `${gql} ${gql ? "no variables" : "no body"}`;
+  return `${gql} ${shown.join(", ")}`;
 }
 
 /**

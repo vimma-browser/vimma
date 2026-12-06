@@ -398,6 +398,9 @@ function shownPath(path) {
   return { text, cut: text !== whole, whole };
 }
 
+/** An id or a name whole, escaped as shownId escapes it but never cut, for `:mcp request`. */
+const wholeId = (/** @type {string} */ s) => (PLAIN_ID.test(s) ? s : escaped(s));
+
 /** A list of ids in a question's `what`, which the gate passes as plain data. @param {unknown} v */
 const idsOf = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
 
@@ -551,37 +554,42 @@ function routesOf(w) {
  * @returns {Map<string, Part[]>}
  */
 function routeParts(ids, routes, listed, cut) {
-  const key = (/** @type {string} */ id) => {
+  /** Each listed id's route as the question shows it, cut, or null without a route. */
+  const shownRoute = (/** @type {string} */ id) => {
     const r = routes.get(id);
-    return r ? JSON.stringify(r) : null;
+    if (!r) return null;
+    const [method, where, name] = r;
+    return { m: shownId(method), path: shownPath(where), gql: name ? shownId(name) : null };
   };
+  const textOf = (/** @type {ReturnType<typeof shownRoute>} */ r) =>
+    r ? `${r.m.text} ${r.path.text} ${r.gql?.text ?? ""}` : null;
+  // Counted on the shown text, after the cuts: two paths that differ only where a cut falls
+  // read alike, so each is told apart by its id.
   /** @type {Map<string, number>} */
   const counts = new Map();
   for (const id of listed) {
-    const k = key(id);
-    if (k !== null) counts.set(k, (counts.get(k) ?? 0) + 1);
+    const t = textOf(shownRoute(id));
+    if (t !== null) counts.set(t, (counts.get(t) ?? 0) + 1);
   }
   /** @type {Map<string, Part[]>} */
   const out = new Map();
   for (const id of ids) {
-    const r = routes.get(id);
+    const r = shownRoute(id);
     const shown = shownId(id);
     if (!r) {
       cut(shown.cut);
       out.set(id, [{ text: shown.text, isolate: "ltr" }]);
       continue;
     }
-    const [method, where, name] = r;
-    const m = shownId(method);
-    const path = shownPath(where);
-    const gql = name ? shownId(name) : null;
-    const clash = (counts.get(/** @type {string} */ (key(id))) ?? 0) > 1;
-    cut(m.cut || path.cut || !!gql?.cut || (clash && shown.cut));
+    const clash = (counts.get(/** @type {string} */ (textOf(r))) ?? 0) > 1;
+    cut(r.m.cut || r.path.cut || !!r.gql?.cut || (clash && shown.cut));
     out.set(id, [
-      { text: m.text },
+      { text: r.m.text },
       { text: " " },
-      { text: path.text, isolate: "ltr" },
-      ...(gql ? [{ text: " " }, { text: gql.text, isolate: /** @type {const} */ ("ltr") }] : []),
+      { text: r.path.text, isolate: "ltr" },
+      ...(r.gql
+        ? [{ text: " " }, { text: r.gql.text, isolate: /** @type {const} */ ("ltr") }]
+        : []),
       ...(clash
         ? [{ text: " " }, { text: shown.text, isolate: /** @type {const} */ ("ltr") }]
         : []),
@@ -599,8 +607,20 @@ function routeParts(ids, routes, listed, cut) {
 function shownPurpose(purpose) {
   const whole = clean(purpose);
   const text = truncate(whole, PURPOSE_COLUMNS, "end");
-  return { text: exact(JSON.stringify(text)), cut: text !== whole };
+  return { text: exact(quoteLikes(JSON.stringify(text))), cut: text !== whole };
 }
+
+/**
+ * Quote marks other than `"` (typographic, guillemets, full-width, CJK corner brackets) as
+ * \u escapes: the purpose comes before Vimma's facts, and one of them could look like the end
+ * of its quotes. Letters outside ASCII stay as they are.
+ * @param {string} s
+ */
+const quoteLikes = (s) =>
+  s.replace(
+    /[\p{Pi}\p{Pf}\uFF02\uFF07\u2033\u2036\u3003\u300C-\u300F\u301D-\u301F]/gu,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 
 /**
  * A recorded service's proposal as its question shows it (docs/specs/recorded-apis.md behaviours
@@ -1172,7 +1192,7 @@ export function requestView(q) {
     const lines = idsOf(w.only).map((id) => {
       const r = routes.get(id);
       const route = r
-        ? `${clean(r[0])} ${shownPath(r[1]).whole}${r[2] ? ` ${shownId(r[2]).text}` : ""} `
+        ? `${clean(r[0])} ${shownPath(r[1]).whole}${r[2] ? ` ${wholeId(r[2])}` : ""} `
         : "";
       return (
         `${route}(${kind(id)}${added.has(id) ? ", added" : ""}) · ${JSON.stringify(id)}` +
@@ -1301,9 +1321,9 @@ const MORE_VALUE_COLUMNS = 40;
  * The `m` of a write's question that offers a standing allowance (docs/specs/agent-apis.md
  * behaviour 50, decision 42): `· m this and 10 more issues/add-labels in o/r, any issue_number`.
  * The fixed values are the agent's, cleaned to one line and cut; empty when `m` is not offered.
- * A recorded service's (`what.session`) says `like it`, since its operation's id is a word Vimma
- * made, and the question above shows the method and address it covers (recorded-apis behaviour
- * 36); `any id in its path` when the last path argument is free.
+ * A recorded service's (`what.session`) says what the allowance covers in the user's terms
+ * (recordedMore), since its operation's id is a word Vimma made and the question above shows the
+ * method and address (recorded-apis behaviour 36).
  * @param {What} w  the question's `what`
  */
 function moreHint(w) {
@@ -1311,9 +1331,7 @@ function moreHint(w) {
   if (!more || typeof more !== "object") return "";
   const m = /** @type {Record<string, unknown>} */ (more);
   const n = Number(m.count) || 0;
-  if (sessionOf(w)) {
-    return ` · m this and ${n} more like it${typeof m.free === "string" ? ", any id in its path" : ""}`;
-  }
+  if (sessionOf(w)) return ` · m this and ${n} more ${recordedMore(m)}`;
   const fixed = Array.isArray(m.fixed)
     ? m.fixed.map((f) => truncate(clean(f?.value), MORE_VALUE_COLUMNS, "end"))
     : [];
@@ -1321,6 +1339,17 @@ function moreHint(w) {
   const free = typeof m.free === "string" ? `, any ${clean(m.free)}` : "";
   return ` · m this and ${n} more ${clean(m.op)}${place}${free}`;
 }
+
+/**
+ * What a recorded write's allowance covers, in the words of its `m` (recorded-apis behaviour
+ * 36): the address of the question above it, its last path argument any id when it is free,
+ * and any values of the body's shape.
+ * @param {Record<string, unknown>} m  the question's `what.more`
+ */
+const recordedMore = (m) =>
+  typeof m.free === "string"
+    ? "to this address with any last id, any values"
+    : "to this address, any values";
 
 /**
  * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
@@ -1331,7 +1360,7 @@ function moreHint(w) {
 export function moreNotice(q) {
   const w = q.what ?? {};
   const session = sessionOf(w);
-  const signIn = session ? ` with ${whoseSignIn(w)} sign-in on ${session},` : "";
+  const signIn = session ? `, with ${whoseSignIn(w)} sign-in on ${session},` : "";
   return (
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
     `${moreHint(w).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
@@ -1360,7 +1389,7 @@ export function moreAnswerText(q) {
   const more = q.what?.more;
   const m = more && typeof more === "object" ? /** @type {Record<string, unknown>} */ (more) : {};
   return sessionOf(q.what ?? {})
-    ? `→ you allowed this and ${Number(m.count) || 0} more like it`
+    ? `→ you allowed this and ${Number(m.count) || 0} more ${recordedMore(m)}`
     : `→ you allowed this and ${Number(m.count) || 0} more of ${clean(m.op)}`;
 }
 

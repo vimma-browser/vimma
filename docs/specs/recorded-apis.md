@@ -324,10 +324,10 @@ seen 4 times · id get-api-basket`, because the method and the path are what the
 
     (Since changed, with it: the path is shown without the host when the host is the site or its `www.`, and with it
     otherwise (`POST api.shop.example/graphql SearchProducts`, a GraphQL operation followed by
-    its name). Two operations of the same method and path are each followed by their id, so
+    its name). Two operations that read the same in the question, after its cuts, are each followed by their id, so
     that no two read alike, and an operation is named by its id when the question holds no
     path for it. The purpose stays in quotes and escaped, so that it cannot pass for Vimma's
-    words: a quote it holds shows as `\"`, and it is cut at 60 columns, so that it leaves room
+    words: a quote it holds shows as `\"` and any other quote mark as a `\u` escape, and it is cut at 60 columns, so that it leaves room
     for the facts after it, with `:mcp request` showing it whole. Writes read
     `changes, asked each time`, and the kept values `always sends … as the site did`, which
     say plainly what each does. `k` comes first in the hint, since the user who recorded the site
@@ -716,10 +716,11 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     38). A recorded path's arguments are named `p1`, `p2` by their place (behaviour 9), which
     is also where the id shows them. The id is shown as M90 shows one, in the hint, the
     notices, the status bar and the log. (Since changed: the hint reads `m this and 50 more
-like it`, with `, any id in its path` when the last path argument is free, and the notice
-    after `m` and the chat's line after it say `like it` too, because the id is a word Vimma
-    made and the question shows the method and the address the allowance covers just before
-    the hint.)
+to this address, any values`, and `to this address with any last id, any values` when the
+    last path argument is free; the notice after `m` and the chat's line after it say the
+    same. The id is a word Vimma made, the question shows the address just before the hint,
+    and the words say what may differ in the writes it allows: the body's values and, when it
+    is free, the last path argument.)
 
 37. `m` is offered only when all of these hold:
     - the body is a JSON object (GraphQL: its variables), or there is none (behaviour 23);

@@ -1376,7 +1376,7 @@ describe("a recorded service", () => {
         },
       ).hint,
     ).toBe(
-      "y send it · m this and 50 more like it, any id in its path · n stop · " +
+      "y send it · m this and 50 more to this address with any last id, any values · n stop · " +
         ":mcp request shows it whole",
     );
   });
@@ -1987,5 +1987,16 @@ describe("a covered write's notice names its fields", () => {
     expect(allowanceNotice(request, 1, 50, { fields: [], more: 0 })).toBe(
       "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
     );
+    // A GraphQL write names its operation, then its variables, as its question does.
+    expect(allowanceNotice(request, 1, 50, { graphql: "AddToList", fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items AddToList no variables (allowed, 1 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 1, 50, {
+        graphql: "AddToList",
+        fields: [{ name: "id", value: "7" }],
+        more: 0,
+      }),
+    ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
   });
 });

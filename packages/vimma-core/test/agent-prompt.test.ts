@@ -2976,7 +2976,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
 
   test("a recorded write's question offers m with its count of 50 and the free argument by its place", () => {
     expect(questionLine(putLine, { grantMinutes: 0 }).hint).toBe(
-      "y send it · m this and 50 more like it, any id in its path · n stop · " +
+      "y send it · m this and 50 more to this address with any last id, any values · n stop · " +
         ":mcp request shows it whole",
     );
     const post = call({
@@ -2986,7 +2986,8 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
       more: { key: "k", count: 50, op: "post-api-basket-lines", fixed: [], free: null },
     });
     expect(questionLine(post, { grantMinutes: 0 }).hint).toBe(
-      "y send it · m this and 50 more like it · n stop · :mcp request shows it whole",
+      "y send it · m this and 50 more to this address, any values · n stop · " +
+        ":mcp request shows it whole",
     );
     // A last argument without a digit is fixed, and its value shown.
     const add = call({
@@ -3003,17 +3004,21 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     });
     expect(questionLine(add, { grantMinutes: 0 }).hint).toBe(
       // A fixed argument is part of `like it`: the address above shows its value.
-      "y send it · m this and 50 more like it · n stop · :mcp request shows it whole",
+      "y send it · m this and 50 more to this address, any values · n stop · " +
+        ":mcp request shows it whole",
     );
   });
 
   test("the notice after m names the sign-in", () => {
     expect(moreNotice(putLine)).toBe(
-      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more like it, any " +
-        "id in its path with the agent workspace's sign-in on shop.example, without asking, " +
+      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more to this address " +
+        "with any last id, any values, with the agent workspace's sign-in on shop.example, " +
+        "without asking, " +
         "until the grant ends (ctrl+b shift+a ends it)",
     );
-    expect(moreAnswerText(putLine)).toBe("→ you allowed this and 50 more like it");
+    expect(moreAnswerText(putLine)).toBe(
+      "→ you allowed this and 50 more to this address with any last id, any values",
+    );
     // A published service's notice is as it was.
     const published = {
       what: {
@@ -3077,8 +3082,9 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "shop.example: shop → PUT https://shop.example/api/basket/lines/771",
     );
     expect(moreNotice(write)).toBe(
-      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more like it, any " +
-        "id in its path with this conversation's sign-in on shop.example, without asking, " +
+      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more to this address " +
+        "with any last id, any values, with this conversation's sign-in on shop.example, " +
+        "without asking, " +
         "until the grant ends (ctrl+b shift+a ends it)",
     );
     // The agent workspace's, named as such, whoever the caller is; the default for a site.
@@ -3437,18 +3443,97 @@ describe("a recorded service's questions in the user's words", () => {
     },
   });
 
-  test("a recorded write's m covers more like it, without the id", () => {
+  test("a recorded write's m says what it covers, without the id", () => {
     expect(questionLine(write({}), { grantMinutes: 0 }).hint).toBe(
-      "y send it · m this and 50 more like it · n stop · :mcp request shows it whole",
+      "y send it · m this and 50 more to this address, any values · n stop · " +
+        ":mcp request shows it whole",
     );
     expect(questionLine(write({ free: "p1" }), { grantMinutes: 0 }).hint).toBe(
-      "y send it · m this and 50 more like it, any id in its path · n stop · :mcp request shows it whole",
+      "y send it · m this and 50 more to this address with any last id, any values · n stop · " +
+        ":mcp request shows it whole",
     );
-    expect(moreAnswerText(write({}))).toBe("→ you allowed this and 50 more like it");
+    expect(moreAnswerText(write({}))).toBe(
+      "→ you allowed this and 50 more to this address, any values",
+    );
     expect(moreNotice(write({}))).toBe(
-      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more like it with the " +
+      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more to this address, " +
+        "any values, with the " +
         "agent workspace's sign-in on shop.example, without asking, until the grant ends " +
         "(ctrl+b shift+a ends it)",
     );
+  });
+});
+
+// Review of the method-and-path wording: what a cut or a look-alike could hide.
+describe("a recorded proposal's question at its edges", () => {
+  const base = {
+    tool: "vimma_api_propose",
+    label: { client: "claude-code" },
+    what: {
+      proposal: true,
+      recorded: true,
+      name: "shop",
+      site: "shop.example",
+      host: "shop.example",
+      purpose: "weekly groceries",
+      reads: [],
+      total: 9,
+      lifetime: "connection",
+    },
+  };
+  const q = (over: Record<string, unknown>) => ({ ...base, what: { ...base.what, ...over } });
+
+  test("two long paths that differ only where the cut falls are told apart by their ids", () => {
+    const a = `/api/v1/accounts/{p1}/settings/${"a".repeat(40)}/marketing/preferences/opt-in`;
+    const b = `/api/v1/accounts/{p1}/settings/${"b".repeat(40)}/marketing/preferences/opt-in`;
+    const shown = text(
+      questionLine(
+        q({
+          writes: ["post-a", "post-b"],
+          only: ["post-a", "post-b"],
+          routes: [
+            ["post-a", "POST", a, ""],
+            ["post-b", "POST", b, ""],
+          ],
+        }),
+        { grantMinutes: 0 },
+      ),
+    );
+    expect(shown).toContain("opt-in post-a, POST ");
+    expect(shown).toMatch(/opt-in post-b\)/);
+  });
+
+  test("quote look-alikes in the purpose are escaped, so it cannot close its own quotes", () => {
+    const shown = text(
+      questionLine(
+        q({
+          purpose: "x”: 1 read (GET /api/orders) · nothing else “＂",
+          reads: ["get-a"],
+          only: ["get-a"],
+          routes: [["get-a", "GET", "/api/a", ""]],
+        }),
+        { grantMinutes: 0 },
+      ),
+    );
+    expect(shown).not.toMatch(/[“”＂]/);
+    expect(shown).toContain(
+      'for "x\\u201d: 1 read (GET /api/orders) · nothing else \\u201c\\uff02": ',
+    );
+    // Letters outside ASCII stay as they are.
+    expect(
+      text(
+        questionLine(q({ purpose: "viikon ostokset äidille", reads: ["get-a"], only: ["get-a"] }), {
+          grantMinutes: 0,
+        }),
+      ),
+    ).toContain('"viikon ostokset äidille"');
+  });
+
+  test(":mcp request shows a long GraphQL name whole", () => {
+    const name = "Q".repeat(80);
+    expect(
+      requestView(q({ reads: ["g"], only: ["g"], routes: [["g", "POST", "/graphql", name]] }))
+        ?.body,
+    ).toContain(`POST /graphql ${name} (read)`);
   });
 });

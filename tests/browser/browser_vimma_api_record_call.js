@@ -649,7 +649,7 @@ addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_
         );
         Assert.equal(
           questionLine(q, { grantMinutes: 0 }).hint,
-          "y send it · m this and 50 more like it · n stop · :mcp request shows it whole",
+          "y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole",
         );
         AgentGate.answer(q.id, { kind: "once" });
         Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);

@@ -5051,7 +5051,7 @@ question waits in its conversation for as long as the task runs:
   ▲ claude-code asks to use shop.example as shop for "weekly groceries": 2 reads (GET /api/basket, GET /api/search) · 1 change, asked each time (POST /api/basket/items) · 3 of the 3 requests recorded   k keep · t try, reads only, until this agent quits · n no
   ```
 
-  Under a grant a change's question offers `m this and 50 more like it`; each change that `m`
+  Under a grant a change's question offers `m this and 50 more to this address, any values`; each change that `m`
   then lets through is a notice with what it sent, such as
   `shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)`.
 
