@@ -5057,6 +5057,17 @@ question waits in its conversation for as long as the task runs:
   then lets through is a notice with what it sent, such as
   `shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)`.
 
+- **When an agent needs more of a kept service**, it asks again with what it adds, and `k`
+  keeps that too, with no command to type:
+
+  ```text
+  ▲ claude-code asks to add to shop on shop.example for "weekly groceries": 1 change, asked each time (POST /api/basket/items) · adds 1 of the 3 requests recorded   k keep · t try, reads only, until this agent quits · n no
+  ```
+
+  `t` lets that agent read through what it adds until it quits, and `:api keep shop` keeps it
+  later. When you turned the service's changes off with `:api set shop write off`, a keep
+  leaves them off, and the question says so: `1 change, off until :api set shop write on`.
+
 - Vimma's own agent is given the API tools from the step after its recording starts, and in
   the conversation's later tasks while that recording waits to be proposed, so "propose what
   you recorded" in a new message works too.

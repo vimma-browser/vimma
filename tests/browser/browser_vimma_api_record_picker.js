@@ -48,7 +48,7 @@ const SEARCH = "post-api-search";
 const BASKET = "post-api-basket-items";
 const DELETE = "delete-api-basket-items-p1";
 const READ = "get-api-basket";
-/** Each as the picker's rows and notices name it (decision 70). @type {Record<string, string>} */
+/** Each as the picker's rows and notices name it (decision 71). @type {Record<string, string>} */
 const ROUTE = {
   [SEARCH]: "POST /api/search",
   [BASKET]: "POST /api/basket/items",
@@ -145,7 +145,7 @@ async function runCommand(line) {
 /**
  * `:api`, the shop's row, Enter for its view, then `p` for the picker; or `p` on the row itself.
  * @param {{ kept?: boolean, fromRow?: boolean }} [options]  `kept`: the shop is a kept service
- *   (decision 63); `fromRow`: `p` on the list's row (decision 70)
+ *   (decision 63); `fromRow`: `p` on the list's row (decision 71)
  */
 async function openPicker({ kept = false, fromRow = false } = {}) {
   await runCommand("api");
@@ -250,7 +250,7 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
     );
     await selectPick(SEARCH);
     Assert.equal(pickRow(SEARCH)?.kind, "write");
-    // Decision 70: the row names it by method and path; its id ends the detail.
+    // Decision 71: the row names it by method and path; its id ends the detail.
     Assert.equal(pickRow(SEARCH)?.text, "POST /api/search");
     Assert.equal(
       pickRow(SEARCH)?.detail,
@@ -332,7 +332,7 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
   });
 });
 
-// Decision 70: a seen list's row leads with its step and its hint names only the keys that act
+// Decision 71: a seen list's row leads with its step and its hint names only the keys that act
 // on it; `p` on the row opens the picker at once, and Esc there shows the seen list's view.
 addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list() {
   await withSeenShop(async () => {

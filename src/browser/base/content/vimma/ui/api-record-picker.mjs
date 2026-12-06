@@ -71,7 +71,7 @@ export class ApiRecordPick {
       ...rows.map((r, i) => {
         const li = el("li", `vimma-picker-row${r.problem ? " vimma-picker-problem" : ""}`);
         li.id = `vimma-api-pick-${i}`;
-        // The row's text is its method and path (decision 70); the id stays on the element.
+        // The row's text is its method and path (decision 71); the id stays on the element.
         li.dataset.id = r.id;
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", String(r.selected));

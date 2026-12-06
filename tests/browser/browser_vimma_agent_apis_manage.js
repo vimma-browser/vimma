@@ -64,7 +64,7 @@ const ADD_SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const TOKEN = "ghp_Vimma0View1Token2/+=~xyz";
 const LIST_ID = "vimma-api-list";
 const LOG_ID = "vimma-mcp-log";
-// recorded-apis decision 70: only the keys that act on the service shown, then how to scroll and
+// recorded-apis decision 71: only the keys that act on the service shown, then how to scroll and
 // go back; `w` says what it does now.
 const VIEW_HINT =
   "t token · w turn writes off · c confirm · r refresh · l log · o file · y name · Y path · " +
@@ -473,7 +473,7 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
   await withApis(gh, { "broken.toml": broken }, async () => {
     Assert.ok(!("error" in (await ApiHost.index("gh"))), "the description is indexed");
     await openList("gh");
-    // recorded-apis decision 70: the hint names the keys that act on the selected row, and
+    // recorded-apis decision 71: the hint names the keys that act on the selected row, and
     // follows the selection: a file with an error takes no token, write, confirm or refresh.
     const listHint = () => list()?.querySelector(".vimma-picker-hint")?.textContent;
     Assert.equal(

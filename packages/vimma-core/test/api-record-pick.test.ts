@@ -58,7 +58,7 @@ const UNKNOWN = "api:unknown-Basket";
 const UPLOAD = "post-api-upload";
 
 /**
- * Each as the picker names it (recorded-apis decision 70): by method and path, the host only
+ * Each as the picker names it (recorded-apis decision 71): by method and path, the host only
  * when it is not the site's, and a GraphQL operation's name after it.
  */
 const ROUTE: Record<string, string> = {
@@ -420,7 +420,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     }
   });
 
-  // Decision 70: a row leads with its method and path, which a person checks against the address
+  // Decision 71: a row leads with its method and path, which a person checks against the address
   // bar; the id, which agents name it by, ends the selected row's detail.
   test("the lines: the mark, the route and its kind; the selected row adds host, fields, id", () => {
     const s = after([...to(POST), "r", ...to(GET), "space"]);
