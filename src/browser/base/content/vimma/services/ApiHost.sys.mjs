@@ -1132,10 +1132,12 @@ const serviceNamed = (name) => services.find((s) => s.name === name) ?? null;
  * it; for a recorded file, `write = true` only when the widening adds a write to an `only` that
  * held none (behaviour 19, decision 27), else `write` stays as the user left it. The notice is a
  * keep's (behaviour 18).
+ * `recheck`, run after the last wait and before the edit, refuses it with its text.
  * @param {ApiService} base @param {Pick<ApiService, "only" | "purpose">} service
+ * @param {() => string | null} [recheck]
  * @returns {Promise<{ text: string, error: boolean }>}
  */
-async function writeWidening(base, service) {
+async function writeWidening(base, service, recheck = () => null) {
   const name = base.name;
   /** @type {ServiceLineEdit[]} */
   const edits = [
@@ -1157,6 +1159,8 @@ async function writeWidening(base, service) {
     });
     if (write !== base.write) edits.push({ key: "write", value: write });
   }
+  const refused = recheck();
+  if (refused) return { text: `${name}: ${refused}`, error: true };
   // The list the widening's question showed is written whole, as one line.
   const r = await editKept(base, edits, { joinLists: true });
   if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
@@ -1196,12 +1200,20 @@ async function keepWidened(prepared, owner) {
     )
   )
     return changedNow;
-  const other = widenings.get(p.name);
-  if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
-    return { error: `another agent widened ${p.name} meanwhile; nothing was written` };
-  }
+  // The ids the question named are read in the description it was built from: a new recording
+  // accepted meanwhile may give them other requests, or make a read a write.
+  const now = await keptRecorded(kept);
+  if ("error" in now || now.description !== prepared.description) return changedNow;
   const mine = widenings.get(p.name);
-  const done = await writeWidening(kept, { only: [...p.only], purpose: p.purpose });
+  // Checked after the last wait, so that another agent's `t` meanwhile is not dropped unsaid.
+  const recheck = () => {
+    const other = widenings.get(p.name);
+    if (!sameService(serviceNamed(p.name), kept)) return changedNow.error;
+    return other && !other.ended && other.owner !== owner && sameService(kept, other.base)
+      ? `another agent widened ${p.name} meanwhile; nothing was written`
+      : null;
+  };
+  const done = await writeWidening(kept, { only: [...p.only], purpose: p.purpose }, recheck);
   if (done.error) return { error: done.text.replace(/^[^:]+: /, "") };
   if (mine && mine === widenings.get(p.name) && mine.owner === owner) widenings.delete(p.name);
   return { operations: p.only.length, notice: done.text };
