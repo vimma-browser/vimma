@@ -66,6 +66,7 @@ support-files = ["file_vimma_agent_press.html", "file_vimma_hints_activation.htm
 ["browser_vimma_hints_text.js"]
 support-files = [
   "file_vimma_hints_text.html",
+  "file_vimma_hints_text_fields.html",
   "file_vimma_hints_frame.html",
   "file_vimma_hints_many.html",
 ]

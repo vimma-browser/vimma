@@ -670,7 +670,8 @@ export const VimmaActors = {
     const hover = !agent && action === "hint.hover";
     const texts = agent && !elements;
     // The user's own collection only: an agent's hints keep their labels (decision 3).
-    const filter = filterTexts && !agent;
+    // The login key's list labels only an extension frame's targets: no page text is wanted.
+    const filter = filterTexts && !agent && !extensionFrames;
     // An extension's frame in the page is asked only for the user's own `f`: never for an
     // agent's collection (M92), nor for an action that needs an address or a text, which never
     // leave that frame (keyboard-logins I9, G9).

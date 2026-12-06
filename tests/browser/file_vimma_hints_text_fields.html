@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_hints_text.js (docs/specs/hint-text-filter.md decision 6;
+   - docs/security/13-page-modes.md K20): fields and editable regions with what the user wrote
+   - in them, which the hint filter's collection must never send. Each "secret-" word is the
+   - user's; the other words are the page's. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma hints text fields</title>
+    <style>
+      body {
+        font: 14px/1.4 sans-serif;
+      }
+      div,
+      p,
+      label {
+        margin: 4px 0;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <input id="text" placeholder="page placeholder" />
+    <textarea id="area" placeholder="area placeholder">page default</textarea>
+    <label
+      >Colour choice
+      <select id="pick">
+        <option>page red</option>
+        <option>page blue</option>
+      </select></label
+    >
+    <div id="editor" contenteditable="true">page editor</div>
+    <div id="wrapper" role="button">
+      Wrapper card <span contenteditable="true" id="inner">page inner</span>
+    </div>
+    <span id="host" role="button" aria-label="Shadow card"></span>
+    <p id="block">Block text <span contenteditable="true" id="inline">page inline</span></p>
+    <a id="link" href="#link">Plain link</a>
+    <script>
+      document.getElementById("text").value = "secret-input";
+      document.getElementById("area").value = "secret-area";
+      document.getElementById("pick").selectedIndex = 1;
+      document.getElementById("editor").textContent = "secret-editor";
+      document.getElementById("inner").textContent = "secret-wrapped";
+      document.getElementById("inline").textContent = "secret-inline";
+      const root = document.getElementById("host").attachShadow({ mode: "open" });
+      root.innerHTML = '<div contenteditable="true">secret-shadow</div>';
+    </script>
+  </body>
+</html>

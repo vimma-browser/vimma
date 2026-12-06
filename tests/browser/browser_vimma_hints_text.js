@@ -28,6 +28,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = DIR + "file_vimma_hints_text.html";
 const MANY = DIR + "file_vimma_hints_many.html";
+const FIELDS = DIR + "file_vimma_hints_text_fields.html";
 
 /** How long the keys after an automatic follow are swallowed (decision 10). */
 const GUARD_PREF = "vimma.hints.textFollowGuardMs";
@@ -376,6 +377,54 @@ add_task(async function a_fields_value_is_not_in_the_reply_and_its_placeholder_i
       ),
       "without the flag no text is collected",
     );
+  });
+});
+
+// What the user wrote stays in the page (decision 6; K20): text fields, text areas, list boxes,
+// editable regions, an editor inside a clickable wrapper, inside a block, and in a shadow tree.
+add_task(async function no_field_or_editable_text_is_in_the_reply() {
+  await withPage(FIELDS, async (browser) => {
+    const actor = contextOf(browser).currentWindowGlobal?.getActor("Vimma");
+    for (const [gen, data] of /** @type {[number, object][]} */ ([
+      [1, { linksOnly: false }],
+      [2, { linksOnly: false, blocks: true }],
+      [3, { linksOnly: false, hover: true }],
+    ])) {
+      const raw = await actor?.sendQuery("Vimma:CollectHints", { gen, ...data, filterTexts: true });
+      const sent = JSON.stringify(raw);
+      for (const secret of [
+        "secret-input",
+        "secret-area",
+        "secret-editor",
+        "secret-wrapped",
+        "secret-inline",
+        "secret-shadow",
+        "page default",
+        "page blue",
+      ]) {
+        Assert.ok(!sent.includes(secret), `${JSON.stringify(data)}: no "${secret}"`);
+      }
+      const texts = /** @type {{ targets: { text?: string }[] }} */ (raw).targets.map(
+        (t) => t.text,
+      );
+      Assert.ok(
+        texts.every((t) => typeof t === "string"),
+        `${JSON.stringify(data)}: every target has its text`,
+      );
+      if (gen === 1) {
+        for (const t of [
+          "page placeholder",
+          "area placeholder",
+          "Colour choice",
+          "Wrapper card",
+          "Shadow card",
+          "Plain link",
+        ]) {
+          Assert.ok(texts.includes(t), `"${t}" is a target's text`);
+        }
+      }
+      if (gen === 2) Assert.ok(texts.includes("Block text"), "the block's own text");
+    }
   });
 });
 

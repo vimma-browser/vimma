@@ -360,13 +360,17 @@ embed.
   kept in about:vimma's last keys or a `:bug` report, or exposed on the control socket. The filter
   is matched in the parent, so the keys typed in hint mode reach no content process, and only
   a key press picks a target, so a page that removes targets under the hints cannot make one
-  followed. A filter key is kept in the last keys as `·` (decision 18). An extension's frame
+  followed. A page does choose what its targets match, `aria-label`, `title` and hidden text
+  included, so a filter key may leave one target whose matching text is not drawn and follow
+  it; that is a pick of a target on the page the user is on, as a click on it would be, and the
+  guard below limits what the next keys do. A filter key is kept in the last keys as `·` (decision 18). An extension's frame
   (K18) still sends no text: its targets match only the empty filter. After a filter key
   follows the last target, the keys typed on within `vimma.hints.textFollowGuardMs` (300 ms) are
   dropped before the dispatcher and the page (decision 10), so the rest of the word neither runs
   as commands on the next page nor goes into the field the pick focused; `Esc`, a chord with a
   modifier and a click end that at once.
   [`a_fields_value_is_not_in_the_reply_and_its_placeholder_is`](../../tests/browser/browser_vimma_hints_text.js),
+  [`no_field_or_editable_text_is_in_the_reply`](../../tests/browser/browser_vimma_hints_text.js),
   [`the_page_sees_no_key_and_no_mutation`](../../tests/browser/browser_vimma_hints_text.js),
   [`a_unique_match_is_followed_and_the_guard_swallows_the_rest_of_the_word`](../../tests/browser/browser_vimma_hints_text.js),
   [`a_unique_field_is_focused_and_the_guarded_keys_are_not_typed_into_it`](../../tests/browser/browser_vimma_hints_text.js),
