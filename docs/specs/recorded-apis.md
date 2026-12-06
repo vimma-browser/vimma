@@ -145,7 +145,11 @@ agent-apis to be in force.
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
    at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
-   command shows a notice that names the reason.
+   command shows a notice that names the reason. (Since changed: a stop that saw operations
+   ends its notice by saying that they are not kept yet, how to keep them and that they are
+   gone when Vimma quits, as behaviour 51's example shows, because the seen list waits in
+   memory only and a user who reads "seen" takes the recording as saved; the stop at quit,
+   which no one reads, leaves it out.)
 5. Only the user starts, stops and approves a recording. No agent tool, page or control-socket
    command does: `vimma_api_propose` for a name that is not recorded, and any tool argument
    that asks for a recording, is a tool error that says the user starts one with
@@ -1005,8 +1009,8 @@ the agent containers of decision 36.
     notice with the reason, as behaviour 4 says:
 
     ```text
-    recording shop stopped, its agent stopped it: 9 operations seen (:api lists them)
-    recording shop stopped, its agent's task ended: 9 operations seen (:api lists them)
+    recording shop stopped, its agent stopped it: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+    recording shop stopped, its agent's task ended: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
     recording shop stopped, its agent disconnected: no operation seen
     ```
 
@@ -1609,7 +1613,7 @@ get-cart when left out)`);
     With several hosts the line lists them with the most requests first, ties by name, and
     sums the rest: `… · 9 requests went to a.example, 4 to b.example, 2 to c.example and 3
 elsewhere, which a recording does not cover`. The stop's notice puts it after the counts
-    (`recording shop stopped: 1 operation seen (:api lists them) · 7 replies were …`), and the
+    (`recording shop stopped: 1 operation seen · 7 replies were …`), and the
     result of the tool's stop after a sentence that sends the agent to the site's pages for
     that part and says that the host names are the page's, untrusted content. The kept
     description holds the counts as `notCovered` (`pageData`, `hosts` with at most three
