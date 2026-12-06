@@ -39,6 +39,10 @@
 //                                    version is too old" unless `X-Shop-Build` is 25104, 400
 //                                    unless storeId is one of STORES, and for `q=moved` a 302 to
 //                                    example.org, another site; the reply never holds the store
+//   GET    /api/store/token?storeId=  { storeToken }, the store's token for its favourites, with
+//                                    the same checks as the store's search
+//   POST   /api/store/favourites     { product }, needs `X-Shop-Build` and `X-Store-Token` equal
+//                                    to the store's token
 //   POST   /api/ref                  { ref }, a reference the shop also sets as the cookie
 //                                    `shop_ref` on a path no page has, so that only the
 //                                    reply's Set-Cookie carries it to the browser
@@ -88,6 +92,8 @@ const SHOP_REF = "kqwnxzpltrab";
 const SHOP_BUILD = "25104";
 /** The stores `/api/store/search` knows. */
 const STORES = ["K204", "N106"];
+/** A store's token for its favourites, as `/api/store/token` hands it out. @param {string} store */
+const storeToken = (store) => `stk-${store.toLowerCase()}-7q3mwx`;
 
 /** The only type `/api/catalog/search` answers, as a site's own search API does. */
 const SEARCH_TYPE = "application/x.shop.search+json;version=2";
@@ -498,6 +504,25 @@ function api(request, state, body) {
     const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
     return reply(200, { total: hits.length, items: hits.map((p) => ({ id: p.id, name: p.name })) });
   }
+  if (path === "/api/store/token" && method === "GET") {
+    if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
+      return reply(409, { error: "Client version is too old" });
+    }
+    const store = params.get("storeId") ?? "";
+    if (!STORES.includes(store)) return reply(400, { error: "a store is required" });
+    return reply(200, { storeToken: storeToken(store) });
+  }
+  if (path === "/api/store/favourites" && method === "POST") {
+    if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
+      return reply(409, { error: "Client version is too old" });
+    }
+    const token = header(request, "X-Store-Token");
+    if (!STORES.some((s) => storeToken(s) === token)) {
+      return reply(403, { error: "no store token" });
+    }
+    const sent = parsed(body);
+    return reply(200, { favourite: Number(sent?.product) || 0 });
+  }
   if (path === "/api/ref" && method === "POST") {
     return {
       ...reply(200, { ref: SHOP_REF }),
@@ -786,6 +811,8 @@ function apiPaths() {
     "/api/v2/search",
     "/api/catalog/search",
     "/api/store/search",
+    "/api/store/token",
+    "/api/store/favourites",
     "/api/ref",
     "/api/basket",
     "/api/basket/items",

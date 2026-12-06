@@ -739,7 +739,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   top-level field or a GraphQL variable that the agent left out, never a path segment or a
   form's field, and a table that the reader would refuse refuses the call, naming no value.
   `vimma_api_find`'s signature marks such a parameter, and a call's result names it in its
-  address as `[recorded]`, also for a redirect and a reply whose body is not shown.
+  address as `[recorded]`, also for a redirect and a reply whose body is not shown. The rule
+  against the same read again tells a filled value from the agent's own, so that its refusal
+  never confirms a value the agent guessed.
   [`goes with a call of an operation whose shape names it, in any case, and no other`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a header the description derives is sent with its derived value, not the table's`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a table that holds a credential's or the browser's header refuses the call`](../../packages/vimma-core/test/recorded-send.test.ts),
@@ -752,9 +754,13 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`the agent's address names a filled parameter without its value`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a call's result header holds none, for a reply, a redirect and a withheld body`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the rule against the same read tells a filled value from the agent's own`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a table past its cap, or with a name twice, refuses the call`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a default named __proto__ fills a field of that name, never the prototype`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`the signature marks a parameter with a default, and names no value and no header`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js),
-  [`a_try_sends_the_values_its_question_showed`](../../tests/browser/browser_vimma_api_record_send.js).
+  [`a_try_sends_the_values_its_question_showed`](../../tests/browser/browser_vimma_api_record_send.js),
+  [`the_read_for_a_derived_value_carries_the_kept_values`](../../tests/browser/browser_vimma_api_record_send.js).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff of a new
   recording does not yet list or write values, so a `y` to it leaves the tables as they were.
 

@@ -233,6 +233,87 @@ addShopTask(async function a_try_sends_the_values_its_question_showed() {
     } finally {
       c.close();
       AgentGate.revoke();
+      ApiHost.forgetTriesForTests();
+      await ApiHost.forgetRecordedForTests();
+      forgetShopPermissions();
+    }
+  });
+});
+
+// Behaviour 61: the read Vimma makes for a derived value carries the kept values as any call of
+// that read does. The store's favourites need a token that the store's token read hands out, and
+// that read answers only with the build header and a store.
+addShopTask(async function the_read_for_a_derived_value_carries_the_kept_values() {
+  const FAVOURITE = "post-api-store-favourites";
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const id of [1, 2, 3]) {
+      Assert.equal((await shopCall(shop, "storeFavourite", [id])).status, 200, `favourite ${id}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.constants,
+      { headers: [["X-Shop-Build", "25104"]], defaults: [["storeId", "K204"]], more: 0 },
+      "the build header and the store are kept; the token is not",
+    );
+    const fav = seen.description.operations.find((o) => o.id === FAVOURITE);
+    Assert.deepEqual(
+      fav?.derived,
+      [
+        {
+          header: "X-Store-Token",
+          from: { operation: "get-api-store-token", field: "storeToken" },
+        },
+      ],
+      "the token is derived from the store's token read",
+    );
+    const c = await grantedAgent();
+    try {
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: PURPOSE,
+        only: [FAVOURITE],
+      });
+      await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+      AgentUi.answer(window);
+      await until(() => agentLineText() !== "", "the question line opens");
+      await until(() => {
+        const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+      }, "the line is armed");
+      EventUtils.synthesizeKey("k", {});
+      Assert.equal((await c.response(id)).error, undefined, "k keeps the write");
+      await until(() => agentLineText() === "", "the line closes");
+
+      const before = (await shopLog()).length;
+      const call = c.request("agent-api-call", {
+        service: "shop",
+        operation: FAVOURITE,
+        body: { product: 4 },
+      });
+      await until(() => AgentGate.waiting.length > 0, "the write asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      const r = await c.response(call);
+      Assert.equal(r.error, undefined, "the write went through");
+      Assert.equal(r.result?.status, 200, "the shop took the store's token");
+      const sent = (await shopLog()).slice(before);
+      Assert.deepEqual(
+        sent.map((e) => [e.method, e.path, new URLSearchParams(e.query).get("storeId"), e.build]),
+        [
+          ["GET", "/api/store/token", "K204", "25104"],
+          ["POST", "/api/store/favourites", null, "25104"],
+        ],
+        "Vimma's own read carried the kept store and header, and so did the write",
+      );
+      holdsNoKeptValue(r, "the write's result");
+    } finally {
+      c.close();
+      AgentGate.revoke();
       await ApiHost.forgetRecordedForTests();
       forgetShopPermissions();
     }

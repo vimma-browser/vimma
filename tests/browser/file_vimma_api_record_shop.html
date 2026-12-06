@@ -8,6 +8,7 @@
      Each function hands back the status, the reply's media type and its text, for tests to call
      (head_vimma_api_record.js shopCall); the buttons call the same functions for a person or an
      agent's page tools. `?api=<host>` sends the API calls to another host of example.com;
+     `?store=1` makes the search form search the store (storeSearch);
      `?pay=1` shows a card field from the start; `?frame=plain|pay` adds this page from
      example.org (another site, so another process) as a frame, with its card field for `pay`. -->
 <html lang="en">
@@ -156,6 +157,19 @@
           {
             "X-Shop-Build": "25104",
           },
+        );
+      }
+      /** A store's favourite, with the token the store hands out to its page. */
+      async function storeFavourite(productId) {
+        const build = { "X-Shop-Build": "25104" };
+        const query = new URLSearchParams({ storeId: "K204" });
+        const t = await send("GET", `/api/store/token?${query}`, undefined, build);
+        if (t.status !== 200) return t;
+        return send(
+          "POST",
+          "/api/store/favourites",
+          { product: productId },
+          { ...build, "X-Store-Token": JSON.parse(t.text).storeToken },
         );
       }
       /**
@@ -324,12 +338,15 @@
         }
         document.getElementById("search").addEventListener("submit", async (e) => {
           e.preventDefault();
-          const r = await search(document.getElementById("q").value);
+          const q = document.getElementById("q").value;
+          const r = QUERY.has("store") ? await storeSearch(q) : await search(q);
+          // The store's form starts empty again, as its next search is typed anew.
+          if (QUERY.has("store")) document.getElementById("q").value = "";
           const out = document.getElementById("results");
           out.textContent = "";
           for (const p of r.status === 200 ? JSON.parse(r.text).items : []) {
             const li = document.createElement("li");
-            li.textContent = `${p.name}, ${p.price.amount} ${p.price.currency}`;
+            li.textContent = p.price ? `${p.name}, ${p.price.amount} ${p.price.currency}` : p.name;
             out.append(li);
           }
         });

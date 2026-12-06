@@ -37,6 +37,8 @@ import {
   isCredentialHeader,
   isHeaderName,
   isHeaderValue,
+  MAX_DEFAULTS,
+  MAX_HEADERS,
 } from "../config/apis-file.mjs";
 import { DEFAULT_NAME, METHOD_OVERRIDE } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
@@ -170,7 +172,8 @@ const FILLED = "[recorded]";
  * behaviour 59), since they go beside the container's cookies: each `[headers]` name a page may
  * set and not a credential's, with 1 to 256 printable ASCII characters; each `[defaults]` name
  * one a request can carry and neither a credential's nor another method's, with such a string,
- * a whole number or a boolean. A table that breaks one refuses the call, naming no value.
+ * a whole number or a boolean; at most MAX_HEADERS and MAX_DEFAULTS names, none twice (a header's
+ * in any case). A table that breaks one refuses the call, naming no value.
  * @param {unknown} headers @param {unknown} defaults @param {() => never} unusable
  * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][] }}
  */
@@ -196,6 +199,9 @@ function keptOf(headers, defaults, unusable) {
     if (!plain) unusable();
     return /** @type {[string, string | number | boolean]} */ ([name, value]);
   });
+  if (h.length > MAX_HEADERS || d.length > MAX_DEFAULTS) unusable();
+  if (new Set(h.map(([name]) => name.toLowerCase())).size !== h.length) unusable();
+  if (new Set(d.map(([name]) => name)).size !== d.length) unusable();
   return { headers: h, defaults: d };
 }
 
@@ -641,6 +647,11 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
       // Behaviour 61: the address an agent is told, without the values filled in it.
       ...(addressFilled
         ? { agentUrl: agentAddress(request.url, filledQuery, shownVariables) }
+        : {}),
+      // The names it filled in, which the rule against the same read again tells apart from an
+      // agent's own value (readKey).
+      ...(filledQuery.length || filledFields.length
+        ? { filled: Object.freeze([...filledQuery, ...filledFields]) }
         : {}),
       // What a GraphQL write's question names (behaviour 26): its name, and whether its type
       // is known; the variables are read back from the request itself.

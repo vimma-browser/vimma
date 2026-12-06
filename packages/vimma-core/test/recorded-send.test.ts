@@ -4,7 +4,7 @@
 // in a request built for the service's own site, and no text Vimma gives an agent holds a value.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { addressForAgent, ApiRequestError } from "../src/api/api-request.mjs";
+import { addressForAgent, ApiRequestError, readKey } from "../src/api/api-request.mjs";
 import type { ApiIndex, Operation } from "../src/api/openapi-index.mjs";
 import { operationSignature } from "../src/api/openapi-index.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
@@ -200,14 +200,56 @@ describe("a kept default (behaviour 61)", () => {
       [["_method", "DELETE"]],
       [["storeId", "a b\n"]],
       [["storeId", 1.5]],
-      [
-        ["__proto__", "x"],
-        ["storeId", { a: 1 }],
-      ],
+      [["storeId", { a: 1 }]],
     ] as unknown as [string, string][][]) {
       const message = refusal(() => build(index, STORE.id, { args: { q: "oat" } }, { defaults }));
       expect(message).toContain("is not usable; nothing was sent");
+      for (const [, value] of defaults) expect(message).not.toContain(String(value));
     }
+  });
+
+  test("a table past its cap, or with a name twice, refuses the call", () => {
+    const index = indexOf(STORE);
+    const headers = Array.from({ length: 9 }, (_, i) => [`X-H${i}`, "1"] as [string, string]);
+    const defaults = Array.from({ length: 17 }, (_, i) => [`d${i}`, 1] as [string, number]);
+    for (const kept of [
+      { headers },
+      { defaults },
+      {
+        headers: [
+          ["X-Shop-Build", "1"],
+          ["x-shop-build", "2"],
+        ],
+      },
+      {
+        defaults: [
+          ["storeId", "K204"],
+          ["storeId", "N106"],
+        ],
+      },
+    ] as Kept[]) {
+      expect(refusal(() => build(index, STORE.id, { args: { q: "oat" } }, kept))).toContain(
+        "is not usable; nothing was sent",
+      );
+    }
+  });
+
+  test("a default named __proto__ fills a field of that name, never the prototype", () => {
+    const op = {
+      ...BASKET,
+      body: { type: "json", fields: { __proto__: "string", productId: "number" } },
+    } as unknown as RecordedOperation;
+    const fields = JSON.parse(`{"__proto__":"string","productId":"number"}`);
+    const index = indexOf({ ...op, body: { type: "json", fields } } as RecordedOperation);
+    const req = build(
+      index,
+      BASKET.id,
+      { body: { productId: 7 } },
+      {
+        defaults: [["__proto__", "x"]],
+      },
+    );
+    expect(req.body).toBe('{"productId":7,"__proto__":"x"}');
   });
 
   test("goes only to the operation's own host on the site, never to another", () => {
@@ -222,6 +264,23 @@ describe("a kept default (behaviour 61)", () => {
 });
 
 describe("no text Vimma gives an agent holds a kept value (behaviour 61)", () => {
+  test("the rule against the same read tells a filled value from the agent's own", () => {
+    const store = indexOf(STORE);
+    const filled = build(store, STORE.id, { args: { q: "oat" } });
+    const guessed = build(store, STORE.id, { args: { q: "oat", storeId: "K204" } });
+    expect(filled.url).toBe(guessed.url);
+    expect(readKey(filled)).not.toBe(readKey(guessed));
+    expect(readKey(filled)).not.toContain("K204");
+    const basket = indexOf(BASKET);
+    const kept: Kept = { defaults: [["quantity", 1]] };
+    const inBody = build(basket, BASKET.id, { body: { productId: 7 } }, kept);
+    const own = build(basket, BASKET.id, { body: { productId: 7, quantity: 1 } }, kept);
+    expect(inBody.body).toBe(own.body);
+    expect(readKey(inBody)).not.toBe(readKey(own));
+    // Without a filled value, the key is the request as it is.
+    expect(readKey(guessed)).toBe(`GET ${guessed.url}\n`);
+  });
+
   test("the agent's address names a filled parameter without its value", () => {
     const index = indexOf(STORE);
     const filled = build(index, STORE.id, { args: { q: "oat" } });

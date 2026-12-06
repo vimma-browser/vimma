@@ -69,7 +69,7 @@ import {
   proposeWhat,
   takenAs,
 } from "../core/api-propose.mjs";
-import { addressForAgent, ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import { addressForAgent, ApiRequestError, buildRequest, readKey } from "../core/api-request.mjs";
 import {
   BATCH_PACE_MS,
   IdempotencyKeys,
@@ -1138,14 +1138,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   if (over) throw busy(over);
   // agent-apis behaviour 49, step 1 of behaviour 24: the fourth read of the same bytes in a
   // minute is refused before anything is asked; a read that is then not sent is taken back.
-  const same = request.read
-    ? apiRates.sameRead(
-        conn,
-        service,
-        `${request.method} ${request.url}\n${request.body ?? ""}`,
-        Date.now(),
-      )
-    : null;
+  const same = request.read ? apiRates.sameRead(conn, service, readKey(request), Date.now()) : null;
   if (same && !("release" in same)) throw busy(same);
   try {
     return await recordedSend(conn, state, args, rid, {
@@ -2883,12 +2876,7 @@ const COMMANDS = {
     // and pauses this connection's calls to the service. A read that is then not sent (a no, a
     // changed entry) is taken back, since only reads sent count.
     const same = request.read
-      ? apiRates.sameRead(
-          conn,
-          service,
-          `${request.method} ${request.url}\n${request.body ?? ""}`,
-          Date.now(),
-        )
+      ? apiRates.sameRead(conn, service, readKey(request), Date.now())
       : null;
     if (same && !("release" in same)) throw busy(same);
     /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
