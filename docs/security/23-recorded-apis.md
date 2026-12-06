@@ -62,7 +62,7 @@ to RA8 and RA12 hold as they are written.
   [`each_refusal_says_why_before_any_question`](../../tests/browser/browser_vimma_api_record.js),
   [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
 - RA2. While a recording runs, the status bar of every window **must** show its mark with the
-  name and the number of seen operations (`● rec shop 9`), for as long as any request is
+  name and the number of seen operations (`● rec shop 9 seen`), for as long as any request is
   observed (behaviour 3). The observer is made after nothing can refuse the start, and it is
   destroyed before the mark goes:
   [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
