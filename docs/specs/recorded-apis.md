@@ -3112,25 +3112,33 @@ Facts of other tools:
     must not wear out an operation the site still serves. So a 4xx reply to a call that
     carried a value the agent chose counts towards no run of three and leaves the count as it
     is, JSON or an error page alike; an operation recorded with a 4xx keeps the rules of its
-    own class, since its 4xx is the reply the recording saw. "A value the agent chose" is any path argument, query
-    parameter, body field or GraphQL variable the agent passed in the call, an empty `args` or
-    `body` being none; a value Vimma supplies (a kept default the agent left out, a derived
-    value it fetched, the persisted query's hash) is the recording's own, so a call made of
-    such values alone is fully determined by the recording, and its 4xx still counts as
-    decision 14 says, because nothing but a change of the site can make it fail. A change of
-    the site still marks an operation the agent calls with its own arguments: a 5xx run, three
-    replies of the recorded class without a field or of another kind, a page of the recorded
-    class and an unknown persisted query, since an argument causes none of these. The cost is
-    a site that changes an operation so that every call of it gets a 4xx: an operation that
-    always takes the agent's arguments (a search) is then never marked, and each call returns
-    the site's 4xx to the agent, which the agent instructions send to the pages after a
-    failure that is not about its arguments; the rates, the loop breaker and the day's cap
-    bound how often it tries, and a write is still asked (behaviour 26) and ends its standing
-    allowance on the 4xx (behaviour 39). Rejected: counting only a 4xx whose JSON names no
-    argument, because a site's error reply rarely names the parameter it refused (`Invalid
-user`), and reading the text would make the rule depend on each site's words. Rejected:
-    keeping decision 14 and leaving it to the agent to stop after two refusals, because the
-    agent cannot see the count, and the third try is where it has learnt the most.
+    own class, since its 4xx is the reply the recording saw. "A value the agent chose" is any
+    path argument, query parameter, body field or GraphQL variable the agent passed in the
+    call, an empty `args` or `body`, and a query parameter given as an empty list, which sends
+    nothing, being none; a value the agent passes that equals a kept default is still the
+    agent's. A value Vimma supplies (a kept default the agent left out, a derived value it
+    fetched, the persisted query's hash) is the recording's own, so a call made of such values
+    alone is fully determined by the recording, and its 4xx still counts as decision 14 says,
+    because what fails it is the site or the session, never the agent. A change of the site
+    still marks an operation the agent calls with its own arguments: a 5xx run, three replies
+    of the recorded class without a field or of another kind, a page of the recorded class, an
+    unknown persisted query, and a GraphQL error whose code says the server rejects the
+    document (`GRAPHQL_VALIDATION_FAILED`, `GRAPHQL_PARSE_FAILED`), which counts towards the
+    three whatever the status, because the document is the recording's and a variable's own
+    error has another code (`BAD_USER_INPUT`). The cost is a site that changes an operation so
+    that every call of it gets a 4xx: an operation that always takes the agent's arguments (a
+    search) is then never marked, and each call returns the site's 4xx to the agent, which the
+    agent instructions send to the pages after a failure that is not about its arguments; the
+    rates, the loop breaker of five failures in a row and the day's cap bound how often it
+    tries, and a write is still asked (behaviour 26) and ends its standing allowance on the
+    4xx (behaviour 39). Rejected: counting only a 4xx whose JSON names no argument, because a
+    site's error reply rarely names the parameter it refused (`Invalid user`), and reading the
+    text would make the rule depend on each site's words; the GraphQL codes are a protocol's,
+    read as the persisted-query code already is. Rejected: keeping decision 14 and leaving it
+    to the agent to stop after two refusals, because the agent cannot see the count, and the
+    third try is where it has learnt the most. Rejected for now: a longer second count (ten
+    such 4xx in a row) that marks the operation, because the loop breaker already stops an
+    agent that keeps failing, and the count would again punish an agent that is learning.
 
 ## Security and privacy
 

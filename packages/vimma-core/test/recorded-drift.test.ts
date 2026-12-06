@@ -394,6 +394,36 @@ describe("driftStep with an argument the agent chose (decision 57)", () => {
     expect(driftStep(0, driftOf(failed, page), 404, 404, AGENT)).toEqual({ stale: true, run: 0 });
   });
 
+  test("a GraphQL document the server no longer validates counts, whatever the variables", () => {
+    for (const code of ["GRAPHQL_VALIDATION_FAILED", "GRAPHQL_PARSE_FAILED"]) {
+      const r = reply(400, JSON.stringify({ errors: [{ message: "x", extensions: { code } }] }));
+      expect(driftOf(SEARCH, r)?.signal, code).toBe("graphql-document");
+      expect(driftStep(2, driftOf(SEARCH, r), 400, SEARCH.status, AGENT)).toEqual({
+        stale: true,
+        run: 3,
+      });
+    }
+    // A variable's own error is the agent's.
+    const bad = reply(
+      400,
+      JSON.stringify({ errors: [{ extensions: { code: "BAD_USER_INPUT" } }] }),
+    );
+    expect(driftStep(2, driftOf(SEARCH, bad), 400, SEARCH.status, AGENT)).toEqual({
+      stale: false,
+      run: 2,
+    });
+  });
+
+  test("a redirect, a 401, a 403 and a 429 are as before", () => {
+    expect(driftStep(2, { signal: "status" }, 302, PRODUCT.status, AGENT)).toEqual({
+      stale: true,
+      run: 3,
+    });
+    for (const status of [401, 403, 429]) {
+      expect(step(2, json(status)), `${status}`).toEqual({ stale: false, run: 2 });
+    }
+  });
+
   test("without an argument the agent chose, a 4xx counts as before", () => {
     const r = json(400);
     const drift = driftOf(PRODUCT, r);

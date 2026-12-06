@@ -15,7 +15,7 @@
 import { MAX_REPLY_BYTES, readsAsJson } from "./api-reply.mjs";
 import { retryAfterMs } from "./api-rate.mjs";
 
-/** @typedef {"status" | "not-json" | "field" | "persisted-query"} DriftSignal */
+/** @typedef {"status" | "not-json" | "field" | "persisted-query" | "graphql-document"} DriftSignal */
 
 /** @import { GraphqlShape } from "./recorded-description.mjs" */
 
@@ -63,6 +63,24 @@ function persistedQueryMissing(reply) {
   );
 }
 
+/** The error codes a GraphQL server answers a document it cannot parse or validate with (Apollo's). */
+const DOCUMENT_CODES = ["GRAPHQL_VALIDATION_FAILED", "GRAPHQL_PARSE_FAILED"];
+
+/**
+ * Whether a GraphQL reply's `errors` say the server rejects the document itself, which is the
+ * recording's and never the agent's (decision 57).
+ * @param {unknown} reply
+ */
+function documentRejected(reply) {
+  if (!isObject(reply) || !Array.isArray(reply.errors)) return false;
+  return reply.errors.some(
+    (e) =>
+      isObject(e) &&
+      isObject(e.extensions) &&
+      DOCUMENT_CODES.includes(/** @type {string} */ (e.extensions.code)),
+  );
+}
+
 /**
  * What in a call's reply says the operation no longer matches (behaviour 29), or null.
  * "persisted-query": a GraphQL reply, of any status, whose `errors` hold the code
@@ -102,7 +120,14 @@ export function driftOf(recorded, reply) {
       detail: `the site no longer knows the persisted query of ${recorded.graphql.name}`,
     };
   }
-  if (Math.floor(reply.status / 100) !== Math.floor(recorded.status / 100)) {
+  const otherClass = Math.floor(reply.status / 100) !== Math.floor(recorded.status / 100);
+  if (recorded.graphql && otherClass && documentRejected(value)) {
+    return {
+      signal: "graphql-document",
+      detail: `the site no longer accepts the document of ${recorded.graphql.name}`,
+    };
+  }
+  if (otherClass) {
     return { signal: "status", detail: `status ${reply.status}, recorded ${recorded.status}` };
   }
   const top = topOf(value);
@@ -152,7 +177,8 @@ export const STALE_RUN = 3;
  * driftOf says nothing, leave the count as it is. A 4xx to a call that carried a value the agent
  * chose (`agentArgs`) leaves it as it is too, whatever its body (decision 57): the site refused
  * that value, and an agent that tries arguments must not wear out an operation that the site
- * still serves. An unknown persisted query still marks at once, since it names the recorded hash.
+ * still serves. An unknown persisted query still marks at once, since it names the recorded hash,
+ * and a GraphQL document the server no longer validates still counts, since it is the recording's.
  * @param {number} run  replies of another status class in a row before this one
  * @param {{ signal: DriftSignal } | null} drift  driftOf's of this reply
  * @param {number} status  this reply's @param {number} recordedStatus  the operation's
@@ -166,9 +192,15 @@ export function driftStep(run, drift, status, recordedStatus, call = {}) {
   // Of another class than the recorded one: an operation recorded with a 4xx keeps the rules of
   // its own class.
   const refusedArgument = call?.agentArgs === true && !same && status >= 400 && status < 500;
-  if (refusedArgument && drift.signal !== "persisted-query") return { stale: false, run };
+  // A GraphQL document the server rejects is the recording's, so it counts whatever the agent
+  // chose; an unknown persisted query names the recorded hash and marks at once.
+  const recordings = drift.signal === "persisted-query" || drift.signal === "graphql-document";
+  if (refusedArgument && !recordings) return { stale: false, run };
   const counted =
-    drift.signal === "status" || drift.signal === "field" || (drift.signal === "not-json" && !same);
+    drift.signal === "status" ||
+    drift.signal === "field" ||
+    drift.signal === "graphql-document" ||
+    (drift.signal === "not-json" && !same);
   if (!counted) return { stale: true, run };
   return { stale: run + 1 >= STALE_RUN, run: run + 1 };
 }

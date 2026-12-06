@@ -1101,6 +1101,8 @@ describe("a value the agent chose (decision 57)", () => {
   test("a call made of the recording's own values carries none of the agent's", () => {
     expect(build(CART.id, {}, {}, index).recorded?.agentArgs).toBeUndefined();
     expect(build(CART.id, { args: {}, body: null }, {}, index).recorded?.agentArgs).toBeUndefined();
+    // An empty list sends no query parameter, so it is no value of the agent's.
+    expect(build(CART.id, { args: { store: [] } }, {}, index).recorded?.agentArgs).toBeUndefined();
     const kept = build(CART.id, {}, { defaults: [["store", "k204"]] } as never, index);
     expect(kept.url).toBe("https://shop.example/api/cart?store=k204");
     expect(kept.recorded?.agentArgs).toBeUndefined();
