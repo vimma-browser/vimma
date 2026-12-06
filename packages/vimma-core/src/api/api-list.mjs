@@ -1115,6 +1115,13 @@ function pickValues(state) {
 const inOrder = (state, ids) => state.rows.filter((r) => ids.has(r.id)).map((r) => r.id);
 
 /**
+ * The keys a held key does not repeat in the picker (decision 64): `r`, so that the second `r`
+ * that labels a write Vimma does not read as a search is a press of its own, and Enter, so that
+ * one keep is asked for at a time.
+ */
+const NO_REPEAT = ["r", "enter"];
+
+/**
  * One key in the picker (recorded-apis behaviour 20, decisions 20 and 64): the moves, `space` to
  * mark or unmark the selected row, `r` to label a seen write a read or take the label off
  * (labelling marks the row, unmarking takes its label off), Enter to keep the marked ones, Esc
@@ -1122,9 +1129,11 @@ const inOrder = (state, ids) => state.rows.filter((r) => ids.has(r.id)).map((r) 
  * the chords every picker takes. `r` on a write that Vimma does not read as a search labels it
  * only at a second `r` in a row, after a notice of what the label risks.
  * @param {PickState} state @param {string} key  as formatKey writes it
+ * @param {{ repeat?: boolean }} [options]  `repeat`: the key is held, not pressed afresh
  * @returns {PickResult}
  */
-export function pickKey(state, key) {
+export function pickKey(state, key, { repeat = false } = {}) {
+  if (repeat && NO_REPEAT.includes(key)) return { state };
   // A second `r` confirms only when it follows the first at once (decision 64).
   if (state.confirm !== undefined && key !== "r") {
     const rest = { ...state };

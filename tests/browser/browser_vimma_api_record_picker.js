@@ -66,6 +66,10 @@ registerCleanupFunction(clearDenies);
 /** @param {() => unknown} cond @param {string} msg */
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
+const setNotice = (/** @type {string} */ text) => {
+  const el = document.getElementById("vimma-notice");
+  if (el) el.textContent = text;
+};
 /** The prompt line's text while it is shown, else "". */
 const promptText = () => {
   const el = document.getElementById("vimma-rename");
@@ -243,16 +247,31 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
     Assert.ok(pickRow(SEARCH)?.marked, "the mark stays");
 
     // A write that does not read as a search takes a second r: the first says what it risks.
+    // A held r is one press, so it never stands in for the second.
     await selectPick(BASKET);
-    EventUtils.synthesizeKey("r");
+    EventUtils.synthesizeKey("r", { repeat: 5 });
     await until(() => noticeText().includes("does not look like a search"), "r on the basket");
+    for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r));
     Assert.equal(
       noticeText(),
       `${BASKET} does not look like a search: if it changes something, such as a basket, ` +
         "it would change it without a question. r again to label it anyway",
     );
-    Assert.equal(pickRow(BASKET)?.kind, "write", "not labelled yet");
-    Assert.ok(!pickRow(BASKET)?.marked, "nor marked");
+    Assert.equal(pickRow(BASKET)?.kind, "write", "a held r labels nothing");
+    Assert.ok(!pickRow(BASKET)?.marked, "nor marks");
+    // Enter, then Esc on the purpose prompt, drops the pending r: the next r warns again.
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey("r");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => shown(pickList()), "Esc goes back to the picker");
+    setNotice("");
+    EventUtils.synthesizeKey("r");
+    await until(() => noticeText().includes("does not look like a search"), "r warns again");
+    Assert.equal(pickRow(BASKET)?.kind, "write", "the r before the prompt does not count");
     EventUtils.synthesizeKey("r");
     await until(() => pickRow(BASKET)?.kind === LABELLED, "r again labels it");
     EventUtils.synthesizeKey("r");

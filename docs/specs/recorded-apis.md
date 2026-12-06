@@ -2571,6 +2571,7 @@ Facts of other tools:
     `:api keep <name>` after a try and the picker's `k` keep in the same way, because each
     is the user's own act on the list they were shown or marked, and a keep that left
     writes off on one route of three would send the user to `:api set` on that route alone.
+    (Since changed: the picker keeps with Enter, decision 64.)
     The cost on that route is that `:api keep` is typed after the question has gone: the
     question's hint said `k keep, writes on`, a widening's hint names `:api keep` with
     `writes on` (behaviour 19), and the keep's notice says what it turned on. A kept
@@ -3572,7 +3573,8 @@ r again undoes it`, and the row reads `no question (your choice) · POST`, becau
     Vimma does not read as a search sent by `POST` (the reading of decision 46 that offers `r`
     on a proposal), the first `r` labels nothing and says `<id> does not look like a search: if
 it changes something, such as a basket, it would change it without a question. r again to
-label it anyway`; a second `r` at once labels it, and any other key in between drops the
+label it anyway`; a second `r` at once labels it, a held `r` counts as one press, and any
+    other key in between, the purpose prompt's Enter and Esc among them, drops the
     pending `r`. A search Vimma reads as one is labelled at the first `r`, so the common case
     costs no extra key, and the user can still label what Vimma cannot read, because the user
     is looking at the request (decision 20). An empty purpose keeps with `<site>, recorded

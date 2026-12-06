@@ -263,7 +263,8 @@ to RA8 and RA12 hold as they are written.
   `r` there labels a seen write a read, written as `read_ops`, and only where `read_ops` would
   make it one, so the picker never shows a label the index drops. It says that the operation
   will run without a question, and on a write that Vimma does not read as a search sent by
-  `POST` (RA19's reading) the first `r` only warns and a second `r` at once labels it, so that a
+  `POST` (RA19's reading) the first `r` only warns and a second press of `r` at once labels it
+  (a held `r` is one press, and a key between them, the purpose prompt included, drops it), so that a
   basket's `POST` is not labelled by one key (decision 64):
   [`r on a write that does not read as a search asks for r again first (decision 64)`](../../packages/vimma-core/test/api-record-pick.test.ts). A write you leave unlabelled
   turns writes on as `k` on a proposal does. Only Esc on the purpose prompt shows the picker

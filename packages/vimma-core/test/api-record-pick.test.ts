@@ -243,6 +243,11 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(second.state.reads).toEqual([BASKET]);
     expect(second.state.marked).toEqual([BASKET]);
     expect(second.say).toContain(`${BASKET} will run without a question`);
+    // A held r is not the second press, and a held Enter keeps nothing.
+    const held = pickKey(first.state, "r", { repeat: true });
+    expect(held && "state" in held ? held.state.reads : null).toEqual([]);
+    const marked = after([...to(GET), "space"]);
+    expect(pickKey(marked, "enter", { repeat: true })).toEqual({ state: marked });
     // Without Vimma's reading of a search, every label takes the second r.
     const plain = corePickState("shop", seen());
     const once = pickKey(after(to(POST, plain), plain), "r");
