@@ -1636,6 +1636,16 @@ function replyNames(h) {
 }
 
 /**
+ * Whether the segment after `before` names one of the API's resources (behaviour 64, decision
+ * 62): right after an API version or `api`, a segment is a word of the site's program, such as
+ * Verkkokauppa's `product-search` beside `autocomplete`, whose JSON:API replies share their
+ * top-level names, and as a parameter an agent would have to guess it.
+ * @param {string | null | undefined} before
+ */
+const namesResource = (before) =>
+  typeof before === "string" && (VERSION_SEGMENT.test(before) || before.toLowerCase() === "api");
+
+/**
  * Gap G1: three or more literals at one place, in REST operations that otherwise share method,
  * host, every other segment and the reply's names (behaviour 64), become a parameter there.
  * @param {Held[]} held  in the order first seen
@@ -1656,6 +1666,7 @@ function mergeLiterals(held) {
         any = true;
         // A basket's `checkout` and basket segments must stay in its template (behaviour 65).
         if (h.kind !== "rest" || h.basket || s === null || s === "") continue;
+        if (namesResource(h.segments[at - 1])) continue;
         const others = h.segments.map((x, i) => (i === at ? "*" : x === null ? "{}" : x));
         const key = `${h.method} ${h.host} ${others.join("/")}`;
         const place = places.get(key) ?? /** @type {Place} */ ({ byNames: new Map(), empty: [] });

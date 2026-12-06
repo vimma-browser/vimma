@@ -1453,6 +1453,8 @@ get-cart when left out)`);
     data, maps beside strings) compare as alike. An operation whose list replies never held
     an element says nothing of its shape: it joins the merge of its siblings whose replies
     are lists when all of those have the same names, and stays separate otherwise.
+    (Since changed: a literal right after an API version or the segment `api` never becomes
+    a parameter, whatever the replies hold; decision 62.)
 
 65. Two of behaviour 8's words are read more narrowly in a path. Every other word and
     phrase, an operation's name, the field names and the payment signal leave a request out
@@ -3486,6 +3488,31 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     before any reply holds it, and a locale or version is under 8 characters, which behaviour
     27 does not match.
 
+62. **A segment right after an API version or `api` stays literal.** Verkkokauppa's search,
+    `GET /fi/api/v1/product-search`, and its siblings `autocomplete` and
+    `popular-search-terms` answer in JSON:API, whose replies all have the top-level names
+    `data`, `included` and `meta`, so behaviour 64 merged the three into
+    `get-fi-api-v1-{p1}`: the agent had to pass `product-search` as `p1`, a word that
+    neither `vimma_api_find`'s text nor its signature gave it, and a recording that saw the
+    search alone had kept it as `get-fi-api-v1-product-search`. So the segment after a
+    version (`v1`, `v2.1`, as behaviour 9 reads one) or after `api` in any case of letters is
+    never merged, because there a path names one of the API's resources, a word the site's
+    program chose and an agent cannot guess, and user data there is rare: a user name or a
+    slug sits under a resource (`/api/v1/users/{p1}`), where the merge still applies. Each
+    sibling is then its own operation with its own reply shape, its word is in its id and in
+    `vimma_api_find`'s text, and its id is the same whichever siblings a recording happened
+    to see, so a new recording's diff (behaviour 30) does not show the search as removed and
+    added again. Versions at one place right after `api` stay apart too (`/api/v1/…`,
+    `/api/v2/…`), for decision 5's reason. The cost: a site that puts data right after its
+    version or `api` (`/api/alice/…`) keeps three or more such words literal, the names in
+    the description as one or two always were (decision 42's accepted cost), and such a
+    site's calls need one operation for each. Rejected: keeping the merge and showing the
+    words seen at the place as the parameter's allowed values, because the description
+    would then hold the values of every merge, user names among them, and the search's id
+    would still change with what a recording saw. Rejected: comparing the replies more
+    deeply (a JSON:API element's `type`), because that is a value, which the merge never
+    reads, and it holds only for one protocol.
+
 ## Security and privacy
 
 **What is new.** Vimma reads request and reply bodies of the agent workspace for the first
@@ -4086,7 +4113,8 @@ Vitest (`packages/vimma-core`):
   fails test 3, two values in one operation and one that holds a cookie's value are not;
   siblings whose list replies hold other names stay apart with their literal segments, with
   the same names they merge, and an operation whose lists were empty joins siblings that
-  agree; a write with more segments that are not literal than literal ones, and one with a
+  agree, while siblings right after an API version or `api` stay apart whatever their
+  replies (decision 62); a write with more segments that are not literal than literal ones, and one with a
   telemetry word and a reply without a named field, are counted as telemetry and leave no
   shape, a `GET` never is, and `/collections/` is not read as `collect`; a GraphQL operation
   of unknown type is a read when every request was a `GET` with a hash and no document, and

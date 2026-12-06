@@ -327,6 +327,36 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
   });
 });
 
+// Behaviour 64, decision 62: on a JSON:API shop the search's siblings right after the version
+// answer with the same top-level names, and each still stays its own operation, so that the
+// search keeps the id a recording of it alone gives and an agent finds it by its word.
+addShopTask(async function a_versioned_searchs_siblings_stay_apart_with_their_words() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+      ["searchV2", ["oat", 5]],
+      ["autocompleteV2", ["oa"]],
+      ["popularV2", []],
+    ])) {
+      Assert.equal((await shopCall(shop, fn, args)).status, 200, `the page's ${fn}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.description.operations.map((o) => [o.id, o.path]),
+      [
+        ["get-api-v2-autocomplete", "/api/v2/autocomplete"],
+        ["get-api-v2-popular-search-terms", "/api/v2/popular-search-terms"],
+        ["get-api-v2-search", "/api/v2/search"],
+      ],
+      "each sibling is its own operation, with its word in its path and id",
+    );
+  });
+});
+
 // Behaviour 7: JSON a shop sends under a text or script type (`text/plain`,
 // `application/javascript`) is recorded as JSON, and a call of it reaches the agent as JSON and
 // marks nothing stale; a text reply that is not JSON is still ignored.

@@ -298,13 +298,20 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
   });
 
   test("versions are literals like the others: three at one place become a parameter (G1)", () => {
-    const at = (v: string) => obs({ url: `https://shop.example/api/${v}/products/1` });
+    const at = (v: string) => obs({ url: `https://shop.example/rest/${v}/products/1` });
     expect(ops(record(at("v1"), at("v2"))).map((o) => o.path)).toEqual([
-      "/api/v1/products/{p1}",
-      "/api/v2/products/{p1}",
+      "/rest/v1/products/{p1}",
+      "/rest/v2/products/{p1}",
     ]);
     expect(ops(record(at("v1"), at("v2"), at("v3"))).map((o) => o.path)).toEqual([
-      "/api/{p1}/products/{p2}",
+      "/rest/{p1}/products/{p2}",
+    ]);
+    // Right after `api` a version names the API the page chose, and stays (decision 62).
+    const api = (v: string) => obs({ url: `https://shop.example/api/${v}/products/1` });
+    expect(ops(record(api("v1"), api("v2"), api("v3"))).map((o) => o.path)).toEqual([
+      "/api/v1/products/{p1}",
+      "/api/v2/products/{p1}",
+      "/api/v3/products/{p1}",
     ]);
   });
 
@@ -358,6 +365,38 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
     const three = record(at("dairy"), at("bread"), at("fruit"), at("dairy"));
     expect(ops(three).map((o) => [o.path, o.seen])).toEqual([["/api/category/{p1}/items", 4]]);
     expect(three.operations).toBe(1);
+  });
+
+  // Behaviour 64, decision 62: right after an API version or `api`, a segment names a resource,
+  // which a JSON:API site's siblings share their top-level names with (Verkkokauppa).
+  test("siblings right after an API version or api stay literal, whatever their replies", () => {
+    const jsonApi = JSON.stringify({ data: [], included: [], meta: { total: 0 } });
+    const at = (path: string) =>
+      obs({ url: `https://search.shop.example${path}?filter[q]=x`, replyBody: jsonApi });
+    const versioned = record(
+      at("/fi/api/v1/product-search"),
+      at("/fi/api/v1/autocomplete"),
+      at("/fi/api/v1/popular-search-terms"),
+      at("/fi/api/v1/product-search"),
+    );
+    expect(ops(versioned).map((o) => [o.id, o.path, o.seen])).toEqual([
+      ["search:get-fi-api-v1-autocomplete", "/fi/api/v1/autocomplete", 1],
+      ["search:get-fi-api-v1-popular-search-terms", "/fi/api/v1/popular-search-terms", 1],
+      ["search:get-fi-api-v1-product-search", "/fi/api/v1/product-search", 2],
+    ]);
+    // The search's id is the one a recording that saw it alone gave it.
+    expect(ops(record(at("/fi/api/v1/product-search"))).map((o) => o.id)).toEqual([
+      "search:get-fi-api-v1-product-search",
+    ]);
+    const bare = record(at("/API/search"), at("/API/suggest"), at("/API/trending"));
+    expect(ops(bare).map((o) => o.path)).toEqual(["/API/search", "/API/suggest", "/API/trending"]);
+    // One place further on, three words are data again and become a parameter.
+    const deeper = record(
+      at("/api/v1/users/alice"),
+      at("/api/v1/users/bob"),
+      at("/api/v1/users/carol"),
+    );
+    expect(ops(deeper).map((o) => o.path)).toEqual(["/api/v1/users/{p1}"]);
   });
 
   // Behaviour 64, decision 42: a list has no top-level names, so the merge reads its elements'.
@@ -2320,12 +2359,12 @@ describe("a script-set Accept is kept with its operation (behaviour 56, decision
 
   test("literals merged into one operation keep their Accept when it agrees", () => {
     const at = (word: string, a: string) =>
-      obs({ url: `https://shop.example/api/${word}`, requestHeaders: [["Accept", a]] });
+      obs({ url: `https://shop.example/api/lists/${word}`, requestHeaders: [["Accept", a]] });
     const one = "application/x.list+json";
     const merged = record(at("alpha", one), at("beta", one), at("gamma", one));
-    expect(byId(merged, "get-api-p1").accept).toBe(one);
+    expect(byId(merged, "get-api-lists-p1").accept).toBe(one);
     const split = record(at("alpha", one), at("beta", one), at("gamma", "application/json"));
-    expect(byId(split, "get-api-p1").accept).toBeUndefined();
+    expect(byId(split, "get-api-lists-p1").accept).toBeUndefined();
   });
 
   test("the description reads it back, and refuses one that breaks the rule", () => {

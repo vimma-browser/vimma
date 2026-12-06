@@ -1039,7 +1039,12 @@ to RA8 and RA12 hold as they are written.
     names must be the same, not alike. The merge reads only names, never a value, and its
     element names stay in the recording: the description gains no key. Three values of data
     at one place whose replies differ in a name every element held stay literal in the
-    description, as one or two such values always did (decision 42).
+    description, as one or two such values always did (decision 42). A literal right after an
+    API version or the segment `api` is never merged, because there it names a resource of
+    the site's program that an agent cannot guess (decision 62); a site that puts data there
+    keeps three or more such words literal in the description, as one or two always were.
+    [`siblings right after an API version or api stay literal, whatever their replies`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a_versioned_searchs_siblings_stay_apart_with_their_words`](../../tests/browser/browser_vimma_api_record_keep.js),
     [`siblings whose list replies hold other names stay apart with their literal segments`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`siblings whose list replies hold the same names merge into a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`an operation whose lists were empty joins siblings that agree, and only those`](../../packages/vimma-core/test/recorded-shape.test.ts),
