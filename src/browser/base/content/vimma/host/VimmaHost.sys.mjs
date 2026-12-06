@@ -1120,6 +1120,12 @@ export const VimmaHost = {
         otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || UpdateUi.isOpen(win),
         pending: () => state.dispatcher.pending().length > 0,
         modeKeys: () => KEY_KEEPING_MODES.has(this._mode(state)),
+        unreached: () => {
+          const browser = this._focusedBrowser(win);
+          return (
+            !!browser && !!win.gBrowser?.getTabForBrowser(browser) && !VimmaActors.has(browser)
+          );
+        },
         changed: () => this._emit(state),
       });
       promptKeys.init();

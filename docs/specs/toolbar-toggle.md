@@ -628,6 +628,10 @@ Numbered decisions, each with its reason and the alternatives rejected.
       to toolbar" checkbox, its access key in Firefox's English strings, because a keyboard user could neither
       pin the add-on nor close the notice; the wait counts on Vimma's clock from when it shows;
       issue #868.)
+      (Since changed: `Esc` presses that notice's OK, once armed, because Firefox runs no `Esc`
+      for the app menu's notices and nothing else closed it from a page Vimma does not reach,
+      such as the welcome page a password manager opens on install, which stays in insert mode;
+      there the keys line reads `Esc ok`; issue #2106.)
     - **`Tab`** (focus in the page, not in a field) moves focus onto the prompt's first button,
       the secondary one, with Vimma's focus ring (`--vimma-focus`, focus.css). From there
       Firefox's own keys work: the arrow keys move between the buttons, `Enter` and `Space` run

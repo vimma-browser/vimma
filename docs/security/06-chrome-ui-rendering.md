@@ -143,6 +143,13 @@ text that pages, add-ons and bookmarks choose.
   add-on's button between the toolbar and the extensions menu, and private-window access is
   asked in the install prompt, not here. No other notice of that panel takes the keys (the
   update notices' main button restarts the browser).
+  `Esc` presses that notice's OK too, once armed, because Firefox runs no `Esc` of its own for
+  the app menu's notices. In a field of a page Vimma reaches, `Esc` leaves the field first and
+  the notice stays open. In a tab's page Vimma does not reach (an add-on's own page, such as the
+  welcome page a password manager opens on install), which stays in insert mode, `Esc` closes
+  the notice and `y` and `p` stay the page's: `Esc` there is taken from the page while the armed
+  notice is open, as Firefox's own `Esc` is for its doorhangers, and OK only closes the notice.
+  [`esc_closes_the_addon_installed_notice`](../../tests/browser/browser_vimma_toolbar.js)
   Firefox's passkey and security key (WebAuthn) prompts take the keys under the same rules, but
   their main button is Cancel: `n` presses the button `Esc` runs (Cancel, also in the notices
   whose `Esc` only hides them) and `y` the answer that goes ahead (the passkey, Continue or

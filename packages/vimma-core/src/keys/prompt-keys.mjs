@@ -7,7 +7,8 @@
 // only once the prompt is armed, and never from a field. Esc stays Firefox's: the prompt runs
 // its own Esc action (PopupNotifications, `escAction`, the secondary one unless it says
 // otherwise). The notice after an add-on install takes them too, with `p` for its checkbox
-// ("Pin extension to toolbar", issue #868). In a passkey or security key prompt `n` is the button
+// ("Pin extension to toolbar", issue #868), and Esc presses its OK, since Firefox handles no Esc
+// for it (issue #2106). In a passkey or security key prompt `n` is the button
 // Esc runs and `y` the other one (docs/specs/webauthn-prompts.md, doorhangerButtons).
 
 /**
@@ -26,15 +27,21 @@
  * notice's "Pin extension to toolbar")
  * @property {boolean} [listOpen]  the list on one of the prompt's buttons is open (the other
  * passkeys), and its own keys choose from it
+ * @property {boolean} [escCloses]  Firefox runs no Esc of its own for the prompt, and Esc presses
+ * its main button (the post-install notice, whose only answer is OK)
+ * @property {boolean} [unreached]  focus is in a tab's page that Vimma does not reach (an
+ * extension's own page): it stays in insert mode and takes every key, Vimma's Esc leaves no field
+ * there, and so Esc is the one key that can reach an `escCloses` prompt
  */
 
 /**
  * @typedef {{ kind: "pass" } | { kind: "wait" } | { kind: "allow" } | { kind: "block" }
- *   | { kind: "focus" } | { kind: "toggle" }} DoorhangerKey
+ *   | { kind: "focus" } | { kind: "toggle" } | { kind: "close" }} DoorhangerKey
  * `pass`: not the prompt's key; `wait`: swallowed, and the arming delay starts again (a key
  * typed on through the prompt never answers it); `allow` / `block`: the prompt's main or
  * secondary button; `focus`: focus moves into the prompt, onto its first button (or its
- * checkbox); `toggle`: the prompt's checkbox.
+ * checkbox); `toggle`: the prompt's checkbox; `close`: Esc on an `escCloses` prompt, its main
+ * button.
  */
 
 /**
@@ -49,6 +56,13 @@ export function doorhangerKey(key, s) {
   // instead would choose another one than the user is looking at. The keys stay the list's
   // (Firefox's menu: arrow keys, Enter, Esc, type-ahead), not swallowed (webauthn-prompts.md).
   if (s.listOpen) return { kind: "pass" };
+  // Esc on the notice: in a field Vimma reaches, Vimma's Esc leaves the field first. Before the
+  // notice is armed it passes, as the pop-up bar's Esc does, so that an Esc meant for something
+  // else is not lost.
+  if (key === "esc" && s.escCloses) {
+    if (s.promptField || (s.inField && !s.inPrompt && !s.unreached)) return { kind: "pass" };
+    return s.armed && !s.repeat ? { kind: "close" } : { kind: "pass" };
+  }
   // Typing in a field is never an answer, in the page, in the chrome or in the prompt's own
   // fields. Elsewhere in the prompt, focus is on its buttons or its checkbox, where a letter
   // types nothing.
@@ -105,10 +119,23 @@ function hintLabel(label) {
  * with a checkbox `p` toggles names it after the checkbox's label. A prompt with more answers in
  * its button's list (`more`: the other passkeys) says that `Tab`, then `↓` on that button, opens
  * the list, where Firefox's own arrow keys and `Enter` choose.
+ * A notice that Esc closes (`escCloses`), with focus in a page Vimma does not reach
+ * (`unreached`), offers `Esc` alone, named after its main button.
  * @param {{ main: string, secondary: string, toggle?: string, inField?: boolean,
- *   more?: boolean }} labels  `main` is the label of `y`'s button, `secondary` of `n`'s
+ *   more?: boolean, escCloses?: boolean, unreached?: boolean }} labels  `main` is the label of
+ *   `y`'s button, `secondary` of `n`'s
  */
-export function doorhangerHint({ main, secondary, toggle = "", inField = false, more = false }) {
+export function doorhangerHint({
+  main,
+  secondary,
+  toggle = "",
+  inField = false,
+  more = false,
+  escCloses = false,
+  unreached = false,
+}) {
+  // In a page Vimma does not reach, Esc is the notice's only key: y and p are the page's.
+  if (escCloses && unreached && main.trim()) return `Esc ${hintLabel(main)}`;
   /** @type {string[]} */
   const parts = [];
   if (main.trim()) parts.push(`y ${hintLabel(main)}`);
