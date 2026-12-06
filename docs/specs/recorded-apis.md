@@ -1146,7 +1146,7 @@ value is kept.
        the site's other requests carried. (Since changed: a parameter whose name holds a
        word of the site's edition needs one request, and a name that two operations sent
        with two values is kept with each operation; decision 61. A paging name is never kept,
-       nor a value that only writes' bodies sent; decision 66.)
+       nor a value that only writes' bodies sent; decision 69.)
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -3635,7 +3635,7 @@ values`, in place of `2 values above`, which named where they were and not what 
     question after every `r`, because a search, the case the label exists for, would then ask
     twice; and skipping the purpose prompt, because a user who wants to say what the service is
     for still has the one place to do so.
-66. **A write's body and a paging name are never kept as a value the site sends every time.**
+69. **A write's body and a paging name are never kept as a value the site sends every time.**
     Three products added to a basket kept `quantity 1`, and the keep's question read `keeps 1
 value the site sent every time: quantity 1`, as if an agent could only add one; K-Ruoka's
     search kept `offset 0`. Neither makes a call work: a write's body is what the agent fills

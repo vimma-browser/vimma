@@ -13,7 +13,7 @@
  * - test 4, by form (formRefused): short, without the look of a token, nearly without digits.
  * A media type (keptMediaType) is judged by its grammar, its parts held to tests 3 and 4. A
  * parameter named for a search's words (searchName, decision 51) is never kept, nor one named
- * for paging (pagingName), nor a value that only writes' bodies sent (decision 66).
+ * for paging (pagingName), nor a value that only writes' bodies sent (decision 69).
  *
  * The lists are English and never complete: the filter is the first line, and the user, who
  * sees every kept value before it is written, the second (decision 40). Pure.
@@ -342,13 +342,13 @@ export function keptMediaType(value, { list }) {
 
 /**
  * The words of a paging parameter's name (`offset`, `pageSize`, `per_page`, `page[number]`,
- * GraphQL's `first`), matched as whole words of the name (decision 66): a page number, an offset
+ * GraphQL's `first`), matched as whole words of the name (decision 69): a page number, an offset
  * or a page's size the recording sent every time is where the page started, not what makes a
  * call work, and kept, it would page every later call that leaves it out.
  */
 const PAGING_WORDS = Object.freeze(["offset", "page", "limit", "first", "skip"]);
 
-/** Whether a parameter's name is a paging one (decision 66). @param {string} name */
+/** Whether a parameter's name is a paging one (decision 69). @param {string} name */
 export function pagingName(name) {
   return wordsOf(name).some((word) => PAGING_WORDS.includes(word));
 }
@@ -429,7 +429,7 @@ const MAX_FOLLOWED = 1024;
  * One name on one host, as ConstantsTracker follows it: the value as text, the JSON type a body
  * gave it (null when only a query carried it), how many requests carried it, whether it can no
  * longer be kept, and of those requests, how many of each operation carried it in a JSON body or
- * as a variable, which kept() discounts for a write's (decision 66).
+ * as a variable, which kept() discounts for a write's (decision 69).
  * @typedef {{ name: string, text: string | null, type: string | null, count: number,
  *   bad: boolean, body: Map<string, number> }} Followed
  */
@@ -545,7 +545,7 @@ export class ConstantsTracker {
         continue;
       }
       seen.refused ||= refused;
-      // A name the request also carried in its query counts as the query's (decision 66).
+      // A name the request also carried in its query counts as the query's (decision 69).
       seen.body &&= body;
       const a = seen.value;
       if (!a || !value || a.text !== value.text) seen.two = true;
@@ -652,7 +652,7 @@ export class ConstantsTracker {
    * operations sent two values is kept with each operation whose every request sent one value,
    * as `scoped` [name, value, ids] (decision 61), held to the same tests; a keep writes such a
    * value only when the operations it keeps agree on it (recorded-propose.mjs keptFor).
-   * A value that only writes' bodies sent is not kept (decision 66): a request of an operation of
+   * A value that only writes' bodies sent is not kept (decision 69): a request of an operation of
    * `writes` counts for test 1 and still refuses another value, but at least one request that
    * carried the value must be another's, or carry it outside a JSON body or variables.
    * @param {ReadonlyMap<string, string>} [idOf]  each operation key's id in the description; a
@@ -674,7 +674,7 @@ export class ConstantsTracker {
     );
     // Decision 51: a search's words are the person's, never a value the site sends every time,
     // however often the same word was searched; nor are they counted among those past the caps.
-    // Decision 66: nor is a paging name, which would page every later call.
+    // Decision 69: nor is a paging name, which would page every later call.
     const keepable = (/** @type {string} */ name) =>
       DEFAULT_NAME.test(name) && !searchName(name) && !pagingName(name);
     const service = this.#pass(this.#params, "p", writes).filter(({ name }) => keepable(name));
@@ -720,7 +720,7 @@ export class ConstantsTracker {
    * more operations sent, in at least test 1's count of that operation's requests, that no
    * request outside the operations sent otherwise, and that tests 3 and 4 and test 2 pass. A name
    * followed past a host's bound is not kept, as #pass does not keep it.
-   * A value whose every operation is a write that carried it in its body is not kept (decision 66):
+   * A value whose every operation is a write that carried it in its body is not kept (decision 69):
    * a write that agrees is named with it, so that a keep of both still writes it.
    * @param {ReadonlyMap<string, string>} idOf @param {ReadonlySet<string>} writes
    * @returns {{ values: { name: string, text: string, type: string | null, count: number,
@@ -803,7 +803,7 @@ export class ConstantsTracker {
       // Decision 61's count of one is a parameter's: a header is the same on every request.
       const min = kind === "p" ? minRequests(name) : MIN_CONSTANT_REQUESTS;
       if (!list.some((f) => f.count >= min)) continue;
-      // Decision 66: some request that carried it was not a write's body.
+      // Decision 69: some request that carried it was not a write's body.
       if (!list.some((f) => f.count > fromWrites(f, writes))) continue;
       if (nameRefused(name) || formRefused(text, name) || this.#origin.taints(text)) continue;
       const type = /** @type {string | null} */ ([...types][0] ?? null);
@@ -830,7 +830,7 @@ export class ConstantsTracker {
 }
 
 /**
- * How many of the requests that carried a followed name were writes' bodies (decision 66).
+ * How many of the requests that carried a followed name were writes' bodies (decision 69).
  * @param {Followed} f @param {ReadonlySet<string>} writes
  */
 function fromWrites(f, writes) {

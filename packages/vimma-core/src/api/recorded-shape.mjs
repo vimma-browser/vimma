@@ -2175,7 +2175,7 @@ export class RecordingShapes {
    */
   constants() {
     const { held, idOf } = this.#named();
-    // Decision 66: a write's body is the agent's to fill, so a value only writes' bodies sent is
+    // Decision 69: a write's body is the agent's to fill, so a value only writes' bodies sent is
     // not kept. A POST whose path ends in a search's word, or in one word after it (a search's
     // words below MERGE_LITERALS distinct ones stay literal: `product-search/oat`), is read as a
     // search here, whether or not the question offers it as one (isPostSearch's further checks),

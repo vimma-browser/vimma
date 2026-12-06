@@ -2697,7 +2697,7 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
       // storeId K204 is a cookie's value, but under 8 characters it is not compared (test 2).
       // Three requests each, so by name; a query's "1" and a body's 1 are one number, and the
       // write's body counts with the reads' queries. `source` only the list's POST sent, a
-      // write's body, which is the agent's to fill (decision 66).
+      // write's body, which is the agent's to fill (decision 69).
       defaults: [
         ["companyId", 1],
         ["storeId", "K204"],
@@ -2723,7 +2723,7 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
     expect(shapes.constants()).toEqual({ headers: [], defaults: [["storeId", "N106"]], more: 0 });
   });
 
-  // Decision 66: K-Ruoka's search is a POST whose body sends the store's id and an offset, and
+  // Decision 69: K-Ruoka's search is a POST whose body sends the store's id and an offset, and
   // its basket a POST whose body sends a quantity of 1 at each add.
   test("a write's body is not kept, a POST search's is; a paging name is never kept", () => {
     const post = (path: string, body: object) =>

@@ -710,10 +710,10 @@ to RA8 and RA12 hold as they are written.
   anywhere (`searchterm`), in a query, a top-level body field or a GraphQL variable; unless its
   last word names a setting of the search (spec behaviour 57's list: `searchType`, `queryId`,
   `textFormat`), which stays to the four tests.
-  A paging parameter **must never** be kept either (decision 66), because a page number or an
+  A paging parameter **must never** be kept either (decision 69), because a page number or an
   offset kept would page every later call that leaves it out: a name that, split into words as
   M86 splits an id, has offset, page, limit, first or skip as a whole word (`pageSize`,
-  `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 66),
+  `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 69),
   because a write's body is what the agent fills (`quantity 1` of three basket adds): at least
   one request that carried it **must** be a read's, a search's sent by `POST` (a path whose last
   literal segment, or the one before a last word that names no change or payment, holds a
