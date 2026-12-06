@@ -965,7 +965,7 @@ export const PICK_KEY = "p";
  * @property {boolean} read  a read without a label (behaviour 12, as the index reads it)
  * @property {string | null} relabel  why `r` cannot label it a read, or null when it can
  * @property {boolean} search  Vimma reads it as a search sent by `POST` (pickState's `isSearch`),
- *   so `r` labels it at once; any other write takes a second `r` (decision 64)
+ *   so `r` labels it at once; any other write takes a second `r` (decision 65)
  * @property {string | null} unpickable  why it cannot be kept (Vimma cannot send it, or it is
  *   off the site's own hosts), or null
  * @property {string} method  the method shown after a label (`no question (your choice) · POST`)
@@ -984,7 +984,7 @@ export const PICK_KEY = "p";
  *   carried?: readonly [string, string[]][],
  *   kept?: { only: readonly string[], readOps: readonly string[] },
  *   confirm?: string }} PickState  `confirm`: the id whose label waits for a second `r`
- *   (decision 64), dropped by any other key; `values`: the
+ *   (decision 65), dropped by any other key; `values`: the
  *   kept values its keep writes, each as `name value`, shown in the purpose prompt (behaviour
  *   60); `scoped`: the values kept per operation, name and value as shown, with their
  *   operations (decision 61); `kept`: a kept recorded service's picker (decision 63), with the
@@ -1115,14 +1115,14 @@ function pickValues(state) {
 const inOrder = (state, ids) => state.rows.filter((r) => ids.has(r.id)).map((r) => r.id);
 
 /**
- * The keys a held key does not repeat in the picker (decision 64): `r`, so that the second `r`
+ * The keys a held key does not repeat in the picker (decision 65): `r`, so that the second `r`
  * that labels a write Vimma does not read as a search is a press of its own, and Enter, so that
  * one keep is asked for at a time.
  */
 const NO_REPEAT = ["r", "enter"];
 
 /**
- * One key in the picker (recorded-apis behaviour 20, decisions 20 and 64): the moves, `space` to
+ * One key in the picker (recorded-apis behaviour 20, decisions 20 and 65): the moves, `space` to
  * mark or unmark the selected row, `r` to label a seen write a read or take the label off
  * (labelling marks the row, unmarking takes its label off), Enter to keep the marked ones, Esc
  * or `q` back to the view. `j` and `k` move, as in the list and the view, with the arrows and
@@ -1134,7 +1134,7 @@ const NO_REPEAT = ["r", "enter"];
  */
 export function pickKey(state, key, { repeat = false } = {}) {
   if (repeat && NO_REPEAT.includes(key)) return { state };
-  // A second `r` confirms only when it follows the first at once (decision 64).
+  // A second `r` confirms only when it follows the first at once (decision 65).
   if (state.confirm !== undefined && key !== "r") {
     const rest = { ...state };
     delete rest.confirm;
@@ -1282,7 +1282,7 @@ export function pickKeptValues(state) {
 }
 
 /**
- * The purpose an empty answer to the purpose prompt keeps (recorded-apis decision 64): the site
+ * The purpose an empty answer to the purpose prompt keeps (recorded-apis decision 65): the site
  * and the day it was recorded, or the service's name in place of a site too long for a purpose.
  * @param {PickState} state
  */

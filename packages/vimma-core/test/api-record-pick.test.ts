@@ -194,7 +194,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
   test("the moves: j, k, down, up, ctrl+j, ctrl+k, ctrl+n and ctrl+p, held at the ends", () => {
     const s = pickState("shop", seen());
     expect(after(["up"], s).selected).toBe(0);
-    // j and k move as in the list and the view (decision 64): k never keeps.
+    // j and k move as in the list and the view (decision 65): k never keeps.
     expect(after(["j", "j", "k"], s).selected).toBe(1);
     expect(after(["k"], s).selected).toBe(0);
     expect(after(["down", "ctrl+j", "ctrl+n"], s).selected).toBe(3);
@@ -218,7 +218,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(again.marked).toEqual([POST]);
   });
 
-  test("r on a search says what the label does and how to undo it (decision 64)", () => {
+  test("r on a search says what the label does and how to undo it (decision 65)", () => {
     const r = pickKey(after(to(POST)), "r");
     expect(r && "say" in r ? r.say : null).toBe(
       `${POST} will run without a question: only for a request that reads, such as a search. ` +
@@ -229,7 +229,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(off && "say" in off ? off.say : null).toBe(`${POST} asks before each call again`);
   });
 
-  test("r on a write that does not read as a search asks for r again first (decision 64)", () => {
+  test("r on a write that does not read as a search asks for r again first (decision 65)", () => {
     const first = pickKey(after(to(BASKET)), "r");
     if (!first || !("state" in first)) throw new Error("r keeps the picker open");
     expect(first.state.reads).toEqual([]);
@@ -639,7 +639,7 @@ describe("checkPicked: the picker's keep (behaviour 20)", () => {
     );
   });
 
-  test("an empty purpose keeps with the site and the day it was recorded (decision 64)", () => {
+  test("an empty purpose keeps with the site and the day it was recorded (decision 65)", () => {
     expect(pickDefaultPurpose(pickState("shop", seen()))).toBe("shop.example, recorded 2026-12-03");
     const long = `${"a".repeat(110)}.example`;
     expect(pickDefaultPurpose(pickState("shop", { ...seen(), site: long }))).toBe(

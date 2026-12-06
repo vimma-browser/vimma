@@ -207,7 +207,7 @@ export async function apiPick(id) {
 }
 
 /**
- * Enter in the picker of a kept recorded service (recorded-apis decisions 63 and 64): the marks kept at
+ * Enter in the picker of a kept recorded service (recorded-apis decisions 63 and 65): the marks kept at
  * once, with no purpose prompt and no question, then `done`, which shows the service's view again.
  * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
  * @param {PickState} pick  the picker as it was, opened on a kept service
@@ -228,7 +228,7 @@ export async function keepRepicked(keep, pick, ui) {
 }
 
 /**
- * Enter in the picker (recorded-apis behaviour 20, decisions 8 and 64): the purpose prompt, then
+ * Enter in the picker (recorded-apis behaviour 20, decisions 8 and 65): the purpose prompt, then
  * the keep with no question, since marking the operations was the choice. An empty purpose keeps
  * with the site and the day it was recorded, which the placeholder names. A purpose the keep
  * refuses is asked for again with the text typed; Esc goes back to the picker with its marks.

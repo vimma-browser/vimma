@@ -3,7 +3,8 @@
 Whether a key is Vimma's or the page's depends on the tab's mode, which the content actor's focus
 reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md),
 [insert-focus](../specs/insert-focus.md), [keyboard-logins](../specs/keyboard-logins.md) (an
-extension's frame in a page).
+extension's frame in a page), [hint-text-filter](../specs/hint-text-filter.md) (the
+text of hint targets).
 
 **Reach:** pages, through focus changes in their own frames and in the extension frames they
 embed.
@@ -347,3 +348,33 @@ embed.
   [`a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`](../../tests/browser/browser_vimma_login_guard.js),
   [`esc_in_an_extensions_frame_reaches_the_frame_first`](../../tests/browser/browser_vimma_login_guard.js),
   [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js)
+- K20. With `[modal] hint_filter = "text"` ([hint-text-filter](../specs/hint-text-filter.md),
+  decision 6) the user's hint collection asks each frame for what its targets say: the content
+  actor sends up to 128 code units per target (`Vimma:CollectHints` with `filterTexts`), read
+  only for that flag, which the parent sets only for the user's own hint keys, never for an
+  agent's collection. The value of a text field, text area, list box or editable region **must
+  not** be read: a field gives its placeholder or its labels, and the walk over a text block or
+  a target that wraps an editable region skips that region's text. The parent **must** check
+  the reply with `parseHintReply` (a string within the bound on each target, or the whole reply
+  is dropped) and **must** use the text only to compare with the filter: it is not drawn, logged,
+  kept in about:vimma's last keys or a `:bug` report, or exposed on the control socket. The filter
+  is matched in the parent, so the keys typed in hint mode reach no content process, and only
+  a key press picks a target, so a page that removes targets under the hints cannot make one
+  followed. A page does choose what its targets match, `aria-label`, `title` and hidden text
+  included, so a filter key may leave one target whose matching text is not drawn and follow
+  it; that is a pick of a target on the page the user is on, as a click on it would be, and the
+  guard below limits what the next keys do. A filter key is kept in the last keys as `·` (decision 18). An extension's frame
+  (K18) still sends no text: its targets match only the empty filter. After a filter key
+  follows the last target, the keys typed on within `vimma.hints.textFollowGuardMs` (300 ms) are
+  dropped before the dispatcher and the page (decision 10), so the rest of the word neither runs
+  as commands on the next page nor goes into the field the pick focused; `Esc`, a chord with a
+  modifier and a click end that at once.
+  [`a_fields_value_is_not_in_the_reply_and_its_placeholder_is`](../../tests/browser/browser_vimma_hints_text.js),
+  [`no_field_or_editable_text_is_in_the_reply`](../../tests/browser/browser_vimma_hints_text.js),
+  [`the_page_sees_no_key_and_no_mutation`](../../tests/browser/browser_vimma_hints_text.js),
+  [`a_unique_match_is_followed_and_the_guard_swallows_the_rest_of_the_word`](../../tests/browser/browser_vimma_hints_text.js),
+  [`a_unique_field_is_focused_and_the_guarded_keys_are_not_typed_into_it`](../../tests/browser/browser_vimma_hints_text.js),
+  [`esc_and_ctrl_b_end_the_guard`](../../tests/browser/browser_vimma_hints_text.js),
+  [`filter_keys_are_dots_in_the_last_keys_and_digits_are_named`](../../tests/browser/browser_vimma_hints_text.js),
+  [`with_text_filtering_the_frames_targets_get_numbers_and_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`an_agents_f_still_gets_letter_labels_with_text_filtering`](../../tests/browser/browser_vimma_mcp_follow.js)

@@ -20,7 +20,7 @@ export const SEEN_VIEW_HINT =
   "j/k scroll · p pick operations to keep · l log · y name · Esc or q back to the list";
 
 /**
- * The picker's hint (decision 64): `j` and `k` move as in the list and the view, and Enter keeps.
+ * The picker's hint (decision 65): `j` and `k` move as in the list and the view, and Enter keeps.
  * `r` is named by what it does for the user, a search that runs without a question.
  */
 export const PICK_HINT =

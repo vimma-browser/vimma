@@ -28,7 +28,7 @@ recorded without a cookie, decision 58's 4xx to an agent's argument and decision
 shop's page always sends, implemented behind the
 same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
 behind the same pref; decision 62's new recording that keeps what it did not see and decision
-63's picker of a kept service, implemented behind the same pref; decision 64's picker keys,
+63's picker of a kept service, implemented behind the same pref; decision 65's picker keys,
 `r` notice and default purpose, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
@@ -149,7 +149,11 @@ agent-apis to be in force.
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
    at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
-   command shows a notice that names the reason.
+   command shows a notice that names the reason. (Since changed: a stop that saw operations
+   ends its notice by saying that they are not kept yet, how to keep them and that they are
+   gone when Vimma quits, as behaviour 51's example shows, because the seen list waits in
+   memory only and a user who reads "seen" takes the recording as saved; the stop at quit,
+   which no one reads, leaves it out.)
 5. Only the user starts, stops and approves a recording. No agent tool, page or control-socket
    command does: `vimma_api_propose` for a name that is not recorded, and any tool argument
    that asks for a recording, is a tool error that says the user starts one with
@@ -355,7 +359,7 @@ agent-apis to be in force.
     63.) (Since changed: `j` and `k` move in the picker and Enter keeps; `r` says that the
     operation will run without a question and that `r` again undoes it, and on a write that
     Vimma does not read as a search it labels only at a second `r`; an empty purpose keeps with
-    the site and the day of the recording; decision 64.)
+    the site and the day of the recording; decision 65.)
 
 ### A kept recorded service
 
@@ -1022,8 +1026,8 @@ the agent containers of decision 36.
     notice with the reason, as behaviour 4 says:
 
     ```text
-    recording shop stopped, its agent stopped it: 9 operations seen (:api lists them)
-    recording shop stopped, its agent's task ended: 9 operations seen (:api lists them)
+    recording shop stopped, its agent stopped it: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+    recording shop stopped, its agent's task ended: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
     recording shop stopped, its agent disconnected: no operation seen
     ```
 
@@ -1465,6 +1469,9 @@ get-cart when left out)`);
     data, maps beside strings) compare as alike. An operation whose list replies never held
     an element says nothing of its shape: it joins the merge of its siblings whose replies
     are lists when all of those have the same names, and stays separate otherwise.
+    (Since changed: literals right after an API version or the segment `api` stay apart
+    when each one's requests carry query names of their own and no page's address shows
+    them, whatever the replies hold; decision 64.)
 
 65. Two of behaviour 8's words are read more narrowly in a path. Every other word and
     phrase, an operation's name, the field names and the payment signal leave a request out
@@ -1634,7 +1641,7 @@ get-cart when left out)`);
     With several hosts the line lists them with the most requests first, ties by name, and
     sums the rest: `… · 9 requests went to a.example, 4 to b.example, 2 to c.example and 3
 elsewhere, which a recording does not cover`. The stop's notice puts it after the counts
-    (`recording shop stopped: 1 operation seen (:api lists them) · 7 replies were …`), and the
+    (`recording shop stopped: 1 operation seen · 7 replies were …`), and the
     result of the tool's stop after a sentence that sends the agent to the site's pages for
     that part and says that the host names are the page's, untrusted content. The kept
     description holds the counts as `notCovered` (`pageData`, `hosts` with at most three
@@ -2571,7 +2578,7 @@ Facts of other tools:
     `:api keep <name>` after a try and the picker's `k` keep in the same way, because each
     is the user's own act on the list they were shown or marked, and a keep that left
     writes off on one route of three would send the user to `:api set` on that route alone.
-    (Since changed: the picker keeps with Enter, decision 64.)
+    (Since changed: the picker keeps with Enter, decision 65.)
     The cost on that route is that `:api keep` is typed after the question has gone: the
     question's hint said `k keep, writes on`, a widening's hint names `:api keep` with
     `writes on` (behaviour 19), and the keep's notice says what it turned on. A kept
@@ -3558,7 +3565,46 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     rows say `not kept` where they said `not approved`, the word of the key that keeps one.
     Rejected: offering `p` only for operations not kept, because dropping an operation is the
     same choice and has no other key but a typed command.
-64. **The picker moves with `j` and `k`, keeps with Enter, says what `r` does, and needs no typed
+64. **Resources right after an API version or `api` stay literal.** Verkkokauppa's search,
+    `GET /fi/api/v1/product-search`, and its siblings `autocomplete` and `popular-search-terms`
+    answer in JSON:API, whose replies all have the top-level names `data`, `included` and `meta`, so
+    behaviour 64 merged the three into `get-fi-api-v1-{p1}`: the agent had to pass `product-search`
+    as `p1`, a word that neither `vimma_api_find`'s text nor its signature gave it, and a recording
+    that saw the search alone had kept it as `get-fi-api-v1-product-search`. So literals at the
+    place right after a version (`v1`, `v2.1`, as behaviour 9 reads one) or after `api` in any case
+    of letters stay apart when they read as the API's own resources: each literal's requests carry a
+    set of query names that no other literal of the group has, and no literal shows in the address
+    of a page that sent it, each of its parts between `-` and `_` being a word of the address's
+    path, query or fragment (the runs of letters and digits, decoded, in lower case). Otherwise the
+    merge of behaviour 64 applies as before. Both tests are needed, because each alone lets data
+    through: a search's words, a user's name or a workspace's slug at that place usually come with
+    one form of request, and a search paged or sorted once differs from the others in a name only;
+    resources differ in their parameters, and a page's address rarely names the API's endpoints,
+    while it usually shows what the person searched for or visited. Each such sibling is then its
+    own operation with its own reply shape, its word is in its id and in `vimma_api_find`'s text,
+    and its id is the same whichever siblings a recording happened to see. The address is read only
+    for this comparison, while the request is read, and only whether each literal showed in it is
+    held; it is never kept. This is a reading of the traffic, not a proof, and its costs are these.
+    Resources at that place that share their query names (three that take none), or whose name is a
+    word of the page's address (`/api/search` from the page `/search`), still merge, as before this
+    decision. Words of data at that place stay literal, and are written into the description and the
+    operations' ids, when each was sent with a set of query names of its own and no page's address
+    showed it: a user name that a list page fetches for each row with differing parameters, or
+    search words that a page sends while the address stays as it was, each with other parameters.
+    That departs from decision 51 for those words, and is accepted because it needs three such
+    requests at a place where an API almost always names its resources, and the alternative leaves
+    the agent guessing a word on every site whose resources share a reply's names. A service kept
+    before this decision with a merged operation at that place keeps it after a new recording, which
+    no longer sees it (decision 62), beside the resources that recording adds, until the user drops
+    it in the picker (decision 63). Rejected: never merging at that place, because every search word
+    or user name typed or visited there would then be written into the description, which decision
+    42 rejected for the merge as a whole and decision 51 rules out for a search's words. Rejected:
+    keeping the merge and showing the words seen at the place as the parameter's allowed values,
+    because the description would then hold the values of every merge, user names among them, and
+    the search's id would still change with what a recording saw. Rejected: comparing the replies
+    more deeply (a JSON:API element's `type`), because that is a value, which the merge never reads,
+    and it holds only for one protocol.
+65. **The picker moves with `j` and `k`, keeps with Enter, says what `r` does, and needs no typed
     purpose.** The picker's keys now follow the list and the view it opens from: `j` and `k`
     move (with the arrows and `ctrl+j`/`ctrl+k`), `space` marks, Enter keeps, and Esc or `q`
     goes back; its hint reads `j/k move · space mark · r no question for a search · Enter keep ·
@@ -3965,7 +4011,7 @@ Written first and seen to fail, in the phase that builds each part.
   recording kept are listed above the purpose prompt, which keeps its own line for the purpose,
   and the keep writes them as `[defaults]`; `j` and `k` move and Enter keeps, `r` on a write
   that does not read as a search labels only at a second `r`, and an empty purpose keeps with
-  the site and the day (decision 64).
+  the site and the day (decision 65).
 - `browser_vimma_api_record_scope.js`: requests of another workspace, another site, a private
   window, a document load and a non-JSON reply are not observed.
 - `browser_vimma_api_record_payment.js`: a request on a page with a card field leaves no shape.
@@ -4191,14 +4237,14 @@ Vitest (`packages/vimma-core`):
   fails test 3, two values in one operation and one that holds a cookie's value are not;
   siblings whose list replies hold other names stay apart with their literal segments, with
   the same names they merge, and an operation whose lists were empty joins siblings that
-  agree; a write with more segments that are not literal than literal ones, and one with a
-  telemetry word and a reply without a named field, are counted as telemetry and leave no
-  shape, a `GET` never is, and `/collections/` is not read as `collect`; a GraphQL operation
-  of unknown type is a read when every request was a `GET` with a hash and no document, and
-  a write when one was a `POST` or carried a document; GraphQL by a bare id (`variables`
-  with no `query` and no hash), in an object, a list and a query string and under any name
-  of the id, is an operation Vimma does not send; no kept value is in the
-  description.
+  agree, while resources right after an API version or `api` stay apart and data there
+  still merges (decision 64); a write with more segments that are not literal than literal ones, and
+  one with a telemetry word and a reply without a named field, are counted as telemetry and leave no
+  shape, a `GET` never is, and `/collections/` is not read as `collect`; a GraphQL operation of
+  unknown type is a read when every request was a `GET` with a hash and no document, and a write
+  when one was a `POST` or carried a document; GraphQL by a bare id (`variables` with no `query` and
+  no hash), in an object, a list and a query string and under any name of the id, is an operation
+  Vimma does not send; no kept value is in the description.
 - `recorded-shape-exclude.test.ts`: `card` alone in a `GET`'s path is recorded, and so is
   `cards` without an account word before it; `card` with credit, debit, payment, bank or
   saved, `cards` in any segment after an account word, `card` in a `POST`'s path, in a host
