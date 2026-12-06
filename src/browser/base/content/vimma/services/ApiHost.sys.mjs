@@ -1871,6 +1871,7 @@ function recordedView(description, index, only, signIn, values = null) {
       seen: op.seen,
       approved: only === null || only.includes(op.id),
       ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
+      ...(typeof op.contentType === "string" ? { contentType: op.contentType } : {}),
     })),
   };
 }

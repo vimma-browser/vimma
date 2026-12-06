@@ -17,7 +17,7 @@ pref: the tool for MCP agents, agent CLIs and the built-in agent with a model, a
 observation of every agent container (decision 36),
 [#2029](https://github.com/vimma-browser/vimma/issues/2029); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the kept `Accept`
-of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behaviour 65
+and body `Content-Type` of behaviour 56 (Delivery 7.1), behaviour 64 (Delivery 7.5), behaviour 65
 (Delivery 7.6), behaviour 66 (Delivery 7.7), behaviour 68 (Delivery 7.10) and behaviour 69
 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the
 keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
@@ -233,7 +233,7 @@ agent-apis to be in force.
    - from the reply, its status and the names and JSON types of its fields to three levels.
      (Since changed: the replies' shapes also decide whether literal segments seen with
      several values become a parameter, behaviour 64, and the `Accept` a page's script set
-     and a JSON body's `Content-Type` are kept as media types, behaviour 56.)
+     and the `Content-Type` of a body a call sends are kept as media types, behaviour 56.)
 10. Vimma **must never** keep a value: no query value, body value, reply value, cookie, or
     value of an `Authorization`, anti-forgery or other header. The names of the request
     headers a page's script set are kept, without values. (Since changed: a header's value
@@ -1066,7 +1066,8 @@ value is kept.
 
 56. Vimma keeps two media types with an operation, as part of its shape in the description:
     the `Accept` that the page's script set, and the `Content-Type` of a request whose body
-    is JSON. A script set an `Accept` when the request's value is not `*/*`, the value the
+    a call sends again: a JSON object, GraphQL sent by `POST`, JSON sent as `text/plain` and
+    a form. A script set an `Accept` when the request's value is not `*/*`, the value the
     Fetch standard gives a request whose script set none. Each is kept only when all of
     these hold:
     - the header's whole value is at most 128 characters and is one to eight media ranges
@@ -1082,18 +1083,27 @@ value is kept.
       leading capital. So `application/x.shop.search+json;version=2` is kept, and a type
       with a parameter that holds a long random value is not;
     - every request of the operation whose script set an `Accept` set this one, and every
-      request of the operation with a JSON body carried this `Content-Type`. One request is
+      request of the operation with such a body carried this `Content-Type`. One request is
       enough;
-    - the whole value passes test 2 of behaviour 57.
+    - the whole value passes test 2 of behaviour 57;
+    - a `Content-Type` names the format its body was read as: `application/json` or an
+      `application/` type ending in `+json` for a JSON object and for GraphQL, `text/plain`
+      for JSON sent as text, and `application/x-www-form-urlencoded` for a form. Its
+      `charset`, when it has one, is UTF-8 (in any case), it has no `boundary`, no
+      parameter is named twice, and none has RFC 2231's extended form (`charset*`). So `multipart/form-data;boundary=x` and
+      `application/json;charset=utf-7` are never kept, and a body under the first is still
+      one Vimma does not send.
 
-    A call of the operation then sends the kept `Accept` in place of Vimma's own
-    (`application/json, text/*;q=0.5`), and its JSON body under the kept `Content-Type` in
-    place of `application/json`; an operation without them is called as before. Both are
+    A `Content-Type` equal to the one Vimma sends anyway (`application/json`,
+    `text/plain;charset=UTF-8` or `application/x-www-form-urlencoded`, case aside) is not
+    written. A call of the operation then sends the kept `Accept` in place of Vimma's own
+    (`application/json, text/*;q=0.5`), and its body under the kept `Content-Type` in place
+    of Vimma's own; an operation without them is called as before. Both are
     written in the description with their operation, are named in the question of a proposal
     that lists the operation (behaviour 60), are shown in the operation's row of the
     service's view in `:api` and in `:mcp request`, and are left out of what `vimma_api_find`
     returns. What counts as a JSON reply does not change (behaviour 7), whatever the call's
-    `Accept` asked for. The media type of a body that is not JSON is kept as before
+    `Accept` asked for. The media type of a body Vimma does not send is kept as before
     (`type/subtype`, without parameters), and such a body is still not sent.
 
 57. Beside those media types, a value of the traffic is kept only when it passes all four
@@ -1280,8 +1290,8 @@ value is kept.
 
 60. No kept value is written without having been shown to the user. The question of a
     proposal (behaviour 17) says, after the operations and before the agent's purpose,
-    which values a keep writes, and names each proposed operation's kept `Accept`, and its
-    kept `Content-Type` when that is not `application/json` (behaviour 56):
+    which values a keep writes, and names each proposed operation's kept `Accept` and its
+    body's kept `Content-Type` (behaviour 56):
 
     ```text
     ▲ agent proposes shop (recorded) on shop.example · 2 of 9 operations: search-products, get-product (reads) · keeps 3 values the site sent every time: storeId K204, companyId 1, X-Shop-Build 25104 · sends Accept application/x.shop.search+json;version=2 with search-products · the agent says "weekly groceries"   t try in this conversation, reads only · k keep · n no
@@ -2659,7 +2669,7 @@ Facts of other tools:
 
 ### Values a site sends every time, and other rules for real sites
 
-38. **A script-set `Accept`, and a JSON body's `Content-Type`, are kept as media types.**
+38. **A script-set `Accept`, and a body's `Content-Type`, are kept as media types.**
     Vimma keeps them with their operation and sends them (behaviour 56), because a site may
     answer only its own media type: a search answered 401 and named the type it expects
     while the call sent `application/json, text/*;q=0.5`, and a page that sends its JSON as
@@ -2685,7 +2695,23 @@ Facts of other tools:
     media type to test 1, three requests across the host, because a search seen once in a
     recording would then be called with a type its site refuses. The cost: a page can plant
     a media type with a single request, whose parts tests 2 to 4 still hold, and which goes
-    back only to that site.
+    back only to that site. A body's `Content-Type` is kept for every body a call sends
+    again, a form and GraphQL by `POST` as well as a JSON object, because a strict server
+    answers 415 to any type but its own whatever the body (a JSON:API server refuses
+    `application/json`, and a form's server may want its charset). It must name the format
+    the body was read as, because the type tells the server which parser reads the body a
+    call builds: a type of another format, such as `multipart/form-data` for a JSON text,
+    would hand Vimma's text to a parser that reads its fields otherwise. For the same reason
+    a `charset` is kept only as UTF-8, the encoding a call writes every body in: a server
+    that honours another, such as UTF-7, would decode the agent's text into fields the
+    question never showed (`+ACI-` is a quote in UTF-7). A `boundary`, a parameter named
+    twice and one in RFC 2231's extended form are refused, because servers resolve them
+    differently (some read `charset*` as `charset`). The type Vimma
+    sends anyway is not written, so that the description of a site that sends Vimma's own
+    types does not change, and neither do its diff and its standing allowances. Rejected:
+    keeping a body's parameters other than its charset only by a list of known names,
+    because the rule of the `Accept` already holds each parameter to tests 3 and 4, and a
+    site's version parameter (`version=1`) is what such a server checks.
 39. **A constant value is kept only through a filter of four tests.** Vimma keeps the value
     of a script-set header and the plain value of a parameter when it is constant and is no
     credential by origin, by name or by form (behaviours 57 and 58), because some sites
@@ -3805,8 +3831,9 @@ Vitest (`packages/vimma-core`):
   JWT, a UUID, a run of hex, a run of base64, an email address, a long number under a name
   without a word for a part of the site) in every header and parameter position and finds
   none in what the module returns.
-- `recorded-shape.test.ts`: a script-set `Accept` and a JSON body's `Content-Type` are kept
-  by the rules of behaviour 56 (a list, parameters, spaces dropped, 128 characters, tokens
+- `recorded-shape.test.ts`: a script-set `Accept` and a body's `Content-Type` are kept
+  by the rules of behaviour 56 (for a JSON object, JSON sent as text, a form and GraphQL by
+  `POST`; a type of another format, such as multipart, and Vimma's own types are not) (a list, parameters, spaces dropped, 128 characters, tokens
   only), and `*/*`, a quoted parameter, a parameter whose value fails test 4 or whose name
   fails test 3, two values in one operation and one that holds a cookie's value are not;
   siblings whose list replies hold other names stay apart with their literal segments, with

@@ -32,8 +32,10 @@ import { needsCookie } from "./recorded-description.mjs";
  * @property {"needed" | "not needed"} [cookie]  a `y` changes whether calls need a cookie for
  *   the site (decision 56): the new recording sent one and the kept did not, or the reverse;
  *   absent when it stays
- * @property {[string, string | null][]} [media]  each changed operation whose kept `Accept` a `y`
- *   changes, with the new one or null for none (behaviour 60); absent when none does
+ * @property {([string, string | null] | [string, string | null, "Content-Type"])[]} [media]  each
+ *   changed operation whose kept `Accept` a `y` changes, with the new one or null for none, and
+ *   each whose body's kept `Content-Type` it changes, marked "Content-Type" (behaviour 60);
+ *   absent when none does
  * @property {ValueChange[]} [values]  each kept value a `y` writes (diffValues); absent when none
  * @property {[KeptTable, number][]} [full]  per table, the values a `y` does not write because
  *   the table is full; absent when none
@@ -140,12 +142,18 @@ export function diffDescriptions(kept, fresh, only) {
     if (old && callShape(old) !== callShape(op)) changed.push(id);
   }
   const ids = Array.isArray(only) ? only.map((id) => String(id ?? "")) : [];
-  /** @type {[string, string | null][]} */
+  /** @type {NonNullable<RecordedDiff["media"]>} */
   const media = [];
   for (const id of changed) {
-    const was = before.get(id)?.accept;
-    const now = after.get(id)?.accept;
-    if (was !== now) media.push([id, typeof now === "string" ? now : null]);
+    const was = before.get(id);
+    const now = after.get(id);
+    if (was?.accept !== now?.accept) {
+      media.push([id, typeof now?.accept === "string" ? now.accept : null]);
+    }
+    if (was?.contentType !== now?.contentType) {
+      const type = typeof now?.contentType === "string" ? now.contentType : null;
+      media.push([id, type, "Content-Type"]);
+    }
   }
   return {
     added: [...after.keys()].filter((id) => !before.has(id)),
@@ -339,13 +347,12 @@ export function diffText(diff) {
   // Behaviour 60: a media type a `y` would start or stop sending is named, since the user is
   // shown every value of the traffic before it is written. A type is tokens only (keptMediaType).
   const changes = Array.isArray(diff?.media) ? diff.media : [];
-  const media = changes
-    .slice(0, MAX_SHOWN_IDS)
-    .map(([id, type]) =>
-      typeof type === "string"
-        ? `${shownId(String(id ?? ""))} sends Accept ${type}`
-        : `${shownId(String(id ?? ""))} no longer sends Accept`,
-    );
+  const media = changes.slice(0, MAX_SHOWN_IDS).map(([id, type, header]) => {
+    const sent = header === "Content-Type" ? "Content-Type" : "Accept";
+    return typeof type === "string"
+      ? `${shownId(String(id ?? ""))} sends ${sent} ${type}`
+      : `${shownId(String(id ?? ""))} no longer sends ${sent}`;
+  });
   // The rest counted, as a group's ids are; `:api` shows each operation's type.
   if (changes.length > MAX_SHOWN_IDS) {
     media.push(`and ${changes.length - MAX_SHOWN_IDS} more media types`);

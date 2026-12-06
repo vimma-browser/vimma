@@ -70,7 +70,8 @@
       async function send(method, path, body, headers = {}, options = {}) {
         const init = { ...options, method, headers: { ...headers }, credentials: "include" };
         if (body !== undefined) {
-          init.headers["Content-Type"] = "application/json";
+          // A shop's own JSON type, when its script names one (pin).
+          init.headers["Content-Type"] ??= "application/json";
           init.body = JSON.stringify(body);
         }
         return result(await fetch(`${API}${path}`, init));
@@ -125,6 +126,17 @@
       async function note(productId) {
         const init = { method: "POST", body: JSON.stringify({ product: productId }) };
         return result(await fetch(`${API}/api/list/note`, { ...init, credentials: "include" }));
+      }
+      /** JSON in the shop's own type, as a JSON:API-style shop's script sends it. */
+      function pin(productId) {
+        return send(
+          "POST",
+          "/api/list/pin",
+          { product: productId },
+          {
+            "Content-Type": "application/vnd.shop.list+json; version=1",
+          },
+        );
       }
       /** The list's lines set at once, a JSON list as K-Ruoka's basket sends them. */
       function linesPatch(lines) {

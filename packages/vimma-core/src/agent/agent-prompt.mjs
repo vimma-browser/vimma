@@ -402,22 +402,28 @@ const idsOf = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
 
 /**
  * The media types a recorded proposal names (recorded-apis behaviour 60), as the gate passes
- * them: [id, media type] pairs, grouped by type in the order first listed. A pair of another
- * shape is dropped, so that the question never shows what is not a type and its ids; with
- * `asked`, only the pairs of those ids (a widening's question names what it adds).
+ * them: [id, media type] for an `Accept` and [id, media type, "Content-Type"] for a body's type,
+ * grouped by header and type in the order first listed. An entry of another shape is dropped, so
+ * that the question never shows what is not a type and its ids; with `asked`, only the entries
+ * of those ids (a widening's question names what it adds).
  * @param {unknown} v @param {ReadonlySet<string> | null} [asked]
- * @returns {[string, string[]][]}
+ * @returns {["Accept" | "Content-Type", string, string[]][]}
  */
 function mediaOf(v, asked = null) {
-  /** @type {Map<string, string[]>} */
+  /** @type {Map<string, ["Accept" | "Content-Type", string, string[]]>} */
   const groups = new Map();
-  for (const pair of Array.isArray(v) ? v : []) {
-    if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string")
+  for (const entry of Array.isArray(v) ? v : []) {
+    if (!Array.isArray(entry) || typeof entry[0] !== "string" || typeof entry[1] !== "string")
       continue;
-    if (asked && !asked.has(pair[0])) continue;
-    groups.set(pair[1], [...(groups.get(pair[1]) ?? []), pair[0]]);
+    if (entry.length > 3 || (entry.length === 3 && entry[2] !== "Content-Type")) continue;
+    if (asked && !asked.has(entry[0])) continue;
+    const header = entry.length === 3 ? "Content-Type" : "Accept";
+    const key = `${header} ${entry[1]}`;
+    const group = groups.get(key) ?? [header, entry[1], []];
+    group[2].push(entry[0]);
+    groups.set(key, group);
   }
-  return [...groups];
+  return [...groups.values()];
 }
 
 /** How many kept values a question names before it counts the rest (behaviour 60). */
@@ -585,8 +591,8 @@ function recordedParts(w) {
       ...valueParts(w.values, (c) => (cut ||= c)),
       // Behaviour 60: the media types the recording kept, which come from the site's traffic,
       // each its own bidi run before the agent's words.
-      ...mediaOf(w.media, new Set([...reads, ...writes])).flatMap(([type, ids]) => [
-        { text: " · sends Accept " },
+      ...mediaOf(w.media, new Set([...reads, ...writes])).flatMap(([header, type, ids]) => [
+        { text: ` · sends ${header} ` },
         { text: clean(type), isolate: /** @type {const} */ ("ltr") },
         { text: " with " },
         ...ids.flatMap((id, i) => {
@@ -1049,7 +1055,13 @@ export function requestView(q) {
     // in quotes, a read or a write, and a widening marks the ones it adds (behaviour 19).
     const reads = new Set(idsOf(w.reads));
     const added = new Set(w.widen === true ? idsOf(w.added) : []);
-    const accepts = new Map(mediaOf(w.media).flatMap(([type, ids]) => ids.map((id) => [id, type])));
+    /** Each id's kept media types, as `, sends Accept "<type>"`. @type {Map<string, string>} */
+    const sends = new Map();
+    for (const [header, type, ids] of mediaOf(w.media)) {
+      for (const id of ids) {
+        sends.set(id, `${sends.get(id) ?? ""}, sends ${header} ${JSON.stringify(type)}`);
+      }
+    }
     // Behaviour 68: a search sent by POST, whole, with what `r` makes of it.
     const searches = new Map(searchesOf(w).map(([id, method, path]) => [id, { method, path }]));
     const kind = (/** @type {string} */ id) => {
@@ -1063,7 +1075,7 @@ export function requestView(q) {
     const lines = idsOf(w.only).map(
       (id) =>
         `${JSON.stringify(id)} (${kind(id)}${added.has(id) ? ", added" : ""})` +
-        `${accepts.has(id) ? `, sends Accept ${JSON.stringify(accepts.get(id))}` : ""}`,
+        `${sends.get(id) ?? ""}`,
     );
     // Behaviour 60: each value a keep writes, whole, as the file will hold it.
     const kept = valuesOf(w.values).map(
