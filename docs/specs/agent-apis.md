@@ -510,7 +510,8 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`, and in
     Vimma's chat a transcript line of the same text. While an allowance is in force, the status
     bar's agent segment shows it with the writes it has left, `▲ github issues/add-labels 7
-left`, and `:mcp` lists each allowance in force with its count. The transcript line of the
+left` (since changed: `▲ github 7 more writes`, recorded-apis decision 69), and `:mcp`
+    lists each allowance in force with its count. The transcript line of the
     question answered with `m` ends `→ you allowed this and 10 more of issues/add-labels`, as
     its `:mcp log` row says `allowed, and 10 more of its operation`, because a plain yes would
     hide that the writes after it run without a question.
@@ -2209,7 +2210,7 @@ What the runs show:
     it to. Rejected: binding an `:api add` try to the next connection that uses it, because
     which agent that is depends on timing the user does not see. (Since changed: a widening of a kept
     recorded service offers `k`, because its operations are ones Vimma recorded and its
-    question names each; recorded-apis decision 69.)
+    question names each; recorded-apis decision 70.)
 49. **A long body and new operations are said where the user looks.** A write's question says
     when its body is not shown whole and names `:mcp request`, because values are cut at 40
     columns (behaviour 17) and a yes to a body of several thousand characters is otherwise

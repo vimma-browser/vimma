@@ -433,7 +433,7 @@ function routeTexts(ids, routes) {
  * @param {readonly (readonly [string, string, string])[]} searches
  * @param {Map<string, string>} shown  routeTexts
  * @param {string | null} [off]  the service's name when its changes stay off once kept
- *   (decision 69)
+ *   (decision 70)
  */
 const listed = (reads, writes, searches, shown, off = null) => {
   const of = (/** @type {readonly string[]} */ ids) => ids.map((id) => shown.get(id)).join(", ");
@@ -474,7 +474,7 @@ export const searchesWord = (n) =>
  *   `lifetime`: how long a try lasts (agent-apis behaviour 55); `keepWrites`: a widening adds a
  *   write and `write` is true after `:api keep` (keptWrite), so that its hint says the keep gives
  *   writes; `keeps`: a widening of a kept file whose `k` writes exactly what it adds (decision
- *   69); `writesOff`: a widening that adds a write and leaves `write = false` once kept, which its
+ *   70); `writesOff`: a widening that adds a write and leaves `write = false` once kept, which its
  *   list says; `carried`: the values of the service in force that the added requests send
  *   (behaviour 61), which a widening's question lists as a keep's lists those it writes;
  *   `signIn`: whose sign-in the calls of the operations it adds use, said on the question when it
@@ -503,7 +503,7 @@ export function recordedProposeWhat(
     (id) => !searchIds.has(id),
   );
   // Behaviour 60: the values a keep writes, before the media types and the agent's words; a
-  // widening's, those of the service in force that its added requests send (decision 69).
+  // widening's, those of the service in force that its added requests send (decision 70).
   const values = valuesShown(asked ? carried : proposal.values);
   const sendsText = values.length
     ? ` · always sends ${values

@@ -127,6 +127,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
           "waits 7 days",
       "the stop says what it saw",
     );
+    await until(() => shopStatusText().includes("○ shop not kept"), "it waits to be kept");
 
     // An agent finds the seen list and proposes three of its operations.
     const c = new Client(/** @type {number} */ (VimmaControl.port));
@@ -186,6 +187,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       { added: "shop", operations: 3, recorded: true, sign_in: "workspace" },
       "k keeps the service",
     );
+    await until(() => !shopStatusText().includes("not kept"), "a kept recording has no mark");
 
     // The two files, mode 0600: the service's lines and every seen operation's shape.
     const toml = PathUtils.join(apisFolder(dir), "shop.toml");

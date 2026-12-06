@@ -145,7 +145,8 @@ agent-apis to be in force.
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
-   request is observed.
+   request is observed. (Since changed: the mark reads `● rec shop 9 seen`, and a stopped
+   recording that is not kept yet has a quiet mark of its own, `○ shop not kept`; decision 69.)
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
    at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
@@ -381,7 +382,7 @@ groceries": 1 change, asked each time (PUT /api/basket/items/{p1}) · adds 1 of 
 requests recorded`, and its hint ends `:api keep shop then keeps it, changes asked each
 time`, in the words of behaviour 17's.) (Since changed: a widening of a kept recorded service
     offers `k keep` as the first proposal does, lists the kept values its added requests send,
-    and says when a keep leaves its changes off, decision 69.)
+    and says when a keep leaves its changes off, decision 70.)
 
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
@@ -827,7 +828,8 @@ to this address, any values`, and `to this address with any last id, any values`
     `allowed (writes of post-api-basket-lines, 3 of 50)`, a notice with the method, the whole
     address and its number, `shop POST https://shop.example/api/basket/lines (allowed, 3 of
 50)`, the same text as a transcript line in Vimma's chat, the status bar's
-    `▲ shop post-api-basket-lines 47 left`, and a line in `:mcp`. (Since changed: a line
+    `▲ shop post-api-basket-lines 47 left` (since changed: `▲ shop 47 more writes`, decision
+    69), and a line in `:mcp`. (Since changed: a line
     that is stored with the conversation names a parameter that Vimma filled in or fetched
     without its value; behaviours 61 and 63.) (Since changed: the notice and the transcript
     line name the body's fields as the write's question shows them, `shop POST
@@ -3804,7 +3806,24 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     store's id only in its body; and a default for paging only when its value is the first page
     (`0`, `1`), because the question would still show it and a size is no first page.
 
-69. **A widening of a kept recorded service offers `k`.** Behaviour 19 made every widening a
+69. **The status bar's marks say what they count and what waits.** A running recording's mark
+    reads `● rec shop 3 seen`, because a bare number beside a name was read as a step, a tab
+    or a time. A stopped recording that is not kept yet shows `○ shop not kept` in every
+    window until it is kept or forgotten, with `+1`, `+2` and so on for the others, because
+    the stop's notice goes after a few seconds and the recording is forgotten after 7 days
+    (decision 67). The hollow dot and the dim colour keep it quiet beside the running mark's red;
+    it gives way before the running mark, the cues and the agent segment, and outlasts the
+    page title, as the pop-up cue does. A kept recording's file ends the mark at the next read
+    of the folder, and `:api remove` ends it with the recording. A new recording of a kept
+    service has no such mark, since a file of its name is kept and decision 62 says what its
+    stop does with it. A standing allowance reads `▲ shop 49 more writes` (`+1 allowance` when
+    there are others), not `▲ shop post-api-basket-items 49 left`, because the
+    operation's id is Vimma's word, not the user's, and the question that made the allowance
+    showed its address; `:mcp` still lists each allowance with its operation. Rejected:
+    listing every unkept name, because names of up to 32 characters would push the page out
+    of a 1280-pixel bar.
+
+70. **A widening of a kept recorded service offers `k`.** Behaviour 19 made every widening a
     try, after agent-apis decision 48, so a user who had kept `shop` pressed `t` and then had
     to type `:api keep shop` at the one point where `k` had already meant "keep". Decision 48
     holds for a published API, whose operations come from a description the agent named. A
@@ -4235,7 +4254,7 @@ Written first and seen to fail, in the phase that builds each part.
   turned off leaves them off and names `:api set <name> write on`; `k` on a kept service's
   widening writes what `:api keep` would, with the keep's notice, lists the kept value an
   added read sends and the agent is told the service is kept, while a widening over one the
-  agent tried offers no `k` and the gate takes none (decision 69); the picker's keep with a
+  agent tried offers no `k` and the gate takes none (decision 70); the picker's keep with a
   write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.

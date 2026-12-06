@@ -545,7 +545,7 @@ export const AgentGate = {
     }
     // Decision 48: a widening is only tried, and `:api keep`, which the user types, writes it;
     // but a kept recorded service's widening whose question, as the gate froze it, offers `k`
-    // (recorded-apis decision 69).
+    // (recorded-apis decision 70).
     if (proposal && choice === "keep" && !(question && offersKeep(question))) return null;
     // recorded-apis behaviour 68: `r` answers only a recorded proposal whose question, as the
     // gate froze it, offers it, never a widening's: what it labels is what the user was shown.

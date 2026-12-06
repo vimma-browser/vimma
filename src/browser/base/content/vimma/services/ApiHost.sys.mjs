@@ -274,6 +274,8 @@ const removedListeners = new Set();
  * @type {Set<(name: string) => void>}
  */
 const changedListeners = new Set();
+/** @type {Set<() => void>} told after each read of the folder (ApiHost.onRead) */
+const readListeners = new Set();
 /**
  * Each kept service's revision, by name: bumped whenever its entry reads differently or goes,
  * and whenever its token changes, so that a standing write allowance holds only while both are
@@ -454,7 +456,7 @@ let revokes = 0;
  * the service it widens as the agent saw it (`current`), the kept file it was read from
  * (`base`) or the agent's own try (`tried`); `keepWrites`: `:api keep` of the widening then
  * leaves writes on (behaviour 19); `keeps`: `k` may keep the widening, which widens a kept file
- * by exactly what it adds (decision 69); `writesOff`: it adds a write that its keep leaves off;
+ * by exactly what it adds (decision 70); `writesOff`: it adds a write that its keep leaves off;
  * `carried`: the values of the service in force that the added operations take (behaviour 61),
  * which its question lists; the count of `:mcp revoke`s when it was checked.
  * @typedef {{ proposal: RecordedProposal, adds: string[], description: RecordedDescription,
@@ -1128,7 +1130,7 @@ const serviceNamed = (name) => services.find((s) => s.name === name) ?? null;
 
 /**
  * Writes a widening of the kept file `base` (agent-apis behaviour 55, decision 48; recorded-apis
- * decision 69) by rewriting that file's `only` and `purpose` lines to `service`'s, whoever wrote
+ * decision 70) by rewriting that file's `only` and `purpose` lines to `service`'s, whoever wrote
  * it; for a recorded file, `write = true` only when the widening adds a write to an `only` that
  * held none (behaviour 19, decision 27), else `write` stays as the user left it. The notice is a
  * keep's (behaviour 18).
@@ -1173,7 +1175,7 @@ async function writeWidening(base, service, recheck = () => null) {
 }
 
 /**
- * `k` on a kept recorded service's widening (decision 69): refused as its `t` is when the user
+ * `k` on a kept recorded service's widening (decision 70): refused as its `t` is when the user
  * ended every grant, the file or the agent's widening changed, or another agent widens it, and
  * when what the keep would add to the file is no longer what the question listed; else written
  * by writeWidening. A widening `owner` tried before is ended, since the file now holds this one.
@@ -2846,6 +2848,13 @@ export const ApiHost = {
       }
     }
     errors = next.flatMap((r) => r.errors);
+    for (const listener of readListeners) {
+      try {
+        listener();
+      } catch (e) {
+        console.error("vimma: folder-read listener", e);
+      }
+    }
     prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
     // Behaviour 56: a service whose file left the folder leaves no record of operations seen, as
     // its cached index goes; a file with an error keeps it, since the user is editing it.
@@ -3095,7 +3104,7 @@ export const ApiHost = {
             })
           : true);
       writesOff = addedWrites > 0 && !keepWrites;
-      // Decision 69: `k` writes the proposal's whole `only`, so it is offered only when what that
+      // Decision 70: `k` writes the proposal's whole `only`, so it is offered only when what that
       // adds to the file is what the question lists: not over a widening this agent tried.
       keeps =
         !!kept &&
@@ -3208,7 +3217,7 @@ export const ApiHost = {
    * `k` on a recorded proposal's question (recorded-apis behaviours 18 and 21, decision 27): the
    * two files written (writeRecorded), with no `proposed` line and `write = true` when a kept
    * operation is a write, and the keep's notice. A widening of a kept file that its question
-   * offered `k` for (`keeps`, decision 69) is written as `:api keep` writes one (writeWidening),
+   * offered `k` for (`keeps`, decision 70) is written as `:api keep` writes one (writeWidening),
    * after the same checks as its `t`; any other widening is never kept by `k`.
    * `r` (`searchesAsReads`, behaviour 68) keeps the same way and also writes to `read_ops` the
    * searches sent by `POST` that Vimma picked for the question (checkRecordedProposal), never
@@ -4312,6 +4321,14 @@ export const ApiHost = {
    */
   onChanged(listener) {
     changedListeners.add(listener);
+  },
+
+  /**
+   * @param {() => void} listener  told after each read of the folder, once its services are in
+   *   force: a keep's new file ends a recording's `○ not kept` mark (recorded-apis behaviour 3)
+   */
+  onRead(listener) {
+    readListeners.add(listener);
   },
 
   /**

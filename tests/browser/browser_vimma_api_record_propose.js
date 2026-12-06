@@ -431,7 +431,7 @@ add_task(async function turning_the_feature_off_ends_a_recorded_try() {
   });
 });
 
-// Behaviour 19, decisions 27 and 69: a widening asks again; after `t`, `:api keep` sets write =
+// Behaviour 19, decisions 27 and 70: a widening asks again; after `t`, `:api keep` sets write =
 // true only when it adds a write to an only that held none, leaves a write off the user set, and
 // says so.
 add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none() {
@@ -478,7 +478,7 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
   });
 });
 
-// Decision 69, behaviour 19: `k` on a kept service's widening keeps it as `k` on a first proposal
+// Decision 70, behaviour 19: `k` on a kept service's widening keeps it as `k` on a first proposal
 // does, with no command typed: the file's only and purpose rewritten, writes on when only held
 // none, the keep's notice, the agent told the service is kept, and the write it added no longer
 // refused as a tried widening's. The question lists the kept value the added read sends.
@@ -533,7 +533,7 @@ add_task(async function k_keeps_a_widening_of_a_kept_service() {
   });
 });
 
-// Decision 69: a widening over one this agent tried with `t` would also keep the first, which its
+// Decision 70: a widening over one this agent tried with `t` would also keep the first, which its
 // question does not list, so it offers `t` alone and the gate takes no `k`.
 add_task(async function a_widening_over_a_tried_widening_offers_no_k() {
   await withRecorded({}, async (paths) => {

@@ -2743,7 +2743,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `k`, so **no answer to an agent's question rewrites a published service's file**. A kept
   recorded service's widening is the exception: its operations are ones Vimma recorded, its
   question names each, and its `k` writes what `:api keep` would (23-recorded-apis.md RA8,
-  recorded-apis decision 69). After `t` the widened service is
+  recorded-apis decision 70). After `t` the widened service is
   in force for the proposing connection alone, as a try is, and ends with the connection,
   `:mcp revoke`, `:api drop <name>` and a restart; it applies only while the file still reads as
   it did when the user answered, and once the folder is read with the file otherwise (an edit,
@@ -3083,7 +3083,7 @@ unknown`), and when Vimma quits: it lives in the gate's queue in memory beside t
 https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for a
   conversation of Vimma's own agent, whose transcript shows the same text, and the status
   bar's agent segment shows the allowance with the writes it has left
-  (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
+  (`▲ github 7 more writes`); `:mcp` lists each allowance with its count. No agent
   command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
   proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
   notice that says what it lets an agent do. The agent instructions and `vimma_api_call`'s

@@ -417,7 +417,7 @@ describe("keptWrite: what a kept widening does to write (behaviour 19, decision 
     expect(
       recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
     ).not.toHaveProperty("keepWrites");
-    // Decision 69: a widening Vimma may keep with `k` says so; one whose keep leaves writes off
+    // Decision 70: a widening Vimma may keep with `k` says so; one whose keep leaves writes off
     // says that; the kept values its added requests send are listed as a keep's are.
     const keeps = recordedProposeWhat(r.proposal, {
       adds: r.adds,

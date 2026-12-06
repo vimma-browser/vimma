@@ -51,7 +51,8 @@ import { Toolbar } from "../ui/toolbar.mjs";
 import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookmark-ops.mjs";
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectTab, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { PINNED_TEXT } from "../core/sidepanel.mjs";
@@ -1343,7 +1344,7 @@ export const VimmaHost = {
    *   hover?: import("../core/statusbar.mjs").HoverStatus | null, scrollArea?: boolean,
    *   pdf?: import("../core/pdf.mjs").PdfState | null,
    *   downloads?: import("../core/downloads.mjs").DownloadSegment | null,
-   *   recording?: { name: string, count: number } | null }}
+   *   recording?: { name: string, count: number } | null, unkept?: string[] }}
    */
   status(win) {
     const state = states.get(win);
@@ -1385,8 +1386,10 @@ export const VimmaHost = {
       popups: popupStatus(win, state.promptKeys?.popupHint() ?? null),
       // docs/specs/downloads.md decision 9: `↓ 42%`, `↓ 3 · 42%`, `↓ paused`.
       downloads: state.downloads.segment(),
-      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9` in every window.
+      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9 seen` in every window.
       recording: ApiRecorder.status(),
+      // Behaviour 3: `○ shop not kept` while a stopped recording waits; a kept one has its file.
+      unkept: ApiRecorder.seenNames.filter((name) => ApiHost.hasSeen(name)),
     };
   },
 
@@ -3356,11 +3359,17 @@ VimmaUpdates.addListener(() => {
   }
 });
 
-// A recording's start, stop and new operations redraw every status bar's mark
+// A recording's start, stop, new operations and forget redraw every status bar's marks, and so
+// does a read of the services folder, where a keep's file ends `○ not kept`
 // (docs/specs/recorded-apis.md behaviour 3).
-ApiRecorder.onChanged(() => {
+const redrawRecordingMarks = () => {
   for (const win of windows) {
     const state = states.get(win);
     if (state) VimmaHost._emit(state);
   }
-});
+};
+ApiRecorder.onChanged(redrawRecordingMarks);
+// Turned off, the feature holds no recording in view: `○ not kept` goes at once, and comes back
+// with the feature.
+Services.prefs.addObserver(API_RECORD_PREF, redrawRecordingMarks);
+ApiHost.onRead(redrawRecordingMarks);

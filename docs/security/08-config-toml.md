@@ -529,7 +529,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     service's file: a widening's question offers `t` and `n` alone, and the gate refuses `k` on
     it. A kept recorded service's widening also offers `k`, which makes this same edit (and
     `write`'s, RA8 in 23-recorded-apis.md), with the ids its question named, each one Vimma
-    recorded (recorded-apis decision 69). One exception
+    recorded (recorded-apis decision 70). One exception
     is specified and not yet built (F11, M87): the user's `y` or `n` to the sign-in question of
     a recorded service adds or rewrites that file's `shared_sign_in` line alone, a boolean
     whose text Vimma chooses, so no value of an agent's is written; it goes through this same

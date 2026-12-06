@@ -2729,7 +2729,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(line.hint).toBe("t try, reads only, until this agent quits · n no");
   });
 
-  // recorded-apis decision 69: a widening of a kept recorded service offers `k`, as the first
+  // recorded-apis decision 70: a widening of a kept recorded service offers `k`, as the first
   // proposal does, and names what the added requests send and whether their changes are on.
   test("a kept service's widening offers k keep, with the values its requests send", () => {
     const widen = {

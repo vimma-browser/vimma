@@ -1743,7 +1743,7 @@ async function proposeRecorded(conn, state, args, rid, named) {
       ? {
           adds: prepared.adds,
           keepWrites: prepared.keepWrites,
-          // Decision 69: `k` on a kept service's widening, with what it turns on and sends.
+          // Decision 70: `k` on a kept service's widening, with what it turns on and sends.
           keeps: prepared.keeps,
           writesOff: prepared.writesOff,
           carried: prepared.carried,
@@ -1755,7 +1755,7 @@ async function proposeRecorded(conn, state, args, rid, named) {
   });
   // Behaviour 17: every time, under any grant, the conversation's included; a checkpoint, so its
   // answer makes no grant, and only `t` or `k` allows it (on a widening, `k` only where its
-  // question offers it, decision 69).
+  // question offers it, decision 70).
   const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
   refuseProposal(conn, what);
   const trying = outcome.choice === "try";
