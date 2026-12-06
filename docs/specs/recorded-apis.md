@@ -1841,11 +1841,11 @@ Facts of other tools:
     another reply or a cookie, or for session authentication scoped to a container, and a
     document bent to hold them would be read wrongly by every other OpenAPI tool. The file is
     JSON because it is written and read only by Vimma, and its name does not end in `.toml`,
-    so the folder's reader does not take it for a service (agent-apis behaviour 27). An export
-    of a recorded description as an OpenAPI document is not part of this spec and has its own
-    issue ([#1940](https://github.com/vimma-browser/vimma/issues/1940)) and its own spec
-    ([recorded-api-export](recorded-api-export.md)), because nothing in phases 1 to 4 depends
-    on it, so it must not hold up the feature.
+    so the folder's reader does not take it for a service (agent-apis behaviour 27). A recorded
+    description, kept or not, exports as an OpenAPI document with `:api export <name>`, under
+    its own issue ([#1940](https://github.com/vimma-browser/vimma/issues/1940)) and spec
+    ([recorded-api-export](recorded-api-export.md)): the export writes what OpenAPI can hold
+    and lists what it cannot, and the description itself stays in Vimma's format.
 11. **Recorded calls carry the cookies of the call's container, by default the caller's: a
     scoped exception to agent-apis decision 5.** A call of a service with `source = "recorded"` is sent from the
     parent process on the API channel with the origin attributes of the call's container,

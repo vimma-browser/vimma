@@ -1778,7 +1778,6 @@ interface nsIHelperAppLauncher {
 // The modules ctl/AgentDownloads.sys.mjs reads lazily, named here and not there:
 // tools/security/test/chrome-source.test.ts pins every mention of the process module in it.
 type AgentDownloadsLazy = Lazy<
-  | "DownloadHistory"
   | "DownloadPaths"
   | "Downloads"
   | "FileUtils"

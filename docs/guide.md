@@ -4499,6 +4499,7 @@ never asks for your primary password or keyring.
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
 | `:api token <name> --forget`  | Removes the service's token.                                                                           |
 | `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
+| `:api export <name>`          | Writes a recorded service as an OpenAPI document to your download folder (recorded APIs only).         |
 | `:mcp request`                | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
 ##### The list and a service's view
@@ -4993,6 +4994,42 @@ question waits in its conversation for as long as the task runs:
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
+
+##### Exporting a recorded API as OpenAPI
+
+`:api export <name>` writes what Vimma recorded of a site's API as an OpenAPI 3.1 document, so
+that you can read it in any OpenAPI tool, call the same requests from a script or another
+client, or keep it beside your own code when the site is yours. It works for a kept recorded
+service and for a recording shown as `recorded, not kept`, once that recording has stopped:
+
+```text
+exported shop: 14 operations to "shop.openapi.json" in ~/Downloads · 2 left out (GraphQL)
+```
+
+- **Where it goes.** The file goes to your download folder as `<name>.openapi.json`, readable by
+  you alone, and is listed in the downloads picker. A second export never replaces the first: it
+  is `shop.openapi (1).json`.
+- **What it holds.** The shapes the recording kept, as the request and reply schemas: paths,
+  parameter and field names and their JSON types. No value of any request or reply is in it,
+  and nothing of your service file (its purpose, `only`, or the values in `[headers]` and
+  `[defaults]`). A header the site derives, such as an anti-forgery token, is a required
+  parameter that names where its value comes from.
+- **What is left out.** GraphQL operations, which OpenAPI cannot name one by one, and an
+  operation whose method and path another host already has. The notice counts them and the
+  file lists them under `x-vimma-left-out`.
+- **Read it before you pass it on.** A recording can keep a name that is data, such as a user
+  name kept as a path segment, and the site may not allow automated use of what the file
+  describes. Only you can export, and Vimma sends the file nowhere.
+
+To call a site whose API also takes a token, or needs no sign-in, as a published service, name
+the file as its `spec`. Its requests carry no cookie; with your session on the site, the
+recorded service itself is the way.
+
+```toml
+# ~/.config/vimma/apis/shop-api.toml
+spec = "~/Downloads/shop.openapi.json"
+base = "https://shop.example"
+```
 
 #### Keeping agents out of your Vimma profile
 

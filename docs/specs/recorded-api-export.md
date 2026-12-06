@@ -1,12 +1,13 @@
 # Spec: recorded-api-export
 
-Status: accepted (Delivery 1, the converter, built; Delivery 2, the command, not yet) · Area:
-`packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded description in, an OpenAPI
-document and the operations left out of it, out; `api-services.mjs` for `:api export <name>`);
-`src/browser/base/content/vimma/` (`host/api-ops.mjs` for the verb and its notice; the file
-writer of `agent/AgentExport.sys.mjs`, shared with it); `docs/guide.md`;
-`docs/security/23-recorded-apis.md` and `11-out-of-scope-and-trust-boundaries.md` · Upstream
-patches: none · ADR: none new ([026](../adr/026-module-layering.md) applies)
+Status: implemented · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a
+recorded description in, an OpenAPI document and the operations left out of it, out;
+`api-services.mjs` for `:api export <name>`); `src/browser/base/content/vimma/`
+(`host/api-ops.mjs` for the verb and its notice; the file writer that
+`agent/AgentExport.sys.mjs` used, moved to `services/SavedFile.sys.mjs` and shared);
+`docs/guide.md`; `docs/security/23-recorded-apis.md` and
+`11-out-of-scope-and-trust-boundaries.md` · Upstream patches: none · ADR: none new
+([026](../adr/026-module-layering.md) applies)
 
 Issue: [#1940](https://github.com/vimma-browser/vimma/issues/1940)
 
@@ -55,7 +56,7 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
 
 1. `:api export <name>` writes one OpenAPI document of the recorded service `<name>`: of a kept
    service, read from `apis/<name>.recorded.json`, and of a seen list that `:api` shows as
-   `recorded, not kept` (decision 11). `:api ` completes `export` and, after it, the names
+   `recorded, not kept` (decision 11), or the one a try of it holds. `:api ` completes `export` and, after it, the names
    of the recorded services.
 2. The command is refused, with the reason and with nothing written, when `<name>` is no
    service; when it is a published service; when a recording of that name still runs; when
@@ -281,7 +282,10 @@ conversation export uses.
    file and where a keyboard-only user finds one (agent-export decisions 1 and 2). The file
    is never replaced and has mode 0600, because the description it is made from is 0600 and
    names the requests of a site the user is signed in to. Rejected: a file dialog, because it
-   is a native window in front of a keyboard-only one.
+   is a native window in front of a keyboard-only one. The writer of the conversation export
+   moves from `agent/AgentExport.sys.mjs` to `services/SavedFile.sys.mjs`, which both use,
+   because `host/` may not import `agent/` ([ADR-026](../adr/026-module-layering.md)) and one
+   writer keeps both from ever replacing a file in the same way.
 2. **Every REST operation of the description is exported, not only those of `only`.**
    This is because `only` says which operations an agent may call in Vimma, which says
    nothing of another tool, and with every operation in it the document is made from the

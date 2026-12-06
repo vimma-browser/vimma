@@ -17,6 +17,9 @@ DevTools NetworkObserver hands it the agent workspace's script-made JSON request
 and it keeps their shapes as the seen list of a stopped recording, in memory only. It learns MCP's
 state, the agent workspace, the caps of `[mcp]`, a page's card fields and the notice from what
 `vimma.js` hands its `init`.
+`SavedFile.sys.mjs` writes a file of the user's own to the download folder under a name not in
+use, mode 0600, and lists it as a finished download: the conversation export
+(`agent/AgentExport.sys.mjs`) and `:api export` (`host/api-ops.mjs`) call it.
 `end-process.mjs` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
 
@@ -33,4 +36,6 @@ before anything starts Firefox's shell service. `Passwords.configure()`, called 
 [tab-sleep](../../../../../../docs/specs/tab-sleep.md),
 [password-storage](../../../../../../docs/specs/password-storage.md),
 [agent-apis](../../../../../../docs/specs/agent-apis.md),
-[recorded-apis](../../../../../../docs/specs/recorded-apis.md).
+[recorded-apis](../../../../../../docs/specs/recorded-apis.md),
+[agent-export](../../../../../../docs/specs/agent-export.md),
+[recorded-api-export](../../../../../../docs/specs/recorded-api-export.md).

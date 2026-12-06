@@ -3020,6 +3020,39 @@ export const ApiHost = {
   },
 
   /**
+   * The description `:api export <name>` converts (docs/specs/recorded-api-export.md behaviours
+   * 1 and 2): a kept recorded service's `apis/<name>.recorded.json`, read and checked as a call
+   * reads it, else the seen list of a stopped recording that `:api` shows as `recorded, not
+   * kept`, else the one a try holds. Never a published service's, whose description its spec
+   * names, and none while a recording of that name runs, whose list is still growing.
+   * @param {string} name
+   * @returns {Promise<{ description: RecordedDescription } | { error: string }>}
+   */
+  async exportSource(name) {
+    if (!recordedOn()) return { error: `recorded APIs are off (${API_RECORD_PREF})` };
+    if (ApiRecorder.running?.name === name) {
+      return { error: `${name} is still recording: stop it first with :api record stop` };
+    }
+    const notRecorded = {
+      error: `${name} is not a recorded service: its description is the one its spec names`,
+    };
+    const kept = serviceNamed(name);
+    if (kept) {
+      if (!isRecorded(kept)) return notRecorded;
+      const got = await keptRecorded(kept);
+      return "error" in got ? { error: got.error } : { description: got.description };
+    }
+    if (rows.some((r) => r.fileName === serviceFileName(name))) {
+      return { error: `${name}: its file in ${APIS_DIR}/ has errors (:api lists them)` };
+    }
+    const seen = ApiRecorder.seen(name);
+    if (seen) return { description: seen.description };
+    const tried = tries.get(name);
+    if (tried) return tried.description ? { description: tried.description } : notRecorded;
+    return { error: noService(name) };
+  },
+
+  /**
    * Whether a stopped recording's seen list of that name is held and listed (recorded-apis
    * behaviour 14): no service file has the name.
    * @param {string} name

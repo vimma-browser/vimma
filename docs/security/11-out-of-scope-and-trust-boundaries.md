@@ -35,7 +35,9 @@
   back to the pages, because defeating a site's protection is not something a browser does for
   an agent. Whether a site allows automated use is between you and the site: Vimma says before
   each recording that the site may not allow it and may restrict the account, ships no recorded
-  description and has no way to share one. What the recorder's rules cannot hold (a value in a
+  description and distributes none. `:api export <name>` writes one as an OpenAPI document to
+  your download folder, a local file of yours that Vimma sends nowhere (RA21); passing it on is
+  your act. What the recorder's rules cannot hold (a value in a
   short literal path segment, a `GET` that changes state, an order operation the word filter
   misses, and a site's terms) is listed under Limits in
   [23-recorded-apis.md](23-recorded-apis.md).
