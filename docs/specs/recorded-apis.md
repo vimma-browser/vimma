@@ -27,7 +27,8 @@ behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, decision 57's call 
 recorded without a cookie, decision 58's 4xx to an agent's argument and decision 61's values a
 shop's page always sends, implemented behind the
 same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
-behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
+behind the same pref; decision 62's new recording that keeps what it did not see and decision
+63's picker of a kept service, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -348,7 +349,9 @@ agent-apis to be in force.
     `proposed` line, and `write = true` when a marked operation is a write after the labels.
     (Since changed: the picker lists the kept values above its purpose prompt, behaviour 60;
     a proposal still carries no label, and `r` on its question is the user's key, behaviour
-    68.)
+    68.) (Since changed: `p` in a kept recorded service's view opens the same picker with its
+    operations marked, and `k` there keeps the marks at once, with no purpose prompt; decision
+    63.)
 
 ### A kept recorded service
 
@@ -548,6 +551,8 @@ agent-apis to be in force.
     operation's line, and the first line of its signature, with
     `stale: use the site's pages until the user records <name> again`, because an agent that
     sees the operation unmarked calls it, is refused, and only then turns to the pages.
+    (Since changed: until a new recording sees it again; an operation a new recording does not
+    see keeps its mark, decision 62.)
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
@@ -589,7 +594,10 @@ agent-apis to be in force.
     or is new are listed as `no longer labelled reads` and, on `y`, removed from `read_ops`, so
     those operations ask as writes again until the user labels them anew (decision 20); no id
     is added to `read_ops` by a new recording. (Since changed: the diff also lists the kept
-    values a new recording adds or changes, and `y` writes them; behaviour 60.)
+    values a new recording adds or changes, and `y` writes them; behaviour 60.) (Since changed:
+    a new recording replaces only the operations it saw, and an operation it did not see stays
+    in the description, in `only` and in `read_ops` as it was, with its stale mark; the
+    question names what changes and counts what stays; decision 62.)
 31. A kept description older than 30 days shows a warning in `:api` and in every question
     of the service's calls (a read's when no grant is in force, a write's, a batch's), with
     its age and the remedy (`recorded 34 days ago; record it
@@ -3485,6 +3493,66 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     Rejected: deriving these values (behaviour 63), because the store's id is first sent
     before any reply holds it, and a locale or version is under 8 characters, which behaviour
     27 does not match.
+
+62. **A new recording of a kept service replaces what it saw and leaves the rest as it was.**
+    Behaviour 30 replaced the whole description, so an operation the new recording did not see
+    counted as gone and left `only`. A user who records again to repair one stale operation
+    uses that part of the site, the one the view's remedy names, and so lost every other kept
+    operation on `y`, while `n` left the stale one stale; the only way back was a second full
+    recording and a new keep. A `y` now writes the kept description with each operation the new
+    recording saw replaced by its new shape and its new operations added, by id, and every
+    operation it did not see kept as it was, because the user did not use that part of the
+    site this time and so said nothing about it. Such an operation stays in `only` and keeps
+    its label in `read_ops`; its stale mark stays too, moved to the new description, because
+    nothing showed that it matches the site again, and drift (behaviour 29) still marks one
+    that the site changed. The stale mark of an operation the new recording saw goes. The day,
+    the counts and what the recording did not cover are the new recording's, so the age warning
+    of behaviour 31 goes as before; an operation not seen keeps its shape, and drift is what
+    tells whether it still matches. The description goes without a cookie (decision 57) only
+    when every operation it holds was recorded without one. The two may hold at most 500
+    operations together, the cap of one description; past it the stop says so and the kept
+    description stays. The question names what a `y` changes and counts what stays:
+
+    ```text
+    shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
+    ```
+
+    A stale operation the new recording did not see is named
+    (`still stale, not seen this time: get-api-basket`), and `n` names what is still stale
+    (`shop: the kept description stays; still stale: get-api-search`). New operations are
+    named `new, not kept`, and an id of `only` that the kept description does not hold
+    `agents can no longer call`. What RA13 requires holds: a new recording adds nothing to
+    `only` or `read_ops`, drops the label of an operation that changed or is new (decision 20),
+    every `y` ends each standing allowance (decision 23), writes are still asked, and every
+    value a `y` writes is still shown (behaviour 60). Removing an operation stays a deliberate
+    act: `:api set <name> only -<id>`, or the picker of decision 63. Rejected: asking per
+    operation whether to drop it, because a recording that does not see an operation says
+    nothing about it, and a question for each would bring back the loss as a default.
+
+63. **`p` in a kept recorded service's view opens its picker, so operations are added or dropped
+    without a new recording.** After a keep, the operations left out showed as not approved,
+    and no key kept one: `p` worked only on a seen list, and `c` had nothing to confirm, so the
+    way back was an agent's new proposal followed by `:api keep`, or an edit of the file. `p`
+    now opens the picker of behaviour 20 on the kept description, with the operations of
+    `only` marked and the labels of `read_ops` shown, and its title counts them as kept. The
+    keys are the picker's: `space` marks or unmarks, `r` labels a write a read where
+    `read_ops` applies, and `k` keeps the marks at once, with no purpose prompt, because the
+    purpose is the file's and stays, and no question, because marking them is the choice, as at
+    the first keep. The rules are the first keep's: the checks of the picker's keep (ids the
+    description holds, on the site's own hosts, that Vimma can send, at most 100), and `write`
+    by what is marked: a write that `only` did not hold turns writes on, as marking it at the
+    first keep would have, no write left turns them off, and otherwise `write` stays as the
+    user set it with `:api set <name> write`; taking a read label off an operation `only` holds
+    marks no write anew, so it leaves `write` as it is. The keep's notice is the first keep's
+    (behaviour 18), and the service's view shows again. `k` with nothing changed says so, and
+    `k` with nothing marked is refused, since `only` cannot be empty and `:api remove` is the
+    way to remove a service. The keep is refused when the file, its `only` or `read_ops`, or
+    the description changed after the picker opened, while a recording of the name runs, and
+    for a file with a hand-written `proposed = true`, which `:api confirm` approves first. The
+    picker is the user's alone, as behaviour 20's is: no agent command reaches it. The view's
+    rows say `not kept` where they said `not approved`, the word of the key that keeps one.
+    Rejected: offering `p` only for operations not kept, because dropping an operation is the
+    same choice and has no other key but a typed command.
 
 ## Security and privacy
 

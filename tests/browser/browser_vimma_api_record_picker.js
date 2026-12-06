@@ -6,7 +6,9 @@
 // opens a seen list's view in `:api`, `p` there opens a picker of its operations, `space` marks
 // one, `r` labels a seen write a read (and `r` again takes the label off), and `k` keeps the
 // marked ones with a purpose the user types, writing `read_ops` for the labels; no question
-// follows. A kept relabelled operation then runs as a read. No key renames an id.
+// follows. A kept relabelled operation then runs as a read. No key renames an id. Decision 61:
+// `p` in a kept recorded service's view opens the same picker with its operations marked, and
+// `k` there keeps the marks at once.
 
 "use strict";
 
@@ -125,8 +127,11 @@ async function runCommand(line) {
   EventUtils.synthesizeKey("KEY_Enter");
 }
 
-/** `:api`, the shop's row, Enter for its view, then `p` for the picker. */
-async function openPicker() {
+/**
+ * `:api`, the shop's row, Enter for its view, then `p` for the picker.
+ * @param {{ kept?: boolean }} [options]  `kept`: the shop is a kept service (decision 63)
+ */
+async function openPicker({ kept = false } = {}) {
   await runCommand("api");
   await until(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
   const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
@@ -138,7 +143,9 @@ async function openPicker() {
   EventUtils.synthesizeKey("KEY_Enter");
   await until(() => shown(view()), "Enter shows the seen list's view");
   const lines = [...(view()?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
-  Assert.stringContains(String(lines.at(-1)), "or p picks them here", "the view says how");
+  if (!kept) {
+    Assert.stringContains(String(lines.at(-1)), "or p picks them here", "the view says how");
+  }
   Assert.stringContains(hint(), "p pick");
   EventUtils.synthesizeKey("p");
   await until(() => shown(pickList()), "p opens the picker");
@@ -315,6 +322,96 @@ addShopTask(async function k_keeps_the_marked_and_a_relabelled_operation_runs_as
     Assert.equal(sent[0]?.user, "ann", "with the agent workspace's sign-in");
     Assert.deepEqual(JSON.parse(sent[0]?.body ?? "{}"), { q: "oat", first: 2 });
     c.close();
+  });
+});
+
+// Decision 61: `p` in a kept recorded service's view opens the picker with its operations marked;
+// `k` keeps the marks at once, with no purpose prompt and no question, and with the first keep's
+// rule for `write`: a write marked anew turns writes on, and dropping every write turns them off.
+// The purpose and every other line stay.
+addShopTask(async function p_on_a_kept_service_adds_and_drops_operations() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(READ)?.marked, "marked");
+    EventUtils.synthesizeKey("k");
+    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+    EventUtils.sendString(PURPOSE);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText() === "kept shop: 1 read", "the first keep");
+    const head = `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n`;
+
+    await openPicker({ kept: true });
+    Assert.equal(heading(), "Pick from shop on example.com · 1 of 10 kept");
+    Assert.ok(pickRow(READ)?.marked, "the kept operation is marked");
+    EventUtils.synthesizeKey("k");
+    await until(() => noticeText().startsWith("nothing changed"), "k with nothing changed");
+    Assert.ok(shown(pickList()), "the picker stays");
+
+    const asked = AgentGate.waiting.length;
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(BASKET)?.marked, "the basket write is marked");
+    EventUtils.synthesizeKey("k");
+    await until(() => noticeText().startsWith("kept shop: 1 read, 1 write"), "k keeps at once");
+    Assert.equal(promptText(), "", "no purpose prompt");
+    Assert.equal(AgentGate.waiting.length, asked, "no question follows");
+    Assert.equal(
+      await IOUtils.readUTF8(toml),
+      `${head}only = ["${READ}", "${BASKET}"]\nwrite = true\n`,
+      "only gains the write, which turns writes on; the purpose stays",
+    );
+    await until(() => shown(view()), "the view shows again");
+    const lines = [...(view()?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
+    Assert.ok(
+      lines.some((l) => l.includes(BASKET) && !l.includes("not kept")),
+      "the view lists the write as kept",
+    );
+
+    EventUtils.synthesizeKey("p");
+    await until(() => shown(pickList()), "p opens the picker again");
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey(" ");
+    await until(() => !pickRow(BASKET)?.marked, "the write is unmarked");
+    EventUtils.synthesizeKey("k");
+    await until(() => noticeText() === "kept shop: 1 read", "k keeps the read alone");
+    Assert.equal(
+      await IOUtils.readUTF8(toml),
+      `${head}only = ["${READ}"]\nwrite = false\n`,
+      "no write is kept, so writes are off",
+    );
+    Assert.deepEqual(ApiHost.service("shop")?.only, [READ]);
+  });
+});
+
+// Decision 61, security review: taking a read label off in a kept service's picker marks no
+// write anew, so `write` stays off; the label leaves read_ops and the operation asks as a write.
+addShopTask(async function taking_a_label_off_leaves_writes_off() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await selectPick(SEARCH);
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.marked, "the search is labelled");
+    EventUtils.synthesizeKey("k");
+    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+    EventUtils.sendString(PURPOSE);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText() === "kept shop: 2 reads", "the first keep");
+
+    await openPicker({ kept: true });
+    Assert.equal(pickRow(SEARCH)?.kind, "read, your label (POST)");
+    await selectPick(SEARCH);
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.kind === "write", "r takes the label off");
+    EventUtils.synthesizeKey("k");
+    await until(() => noticeText().startsWith("kept shop: 1 read, 1 write"), "k keeps at once");
+    const now = await IOUtils.readUTF8(toml);
+    Assert.stringContains(now, "write = false", "writes stay off");
+    Assert.stringContains(now, "read_ops = []", "the label is gone");
+    Assert.equal(ApiHost.service("shop")?.write, false);
   });
 });
 

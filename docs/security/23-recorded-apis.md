@@ -265,6 +265,16 @@ to RA8 and RA12 hold as they are written.
   turns writes on as `k` on a proposal does. Only Esc on the purpose prompt shows the picker
   again: a close for any other reason leaves `:api` closed, so that it never stands over the tab
   you went to or a question that took the line, and a held `k` types nothing into the prompt.
+  `p` in a kept recorded service's view opens the same picker on its kept description, with
+  `only` marked and `read_ops` labelled (decision 63); its `k` writes the marks and labels at
+  once, with the same checks and the same rule for `write` (a write that `only` did not hold, marked anew, turns writes
+  on, none left turns them off), keeps the purpose, asks nothing, and refuses a file, `only`,
+  `read_ops` or description that changed after it opened, a running recording of the name and
+  a hand-written `proposed = true`. Only this keep may add a label to `read_ops` through the
+  line editor, and only for an id of the `only` it writes:
+  [`the picker of a kept service may label an id of the edited only, and no other`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`p_on_a_kept_service_adds_and_drops_operations`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`taking_a_label_off_leaves_writes_off`](../../tests/browser/browser_vimma_api_record_picker.js). A label taken off turns no write on, and a picker keep and a `y` to a new recording of the same name never run at once.
   No key renames an id, because a new recording's diff compares ids (RA13):
   [`the refusal agrees with the index: a label is refused exactly when read_ops would not apply`](../../packages/vimma-core/test/api-record-pick.test.ts),
   [`a label the index would not apply is refused, as is one outside only`](../../packages/vimma-core/test/api-record-pick.test.ts),
@@ -505,11 +515,15 @@ to RA8 and RA12 hold as they are written.
   [`under_a_shared_sign_in_the_values_come_from_the_agent_workspace`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_batch_reads_a_token_for_each_of_its_writes`](../../tests/browser/browser_vimma_api_record_derived.js).
   RA17 derives a parameter in the same way.
-- RA13. Recording a kept service again is your act, and a new recording replaces its
-  description only on your `y` to the diff shown at the stop (operations added, gone and
-  changed, by id); `n` keeps the old one. Operations in `only` that are gone are listed and
-  removed from `only`, and a new recording **never** adds an operation to `only` (behaviour
-  30, decision 14). Your `y` ends every standing allowance for the service, on every
+- RA13. Recording a kept service again is your act, and a new recording replaces the operations
+  it saw only on your `y` to the diff shown at the stop (operations new and changed, by id, and
+  a count of those it did not see); `n` keeps the old description. An operation the new
+  recording did not see stays in the description, in `only` and in `read_ops` as it was, with
+  its stale mark, because a recording that did not see it says nothing about it (decision 62);
+  an id of `only` that the kept description does not hold is listed and removed from `only`, and a new
+  recording **never** adds an operation to `only` (behaviour 30, decision 14). The description
+  a `y` writes holds at most the cap of one description, and goes without a cookie only when
+  every operation in it was recorded without one. Your `y` ends every standing allowance for the service, on every
   connection, because each was given for the description it replaces (M89; behaviour 39,
   decision 23). Only a recording on the kept service's own site is compared, and the `y` is
   refused when the service file, the kept description or the new recording changed after the
@@ -517,11 +531,12 @@ to RA8 and RA12 hold as they are written.
   one must read back within the description's cap. `only` then loses the gone ids before the
   description is replaced, so that a failure between the two leaves a narrower service, never a
   new description under ids it no longer holds. `read_ops` loses, in the same step, the label of
-  every id whose operation changed, is gone or is new, which the question names
+  every id whose operation changed or is new, which the question names
   (`no longer labelled reads`), because your label was given for the operation you saw and a
-  changed one may no longer be a read (decision 20); this is the one edit of `read_ops` that
-  Vimma makes, it never adds an id, and the line editor of service files refuses any edit of
-  `read_ops` that adds an id or touches a published service's file (agent-apis decision 50); a
+  changed one may no longer be a read (decision 20); this edit of `read_ops` never adds an id,
+  and the line editor of service files refuses any edit of `read_ops` that adds an id or
+  touches a published service's file (agent-apis decision 50), but for your `k` in the picker
+  of a kept recorded service (RA8), which may label only an id of the `only` it writes; a
   list written over several lines is rewritten on one line, without the comments inside it. `write`, the site and every other line stay as you wrote them, but for the lines of
   `[headers]` and `[defaults]` that the question listed (RA16); when the new
   recording holds none of
@@ -533,7 +548,11 @@ to RA8 and RA12 hold as they are written.
   stay, so a new recording never resets a cap (RA10). Tests:
   [`drop the labels of ids changed, gone or new, in read_ops' order, and keep the rest`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`Vimma narrows a recorded file's read_ops and never widens it`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`a_yes_drops_the_read_label_of_an_operation_gone`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`the diff names what changed, counts what was not seen, and narrows nothing`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`goes without a cookie only when every operation was recorded without one`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a_yes_keeps_the_read_label_of_an_operation_not_seen`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_stale_operation_not_seen_again_stays_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_mark_made_while_the_question_waits_stays`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`never adds an id: not an added one, not a changed one, not one gone twice (RA13)`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`a_stop_by_closing_its_tab_asks_too`](../../tests/browser/browser_vimma_api_record_stale.js),
