@@ -3045,8 +3045,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   null only where the write asked held one; and when it holds no boolean, null, number or
   text that reads as a number at a path where the write asked held none. A write asked whose path
   mixes a number, a list or an
-  object with another kind, or a boolean with text, and a body of more than 2,000 values or
-  eight levels, offer no `m`
+  object with another kind, or a boolean with text, a body of more than 2,000 values or
+  eight levels, and a JSON body that is not an object (a list, a string, a number; recorded-apis
+  decision 54: its values have no field paths to compare), offer no `m`
   ([recorded-apis](../specs/recorded-apis.md) decision 49; M89 binds a recorded service's
   one-token values too); any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
@@ -3116,6 +3117,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a published write whose JSON body is not an object offers no m and fits nothing`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an allowance held for a list body covers no later list of other values`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a_list_body_is_refused_unasked_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.js),

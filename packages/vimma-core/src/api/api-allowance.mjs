@@ -505,6 +505,20 @@ function bodyKeys(body) {
   return [...new Set(names)].sort();
 }
 
+/**
+ * Whether a body is JSON that is not an object: a list, a string, a number, a boolean or null.
+ * A form body is not JSON and reads as its fields (bodyFields).
+ * @param {string | null} body
+ */
+const jsonNotObject = (body) => {
+  if (body === null) return false;
+  try {
+    return !isObj(JSON.parse(body));
+  } catch {
+    return false;
+  }
+};
+
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -705,6 +719,10 @@ export function writeShape(op, request, service) {
   };
   // recorded-apis decision 49: a body whose values are not all read is never covered.
   if (published.leaves === null) published.matched = false;
+  // recorded-apis decision 54: bodyFields and bodyKeys read an object's fields, so a JSON body
+  // that is no object (a list of lines) would be compared by nothing; it asks every time, as a
+  // recorded list body does (decision 48).
+  if (jsonNotObject(request.body)) published.matched = false;
   return published;
 }
 

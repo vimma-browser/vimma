@@ -24,7 +24,7 @@ keep of behaviour 59, the showing of behaviour 60 with a new recording's diff an
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
 behaviour 63 (Delivery 7.4), and decision 53's JSON list bodies, implemented behind the same pref;
-the rest not built:
+decision 54's rule for a published body, implemented in every build; the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -3091,6 +3091,19 @@ Facts of other tools:
     element as one cut value, because the 40 columns a value gets would hide most of a line;
     a value nested inside an element is still cut at 40 columns, as an object body's is, and
     `:mcp request` shows the body whole.
+54. **A published write whose body is not a JSON object asks every time, as a recorded list
+    body does.** Decision 49's rules read a body by its fields, and a list, a string or a number
+    has none, so an allowance made on such a body would compare nothing of what a later one
+    holds. Vimma builds a published operation's body from an object today, a JSON object or a
+    form's fields, and refuses a list before anything is asked; the allowance now checks the
+    body it is given for itself, because the gate holds the request as it is, whatever made
+    it, and a rule that rests on another module's check stops holding when that module
+    changes. A published JSON body that is not an object offers no `m` and is never covered,
+    for decision 48's reason: a write that can carry many lines at once is shown each time. A
+    form body stays as decision 49 reads it, field by field, because it is built from an
+    object's fields and services such as payment providers' APIs send their writes that way.
+    Rejected: extending decision 49's kinds to a top-level list, because a list's elements are
+    the lines whose number changes, the same open question decision 48 leaves.
 
 ## Security and privacy
 
@@ -3831,6 +3844,11 @@ fields on the question, more than 32 refused), `api-allowance.test.ts` (no `m`, 
 `control-v2.test.ts` and `api-batch.test.ts` (an object or a list of objects), `vimma-ctl`'s
 argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 (`a_list_body_is_callable_and_asks_every_time`).
+
+Decision 54 (a published body that is not a JSON object): `api-allowance.test.ts` (a list, a
+string, a number, a boolean or null offers no `m`, and an allowance held for a list covers no
+later list), and `browser_vimma_agent_apis_allowance.js`
+(`a_list_body_is_refused_unasked_and_keeps_the_allowance`).
 
 ## Docs and changelog
 

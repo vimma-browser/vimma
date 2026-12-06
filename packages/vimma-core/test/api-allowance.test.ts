@@ -1861,3 +1861,40 @@ describe("a recorded service", () => {
     expect(() => send(CART.id, { args: { p1: "checkout" } })).toThrow(/order or payment word/);
   });
 });
+
+describe("a published write's body (recorded-apis decision 54)", () => {
+  // buildRequest sends a published operation's body as a JSON object or a form; a request held
+  // by the gate is checked as it is, whatever made it.
+  const sent = (body: string) => ({ ...labels(31), body });
+
+  test("a published write whose JSON body is not an object offers no m and fits nothing", () => {
+    for (const body of ['[{"amount":5}]', "[]", '"triage"', "5", "true", "null"]) {
+      expect(offerFor(sent(body)), body).toBeNull();
+      expect(writeShape(opOf("issues/add-labels"), sent(body), gh).matched, body).toBe(false);
+    }
+  });
+
+  test("an allowance held for a list body covers no later list of other values", () => {
+    const op = opOf("issues/add-labels");
+    // As an allowance kept before the rule would hold it.
+    const held = {
+      ...writeShape(op, sent('[{"amount":5}]'), gh),
+      fixed: [
+        { name: "owner", value: "o" },
+        { name: "repo", value: "r" },
+      ],
+      free: "issue_number",
+      maxChars: ALLOWANCE_MIN_BODY,
+      kinds: [],
+      rev: 1,
+    };
+    const later = sent('[{"amount":99999}]');
+    expect(fitsAllowance(held, writeShape(op, later, gh))).toBe(false);
+    expect(coveredBy(held, gh, op, later, 1)).toBe(false);
+  });
+
+  test("an object body still offers m, as a form body does (above)", () => {
+    expect(offerFor(labels(31))).not.toBeNull();
+    expect(offerFor(sent('{"labels":["triage"]}'))).not.toBeNull();
+  });
+});

@@ -621,7 +621,8 @@ left`, and `:mcp` lists each allowance in force with its count. The transcript l
     and leaves the allowance as it was. (Since changed: a covered write also keeps the kind
     of each value the write asked had, its booleans, small numbers within a bound, lists and
     objects, and a payment question names the writes that ran under `m`; recorded-apis
-    decisions 49 and 50.)
+    decisions 49 and 50. A JSON body that is not an object offers no `m` and is never covered;
+    recorded-apis decision 54.)
 
 ### A batch as it is sent
 
