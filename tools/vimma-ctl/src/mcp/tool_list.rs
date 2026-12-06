@@ -905,9 +905,20 @@ fn api_call_tool() -> Value {
                     "args",
                     object_property("Path and query parameters by name."),
                 ),
+                // recorded-apis decision 53: some sites' pages send a list of objects.
                 (
                     "body",
-                    object_property("The request body, for an operation that takes one."),
+                    object([
+                        ("type", Value::Array(vec![text("object"), text("array")])),
+                        ("items", object([("type", text("object"))])),
+                        (
+                            "description",
+                            text(
+                                "The request body, for an operation that takes one: an object, \
+                                 or a list of objects where vimma_api_find shows an array.",
+                            ),
+                        ),
+                    ]),
                 ),
                 ("calls", calls),
                 ("fields", fields),

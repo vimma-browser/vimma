@@ -544,8 +544,9 @@
             "type": "object"
           },
           "body": {
-            "description": "The request body, for an operation that takes one.",
-            "type": "object"
+            "description": "The request body, for an operation that takes one: an object, or a list of objects where vimma_api_find shows an array.",
+            "type": ["object", "array"],
+            "items": { "type": "object" }
           },
           "calls": {
             "type": "array",

@@ -222,6 +222,43 @@ describe("buildRecordedRequest: body shapes as recorded", () => {
     }
   });
 
+  test("a list body is sent as a list of objects whose names are among its elements' (decision 53)", () => {
+    const fields = { productId: "string", amount: "number" } as const;
+    const index = withBody({ type: "json", list: true, fields });
+    const lines = [{ productId: "6410405082657", amount: 2 }, { productId: "1" }];
+    const req = build("op", { body: lines }, {}, index);
+    expect([req.contentType, req.body]).toEqual(["application/json", JSON.stringify(lines)]);
+    const plain = withBody({ type: "json", list: true, contentType: "text/plain", fields });
+    expect(build("op", { body: lines }, {}, plain).contentType).toBe("text/plain;charset=UTF-8");
+    expect(
+      refusal(() => build("op", { body: [{ productId: "1" }, { price: 0 }] }, {}, index)),
+    ).toMatch(/^body\[1\]\.price is not a field Vimma recorded for op; its fields, as recorded:\n/);
+    const shape = "body is a list of 1 to 32 objects for op, as the site's page sends it";
+    const many = Array.from({ length: 33 }, () => ({ amount: 1 }));
+    for (const body of [{ productId: "1" }, [], [{ amount: 1 }, 2], [[{ amount: 1 }]], many]) {
+      expect(
+        refusal(() => build("op", { body }, {}, index)),
+        JSON.stringify(body),
+      ).toBe(shape);
+    }
+    expect(build("op", { body: many.slice(1) }, {}, index).body).toBe(
+      JSON.stringify(many.slice(1)),
+    );
+  });
+
+  test("a list body is refused where the page sent an object, and in a form", () => {
+    expect(refusal(() => build("post-api-basket-items", { body: [{ productId: 7 }] }))).toBe(
+      "body is an object",
+    );
+    const tamperedForm = tampered("post-api-basket-items", (o) => ({
+      ...o,
+      body: { ...(o.body as NonNullable<Operation["body"]>), media: "form", list: true },
+    }));
+    expect(
+      refusal(() => build("post-api-basket-items", { body: [{ productId: 7 }] }, {}, tamperedForm)),
+    ).toMatch(/is not usable/);
+  });
+
   test("a batch's index is a top-level body field", () => {
     const index = withBody({ type: "json", fields: { "0": { json: { productId: "number" } } } });
     const req = build("op", { body: { "0": { json: { productId: 1 } } } }, {}, index);

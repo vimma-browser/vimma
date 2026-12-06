@@ -817,7 +817,10 @@ function readObservation(observation, site) {
   // (`fetch` sends a string as text/plain), each request of a batch, and an application/graphql
   // document, because leaving out too much is the safe direction.
   const anyJson = bodyText === null ? undefined : (jsonBody ?? parseJson(bodyText));
-  const sent = Array.isArray(anyJson) ? anyJson.slice(0, MAX_ARRAY_ELEMENTS) : [anyJson];
+  // Every element of a list, not the first MAX_ARRAY_ELEMENTS a shape merges: a list body can be
+  // called (decision 53), so a word or a bare id in its last element is as sent as in its first.
+  // The recorder's body limit (512 KiB) bounds the reading.
+  const sent = Array.isArray(anyJson) ? anyJson : [anyJson];
   // A form's fields as an object: GraphQL can be posted as one (`query=…&variables=…`), and
   // Facebook's form posts carry a bare id as `doc_id` beside `variables`.
   const form =
@@ -1055,6 +1058,20 @@ function bodyOf(r) {
       fields,
     };
   }
+  // Decision 53: a list of objects (K-Ruoka's basket lines) is kept by its elements' fields. A
+  // GraphQL batch, or a list whose elements a shape would not all read, is not sent again.
+  if (Array.isArray(json) && r.sentGraphql.length === 0) {
+    const fields = listFields(json);
+    return {
+      body: {
+        type: "json",
+        list: true,
+        fields: fields ?? {},
+        ...(plain ? { contentType: "text/plain" } : {}),
+      },
+      fields,
+    };
+  }
   // A form that sends GraphQL stays a body Vimma does not send, as a JSON one does (gap G3).
   if (r.bodyText !== null && type === FORM_TYPE && r.sentGraphql.length === 0) {
     const fields = formFields(r.bodyText);
@@ -1078,6 +1095,28 @@ function bodyFields(value) {
     Object.fromEntries(names.map((n) => [n, shapeAt(record[n], SHAPE_LEVELS - 1)])),
   );
   return isRecord(shape) ? /** @type {Record<string, FieldShape>} */ (shape) : null;
+}
+
+/**
+ * A JSON list body's fields: those of its elements, merged, when it holds 1 to
+ * MAX_ARRAY_ELEMENTS elements and each is an object whose names are plain field names (no batch
+ * index); null otherwise, since a list cut short or of other values is not one shape to send.
+ * @param {unknown[]} list
+ */
+function listFields(list) {
+  if (list.length === 0 || list.length > MAX_ARRAY_ELEMENTS) return null;
+  /** @type {Record<string, FieldShape> | null} */
+  let fields = null;
+  for (const element of list) {
+    if (!isRecord(element)) return null;
+    const names = Object.keys(/** @type {object} */ (element));
+    if (!names.every(isFieldName)) return null;
+    const own = bodyFields(/** @type {object} */ (element));
+    if (!own) return null;
+    fields = fields === null ? own : mergeFields(fields, own);
+    if (!fields) return null;
+  }
+  return fields;
 }
 
 /** A form body's names, each once and a plain field name. @param {string} text */
@@ -1335,13 +1374,14 @@ function mergeFields(a, b) {
 }
 
 /**
- * Whether two JSON or form bodies are sent alike: with the same type.
+ * Whether two JSON or form bodies are sent alike: with the same type, both a list or neither.
  * @param {import("./recorded-description.mjs").RecordedBody} a
  * @param {import("./recorded-description.mjs").RecordedBody} b
  */
 function sameSending(a, b) {
   if (a.type !== "json" || b.type !== "json") return true;
-  return a.contentType === b.contentType;
+  // A list and an object are not one body to send (decision 53).
+  return a.contentType === b.contentType && a.list === b.list;
 }
 
 /**

@@ -349,6 +349,28 @@ describe("no text Vimma gives an agent holds a kept value (behaviour 61)", () =>
     }
   });
 
+  test("a default never fills a list body, nor marks its elements' fields (decision 53)", () => {
+    const LINES: RecordedOperation = {
+      ...BASKET,
+      id: "patch-api-basket-lines",
+      method: "PATCH",
+      path: "/api/basket/lines",
+      derived: [],
+      headers: [],
+      body: { type: "json", list: true, fields: { productId: "number", quantity: "number" } },
+    };
+    const index = recordedIndex(
+      { ...SHOP, operations: [LINES] },
+      { defaults: ["quantity", "storeId"] },
+    );
+    const kept: Kept = { defaults: [["quantity", 9]] };
+    expect(build(index, LINES.id, {}, kept).body).toBeNull();
+    expect(build(index, LINES.id, { body: [{ productId: 1 }] }, kept).body).toBe(
+      '[{"productId":1}]',
+    );
+    expect(operationSignature(index, LINES.id)).not.toContain("recorded value");
+  });
+
   test("the signature marks a parameter with a default, and names no value and no header", () => {
     const index = recordedIndex(
       { ...SHOP, operations: [STORE, BASKET, SEARCH, PRODUCT] },

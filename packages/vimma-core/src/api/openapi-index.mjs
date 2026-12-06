@@ -143,9 +143,11 @@ export class OpenApiError extends Error {
  *   one alternative of a oneOf or anyOf body (behaviour 78): its title or discriminator values
  *   ("" without either), its type in a few words, and the fields it adds to the body's
  * @typedef {{ media: "json" | "form" | "other", contentType: string, required: boolean,
- *   fields: Field[], moreFields: number, variants?: Variant[], moreVariants?: number }} Body
+ *   fields: Field[], moreFields: number, variants?: Variant[], moreVariants?: number,
+ *   list?: true }} Body
  *   `fields`: those every body has; `variants`: for a oneOf or anyOf body, its alternatives,
- *   at most MAX_VARIANTS, and `moreVariants` the number left out
+ *   at most MAX_VARIANTS, and `moreVariants` the number left out; `list`: a recorded JSON body
+ *   that is a list of objects, each with `fields` (recorded-apis decision 53)
  * @typedef {{ name: string, value: string }} QueryPair
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
  *   tags: string[], params: Param[], body: Body | null, signature: string,
