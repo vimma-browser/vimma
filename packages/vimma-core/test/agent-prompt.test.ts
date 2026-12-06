@@ -34,6 +34,10 @@ import {
   sharedSignInNotice,
   fillFits,
   ranNotice,
+  refusedNotice,
+  notSignedInWhy,
+  staleNotice,
+  staleWhy,
   shownNotice,
   stepText,
 } from "../src/agent/agent-prompt.mjs";
@@ -502,6 +506,58 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     expect(ranNotice(list, Infinity, 0)).toBe("c listed the APIs (grant)");
     expect(agentAlertText(list)).toBe(
       "c asks to use Vimma's agent workspace (look up a service's API)",
+    );
+  });
+
+  // docs/specs/recorded-apis.md behaviours 24 and 29: a call refused before anything is sent says
+  // so, where and why in a few words, and never that it called; the operation is named by its
+  // method and path, as the address bar shows them, not by its id.
+  test("a refused API call says it was not called, with the host and the reason", () => {
+    const why = staleWhy("shop", "get", "/api/search");
+    expect(why).toBe(
+      "GET /api/search no longer matches the site; record it again: :api record shop",
+    );
+    const refused = {
+      tool: "vimma_api_call",
+      label: { client: "claude-code" },
+      what: { service: "shop", detail: "shop", host: "shop.example", refused: why },
+    };
+    expect(ranNotice(refused, Infinity, 0)).toBe(
+      "claude-code did not call the shop API at shop.example: GET /api/search no longer matches " +
+        "the site; record it again: :api record shop",
+    );
+    expect(ranNotice(refused, 12 * MIN, 0)).not.toContain("(grant");
+    expect(stepText(refused)).toBe(
+      "did not call the shop API at shop.example: GET /api/search no longer matches the site; " +
+        "record it again: :api record shop",
+    );
+    expect(refusedNotice(refused.what)).toBe(
+      "the shop API at shop.example was not called: GET /api/search no longer matches the site; " +
+        "record it again: :api record shop",
+    );
+    const signedOut = {
+      ...refused,
+      what: { ...refused.what, refused: notSignedInWhy("workspace", "shop.example") },
+    };
+    expect(ranNotice(signedOut, Infinity, 0)).toBe(
+      "claude-code did not call the shop API at shop.example: not signed in on shop.example in " +
+        "the agent workspace",
+    );
+    expect(notSignedInWhy("conversation", "shop.example")).toBe(
+      "this conversation is not signed in on shop.example",
+    );
+    // The recording's path is the site's text: one line, cut.
+    expect(staleWhy("shop", "GET", `/a\u202e/${"x".repeat(100)}`)).toMatch(
+      /^GET \/a \/x+… no longer matches/,
+    );
+  });
+
+  // Behaviour 29: the call whose reply marks an operation stale says so once, in plain words,
+  // with what the user does next.
+  test("the stale mark's notice names the operation by method and path", () => {
+    expect(staleNotice("shop", "shop.example", "GET", "/api/search")).toBe(
+      "shop: GET /api/search no longer matches shop.example, so agents use the site's pages for " +
+        "it. Record it again: :api record shop",
     );
   });
 

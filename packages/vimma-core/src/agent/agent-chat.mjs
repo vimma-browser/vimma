@@ -15,7 +15,13 @@ import { AGENT_GLYPH } from "./agent.mjs";
 import { budgetLimitText } from "./agent-budget.mjs";
 import { endHint } from "./agent-end.mjs";
 import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.mjs";
-import { checkpointText, isCheckpoint, moreAnswerText, stepText } from "./agent-prompt.mjs";
+import {
+  checkpointText,
+  isCheckpoint,
+  moreAnswerText,
+  refusedCall,
+  stepText,
+} from "./agent-prompt.mjs";
 import { LOCAL_SERVERS } from "./agent-setup.mjs";
 import { formatConfigError } from "../config/config.mjs";
 
@@ -291,11 +297,15 @@ export class Transcript {
       step.outcome =
         e.kind === "asked"
           ? "asking you"
-          : e.kind === "ran"
-            ? "ran under grant"
-            : e.kind === "timeout"
-              ? "denied (no answer)"
-              : answerText(e.answer);
+          : // docs/specs/recorded-apis.md behaviour 24: a call refused before anything was sent
+            // ran nothing; its text says why.
+            e.kind === "ran" && refusedCall(asked)
+            ? ""
+            : e.kind === "ran"
+              ? "ran under grant"
+              : e.kind === "timeout"
+                ? "denied (no answer)"
+                : answerText(e.answer);
     }
     this.version++;
   }

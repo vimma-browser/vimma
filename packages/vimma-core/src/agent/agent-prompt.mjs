@@ -67,13 +67,14 @@ const MAX_COUNT_DIGITS = 4;
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
  *   shareSignIn?: unknown, record?: unknown, stop?: unknown, media?: unknown, values?: unknown,
- *   searches?: unknown,
+ *   searches?: unknown, refused?: unknown,
  *   newSite?: { site?: unknown, key?: unknown } | null,
  *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null,
  *   typed?: (SentWhat & { text?: unknown, site?: unknown }) | null }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
- *   `newSite`: under a grant, an address the agent wrote to a site the task has not used, whose
+ *   `refused`: why Vimma refused an API call before anything was sent (recorded-apis behaviour
+ *   24). `newSite`: under a grant, an address the agent wrote to a site the task has not used, whose
  *   `y` allows that site (docs/specs/agent-task-sites.md T5); `offTask` and `secrets`: a show's
  *   or a payment's page is on such a site, and the fields it asks for (T7).
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -1876,10 +1877,74 @@ const fieldCount = (fields) => {
  * @param {Asked} q @param {number} until  the grant's end @param {number} now
  */
 export function ranNotice(q, until, now) {
+  // recorded-apis behaviour 24: a call refused before anything was sent ran nothing under the
+  // grant, so its notice says what stopped it, not the grant.
+  if (refusedCall(q)) return `${askerText(q)} ${stepText(q)}`;
   const left = Math.max(1, Math.ceil((until - now) / 60_000));
   const grant = `(grant${until === Infinity ? "" : `, ${left}m left`})`;
   return `${askerText(q)} ${stepText(q)} ${grant}`;
 }
+
+/** A refusal's reason is cut at this many columns: one line of a notice. */
+const REFUSED_COLUMNS = 160;
+/** A recorded operation's path is cut at this many columns in a notice. */
+const PATH_COLUMNS = 60;
+
+/**
+ * Whether `q` is an API call that Vimma refused before anything was sent (recorded-apis
+ * behaviour 24): its `what` carries the reason as `refused`.
+ * @param {{ tool: string, what?: What }} q
+ */
+export const refusedCall = (q) =>
+  q.tool === "vimma_api_call" && typeof q.what?.refused === "string" && q.what.refused !== "";
+
+/** `the shop API at shop.example` @param {What} w */
+const apiAt = (w) => `the ${clean(w.service)} API at ${clean(w.host)}`;
+
+/** @param {What} w */
+const refusedWhy = (w) => truncate(clean(w.refused), REFUSED_COLUMNS, "end");
+
+/**
+ * The notice of a refused call the user answered (it asked no grant, so no ran notice says it):
+ * `the shop API at shop.example was not called: …`.
+ * @param {What} w
+ */
+export const refusedNotice = (w) => `${apiAt(w)} was not called: ${refusedWhy(w)}`;
+
+/**
+ * A recorded operation in the words the address bar shows, `GET /api/search`, rather than the id
+ * Vimma made of them (recorded-apis behaviour 29). The path came from the site: one line, cut.
+ * @param {unknown} method @param {unknown} path
+ */
+const operationWords = (method, path) =>
+  `${clean(method).toUpperCase()} ${truncate(clean(path), PATH_COLUMNS, "end")}`;
+
+/**
+ * Why a call of a stale operation is refused, with what the user does next (behaviour 29).
+ * @param {string} name  the service's @param {unknown} method @param {unknown} path
+ */
+export const staleWhy = (name, method, path) =>
+  `${operationWords(method, path)} no longer matches the site; record it again: ` +
+  `:api record ${clean(name)}`;
+
+/**
+ * Why a recorded call without the site's cookie is refused (behaviour 24, step 3), by the
+ * container it would have used.
+ * @param {"conversation" | "workspace"} signIn @param {string} site
+ */
+export const notSignedInWhy = (signIn, site) =>
+  signIn === "conversation"
+    ? `this conversation is not signed in on ${clean(site)}`
+    : `not signed in on ${clean(site)} in the agent workspace`;
+
+/**
+ * The notice of the call whose reply marked an operation stale (behaviour 29), shown once, at
+ * the mark: the calls after it are refused before anything is sent.
+ * @param {string} name @param {string} site @param {unknown} method @param {unknown} path
+ */
+export const staleNotice = (name, site, method, path) =>
+  `${clean(name)}: ${operationWords(method, path)} no longer matches ${clean(site)}, so agents ` +
+  `use the site's pages for it. Record it again: :api record ${clean(name)}`;
 
 /**
  * What a call did, in the words of its notice (`clicked button "Lisää" in "Maito"`): the notice
@@ -1889,6 +1954,9 @@ export function ranNotice(q, until, now) {
  */
 export function stepText(q) {
   const w = q.what ?? {};
+  // recorded-apis behaviour 24: a call refused before anything was sent says why, not that it
+  // called.
+  if (refusedCall(q)) return `did not call ${apiAt(w)}: ${refusedWhy(w)}`;
   const did =
     q.tool === "vimma_read_page"
       ? `read "${cutTitle(w.title)}"`

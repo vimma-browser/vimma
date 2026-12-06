@@ -386,6 +386,11 @@ to RA8 and RA12 hold as they are written.
   it stays refused until the service is recorded again, and the error sends the agent back to
   the pages (behaviour 29, decision 14). A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
+  The user is told of the mark once, by the call that made it, and of each refusal in the
+  call's own notice (spec decision 61). Both texts are Vimma's: the reason a refused call gives
+  is chosen by the check that refused it, never taken from the agent's arguments or error, and
+  the operation is named by the method and path of the recording, cleaned of control and bidi
+  characters and cut to one line as any recorded name is.
   A reply of the recorded status class that is not JSON and an unknown persisted query mark the
   operation at once; replies of another status class or without a field the shape holds mark it
   at the third in a row, JSON or not, so that one wrong id or argument, one or two calls with an

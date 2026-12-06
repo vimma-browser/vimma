@@ -342,6 +342,26 @@ describe("an agent CLI's steps from the gate", () => {
     t.cliGate({ kind: "answered", tool: "vimma_tabs", what: {}, answer: "deny" });
     expect(t.entries[0]?.outcome).toBe("ran under grant");
   });
+
+  // docs/specs/recorded-apis.md behaviour 24: an API call refused under the grant sent nothing,
+  // so its line says why and not that it ran.
+  test("a call refused under the grant says why, not ran under grant", () => {
+    const t = new Transcript();
+    const what = {
+      service: "shop",
+      detail: "shop",
+      host: "shop.example",
+      refused: "not signed in on shop.example in the agent workspace",
+    };
+    t.cliGate({ kind: "ran", tool: "vimma_api_call", what });
+    expect(t.entries.map((e) => [e.text, e.outcome])).toEqual([
+      [
+        "did not call the shop API at shop.example: not signed in on shop.example in the agent " +
+          "workspace",
+        "",
+      ],
+    ]);
+  });
 });
 
 describe("plain text", () => {

@@ -5062,6 +5062,22 @@ An agent asks at most 3 times a minute and 10 times on one connection (or in one
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
 
+You see when a recorded request cannot be used. A call that Vimma refuses before anything is
+sent says so in its notice, with the site and the reason, so that you can fix what only you can,
+such as signing in on the site's page in the agent workspace:
+
+```text
+claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
+```
+
+When the site changes, the call whose reply no longer matches the recording says so once,
+naming the request by its method and path; agents then use the site's pages for it until you
+record the site again:
+
+```text
+shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record it again: :api record shop
+```
+
 ##### Exporting a recorded API as OpenAPI
 
 `:api export <name>` writes what Vimma recorded of a site's API as an OpenAPI 3.1 document, so

@@ -420,6 +420,12 @@ agent-apis to be in force.
     it is the agent workspace's own. The refusal marks nothing stale and counts towards no
     daily cap (decision 21). `:api token` is refused on a recorded service.
 
+    A call refused before anything is sent, by any check of this behaviour or of behaviour 29,
+    says so to the user, with the site and the reason in a few words, never that it called:
+    under a grant in the notice of the call (`claude-code did not call the shop API at
+shop.example: not signed in on shop.example in the agent workspace`) and in a
+    conversation's line, after M1's question by a notice of its own (decision 61).
+
     A container holds a cookie for the site when its jar has an unexpired cookie set for one
     of the site's own hosts that is not partitioned under another site (one the site set
     while embedded in another site's page). How the jar is read for this is settled with the
@@ -543,7 +549,10 @@ agent-apis to be in force.
     challenge may stand in front of the site), and nothing after an unknown persisted query, for
     which the site ran nothing. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
-    service as `stale` with the number of stale operations.
+    service as `stale` with the number of stale operations. The call whose reply marks the
+    operation says so to the user once, in a notice that names the operation by its method and
+    path and says what to do next: `shop: GET /api/search no longer matches shop.example, so
+agents use the site's pages for it. Record it again: :api record shop` (decision 61).
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
@@ -3418,6 +3427,20 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     and changes, and test 2 of behaviour 57 refuses a value that matched a source. Rejected: a
     question before the first read of a page's storage, because the user already allowed the call
     and the site, and it would add a question for every service that needs one.
+
+61. **The user is told when a call was refused and when an operation went stale.** The notice of
+    a call under a grant is shown when the gate lets it through, before Vimma's own checks, so a
+    call refused for a stale operation or a missing sign-in read `called the shop API at
+(grant)`, the words of a call that was made, with no site. A refused call's notice and its
+    line in a conversation now say that it was not called, where, and why, because the user
+    learnt that the site changed or that the agent workspace is signed out only if the model
+    chose to say so, and signing in is something only the user can do. The reason is Vimma's
+    own text, never the agent's, so an agent cannot write the user's notice. The call whose
+    reply marks an operation stale has a notice of its own, once, naming the operation by its
+    method and path rather than its id, because the method and path are what a person can match
+    against the site, and the id is a word Vimma made of them. Rejected: a notice for each
+    refused call of a stale operation in place of the one at the mark, because an agent that
+    retries would repeat it; each refused call's own notice already says why.
 
 ## Security and privacy
 

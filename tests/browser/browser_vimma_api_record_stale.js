@@ -46,6 +46,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
 const { apiItems } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/api-list.mjs");
+const { ranNotice } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
 const { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent.mjs",
 );
@@ -196,6 +199,42 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     }, "the marks are written");
     Assert.deepEqual(kept.shop?.ids, ids);
     Assert.equal(typeof kept.shop?.description, "string");
+  });
+});
+
+// Behaviours 24 and 29: the user is told. The call whose reply marks the operation stale says so
+// once, by its method and path, with what to do next; each later call is refused before anything
+// is sent, and its notice says it was not called, where and why, never that it called.
+addShopTask(async function the_user_is_told_of_the_mark_and_of_each_refusal() {
+  await withStaleShop(async (c) => {
+    /** @type {string[]} what the user was told: each notice, and each call's under the grant */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+      if (e?.kind === "ran") told.push(ranNotice(e, Infinity, 0));
+    };
+    AgentGate.addListener(onGate);
+    try {
+      await setShopDrift("html", { path: "/api/products" });
+      await productRead(c);
+      const marked =
+        "shop: GET /api/products/{p1} no longer matches example.com, so agents use the site's " +
+        "pages for it. Record it again: :api record shop";
+      Assert.deepEqual(
+        told.filter((t) => t.startsWith("shop:")),
+        [marked],
+        "the mark is said once, in plain words",
+      );
+      told.length = 0;
+      await productRead(c);
+      Assert.deepEqual(told, [
+        "shop-agent did not call the shop API at example.com: GET /api/products/{p1} no longer " +
+          "matches the site; record it again: :api record shop",
+      ]);
+    } finally {
+      AgentGate.removeListener(onGate);
+    }
   });
 });
 
