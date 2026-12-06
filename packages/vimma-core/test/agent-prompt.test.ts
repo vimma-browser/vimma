@@ -19,6 +19,7 @@ import {
   grantNotice,
   mayOpenByItself,
   noGrant,
+  offersKeep,
   offersReads,
   PAGE_CLIENT,
   parseControlCommand,
@@ -2726,6 +2727,54 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "1 change, asked each time (POST /api/basket/items) · adds 1 of the 9 requests recorded",
     );
     expect(line.hint).toBe("t try, reads only, until this agent quits · n no");
+  });
+
+  // recorded-apis decision 69: a widening of a kept recorded service offers `k`, as the first
+  // proposal does, and names what the added requests send and whether their changes are on.
+  test("a kept service's widening offers k keep, with the values its requests send", () => {
+    const widen = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        widen: true,
+        keeps: true,
+        keepWrites: true,
+        added: ["get-api-products-p1", "post-api-basket-items"],
+        values: [["lang", "fi"]],
+      },
+    };
+    const line = questionLine(widen, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code asks to add to shop on shop.example for "weekly groceries": ' +
+        "1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · " +
+        "always sends lang fi, as the site did · adds 2 of the 9 requests recorded",
+    );
+    expect(line.hint).toBe("k keep · t try, reads only, until this agent quits · n no");
+    expect(offersKeep(widen)).toBe(true);
+    expect(requestView(widen)?.answer).toBe("t, k or n");
+    expect(checkpointNotice(widen, false, "keep")).toBe('allowed keeping "shop" in apis/');
+    expect(checkpointNotice(widen, false, "try")).toBe(
+      'allowed widening "shop" for claude-code (:api keep shop writes it to its file)',
+    );
+    // The user turned writes off beside writes already kept: a keep leaves them off, and the
+    // list says so with the command that turns them on.
+    const off = { ...widen, what: { ...widen.what, keepWrites: undefined, writesOff: true } };
+    expect(text(questionLine(off, { grantMinutes: 0 }))).toContain(
+      "1 change, off until :api set shop write on (POST /api/basket/items)",
+    );
+    expect(questionLine(off, { grantMinutes: 0 }).hint).toBe(
+      "k keep · t try, reads only, until this agent quits · n no",
+    );
+    // A widening Vimma did not mark keepable (a try's, or one over a tried widening) has no k.
+    const tryOnly = { ...widen, what: { ...widen.what, keeps: undefined } };
+    expect(offersKeep(tryOnly)).toBe(false);
+    expect(questionLine(tryOnly, { grantMinutes: 0 }).hint).toBe(
+      "t try, reads only, until this agent quits · n no · :api keep shop then keeps it, " +
+        "changes asked each time",
+    );
+    expect(requestView(tryOnly)?.answer).toBe("t or n");
+    expect(offersKeep(recorded)).toBe(true);
+    expect(offersKeep({ ...recorded, what: { ...recorded.what, proposal: false } })).toBe(false);
   });
 
   test("the hint offers the keep first, and says that a try reads only", () => {

@@ -207,10 +207,15 @@ to RA8 and RA12 hold as they are written.
   each such operation by its method and path under `changes, asked each time`, and its hint
   offers `k keep` beside `t try, reads only`, so that no `:api confirm` and no
   `:api set <name> write on` follows (behaviours 17 to 19 and 21, decision 27). `:api keep <name>` after a try keeps in the
-  same way. A keep **never** turns on a write the question did not list: a kept widening
-  sets `write = true` only when it adds a write to an `only` that held none, and its hint
-  names `:api keep` with `changes asked each time` whenever it adds a write and `write` is
-  `true` after the keep. A try **never** writes, nor does an operation a tried widening adds until you keep
+  same way. A widening of a kept recorded service offers `k` too, which writes what `:api keep`
+  would; the gate takes it only where the question it froze offers it, and that is only when
+  the keep adds to the file exactly the operations the question lists, so never over a
+  widening the agent tried before (decision 69). A keep **never** turns on a write the question
+  did not list: a kept widening sets `write = true` only when it adds a write to an `only`
+  that held none; a widening that adds a write which its keep leaves off says
+  `off until :api set <name> write on` in its list; and a try-only widening's hint names
+  `:api keep` with `changes asked each time` whenever it adds a write and `write` is `true`
+  after the keep. A try **never** writes, nor does an operation a tried widening adds until you keep
   it, also when the kept file has writes on: its write is a tool error, never a write's
   question (behaviour 19). Each write still asks (M89).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
@@ -253,6 +258,9 @@ to RA8 and RA12 hold as they are written.
   [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`k_keeps_a_widening_of_a_kept_service`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a_widening_over_a_tried_widening_offers_no_k`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a kept service's widening offers k keep, with the values its requests send`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a_tried_widening_refuses_the_write_it_adds`](../../tests/browser/browser_vimma_api_record_call.js),
   [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).

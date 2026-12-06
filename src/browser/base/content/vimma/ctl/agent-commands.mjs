@@ -111,6 +111,7 @@ import {
   notSignedInNotice,
   notSignedInWhy,
   refusedNotice,
+  offersKeep,
   sharedSignInNotice,
   shownNotice,
   staleNotice,
@@ -1738,20 +1739,31 @@ async function proposeRecorded(conn, state, args, rid, named) {
   const service = prepared.current ?? { sharedSignIn: null };
   const what = recordedProposeWhat(prepared.proposal, {
     lifetime: conversation ? "conversation" : "connection",
-    ...(widen ? { adds: prepared.adds, keepWrites: prepared.keepWrites } : {}),
+    ...(widen
+      ? {
+          adds: prepared.adds,
+          keepWrites: prepared.keepWrites,
+          // Decision 69: `k` on a kept service's widening, with what it turns on and sends.
+          keeps: prepared.keeps,
+          writesOff: prepared.writesOff,
+          carried: prepared.carried,
+        }
+      : {}),
     // Behaviour 19: said on a widening only when a conversation's calls of the operations it
     // adds use the agent workspace's sign-in, which its own pages do not have.
     signIn: signInWord(service, { conversation }) === "shared" ? "workspace" : "conversation",
   });
   // Behaviour 17: every time, under any grant, the conversation's included; a checkpoint, so its
-  // answer makes no grant, and only `t` or `k` (on a widening, `t`) allows it.
+  // answer makes no grant, and only `t` or `k` allows it (on a widening, `k` only where its
+  // question offers it, decision 69).
   const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
   refuseProposal(conn, what);
   const trying = outcome.choice === "try";
   // Behaviour 68: `r` is the user's key on this question, which the gate takes only where the
   // question it froze offers it; the labels are Vimma's own pick, held in `prepared`.
   const asReads = outcome.choice === "reads";
-  if (!trying && (widen || (outcome.choice !== "keep" && !asReads))) {
+  const keeping = outcome.choice === "keep" && offersKeep({ tool, what });
+  if (!trying && !keeping && (widen || !asReads)) {
     AgentGate.note(conn, tool, what, "stopped", "no answer");
     throw new AgentError("failed", "the user did not answer whether to try or keep it");
   }
@@ -1761,6 +1773,7 @@ async function proposeRecorded(conn, state, args, rid, named) {
   const done = trying
     ? ApiHost.tryRecorded(prepared, conn, state.agent?.client ?? "an agent")
     : await ApiHost.keepRecorded(prepared, {
+        owner: conn,
         searchesAsReads: asReads,
         // What the question named, so that the labels are exactly the ones the user saw.
         shown: (Array.isArray(what.searches) ? what.searches : []).map((s) => String(s[0])),
@@ -1780,7 +1793,8 @@ async function proposeRecorded(conn, state, args, rid, named) {
     recorded: /** @type {const} */ (true),
     sign_in: signIn,
   };
-  if (widen) return { widened: args.name, ...marks };
+  // A kept widening is a keep: the agent is told the service is kept, writes as its file says.
+  if (widen && trying) return { widened: args.name, ...marks };
   return trying ? { tried: args.name, ...marks } : { added: args.name, ...marks };
 }
 

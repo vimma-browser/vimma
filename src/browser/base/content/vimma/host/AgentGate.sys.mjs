@@ -38,6 +38,7 @@ import {
   isProposal,
   logPlace,
   offersMore,
+  offersKeep,
   offersReads,
 } from "../core/agent-prompt.mjs";
 import { siteKey } from "../core/task-sites.mjs";
@@ -542,8 +543,10 @@ export const AgentGate = {
     ) {
       return null;
     }
-    // Decision 48: a widening is only tried; `:api keep`, which the user types, writes it.
-    if (proposal && choice === "keep" && question?.what?.widen === true) return null;
+    // Decision 48: a widening is only tried, and `:api keep`, which the user types, writes it;
+    // but a kept recorded service's widening whose question, as the gate froze it, offers `k`
+    // (recorded-apis decision 69).
+    if (proposal && choice === "keep" && !(question && offersKeep(question))) return null;
     // recorded-apis behaviour 68: `r` answers only a recorded proposal whose question, as the
     // gate froze it, offers it, never a widening's: what it labels is what the user was shown.
     if (choice === "reads" && !(question && offersReads(question))) return null;

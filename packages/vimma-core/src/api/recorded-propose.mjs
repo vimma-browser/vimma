@@ -432,12 +432,17 @@ function routeTexts(ids, routes) {
  * @param {readonly string[]} reads @param {readonly string[]} writes
  * @param {readonly (readonly [string, string, string])[]} searches
  * @param {Map<string, string>} shown  routeTexts
+ * @param {string | null} [off]  the service's name when its changes stay off once kept
+ *   (decision 69)
  */
-const listed = (reads, writes, searches, shown) => {
+const listed = (reads, writes, searches, shown, off = null) => {
   const of = (/** @type {readonly string[]} */ ids) => ids.map((id) => shown.get(id)).join(", ");
+  const changes = off
+    ? `${counted(writes.length, "change")}, off until :api set ${off} write on`
+    : changesWord(writes.length);
   return [
     ...(reads.length ? [`${counted(reads.length, "read")} (${of(reads)})`] : []),
-    ...(writes.length ? [`${changesWord(writes.length)} (${of(writes)})`] : []),
+    ...(writes.length ? [`${changes} (${of(writes)})`] : []),
     ...(searches.length
       ? [`${searchesWord(searches.length)} (${of(searches.map(([id]) => id))})`]
       : []),
@@ -462,15 +467,30 @@ export const searchesWord = (n) =>
  * `only`, `reads` and `writes` are the whole proposal's, which `:mcp request` shows.
  * @param {RecordedProposal} proposal
  * @param {{ lifetime?: "conversation" | "connection", adds?: readonly string[],
- *   keepWrites?: boolean, signIn: "conversation" | "workspace" }} options
+ *   keepWrites?: boolean, keeps?: boolean, writesOff?: boolean,
+ *   carried?: { headers?: readonly (readonly [string, string])[],
+ *     defaults?: readonly (readonly [string, string | number | boolean])[] } | null,
+ *   signIn: "conversation" | "workspace" }} options
  *   `lifetime`: how long a try lasts (agent-apis behaviour 55); `keepWrites`: a widening adds a
  *   write and `write` is true after `:api keep` (keptWrite), so that its hint says the keep gives
- *   writes; `signIn`: whose sign-in the calls of the operations it adds use, said on the question
- *   when it is the agent workspace's (behaviour 19)
+ *   writes; `keeps`: a widening of a kept file whose `k` writes exactly what it adds (decision
+ *   69); `writesOff`: a widening that adds a write and leaves `write = false` once kept, which its
+ *   list says; `carried`: the values of the service in force that the added requests send
+ *   (behaviour 61), which a widening's question lists as a keep's lists those it writes;
+ *   `signIn`: whose sign-in the calls of the operations it adds use, said on the question when it
+ *   is the agent workspace's (behaviour 19)
  */
 export function recordedProposeWhat(
   proposal,
-  { lifetime = "connection", adds, keepWrites = false, signIn },
+  {
+    lifetime = "connection",
+    adds,
+    keepWrites = false,
+    keeps = false,
+    writesOff = false,
+    carried = null,
+    signIn,
+  },
 ) {
   const asked = adds === undefined ? null : new Set(adds);
   // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp
@@ -482,9 +502,10 @@ export function recordedProposeWhat(
   const writes = (asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes).filter(
     (id) => !searchIds.has(id),
   );
-  // Behaviour 60: the values a keep writes, before the media types and the agent's words.
-  const values = asked ? [] : valuesShown(proposal.values);
-  const keeps = values.length
+  // Behaviour 60: the values a keep writes, before the media types and the agent's words; a
+  // widening's, those of the service in force that its added requests send (decision 69).
+  const values = valuesShown(asked ? carried : proposal.values);
+  const sendsText = values.length
     ? ` · always sends ${values
         .slice(0, SHOWN_VALUES)
         .map(([k, v]) => `${k} ${v}`)
@@ -525,10 +546,13 @@ export function recordedProposeWhat(
     // The purpose first, in quotes and escaped, as the question has it (behaviour 17).
     detail:
       `${asked ? "adds to " : ""}${proposal.name} on ${proposal.site} for ` +
-      `${JSON.stringify(proposal.purpose)}: ${listed(reads, writes, searches, shown)}` +
-      `${keeps}${sends} · ${count}`,
+      `${JSON.stringify(proposal.purpose)}: ` +
+      `${listed(reads, writes, searches, shown, asked && writesOff ? proposal.name : null)}` +
+      `${sendsText}${sends} · ${count}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
+    ...(asked && keeps ? { keeps: true } : {}),
+    ...(asked && writesOff && writes.length ? { writesOff: true } : {}),
     ...(signIn === "workspace" ? { signIn } : {}),
   };
 }
@@ -590,7 +614,10 @@ function table(name, entries) {
 /**
  * A proposal's kept values as its question lists them (behaviour 60): the defaults, then the
  * headers, each as [name, value as text].
- * @param {KeptValues | undefined} values @returns {[string, string][]}
+ * @param {{ headers?: readonly (readonly [string, string])[],
+ *   defaults?: readonly (readonly [string, string | number | boolean])[] } | null | undefined}
+ *   values
+ * @returns {[string, string][]}
  */
 const valuesShown = (values) => [
   ...(values?.defaults ?? []).map(([k, v]) => /** @type {[string, string]} */ ([k, String(v)])),

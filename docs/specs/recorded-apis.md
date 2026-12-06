@@ -379,7 +379,9 @@ seen 4 times · id get-api-basket`, because the method and the path are what the
     widening's question reads `▲ agent asks to add to shop on shop.example for "weekly
 groceries": 1 change, asked each time (PUT /api/basket/items/{p1}) · adds 1 of the 9
 requests recorded`, and its hint ends `:api keep shop then keeps it, changes asked each
-time`, in the words of behaviour 17's.)
+time`, in the words of behaviour 17's.) (Since changed: a widening of a kept recorded service
+    offers `k keep` as the first proposal does, lists the kept values its added requests send,
+    and says when a keep leaves its changes off, decision 69.)
 
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
@@ -3802,6 +3804,42 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     store's id only in its body; and a default for paging only when its value is the first page
     (`0`, `1`), because the question would still show it and a size is no first page.
 
+69. **A widening of a kept recorded service offers `k`.** Behaviour 19 made every widening a
+    try, after agent-apis decision 48, so a user who had kept `shop` pressed `t` and then had
+    to type `:api keep shop` at the one point where `k` had already meant "keep". Decision 48
+    holds for a published API, whose operations come from a description the agent named. A
+    recording is the user's own: every operation a widening adds is one Vimma recorded, and
+    the question names each by its method and path, which is the ground `k` stands on in the
+    first proposal. So the widening's question reads as the first one does:
+
+    ```text
+    ▲ claude-code asks to add to shop on shop.example for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · always sends lang fi, as the site did · adds 2 of the 9 requests recorded   k keep · t try, reads only, until this agent quits · n no
+    ```
+
+    - **`k` keeps as `:api keep` does** (behaviour 19): the file's `only` and `purpose` lines
+      are rewritten, `write = true` only when the widening adds a write to an `only` that held
+      none, the notice is the keep's (behaviour 18), and the agent is told the service is kept.
+      The write it adds then asks as any write of the file does.
+    - **The question says what the keep turns on.** A widening that adds a write beside writes
+      the user turned off leaves them off, so its list reads
+      `1 change, off until :api set shop write on` instead of `asked each time`. It lists the
+      kept values of the file that its added requests send (behaviour 61), `always sends lang fi, as the site did`, as the
+      first question lists the values its keep writes; a `t` sends them too.
+    - **`k` is offered only when the keep writes exactly what the question lists.** `k` writes
+      the proposal's whole `only`, so a widening over one the agent tried with `t` would also
+      keep the first widening's operations, which this question does not name; it offers `t`
+      alone, as does a widening of an agent's own try, which has no file yet. The gate takes
+      `k` only where the question it froze offers it, and checks again at the keep that the
+      file, the agent's widening and what the keep adds are as asked.
+    - **`t` is unchanged:** the added operations read only until kept (behaviour 19), and
+      `:api keep <name>` after a `t` still writes the widening.
+
+    Rejected: keeping the typed `:api keep` as the only way, because it costs a command at
+    the point where a key already has that meaning, and the command writes no more than the
+    question shows. Rejected: `k` over a tried widening with the earlier operations added to
+    the question, because one question would then answer for operations the user tried
+    under another.
+
 ## Security and privacy
 
 **What is new.** Vimma reads request and reply bodies of the agent workspace for the first
@@ -4194,7 +4232,10 @@ Written first and seen to fail, in the phase that builds each part.
   asks with no command typed; `:api keep` after a try writes the same; a kept widening
   that adds a write turns writes on when `only` held none, one that adds a read leaves
   `write = false` as the user set it, and one that adds a write beside writes the user
-  turned off leaves them off and names `:api set <name> write on`; the picker's keep with a
+  turned off leaves them off and names `:api set <name> write on`; `k` on a kept service's
+  widening writes what `:api keep` would, with the keep's notice, lists the kept value an
+  added read sends and the agent is told the service is kept, while a widening over one the
+  agent tried offers no `k` and the gate takes none (decision 69); the picker's keep with a
   write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.

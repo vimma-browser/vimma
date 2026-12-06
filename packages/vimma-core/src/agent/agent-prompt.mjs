@@ -66,7 +66,8 @@ const MAX_COUNT_DIGITS = 4;
  *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
- *   shareSignIn?: unknown, record?: unknown, stop?: unknown, media?: unknown, values?: unknown,
+ *   keeps?: unknown, writesOff?: unknown, shareSignIn?: unknown, record?: unknown,
+ *   stop?: unknown, media?: unknown, values?: unknown,
  *   searches?: unknown, routes?: unknown, refused?: unknown,
  *   newSite?: { site?: unknown, key?: unknown } | null,
  *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null,
@@ -497,6 +498,17 @@ function searchesOf(w) {
 export const offersReads = (q) => isProposal(q) && searchesOf(q.what ?? {}).length > 0;
 
 /**
+ * Whether a proposal's question offers `k` (agent-apis behaviour 30): every proposal but a
+ * widening, and a widening of a kept recorded service that Vimma marked `keeps` (recorded-apis
+ * decision 69), whose keep writes exactly what its question lists. The window offers the key by
+ * it, and the gate takes `k` only where the question it froze offers it.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const offersKeep = (q) =>
+  isProposal(q) &&
+  (q.what?.widen !== true || (q.what?.recorded === true && q.what?.keeps === true));
+
+/**
  * The operations a recorded proposal asks about (docs/specs/recorded-apis behaviours 17 and
  * 19): every proposed id, or every id a widening adds, reads first, and that writes ask each
  * time; the searches sent by `POST` that `r` would keep as reads apart (behaviour 68).
@@ -655,8 +667,14 @@ function recordedParts(w) {
       : [];
   const lists = [
     group(reads, `${count(reads.length)} read${reads.length === 1 ? "" : "s"}`),
-    // A write asks, and under a grant `m` may cover more like it (behaviours 26 and 36).
-    group(writes, changesText(writes.length)),
+    // A write asks, and under a grant `m` may cover more like it (behaviours 26 and 36); a
+    // widening kept beside writes the user turned off leaves them off (decision 69).
+    group(
+      writes,
+      w.writesOff === true
+        ? `${count(writes.length)} change${writes.length === 1 ? "" : "s"}, off until :api set ${clean(w.name)} write on`
+        : changesText(writes.length),
+    ),
     // Behaviour 68: `r` keeps these as reads, so the user sees what it labels.
     group(searchIds, searchesText(searchIds.length)),
   ].filter((parts) => parts.length);
@@ -1214,7 +1232,7 @@ export function requestView(q) {
           `${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}` +
           `${kept.length ? `\n${kept.join("\n")}` : ""}`,
       ),
-      answer: w.widen === true ? "t or n" : searches.size ? "t, r, k or n" : "t, k or n",
+      answer: !offersKeep(q) ? "t or n" : searches.size ? "t, r, k or n" : "t, k or n",
     };
   }
   if (isProposal(q) && Array.isArray(w.only) && w.only.length) {
@@ -1450,12 +1468,13 @@ function checkpointLine(q, who, slot) {
       // (recorded-apis behaviour 18), which `t` says. `k` keeps and turns the listed changes on,
       // each asked (behaviour 17, decision 27), which the list says; a widening's `:api keep`
       // does when it will (behaviour 19, recorded-propose keptWrite). Behaviour 68: `r` keeps as
-      // `k` does and labels the searches reads.
+      // `k` does and labels the searches reads. Decision 69: a kept service's widening offers `k`
+      // too, so its hint is the first proposal's.
       hint:
-        `${w.widen === true ? "" : "k keep · "}${readsHint(w)}` +
+        `${offersKeep(q) ? "k keep · " : ""}${readsHint(w)}` +
         `t try, reads only, ${w.lifetime === "conversation" ? "in this conversation" : "until this agent quits"}` +
         ` · n no${cut ? ` · ${show}` : ""}` +
-        `${w.widen === true && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, changes asked each time` : ""}`,
+        `${!offersKeep(q) && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, changes asked each time` : ""}`,
     };
   }
   if (q.tool === API_PROPOSE) {
@@ -1895,7 +1914,8 @@ function readsHint(w) {
  * @param {string} key  core formatKey of the keydown
  * `here`: a form checkpoint that offers `a` for the rest of the grant (mcp-consequence K5); a
  * count before it means nothing there.
- * `tryOnly`: a widening's question, where `k` answers nothing (agent-apis decision 48).
+ * `tryOnly`: a question that does not offer `k` (offersKeep): a widening's, but a kept recorded
+ * service's (agent-apis decision 48, recorded-apis decision 69).
  * `more`: an API write's question that offers `m`, a standing allowance (agent-apis behaviour 50,
  * decision 43); a count before it means nothing there, and `m` answers no other question.
  * `yesNo`: a recording's start (docs/specs/recorded-apis.md behaviour 48), which only `y` and a
@@ -2286,7 +2306,8 @@ export function checkpointNotice(q, here = false, choice = "keep") {
   if (q.tool === API_CALL && w.write) {
     return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
   }
-  if (q.tool === API_PROPOSE && w.widen === true) {
+  // recorded-apis decision 69: `k` on a kept service's widening keeps it, as on a first proposal.
+  if (q.tool === API_PROPOSE && w.widen === true && !(choice === "keep" && offersKeep(q))) {
     return `allowed widening "${clean(w.name)}" for ${askerText(q)} (:api keep ${clean(w.name)} writes it to its file)`;
   }
   if (q.tool === API_PROPOSE && choice === "reads") {
