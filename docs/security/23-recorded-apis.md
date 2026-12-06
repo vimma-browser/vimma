@@ -410,7 +410,7 @@ to RA8 and RA12 hold as they are written.
   refusal is what holds. A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
   The user is told of the mark once, by the call that made it, and of each refusal in the
-  call's own notice (spec decision 65). Both texts are Vimma's: the reason a refused call gives
+  call's own notice (spec decision 66). Both texts are Vimma's: the reason a refused call gives
   is chosen by the check that refused it, never taken from the agent's arguments or error, and
   the operation is named by the method and path of the recording, cleaned of control and bidi
   characters and cut to one line as any recorded name is.
@@ -1074,7 +1074,7 @@ to RA8 and RA12 hold as they are written.
     element held stay literal in the description, as one or two such values always did (decision
     42). Literals right after an API version or the segment `api` stay apart when each one's
     requests carry a set of query names of its own and none of them shows in the address of a page
-    that sent it (decision 65), because there they name the API's resources; a search's words, user
+    that sent it (decision 64), because there they name the API's resources; a search's words, user
     names and slugs there usually share their query names or show in the page's address, and then
     still merge. Only whether each literal showed in the address is held, and the address is never
     kept. This is a heuristic: words of data at that place that were each sent with query names of
@@ -1296,7 +1296,7 @@ to RA8 and RA12 hold as they are written.
   [`without_the_sites_page_open_nothing_is_sent`](../../tests/browser/browser_vimma_api_record_storage.js).
 
 - RA24. A stopped recording that was not kept **may** wait in the profile, so that a quit does
-  not lose it (spec behaviour 14, decision 65). Its seen list, the shapes of RA5 and the values
+  not lose it (spec behaviour 14, decision 67). Its seen list, the shapes of RA5 and the values
   RA15's filter kept, is written to `vimma/api-recordings/<name>.json` in the profile, the
   profile's own so that another profile never shows it, in a file made empty with mode 0600
   before any text is in it and moved into place, in a folder of mode 0700 (a wider folder is

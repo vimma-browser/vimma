@@ -4,7 +4,7 @@
 
 /**
  * A stopped recording that was not kept, as it waits in the profile (docs/specs/recorded-apis.md
- * behaviour 14, decision 65): its seen list's shapes and the values the filter of behaviour 57
+ * behaviour 14, decision 67): its seen list's shapes and the values the filter of behaviour 57
  * kept, for 7 days after its stop, so that a quit does not lose what the user recorded. The
  * file is read back only when the description holds to readDescription's rules, the values to
  * the caps a recording keeps them under, and nothing else is in it: a file in the profile is

@@ -98,7 +98,7 @@ addShopTask(async function no_value_of_the_traffic_is_kept() {
       "moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs",
     );
     await SessionSaver.run();
-    // The seen list's waiting file (decision 65) is in the walk too.
+    // The seen list's waiting file (decision 67) is in the walk too.
     await ApiRecorder.saved();
     Assert.ok(
       await IOUtils.exists(

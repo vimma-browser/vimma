@@ -1640,7 +1640,7 @@ async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
     return r;
   });
   if ("error" in written) return { error: written.error };
-  // recorded-apis decision 65: what is kept is in apis/ now, so the recording no longer waits
+  // recorded-apis decision 67: what is kept is in apis/ now, so the recording no longer waits
   // in the profile.
   ApiRecorder.resave(p.name);
   return { ok: true };
@@ -3363,7 +3363,7 @@ export const ApiHost = {
 
   /**
    * Forgets a seen list that no file has, with its waiting file (recorded-apis behaviour 14,
-   * decision 65), after the question of `:api remove <name>`; whether there was one.
+   * decision 67), after the question of `:api remove <name>`; whether there was one.
    * @param {string} name
    */
   forgetSeen(name) {
@@ -3608,6 +3608,9 @@ export const ApiHost = {
    *   | { error: string } | null>}
    */
   async recordedFind(name, owner) {
+    // The stale marks kept in the profile (behaviour 29): a find is often an agent's first
+    // command after a restart, before any call or `:api` has read them.
+    await loadRecorded();
     const kept = serviceNamed(name);
     if (kept) {
       if (!isRecorded(kept) || !kept.enabled) return null;
@@ -4354,6 +4357,19 @@ export const ApiHost = {
    */
   hasSiteCookie(site, userContextId) {
     return siteCookie(site, userContextId);
+  },
+
+  /**
+   * Tests only: what a restart does to the recorded services' counts and stale marks. Memory is
+   * emptied and the files are read again at their next use, as in a new session.
+   */
+  async reloadRecordedForTests() {
+    await loadRecorded();
+    await recordedSaved;
+    recordedCounts = new RecordedCounts();
+    staleMarks.clear();
+    staleRuns.clear();
+    recordedRead = null;
   },
 
   /** Tests only: forgets every recorded service's counts, stale marks and runs, files included. */

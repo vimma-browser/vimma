@@ -1023,7 +1023,7 @@ export function recordStopText({
   const uncovered = notCoveredText(notCovered);
   const tail = uncovered ? ` · ${uncovered}` : "";
   // A user who reads "seen" takes it as saved, so the stop says that it is not kept, how to
-  // keep it and how long it waits (decision 65). At quit nobody reads it.
+  // keep it and how long it waits (decision 67). At quit nobody reads it.
   if (operations > 0) {
     const keep =
       reason === "quit"

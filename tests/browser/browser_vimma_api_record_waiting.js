@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md behaviour 14 and decision 65, docs/security/
+// Spec: docs/specs/recorded-apis.md behaviour 14 and decision 67, docs/security/
 // 23-recorded-apis.md RA24. A stopped recording that was not kept waits in the profile
 // (vimma/api-recordings/<name>.json, mode 0600 in a folder of mode 0700) for 7 days: a restart
 // reads it back as the startup does, with its shapes and the values the recording kept; an

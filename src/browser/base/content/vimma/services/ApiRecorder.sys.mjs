@@ -20,7 +20,7 @@
 // already observed (behaviour 52, decision 52). A stopped recording's shapes stay as its seen
 // list until a keep, `:api remove <name>`, a new recording of the name or 7 days after its stop
 // (behaviour 14): in memory, and while no service file has its name, also in the profile's
-// vimma/api-recordings/<name>.json, mode 0600, which the next start reads back (decision 65).
+// vimma/api-recordings/<name>.json, mode 0600, which the next start reads back (decision 67).
 // Two kinds of script request it does not record are counted (behaviour 69, core
 // recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
 // another company's host with a JSON reply, by host, of which only the reply's media type is read.
@@ -186,7 +186,7 @@ const STORAGE_SHARE_MS = 100;
 /** @type {RecorderDeps | null} */
 let deps = null;
 /**
- * Where the recordings that were not kept wait (decision 65): a file a name, the profile's own,
+ * Where the recordings that were not kept wait (decision 67): a file a name, the profile's own,
  * so that one profile's recordings never show in another's.
  */
 const waitingDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings");
@@ -247,7 +247,7 @@ const expired = (list) => Date.now() - list.stoppedAt > WAIT_MS;
 
 /**
  * Holds `list` as its name's seen list and writes its waiting file; an expired list goes, and
- * past MAX_WAITING the lists that stopped first go with their files (decision 65).
+ * past MAX_WAITING the lists that stopped first go with their files (decision 67).
  * @param {SeenRecording} list
  */
 function hold(list) {
@@ -344,7 +344,7 @@ async function writeWaiting(path, text) {
 }
 
 /**
- * The start's read of the waiting files (decision 65): each one that reads back and is not
+ * The start's read of the waiting files (decision 67): each one that reads back and is not
  * expired becomes its name's seen list, unless a recording of this session already left one;
  * an expired or unreadable file and a write cut short are removed, and past MAX_WAITING the
  * oldest. A file of another name is left alone, since the folder is in the user's profile.
@@ -1484,7 +1484,7 @@ export const ApiRecorder = {
   },
 
   /**
-   * Writes or removes the waiting file of `name` as things are now (decision 65): the file goes
+   * Writes or removes the waiting file of `name` as things are now (decision 67): the file goes
    * once a service file holds the name, so a keep leaves no copy of the seen list behind.
    * @param {string} name
    */

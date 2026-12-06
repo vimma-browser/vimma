@@ -1,4 +1,4 @@
-// docs/specs/recorded-apis.md behaviour 14 and decision 65, docs/security/23-recorded-apis.md
+// docs/specs/recorded-apis.md behaviour 14 and decision 67, docs/security/23-recorded-apis.md
 // RA24: a stopped recording that was not kept waits in the profile for 7 days. Its file holds
 // the seen list's shapes and the values the filter of behaviour 57 kept, read back only when it
 // holds to the description's rules and to the caps of the values, and not once it is expired.
@@ -48,7 +48,7 @@ const waiting = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-describe("a recording that waits (behaviour 14, decision 65)", () => {
+describe("a recording that waits (behaviour 14, decision 67)", () => {
   test("waits 7 days", () => {
     expect(WAIT_DAYS).toBe(7);
     expect(WAIT_MS).toBe(7 * DAY);
@@ -150,7 +150,7 @@ describe("a recording that waits (behaviour 14, decision 65)", () => {
   });
 });
 
-describe("forgetting one (behaviour 14, decision 65)", () => {
+describe("forgetting one (behaviour 14, decision 67)", () => {
   test("the question names it, counts its operations and says it cannot come back", () => {
     expect(forgetRecordingQuestion("shop", 3)).toBe(
       "forget the recording shop (3 operations, not kept)? it cannot be brought back y/N",
