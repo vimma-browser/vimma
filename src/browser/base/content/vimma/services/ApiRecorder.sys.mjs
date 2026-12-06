@@ -17,8 +17,9 @@
 // with the agent workspace, at quit, with MCP or the feature turned off, at its caps of time and
 // requests (behaviours 4, 33 and 35), and, for an agent's, when its agent stops it or its task
 // or connection ends (behaviour 51); its agent's stop first waits, briefly, for the requests
-// already observed (behaviour 52, decision 51). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
-// `:api remove <name>` or a new recording of the name (behaviour 14).
+// already observed (behaviour 52, decision 52). A stopped recording's shapes stay in memory as
+// its seen list until Vimma quits, `:api remove <name>` or a new recording of the name
+// (behaviour 14).
 // Two kinds of script request it does not record are counted (behaviour 69, core
 // recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
 // another company's host with a JSON reply, by host, of which only the reply's media type is read.
@@ -30,7 +31,7 @@
 import { isLocalHost, isServiceName, serviceFileName } from "../core/apis-file.mjs";
 import { isOwnHost, readDescription, siteProblem } from "../core/recorded-description.mjs";
 import { RecordingShapes, isJsonType } from "../core/recorded-shape.mjs";
-import { Uncovered, isPageData } from "../core/recorded-uncovered.mjs";
+import { Uncovered, isPageData, isSearchAddress } from "../core/recorded-uncovered.mjs";
 import { recordStopText } from "../core/api-services.mjs";
 
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
@@ -603,7 +604,8 @@ function watch(r) {
   };
 
   // Behaviour 69: a script request to another company's host (decide) is counted by its host
-  // when its reply is JSON by its media type, the one thing read of it.
+  // when its reply is JSON by its media type, the one thing read of its reply; its address is
+  // read only as a search's or not, so that a search host is named before busier ones.
   /** @param {unknown} subject */
   const onReply = (subject) => {
     if (recording !== r || !(subject instanceof Ci.nsIHttpChannel)) return;
@@ -618,7 +620,8 @@ function watch(r) {
     } catch {
       return;
     }
-    if (isJsonType(type)) r.uncovered.otherHost(host);
+    if (!isJsonType(type)) return;
+    r.uncovered.otherHost(host, r.uncovered.wantsSearch(host) && isSearchAddress(channel.URI.spec));
   };
   for (const topic of [
     "http-on-examine-response",

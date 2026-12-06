@@ -10,6 +10,7 @@ import {
   Uncovered,
   isHostName,
   isPageData,
+  isSearchAddress,
   notCoveredText,
 } from "../src/api/recorded-uncovered.mjs";
 
@@ -113,6 +114,62 @@ describe("the counter", () => {
     });
   });
 
+  // Gigantti's recording, anonymised: a chat, a live video and a feature-flag service were the
+  // busiest, and the search on Algolia was counted among the rest.
+  test("names the hosts a search went to before busier ones", () => {
+    const u = new Uncovered();
+    const times: [string, number, boolean][] = [
+      ["chat.vendor.example", 10, false],
+      ["live.video.example", 10, false],
+      ["flags.example", 6, false],
+      ["a81f-dsn.search.example", 3, true],
+      ["k1.klevu.example", 1, true],
+      ["cdn.example", 2, false],
+    ];
+    for (const [host, n, search] of times) {
+      for (let i = 0; i < n; i++) u.otherHost(host, search && i === n - 1);
+    }
+    expect(u.summary()).toEqual({
+      pageData: 0,
+      hosts: { "a81f-dsn.search.example": 3, "k1.klevu.example": 1, "chat.vendor.example": 10 },
+      elsewhere: 18,
+    });
+    // The line still lists the named hosts by their requests.
+    expect(notCoveredText(u.summary())).toBe(
+      "10 requests went to chat.vendor.example, 3 to a81f-dsn.search.example, 1 to " +
+        "k1.klevu.example and 18 elsewhere, which a recording does not cover",
+    );
+  });
+
+  test("a search is asked of an address only while its answer counts, and clear forgets it", () => {
+    const u = new Uncovered();
+    expect(u.wantsSearch("a.example")).toBe(true);
+    u.otherHost("a.example", true);
+    expect(u.wantsSearch("a.example")).toBe(false);
+    expect(u.wantsSearch("Not A Host")).toBe(false);
+    for (let i = 0; i < 3; i++) u.otherHost("b.example");
+    for (let i = 0; i < 2; i++) u.otherHost("c.example");
+    u.otherHost("d.example");
+    expect(Object.keys(u.summary()?.hosts ?? {})).toEqual(["b.example", "c.example", "a.example"]);
+    u.clear();
+    for (let i = 0; i < 2; i++) u.otherHost("b.example");
+    u.otherHost("a.example");
+    u.otherHost("c.example");
+    u.otherHost("d.example");
+    // Without its search, a.example ranks by its requests again.
+    expect(u.summary()?.hosts).toEqual({ "b.example": 2, "a.example": 1, "c.example": 1 });
+    expect(u.summary()?.elsewhere).toBe(1);
+  });
+
+  test("past the cap a host's address is not read, and an invalid one never", () => {
+    const u = new Uncovered();
+    for (let i = 0; i < MAX_COUNTED_HOSTS; i++) u.otherHost(`h${i}.example`);
+    expect(u.wantsSearch("late.example")).toBe(false);
+    expect(u.wantsSearch("h3.example")).toBe(true);
+    u.otherHost("late.example", true);
+    expect(u.summary()?.hosts).toEqual({ "h0.example": 1, "h1.example": 1, "h10.example": 1 });
+  });
+
   test("a host outside a host name's characters is counted, never named", () => {
     const u = new Uncovered();
     u.otherHost("::1");
@@ -139,6 +196,32 @@ describe("the counter", () => {
     u.otherHost("a.example");
     u.clear();
     expect(u.summary()).toBeNull();
+  });
+});
+
+describe("a search's address", () => {
+  test.each([
+    "https://a81f-dsn.search.example/1/indexes/*/queries?x-algolia-agent=js",
+    "https://eucs11.ksearchnet.example/cs/v2/search",
+    "https://api.example/v1/autocomplete?lang=fi",
+    "https://api.example/suggestions",
+    "https://api.example/products?q=oat",
+    "https://api.example/products?searchTerm=oat&page=1",
+    "https://api.example/catalog/product-search/oat",
+  ])("%s is a search's", (url) => {
+    expect(isSearchAddress(url)).toBe(true);
+  });
+
+  test.each([
+    "https://chat.vendor.example/api/v1/conversations/42/messages",
+    "https://live.video.example/live-shopping/shows/7?lang=fi",
+    // A feature-flag service's key is `k`, one of behaviour 57's short names.
+    "https://flags.example/v1/initialize?k=client-x&st=js",
+    "https://cdn.example/assets/researcher.json",
+    "https://api.example/products?s=1",
+    "not an address",
+  ])("%s is not", (url) => {
+    expect(isSearchAddress(url)).toBe(false);
   });
 });
 

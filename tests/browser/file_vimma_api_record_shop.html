@@ -253,6 +253,19 @@
       function sensor() {
         return send("POST", "/EGO9X1Mg0/t4k1/ZrW8nB", { sensor_data: "2;0;x" });
       }
+      /** An OpenTelemetry export, which the shop answers as a collector does. */
+      function otlpTrace() {
+        return send("POST", "/api/otlp/trace", { resourceSpans: [{ scopeSpans: [] }] });
+      }
+      /**
+       * A tracker's events: JSON as text/plain to another host of the shop, with its cookies and
+       * no header of the script's, as a tracker's script on a host of the site sends them.
+       */
+      async function trackerEvents() {
+        const events = { commands: [{ name: "event", data: { type: "view" } }], sdk: "js" };
+        const init = { method: "POST", body: JSON.stringify(events), credentials: "include" };
+        return result(await fetch("https://test1.example.com/bulk", init));
+      }
       function orders() {
         return send("GET", "/api/orders");
       }
