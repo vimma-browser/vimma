@@ -4955,14 +4955,14 @@ while you do it": an agent connected over MCP, or a conversation of
 question waits in its conversation for as long as the task runs:
 
 ```text
-▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
+▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
 ```
 
 - **`y` starts it.** The status bar shows `● rec shop 9` while it runs. It records the site's
   requests in every agent tab: the agent workspace's own and each conversation's, so new tabs
   the agent opens are recorded too, but never your other workspaces or a private window. Only
-  the shapes of the requests are kept, never their values, and order and payment requests
-  leave nothing.
+  the shapes of the requests are kept, and of their values only the few the site sends every
+  time (below); order and payment requests leave nothing.
 - **`n`** refuses it, and the agent is not asked again about that site until its task or
   connection ends. `a`, `m`, `x` and a count are no answer.
 - The recording ends when the agent stops it, when its task ends or it disconnects, when you
@@ -4973,6 +4973,17 @@ question waits in its conversation for as long as the task runs:
   own agent is given the API tools from the step after its recording starts, and in the
   conversation's later tasks while that recording waits to be proposed, so "propose what you
   recorded" in a new message works too.
+- **Values the site sends every time** let the agent's calls work where the shapes alone
+  would be refused: a store's id, or the build number of the site's script, without which a
+  shop may answer "Client version is too old". A recording keeps such a value only when the
+  page sent the same one in at least three requests and it does not look like a sign-in, an
+  account or a person's details. The proposal's question lists each one before the agent's
+  purpose (`keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104`); `t`
+  holds them for the try, and `k` writes them to the service's file as `[headers]` and
+  `[defaults]`, where `:api` shows them and you can correct one by hand, such as a build
+  number that went stale. A call then sends them: a header with the operations whose page
+  sent it, a default when the agent leaves that parameter out. The agent is told only that
+  Vimma sends a recorded value, never the value.
 - **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
   When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
   such as search, filter or suggest, with no word of a change, an order or an account, and
