@@ -29,6 +29,12 @@
 // ours: from when the notice showed, changed in place, or took the keys back from a prompt over
 // it, or the window was last activated, or the last key since. Only that notice takes the keys:
 // the same panel shows the update notices, whose main button restarts the browser.
+// Esc presses the notice's OK as well (issue #2106): Firefox runs no Esc for the app menu's
+// notices, whose panel never takes focus, so nothing else closed it from the keyboard. An add-on
+// that opens its own page on install with a field focused (a password manager's welcome page)
+// leaves the tab in insert mode, since Vimma does not reach extension pages: there `y` and `p` are
+// the field's, Vimma's Esc leaves no field, and Esc is the notice's one key. In a field Vimma
+// reaches, Esc leaves the field first, as before.
 //
 // Firefox's pop-up blocked bar takes the same keys with the same guards while no prompt is open
 // (docs/specs/popup-blocked.md), with Esc to close it. Firefox gives the bar no delay of its own,
@@ -86,6 +92,8 @@ const EVENTS = ["popupshowing", "popupshown", "popuppositioned", "popuphidden", 
  * @property {() => boolean} inField  focus is in an editable field (insert mode)
  * @property {() => boolean} otherOpen  a picker, prompt, panel or the command line of Vimma's
  * @property {() => boolean} pending  a key sequence is under way (after ctrl+b)
+ * @property {() => boolean} unreached  focus is in a tab's page Vimma does not reach (an
+ *   extension's own page), which stays in insert mode and takes every key
  * @property {() => boolean} modeKeys  the mode types its own letters (hint, copy, element mode);
  *   `otherOpen` covers it too, this only words the keys line
  * @property {() => void} changed  the pop-up blocked bar's keys line changed: redraw the status bar
@@ -389,6 +397,8 @@ export class PromptKeys {
       toggle: this.toggleOf(n)?.getAttribute("label") ?? "",
       // Hint, copy and element mode keep y and n as well; Esc leaves them too.
       inField: (focus.inField || this.host.modeKeys()) && !focus.inPrompt,
+      escCloses: this.isNotice(n),
+      unreached: focus.unreached && !focus.inPrompt,
     });
     if (hint.textContent !== text) {
       hint.removeAttribute(ARMED_ATTR);
@@ -420,6 +430,7 @@ export class PromptKeys {
       inField: !panelFocused && this.host.inField(),
       inPrompt,
       promptField: inPrompt && editable,
+      unreached: !panelFocused && this.host.unreached(),
     };
   }
 
@@ -694,12 +705,16 @@ export class PromptKeys {
       // Only the notice leaves `n` to Vimma: it stays open until answered.
       secondary: !this.isNotice(n) || !n.hasAttribute("secondarybuttonhidden"),
       listOpen: listOpen(n),
+      // Firefox's doorhangers run their own Esc (PopupNotifications._handleWindowKeyPress).
+      escCloses: this.isNotice(n),
+      composing: e.isComposing,
     });
     if (result.kind === "pass") return false;
     e.preventDefault();
     e.stopPropagation();
     // A click runs the button's own action, with Firefox's delay check (_onButtonEvent).
-    if (result.kind === "allow") this.buttonsOf(n).yes?.click();
+    // The notice's Esc presses OK, its only answer, as y does.
+    if (result.kind === "allow" || result.kind === "close") this.buttonsOf(n).yes?.click();
     else if (result.kind === "block") this.buttonsOf(n).no?.click();
     else if (result.kind === "toggle") toggle?.click();
     // The add-on notice's checkbox comes first: Space toggles it there, and Tab goes on to OK.

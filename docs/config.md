@@ -1,0 +1,315 @@
+# config.toml reference
+
+Every setting `~/.config/vimma/config.toml` takes, with its default and what it does. A setting
+you leave out keeps its default, and a change applies within 2 seconds of saving. How the file
+works, and what happens when it has a mistake, is in the [guide](guide.md#configtoml).
+
+Every key, the prefix and the leader can be remapped: `[keys]` and `[modal.<mode>]` below show
+how, and [Default bindings](bindings.md) lists every action with its default keys.
+
+**unset** means a setting has no value until you give it one. A table whose second column is
+**Example** does not exist until you add it; its values show what each key takes.
+
+## Keys and modes
+
+### `[keys]`
+
+| Key       | Default                  | What it does                                                   |
+| --------- | ------------------------ | -------------------------------------------------------------- |
+| `prefix`  | `"ctrl+b"`               | the tmux-style prefix: prefix+c means ctrl+b, then c           |
+| `new_tab` | `["prefix+c", "ctrl+t"]` | an action's keys, in place of its defaults; ctrl+b ? lists all |
+
+### `[modal]`
+
+| Key              | Default       | What it does                                                            |
+| ---------------- | ------------- | ----------------------------------------------------------------------- |
+| `leader`         | `" "`         | what `<leader>` means in bindings such as `"<leader>ff"` (" " is space) |
+| `timeout_ms`     | `800`         | how long a sequence like gg waits for its next key (0–10000 ms)         |
+| `hint_chars`     | `"asdfghjkl"` | link-hint letters, the first ones most used (2 or more, no capitals)    |
+| `insert_editing` | `true`        | in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl+j, ctrl+m: Enter     |
+
+### `[modal.normal]`
+
+Bindings by mode, in Vim notation (`<C-d>` is ctrl+d): normal, insert, visual, command, hint,
+element, help, panel, index, resize and pdf (the PDF viewer).
+
+| Key            | Default      | What it does                                                              |
+| -------------- | ------------ | ------------------------------------------------------------------------- |
+| `"gt"`         | `"tab.next"` | a default: g t goes to the next tab                                       |
+| `"<leader>ff"` | unset        | one of yours: leader f f opens the goto picker (example: `"goto.picker"`) |
+
+### `[unbind]`
+
+| Key      | Default | What it does                                                    |
+| -------- | ------- | --------------------------------------------------------------- |
+| `normal` | `[]`    | default bindings removed in normal mode; one such line per mode |
+
+### `[firefox]`
+
+| Key       | Default | What it does                                                            |
+| --------- | ------- | ----------------------------------------------------------------------- |
+| `disable` | `"all"` | Firefox's own shortcuts that are off: "all", or a list of keys          |
+| `enable`  | `[]`    | Firefox's shortcuts given back as Firefox runs them, such as ["ctrl+j"] |
+
+### `[addons.keys]`
+
+Keys for an add-on's popup or one of its commands, in Vimma's key notation.
+
+| Key                                           | Example         | What it does       |
+| --------------------------------------------- | --------------- | ------------------ |
+| `"uBlock0@raymondhill.net"`                   | `["<leader>u"]` | the add-on's popup |
+| `"keepassxc-browser@keepassxc.org/fill_totp"` | `["prefix+o"]`  | one command        |
+
+### `[sites."docs.google.com"]`
+
+Per site: a host covers its subdomains; the most specific table wins. None by default.
+
+| Key      | Example    | What it does                                                              |
+| -------- | ---------- | ------------------------------------------------------------------------- |
+| `insert` | `"always"` | text fields take insert mode: "auto" (when detected), "never" or "always" |
+| `unbind` | `["t"]`    | keys the page gets instead of Vimma; esc and the prefix stay Vimma's      |
+| `sleep`  | `false`    | its tabs never go to sleep on their own                                   |
+
+See also: [Every key is yours](guide.md#every-key-is-yours), [Default bindings](bindings.md),
+[Normal and insert mode](guide.md#normal-and-insert-mode), [Link hints](guide.md#link-hints), [PDF
+viewer](guide.md#pdf-viewer), [Firefox's own shortcuts](guide.md#firefoxs-own-shortcuts), [Keys a
+site keeps](guide.md#keys-a-site-keeps).
+
+## Panes, look and browsing
+
+### `[panes]`
+
+| Key          | Default     | What it does                                                              |
+| ------------ | ----------- | ------------------------------------------------------------------------- |
+| `max`        | `8`         | most panes a workspace shows (1–16); past it a new split is refused       |
+| `max_splits` | `9`         | most splits a workspace keeps (1–9)                                       |
+| `layout`     | `"dwindle"` | where ctrl+b enter splits: "dwindle" (longer side) or "manual" (right)    |
+| `main_size`  | `60`        | the main pane's share in the main-* layouts, in percent (20–80)           |
+| `new_tab`    | `"alone"`   | a tab opened in a split: "alone" beside it, or "pane" in the focused pane |
+
+### `[theme]`
+
+| Key          | Default       | What it does                                                                     |
+| ------------ | ------------- | -------------------------------------------------------------------------------- |
+| `source`     | `"omarchy"`   | "omarchy" follows Omarchy where installed; "file" always uses name               |
+| `name`       | `"vimma"`     | the built-in palette: "vimma", vimma.dev's colours, dark and light               |
+| `appearance` | unset         | "system", "dark" or "light" variant; unset, :theme sets it (example: `"system"`) |
+| `font`       | `"monospace"` | the font of Vimma's interface: font names, separated by commas                   |
+| `font_size`  | `13`          | px, 9 to 32: the command line and pickers; the other text in proportion          |
+
+### `[theme.colors]`
+
+| Key      | Default | What it does                                                                               |
+| -------- | ------- | ------------------------------------------------------------------------------------------ |
+| `accent` | unset   | one colour over the theme: a colors.toml key, or split_1 to split_9 (example: `"#7aa2f7"`) |
+
+### `[ui]`
+
+toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line changes, so
+ctrl+b u, ctrl+shift+b and :tabline last until then. At notice_ms 1500 a notice stays 3 s to 10 s by
+its length, an error at least 6 s.
+
+| Key                 | Default    | What it does                                                                         |
+| ------------------- | ---------- | ------------------------------------------------------------------------------------ |
+| `toolbar`           | `"hidden"` | Firefox's toolbar, address bar included: "hidden" or "shown"                         |
+| `bookmarks_toolbar` | unset      | "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b (example: `"shown"`) |
+| `pdf_outline`       | `"shown"`  | a PDF's outline as it opens: "shown", or "hidden" until Tab                          |
+| `tabline`           | `"auto"`   | the tab line: "auto" (with 2 or more tabs), "always" or "off"                        |
+| `tabline_width`     | `14`       | the width of each tab's name in the tab line, in columns (4–60)                      |
+| `tabline_mouse`     | `false`    | true: a click on a tab line entry selects, a double click closes                     |
+| `notice_ms`         | `1500`     | notices' base time in ms (500–6000); times scale with it                             |
+
+### `[statusbar]`
+
+| Key   | Default | What it does                                                                    |
+| ----- | ------- | ------------------------------------------------------------------------------- |
+| `tab` | `true`  | false drops the status bar's tab number and title while the tab line shows them |
+
+### `[panel]`
+
+| Key       | Default      | What it does                                                             |
+| --------- | ------------ | ------------------------------------------------------------------------ |
+| `numbers` | `"absolute"` | side panel rows: "absolute" (tab numbers), "relative" (for 4j), "hybrid" |
+
+### `[scroll]`
+
+| Key    | Default | What it does                                         |
+| ------ | ------- | ---------------------------------------------------- |
+| `step` | `60`    | how far j, k, h and l scroll, in CSS pixels (1–2000) |
+
+### `[private]`
+
+| Key         | Default  | What it does                                                            |
+| ----------- | -------- | ----------------------------------------------------------------------- |
+| `placement` | `"swap"` | "swap" takes this window's place (Hyprland, macOS); "window": beside it |
+
+### `[bookmarks]`
+
+| Key            | Default       | What it does                                                          |
+| -------------- | ------------- | --------------------------------------------------------------------- |
+| `root`         | `"workspace"` | where the bookmarks panel starts: "workspace", "toolbar" or "all"     |
+| `bookmarklets` | `"none"`      | who may run bookmarklets: "none", "user" (you) or "agent" (asks you)  |
+| `write_back`   | `"all"`       | changes saved to bookmarks.toml: "all", "vimma" (Vimma's own), "none" |
+
+### `[search]`
+
+Search engines. None by default.
+
+| Key       | Example        | What it does                                                     |
+| --------- | -------------- | ---------------------------------------------------------------- |
+| `default` | `"DuckDuckGo"` | an installed engine's name or "@gh" (below); wins at every start |
+
+### `[search.aliases]`
+
+Typed as @gh before the words: address bar, :open, :tabnew.
+
+| Key  | Example                            | What it does                               |
+| ---- | ---------------------------------- | ------------------------------------------ |
+| `gh` | `"https://github.com/search?q=%s"` | a URL with one %s becomes an engine        |
+| `w`  | `"Wikipedia (en)"`                 | an installed engine's name gets this alias |
+
+### `[tabs]`
+
+| Key                   | Default    | What it does                                                       |
+| --------------------- | ---------- | ------------------------------------------------------------------ |
+| `sleep_after`         | `120`      | minutes unseen before a tab sleeps (5–10080); 0: never             |
+| `sleep_on_low_memory` | `true`     | false: Firefox never unloads tabs when memory runs low             |
+| `close_last`          | `"picker"` | closing the last tab: "picker", "new_tab", "ask", "quit" or "keep" |
+
+### `[passwords]`
+
+save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in Settings
+wins over them. manager and fill_command are for the login key (gl, ctrl+b s).
+
+| Key            | Default  | What it does                                                          |
+| -------------- | -------- | --------------------------------------------------------------------- |
+| `save`         | `true`   | false: never offer to save, fill or list a saved login                |
+| `fill_on_load` | `true`   | false: a saved login fills only when you pick it in the field's list  |
+| `manager`      | `"auto"` | "browser", a manager such as "bitwarden", or an add-on id             |
+| `fill_command` | `""`     | the add-on's command the key runs; empty: the known one, or its popup |
+
+### `[updates]`
+
+Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update channel and
+the platform.
+
+| Key     | Default | What it does                                                      |
+| ------- | ------- | ----------------------------------------------------------------- |
+| `check` | `true`  | false stops every update check, even when this file has a mistake |
+
+See also: [Several splits](guide.md#several-splits), [Picking a tab during a
+split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and
+themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Firefox's
+Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line), [Side
+panel](guide.md#side-panel), [Private workspace](guide.md#private-workspace),
+[Bookmarks](guide.md#bookmarks), [Bookmarks in a file](guide.md#bookmarks-in-a-file), [Search
+engines](guide.md#search-engines), [Sleeping tabs](guide.md#sleeping-tabs), [Saved
+passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
+
+## Workspaces and routing
+
+### `[workspaces.work]`
+
+Workspaces in ctrl+b ) order, each a Firefox container. None by default. Colours: gray, yellow,
+orange, red, pink, purple, violet, blue, cyan, green. Icons: circle, fingerprint, briefcase, dollar,
+cart, vacation, gift, food, fruit, pet, tree, chill, fence.
+
+A workspace named work (1 to 32 characters).
+
+| Key     | Example                   | What it does                                         |
+| ------- | ------------------------- | ---------------------------------------------------- |
+| `color` | `"gray"`                  | the container's colour, from the list above          |
+| `icon`  | `"circle"`                | the container's icon, from the list above            |
+| `home`  | `"https://intra.example"` | opens when you go to the workspace and it has no tab |
+
+### `[[routes]]`
+
+Which workspace a link opens in: the first rule that matches wins. None by default. A routes.toml
+beside this file, when it exists, holds them (and [routing]) instead.
+
+| Key         | Example                    | What it does                                                     |
+| ----------- | -------------------------- | ---------------------------------------------------------------- |
+| `domain`    | `"github.com"`             | github.com and its subdomains; "*.corp.example": subdomains only |
+| `app`       | `"slack"`                  | links that program opens; with domain, both must match           |
+| `workspace` | `"work"`                   | the workspace the link opens in                                  |
+| `url`       | `"file:///home/me/notes/"` | a URL prefix in place of a domain, for file: and about: pages    |
+
+### `[routing]`
+
+| Key                 | Example  | What it does                                                     |
+| ------------------- | -------- | ---------------------------------------------------------------- |
+| `default_workspace` | `"work"` | links from programs that no rule matches; unset, Firefox guesses |
+
+See also: [Workspaces](guide.md#workspaces),
+[Routing](guide.md#routing-which-workspace-a-link-opens-in).
+
+## AI agents
+
+### `[mcp]`
+
+AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
+
+| Key                   | Default                     | What it does                                                                    |
+| --------------------- | --------------------------- | ------------------------------------------------------------------------------- |
+| `enabled`             | unset                       | unset: :mcp on and :mcp off set it; set here, it always wins (example: `false`) |
+| `workspace`           | `"agent"`                   | the agent workspace's name; not "private"                                       |
+| `ask_timeout`         | `50`                        | seconds a request waits for your answer, then is denied (10–300)                |
+| `grant_minutes`       | `0`                         | a bare a: 0 grants until the agent quits, else that many minutes                |
+| `grant_max_minutes`   | `480`                       | the longest grant a count before a gives, in minutes (1–1440)                   |
+| `max_read_chars`      | `200000`                    | the most text one page read returns, in characters (1000–500000)                |
+| `notify`              | `true`                      | notify of agents' questions and task ends while Vimma is hidden                 |
+| `download_dir`        | `"<downloads>/vimma-agent"` | where agent downloads are saved; never opened                                   |
+| `download_max_mb`     | `200`                       | agent downloads larger than this are refused, in MB (1–4096)                    |
+| `clamav_max_age_days` | `7`                         | days before ClamAV definitions stop counting a file clean (1–90)                |
+| `open_per_minute`     | `15`                        | new tabs an agent may open a minute (1–600)                                     |
+| `load_per_minute`     | `60`                        | pages an agent may load into its open tabs a minute (1–600)                     |
+| `api_per_minute`      | `120`                       | API reads (apis/) of one agent or service a minute (1–600)                      |
+| `api_propose`         | `"ask"`                     | "off" refuses an agent's proposal of an API for apis/                           |
+| `save_max_chars`      | `500000`                    | the most characters in a file the agent saves (1000–5000000)                    |
+
+### `[agent]`
+
+Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
+
+| Key            | Default   | What it does                                                                          |
+| -------------- | --------- | ------------------------------------------------------------------------------------- |
+| `default`      | unset     | the provider new conversations use (unset: the first one picked) (example: `"local"`) |
+| `local_only`   | `false`   | true refuses every model that is not on this machine                                  |
+| `max_running`  | `3`       | how many tasks run at once (1–10)                                                     |
+| `max_steps`    | `100`     | a task stops after this many tool calls (1–1000)                                      |
+| `max_tokens`   | `2000000` | a task stops after this many tokens (1000–100000000)                                  |
+| `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000)                      |
+| `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
+| `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
+
+### `[[agent.providers]]` for a model behind an API
+
+A model behind an API, one table each; never its key.
+
+| Key         | Example                       | What it does                                                     |
+| ----------- | ----------------------------- | ---------------------------------------------------------------- |
+| `name`      | `"local"`                     | what default and the model picker call it (1–32 characters)      |
+| `kind`      | `"openai"`                    | "openai" (OpenAI-compatible API) or "anthropic" (Messages API)   |
+| `endpoint`  | `"http://127.0.0.1:11434/v1"` | https://, or http:// on this machine                             |
+| `model`     | `"qwen3:14b-ctx32768"`        | the model's name at that endpoint                                |
+| `vision`    | `false`                       | true: the model reads images, so the agent gets screenshots      |
+| `price_in`  | `3`                           | the price per million input tokens, for max_cost; with price_out |
+| `price_out` | `15`                          | the price per million output tokens                              |
+
+### `[[agent.providers]]` for an agent CLI
+
+An agent CLI (Claude Code, Codex, Gemini CLI) on its own login.
+
+| Key           | Example         | What it does                                                 |
+| ------------- | --------------- | ------------------------------------------------------------ |
+| `name`        | `"claude"`      | the provider's name                                          |
+| `kind`        | `"cli"`         | an agent CLI: no endpoint, the CLI decides where requests go |
+| `cli`         | `"claude-code"` | which CLI: "claude-code", "codex" or "gemini"                |
+| `model`       | `"sonnet"`      | the CLI's own model option; unset, its default               |
+| `max_minutes` | `30`            | the longest one task may run, in minutes (1–1440)            |
+
+See also: [Agent workspace](guide.md#agent-workspace), [Downloads from the agent
+workspace](guide.md#downloads-from-the-agent-workspace), [Vimma's own
+agent](guide.md#vimmas-own-agent), [Choosing a model for the agent
+chat](guide.md#choosing-a-model-for-the-agent-chat), [Using an agent CLI in the chat
+window](guide.md#using-an-agent-cli-in-the-chat-window).

@@ -34,7 +34,9 @@ import { searchName } from "./api-words.mjs";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
+  OWN_BODY_TYPES,
   OriginValues,
+  keptBodyType,
   keptMediaType,
   nameRefused,
 } from "./recorded-constants.mjs";
@@ -47,6 +49,7 @@ import {
   MAX_RECORDED_OPERATIONS,
   MAX_SHAPE_FIELDS,
   SHAPE_LEVELS,
+  bodyFormat,
   descriptionText,
   isOwnHost,
   isBatch,
@@ -72,6 +75,8 @@ import {
  * @property {boolean} paymentSignal  the tab's page showed a payment signal of M33 at the time
  * @property {string[]} [replyCookies]  the values of the cookies the reply's `Set-Cookie` set,
  *   which test 2 of behaviour 57 alone reads
+ * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
+ *   reply ended (decision 57): a fetch a service worker answered shows no Cookie header
  */
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
@@ -298,14 +303,15 @@ function pathWords(segments, method, literal) {
 
 /**
  * Why a read's path, built from its template and the agent's path arguments, is one that a
- * recording would have left out where its template was not (behaviours 23 and 65), or null: an
- * argument that makes a basket under `checkout`, which is never a read, or one that turns the
- * template's own `card` into a saved card's (`/api/{p1}/cards` with `me`). recorded-request.mjs
- * calls it for a GET or HEAD, whose arguments are otherwise not read for behaviour 8's words,
- * since a product's name may hold one.
+ * recording would have left out where its template was not (behaviours 23 and 65, decision 59),
+ * or null: an argument that makes a basket under `checkout`, which is never a read; one that
+ * turns the template's own `card` into a saved card's (`/api/{p1}/cards` with `me`); or one that
+ * makes the path hold a word or phrase of behaviour 8 as a GET's path is read for it (a saved
+ * card's `card` beside `saved`, `orders`, a payment phrase). recorded-request.mjs calls it for a
+ * GET or HEAD.
  * @param {string} template  the operation's path template
  * @param {string[]} segments  the path as sent, decoded, a segment for each of the template's
- * @returns {"basket" | "card" | null}
+ * @returns {"basket" | "card" | "paying" | null}
  */
 export function readPathRefusal(template, segments) {
   // A server that decodes `%2F` routes one argument as several segments.
@@ -321,6 +327,10 @@ export function readPathRefusal(template, segments) {
   if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
     return "card";
   }
+  // Decision 59: the address the arguments make is read as a recording reads one, so a read
+  // never reaches a path a recording would have left out (`/api/me/{p1}` with `orders`).
+  if (payingWords(built.words))
+    return built.words.some((w) => isOne(w, ["card"])) ? "card" : "paying";
   return null;
 }
 
@@ -1071,6 +1081,9 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string | null | undefined} accept  the `Accept` every request that a script set one
  *   for carried, as keptMediaType keeps it; undefined: none was set; null: one broke the rule, or
  *   two differed
+ * @property {string | null | undefined} contentType  the `Content-Type` every request that sent
+ *   a body a call sends again carried, as keptBodyType keeps it (behaviour 56); undefined: no
+ *   such body; null: one broke the rule, or two differed
  * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
@@ -1295,6 +1308,7 @@ function heldOf(r) {
     query,
     headers,
     accept: acceptOf(o.requestHeaders),
+    contentType: bodyTypeOf(r, body, gql),
     body,
     graphql: gql,
     ok: status >= 200 && status <= 299,
@@ -1325,6 +1339,24 @@ function acceptOf(requestHeaders) {
     .map((pair) => pair[1]);
   if (values.length === 0 || (values.length === 1 && values[0] === "*/*")) return undefined;
   return values.length === 1 ? keptMediaType(values[0], { list: true }) : null;
+}
+
+/**
+ * The `Content-Type` of a request's body as Held keeps it (behaviour 56): of a body a call sends
+ * again, a JSON object, JSON sent as text, a form or GraphQL by POST, held to the format it was
+ * read as; undefined for no such body.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ * @param {Held["body"]} body @param {Held["graphql"]} gql
+ * @returns {Held["contentType"]}
+ */
+function bodyTypeOf(r, body, gql) {
+  if (r.bodyText === null) return undefined;
+  const format = bodyFormat({
+    kind: gql ? "graphql" : "rest",
+    body: gql ? null : body,
+    graphql: gql ? { transport: gql.transport } : undefined,
+  });
+  return format === null ? undefined : keptBodyType(r.contentType, format);
 }
 
 /**
@@ -1555,6 +1587,7 @@ function combine(a, b) {
     query: new Set([...a.query, ...b.query].slice(0, MAX_NAMES)),
     headers,
     accept: joinAccept(a.accept, b.accept),
+    contentType: joinAccept(a.contentType, b.contentType),
     body,
     graphql,
     ok: reply.ok,
@@ -1662,6 +1695,24 @@ function heldRead(h, notByGet) {
 }
 
 /**
+ * An operation's kept `Content-Type` (behaviour 56), left out when it is the type a call sends its
+ * body with anyway, so that the description of a site that sends Vimma's own types is unchanged.
+ * @param {Held} h @returns {{ contentType?: string }}
+ */
+function ownContentType(h) {
+  if (typeof h.contentType !== "string") return {};
+  const format = bodyFormat({
+    kind: h.kind,
+    body: h.graphql ? null : h.body,
+    graphql: h.graphql ? { transport: h.graphql.transport } : undefined,
+  });
+  if (format === null || keptBodyType(h.contentType, format) !== h.contentType) return {};
+  return h.contentType.toLowerCase() === OWN_BODY_TYPES[format].toLowerCase()
+    ? {}
+    : { contentType: h.contentType };
+}
+
+/**
  * @param {Held} h @param {string} id @param {ReadonlySet<string>} notByGet  as heldRead's
  * @returns {RecordedOperation}
  */
@@ -1680,6 +1731,7 @@ function operationOf(h, id, notByGet) {
     query: [...h.query].sort(),
     headers: [...h.headers.values()].sort(),
     ...(typeof h.accept === "string" ? { accept: h.accept } : {}),
+    ...ownContentType(h),
     body: g ? null : h.body,
     ...(g && {
       graphql: {
@@ -1722,6 +1774,8 @@ export class RecordingShapes {
   #excluded = 0;
   #telemetry = 0;
   #observed = 0;
+  /** A request to one of the site's own hosts carried a cookie (decision 57). */
+  #cookie = false;
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
   #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
@@ -1752,6 +1806,7 @@ export class RecordingShapes {
    * @param {Observation} observation @returns {"seen" | "excluded" | "telemetry" | "ignored"}
    */
   observe(observation) {
+    if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
     try {
       const r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
@@ -1804,6 +1859,44 @@ export class RecordingShapes {
     } catch {
       return "ignored";
     }
+  }
+
+  /**
+   * Whether `observation` carried a cookie to one of the site's own hosts (decision 57): every
+   * request the recorder hands over counts, also one that leaves no shape (a page, a left-out
+   * checkout, a redirect). One whose address cannot be read counts when it carried any cookie,
+   * and so does one whose container held a cookie for the site (`jarCookie`), the safe
+   * direction: a call of a recording that sent one needs one.
+   * @param {Observation} observation
+   */
+  #sentCookie(observation) {
+    try {
+      if (observation?.jarCookie === true) return true;
+      const headers = /** @type {unknown} */ (observation?.requestHeaders);
+      if (!Array.isArray(headers)) return false;
+      const cookie = headers.some(
+        (pair) =>
+          Array.isArray(pair) &&
+          typeof pair[0] === "string" &&
+          pair[0].toLowerCase() === "cookie" &&
+          typeof pair[1] === "string" &&
+          pair[1].trim() !== "",
+      );
+      if (!cookie) return false;
+      const at = typeof observation.url === "string" ? observation.url : "";
+      if (!URL.canParse(at)) return true;
+      return isOwnHost(this.#site, new URL(at).hostname.toLowerCase());
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * The recording's container held a cookie for the site at its stop (decision 57): its calls
+   * then need one, whatever the observed requests' headers showed.
+   */
+  heldCookie() {
+    this.#cookie = true;
   }
 
   /**
@@ -2014,9 +2107,12 @@ export class RecordingShapes {
     const derived = this.#derive.sources(operations, idOf);
     const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
-      const { accept, ...rest } = op;
+      const { accept, contentType, ...rest } = op;
       // Test 2 for a kept media type, against every value the recording saw (behaviour 56).
-      const kept = accept !== undefined && !this.#origin.taints(accept) ? { accept } : {};
+      const kept = {
+        ...(accept !== undefined && !this.#origin.taints(accept) ? { accept } : {}),
+        ...(contentType !== undefined && !this.#origin.taints(contentType) ? { contentType } : {}),
+      };
       const derivedParams = params.get(op.id);
       return {
         ...rest,
@@ -2034,6 +2130,7 @@ export class RecordingShapes {
       recorded: day,
       excluded: this.#excluded,
       ...(this.#telemetry > 0 && { telemetry: this.#telemetry }),
+      ...(!this.#cookie && { withoutCookie: /** @type {true} */ (true) }),
       dropped,
       operations: list,
     });
@@ -2094,5 +2191,6 @@ export class RecordingShapes {
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;
+    this.#cookie = false;
   }
 }

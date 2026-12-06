@@ -92,6 +92,7 @@ import {
   RECORDED_SUFFIX,
   descriptionText,
   isOwnHost,
+  needsCookie,
   readDescription as readRecordedText,
 } from "../core/recorded-description.mjs";
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
@@ -1857,6 +1858,7 @@ function recordedView(description, index, only, signIn, values = null) {
       seen: op.seen,
       approved: only === null || only.includes(op.id),
       ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
+      ...(typeof op.contentType === "string" ? { contentType: op.contentType } : {}),
     })),
   };
 }
@@ -2127,7 +2129,8 @@ function recordedRefusal(request, asked, recorded, saveAs) {
 /**
  * Step 5 of recorded-apis behaviour 24, after every wait: the operation's stale mark, the day's
  * cap of the call's kind and the container's cookie, read again, since each can change while a
- * question or the pace waits. Null when the call may be sent.
+ * question or the pace waits; a service whose recording sent no cookie needs none (decision 57).
+ * Null when the call may be sent.
  * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {number} userContextId
  * @param {"read" | "write"} kind
  * @returns {CallOutcome | null}
@@ -2138,7 +2141,10 @@ function recordedLate(asked, recorded, userContextId, kind) {
   }
   const over = recordedCounts.over(asked.name, kind, Date.now(), recorded.cap());
   if (over) return { net: "off", error: over.message, refusal: over };
-  if (!siteCookie(/** @type {string} */ (asked.site), userContextId)) {
+  if (
+    needsCookie(recorded.description) &&
+    !siteCookie(/** @type {string} */ (asked.site), userContextId)
+  ) {
     return { net: "off", error: noSiteCookie(recorded.signIn) };
   }
   return null;
@@ -2337,7 +2343,7 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
           hold.why = { net: "off", error: full.message, refusal: full };
           return false;
         }
-        if (!siteCookie(site, userContextId)) return false;
+        if (needsCookie(description) && !siteCookie(site, userContextId)) return false;
         counted = Date.now();
         recordedCounts.add(name, "read", counted);
         return true;
@@ -2407,9 +2413,11 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * @param {{ secrets: import("../core/api-reply.mjs").Secrets | undefined,
  *   omit: readonly string[] }} keep  the values the call sent and the derived values' source
  *   fields, which reach no agent (RA12)
+ * @param {boolean} [agentArgs]  the request carried a value the agent chose: a 4xx to it then
+ *   counts towards no stale run (decision 58)
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded, read, keep) {
+function recordedReply(outcome, net, asked, recorded, read, keep, agentArgs = false) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
@@ -2427,7 +2435,7 @@ function recordedReply(outcome, net, asked, recorded, read, keep) {
           ...(net.retryAfter ? { retryAfter: net.retryAfter } : {}),
         });
   const key = `${asked.name}\n${descriptionKey(description)}\n${operation.id}`;
-  const step = driftStep(staleRuns.get(key) ?? 0, drift, net.status, shape.status);
+  const step = driftStep(staleRuns.get(key) ?? 0, drift, net.status, shape.status, { agentArgs });
   if (step.run) staleRuns.set(key, step.run);
   else staleRuns.delete(key);
   const fits =
@@ -2451,9 +2459,12 @@ function recordedReply(outcome, net, asked, recorded, read, keep) {
     const stale = staleError(asked.name, operation.id);
     // A JSON reply of 2xx answers a write that was carried out. A redirect, which is not
     // followed (RA9), and a page where JSON was expected (a challenge may stand in front of the
-    // site) say less; a persisted-query error says the site ran nothing.
+    // site) say less; a persisted-query error and a rejected document say the site ran nothing.
     const made =
-      read || net.status >= 400 || drift?.signal === "persisted-query"
+      read ||
+      net.status >= 400 ||
+      drift?.signal === "persisted-query" ||
+      drift?.signal === "graphql-document"
         ? ""
         : net.status < 300 && drift?.signal !== "not-json"
           ? "was"
@@ -4440,10 +4451,15 @@ export const ApiHost = {
     const startedAt = Date.now();
     const first = await once(request, url);
     if (recorded) {
-      return recordedReply(first, lastNet, asked, recorded, request.read, {
-        secrets: shape.token,
-        omit: shape.omit ?? [],
-      });
+      return recordedReply(
+        first,
+        lastNet,
+        asked,
+        recorded,
+        request.read,
+        { secrets: shape.token, omit: shape.omit ?? [] },
+        request.recorded?.agentArgs === true,
+      );
     }
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {

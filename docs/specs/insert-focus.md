@@ -743,7 +743,8 @@ take effect before that reply:
     script. `gi` after `Esc` on a page with no field focuses nothing and leaves the `Esc`'s blur
     undone: a link or button that `Tab` focused keeps its focus. Clicks, `Tab` and hints after the
     `Esc` lose their focus to its blur, as before (decision 14), and the login key is not ordered
-    against `Esc` (decision 27).
+    against `Esc` (decision 27). (Since changed: the login key keeps its order with `Esc` as `gi`
+    does; see decision 38.)
 
 ### Research
 
@@ -785,11 +786,34 @@ take effect before that reply:
 27. **The login key is not ordered against `Esc` here,** because it enters insert only once its
     manager or Firefox's store answered, and the login guard already decides what an `Esc` does
     to its wait ([keyboard-logins](keyboard-logins.md), behaviour 17); ordering it belongs with
-    that guard. It is not counted, so it behaves as before this change.
+    that guard. It is not counted, so it behaves as before this change. (Since changed: it is
+    ordered as `gi` is; see decision 38.)
 28. **Only `i` and `gi` keep their insert, not any insert entered after `Esc`,** because Esc in
     normal mode sets no hold before the page's reply: an insert the page's own focus entered
     meanwhile would count as the user's. The insert-mode path (`_escapeReplied`) can keep any
     later insert, since its hold is on from the keydown.
+
+Decision 27 is replaced by:
+
+38. **The login key keeps its order with `Esc` as `gi` does,** because its insert came after an
+    `Esc` pressed right after the key: the key focuses its field and enters insert only once the
+    frames, the logins' count and the field have answered, and `gl` then `Esc` ended in insert,
+    with the field focused or with nothing focused, keys going to the page. The key is counted at
+    its keydown as a key asking for insert, and reads the count of Escs when it answers. After
+    such an `Esc` it does not focus the field if it has not yet; if it has (the page ran the
+    focus first), it enters no insert and leaves the tab in normal with the page blurred, as that
+    `Esc` would, since the `Esc`'s blur may have reached the page before the focus. A key asking
+    for insert after the last `Esc` (`i`, `gi`, another login key) keeps its own insert and
+    focus. A field that took focus after the key keeps the login wait from ending by its time
+    ([keyboard-logins](keyboard-logins.md) decision 22), also when the `Esc` took that focus away,
+    since a manager may have drawn its list on it. An `Esc` before the key leaves the key's insert
+    and focus alone, as behaviour 11 says; a key that then refuses (no login field, no saved login)
+    leaves that `Esc`'s blur undone, as `gi` on a page with no field does. A manager's run needs
+    nothing more: the field it focuses is the page's own after the `Esc`'s blur, which the hold of
+    behaviour 6 keeps in normal mode. Rejected: leaving it to the login guard (decision 27),
+    because the guard decides what an `Esc` in insert mode sends the page, not the order of the
+    key's own insert. Rejected: focusing the field and only skipping the insert, because Firefox's
+    list would then stay open, its first login selected, under keys that are Vimma's.
 
 ### Security and privacy
 
@@ -808,6 +832,13 @@ focus entered before the reply still ends. Rule K4 in
 - `esc_and_i_sent_together_end_in_insert`, `esc_and_gi_sent_together_end_in_insert`: `Esc` then
   `i`, or `2gi`, in one go; the tab ends in insert with the key's field focused, and typed text
   goes into it.
+
+Decision 38, in `tests/browser/browser_vimma_login_fill.js`, the first two failing before it:
+`the_key_and_esc_sent_together_end_in_normal` (`gl` then `Esc`),
+`the_key_and_esc_sent_together_from_insert_end_in_normal` (`ctrl+b s` then `Esc` in a field), and
+`esc_and_the_key_sent_together_end_in_insert` (a guard); in
+`tests/browser/browser_vimma_login_fill_addons.js`, `the_key_and_esc_sent_together_end_in_normal`
+(a manager's run, a guard).
 
 ### Docs and changelog
 

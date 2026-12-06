@@ -109,7 +109,9 @@ changed: recorded-apis' last pull request removed the pref, so the export is in 
    - `info.description` says in fixed words that Vimma recorded the document from requests
      the site's own pages made, that the site does not publish it and may change these
      requests without notice, that the site may not allow automated use, and that the
-     requests were made with the site's session cookie, which the document does not describe;
+     requests were made with the site's session cookie, which the document does not describe
+     (Since changed: `when it set one`, since a site recorded without a cookie is called
+     without one; recorded-apis decision 57);
    - `servers` holds one address, `https://` and the host that most exported operations are
      on, the first by name among equals.
 9. Every REST operation of the description is exported, in `only` or not (decision 2). It

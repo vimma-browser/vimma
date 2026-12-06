@@ -260,11 +260,16 @@ function sectionSpans(text, headings) {
   const offsets = [];
   /** @type {Map<string, number[]>} */
   const linesOf = new Map();
+  const wanted = headings.map(headingKey);
+  // Only a line whose key is as long as a heading's can be that heading's line, so no other line
+  // goes into the map. A line is a substring of the text, and V8 14 (Node 26) copies a substring
+  // into a string of its own to hash it as a map's key: a long line was garbage per character.
+  const lengths = new Set(wanted.map((k) => k.length));
   let at = 0;
   for (const line of text.split("\n")) {
     const key = headingKey(linksAsText(line));
     // A heading of marks alone would match every blank line, so an empty key is no heading's.
-    if (key) {
+    if (key && lengths.has(key.length)) {
       const list = linesOf.get(key);
       if (list) list.push(offsets.length);
       else linesOf.set(key, [offsets.length]);
@@ -272,7 +277,7 @@ function sectionSpans(text, headings) {
     offsets.push(at);
     at += line.length + 1;
   }
-  const keys = headings.map((h) => linesOf.get(headingKey(h)) ?? []);
+  const keys = wanted.map((k) => linesOf.get(k) ?? []);
   /** @type {(number | null)[]} */
   const starts = [];
   let next = 0;

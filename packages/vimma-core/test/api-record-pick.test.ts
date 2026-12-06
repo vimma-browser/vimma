@@ -368,6 +368,23 @@ describe("the picker of a seen list (behaviour 20)", () => {
     );
   });
 
+  test("a kept Accept and a body's kept Content-Type are named (recorded-apis behaviour 60)", () => {
+    const sent = rest({
+      id: "post-api-list",
+      method: "POST",
+      path: "/api/list",
+      query: [],
+      accept: "application/x.shop+json",
+      contentType: "application/vnd.shop+json",
+      body: { type: "json", fields: { product: "number" } },
+    });
+    const [row] = pickLines(pickState("shop", { ...SHOP, operations: [sent] })).rows;
+    expect(row?.detail).toBe(
+      "POST shop.example/api/list · body product · sends Accept application/x.shop+json · " +
+        "sends Content-Type application/vnd.shop+json",
+    );
+  });
+
   test("a page's text in a line is escaped as the list escapes it", () => {
     const odd = rest({ id: "get-api-x", path: "/api/‮evil", query: ["a\u0007b"] });
     const s = pickState("shop", { ...SHOP, operations: [odd] });

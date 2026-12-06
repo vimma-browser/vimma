@@ -19,7 +19,8 @@
  *   recorded ones;
  * - with no path argument that names another operation's literal segment at its place, and, for
  *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
- *   recorded as a parameter takes any value the agent passes and may hold the action;
+ *   recorded as a parameter takes any value the agent passes and may hold the action; and for a
+ *   read, none that makes a path a recording would leave out (decision 59);
  * - with the service's kept values (behaviour 61): a `[headers]` value only with an operation
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
  *   parameter, a JSON object body's top-level field or a GraphQL variable of its name that the
@@ -33,7 +34,7 @@
  */
 
 import { wrapUntrusted } from "../agent/agent.mjs";
-import { ApiRequestError, buildRequest } from "./api-request.mjs";
+import { ApiRequestError, PLAIN_JSON, buildRequest } from "./api-request.mjs";
 import {
   browserSetsHeader,
   isCredentialHeader,
@@ -44,7 +45,7 @@ import {
 } from "../config/apis-file.mjs";
 import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
-import { keptMediaType } from "./recorded-constants.mjs";
+import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
 import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 import { changeText } from "./api-allowance.mjs";
@@ -329,7 +330,7 @@ export function pendingRefusal(request) {
   );
 }
 
-/** Methods whose path arguments may hold behaviour 8's words: those that are reads by method. */
+/** Methods that are reads by method: their path arguments are read as the path they make. */
 const READ_METHODS = ["GET", "HEAD"];
 
 /**
@@ -448,24 +449,38 @@ function checkPathArgs(service, op, host, index, args) {
     }
   }
   if (write) return;
-  // A read's arguments may hold behaviour 8's words (a product's name), but not make the path
-  // one a recording leaves out where the template was not (behaviour 65): read as sent, and as
-  // a server that decodes it once or twice more reads it.
-  for (const deepest of [false, true]) {
-    const path = segments.map((seg, i) => {
-      const forms = sent[i];
-      return forms ? /** @type {string} */ (deepest ? forms.at(-1) : forms[0]) : seg;
-    });
-    const why = readPathRefusal(op.path, path);
-    if (why) {
-      fail(
-        why === "basket"
-          ? "the path arguments make a basket under checkout, which a read never sends; " +
-              "nothing was sent. Use the site's pages"
-          : "the path arguments make the path one of saved payment cards, which a read never " +
-              "sends; nothing was sent. Use the site's pages",
-      );
-    }
+  // A read's arguments may not make the path one a recording leaves out where the template was
+  // not (behaviour 65, decision 59): read as sent, and as a server that decodes it once or
+  // twice more reads it.
+  // Each depth a server may decode to (the once-decoded form is what a recording reads), each
+  // also as a server that folds case and drops invisible characters routes it (`OrDers`).
+  const fold = (/** @type {string} */ f) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
+  const whys = [0, 1, 2].flatMap((depth) =>
+    [false, true].map((folded) =>
+      readPathRefusal(
+        op.path,
+        segments.map((seg, i) => {
+          const forms = sent[i];
+          if (!forms) return seg;
+          const f = /** @type {string} */ (forms[Math.min(depth, forms.length - 1)]);
+          return folded ? fold(f) : f;
+        }),
+      ),
+    ),
+  );
+  // A basket's reason first: `checkout%2Fcart` reads as one only once decoded.
+  const why = whys.find((w) => w === "basket") ?? whys.find((w) => w !== null) ?? null;
+  if (why) {
+    fail(
+      why === "basket"
+        ? "the path arguments make a basket under checkout, which a read never sends; " +
+            "nothing was sent. Use the site's pages"
+        : why === "card"
+          ? "the path arguments make the path one of saved payment cards, which a read never " +
+            "sends; nothing was sent. Use the site's pages"
+          : "the path arguments make the path one of orders or payment, which a read never " +
+            "sends; nothing was sent. Use the site's pages",
+    );
   }
 }
 
@@ -512,6 +527,28 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   if (rec.accept !== undefined && keptMediaType(rec.accept, { list: true }) !== rec.accept) {
     return unusable();
   }
+  // Behaviour 56: the body's kept type, held to the format the entry sends, as the description's
+  // reader holds it (recorded-description.mjs bodyFormat).
+  const format =
+    rec.graphql !== undefined
+      ? isObj(rec.graphql) && rec.graphql.transport === "post"
+        ? "json"
+        : null
+      : op.body?.media === "json"
+        ? op.body.contentType === PLAIN_JSON
+          ? "text"
+          : "json"
+        : op.body?.media === "form"
+          ? "form"
+          : null;
+  if (
+    rec.contentType !== undefined &&
+    (format === null ||
+      typeof rec.contentType !== "string" ||
+      keptBodyType(rec.contentType, format) !== rec.contentType)
+  ) {
+    return unusable();
+  }
   if (rec.callable !== true) {
     fail(
       `${op.id} cannot be called: Vimma recorded too little of it to send it again; use the ` +
@@ -541,6 +578,14 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
         "the [headers] and [defaults] of its file",
     ),
   );
+  // Decision 58: whether the agent chose a value of the call, before Vimma fills in its own (a
+  // fetched derived value, a kept default), so that a 4xx to it is read as a refused argument.
+  // An empty list sends no query parameter (buildRequest), so it is no value.
+  const agentArgs =
+    (isObj(args) &&
+      Object.values(args).some((v) => v !== undefined && !(Array.isArray(v) && v.length === 0))) ||
+    (isObj(body) && Object.keys(body).length > 0) ||
+    (Array.isArray(body) && body.length > 0);
   // Behaviour 63: a derived parameter the agent left out takes the value Vimma fetched for it,
   // which is then checked as the agent's own argument is; one not fetched is pending.
   // Arguments or a body that are no object are refused below, as they are without one.
@@ -793,14 +838,20 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   ) {
     return fail(`the address of ${op.id} would leave ${site}'s own hosts; nothing was sent`);
   }
+  // Behaviour 56: the body under the type its page sent it with, in place of Vimma's own.
+  const contentType =
+    typeof rec.contentType === "string" && request.body !== null ? rec.contentType : undefined;
   return Object.freeze({
     ...request,
+    ...(contentType === undefined ? {} : { contentType }),
     recorded: Object.freeze({
       site,
       from: /** @type {string} */ (rec.from),
       derived,
+      ...(agentArgs ? { agentArgs: true } : {}),
       // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
       ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
+      ...(contentType === undefined ? {} : { contentType }),
       // Behaviour 61: the address an agent is told, without the values filled in it.
       ...(addressFilled
         ? {

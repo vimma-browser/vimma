@@ -118,7 +118,10 @@ describe("a published service", () => {
   });
 
   test("a form body's fields are compared by name, a name sent more than once as a list", () => {
-    const form = (body: string) => write(LABELS, body);
+    const form = (body: string) => ({
+      ...write(LABELS, body),
+      contentType: "application/x-www-form-urlencoded",
+    });
     // The order of the fields and an empty pair are no change.
     expect(fits(form("a=x&b=y"), form("b=z&a=w"))).toBe(true);
     expect(fits(form("a=x&b=y"), form("a=x&b=y&"))).toBe(true);

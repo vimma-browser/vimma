@@ -134,6 +134,16 @@ async function withStaleShop(task, extra = "") {
 const read = (c, operation, args = {}) =>
   c.call("agent-api-call", { service: "shop", operation, args });
 const productRead = (/** @type {Client} */ c) => read(c, PRODUCT, { p1: "1" });
+/**
+ * A read of the shop by `c` with agent-apis' loop breakers (five failures in a row, the same
+ * read four times in a minute) reset first, so that the stale count, which they leave as it is,
+ * is what a test of it sees.
+ * @param {Client} c @param {string} operation @param {Record<string, unknown>} [args]
+ */
+const again = (c, operation, args = {}) => {
+  ApiHost.rates.clear();
+  return read(c, operation, args);
+};
 
 /** The kept shop's row in `:api`. */
 async function shopRow() {
@@ -203,21 +213,24 @@ addShopTask(async function a_field_missing_from_an_operation_seen_twice_marks_no
 });
 
 // Behaviour 29, decision 14: one JSON 404 goes back to the agent and marks nothing; two replies
-// of another class then one of the recorded class mark nothing; three in a row mark it.
+// of another class then one of the recorded class mark nothing; three in a row mark it. The
+// basket's read takes no argument, so every value of it is the recording's own (decision 58).
 addShopTask(async function three_replies_of_another_class_in_a_row_mark_it() {
   await withStaleShop(async (c) => {
-    // Product 15 has a path but no product: a JSON 404, as for a wrong id.
-    let r = await read(c, PRODUCT, { p1: "15" });
+    await setShopDrift("status", { code: 404, path: "/api/basket" });
+    let r = await again(c, "get-api-basket");
     Assert.equal(r.result?.status, 404, "returned to the agent");
-    r = await read(c, PRODUCT, { p1: "16" });
+    r = await again(c, "get-api-basket");
     Assert.equal(r.result?.status, 404);
-    r = await productRead(c);
+    await setShopDrift("off");
+    r = await again(c, "get-api-basket");
     Assert.equal(r.result?.status, 200, "the recorded class starts the count again");
-    for (const id of ["15", "16"]) {
-      Assert.equal((await read(c, PRODUCT, { p1: id })).result?.status, 404);
+    await setShopDrift("status", { code: 404, path: "/api/basket" });
+    for (const n of [1, 2]) {
+      Assert.equal((await again(c, "get-api-basket")).result?.status, 404, `${n}`);
     }
     Assert.ok(!(await shopRow()).includes("stale"), "two in a row mark nothing");
-    r = await read(c, PRODUCT, { p1: "17" });
+    r = await again(c, "get-api-basket");
     Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
     Assert.stringContains(await shopRow(), "stale (1 operation)");
   });
@@ -225,27 +238,81 @@ addShopTask(async function three_replies_of_another_class_in_a_row_mark_it() {
 
 // Behaviour 29, decision 14: a page that is not JSON with a status of another class (an error
 // page) is counted as any reply of another class: one marks nothing, the third in a row does.
+// The 404s go to the basket, whose values are all the recording's own; a 502 counts whatever
+// the agent chose (decision 58).
 addShopTask(async function an_html_error_page_counts_towards_the_three() {
   await withStaleShop(async (c) => {
-    // Another product each time, so that the loop breaker (the same read four times) stays out.
-    const nth = (/** @type {number} */ n) => read(c, PRODUCT, { p1: String(n) });
-    await setShopDrift("html-error", { code: 404, path: "/api/products" });
+    await setShopDrift("html-error", { code: 404, path: "/api/basket" });
     for (const n of [1, 2]) {
-      const r = await nth(n);
+      const r = await again(c, "get-api-basket");
       Assert.ok(!(r.error?.message ?? "").includes("no longer matches"), `${n}: not stale`);
       // The site's error page is not shown to the agent, only its status.
       Assert.equal(r.result?.status, 404, `${n}: the status comes back`);
       Assert.ok(!JSON.stringify(r).includes("Just a moment"), `${n}: the page is not shown`);
     }
     Assert.ok(!(await shopRow()).includes("stale"), "two in a row mark nothing");
-    await setShopDrift("off");
-    Assert.equal((await nth(3)).result?.status, 200, "the operation still reads");
+    let r = await again(c, "get-api-basket");
+    Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
+
+    // Another product each time, so that the loop breaker (the same read four times) stays out.
+    const nth = (/** @type {number} */ n) => again(c, PRODUCT, { p1: String(n) });
     await setShopDrift("html-error", { code: 502, path: "/api/products" });
     for (const n of [4, 5]) await nth(n);
-    Assert.ok(!(await shopRow()).includes("stale"), "the recorded class started the count again");
-    const r = await nth(6);
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "two 502s mark nothing");
+    r = await nth(6);
     Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
-    Assert.stringContains(await shopRow(), "stale (1 operation)");
+    Assert.stringContains(await shopRow(), "stale (2 operations)");
+  });
+});
+
+// Decision 58: a 4xx to a call that carried a value the agent chose is the site refusing that
+// value, not a change of the site. Three 400s to a search with the agent's words (Verkkokauppa's
+// `Invalid user` for a missing session id), and 404s to products the agent named, leave the
+// operations fresh, and the next right call is answered.
+addShopTask(async function an_agents_wrong_arguments_leave_the_operation_fresh() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("status", { code: 400, path: "/api/search", said: "Invalid user" });
+    for (const q of ["oat", "rye", "tea", "jam"]) {
+      const r = await again(c, "get-api-search", { q });
+      Assert.equal(r.result?.status, 400, `${q}: the 400 goes back to the agent`);
+      Assert.stringContains(
+        JSON.stringify(r.result ?? null),
+        "Invalid user",
+        `${q}: with what it said`,
+      );
+    }
+    // Product 15 has a path but no product: a JSON 404, as for a wrong id.
+    for (const id of ["15", "16", "18", "19"]) {
+      Assert.equal((await again(c, PRODUCT, { p1: id })).result?.status, 404, id);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "nothing is stale");
+    await setShopDrift("off");
+    const right = await again(c, "get-api-search", { q: "bread" });
+    Assert.equal(right.result?.status, 200, "the right arguments are answered");
+    Assert.stringContains(JSON.stringify(right.result ?? null), "Rye bread");
+    Assert.equal((await again(c, PRODUCT, { p1: "1" })).result?.status, 200);
+  });
+});
+
+// Decision 58: drift that is the site's still marks an operation the agent calls with its own
+// arguments: a reply whose recorded fields are gone, at the third in a row, and a 5xx run.
+addShopTask(async function a_changed_reply_still_marks_a_call_with_arguments_stale() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("field", { path: "/api/products" });
+    for (const n of [1, 2]) {
+      Assert.equal((await again(c, PRODUCT, { p1: String(n) })).result?.status, 200, `${n}`);
+    }
+    Assert.ok(!(await shopRow()).includes("stale"), "two replies without the fields mark nothing");
+    let r = await again(c, PRODUCT, { p1: "3" });
+    Assert.stringContains(r.error?.message ?? "", `${PRODUCT} of shop no longer matches the site`);
+
+    await setShopDrift("status", { code: 500, path: "/api/search" });
+    for (const q of ["oat", "rye"]) {
+      Assert.equal((await again(c, "get-api-search", { q })).result?.status, 500, q);
+    }
+    r = await again(c, "get-api-search", { q: "tea" });
+    Assert.stringContains(r.error?.message ?? "", "get-api-search of shop no longer matches");
+    Assert.stringContains(await shopRow(), "stale (2 operations)");
   });
 });
 

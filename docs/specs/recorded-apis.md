@@ -1,15 +1,14 @@
 # Spec: recorded-apis
 
-Status: implemented, except the kept `Content-Type` of behaviour 56 (Delivery 7.1's second
-half), which [#2087](https://github.com/vimma-browser/vimma/pull/2087) builds (phases 0 to 4:
-`:api record` with its mark and caps, the seen list, the proposal with `t` and `k`, and the
-picker; a recorded service's reads in the call's container with drift, the daily caps and the
-age, and the sign-in question of behaviour 41 with `shared_sign_in`; writes, asked unless the
-standing allowance of `m` covers them, and batches; derived values fetched fresh for each call,
-and a kept service recorded again with its diff; a recording an agent asks for, behaviours 46
-to 55 (Delivery 6); the values a site sends every time and the other rules for real sites,
-behaviours 56 to 70 (Delivery 7), and decision 53's JSON list bodies. The last pull request
-removed `vimma.feature.api_record`, so the feature is on in every build. The OpenAPI export is no part of this spec: it is
+Status: implemented (phases 0 to 4: `:api record` with its mark and caps, the seen list, the
+proposal with `t` and `k`, and the picker; a recorded service's reads in the call's container
+with drift, the daily caps and the age, and the sign-in question of behaviour 41 with
+`shared_sign_in`; writes, asked unless the standing allowance of `m` covers them, and batches;
+derived values fetched fresh for each call, and a kept service recorded again with its diff; a
+recording an agent asks for, behaviours 46 to 55 (Delivery 6); the values a site sends every
+time and the other rules for real sites, behaviours 56 to 70 (Delivery 7), with decisions 53 and
+56 to 59. The last pull request removed `vimma.feature.api_record`, so the feature is on in every
+build. The OpenAPI export is no part of this spec: it is
 [#1940](https://github.com/vimma-browser/vimma/issues/1940) and
 [recorded-api-export](recorded-api-export.md), decision 10) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -220,7 +219,7 @@ force.
    - from the reply, its status and the names and JSON types of its fields to three levels.
      (Since changed: the replies' shapes also decide whether literal segments seen with
      several values become a parameter, behaviour 64, and the `Accept` a page's script set
-     and a JSON body's `Content-Type` are kept as media types, behaviour 56.)
+     and the `Content-Type` of a body a call sends are kept as media types, behaviour 56.)
 10. Vimma **must never** keep a value: no query value, body value, reply value, cookie, or
     value of an `Authorization`, anti-forgery or other header. The names of the request
     headers a page's script set are kept, without values. (Since changed: a header's value
@@ -433,6 +432,15 @@ force.
     (Since changed: a parameter's derived value is fetched, under a grant, after step 3
     and before step 4, so that the call's question shows it; behaviour 63.)
 
+    (Since changed: the no-cookie check of steps 3 and 5 applies only to a service whose
+    recording sent a cookie. When no request of the recording to any of the site's own
+    hosts carried a `Cookie` header and no container it observed held a cookie for the
+    site, its description says `"withoutCookie": true`, and a
+    call of it goes from a container that holds no cookie for the site, carrying none, as
+    the recording's requests did; the question of behaviour 41 is then never asked, since
+    no call of it is refused for no cookie. A description without the key, every one kept
+    before it included, needs a cookie as before; decision 57.)
+
 25. A read of a recorded service is asked as every agent command is (M1): under a grant it
     runs without a question, and the first call of a service on a connection asks no
     question of its own (decision 26). The one exception is a file that carries a
@@ -543,6 +551,15 @@ force.
     what reads as a token (16 or more letters, digits, `_` and `-` with a digit). These two mark nothing,
     JSON or not, and leave the count of three as it is; a reply of the recorded status class
     starts the count again.
+
+    (Since changed: a reply with a 4xx status to a call that carried a value the agent chose
+    (a path argument, a query parameter, a body field or a GraphQL variable, also one that
+    equals a kept default) counts towards no run of three and leaves the count as it is, JSON
+    or not; it still goes back to the agent as this behaviour says. A call whose every value
+    is the recording's own (none, a kept default Vimma filled in, a derived value Vimma
+    fetched) counts its 4xx as before, and a 5xx, a reply of the recorded class without a
+    field or of another kind, a page of the recorded class and an unknown persisted query
+    count or mark whatever the arguments; decision 58.)
 
 30. Recording a kept service again is the user's act: `:api record <name>` on the same site.
     At its stop Vimma shows a diff against the kept description (operations added, gone and
@@ -1058,7 +1075,8 @@ value is kept.
 
 56. Vimma keeps two media types with an operation, as part of its shape in the description:
     the `Accept` that the page's script set, and the `Content-Type` of a request whose body
-    is JSON. A script set an `Accept` when the request's value is not `*/*`, the value the
+    a call sends again: a JSON object, GraphQL sent by `POST`, JSON sent as `text/plain` and
+    a form. A script set an `Accept` when the request's value is not `*/*`, the value the
     Fetch standard gives a request whose script set none. Each is kept only when all of
     these hold:
     - the header's whole value is at most 128 characters and is one to eight media ranges
@@ -1074,18 +1092,27 @@ value is kept.
       leading capital. So `application/x.shop.search+json;version=2` is kept, and a type
       with a parameter that holds a long random value is not;
     - every request of the operation whose script set an `Accept` set this one, and every
-      request of the operation with a JSON body carried this `Content-Type`. One request is
+      request of the operation with such a body carried this `Content-Type`. One request is
       enough;
-    - the whole value passes test 2 of behaviour 57.
+    - the whole value passes test 2 of behaviour 57;
+    - a `Content-Type` names the format its body was read as: `application/json` or an
+      `application/` type ending in `+json` for a JSON object and for GraphQL, `text/plain`
+      for JSON sent as text, and `application/x-www-form-urlencoded` for a form. Its
+      `charset`, when it has one, is UTF-8 (in any case), it has no `boundary`, no
+      parameter is named twice, and none has RFC 2231's extended form (`charset*`). So `multipart/form-data;boundary=x` and
+      `application/json;charset=utf-7` are never kept, and a body under the first is still
+      one Vimma does not send.
 
-    A call of the operation then sends the kept `Accept` in place of Vimma's own
-    (`application/json, text/*;q=0.5`), and its JSON body under the kept `Content-Type` in
-    place of `application/json`; an operation without them is called as before. Both are
+    A `Content-Type` equal to the one Vimma sends anyway (`application/json`,
+    `text/plain;charset=UTF-8` or `application/x-www-form-urlencoded`, case aside) is not
+    written. A call of the operation then sends the kept `Accept` in place of Vimma's own
+    (`application/json, text/*;q=0.5`), and its body under the kept `Content-Type` in place
+    of Vimma's own; an operation without them is called as before. Both are
     written in the description with their operation, are named in the question of a proposal
     that lists the operation (behaviour 60), are shown in the operation's row of the
     service's view in `:api` and in `:mcp request`, and are left out of what `vimma_api_find`
     returns. What counts as a JSON reply does not change (behaviour 7), whatever the call's
-    `Accept` asked for. The media type of a body that is not JSON is kept as before
+    `Accept` asked for. The media type of a body Vimma does not send is kept as before
     (`type/subtype`, without parameters), and such a body is still not sent.
 
 57. Beside those media types, a value of the traffic is kept only when it passes all four
@@ -1272,8 +1299,8 @@ value is kept.
 
 60. No kept value is written without having been shown to the user. The question of a
     proposal (behaviour 17) says, after the operations and before the agent's purpose,
-    which values a keep writes, and names each proposed operation's kept `Accept`, and its
-    kept `Content-Type` when that is not `application/json` (behaviour 56):
+    which values a keep writes, and names each proposed operation's kept `Accept` and its
+    body's kept `Content-Type` (behaviour 56):
 
     ```text
     ▲ agent proposes shop (recorded) on shop.example · 2 of 9 operations: search-products, get-product (reads) · keeps 3 values the site sent every time: storeId K204, companyId 1, X-Shop-Build 25104 · sends Accept application/x.shop.search+json;version=2 with search-products · the agent says "weekly groceries"   t try in this conversation, reads only · k keep · n no
@@ -1438,7 +1465,10 @@ get-cart when left out)`);
     behaviour still leaves out (`/api/{p1}/cards` with `me`). A basket's `checkout` segment and
     the one after it **must** stay literal in the template (behaviour 9), and baskets are
     never merged into a parameter (behaviour 64), so that the template shows the basket; a
-    basket whose segments would not stay literal leaves no shape.
+    basket whose segments would not stay literal leaves no shape. (Since changed: a read's path
+    arguments are checked for the same words as its address: a read is refused, before
+    anything is asked or sent, when the path its arguments make holds a word or phrase of
+    behaviour 8 as this behaviour reads a read's path; decision 59.)
 
 66. Three kinds of write are left out as telemetry. They leave no shape and get no id, and the
     seen list counts them apart from behaviour 8's (`4 requests not recorded (telemetry)`):
@@ -1957,7 +1987,8 @@ Facts of other tools:
     workspace's shared container, so that one sign-in serves every caller, because that is
     an exception to M80 and gives a conversation a sign-in its pages do not have, which only
     the user can accept, and only for a service they name. A container that holds no
-    cookie for the site sends nothing (decision 21). The request is made by the parent, not
+    cookie for the site sends nothing (decision 21; since changed: unless the service was
+    recorded without one, decision 57). The request is made by the parent, not
     by a script in the page, so that the page's scripts cannot see or change it and the
     address rules are enforced where a page has no say. This holds only if phase 0
     shows that such a request carries the session (SameSite cookies, `Origin`, anti-forgery
@@ -2070,7 +2101,8 @@ Facts of other tools:
     Recording again is the user's act and shows a diff (behaviour 30), because a new
     description changes what the approved ids mean, and the approval was given for the old one.
     Rejected: refreshing a description on its own from the agent's page traffic, because that
-    is a recording nobody started.
+    is a recording nobody started. (Since changed: a 4xx to a call with a value the agent chose
+    is not counted; decision 58.)
 15. **Local only, with a plain notice, at the pace of a person.** Vimma ships no recorded
     description and distributes none, because a description of a site's internal API
     is made from one user's use of it, and distributing them would make Vimma a tool for
@@ -2168,7 +2200,8 @@ Facts of other tools:
     because a site may answer a signed-out request with a sign-in page instead of such a
     status. Rejected: asking decision 25's question when the service is kept, because the
     user cannot yet know whether a conversation will ever call it signed out, and a question
-    about a case that has not come up is answered by habit.
+    about a case that has not come up is answered by habit. (Since changed: a service whose
+    recording sent no cookie is called without one; decision 57.)
 22. **A recorded write has the standing allowance of agent-apis, with a count of 50.** Under a
     grant, `m` on a write's question sends it and allows 50 more writes of that operation
     (behaviours 36 to 40), because the task this feature exists for cannot be done with a
@@ -2672,7 +2705,7 @@ Facts of other tools:
 
 ### Values a site sends every time, and other rules for real sites
 
-38. **A script-set `Accept`, and a JSON body's `Content-Type`, are kept as media types.**
+38. **A script-set `Accept`, and a body's `Content-Type`, are kept as media types.**
     Vimma keeps them with their operation and sends them (behaviour 56), because a site may
     answer only its own media type: a search answered 401 and named the type it expects
     while the call sent `application/json, text/*;q=0.5`, and a page that sends its JSON as
@@ -2698,7 +2731,23 @@ Facts of other tools:
     media type to test 1, three requests across the host, because a search seen once in a
     recording would then be called with a type its site refuses. The cost: a page can plant
     a media type with a single request, whose parts tests 2 to 4 still hold, and which goes
-    back only to that site.
+    back only to that site. A body's `Content-Type` is kept for every body a call sends
+    again, a form and GraphQL by `POST` as well as a JSON object, because a strict server
+    answers 415 to any type but its own whatever the body (a JSON:API server refuses
+    `application/json`, and a form's server may want its charset). It must name the format
+    the body was read as, because the type tells the server which parser reads the body a
+    call builds: a type of another format, such as `multipart/form-data` for a JSON text,
+    would hand Vimma's text to a parser that reads its fields otherwise. For the same reason
+    a `charset` is kept only as UTF-8, the encoding a call writes every body in: a server
+    that honours another, such as UTF-7, would decode the agent's text into fields the
+    question never showed (`+ACI-` is a quote in UTF-7). A `boundary`, a parameter named
+    twice and one in RFC 2231's extended form are refused, because servers resolve them
+    differently (some read `charset*` as `charset`). The type Vimma
+    sends anyway is not written, so that the description of a site that sends Vimma's own
+    types does not change, and neither do its diff and its standing allowances. Rejected:
+    keeping a body's parameters other than its charset only by a list of known names,
+    because the rule of the `Accept` already holds each parameter to tests 3 and 4, and a
+    site's version parameter (`version=1`) is what such a server checks.
 39. **A constant value is kept only through a filter of four tests.** Vimma keeps the value
     of a script-set header and the plain value of a parameter when it is constant and is no
     credential by origin, by name or by form (behaviours 57 and 58), because some sites
@@ -3138,7 +3187,6 @@ Facts of other tools:
     element as one cut value, because the 40 columns a value gets would hide most of a line;
     a value nested inside an element is still cut at 40 columns, as an object body's is, and
     `:mcp request` shows the body whole.
-
 54. **Telemetry by its reply's acknowledgement and by a beacon's form.** Behaviour 66 caught
     six of Zalando's sensor posts, but a recording of real shops still kept Zalando's
     `POST /api/otlp/trace`, Rohlik's click and show metrics and four writes of Rohlik's
@@ -3200,6 +3248,117 @@ Facts of other tools:
     hosts, because the line is read in a notice and at the head of a find. The accepted
     risk: a host whose calls are named as a search's (`/query` of an analytics service)
     takes a place from a busier one, which is then counted among the rest.
+56. **A published write whose body is not a JSON object asks every time, as a recorded list
+    body does.** Decision 49's rules read a body by its fields, and a list, a string or a number
+    has none, so an allowance made on such a body would compare nothing of what a later one
+    holds. Vimma builds a published operation's body from an object today, a JSON object or a
+    form's fields, and refuses a list before anything is asked; the allowance now checks the
+    body it is given for itself, because the gate holds the request as it is, whatever made
+    it, and a rule that rests on another module's check stops holding when that module
+    changes. So the body is read by the type it is sent with: a JSON body only as the object
+    Vimma writes (the text `JSON.stringify` makes, since a byte order mark, spacing or a name
+    sent twice may read otherwise on a server than in Vimma), and a form body as the object its
+    fields were made from, `items[0][price]` as a list of lines and `metadata[key]` as an
+    object, so that decision 49's bounds hold for a form's lines as for a JSON body's. A covered
+    form also has the field paths of the one asked, at every depth, because some servers read
+    an object under brackets as a list too (`items[new_1]`), so new keys there would be new
+    lines. A JSON body that is not an object, a form whose names do not make one object (a name
+    that is a value in one field and holds fields in another, a bracket outside the form
+    `name[a][b]`, an index of digits that Vimma does not write such as `00`), and a body of
+    another type offer no `m` and are never covered, for decision 48's reason: a write that can
+    carry many lines at once is shown each time. Form bodies keep `m`, because services such as
+    payment providers' APIs send their writes that way. Rejected: extending decision 49's kinds
+    to a top-level list, because a list's elements are the lines whose number changes, the same
+    open question decision 48 leaves.
+57. **A service recorded without a cookie is called without one.** S-kaupat, answered with
+    only the necessary cookies, sets no cookie on its own hosts (it keeps the consent in the
+    page's storage), and its search and product reads answer JSON to a request that carries
+    none; decision 21's check refused every call of it all the same, because the agent
+    workspace's container held no cookie for the site. The check exists so that a signed-out
+    request is not answered with a sign-in page that marks the operation stale. A recording
+    whose requests carried no cookie shows that the site answered them without one, so the
+    same request from a container without one gets the reply the recording saw, and the
+    check would only stop a call that works. So the recorder notes whether the site's cookie
+    was in play: a script request to one of the site's own hosts that carried a `Cookie`
+    header, also one that left no shape (a reply that is HTML, a left-out checkout, a
+    redirect), one whose address cannot be read and carried any cookie, and any observed
+    request whose container held a cookie for the site when its reply ended, together with
+    the recording's container at its stop. The jar is read because a request that a service
+    worker answers shows no `Cookie` header to the recorder (Firefox's internal redirect to
+    the intercepted channel copies none, `HttpBaseChannel.cpp`,
+    `IsHeaderBlacklistedForRedirectCopy`), and a cookie set by a navigation or a page's
+    script means the site sets one. Only when none of these holds, the description says
+    `"withoutCookie": true`, and behaviour 24's check is skipped for every call of it, read
+    or write; a container that does hold a cookie for the site still sends it, as decision 11
+    says. The flag is the description's, so a new recording replaces it with the rest
+    (behaviour 30), and the diff names the change either way (`calls go without a cookie`,
+    `calls need a cookie for the site`), so that a `y` is given knowing it. The flag adds no
+    reach: a call it lets through carries no cookie, so it can do on the site only what any
+    visitor can with the kept values, and a write is asked as any write is (behaviour 26).
+    The cost is a recording made signed out of a site that needs a sign-in only for some
+    operations, or one that an agent drives from a container that never signed in, or whose
+    page sends its requests without credentials: a call of such an operation goes signed out,
+    its 401 or 403 marks nothing and says where to sign in (decision 14), while a sign-in page
+    marks it stale for every caller, and behaviour 41's question is not asked. Recording it
+    again signed in removes the flag. Rejected: letting every read go without a cookie,
+    because a read of a service recorded signed in is the case decision 21 is for, and its
+    sign-in page would mark the operation stale for every caller. Rejected: keeping the
+    refusal and stating the limit, because a grocer that needs no sign-in to search would
+    then never be callable unless the user accepts its tracking cookies.
+58. **A 4xx to an argument the agent chose is not drift.** On Verkkokauppa the agent's first
+    search left out a session id that the site's page keeps in its own storage, and the site
+    answered `400 Invalid user`; its second try did the same, and the third, with a made-up
+    id, marked the search stale, so it was refused until the user recorded the site again,
+    although the site had not changed. A 4xx is the site refusing the request as sent, and
+    when the agent chose a value of it, the agent's value is the first suspect: an agent
+    learning an operation's arguments, which is how it is meant to work from its signature,
+    must not wear out an operation the site still serves. So a 4xx reply to a call that
+    carried a value the agent chose counts towards no run of three and leaves the count as it
+    is, JSON or an error page alike; an operation recorded with a 4xx keeps the rules of its
+    own class, since its 4xx is the reply the recording saw. "A value the agent chose" is any
+    path argument, query parameter, body field or GraphQL variable the agent passed in the
+    call, an empty `args` or `body`, and a query parameter given as an empty list, which sends
+    nothing, being none; a value the agent passes that equals a kept default is still the
+    agent's. A value Vimma supplies (a kept default the agent left out, a derived value it
+    fetched, the persisted query's hash) is the recording's own, so a call made of such values
+    alone is fully determined by the recording, and its 4xx still counts as decision 14 says,
+    because what fails it is the site or the session, never the agent. A change of the site
+    still marks an operation the agent calls with its own arguments: a 5xx run, three replies
+    of the recorded class without a field or of another kind, a page of the recorded class, an
+    unknown persisted query, and a GraphQL error whose code says the server rejects the
+    document (`GRAPHQL_VALIDATION_FAILED`, `GRAPHQL_PARSE_FAILED`), which counts towards the
+    three whatever the status, because the document is the recording's and a variable's own
+    error has another code (`BAD_USER_INPUT`); a server that reports a mistyped variable as a
+    validation failure counts the agent's value again, as before this decision. The cost is a site that changes an operation so
+    that every call of it gets a 4xx: an operation that always takes the agent's arguments (a
+    search) is then never marked, and each call returns the site's 4xx to the agent, which the
+    agent instructions send to the pages after a failure that is not about its arguments; the
+    rates, the loop breaker of five failures in a row and the day's cap bound how often it
+    tries, and a write is still asked (behaviour 26) and ends its standing allowance on the
+    4xx (behaviour 39). Rejected: counting only a 4xx whose JSON names no argument, because a
+    site's error reply rarely names the parameter it refused (`Invalid user`), and reading the
+    text would make the rule depend on each site's words; the GraphQL codes are a protocol's,
+    read as the persisted-query code already is. Rejected: keeping decision 14 and leaving it
+    to the agent to stop after two refusals, because the agent cannot see the count, and the
+    third try is where it has learnt the most. Rejected for now: a longer second count (ten
+    such 4xx in a row) that marks the operation, because the loop breaker already stops an
+    agent that keeps failing, and the count would again punish an agent that is learning.
+59. **A recorded read's path arguments are checked for the same words as its address.** A
+    recording leaves out every request whose path holds a word or phrase of behaviour 8, read
+    as behaviour 65 reads a `GET`'s path, so no recorded read ever reached such an address in
+    the user's recording. A segment recorded as a parameter takes any value the agent passes,
+    and a read runs under a grant without a question, so the path a read's arguments make is
+    read as a recording reads an address, as sent and decoded once and twice, each also
+    in lower case without invisible characters as some servers route a path,
+    and a read whose path would be left out is refused before anything is asked or sent, with
+    the site's pages named. It is refused rather than asked, because that is how a write's and
+    a kept search's path arguments are already checked (behaviours 23 and 68), how a read's
+    basket and saved card's path already are (behaviour 65), and because a read has no
+    question to show the address in; on the pages the payment checkpoints of
+    mcp-checkpoints C6 apply. Cost: a product whose name in the path holds one of the words
+    (`order`, `buy`, a payment phrase) is read through the pages; `card` alone is still a
+    product's tile, as behaviour 65 says. Rejected: asking for such a read, because it would add
+    a question to reads that no other read has, for an address the recording itself left out.
 
 ## Security and privacy
 
@@ -3300,7 +3459,9 @@ conversation too once the user allowed that for the service. Both are bounded as
   41 (behaviour 24), so a caller that never opened the site
   cannot make a signed-out request whose reply marks an operation stale for every other
   caller; decision 21 says what this does not stop. The refusal tells the agent only that
-  the call's container holds no cookie for the site.
+  the call's container holds no cookie for the site. (Since changed: a service whose
+  recording sent no cookie and whose container held none is called without one, so such a
+  caller's signed-out reply can mark it stale, as decision 57 accepts.)
 - **The local network is out of reach, for the call and for the origin's pages.** A recorded
   call **must not** reach a loopback or local network address (behaviour 23). Its triggering
   principal is the site's origin in the call's container, and that origin holds a
@@ -3790,8 +3951,9 @@ Vitest (`packages/vimma-core`):
   JWT, a UUID, a run of hex, a run of base64, an email address, a long number under a name
   without a word for a part of the site) in every header and parameter position and finds
   none in what the module returns.
-- `recorded-shape.test.ts`: a script-set `Accept` and a JSON body's `Content-Type` are kept
-  by the rules of behaviour 56 (a list, parameters, spaces dropped, 128 characters, tokens
+- `recorded-shape.test.ts`: a script-set `Accept` and a body's `Content-Type` are kept
+  by the rules of behaviour 56 (for a JSON object, JSON sent as text, a form and GraphQL by
+  `POST`; a type of another format, such as multipart, and Vimma's own types are not) (a list, parameters, spaces dropped, 128 characters, tokens
   only), and `*/*`, a quoted parameter, a parameter whose value fails test 4 or whose name
   fails test 3, two values in one operation and one that holds a cookie's value are not;
   siblings whose list replies hold other names stay apart with their literal segments, with
@@ -3936,6 +4098,11 @@ End to end:
 - `recorded-api.e2e`: its fixture shop asks for the build header and the `storeId`, so the
   scenario passes only with kept values, and its search is a `POST` kept with `r`.
 
+Decision 59 (a read's path arguments): `recorded-request.test.ts` (a `GET`'s and a `HEAD`'s
+argument that makes the path hold an order or payment word refused, also encoded, `card` alone
+and a product's id built; the property for a write's and a read's argument), and
+`browser_vimma_api_record_call.js` (`a_reads_path_argument_that_names_orders_or_payment_is_refused`).
+
 Decision 53 (a JSON list body): `recorded-shape.test.ts` (a list of objects kept by its
 elements' fields and read back; a list of other values, of 101 elements or of names that read
 as data not callable; a list and an object of one operation not callable; behaviour 67's name
@@ -3948,6 +4115,35 @@ fields on the question, more than 32 refused), `api-allowance.test.ts` (no `m`, 
 `control-v2.test.ts` and `api-batch.test.ts` (an object or a list of objects), `vimma-ctl`'s
 argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 (`a_list_body_is_callable_and_asks_every_time`).
+
+Decision 56 (a published body that is not a JSON object): `api-allowance.test.ts` (a list, a
+string, a number, a boolean or null offers no `m`, and an allowance held for a list covers no
+later list; a form's numbered fields held to a list's bound and its bracketed names to an
+object's fields, a covered form with the field paths asked, and names a server reads
+otherwise refused; a body read by its type, as JSON exactly as Vimma writes it), and
+`browser_vimma_agent_apis_allowance.js` (`a_list_body_is_refused_unasked_and_keeps_the_allowance`:
+the list refused before anything is asked, which the decision builds on).
+
+Decision 57 (a service recorded without a cookie): `recorded-shape.test.ts` (`withoutCookie`
+only when no request to an own host carried a cookie, one that left no shape included; another
+company's host's cookie does not count; an unreadable address with a cookie counts; a container
+that held a cookie counts, header or not), `recorded-diff.test.ts` (the diff names a change of
+the flag either way),
+`recorded-description.test.ts` (the key only `true`, written only then; `needsCookie`), and
+`browser_vimma_api_record_call.js` (`a_service_recorded_without_a_cookie_is_called_without_one`
+from a container without a cookie, signed out; `a_service_recorded_with_a_cookie_still_needs_one`
+refused with nothing sent).
+
+Decision 58 (a 4xx to an argument the agent chose): `recorded-drift.test.ts` (three 400s, 404s
+and 422s with the agent's arguments leave the count; a 5xx, a missing field, another kind, a
+page of the recorded class and an unknown persisted query count or mark as before; a 4xx
+without the agent's arguments counts), `recorded-request.test.ts` (`agentArgs` for a path
+argument, a query parameter, a body field and a variable, never for kept defaults, fetched values
+or an empty `args`), and `browser_vimma_api_record_stale.js`
+(`an_agents_wrong_arguments_leave_the_operation_fresh`,
+`a_changed_reply_still_marks_a_call_with_arguments_stale`; `three_replies_of_another_class_in_a_row_mark_it`
+and `an_html_error_page_counts_towards_the_three` count their 404s on the basket's read, which
+takes no argument, in place of a product the agent named).
 
 ## Docs and changelog
 

@@ -1,8 +1,8 @@
 // Regenerates packages/vimma-core/defaults.toml, docs/bindings.md and docs/bindings.json (which
 // vimma.dev mirrors: docs/specs/site-keys-mirror.md) from vimma-core, and the config.toml
-// reference in docs/guide.md from the same annotated lines as defaults.toml.
-import { readFileSync, writeFileSync } from "node:fs";
-import { spliceConfigReference } from "./config-reference/config-reference.ts";
+// reference, docs/config.md, from the same annotated lines as defaults.toml.
+import { writeFileSync } from "node:fs";
+import { configReferencePage } from "./config-reference/config-reference.ts";
 import {
   FIREFOX_SHORTCUTS,
   INSERT_ENTER,
@@ -17,8 +17,7 @@ import {
 
 const root = new URL("../", import.meta.url);
 writeFileSync(new URL("packages/vimma-core/defaults.toml", root), formatDefaultsToml());
-const guide = new URL("docs/guide.md", root);
-writeFileSync(guide, spliceConfigReference(readFileSync(guide, "utf8")));
+writeFileSync(new URL("docs/config.md", root), configReferencePage());
 
 const keymap = compileKeymap();
 const rows = bindingTable(keymap);
@@ -117,5 +116,5 @@ writeFileSync(
   JSON.stringify(bindingsJson(keymap), null, 2) + "\n",
 );
 console.log(
-  "wrote packages/vimma-core/defaults.toml, docs/guide.md's config.toml reference, docs/bindings.md, docs/bindings.json",
+  "wrote packages/vimma-core/defaults.toml, docs/config.md, docs/bindings.md, docs/bindings.json",
 );
