@@ -235,6 +235,14 @@ const EXTRACT_TIMEOUT_MS = 30000;
 const OUTLINE_TIMEOUT_MS = 5000;
 /** Room in the 1 MiB reply line for everything but the text (protocol, decision 4). */
 const REPLY_OVERHEAD = 64 * 1024;
+
+/**
+ * A call's `what.write` (its body's fields as its question shows them), for a covered write's
+ * notice (agent-apis behaviour 42); undefined for a `what` without one.
+ * @param {object} what
+ */
+const writeOf = (what) => /** @type {{ write?: unknown }} */ (what).write;
+
 const DEFAULT_MAX_READ = 200000;
 /**
  * Each connection's opens of a new tab and its loads into an existing agent tab, asked or under a
@@ -1548,7 +1556,7 @@ async function recordedSend(conn, state, args, rid, call) {
         tool,
         what,
         allowanceOutcome(entry.id, covered.used, covered.of),
-        allowanceNotice(request, covered.used, covered.of),
+        allowanceNotice(request, covered.used, covered.of, writeOf(what)),
       );
     } else {
       await ask(
@@ -3167,7 +3175,7 @@ const COMMANDS = {
           tool,
           what,
           allowanceOutcome(op.id, covered.used),
-          allowanceNotice(request, covered.used),
+          allowanceNotice(request, covered.used, undefined, writeOf(what)),
         );
       } else {
         await ask(

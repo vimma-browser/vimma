@@ -1005,23 +1005,54 @@ export function coveredBy(held, service, op, request, rev, container) {
 export const allowanceOutcome = (op, n, of = ALLOWANCE_WRITES) => `writes of ${op}, ${n} of ${of}`;
 
 /**
- * A covered write's notice and transcript line (behaviour 42): the service, the method and the
- * whole address, with its number.
+ * A covered write's notice and transcript line (behaviour 42): the service, the method, the
+ * whole address and the body's fields as its question would show them, with its number, so that
+ * the user sees what each write the allowance lets through sends without opening the site.
  * @param {Pick<ApiRequest, "service" | "method" | "url">} request @param {number} n
  * @param {number} [of]  the allowance's count (takeWrite's `of`)
+ * @param {unknown} [write]  the call's `what.write`: `fields`, each name and value as
+ *   api-agent.mjs escaped and cut them, and `more`, how many it left out
  */
-export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES) =>
-  `${request.service} ${request.method} ${request.url} (allowed, ${n} of ${of})`;
+export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES, write = undefined) =>
+  `${request.service} ${request.method} ${request.url}${fieldsText(write)} (allowed, ${n} of ${of})`;
+
+/**
+ * A write's fields as a covered write's notice names them: ` product 3, quantity 1`, the rest
+ * counted, ` no body` without any; "" when the caller passed none.
+ * @param {unknown} write
+ */
+function fieldsText(write) {
+  if (!write || typeof write !== "object") return "";
+  const w = /** @type {{ fields?: unknown, more?: unknown, graphql?: unknown }} */ (write);
+  // A GraphQL write names its operation, then its variables, as its question does.
+  const gql = typeof w.graphql === "string" ? ` ${w.graphql}` : "";
+  const fields = Array.isArray(w.fields)
+    ? w.fields.filter(
+        (f) =>
+          f && typeof f === "object" && typeof f.name === "string" && typeof f.value === "string",
+      )
+    : [];
+  const more = Number(w.more) || 0;
+  const shown = fields.map((f) => `${f.name} ${f.value}`);
+  if (more) shown.push(`+ ${more} more`);
+  if (!shown.length) return `${gql} ${gql ? "no variables" : "no body"}`;
+  return `${gql} ${shown.join(", ")}`;
+}
 
 /**
  * The status bar's agent segment while allowances are in force (behaviour 42): the one with the
- * fewest writes left, and how many more there are; null with none.
+ * fewest writes left, and how many more allowances there are; null with none. It names the
+ * service and the writes, not the operation: an id such as `post-api-basket-items` is Vimma's
+ * word, not the user's, and the question that made the allowance showed its address.
  * @param {readonly { left: number, data: unknown }[]} allowances
  */
 export function allowanceStatus(allowances) {
-  if (!allowances.length) return null;
   const first = [...allowances].sort((a, b) => a.left - b.left)[0];
-  const d = /** @type {{ service?: unknown, op?: unknown }} */ (first?.data ?? {});
-  const more = allowances.length > 1 ? ` +${allowances.length - 1}` : "";
-  return `▲ ${String(d.service)} ${String(d.op)} ${first?.left} left${more}`;
+  if (!first) return null;
+  const d = /** @type {{ service?: unknown }} */ (first.data ?? {});
+  // The others are counted as allowances, so that `+1` is not read as one more write.
+  const others = allowances.length - 1;
+  const more = others ? ` +${others} ${others === 1 ? "allowance" : "allowances"}` : "";
+  const writes = first.left === 1 ? "write" : "writes";
+  return `▲ ${String(d.service)} ${first.left} more ${writes}${more}`;
 }

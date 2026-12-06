@@ -1422,10 +1422,12 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "site | example.com",
       "recorded | 2026-12-04 · 2 operations seen · 2 requests not recorded (order or payment) · " +
         "1 request not recorded (telemetry)",
-      "operation | get-api-basket · GET example.com/api/basket · read · seen 3 · " +
-        "sends Accept application/x.shop+json;version=2",
-      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
-        "sends Content-Type application/vnd.shop+json",
+      // Behaviour 14: a row leads with what a person can check against the address bar, its
+      // method and path; the id the agent names it by comes last.
+      "operation | GET /api/basket · read · seen 3 times · sends Accept " +
+        "application/x.shop+json;version=2 · id get-api-basket",
+      "operation | POST /api/basket/items · write · seen 2 times · sends Content-Type " +
+        "application/vnd.shop+json · id post-api-basket-items",
       "value | storeId K204",
       'value | "X-Odd\\u202e" 1 · no operation takes it',
       "value | q oat · never sent: a search's words are the agent's",
@@ -1526,8 +1528,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     ]);
     expect(text).not.toContainEqual(expect.stringMatching(/^(base|spec|auth|token) \|/));
     expect(text).toContain(
-      "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
-        "not kept",
+      "operation | POST /api/basket/items · write · seen 2 times · not kept · id " +
+        "post-api-basket-items",
     );
     // recorded-apis decision 63: p in a kept recorded service's view opens its picker.
     expect(view.pick).toBe(true);

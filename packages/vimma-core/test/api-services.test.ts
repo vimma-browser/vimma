@@ -62,7 +62,7 @@ describe("parseApiCommand", () => {
     expect(parseApiCommand("record shop")).toEqual({ kind: "record", name: "shop" });
     expect(parseApiCommand("  record   my-shop2 ")).toEqual({ kind: "record", name: "my-shop2" });
     expect(parseApiCommand("record stop")).toEqual({ kind: "record-stop" });
-    // Decision 69: no name takes one from the tab's site.
+    // Decision 70: no name takes one from the tab's site.
     expect(parseApiCommand("record")).toEqual({ kind: "record", name: null });
     expect(parseApiCommand("  record ")).toEqual({ kind: "record", name: null });
     for (const text of ["record Shop", "record shop now", "record stop now", "record 1x"]) {
@@ -1121,7 +1121,7 @@ describe("the operations seen under only", () => {
 // says, with its reason for every stop but the command's.
 describe("the recording's question and stop notices", () => {
   test("the question names the site and the name, the risk first, then what is kept", () => {
-    // Decision 69: the risk first, and what is kept in a person's words.
+    // Decision 70: the risk first, and what is kept in a person's words.
     expect(recordQuestion("shop.example", "shop")).toBe(
       'Record shop.example as "shop"? The site may not allow automated use and may restrict ' +
         "your account. Vimma keeps how its requests are built, and of their values only fixed " +
@@ -1145,7 +1145,7 @@ describe("the recording's question and stop notices", () => {
     );
   });
 
-  // Decision 69: a name from the registrable domain, so that `:api record` alone is enough.
+  // Decision 70: a name from the registrable domain, so that `:api record` alone is enough.
   test("a recording's name from its site", () => {
     expect(recordName("k-ruoka.fi")).toBe("k-ruoka");
     expect(recordName("shop.example")).toBe("shop");

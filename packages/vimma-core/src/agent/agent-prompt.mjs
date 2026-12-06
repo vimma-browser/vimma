@@ -67,7 +67,7 @@ const MAX_COUNT_DIGITS = 4;
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
  *   shareSignIn?: unknown, record?: unknown, stop?: unknown, media?: unknown, values?: unknown,
- *   searches?: unknown, refused?: unknown,
+ *   searches?: unknown, routes?: unknown, refused?: unknown,
  *   newSite?: { site?: unknown, key?: unknown } | null,
  *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null,
  *   typed?: (SentWhat & { text?: unknown, site?: unknown }) | null }} What
@@ -398,6 +398,9 @@ function shownPath(path) {
   return { text, cut: text !== whole, whole };
 }
 
+/** An id or a name whole, escaped as shownId escapes it but never cut, for `:mcp request`. */
+const wholeId = (/** @type {string} */ s) => (PLAIN_ID.test(s) ? s : escaped(s));
+
 /** A list of ids in a question's `what`, which the gate passes as plain data. @param {unknown} v */
 const idsOf = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
 
@@ -441,8 +444,8 @@ const valuesOf = (v) =>
   );
 
 /**
- * The question's parts for the values a keep writes: `· keeps 3 values the site sent every time:
- * storeId K204, …` and `and 4 more` past SHOWN_VALUES; `cut(true)` when a name or value was cut
+ * The question's parts for the values a keep writes: `· always sends storeId K204, …, as the
+ * site did`, with `and 4 more` past SHOWN_VALUES; `cut(true)` when a name or value was cut
  * or values were left to count, so that the hint names `:mcp request`.
  * @param {unknown} v @param {(cut: boolean) => void} cut @returns {Part[]}
  */
@@ -450,11 +453,7 @@ function valueParts(v, cut) {
   const values = valuesOf(v);
   if (!values.length) return [];
   /** @type {Part[]} */
-  const parts = [
-    {
-      text: ` · keeps ${count(values.length)} value${values.length === 1 ? "" : "s"} the site sent every time: `,
-    },
-  ];
+  const parts = [{ text: " · always sends " }];
   for (const [i, [name, value]] of values.slice(0, SHOWN_VALUES).entries()) {
     const n = shownId(name);
     const val = shownId(value);
@@ -466,6 +465,7 @@ function valueParts(v, cut) {
     cut(true);
     parts.push({ text: ` and ${count(values.length - SHOWN_VALUES)} more` });
   }
+  parts.push({ text: ", as the site did" });
   return parts;
 }
 
@@ -514,104 +514,220 @@ function recordedIds(w) {
   };
 }
 
+/** The columns of the agent's purpose in a recorded proposal's question (behaviour 17). */
+const PURPOSE_COLUMNS = 60;
+
 /**
- * What a question says of its searches sent by `POST` (recorded-apis behaviour 68).
- * @param {number} n
+ * Each operation of a recorded proposal as a person reads it (behaviour 17), as the gate passes
+ * them: [id, method, where, GraphQL name or ""] of strings; an entry of another shape is
+ * dropped, and its id is shown in its place.
+ * @param {What} w @returns {Map<string, [string, string, string]>}
  */
-const searchesWord = (n) =>
-  n === 1
-    ? "a search sent by POST: a write, asked, unless kept as a read"
-    : "searches sent by POST: writes, asked, unless kept as reads";
+function routesOf(w) {
+  /** @type {Map<string, [string, string, string]>} */
+  const routes = new Map();
+  for (const r of Array.isArray(w.routes) ? w.routes : []) {
+    if (Array.isArray(r) && r.length === 4 && r.every((part) => typeof part === "string")) {
+      const [id, method, where, name] = /** @type {string[]} */ (r);
+      routes.set(/** @type {string} */ (id), [
+        /** @type {string} */ (method),
+        /** @type {string} */ (where),
+        /** @type {string} */ (name),
+      ]);
+    }
+  }
+  // Behaviour 68: a search sent by `POST` comes with its method and path.
+  for (const [id, method, path] of searchesOf(w)) {
+    if (!routes.has(id)) routes.set(id, [method, path, ""]);
+  }
+  return routes;
+}
+
+/**
+ * The parts naming each of `ids` (behaviour 17): its method and path, which the site chose, so
+ * each its own bidi run, escaped and cut as an id is (shownId, shownPath), and a GraphQL
+ * operation's name; with its id after them when another listed id has the same, so that no two
+ * read alike; its id alone without a route.
+ * @param {string[]} ids @param {Map<string, [string, string, string]>} routes
+ * @param {string[]} listed  every id the question lists
+ * @param {(cut: boolean) => void} cut
+ * @returns {Map<string, Part[]>}
+ */
+function routeParts(ids, routes, listed, cut) {
+  /** Each listed id's route as the question shows it, cut, or null without a route. */
+  const shownRoute = (/** @type {string} */ id) => {
+    const r = routes.get(id);
+    if (!r) return null;
+    const [method, where, name] = r;
+    return { m: shownId(method), path: shownPath(where), gql: name ? shownId(name) : null };
+  };
+  const textOf = (/** @type {ReturnType<typeof shownRoute>} */ r) =>
+    r ? `${r.m.text} ${r.path.text} ${r.gql?.text ?? ""}` : null;
+  // Counted on the shown text, after the cuts: two paths that differ only where a cut falls
+  // read alike, so each is told apart by its id.
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const id of listed) {
+    const t = textOf(shownRoute(id));
+    if (t !== null) counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  /** @type {Map<string, Part[]>} */
+  const out = new Map();
+  for (const id of ids) {
+    const r = shownRoute(id);
+    const shown = shownId(id);
+    if (!r) {
+      cut(shown.cut);
+      out.set(id, [{ text: shown.text, isolate: "ltr" }]);
+      continue;
+    }
+    const clash = (counts.get(/** @type {string} */ (textOf(r))) ?? 0) > 1;
+    cut(r.m.cut || r.path.cut || !!r.gql?.cut || (clash && shown.cut));
+    out.set(id, [
+      { text: r.m.text },
+      { text: " " },
+      { text: r.path.text, isolate: "ltr" },
+      ...(r.gql
+        ? [{ text: " " }, { text: r.gql.text, isolate: /** @type {const} */ ("ltr") }]
+        : []),
+      ...(clash
+        ? [{ text: " " }, { text: shown.text, isolate: /** @type {const} */ ("ltr") }]
+        : []),
+    ]);
+  }
+  return out;
+}
+
+/**
+ * The agent's purpose as a recorded proposal's question shows it (agent-apis behaviour 36): in
+ * quotes and escaped, so that it cannot pass for Vimma's words, and cut at PURPOSE_COLUMNS, so
+ * that it leaves room for the facts after it; `:mcp request` shows it whole.
+ * @param {unknown} purpose @returns {{ text: string, cut: boolean }}
+ */
+function shownPurpose(purpose) {
+  const whole = clean(purpose);
+  const text = truncate(whole, PURPOSE_COLUMNS, "end");
+  return { text: exact(quoteLikes(JSON.stringify(text))), cut: text !== whole };
+}
+
+/**
+ * Quote marks other than `"` (typographic, guillemets, full-width, CJK corner brackets) as
+ * \u escapes: the purpose comes before Vimma's facts, and one of them could look like the end
+ * of its quotes. Letters outside ASCII stay as they are.
+ * @param {string} s
+ */
+const quoteLikes = (s) =>
+  s.replace(
+    /[\p{Pi}\p{Pf}\uFF02\uFF07\u2033\u2036\u3003\u300C-\u300F\u301D-\u301F]/gu,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 
 /**
  * A recorded service's proposal as its question shows it (docs/specs/recorded-apis.md behaviours
- * 17 and 19): its name, the site in bold, the purpose in quotes, how many of the seen operations
- * it asks about, and each of them by its id, reads first. Every id is its own bidi run, escaped
- * and cut (shownId); `cut` says whether one was, so that the hint names `:mcp request`. The
- * agent's purpose comes last, after Vimma's own facts, so that it cannot pass for the count or
- * the ids (as a published API's proposal, agent-apis review of Delivery 11).
+ * 17 and 19): who asks to use which site as which service, the agent's purpose in quotes, then
+ * Vimma's facts: the reads, the changes (writes, asked each time) and the searches sent by `POST`
+ * that `r` would keep as reads, each by its method and path (routeParts), the values sent every
+ * time, the media types, and how many of the recorded operations it asks about. `cut` says
+ * whether anything was cut, so that the hint names `:mcp request`.
  * @param {What} w
  * @returns {{ parts: Part[], cut: boolean }}
  */
 function recordedParts(w) {
   const { reads, writes, searches } = recordedIds(w);
+  const searchIds = searches.map(([id]) => id);
+  const listed = [...reads, ...writes, ...searchIds];
   const total = Number(w.total);
-  const n = reads.length + writes.length + searches.length;
   const of = Number.isSafeInteger(total) ? count(total) : "?";
   let cut = false;
-  /** @param {string[]} ids @param {string} kind @returns {Part[]} */
-  const group = (ids, kind) => {
-    /** @type {Part[]} */
-    const parts = [];
-    for (const id of ids) {
-      const shown = shownId(id);
-      cut ||= shown.cut;
-      if (parts.length) parts.push({ text: ", " });
-      parts.push({ text: shown.text, isolate: "ltr" });
-    }
-    return parts.length ? [...parts, { text: ` (${kind})` }] : [];
-  };
-  const r = group(reads, "reads");
-  // A write asks, and under a grant `m` may cover more of its operation (behaviours 26 and 36).
-  const wr = group(writes, "writes, asked");
-  // Behaviour 68: each search sent by `POST` with its method and path, which the site chose, so
-  // each is escaped and cut as an id is; `r` labels them, so the user sees what they label.
+  const routes = routesOf(w);
+  const named = routeParts(listed, routes, listed, (c) => (cut ||= c));
+  /** @param {string[]} ids @param {string} what @returns {Part[]} */
+  const group = (ids, what) =>
+    ids.length
+      ? [
+          { text: `${what} (` },
+          ...ids.flatMap((id, i) => [
+            ...(i ? [{ text: ", " }] : []),
+            .../** @type {Part[]} */ (named.get(id)),
+          ]),
+          { text: ")" },
+        ]
+      : [];
+  const lists = [
+    group(reads, `${count(reads.length)} read${reads.length === 1 ? "" : "s"}`),
+    // A write asks, and under a grant `m` may cover more like it (behaviours 26 and 36).
+    group(writes, changesText(writes.length)),
+    // Behaviour 68: `r` keeps these as reads, so the user sees what it labels.
+    group(searchIds, searchesText(searchIds.length)),
+  ].filter((parts) => parts.length);
+  const purpose = shownPurpose(w.purpose);
+  cut ||= purpose.cut;
+  const widen = w.widen === true;
   /** @type {Part[]} */
-  const se = [];
-  for (const [id, method, path] of searches) {
-    const shownIdText = shownId(id);
-    const pathShown = shownPath(path);
-    cut ||= shownIdText.cut || pathShown.cut;
-    if (se.length) se.push({ text: ", " });
-    se.push(
-      { text: shownIdText.text, isolate: "ltr" },
-      { text: ` ${clean(method)} ` },
-      { text: pathShown.text, isolate: "ltr" },
-    );
-  }
-  if (se.length) se.push({ text: ` (${searchesWord(searches.length)})` });
-  const lists = [r, wr, se].filter((parts) => parts.length);
+  const head = widen
+    ? [
+        { text: "asks to add to", warn: true },
+        { text: " " },
+        { text: clean(w.name), isolate: "ltr" },
+        { text: " on " },
+        { text: clean(w.site), strong: true, isolate: "ltr" },
+      ]
+    : [
+        { text: "asks to use", warn: true },
+        { text: " " },
+        { text: clean(w.site), strong: true, isolate: "ltr" },
+        { text: " as " },
+        { text: clean(w.name), isolate: "ltr" },
+      ];
   return {
     parts: [
-      { text: clean(w.name), isolate: "ltr" },
-      { text: " (recorded) on " },
-      { text: clean(w.site), strong: true, isolate: "ltr" },
-      {
-        text:
-          ` · ${w.widen === true ? "adds " : ""}${count(n)} of ${of} ` +
-          `operation${total === 1 ? "" : "s"}: `,
-      },
-      ...lists.flatMap((parts, i) => [...(i ? [{ text: "; " }] : []), ...parts]),
+      ...head,
+      { text: " for " },
+      // The agent's words in quotes and escaped (agent-apis behaviour 36), so that they cannot
+      // pass for Vimma's; first, since they say why the rest is asked.
+      { text: purpose.text, isolate: "auto" },
+      { text: ": " },
+      ...lists.flatMap((parts, i) => [...(i ? [{ text: " · " }] : []), ...parts]),
       // Behaviour 19: a `t` lets the conversation read through the added operations with the
-      // agent workspace's sign-in, which the question says before the agent's words.
-      ...(w.widen === true && w.signIn === "workspace"
+      // agent workspace's sign-in.
+      ...(widen && w.signIn === "workspace"
         ? [{ text: " · its calls use the agent workspace's sign-in" }]
         : []),
       // Behaviour 60: the values a keep writes, which came from the site's traffic, each name
       // and value its own bidi run, escaped and cut as an id is (M90); the rest counted.
       ...valueParts(w.values, (c) => (cut ||= c)),
       // Behaviour 60: the media types the recording kept, which come from the site's traffic,
-      // each its own bidi run before the agent's words.
-      ...mediaOf(w.media, new Set([...reads, ...writes])).flatMap(([header, type, ids]) => [
+      // each its own bidi run; `each` when every listed operation sends it.
+      ...mediaOf(w.media, new Set(listed)).flatMap(([header, type, ids]) => [
         { text: ` · sends ${header} ` },
         { text: clean(type), isolate: /** @type {const} */ ("ltr") },
         { text: " with " },
-        ...ids.flatMap((id, i) => {
-          const shown = shownId(id);
-          cut ||= shown.cut;
-          return [
-            ...(i ? [{ text: ", " }] : []),
-            { text: shown.text, isolate: /** @type {const} */ ("ltr") },
-          ];
-        }),
+        ...(ids.length === listed.length
+          ? [{ text: "each" }]
+          : ids.flatMap((id, i) => [
+              ...(i ? [{ text: ", " }] : []),
+              .../** @type {Part[]} */ (named.get(id) ?? []),
+            ])),
       ]),
-      // In quotes and escaped, labelled as the agent's words (agent-apis behaviour 36).
-      { text: " · the agent says " },
-      { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
+      {
+        text: ` · ${widen ? "adds " : ""}${count(listed.length)} of the ${of} request${total === 1 ? "" : "s"} recorded`,
+      },
     ],
     cut,
   };
 }
+
+/** What a recorded proposal's question says of its writes (behaviour 26). @param {number} n */
+const changesText = (n) => `${count(n)} change${n === 1 ? "" : "s"}, asked each time`;
+
+/**
+ * What a question says of its searches sent by `POST` (recorded-apis behaviour 68).
+ * @param {number} n
+ */
+const searchesText = (n) =>
+  n === 1
+    ? "1 search sent by POST, asked each time unless r keeps it as a read"
+    : `${count(n)} searches sent by POST, asked each time unless r keeps them as reads`;
 
 /**
  * The site whose sign-in a recorded service's call carries (docs/specs/recorded-apis.md
@@ -1027,8 +1143,8 @@ export function requestView(q) {
     // recorded-apis behaviour 41: the call that raised the question, whole.
     return {
       title:
-        `${CHECKPOINT_GLYPH} ${askerText(q)} wants to call ${clean(w.service)} with the agent ` +
-        `workspace's sign-in on ${clean(w.site)}`,
+        `${CHECKPOINT_GLYPH} ${askerText(q)} wants to use your sign-in on ${clean(w.site)} for ` +
+        `${clean(w.service)} in every chat`,
       body: typeof w.whole === "string" ? shownWhole(w.whole) : "",
       answer: "y or n",
     };
@@ -1052,10 +1168,12 @@ export function requestView(q) {
     };
   }
   if (isProposal(q) && w.recorded === true) {
-    // docs/specs/recorded-apis.md behaviour 17: the question cuts long ids; here each is whole,
-    // in quotes, a read or a write, and a widening marks the ones it adds (behaviour 19).
+    // docs/specs/recorded-apis.md behaviour 17: the question cuts long paths and ids; here each
+    // operation is whole, by its method and path and its id in quotes, a read or a write, and a
+    // widening marks the ones it adds (behaviour 19); the agent's purpose whole, in quotes.
     const reads = new Set(idsOf(w.reads));
     const added = new Set(w.widen === true ? idsOf(w.added) : []);
+    const routes = routesOf(w);
     /** Each id's kept media types, as `, sends Accept "<type>"`. @type {Map<string, string>} */
     const sends = new Map();
     for (const [header, type, ids] of mediaOf(w.media)) {
@@ -1063,31 +1181,37 @@ export function requestView(q) {
         sends.set(id, `${sends.get(id) ?? ""}, sends ${header} ${JSON.stringify(type)}`);
       }
     }
-    // Behaviour 68: a search sent by POST, whole, with what `r` makes of it.
-    const searches = new Map(searchesOf(w).map(([id, method, path]) => [id, { method, path }]));
-    const kind = (/** @type {string} */ id) => {
-      const s = searches.get(id);
-      return s
-        ? `write; a search sent by ${clean(s.method)} to ${shownPath(s.path).whole}, a read if kept with r`
+    // Behaviour 68: a search sent by POST, with what `r` makes of it.
+    const searches = new Set(searchesOf(w).map(([id]) => id));
+    const kind = (/** @type {string} */ id) =>
+      searches.has(id)
+        ? "write; a search, a read if kept with r"
         : reads.has(id)
           ? "read"
           : "write";
-    };
-    const lines = idsOf(w.only).map(
-      (id) =>
-        `${JSON.stringify(id)} (${kind(id)}${added.has(id) ? ", added" : ""})` +
-        `${sends.get(id) ?? ""}`,
-    );
+    const lines = idsOf(w.only).map((id) => {
+      const r = routes.get(id);
+      const route = r
+        ? `${clean(r[0])} ${shownPath(r[1]).whole}${r[2] ? ` ${wholeId(r[2])}` : ""} `
+        : "";
+      return (
+        `${route}(${kind(id)}${added.has(id) ? ", added" : ""}) · ${JSON.stringify(id)}` +
+        `${sends.get(id) ?? ""}`
+      );
+    });
     // Behaviour 60: each value a keep writes, whole, as the file will hold it.
     const kept = valuesOf(w.values).map(
       ([name, value]) => `kept: ${JSON.stringify(name)} = ${JSON.stringify(value)}`,
     );
+    const title =
+      w.widen === true
+        ? `asks to add to ${clean(w.name)} on ${clean(w.site)}`
+        : `asks to use ${clean(w.site)} as ${clean(w.name)}`;
     return {
-      title:
-        `${CHECKPOINT_GLYPH} ${askerText(q)} ${w.widen === true ? "proposes to widen" : "proposes"} ` +
-        `${clean(w.name)} (recorded) on ${clean(w.site)}`,
+      title: `${CHECKPOINT_GLYPH} ${askerText(q)} ${title}`,
       body: shownWhole(
-        `${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}` +
+        `the agent says: ${JSON.stringify(String(w.purpose ?? ""))}\n` +
+          `${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}` +
           `${kept.length ? `\n${kept.join("\n")}` : ""}`,
       ),
       answer: w.widen === true ? "t or n" : searches.size ? "t, r, k or n" : "t, k or n",
@@ -1137,15 +1261,18 @@ const SIGN_IN_URL_COLUMNS = 120;
 function signInAskParts(w) {
   const name = clean(w.service);
   const n = Number(w.batch);
+  // Said from the user's side: they signed in on the site in the agent workspace and expect the
+  // chat to use that sign-in; the setting's name is in the notice after the answer.
   return [
-    { text: "wants to call ", warn: true },
-    { text: name, warn: true, isolate: "ltr" },
-    { text: " with the agent workspace's sign-in on ", warn: true },
+    { text: "wants to use your sign-in on ", warn: true },
     { text: clean(w.site), strong: true, isolate: "ltr" },
-    { text: ": this conversation has none of its own. Allow it for " },
-    { text: name, isolate: "ltr" },
-    { text: ", in every conversation? · it starts with " },
-    ...(Number.isSafeInteger(n) && n > 1 ? [{ text: `${count(n)} requests, the first ` }] : []),
+    { text: " for ", warn: true },
+    { text: name, warn: true, isolate: "ltr" },
+    { text: " in every chat", warn: true },
+    { text: ": it is the agent workspace's, and this chat's own tabs are not signed in · " },
+    {
+      text: Number.isSafeInteger(n) && n > 1 ? `first of ${count(n)} requests ` : "first call ",
+    },
     { text: clean(w.method), strong: true },
     { text: " " },
     ...urlParts(truncate(displayUrl(clean(w.url)), SIGN_IN_URL_COLUMNS, "end"), clean(w.host)),
@@ -1194,18 +1321,35 @@ const MORE_VALUE_COLUMNS = 40;
  * The `m` of a write's question that offers a standing allowance (docs/specs/agent-apis.md
  * behaviour 50, decision 42): `· m this and 10 more issues/add-labels in o/r, any issue_number`.
  * The fixed values are the agent's, cleaned to one line and cut; empty when `m` is not offered.
- * @param {unknown} more  the question's `what.more`
+ * A recorded service's (`what.session`) says what the allowance covers in the user's terms
+ * (recordedMore), since its operation's id is a word Vimma made and the question above shows the
+ * method and address (recorded-apis behaviour 36).
+ * @param {What} w  the question's `what`
  */
-function moreHint(more) {
+function moreHint(w) {
+  const more = w.more;
   if (!more || typeof more !== "object") return "";
   const m = /** @type {Record<string, unknown>} */ (more);
+  const n = Number(m.count) || 0;
+  if (sessionOf(w)) return ` · m this and ${n} more ${recordedMore(m)}`;
   const fixed = Array.isArray(m.fixed)
     ? m.fixed.map((f) => truncate(clean(f?.value), MORE_VALUE_COLUMNS, "end"))
     : [];
   const place = fixed.length ? ` in ${fixed.join("/")}` : "";
   const free = typeof m.free === "string" ? `, any ${clean(m.free)}` : "";
-  return ` · m this and ${Number(m.count) || 0} more ${clean(m.op)}${place}${free}`;
+  return ` · m this and ${n} more ${clean(m.op)}${place}${free}`;
 }
+
+/**
+ * What a recorded write's allowance covers, in the words of its `m` (recorded-apis behaviour
+ * 36): the address of the question above it, its last path argument any id when it is free,
+ * and any values of the body's shape.
+ * @param {Record<string, unknown>} m  the question's `what.more`
+ */
+const recordedMore = (m) =>
+  typeof m.free === "string"
+    ? "to this address with any last id, any values"
+    : "to this address, any values";
 
 /**
  * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
@@ -1216,10 +1360,10 @@ function moreHint(more) {
 export function moreNotice(q) {
   const w = q.what ?? {};
   const session = sessionOf(w);
-  const signIn = session ? ` with ${whoseSignIn(w)} sign-in on ${session},` : "";
+  const signIn = session ? `, with ${whoseSignIn(w)} sign-in on ${session},` : "";
   return (
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
-    `${moreHint(w.more).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
+    `${moreHint(w).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
     "grant ends (ctrl+b shift+a ends it)"
   );
 }
@@ -1244,7 +1388,9 @@ export function moreLogWhy(q) {
 export function moreAnswerText(q) {
   const more = q.what?.more;
   const m = more && typeof more === "object" ? /** @type {Record<string, unknown>} */ (more) : {};
-  return `→ you allowed this and ${Number(m.count) || 0} more of ${clean(m.op)}`;
+  return sessionOf(q.what ?? {})
+    ? `→ you allowed this and ${Number(m.count) || 0} more ${recordedMore(m)}`
+    : `→ you allowed this and ${Number(m.count) || 0} more of ${clean(m.op)}`;
 }
 
 /**
@@ -1297,22 +1443,19 @@ function checkpointLine(q, who, slot) {
         { text: " " },
         ...who,
         { text: " " },
-        { text: w.widen === true ? "proposes to widen" : "proposes", warn: true },
-        { text: " " },
         ...parts,
       ],
-      // As a published API's proposal (agent-apis behaviours 30 and 55); a tried recorded service
-      // reads only (recorded-apis behaviour 18), which the hint says beside the writes it lists.
-      // `k` keeps, confirms and turns the listed writes on (behaviour 17, decision 27); a
-      // widening's `:api keep` does when it will (behaviour 19, recorded-propose keptWrite).
-      // Behaviour 68: `r` keeps as `k` does and labels the searches reads; its hint says that
-      // writes are on when the proposal lists another write.
+      // As a published API's proposal (agent-apis behaviours 30 and 55), the keep first, since
+      // the user who recorded the site means to keep it; a tried recorded service reads only
+      // (recorded-apis behaviour 18), which `t` says. `k` keeps and turns the listed changes on,
+      // each asked (behaviour 17, decision 27), which the list says; a widening's `:api keep`
+      // does when it will (behaviour 19, recorded-propose keptWrite). Behaviour 68: `r` keeps as
+      // `k` does and labels the searches reads.
       hint:
-        `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}, reads only` +
-        `${readsHint(w)}` +
-        `${w.widen === true ? "" : idsOf(w.writes).length ? " · k keep, writes on" : " · k keep"}` +
+        `${w.widen === true ? "" : "k keep · "}${readsHint(w)}` +
+        `t try, reads only, ${w.lifetime === "conversation" ? "in this conversation" : "until this agent quits"}` +
         ` · n no${cut ? ` · ${show}` : ""}` +
-        `${w.widen === true && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, writes on` : ""}`,
+        `${w.widen === true && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, changes asked each time` : ""}`,
     };
   }
   if (q.tool === API_PROPOSE) {
@@ -1352,7 +1495,6 @@ function checkpointLine(q, who, slot) {
     };
   }
   if (isSignInAsk(q)) {
-    const name = clean(w.service);
     return {
       parts: [
         { text: CHECKPOINT_GLYPH, warn: true },
@@ -1362,9 +1504,7 @@ function checkpointLine(q, who, slot) {
         ...signInAskParts(w),
       ],
       // recorded-apis behaviour 41: `y` and `n` only; a count, `a` and `m` are no answer to it.
-      hint:
-        "y allow · n no, each conversation signs in itself · " +
-        `:api set ${name} shared_sign_in on|off changes it`,
+      hint: "y yes, in every chat · n no, sign in in this chat's own tab",
     };
   }
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
@@ -1401,7 +1541,7 @@ function checkpointLine(q, who, slot) {
       // agent-apis behaviour 50: under a grant, `m` allows more writes of this operation (10,
       // or 50 for a recorded service: recorded-apis behaviour 36), and the hint says which path
       // arguments stay as they are and which one is free.
-      hint: `y send it${moreHint(w.more)} · n stop · :mcp request shows it whole`,
+      hint: `y send it${moreHint(w)} · n stop · :mcp request shows it whole`,
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
@@ -1680,7 +1820,16 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
         ...(session && age ? [{ text: ` · ${age}` }] : []),
       ];
     } else if (q.tool === "vimma_api_find") {
-      parts = [...head, { text: clean(w.detail), isolate: "auto" }];
+      // What the agent does, not its tool's name (findWhat's detail).
+      const say = [{ text: `${AGENT_GLYPH} ` }, ...who];
+      parts =
+        w.service === undefined
+          ? [...say, { text: " wants to list your APIs" }]
+          : [
+              ...say,
+              { text: " wants to search your APIs: " },
+              { text: clean(w.detail), isolate: "auto" },
+            ];
     } else if (q.tool === API_PROPOSE) {
       // docs/specs/agent-apis.md decision 31: without a grant, the download that comes before a
       // proposal's question is asked as any command is (M1), with the address it reads.
@@ -1726,13 +1875,11 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
  * @param {What} w
  */
 function readsHint(w) {
-  const { writes, searches } = recordedIds(w);
+  const { searches } = recordedIds(w);
   if (!searches.length) return "";
-  const what =
-    searches.length === 1
-      ? "the search as a read"
-      : `the ${count(searches.length)} searches as reads`;
-  return ` · r keep, ${what}${writes.length ? ", writes on" : ""}`;
+  return searches.length === 1
+    ? "r keep, the search as a read · "
+    : `r keep, the ${count(searches.length)} searches as reads · `;
 }
 
 /**

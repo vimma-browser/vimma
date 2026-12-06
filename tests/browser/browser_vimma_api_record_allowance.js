@@ -257,23 +257,23 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
       const { q, r } = await answered(conn, agent.call(add(1, 2)), "more");
       Assert.equal(
         hintOf(q),
-        "y send it · m this and 50 more post-api-list-items · n stop · :mcp request shows it whole",
+        "y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole",
       );
       Assert.equal(r?.status, 200, "m sends the write it was pressed on");
       await until(() => shopNoticeText().includes("without asking"), "m says what it allows");
       Assert.equal(
         shopNoticeText(),
-        `allowed shop POST ${URL_ADD} and 50 more post-api-list-items with the agent ` +
+        `allowed shop POST ${URL_ADD} and 50 more to this address, any values, with the agent ` +
           "workspace's sign-in on example.com, without asking, until the grant ends " +
           "(ctrl+b shift+a ends it)",
       );
       Assert.equal((await unasked(agent, add(2))).status, 200);
       Assert.equal((await unasked(agent, add(3, 4))).status, 200);
       await until(
-        () => shopNoticeText() === `shop POST ${URL_ADD} (allowed, 2 of 50)`,
-        "each covered write is a notice with its number",
+        () => shopNoticeText() === `shop POST ${URL_ADD} product 3, quantity 4 (allowed, 2 of 50)`,
+        "each covered write is a notice with its fields and its number",
       );
-      Assert.equal(AgentUi.status()?.allowance, "▲ shop post-api-list-items 48 left");
+      Assert.equal(AgentUi.status()?.allowance, "▲ shop 48 more writes");
       const rows = AgentGate.log.filter(
         (/** @type {GateLogRow} */ e) =>
           e.at >= start && e.tool === "vimma_api_call" && e.outcome === "allowance",
@@ -594,7 +594,7 @@ addShopTask(async function another_operation_shape_or_caller_asks() {
       const pq = await questionOf(one.conn);
       Assert.equal(
         hintOf(pq),
-        "y send it · m this and 50 more patch-api-list-items-p1, any p1 · n stop · " +
+        "y send it · m this and 50 more to this address with any last id, any values · n stop · " +
           ":mcp request shows it whole",
       );
       AgentGate.answer(pq.id, { kind: "once" });
@@ -813,7 +813,7 @@ addShopTask(async function where_m_is_offered_and_a_change_of_the_file_ends_it()
     );
     Assert.equal(
       hintOf(q),
-      "y send it · m this and 50 more mutation-AddToList · n stop · :mcp request shows it whole",
+      "y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole",
     );
     AgentGate.answer(q.id, { kind: "more" });
     await pending;

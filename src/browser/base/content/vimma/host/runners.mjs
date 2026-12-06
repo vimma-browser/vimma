@@ -123,6 +123,24 @@ import {
  * @property {OutlineHost} outline  what the PDF outline needs from the host
  */
 
+/**
+ * `:api <text>` in this window, its outcome on the notice line (docs/specs/agent-apis.md).
+ * @param {WindowState} s
+ * @param {string} text
+ */
+function api(s, text) {
+  s.notice.hide();
+  const said = runApi(s.win, text, (line, options) => s.notice.show(line, options), {
+    field: s.apiToken,
+    openList: () => s.apiList.open(),
+    openLog: (service) => s.mcpLog.openWith({ service }),
+    ask: (question, yes, no) => s.rename.ask(question, yes, no),
+    choose: (question, choices, options) => s.rename.choose(question, choices, options),
+    clear: () => s.notice.hide(),
+  });
+  if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
+}
+
 /** Told by `:source` (config.reload); ConfigHost observes it, so the host never imports it. */
 export const CONFIG_RELOAD_TOPIC = "vimma-config-reload";
 /** Told by `:config` (config.edit), with the window as the subject; ConfigHost observes it. */
@@ -806,18 +824,12 @@ export function hostRunners(host, page) {
     // log <name>]`
     // (docs/specs/agent-apis.md behaviours 5, 26, 32 to 34, 75 and 77, decisions 59 and 60), behind
     // its feature pref.
-    "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
-      s.notice.hide();
-      const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options), {
-        field: s.apiToken,
-        openList: () => s.apiList.open(),
-        openLog: (service) => s.mcpLog.openWith({ service }),
-        ask: (question, yes, no) => s.rename.ask(question, yes, no),
-        choose: (question, choices, options) => s.rename.choose(question, choices, options),
-        clear: () => s.notice.hide(),
-      });
-      if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
-    },
+    "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) =>
+      api(s, t ?? ""),
+    // The api_record action (docs/specs/recorded-apis.md), for a key bound in config.toml: what
+    // `:api record` does.
+    "api.record": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) =>
+      api(s, `record ${t ?? ""}`.trim()),
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
     // agent's window, in the side panel's slot, one panel at a time.
     "agent.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {

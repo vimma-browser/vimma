@@ -40,7 +40,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 
-// Decision 69: the risk first, then what is kept in a person's words.
+// Decision 70: the risk first, then what is kept in a person's words.
 const SENTENCES =
   "The site may not allow automated use and may restrict your account. Vimma keeps how its " +
   "requests are built, and of their values only fixed ones such as a store's id, which you see " +
@@ -89,7 +89,7 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
   await withShopRecording("", async ({ dir }) => {
     const shop = await openShop();
 
-    // Decision 69: the refusal names the way to the agent workspace.
+    // Decision 70: the refusal names the way to the agent workspace.
     const elsewhere =
       "this tab is not in the agent workspace. :ws agent, open the site there, then record";
     Assert.equal(refusal(), elsewhere, "a tab of the user's own workspace");
@@ -144,7 +144,7 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
       "the name shop is taken by apis/shop.toml: choose another name",
       "a published service's name",
     );
-    // Decision 69: a name from the site that another service holds is refused, never changed.
+    // Decision 70: a name from the site that another service holds is refused, never changed.
     await IOUtils.writeUTF8(
       PathUtils.join(apis, "example.toml"),
       'spec = "https://example.com/openapi.json"\nbase = "https://example.com"\n',
@@ -226,7 +226,10 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
     await shopCall(shop, "product", [1]);
     await shopCall(shop, "search", ["oat"]);
     await shopCall(shop, "basket");
-    await until(() => shopStatusText().includes("● rec shop 3"), "the mark counts operations");
+    await until(
+      () => shopStatusText().includes("● rec shop 3 seen"),
+      "the mark counts the operations seen",
+    );
     const other = await BrowserTestUtils.openNewBrowserWindow();
     await until(() => shopStatusText(other).includes("● rec shop 3"), "in every window");
     await BrowserTestUtils.closeWindow(other);
@@ -241,6 +244,15 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
       "the stop says what it saw",
     );
     await until(() => !shopStatusText().includes("● rec"), "the mark goes");
+    await until(
+      () => shopStatusText().includes("○ shop not kept"),
+      "a quiet mark says the recording waits to be kept",
+    );
+    // The feature turned off holds no recording in view, and its mark goes with it.
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+    await until(() => !shopStatusText().includes("not kept"), "off: no mark");
+    await SpecialPowers.popPrefEnv();
+    await until(() => shopStatusText().includes("○ shop not kept"), "on again: the mark is back");
     const seen = await untilShopStopped();
     Assert.equal(seen.reason, "command", "stopped by the command");
     Assert.deepEqual(
@@ -255,20 +267,26 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
       "a stop without a recording says so",
     );
 
-    // A new recording of the name replaces its seen list (behaviour 14).
+    // A new recording of the name replaces its seen list (behaviour 14); while it runs, its
+    // running mark stands for it.
     await startShopRecording(shop);
+    await until(() => !shopStatusText().includes("○ shop not kept"), "one mark for the name");
     await shopCall(shop, "session");
     await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
     ApiRecorder.stop();
+    await until(() => shopStatusText().includes("○ shop not kept"), "it waits to be kept");
     Assert.deepEqual(
       ApiRecorder.seen("shop")?.description.operations.map((op) => op.id),
       ["get-api-session"],
       "the new list replaced the old",
     );
+    // Forgotten, as `:api remove` forgets it, it has no mark.
+    ApiRecorder.forget("shop");
+    await until(() => !shopStatusText().includes("not kept"), "a forgotten recording has no mark");
   });
 });
 
-// Decision 69: `:api record` with no name asks with one from the tab's site, and `y` records
+// Decision 70: `:api record` with no name asks with one from the tab's site, and `y` records
 // under it.
 addShopTask(async function no_name_records_under_the_sites_name() {
   await installShop();

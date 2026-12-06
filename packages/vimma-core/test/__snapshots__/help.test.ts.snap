@@ -292,6 +292,7 @@ Agents
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
   api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
+  api_record                (unbound)                                            Record a site's own requests as an API for agents (:api record)
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
@@ -637,6 +638,7 @@ Agents
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
   api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
+  api_record                (unbound)                                            Record a site's own requests as an API for agents (:api record)
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
