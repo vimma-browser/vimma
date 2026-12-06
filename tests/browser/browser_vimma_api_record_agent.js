@@ -115,9 +115,9 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
     const q = await startQuestion();
     Assert.equal(
       textOf(q),
-      '▲ shop-agent wants to record example.com as "shop". Vimma keeps the shapes of the ' +
-        "site's JSON requests and, of their values, only ones the site sends every time, which you " +
-        "see before they are kept. The site may not allow automated use and may restrict your account.",
+      '▲ shop-agent wants to record example.com as "shop". The site may not allow automated ' +
+        "use and may restrict your account. Vimma keeps how its requests are built, and of their " +
+        "values only fixed ones such as a store's id, which you see first.",
       "the question of :api record, with who asks in front, asked under the grant",
     );
     Assert.equal(questionLine(q, { grantMinutes: 0 }).hint, "y record · n no");

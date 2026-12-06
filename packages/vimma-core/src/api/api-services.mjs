@@ -94,7 +94,7 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "set", name: string, key: "sites", value: string[] }
  *   | { kind: "set", name: string, key: "max_chars", value: number }
  *   | { kind: "only", name: string, add: boolean, entry: string }
- *   | { kind: "record", name: string } | { kind: "record-stop" }
+ *   | { kind: "record", name: string | null } | { kind: "record-stop" }
  *   | { kind: "export", name: string }
  *   | { kind: "refuse", text: string }}
  */
@@ -152,14 +152,16 @@ export function parseApiCommand(text) {
   }
   if (verb === "set") return parseSet(text ?? "", name, rest);
   // recorded-apis behaviours 1 and 4. `stop` is the command, so no recording takes that name.
+  // Without a name the host takes one from the tab's site (decision 68).
   if (verb === "record") {
+    if (name === undefined) return { kind: "record", name: null };
     if (name === "stop" && !rest.length) return { kind: "record-stop" };
-    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: "record", name };
+    if (!rest.length && NAME.test(name)) return { kind: "record", name };
     return {
       kind: "refuse",
       text:
         ":api record takes a name of a-z, 0-9 and -, starting with a letter, for the site of " +
-        "the current tab, or stop",
+        "the current tab (none takes one from the site), or stop",
     };
   }
   if (verb === "rename") {
@@ -939,24 +941,51 @@ export function operationsSeenText(all) {
 export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(count)}`;
 
 /**
- * What a recording keeps and the risk it carries (recorded-apis behaviours 2 and 62, decision
- * 15): the two sentences of `:api record`'s notice, which an agent's start asks in the same words
- * (behaviour 48, decision 30), so that the user learns one question: the shapes, the few values
- * a site sends every time among them, and that the site may not allow automated use.
+ * The risk a recording carries and what it keeps (recorded-apis behaviours 2 and 62, decisions
+ * 15 and 68): the two sentences of `:api record`'s notice, which an agent's start asks in the
+ * same words (behaviour 48, decision 30), so that the user learns one question. The risk comes
+ * first, since it is the part to weigh before `y`.
  */
 export const RECORD_SENTENCES =
-  "Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site " +
-  "sends every time, which you see before they are kept. The site may not allow automated use " +
-  "and may restrict your account.";
+  "The site may not allow automated use and may restrict your account. Vimma keeps how its " +
+  "requests are built, and of their values only fixed ones such as a store's id, which you " +
+  "see first.";
 
 /**
- * The notice before a recording starts (recorded-apis behaviours 2 and 62), answered with `y`
- * or `n`.
+ * The notice before a recording starts (recorded-apis behaviours 2 and 62, decision 68),
+ * answered with `y` or `n`; it says when the site is kept already under another name, since a
+ * second service of one site is rarely what the user meant.
  * @param {string} site  the registrable domain of the current tab
  * @param {string} name  a service name (NAME)
+ * @param {string | null} [keptAs]  the kept recorded service of `site` under another name
  */
-export function recordQuestion(site, name) {
-  return `Record ${site} as ${JSON.stringify(name)}? ${RECORD_SENTENCES}   y record · n no`;
+export function recordQuestion(site, name, keptAs = null) {
+  const kept = keptAs
+    ? ` ${site} is already kept as ${keptAs} (:api record ${keptAs} records it again).`
+    : "";
+  return `Record ${site} as ${JSON.stringify(name)}?${kept} ${RECORD_SENTENCES}   y record · n no`;
+}
+
+/**
+ * The notice once the user's `y` started a recording (recorded-apis decision 68): what to do on
+ * the site, and to reload first, since the requests a page made before the start are not seen.
+ * @param {string} name @param {string} site
+ */
+export const recordStartNotice = (name, site) =>
+  `recording ${name} on ${site}: reload the page, then do what agents will do there ` +
+  "(search, open a product, add one to the basket) · :api record stop when done";
+
+/**
+ * The name `:api record` takes when given none (recorded-apis decision 68): the registrable
+ * domain's first label, `k-ruoka` for `k-ruoka.fi`, held to a service name (NAME).
+ * @param {string} site  a registrable domain, in ASCII
+ */
+export function recordName(site) {
+  const label = (site.toLowerCase().split(".")[0] ?? "").replace(/[^a-z0-9-]/g, "");
+  let name = /^[a-z]/.test(label) ? label : `site-${label}`;
+  // `stop` is the command's own word (parseApiCommand).
+  if (name === "stop") name = "stop-site";
+  return name.slice(0, 32).replace(/-+$/, "");
 }
 
 /**

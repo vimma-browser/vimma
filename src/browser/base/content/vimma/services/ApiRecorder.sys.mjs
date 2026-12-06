@@ -29,11 +29,11 @@
 // payment card fields, the notice) vimma.js hands to `init`, since services/ imports core/ only
 // (ADR-026, decision 4).
 
-import { isLocalHost, isServiceName, serviceFileName } from "../core/apis-file.mjs";
+import { isLocalHost, isServiceName, serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { isOwnHost, readDescription, siteProblem } from "../core/recorded-description.mjs";
 import { RecordingShapes, isJsonType } from "../core/recorded-shape.mjs";
 import { Uncovered, isPageData, isSearchAddress } from "../core/recorded-uncovered.mjs";
-import { recordStopText } from "../core/api-services.mjs";
+import { recordName, recordStopText } from "../core/api-services.mjs";
 import {
   MAX_WAITING,
   MAX_WAITING_CHARS,
@@ -439,6 +439,31 @@ function isAgentContainer(userContextId) {
   );
 }
 
+/**
+ * The site a recording of `tab` would observe (behaviour 1): the registrable domain of its https
+ * page, or why there is none.
+ * @param {MozTabbrowserTab} tab
+ * @returns {{ site: string } | { error: string }}
+ */
+function tabSite(tab) {
+  const uri = tab.linkedBrowser?.currentURI;
+  if (uri?.scheme !== "https") return { error: "the page is not https: only https is recorded" };
+  const host = uri.asciiHost.toLowerCase();
+  /** @type {string | null} */
+  let site = null;
+  if (!isLocalHost(host)) {
+    try {
+      site = Services.eTLD.getBaseDomainFromHost(host);
+    } catch {
+      // An IP address, or a name that is a public suffix: no site to name.
+    }
+  }
+  if (site === null || siteProblem(site) !== null) {
+    return { error: `${host} is a local address or no site's name: nothing to record` };
+  }
+  return { site };
+}
+
 /** Every tab of every browser window. @returns {MozTabbrowserTab[]} */
 function allTabs() {
   /** @type {MozTabbrowserTab[]} */
@@ -448,6 +473,18 @@ function allTabs() {
     if (gBrowser) tabs.push(...gBrowser.tabs);
   }
   return tabs;
+}
+
+/**
+ * The name of the kept recorded service of `site`, or null (decision 68): a new recording with no
+ * name records it again, and one under another name says it is kept.
+ * @param {string} site
+ */
+function keptName(site) {
+  const row = lazy.ApiHost.rows.find(
+    (r) => r.service?.source === "recorded" && r.service.site === site,
+  );
+  return row ? serviceStem(row.fileName) : null;
 }
 
 /**
@@ -1140,9 +1177,11 @@ export const ApiRecorder = {
    * Behaviour 1's refusals, before the notice of behaviour 2, and behaviour 32's: the feature
    * off, a private window, MCP off, a recording already running, a tab outside every agent
    * container (decision 36: the agent workspace's own, or a conversation's), a page that is not
-   * https or is on a local or unnamed host, and a name taken.
-   * @param {BrowserWindow} win @param {string} name
-   * @returns {{ site: string } | { error: string }}
+   * https or is on a local or unnamed host, and a name taken. Without a name, the kept recorded
+   * service of the tab's site is recorded again, or the site gives one (decision 68); `keptAs`
+   * names the kept service of the site that a recording under another name would sit beside.
+   * @param {BrowserWindow} win @param {string | null} name
+   * @returns {{ site: string, name: string, keptAs?: string } | { error: string }}
    */
   check(win, name) {
     if (!featureOn()) return { error: `recorded APIs are off (${API_RECORD_PREF})` };
@@ -1150,7 +1189,9 @@ export const ApiRecorder = {
       return { error: "a private window has no agent workspace to record" };
     }
     if (deps?.mcp.state.enabled !== true) return { error: "MCP is off: :mcp on, then record" };
-    if (!isServiceName(name)) return { error: `a service cannot have the name ${name}` };
+    if (name !== null && !isServiceName(name)) {
+      return { error: `a service cannot have the name ${name}` };
+    }
     // The user is told which recording runs, before the tab's refusals, as behaviour 1 orders them.
     if (recording) {
       return {
@@ -1158,11 +1199,26 @@ export const ApiRecorder = {
       };
     }
     const tab = win.gBrowser?.selectedTab;
-    if (!tab) {
-      return { error: "the current tab is not in the agent workspace: record in a tab of it" };
+    // Decision 68: the user's refusal names the way to the agent workspace; an agent's tab is
+    // always in an agent container, so checkTab's words stay for it.
+    if (!tab || !isAgentContainer(tab.userContextId)) {
+      return {
+        error:
+          "this tab is not in the agent workspace. :ws agent, open the site there, then record",
+      };
     }
-    const checked = this.checkTab(tab, name);
-    return "error" in checked ? { error: checked.error } : checked;
+    let wanted = name;
+    if (wanted === null) {
+      const at = tabSite(tab);
+      if ("error" in at) return at;
+      wanted = keptName(at.site) ?? recordName(at.site);
+    }
+    const checked = this.checkTab(tab, wanted);
+    if ("error" in checked) return { error: checked.error };
+    const keptAs = keptName(checked.site);
+    return keptAs && keptAs !== wanted
+      ? { site: checked.site, name: wanted, keptAs }
+      : { site: checked.site, name: wanted };
   },
 
   /**
@@ -1182,21 +1238,9 @@ export const ApiRecorder = {
     if (!isAgentContainer(tab.userContextId)) {
       return { error: "the current tab is not in the agent workspace: record in a tab of it" };
     }
-    const uri = tab.linkedBrowser?.currentURI;
-    if (uri?.scheme !== "https") return { error: "the page is not https: only https is recorded" };
-    const host = uri.asciiHost.toLowerCase();
-    /** @type {string | null} */
-    let site = null;
-    if (!isLocalHost(host)) {
-      try {
-        site = Services.eTLD.getBaseDomainFromHost(host);
-      } catch {
-        // An IP address, or a name that is a public suffix: no site to name.
-      }
-    }
-    if (site === null || siteProblem(site) !== null) {
-      return { error: `${host} is a local address or no site's name: nothing to record` };
-    }
+    const at = tabSite(tab);
+    if ("error" in at) return at;
+    const { site } = at;
     const taken = nameTaken(name, site);
     if (taken) return { error: taken };
     if (recording) {
