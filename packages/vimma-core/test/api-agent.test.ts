@@ -1575,6 +1575,29 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     expect(own.signature).not.toContain("not approved");
   });
 
+  // Behaviour 29: a stale operation's line says so with the next step, so that an agent uses the
+  // pages at once instead of a call that is refused.
+  test("a stale operation's line ends in stale and the next step; the others do not", () => {
+    const STALE = "  stale: use the site's pages until the user records shop again";
+    const only = ["get-api-products-p1", "post-api-basket-items"];
+    const stale = ["get-api-products-p1", "api:query-SearchProducts"];
+    const r = find("shop", index, { query: "products basket search" }, { only, stale });
+    const lines = r.operations.split("\n");
+    const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
+    expect(line("get-api-products-p1").endsWith(STALE)).toBe(true);
+    expect(line("get-api-products-p1")).toMatch(/\S {2}stale: /);
+    expect(line("post-api-basket-items")).not.toContain("stale");
+    expect(line("api:query-SearchProducts")).toMatch(/\S {2}not approved {2}stale: /);
+    expect(line("api:query-SearchProducts").endsWith(STALE)).toBe(true);
+    const sig = find("shop", index, { operation: "get-api-products-p1" }, { only, stale });
+    expect((sig.signature.split("\n")[1] ?? "").endsWith(STALE)).toBe(true);
+    const fresh = find("shop", index, { operation: "post-api-basket-items" }, { only, stale });
+    expect(fresh.signature).not.toContain("stale");
+    // None stale, the text is as before.
+    const before = find("shop", index, { query: "products" }, { only });
+    expect(find("shop", index, { query: "products" }, { only, stale: [] })).toEqual(before);
+  });
+
   test("an id or words the recording does not hold are the agent's error", () => {
     expect(() =>
       recordedFindResult("shop", index, { operation: "get-nothing" }, { only: null }),

@@ -5047,7 +5047,11 @@ question waits in its conversation for as long as the task runs:
   would be refused: a store's id, or the build number of the site's script, without which a
   shop may answer "Client version is too old". A recording keeps such a value only when the
   page sent the same one in at least three requests and it does not look like a sign-in, an
-  account or a person's details. Your search words are never kept, even when you searched for
+  account or a person's details. A value of the site's edition, its language, version or
+  assortment (`locale=fi_FI`, `assortment=FI`), is kept from a single request, so a search
+  that the page sends only when you click a filter still works with the agent's words alone.
+  When two of the site's requests send one name with two values, each value stays with the
+  requests that sent it, and a keep writes the one its operations use. Your search words are never kept, even when you searched for
   the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
   always the agent's to fill, and a line of one already in the file is not sent. The
   proposal's question lists each one before the agent's purpose
@@ -5100,6 +5104,26 @@ question waits in its conversation for as long as the task runs:
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
+
+##### When the site changes
+
+When a site changes a request, Vimma marks that operation stale and agents use the site's
+pages for it; `:api` shows the service as `stale`. To repair it, record the service again with
+`:api record <name>` and use only the part of the site that changed, such as its search. At the
+stop Vimma asks once, naming what changes and counting what stays:
+
+```text
+shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
+```
+
+`y` replaces only what the new recording saw. The operations you did not use this time stay
+kept as they were, and one that was stale stays stale until a recording sees it again. `n`
+keeps everything as it was. Writes still ask, and every value a `y` writes is listed first.
+
+To add or drop kept operations without recording again, open the service in `:api` (`Enter`)
+and press `p`: the picker shows every recorded operation with the kept ones marked. `space`
+marks or unmarks one, `r` labels a write a read, and `k` keeps the marks at once. Marking a
+write turns writes on for the service, and keeping none turns them off.
 
 ##### Exporting a recorded API as OpenAPI
 

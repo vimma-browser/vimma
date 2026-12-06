@@ -4,7 +4,8 @@
 // A new recording never adds an id to `only`, and a `y` drops the read label (`read_ops`) of every
 // id whose operation changed, went away or is new, since a changed operation may no longer be a
 // read (decision 20). The text names each id as the site made it, so it is
-// escaped and cut as a question shows untrusted ids.
+// escaped and cut as a question shows untrusted ids. Decision 60: a new recording replaces only
+// what it saw, and the kept operations it did not see stay, stale marks included.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
@@ -15,9 +16,17 @@ import {
   diffValues,
   droppedRelabels,
   narrowedOnly,
+  keptAgainNotice,
+  mergedDescription,
   narrowedReadOps,
+  recordedAgain,
   replaceQuestion,
 } from "../src/api/recorded-diff.mjs";
+import {
+  MAX_RECORDED_OPERATIONS,
+  descriptionText,
+  readDescription,
+} from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 
 const shop = (): RecordedDescription =>
@@ -431,23 +440,23 @@ describe("the kept values in the diff (behaviour 60)", () => {
     };
     expect(replaceQuestion({ name: "shop", site: "shop.example", diff })).toBe(
       "shop was recorded again on shop.example: 1 value the site sent every time: storeId K205 " +
-        "(was K204). Replace the kept description and write the values? Nothing is added to " +
-        "only.   y replace · n keep the old one",
+        "(was K204). Replace what it saw and write the values? Agents get no new operation.   " +
+        "y replace · n keep the old one",
     );
   });
 });
 
 describe("diffText", () => {
   test("says when nothing changed", () => {
-    expect(diffText(none)).toBe("no operation added, gone or changed");
+    expect(diffText(none)).toBe("no operation changed");
   });
 
   test("names each group with its count and ids, and the ids gone from only", () => {
     expect(
       diffText({ added: ["get-a", "get-b"], gone: [WRITE], changed: [READ], onlyGone: [WRITE] }),
     ).toBe(
-      `2 added: get-a, get-b · 1 gone: ${WRITE} · 1 changed: ${READ} · ` +
-        `removed from only: ${WRITE}`,
+      `2 new, not kept: get-a, get-b · 1 gone: ${WRITE} · 1 changed: ${READ} · ` +
+        `agents can no longer call: ${WRITE}`,
     );
     expect(diffText({ ...none, changed: [GQL] })).toBe(`1 changed: ${GQL}`);
   });
@@ -455,7 +464,7 @@ describe("diffText", () => {
   test(`shows at most ${MAX_SHOWN_IDS} ids of a group and counts the rest`, () => {
     const ids = Array.from({ length: MAX_SHOWN_IDS + 3 }, (_, i) => `get-api-${i}`);
     expect(diffText({ ...none, added: ids })).toBe(
-      `${ids.length} added: ${ids.slice(0, MAX_SHOWN_IDS).join(", ")} and 3 more`,
+      `${ids.length} new, not kept: ${ids.slice(0, MAX_SHOWN_IDS).join(", ")} and 3 more`,
     );
   });
 
@@ -466,9 +475,7 @@ describe("diffText", () => {
 
   test("an empty id is shown as an empty string, and a diff of the wrong shape never throws", () => {
     expect(diffText({ ...none, changed: [""] })).toBe('1 changed: ""');
-    expect(diffText({} as unknown as Parameters<typeof diffText>[0])).toBe(
-      "no operation added, gone or changed",
-    );
+    expect(diffText({} as unknown as Parameters<typeof diffText>[0])).toBe("no operation changed");
   });
 
   test("an id is the site's: one outside the recorder's characters is escaped, a long one cut", () => {
@@ -518,16 +525,16 @@ describe("replaceQuestion", () => {
         diff: { added: ["get-a"], gone: [WRITE], changed: [], onlyGone: [WRITE] },
       }),
     ).toBe(
-      "shop was recorded again on shop.example: 1 added: get-a · 1 gone: " +
-        `${WRITE} · removed from only: ${WRITE}. Replace the kept description? ` +
-        "Nothing is added to only.   y replace · n keep the old one",
+      "shop was recorded again on shop.example: 1 new, not kept: get-a · 1 gone: " +
+        `${WRITE} · agents can no longer call: ${WRITE}. Replace what it saw? ` +
+        "Agents get no new operation.   y replace · n keep the old one",
     );
   });
 
   test("asks also when nothing changed, since a yes renews the description's day", () => {
     expect(replaceQuestion({ name: "shop", site: "shop.example", diff: none })).toBe(
-      "shop was recorded again on shop.example: no operation added, gone or changed. " +
-        "Replace the kept description? Nothing is added to only.   y replace · n keep the old one",
+      "shop was recorded again on shop.example: no operation changed. " +
+        "Replace what it saw? Agents get no new operation.   y replace · n keep the old one",
     );
   });
 });
@@ -564,8 +571,8 @@ describe("droppedRelabels and narrowedReadOps (decision 20)", () => {
       }),
     ).toBe(
       `shop was recorded again on shop.example: 1 changed: ${WRITE} · no longer labelled ` +
-        `reads: ${WRITE}, "get-\\u202e". Replace the kept description? ` +
-        "Nothing is added to only.   y replace · n keep the old one",
+        `reads: ${WRITE}, "get-\\u202e". Replace what it saw? ` +
+        "Agents get no new operation.   y replace · n keep the old one",
     );
   });
 });
@@ -587,8 +594,130 @@ describe("a change of the cookie rule (decision 57)", () => {
   test("is not listed when it stays", () => {
     expect(diffDescriptions(shop(), shop(), [])).not.toHaveProperty("cookie");
     expect(diffDescriptions(without(), without(), [])).not.toHaveProperty("cookie");
-    expect(diffText(diffDescriptions(shop(), shop(), []))).toBe(
-      "no operation added, gone or changed",
+    expect(diffText(diffDescriptions(shop(), shop(), []))).toBe("no operation changed");
+  });
+});
+
+// Decision 60: a new recording of a kept service replaces the operations it saw and leaves the
+// ones it did not see as they were, kept and, when they were stale, still stale; the question
+// names what changes and counts what stays. Nothing is added to `only` (RA13).
+describe("a new recording of a kept service (decision 62)", () => {
+  /** The fixture with only the operations `ids`. */
+  const just = (...ids: string[]): RecordedDescription => {
+    const d = shop();
+    d.operations = d.operations.filter((o) => ids.includes(o.id));
+    return d;
+  };
+  const ids = (d: RecordedDescription | null) => d?.operations.map((o) => o.id);
+
+  test("keeps the operations the new recording did not see, as they were", () => {
+    const fresh = just(READ);
+    fresh.recorded = "2026-12-24";
+    const read = fresh.operations[0] as RecordedOperation;
+    read.query = ["zz"];
+    const merged = mergedDescription(shop(), fresh);
+    expect(ids(merged)).toEqual([GQL, READ, WRITE]);
+    expect(merged?.operations.find((o) => o.id === READ)?.query).toEqual(["zz"]);
+    expect(merged?.operations.find((o) => o.id === WRITE)).toEqual(
+      shop().operations.find((o) => o.id === WRITE),
     );
+    // The day, the counts and what it did not cover are the new recording's.
+    expect(merged?.recorded).toBe("2026-12-24");
+  });
+
+  test("adds the operations only the new recording holds, in the order of ids", () => {
+    const fresh = just(READ);
+    fresh.operations.push({ ...(fresh.operations[0] as RecordedOperation), id: "get-api-aaa" });
+    expect(ids(mergedDescription(shop(), fresh))).toEqual([GQL, "get-api-aaa", READ, WRITE]);
+  });
+
+  test("reads back as a description, so that a y can write it", () => {
+    const merged = mergedDescription(shop(), just(READ)) as RecordedDescription;
+    const back = readDescription(descriptionText(merged));
+    expect("error" in back ? back.error : ids(back.description)).toEqual([GQL, READ, WRITE]);
+  });
+
+  test("goes without a cookie only when every operation was recorded without one", () => {
+    const without = (d: RecordedDescription): RecordedDescription => ({
+      ...d,
+      withoutCookie: true,
+    });
+    // The kept operations not seen again were recorded with a cookie, so calls still need one.
+    expect(mergedDescription(shop(), without(just(READ)))?.withoutCookie).toBeUndefined();
+    expect(mergedDescription(without(shop()), without(just(READ)))?.withoutCookie).toBe(true);
+    expect(mergedDescription(shop(), without(shop()))?.withoutCookie).toBe(true);
+    expect(mergedDescription(without(shop()), just(READ))?.withoutCookie).toBeUndefined();
+  });
+
+  test(`is refused past ${MAX_RECORDED_OPERATIONS} operations together`, () => {
+    const fresh = just(READ);
+    const read = fresh.operations[0] as RecordedOperation;
+    // The fixture keeps three operations, none of them among these.
+    fresh.operations = Array.from({ length: MAX_RECORDED_OPERATIONS - 2 }, (_, i) => ({
+      ...read,
+      id: `get-api-x${i}`,
+    }));
+    expect(mergedDescription(shop(), fresh)).toBeNull();
+    fresh.operations.pop();
+    expect(mergedDescription(shop(), fresh)?.operations.length).toBe(MAX_RECORDED_OPERATIONS);
+  });
+
+  test("the diff names what changed, counts what was not seen, and narrows nothing", () => {
+    const fresh = changed(READ, (op) => (op.query = ["zz"]));
+    fresh.operations = fresh.operations.filter((o) => o.id === READ);
+    const again = recordedAgain(shop(), fresh, [READ, WRITE, GQL], []);
+    if (!again) throw new Error("merged");
+    expect(again.diff).toMatchObject({
+      added: [],
+      gone: [],
+      changed: [READ],
+      onlyGone: [],
+      unseen: [GQL, WRITE],
+      cleared: [],
+      stale: [],
+    });
+    expect(narrowedOnly([READ, WRITE, GQL], again.diff)).toEqual([READ, WRITE, GQL]);
+    expect(narrowedReadOps([WRITE], again.diff)).toEqual([WRITE]);
+  });
+
+  test("a stale operation seen again is no longer stale; one not seen stays stale", () => {
+    const again = recordedAgain(shop(), just(READ), [READ, WRITE], [READ, WRITE, "get-old"]);
+    expect(again?.diff.cleared).toEqual([READ]);
+    // An id the kept description does not hold marks nothing.
+    expect(again?.diff.stale).toEqual([WRITE]);
+  });
+
+  test("the question names the stale ones and counts the ones not seen", () => {
+    const again = recordedAgain(shop(), just(READ), [READ, WRITE, GQL], [READ]);
+    if (!again) throw new Error("merged");
+    expect(replaceQuestion({ name: "shop", site: "shop.example", diff: again.diff })).toBe(
+      `shop was recorded again on shop.example: no operation changed · no longer stale: ${READ}` +
+        " · 2 not seen this time stay as they were. Replace what it saw? Agents get no new " +
+        "operation.   y replace · n keep the old one",
+    );
+    const still = recordedAgain(shop(), just(READ), [READ, WRITE, GQL], [WRITE]);
+    if (!still) throw new Error("merged");
+    expect(replaceQuestion({ name: "shop", site: "shop.example", diff: still.diff })).toBe(
+      "shop was recorded again on shop.example: no operation changed · 2 not seen this time " +
+        `stay as they were · still stale, not seen this time: ${WRITE}. Replace what it saw? ` +
+        "Agents get no new operation.   y replace · n keep the old one",
+    );
+  });
+
+  test("the notice of n names what is still stale", () => {
+    expect(keptAgainNotice("shop", [])).toBe("shop: the kept description stays");
+    expect(keptAgainNotice("shop", [READ, "get-\u202e"])).toBe(
+      `shop: the kept description stays; still stale: ${READ}, "get-\\u202e"`,
+    );
+  });
+
+  test("is null past the cap, so that the host refuses it", () => {
+    const fresh = just(READ);
+    const read = fresh.operations[0] as RecordedOperation;
+    fresh.operations = Array.from({ length: MAX_RECORDED_OPERATIONS }, (_, i) => ({
+      ...read,
+      id: `get-api-x${i}`,
+    }));
+    expect(recordedAgain(shop(), fresh, [READ], [])).toBeNull();
   });
 });

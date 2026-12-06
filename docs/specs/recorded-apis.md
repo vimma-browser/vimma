@@ -24,9 +24,11 @@ keep of behaviour 59, the showing of behaviour 60 with a new recording's diff an
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
 behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, decision 57's call of a service
-recorded without a cookie and decision 58's 4xx to an agent's argument, implemented behind the
+recorded without a cookie, decision 58's 4xx to an agent's argument and decision 61's values a
+shop's page always sends, implemented behind the
 same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
-behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
+behind the same pref; decision 62's new recording that keeps what it did not see and decision
+63's picker of a kept service, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -347,7 +349,9 @@ agent-apis to be in force.
     `proposed` line, and `write = true` when a marked operation is a write after the labels.
     (Since changed: the picker lists the kept values above its purpose prompt, behaviour 60;
     a proposal still carries no label, and `r` on its question is the user's key, behaviour
-    68.)
+    68.) (Since changed: `p` in a kept recorded service's view opens the same picker with its
+    operations marked, and `k` there keeps the marks at once, with no purpose prompt; decision
+    63.)
 
 ### A kept recorded service
 
@@ -543,7 +547,12 @@ agent-apis to be in force.
     challenge may stand in front of the site), and nothing after an unknown persisted query, for
     which the site ran nothing. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
-    service as `stale` with the number of stale operations.
+    service as `stale` with the number of stale operations. `vimma_api_find` ends a stale
+    operation's line, and the first line of its signature, with
+    `stale: use the site's pages until the user records <name> again`, because an agent that
+    sees the operation unmarked calls it, is refused, and only then turns to the pages.
+    (Since changed: until a new recording sees it again; an operation a new recording does not
+    see keeps its mark, decision 62.)
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
@@ -585,7 +594,10 @@ agent-apis to be in force.
     or is new are listed as `no longer labelled reads` and, on `y`, removed from `read_ops`, so
     those operations ask as writes again until the user labels them anew (decision 20); no id
     is added to `read_ops` by a new recording. (Since changed: the diff also lists the kept
-    values a new recording adds or changes, and `y` writes them; behaviour 60.)
+    values a new recording adds or changes, and `y` writes them; behaviour 60.) (Since changed:
+    a new recording replaces only the operations it saw, and an operation it did not see stays
+    in the description, in `only` and in `read_ops` as it was, with its stale mark; the
+    question names what changes and counts what stays; decision 62.)
 31. A kept description older than 30 days shows a warning in `:api` and in every question
     of the service's calls (a read's when no grant is in force, a write's, a batch's), with
     its age and the remedy (`recorded 34 days ago; record it
@@ -1123,7 +1135,9 @@ value is kept.
     1. **Constant.** The same value in every request of the recording that carried that
        header or parameter name on that host, in at least 3 requests. The requests are
        counted across operations, so that an operation seen once still gets a value that
-       the site's other requests carried.
+       the site's other requests carried. (Since changed: a parameter whose name holds a
+       word of the site's edition needs one request, and a name that two operations sent
+       with two values is kept with each operation; decision 61.)
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -1199,7 +1213,9 @@ value is kept.
       recording's container holds for the site's hosts at the stop, which covers a cookie
       that a page's script, a navigation or a redirect set. A parameter's value that equals
       a string of an earlier reply of a read, at any depth, is refused as a derived value is
-      (behaviour 63), whether or not it is described as derived. A request on one of the
+      (behaviour 63), whether or not it is described as derived. (Since changed: not when a
+      request of the recording carried that value before any reply of a read held it;
+      decision 61.) A request on one of the
       site's own hosts that left no shape (its reply was not JSON, or its operation was
       past the cap) adds nothing to test 1's count, and its value of a name that differs
       refuses that name.
@@ -1238,7 +1254,9 @@ value is kept.
     any of the site's own hosts, carried it with another value: it passes test 1 on one host
     at least, and every other own host that carried the name carried that value, because a
     service's file holds one value for a name and a value **must** go only where the site's
-    own page sent it. At most 64 header names and 256 parameter names are followed for a
+    own page sent it. (Since changed: a name that two operations sent with two values is
+    kept with each operation, and a keep writes the value its operations agree on;
+    decision 61.) At most 64 header names and 256 parameter names are followed for a
     host, and a name beyond that is not kept. At most 8 header values and 16 parameter
     values are kept for a recording; when more pass, those that the most requests carried
     are kept, the first by name among equals, and the seen list says how many were not
@@ -3418,6 +3436,123 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     and changes, and test 2 of behaviour 57 refuses a value that matched a source. Rejected: a
     question before the first read of a page's storage, because the user already allowed the call
     and the site, and it would add a question for every service that needs one.
+
+61. **The values a shop's page always sends are kept, also from one request or with one
+    operation.** Two shops' recordings kept too little for an agent's call to work with only
+    its words. S-kaupat's GraphQL reads send the store's id (`storeId 513971200`) with every
+    request, and each reply's store names it back; test 2 refused it, because a later request's
+    value equalled a string of an earlier reply, although the page sent the same id before any
+    reply held it. Lidl's search is sent only when a filter is clicked, so a recording sees it
+    once, with `assortment=FI`, `locale=fi_FI` and `version=2.1.0`, which the site requires
+    (`400 Assortment 'null' is not supported`); test 1 asked three requests, and another read
+    sends `locale=fi-FI`, so the name had two values on the host and was kept for neither.
+    Three changes, each the smallest that makes those calls work:
+    - **A value the page had first is not refused for a reply's echo.** Test 2 refuses a
+      parameter's value that equals a string of an earlier reply of a read only when no
+      request of the recording carried that value before a reply held it, because a value
+      the site hands out reaches the page through a reply first, and one the page sent
+      first came from the page (its own setup, storage or address) and is judged by tests
+      3 and 4 as any other value is. A value that any earlier reply of the site's own hosts
+      held, a write's, one past the cap or one that is not JSON (its runs between quotes,
+      spaces and markup), is never counted as sent first, so a value handed out that way is
+      refused once a read echoes it, as before. The recorder hands requests over in the
+      order their replies end, and a page that waits for a whole reply can send a value from
+      it only after that reply has ended, so the order is safe for such replies. Costs: a
+      value the page read from a reply still streaming (a stream it reads as it comes), from
+      a redirect's address or from the page's own document, which the recorder does not
+      observe, and a per-visitor id that the page made itself, are no longer refused for a
+      reply's echo; tests 3 and 4 judge them, as they judge such an id from page storage
+      today (RA15 in `docs/security/23-recorded-apis.md`).
+    - **An edition's value needs one request.** A parameter whose name holds locale, lang,
+      language, version, build or assortment passes test 1 in one request, because the page
+      sends such a value as part of its own setup, not as what the person typed or picked,
+      and a search the page sends only on a click is otherwise never kept. The other words
+      of test 4's list (store, region, country, catalog and the rest) still take three,
+      because they are also what a person clicks in a filter, and a filter clicked once would
+      narrow every later search of the agent. Headers keep three: a script sets one on every
+      request of its page. Cost: a language filter clicked once, a document version or a
+      translation's target language a person picked (`versionId`, `targetLang`) are kept
+      the same way, and the keep's question shows them.
+    - **A name with two values is kept per operation.** When two operations sent one name
+      with two values, each operation whose every request sent one value keeps it with that
+      operation, in the count its name needs, unless a request that left no shape sent the
+      name otherwise. The seen list holds such a value with its operations, `:api` shows them
+      (`lang fi_FI · with get-q-api-search`), and a keep, a try, the picker and a new
+      recording's diff write it only when every operation they keep that sent the name kept
+      that one value, as the one line of `[defaults]` for that name; an operation that sent
+      the name without a kept value (too few requests, two values, or one a test refused)
+      disagrees. The cap of 16 values keeps or drops a name's values together. The file's format does not change, because
+      a value then goes only with operations whose page sent it, and the file still holds
+      one value a name. A widening still writes no value (behaviour 60), so an operation
+      added later takes the file's line or none.
+
+    Rejected: lowering test 1 to one request for every name, because a filter, a page number
+    or a sort clicked once would then narrow every later call. Rejected: `[defaults]` tables
+    per operation in the service's file, because a keep of the operations that agree writes
+    the same calls with no new format for the reader, the writer, the diff and `:api`.
+    Rejected: deriving these values (behaviour 63), because the store's id is first sent
+    before any reply holds it, and a locale or version is under 8 characters, which behaviour
+    27 does not match.
+
+62. **A new recording of a kept service replaces what it saw and leaves the rest as it was.**
+    Behaviour 30 replaced the whole description, so an operation the new recording did not see
+    counted as gone and left `only`. A user who records again to repair one stale operation
+    uses that part of the site, the one the view's remedy names, and so lost every other kept
+    operation on `y`, while `n` left the stale one stale; the only way back was a second full
+    recording and a new keep. A `y` now writes the kept description with each operation the new
+    recording saw replaced by its new shape and its new operations added, by id, and every
+    operation it did not see kept as it was, because the user did not use that part of the
+    site this time and so said nothing about it. Such an operation stays in `only` and keeps
+    its label in `read_ops`; its stale mark stays too, moved to the new description, because
+    nothing showed that it matches the site again, and drift (behaviour 29) still marks one
+    that the site changed. The stale mark of an operation the new recording saw goes. The day,
+    the counts and what the recording did not cover are the new recording's, so the age warning
+    of behaviour 31 goes as before; an operation not seen keeps its shape, and drift is what
+    tells whether it still matches. The description goes without a cookie (decision 57) only
+    when every operation it holds was recorded without one. The two may hold at most 500
+    operations together, the cap of one description; past it the stop says so and the kept
+    description stays. The question names what a `y` changes and counts what stays:
+
+    ```text
+    shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
+    ```
+
+    A stale operation the new recording did not see is named
+    (`still stale, not seen this time: get-api-basket`), and `n` names what is still stale
+    (`shop: the kept description stays; still stale: get-api-search`). New operations are
+    named `new, not kept`, and an id of `only` that the kept description does not hold
+    `agents can no longer call`. What RA13 requires holds: a new recording adds nothing to
+    `only` or `read_ops`, drops the label of an operation that changed or is new (decision 20),
+    every `y` ends each standing allowance (decision 23), writes are still asked, and every
+    value a `y` writes is still shown (behaviour 60). Removing an operation stays a deliberate
+    act: `:api set <name> only -<id>`, or the picker of decision 63. Rejected: asking per
+    operation whether to drop it, because a recording that does not see an operation says
+    nothing about it, and a question for each would bring back the loss as a default.
+
+63. **`p` in a kept recorded service's view opens its picker, so operations are added or dropped
+    without a new recording.** After a keep, the operations left out showed as not approved,
+    and no key kept one: `p` worked only on a seen list, and `c` had nothing to confirm, so the
+    way back was an agent's new proposal followed by `:api keep`, or an edit of the file. `p`
+    now opens the picker of behaviour 20 on the kept description, with the operations of
+    `only` marked and the labels of `read_ops` shown, and its title counts them as kept. The
+    keys are the picker's: `space` marks or unmarks, `r` labels a write a read where
+    `read_ops` applies, and `k` keeps the marks at once, with no purpose prompt, because the
+    purpose is the file's and stays, and no question, because marking them is the choice, as at
+    the first keep. The rules are the first keep's: the checks of the picker's keep (ids the
+    description holds, on the site's own hosts, that Vimma can send, at most 100), and `write`
+    by what is marked: a write that `only` did not hold turns writes on, as marking it at the
+    first keep would have, no write left turns them off, and otherwise `write` stays as the
+    user set it with `:api set <name> write`; taking a read label off an operation `only` holds
+    marks no write anew, so it leaves `write` as it is. The keep's notice is the first keep's
+    (behaviour 18), and the service's view shows again. `k` with nothing changed says so, and
+    `k` with nothing marked is refused, since `only` cannot be empty and `:api remove` is the
+    way to remove a service. The keep is refused when the file, its `only` or `read_ops`, or
+    the description changed after the picker opened, while a recording of the name runs, and
+    for a file with a hand-written `proposed = true`, which `:api confirm` approves first. The
+    picker is the user's alone, as behaviour 20's is: no agent command reaches it. The view's
+    rows say `not kept` where they said `not approved`, the word of the key that keeps one.
+    Rejected: offering `p` only for operations not kept, because dropping an operation is the
+    same choice and has no other key but a typed command.
 
 ## Security and privacy
 

@@ -4,12 +4,15 @@
 
 /**
  * The diff of a new recording of a kept service against its kept description
- * (docs/specs/recorded-apis.md behaviour 30, docs/security/23-recorded-apis.md RA13): the
- * operations added, gone and changed, by id, and the ids of the service's `only` that the new
- * recording no longer holds. The host shows diffText at the recording's stop and, on the user's
- * `y`, replaces the description, removes `onlyGone` from `only` and drops the read labels of
- * droppedRelabels from `read_ops`; nothing here adds to `only` or `read_ops`, because the approval
- * and the labels were given for the operations they name and a recording is nobody's approval.
+ * (docs/specs/recorded-apis.md behaviour 30 and decision 62, docs/security/23-recorded-apis.md
+ * RA13). The new recording replaces the operations it saw and leaves the others as they were
+ * (mergedDescription), so the diff compares the kept description with that merge: operations
+ * added and changed, by id, the ids of the service's `only` that the merge does not hold, and
+ * which kept operations the new recording did not see. The host shows replaceQuestion at the
+ * recording's stop and, on the user's `y`, writes the merge, removes `onlyGone` from `only` and
+ * drops the read labels of droppedRelabels from `read_ops`; nothing here adds to `only` or
+ * `read_ops`, because the approval and the labels were given for the operations they name and a
+ * recording is nobody's approval.
  *
  * Ids came from the site's traffic (a page in the agent workspace may have made the requests), so
  * diffText escapes and cuts each one as a question shows a recorded id (agent/agent-prompt.mjs,
@@ -19,7 +22,7 @@
 import { escaped } from "./api-agent.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.mjs";
-import { needsCookie } from "./recorded-description.mjs";
+import { MAX_RECORDED_OPERATIONS, needsCookie } from "./recorded-description.mjs";
 
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
@@ -29,6 +32,10 @@ import { needsCookie } from "./recorded-description.mjs";
  * @property {string[]} gone  ids only the kept description holds, in its order
  * @property {string[]} changed  ids both hold whose operation differs, in the new recording's order
  * @property {string[]} onlyGone  ids of `only` the new recording does not hold, in `only`'s order
+ * @property {string[]} [unseen]  ids of the kept description the new recording did not see, which
+ *   stay as they were (decision 62), in its order; absent from a plain diffDescriptions
+ * @property {string[]} [cleared]  stale ids the new recording saw, whose mark a `y` clears
+ * @property {string[]} [stale]  stale ids it did not see, which stay stale after a `y`
  * @property {"needed" | "not needed"} [cookie]  a `y` changes whether calls need a cookie for
  *   the site (decision 57): the new recording sent one and the kept did not, or the reverse;
  *   absent when it stays
@@ -329,8 +336,17 @@ function group(ids, word) {
 }
 
 /**
+ * A group of ids as a notice names them: escaped, cut and at most MAX_SHOWN_IDS, the rest
+ * counted (`still stale: get-a, get-b`).
+ * @param {string} word @param {readonly string[]} ids
+ */
+export function idList(word, ids) {
+  return group(Array.isArray(ids) ? ids.map((id) => String(id ?? "")) : [], word);
+}
+
+/**
  * The diff as the notice at a recording's stop shows it, before its `y` and `n`:
- * `2 added: get-a, get-b · 1 gone: post-x · 1 changed: get-y · removed from only: post-x`, each
+ * `2 new, not kept: get-a, get-b · 1 changed: get-y · agents can no longer call: post-x`, each
  * empty group left out.
  * @param {RecordedDiff} diff
  */
@@ -339,7 +355,8 @@ export function diffText(diff) {
   const ids = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
   /** @type {[string[], string][]} */
   const groups = [
-    [ids(diff?.added), "added"],
+    // Decision 60: a new operation joins the description, never `only`.
+    [ids(diff?.added), "new, not kept"],
     [ids(diff?.gone), "gone"],
     [ids(diff?.changed), "changed"],
   ];
@@ -361,7 +378,7 @@ export function diffText(diff) {
     ...groups
       .filter(([list]) => list.length)
       .map(([list, w]) => group(list, `${list.length} ${w}`)),
-    ...(onlyGone.length ? [group(onlyGone, "removed from only")] : []),
+    ...(onlyGone.length ? [group(onlyGone, "agents can no longer call")] : []),
     ...media,
     // Decision 57: whether calls need a cookie is the recording's, and a `y` changes it.
     ...(diff?.cookie === "not needed"
@@ -371,7 +388,7 @@ export function diffText(diff) {
         : []),
     ...valueParts(diff),
   ];
-  return parts.length ? parts.join(" · ") : "no operation added, gone or changed";
+  return parts.length ? parts.join(" · ") : "no operation changed";
 }
 
 /**
@@ -387,23 +404,111 @@ export function narrowedOnly(only, diff) {
 }
 
 /**
- * The question at the stop of a new recording of a kept service (behaviour 30), answered with
- * `y` (replace the kept description) or `n` (keep it). Asked also when nothing changed, since a
- * `y` renews the description's day (behaviour 31) and clears its stale marks (behaviour 29).
+ * The question at the stop of a new recording of a kept service (behaviour 30, decision 62),
+ * answered with `y` (replace what the new recording saw) or `n` (keep the old description). It
+ * names what a `y` changes, by id, and only counts the kept operations the new recording did not
+ * see, since they stay as they were; a stale one among them is named, because it stays stale.
+ * Asked also when nothing changed, since a `y` renews the description's day (behaviour 31) and
+ * clears the stale marks of what it saw (behaviour 29).
  * `dropped`: the ids of `read_ops` whose label a `y` drops (droppedRelabels), named so that the
  * `y` is given knowing that those operations ask again as writes.
  * @param {{ name: string, site: string, diff: RecordedDiff, dropped?: readonly string[] }} what
  *   `name` a service name and `site` a kept service's site, both checked when the file was read
  */
 export function replaceQuestion({ name, site, diff, dropped = [] }) {
-  const labels = Array.isArray(dropped) ? dropped.map((id) => String(id ?? "")) : [];
-  const unlabelled = labels.length ? ` · ${group(labels, "no longer labelled reads")}` : "";
+  /** @param {unknown} v @returns {string[]} */
+  const ids = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
+  const labels = ids(dropped);
+  const cleared = ids(diff?.cleared);
+  const stale = ids(diff?.stale);
+  const unseen = ids(diff?.unseen).length;
+  const parts = [
+    diffText(diff),
+    ...(cleared.length ? [group(cleared, "no longer stale")] : []),
+    ...(unseen ? [`${unseen} not seen this time stay as they were`] : []),
+    ...(stale.length ? [group(stale, "still stale, not seen this time")] : []),
+    ...(labels.length ? [group(labels, "no longer labelled reads")] : []),
+  ];
   // Behaviour 60: a `y` also writes the values listed, which the question says.
   const writes = Array.isArray(diff?.values) && diff.values.length ? " and write the values" : "";
   return (
-    `${name} was recorded again on ${site}: ${diffText(diff)}${unlabelled}. Replace the kept ` +
-    `description${writes}? Nothing is added to only.   y replace · n keep the old one`
+    `${name} was recorded again on ${site}: ${parts.join(" · ")}. Replace what it saw` +
+    `${writes}? Agents get no new operation.   y replace · n keep the old one`
   );
+}
+
+/**
+ * The notice of `n` (or Esc) to the question of a new recording (decision 62): the kept
+ * description stays, and so does each stale mark, which it names, since the user recorded again
+ * to clear one.
+ * @param {string} name @param {readonly string[]} stale  the service's stale ids
+ */
+export function keptAgainNotice(name, stale) {
+  const list = Array.isArray(stale) ? stale.map((id) => String(id ?? "")) : [];
+  const still = list.length
+    ? `; still stale: ${list.slice(0, MAX_SHOWN_IDS).map(shownId).join(", ")}`
+    : "";
+  const more = list.length > MAX_SHOWN_IDS ? ` and ${list.length - MAX_SHOWN_IDS} more` : "";
+  return `${name}: the kept description stays${still}${more}`;
+}
+
+/** Code-unit order, as descriptionText sorts operations. @param {string} a @param {string} b */
+const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The description a `y` to a new recording writes (decision 62): the kept operations, each one
+ * the new recording saw replaced by its new shape, and the new recording's other operations
+ * added, by id; the day, the counts and what the recording did not cover are the new
+ * recording's. An operation the new recording did not see stays as it was, because the user did
+ * not use that part of the site this time and so said nothing about it; drift still marks it
+ * when the site changed it (behaviour 29). It goes without a cookie (decision 57) only when every
+ * operation it holds was recorded without one. Null past MAX_RECORDED_OPERATIONS together, which
+ * no description may hold.
+ * @param {RecordedDescription} kept @param {RecordedDescription} fresh
+ * @returns {RecordedDescription | null}
+ */
+export function mergedDescription(kept, fresh) {
+  const before = byId(kept);
+  const after = byId(fresh);
+  const ops = new Map(before);
+  for (const [id, op] of after) ops.set(id, op);
+  if (ops.size > MAX_RECORDED_OPERATIONS) return null;
+  const unseen = [...before.keys()].some((id) => !after.has(id));
+  const rest = { ...fresh };
+  delete rest.withoutCookie;
+  const without = !needsCookie(fresh) && (!unseen || !needsCookie(kept));
+  return {
+    ...rest,
+    ...(without ? { withoutCookie: /** @type {const} */ (true) } : {}),
+    operations: [...ops.values()].sort((a, b) => byCode(String(a.id), String(b.id))),
+  };
+}
+
+/**
+ * A new recording of a kept service against its kept description (decision 62): the description
+ * a `y` writes and its diff, with the kept ids it did not see (`unseen`), and of the stale ids
+ * the kept description holds, those it saw (`cleared`) and those it did not (`stale`). Null when
+ * the two hold more than MAX_RECORDED_OPERATIONS operations together.
+ * @param {RecordedDescription} kept @param {RecordedDescription} fresh
+ * @param {readonly string[]} only @param {Iterable<string>} staleIds  the service's stale ids
+ * @returns {{ merged: RecordedDescription, diff: RecordedDiff } | null}
+ */
+export function recordedAgain(kept, fresh, only, staleIds) {
+  const merged = mergedDescription(kept, fresh);
+  if (!merged) return null;
+  const before = byId(kept);
+  const seen = byId(fresh);
+  const marked = new Set([...staleIds].map(String));
+  const keptIds = [...before.keys()];
+  return {
+    merged,
+    diff: {
+      ...diffDescriptions(kept, merged, only),
+      unseen: keptIds.filter((id) => !seen.has(id)),
+      cleared: keptIds.filter((id) => marked.has(id) && seen.has(id)),
+      stale: keptIds.filter((id) => marked.has(id) && !seen.has(id)),
+    },
+  };
 }
 
 /**

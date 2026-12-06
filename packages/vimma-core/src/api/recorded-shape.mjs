@@ -237,6 +237,8 @@ const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
 /** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
 const MAX_REPLY_STRINGS = 16_384;
+/** The characters of a reply that is not JSON read for decision 61's handed-out values. */
+const MAX_HANDED_TEXT = 262_144;
 const MAX_REPLY_NODES = 20_000;
 const MAX_REPLY_DEPTH = 16;
 /** The query and header names one operation keeps. */
@@ -1804,6 +1806,20 @@ export class RecordingShapes {
    */
   #replyStrings = new Set();
   #replyFull = false;
+  /**
+   * Strings of 8 to 32 characters that a request carried before any read's reply held them
+   * (decision 61): a later reply that names one back echoes the page's value, so it is not
+   * refused for that. Past the bound none is added, and such a value is refused as before.
+   * @type {Set<string>}
+   */
+  #sentFirst = new Set();
+  /**
+   * Strings of any own-host reply (#noteHandedOut): a value among them is never added to
+   * #sentFirst. Past the bound, no value is.
+   * @type {Set<string>}
+   */
+  #handedOut = new Set();
+  #handedFull = false;
   /** Behaviours 57 and 58: the values that may be kept beside shapes. */
   #constants = new ConstantsTracker({ origin: this.#origin });
 
@@ -1822,8 +1838,10 @@ export class RecordingShapes {
    */
   observe(observation) {
     if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
+    /** @type {ReturnType<typeof readObservation>} */
+    let r = null;
     try {
-      const r = readObservation(observation, this.#site);
+      r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
       if (!r) return "ignored";
       // Behaviour 67: a name sent in a body, also one left out or in a batch, was not only ever
@@ -1873,6 +1891,43 @@ export class RecordingShapes {
       return "seen";
     } catch {
       return "ignored";
+    } finally {
+      // After this request's own values were judged: a reply hands its values out to later ones.
+      if (r) this.#noteHandedOut(r);
+    }
+  }
+
+  /**
+   * Remembers the strings of 8 to 32 characters of any reply of one of the site's own hosts,
+   * a write's, one past the cap or one that is not JSON included (decision 61), so that a value
+   * the site handed out through such a reply is never excused as one the page sent first. A
+   * reply that is not JSON gives its runs between quotes, spaces and markup.
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r
+   */
+  #noteHandedOut(r) {
+    if (this.#handedFull || !isOwnHost(this.#site, r.url.hostname)) return;
+    const text = typeof r.o.replyBody === "string" ? r.o.replyBody : "";
+    if (!text) return;
+    /** @param {string} v */
+    const add = (v) => {
+      if (v.length < 8 || v.length > 32 || this.#handedOut.has(v)) return;
+      if (this.#handedOut.size >= MAX_REPLY_STRINGS) this.#handedFull = true;
+      else this.#handedOut.add(v);
+    };
+    const parsed = parseJson(text);
+    if (parsed !== undefined) {
+      let nodes = 0;
+      /** @param {unknown} v @param {number} depth */
+      const walk = (v, depth) => {
+        if (this.#handedFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
+        if (typeof v === "string") add(v);
+        else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
+        else if (isRecord(v))
+          for (const x of Object.values(/** @type {object} */ (v))) walk(x, depth + 1);
+      };
+      walk(parsed, 0);
+    } else {
+      for (const part of text.slice(0, MAX_HANDED_TEXT).split(/[\s"'<>=&,;(){}[\]`]+/)) add(part);
     }
   }
 
@@ -1960,7 +2015,7 @@ export class RecordingShapes {
     const read = h.ok && heldRead(h, this.#notByGet);
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
     // This request's own values are judged against earlier replies only.
-    this.#constantsOf(r, h, true);
+    this.#constantsOf(r, h, true, key);
     if (read) this.#rememberReply(reply);
     const matched = this.#derive.request({
       op: key,
@@ -1973,24 +2028,44 @@ export class RecordingShapes {
       storage: storageOf(r.o.storage),
     });
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
-    // every value that matched a source here counts, which is the stricter side.
-    for (const value of matched) this.#origin.add(value);
+    // every value that matched a source here counts, which is the stricter side, except one the
+    // page sent before a reply held it (decision 61): no operation derives that one from a reply
+    // in every request, and a cookie's value is test 2's by #originOf.
+    for (const value of matched) if (!this.#sentFirst.has(value)) this.#origin.add(value);
   }
 
   /**
    * Hands one request's headers and parameters to the filter. A parameter's value that an earlier
    * reply of a read held is test 2's, as a derived header's is (behaviour 63 derives such values;
    * until then they are refused, never kept).
+   * A value the page sent before any reply held it is the page's own, and a reply that names it
+   * later echoes it (a store's id the reply's store carries), so it is not refused for that
+   * (decision 61).
    * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
-   * @param {boolean} counts
+   * @param {boolean} counts @param {string} [op]  the key of the operation it was merged into
    */
-  #constantsOf(r, h, counts) {
+  #constantsOf(r, h, counts, op) {
     const params = paramsOf(r, h);
     for (const [, value] of params) {
       if (typeof value !== "string" || value.length < 8) continue;
-      if (this.#replyFull || this.#replyStrings.has(value)) this.#origin.add(value);
+      if (this.#replyFull || this.#replyStrings.has(value)) {
+        if (!this.#sentFirst.has(value)) this.#origin.add(value);
+      } else if (
+        value.length <= 32 &&
+        !this.#handedFull &&
+        !this.#handedOut.has(value) &&
+        this.#sentFirst.size < MAX_REPLY_STRINGS
+      ) {
+        this.#sentFirst.add(value);
+      }
     }
-    this.#constants.request({ host: h.host, headers: scriptHeaders(r, h), params, counts });
+    this.#constants.request({
+      host: h.host,
+      headers: scriptHeaders(r, h),
+      params,
+      counts,
+      ...(counts && op !== undefined ? { op } : {}),
+    });
   }
 
   /** Remembers a read's reply's strings for #constantsOf. @param {unknown} reply */
@@ -2028,7 +2103,7 @@ export class RecordingShapes {
    * @returns {ReturnType<ConstantsTracker["kept"]>}
    */
   constants() {
-    return this.#constants.kept();
+    return this.#constants.kept(this.#named().idOf);
   }
 
   /**
@@ -2079,6 +2154,31 @@ export class RecordingShapes {
     return this.#merged;
   }
 
+  /**
+   * Each operation with its id, in the order of their keys, and the id of each key merged into
+   * one: the description's ids, which the kept values of decision 61 are named by too.
+   * @returns {{ held: [Held, string][], idOf: Map<string, string> }}
+   */
+  #named() {
+    const sorted = [...this.#ops()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
+    /** @type {Set<string>} */
+    const ids = new Set();
+    /** @type {Map<string, string>} */
+    const idOf = new Map();
+    const held = sorted.map((h) => {
+      const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
+      const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
+      let id = base;
+      for (let n = 0; ids.has(id); n++) {
+        id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
+      }
+      ids.add(id);
+      for (const key of h.keys) idOf.set(key, id);
+      return /** @type {[Held, string]} */ ([h, id]);
+    });
+    return { held, idOf };
+  }
+
   /** Seen operations so far (the status bar's number). */
   get operations() {
     return this.#ops().length;
@@ -2104,23 +2204,9 @@ export class RecordingShapes {
    * @param {string} day  "YYYY-MM-DD" @returns {RecordedDescription}
    */
   description(day) {
-    const held = [...this.#ops()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
-    /** @type {Set<string>} */
-    const ids = new Set();
-    /** @type {Map<string, string>} */
-    const idOf = new Map();
+    const { held, idOf } = this.#named();
     /** @type {RecordedOperation[]} */
-    let operations = held.map((h) => {
-      const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
-      const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
-      let id = base;
-      for (let n = 0; ids.has(id); n++) {
-        id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
-      }
-      ids.add(id);
-      for (const key of h.keys) idOf.set(key, id);
-      return operationOf(h, id, this.#notByGet);
-    });
+    let operations = held.map(([h, id]) => operationOf(h, id, this.#notByGet));
     const derived = this.#derive.sources(operations, idOf);
     const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
@@ -2205,6 +2291,9 @@ export class RecordingShapes {
     this.#constants.clear();
     this.#replyStrings.clear();
     this.#replyFull = false;
+    this.#sentFirst.clear();
+    this.#handedOut.clear();
+    this.#handedFull = false;
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;
