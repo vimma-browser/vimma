@@ -145,7 +145,8 @@ to RA8 and RA12 hold as they are written.
   are held only from its start to the end of its reply: a request whose upload is over 512 KiB
   is not observed, so the parent never reads it, a reply over 512 KiB is shaped without its
   body, and at most 64 requests are observed at once. A reply still coming in at the stop is
-  read to its end by Firefox's observer, which cannot let go of it earlier, but is never kept.
+  read to its end by Firefox's observer, which cannot let go of it earlier, but is never kept;
+  an agent's own stop first waits for such replies, at most 6 seconds (RA14).
   An error the recorder logs names no value.
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   The seen list also holds the values RA15's filter kept, beside the shapes and never in the
@@ -520,7 +521,11 @@ to RA8 and RA12 hold as they are written.
   conversation's task ends or the caller's connection closes, when its container is no longer
   an agent's, when MCP is turned off, at quit and at the caps of RA3; it does not end with a
   tab, since an agent closes tabs as it works, nor with a grant or at a mute, since it rests
-  on its own `y`. An agent stops **only** the recording it asked for, with no question, and
+  on its own `y`. The caller's stop observes no request sent after it, and ends the recording
+  once the requests observed before it have ended, or after 6 seconds, so that the replies to
+  what its last step's page sent as it loaded are recorded and nothing later is:
+  [`an_agents_stop_waits_for_the_searches_its_new_tabs_sent_as_they_loaded`](../../tests/browser/browser_vimma_api_record_agent.js).
+  An agent stops **only** the recording it asked for, with no question, and
   an agent without a grant learns of no other: a stop's error says only that the caller
   started none, and a start refused because a recording already runs names neither its name
   nor its site and is said to such an agent only after the question every command asks it,

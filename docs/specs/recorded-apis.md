@@ -990,7 +990,10 @@ the agent containers of decision 36.
     recording has already ended (a cap, the user's command), the stop is no error: it gives
     the same result with the reason. When the caller asked for no recording, the tool error
     says `no recording that you started runs`, whatever else runs, so that the error tells
-    an agent nothing of the user's or another agent's recording.
+    an agent nothing of the user's or another agent's recording. (Since changed: the stop
+    observes no request sent after it, and waits at most 6 seconds for the requests observed
+    before it to end, their replies in and their card checks of behaviour 8 answered, before
+    it ends the recording; decision 51.)
 53. After the stop the seen list is what behaviour 14 says, whoever asked for the recording,
     and behaviours 15 to 20 hold unchanged: the agent may propose operations of it in the
     same task, the user answers `t`, `k` or `n`, and the picker keeps without an agent. The
@@ -2980,6 +2983,21 @@ Facts of other tools:
     ends, in place of one line each (agent-chat-v2 V32): a task keeps its first 50 record
     lines, and 43 lines of writes would leave a payment's line among the `and N more`, so that
     the model would not know next week that the order was paid.
+
+51. **An agent's stop waits for the requests its pages already sent.** An agent stops right
+    after its last step, and `vimma_open` with `elements` hands back a page's elements before
+    the requests the page made as it loaded have their replies: on K-Ruoka a results page's
+    search answers about 300 ms after the open's result. A stop at once dropped the three
+    searches an agent had opened in new tabs, so behaviour 57's test 1, which needs three
+    requests, kept no value, where the same searches typed into one tab kept five. The stop
+    now waits for the requests observed before it, at most 6 seconds, twice behaviour 8's 3
+    seconds, so that a reply whose card check waits for a slow frame is still kept, and it
+    observes no request sent after it, so that the recording still ends where the agent
+    asked. The user's `:api record stop` and the other stops of behaviours 4 and 51 stay
+    immediate: a person stops after reading the page, and those stops are not a step the
+    agent chose. Rejected: making `vimma_open` wait for a page's requests, because a page may
+    poll for as long as it is open, and every open would wait for what only a recording
+    needs.
 
 ## Security and privacy
 

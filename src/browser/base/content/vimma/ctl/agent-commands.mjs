@@ -1835,12 +1835,14 @@ const saidNo = (conn, site) =>
 /**
  * A stop (recorded-apis behaviour 52): no question; only the caller's own recording, and the
  * counts of its last one when that had ended already. An agent that asked for none learns
- * nothing of another recording.
+ * nothing of another recording. The stop waits for the requests already observed to end, since
+ * an agent stops right after its last step, while a page it opened may still wait for its replies.
  * @param {ConnId} conn
  */
-function stopRecordingOf(conn) {
-  const now = ApiRecorder.running?.by === conn;
-  if (now) ApiRecorder.stop("agent");
+async function stopRecordingOf(conn) {
+  // Whether this call ended it: not when another stop (the user's, a cap, a second stop of the
+  // agent's own) came first while it waited.
+  const now = ApiRecorder.running?.by === conn && (await ApiRecorder.stopSettled("agent"));
   const last = ApiRecorder.lastOf(conn);
   if (!last) throw new AgentError("failed", "no recording that you started runs");
   // Logged when it ended a recording: a stop asks nothing, so a row for each call would let an

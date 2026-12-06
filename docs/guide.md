@@ -4967,7 +4967,9 @@ question waits in its conversation for as long as the task runs:
   connection ends. `a`, `m`, `x` and a count are no answer.
 - The recording ends when the agent stops it, when its task ends or it disconnects, when you
   type `:api record stop`, and at its caps. It does not end when a tab closes or with
-  `:mcp revoke`.
+  `:mcp revoke`. When the agent stops it, the recording first waits a few seconds at most for
+  the replies to requests its pages already sent, such as the search a results page makes as
+  it loads, and records nothing sent after the stop.
 - The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
   for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
   own agent is given the API tools from the step after its recording starts, and in the
