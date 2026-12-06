@@ -436,7 +436,7 @@ agent-apis to be in force.
     stale mark among them), says so to the user, with the site and the reason in a few words,
     never that it called:
     under a grant in the notice of the call, in a conversation in its line, and after M1's
-    question in a notice of its own (decision 65):
+    question in a notice of its own (decision 66):
 
     ```text
     claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
@@ -577,7 +577,7 @@ agent-apis to be in force.
     (Since changed: until a new recording sees it again; an operation a new recording does not
     see keeps its mark, decision 62.) The call whose reply marks the operation says so to the
     user once, in a notice that names the operation by its method and path and says what to do
-    next (decision 65):
+    next (decision 66):
 
     ```text
     shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
@@ -1167,7 +1167,7 @@ value is kept.
        the site's other requests carried. (Since changed: a parameter whose name holds a
        word of the site's edition needs one request, and a name that two operations sent
        with two values is kept with each operation; decision 61. A paging name is never kept,
-       nor a value that only writes' bodies sent; decision 69.)
+       nor a value that only writes' bodies sent; decision 67.)
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -3656,7 +3656,22 @@ values`, in place of `2 values above`, which named where they were and not what 
     question after every `r`, because a search, the case the label exists for, would then ask
     twice; and skipping the purpose prompt, because a user who wants to say what the service is
     for still has the one place to do so.
-66. **A write's body and a paging name are never kept as a value the site sends every time.**
+66. **The user is told when a call was refused and when an operation went stale.** The notice of
+    a call under a grant is shown when the gate lets it through, before Vimma's own checks, so a
+    call refused for a stale operation or a missing sign-in read as one that was made, with no
+    site. A refused call's notice and its line in a conversation now say that it was not
+    called, where, and why, because the user learnt that the site changed or that the agent
+    workspace is signed out only if the model chose to say so, and signing in is something only
+    the user can do. The service's row in `vimma_api_find` counts its stale operations for the
+    same reason on the agent's side. The reason is Vimma's
+    own text, never the agent's, so an agent cannot write the user's notice. The call whose
+    reply marks an operation stale has a notice of its own, once, naming the operation by its
+    method and path rather than its id, because the method and path are what a person can match
+    against the site, and the id is a word Vimma made of them. Rejected: a notice for each
+    refused call of a stale operation in place of the one at the mark, because an agent that
+    retries would repeat it; each refused call's own notice already says why.
+
+67. **A write's body and a paging name are never kept as a value the site sends every time.**
     Three products added to a basket kept `quantity 1`, and the keep's question read `keeps 1
 value the site sent every time: quantity 1`, as if an agent could only add one; K-Ruoka's
     search kept `offset 0`. Neither makes a call work: a write's body is what the agent fills
@@ -3687,21 +3702,6 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     it too; and names such as `firstVisit`, `pageType` or `landingPage` are read as paging ones. Rejected: no default for any body field, because K-Ruoka's search sends its
     store's id only in its body; and a default for paging only when its value is the first page
     (`0`, `1`), because the question would still show it and a size is no first page.
-
-65. **The user is told when a call was refused and when an operation went stale.** The notice of
-    a call under a grant is shown when the gate lets it through, before Vimma's own checks, so a
-    call refused for a stale operation or a missing sign-in read as one that was made, with no
-    site. A refused call's notice and its line in a conversation now say that it was not
-    called, where, and why, because the user learnt that the site changed or that the agent
-    workspace is signed out only if the model chose to say so, and signing in is something only
-    the user can do. The service's row in `vimma_api_find` counts its stale operations for the
-    same reason on the agent's side. The reason is Vimma's
-    own text, never the agent's, so an agent cannot write the user's notice. The call whose
-    reply marks an operation stale has a notice of its own, once, naming the operation by its
-    method and path rather than its id, because the method and path are what a person can match
-    against the site, and the id is a word Vimma made of them. Rejected: a notice for each
-    refused call of a stale operation in place of the one at the mark, because an agent that
-    retries would repeat it; each refused call's own notice already says why.
 
 ## Security and privacy
 

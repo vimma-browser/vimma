@@ -755,7 +755,7 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
   });
 
   test.each(["pageSize", "page[size]", "searchLimit"])(
-    "%s is no search's words; a paging name, it is not kept either (decision 69)",
+    "%s is no search's words; a paging name, it is not kept either (decision 67)",
     (name) => {
       expect(searchName(name)).toBe(false);
       expect(track([[name, "web", "query"]]).defaults).toEqual([]);
@@ -845,7 +845,7 @@ describe("an edition's values and values kept per operation (behaviour 57, decis
   });
 
   test("a value of another name than an edition's, sent by one operation fewer than 3 times, is not kept", () => {
-    // Not a paging name, which is never kept (decision 69).
+    // Not a paging name, which is never kept (decision 67).
     const a: Req = { op: "a", params: [["region", "0", "query"]] };
     const b: Req = { op: "b", params: [["region", "24", "query"]] };
     expect(track([a, a, b, b, b])).toEqual({
@@ -917,10 +917,10 @@ describe("an edition's values and values kept per operation (behaviour 57, decis
   });
 });
 
-// Decision 69: a value no read sent, and a paging name, are not values the site sends every
+// Decision 67: a value no read sent, and a paging name, are not values the site sends every
 // time. A write's body is what the agent fills (`quantity 1` of three basket adds), and a page
 // number or offset, once kept, would page every later call the agent leaves it out of.
-describe("a write's body and paging names are never kept (behaviour 57, decision 69)", () => {
+describe("a write's body and paging names are never kept (behaviour 57, decision 67)", () => {
   type Req = { op: string; params: [string, unknown, "query" | "json"][]; counts?: boolean };
   const track = (reqs: Req[], writes: string[] = [], idOf?: Map<string, string>) => {
     const t = new ConstantsTracker({ origin: new OriginValues() });

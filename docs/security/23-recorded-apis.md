@@ -408,7 +408,7 @@ to RA8 and RA12 hold as they are written.
   refusal is what holds. A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
   The user is told of the mark once, by the call that made it, and of each refusal in the
-  call's own notice (spec decision 65). Both texts are Vimma's: the reason a refused call gives
+  call's own notice (spec decision 66). Both texts are Vimma's: the reason a refused call gives
   is chosen by the check that refused it, never taken from the agent's arguments or error, and
   the operation is named by the method and path of the recording, cleaned of control and bidi
   characters and cut to one line as any recorded name is.
@@ -715,10 +715,10 @@ to RA8 and RA12 hold as they are written.
   anywhere (`searchterm`), in a query, a top-level body field or a GraphQL variable; unless its
   last word names a setting of the search (spec behaviour 57's list: `searchType`, `queryId`,
   `textFormat`), which stays to the four tests.
-  A paging parameter **must never** be kept either (decision 69), because a page number or an
+  A paging parameter **must never** be kept either (decision 67), because a page number or an
   offset kept would page every later call that leaves it out: a name that, split into words as
   M86 splits an id, has offset, page, limit, first or skip as a whole word (`pageSize`,
-  `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 69),
+  `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 67),
   because a write's body is what the agent fills (`quantity 1` of three basket adds): at least
   one request that carried it **must** be a read's, a search's sent by `POST` (a path whose last
   literal segment, or the one before a last word that names no change or payment, holds a
