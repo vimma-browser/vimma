@@ -71,7 +71,7 @@ import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mj
  *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards" | "Vimma:AgentSecretFields"
  *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
  *       | "Vimma:AgentText" | "Vimma:Painted" | "Vimma:LoginField" | "Vimma:LoginOpen"
- *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
+ *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear" | "Vimma:ReportFocus", data?: unknown }}
  *   ChildMessage
  */
 /** @import { BlockMessage } from "./block.mjs" */
@@ -1162,6 +1162,14 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#focusInput(msg.data?.count);
       case "Vimma:FocusLast":
         return this.#focusLast();
+      case "Vimma:ReportFocus": {
+        // The parent set aside this document's report of a focus its script made after Esc, and
+        // a key the user pressed into the page has ended that hold: the focus as it is now
+        // decides the mode (docs/specs/insert-focus.md, behaviour 13). Carries no data.
+        const doc = this.document;
+        if (doc.hasFocus()) this.#report(deepActiveElement(doc) ?? doc.body, "focusin");
+        return undefined;
+      }
       case "Vimma:SuggestionsOpen":
         return this.#suggestionsOpen();
       case "Vimma:LoginField":

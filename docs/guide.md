@@ -926,7 +926,9 @@ left it. Insert entered with `i` or `gi` lasts until `Esc`, even if the page mov
 going to the page. Insert entered by clicking or tabbing into a field follows the focus: when
 focus leaves the text fields, the tab is back in normal. After `Esc`, a page cannot put you back
 in insert on its own: a dialog that pulls focus back into its field leaves the tab in normal,
-and you return to typing with `i`, a click into the field or `Tab`.
+and you return to typing with `i`, a click into the field or `Tab`. A key Vimma has no binding
+for, typed into such a field (a chat box that keeps its focus), also takes you back to typing:
+it lands in the field and the keys after it follow.
 
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
