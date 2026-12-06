@@ -74,6 +74,7 @@ import {
 } from "../core/api-agent.mjs";
 import {
   derivedHeaders,
+  derivedParamValues,
   derivedReads,
   derivedSourceFields,
   derivedText,
@@ -2114,6 +2115,9 @@ function recordedRefusal(request, asked, recorded, saveAs) {
   }
   if (saveAs !== undefined) return off("a recorded service's reply is not saved");
   if (r.derived.length && !recorded.ownRead) return off("the call needs a value the site derives");
+  // recorded-apis behaviour 63: a request built without the value of a derived parameter the
+  // agent left out holds a stand-in, and is never sent.
+  if (r.pending?.length) return off("the call needs a value Vimma has not fetched");
   const url = URL.canParse(request.url) ? new URL(request.url) : null;
   if (
     r.site !== site ||
@@ -2199,6 +2203,50 @@ async function fetchDerived(asked, recorded, request, userContextId, { owner, st
 }
 
 /**
+ * The values of a recorded call's derived parameters that the agent left out (docs/specs/
+ * recorded-apis.md behaviour 63, decision 41; RA17), fetched fresh for this one call under a
+ * grant, after step 3 of behaviour 24 and before the call's own question, so that the question
+ * shows the request whole: each cookie from the jar of the call's container as it would send it
+ * to the request's address, each field from the reply of the read it comes from, which Vimma
+ * makes here in that container (ownRead), counted and logged as its own. The address the jar is
+ * read for holds each pending path parameter's stand-in, so a cookie set only for a path under
+ * the value's own segment is not sent, which is the stricter side. Nothing of it is kept: the
+ * caller builds the request again with the values, which go to that request alone. A value that
+ * cannot be had refuses the call with nothing sent; the day's cap or the rates of the read it
+ * needs refuse it as `busy`.
+ * @param {ApiService} asked @param {RecordedCallOptions} recorded
+ * @param {Readonly<ApiRequest>} request  the pending one (recorded.pending)
+ * @param {number} userContextId
+ * @param {{ owner: ConnId | null, still: () => boolean }} how
+ * @returns {Promise<{ fetched: Map<string, string> } | CallOutcome>}
+ */
+async function fetchParams(asked, recorded, request, userContextId, { owner, still }) {
+  const pending = request.recorded?.pending ?? [];
+  const site = /** @type {string} */ (asked.site);
+  /** @type {Map<string, unknown>} */
+  const replies = new Map();
+  for (const id of derivedReads(pending)) {
+    const got = await ownRead(asked, recorded, id, userContextId, { owner, still });
+    if (got && "net" in got) return got;
+    if (got) replies.set(id, got.reply);
+    if (!still()) return { net: "changed", error: changed(asked) };
+  }
+  const values = derivedParamValues(pending, {
+    cookies: jarCookies(site, request.url, userContextId),
+    replies,
+  });
+  if ("missing" in values) {
+    return {
+      net: "off",
+      error:
+        `${asked.name}: ${values.missing} could not be fetched; nothing was sent: pass it, or ` +
+        "use the site's pages",
+    };
+  }
+  return { fetched: values };
+}
+
+/**
  * The read `id` of a recorded call's description, made by Vimma for a derived value (behaviour
  * 27, decision 12): any read of the kept description, in `only` or not, that needs no argument
  * and whose own derived values are cookies (one read, never a chain), not marked stale. It is
@@ -2249,7 +2297,9 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
     throw e;
   }
   const from = request.recorded?.from;
-  if (!request.read || !from) return null;
+  // A read that needs a value fetched for its own address is no source (one read, never a
+  // chain): a hand-edited description may name one.
+  if (!request.read || !from || request.recorded?.pending?.length) return null;
   const own = derivedHeaders(request.recorded?.derived ?? [], {
     cookies: jarCookies(site, request.url, userContextId),
     replies: new Map(),
@@ -3990,6 +4040,25 @@ export const ApiHost = {
   },
 
   /**
+   * The values of the derived parameters a recorded call left out (recorded-apis behaviour 63),
+   * fetched under the caller's grant before the call's question, in the call's container:
+   * `fetched`, keyed as buildRecordedRequest takes them, or the outcome that ends the call with
+   * nothing sent. The caller builds the request again with them.
+   * @param {Readonly<ApiRequest>} request  built with `recorded.pending`
+   * @param {{ asked: ApiService, owner: ConnId, userContextId: number,
+   *   recorded: RecordedCallOptions, allowed: () => boolean }} how  `allowed`: whether the
+   *   caller still holds the grant the fetch is made under, read again before each read
+   * @returns {Promise<{ fetched: Map<string, string> } | CallOutcome>}
+   */
+  async fetchParams(request, { asked, owner, userContextId, recorded, allowed }) {
+    const still = () => allowed() && sameService(ApiHost.serviceFor(asked.name, owner), asked);
+    if (!recordedOn() || !isRecorded(asked) || !request.recorded?.pending?.length || !still()) {
+      return { net: "changed", error: changed(asked) };
+    }
+    return fetchParams(asked, recorded, request, userContextId, { owner, still });
+  },
+
+  /**
    * Whether `n` more recorded calls of `kind` (one, or a batch's) would pass the day's `cap` of
    * the service `name` (recorded-apis behaviour 33), across connections and restarts; null when
    * they fit.
@@ -4207,7 +4276,11 @@ export const ApiHost = {
       cap,
       // recorded-apis behaviour 27, RA12: a derived value the call sent reaches no agent, also
       // when the reply echoes it; a recorded call carries no token.
-      token: derivedValues.length ? derivedValues : secrets,
+      // Behaviour 63: and so does a parameter's value Vimma fetched for it.
+      token:
+        derivedValues.length || request.recorded?.fetched?.length
+          ? [...derivedValues, ...(request.recorded?.fetched ?? []).map((f) => f.value)]
+          : secrets,
       saveAs,
       // recorded-apis behaviour 27, RA12: a derived value's source field reaches no agent.
       ...(recorded

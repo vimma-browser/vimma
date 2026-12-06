@@ -67,6 +67,12 @@ const CHANGES: [string, string, (op: RecordedOperation) => void][] = [
     WRITE,
     (op) => (op.derived = [{ header: "X-CSRF-Token", from: { cookie: "xsrf" } }]),
   ],
+  // Behaviour 63: where a parameter's fetched value comes from is part of what a call sends.
+  [
+    "derived parameter",
+    WRITE,
+    (op) => (op.derivedParams = [{ in: "body", name: "productId", from: { cookie: "pid" } }]),
+  ],
   ["graphql hash", GQL, (op) => op.graphql && (op.graphql.hash = "1".repeat(64))],
   ["graphql variables", GQL, (op) => op.graphql && (op.graphql.variables = { term: "string" })],
   ["graphql type", GQL, (op) => op.graphql && (op.graphql.type = "unknown")],

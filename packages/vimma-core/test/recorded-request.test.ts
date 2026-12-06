@@ -6,11 +6,11 @@
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { ApiRequestError } from "../src/api/api-request.mjs";
+import { addressForAgent, ApiRequestError } from "../src/api/api-request.mjs";
 import type { ApiIndex, Operation } from "../src/api/openapi-index.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
+import { buildRecordedRequest, pendingRefusal } from "../src/api/recorded-request.mjs";
 import { EXCLUDE_WORDS } from "../src/api/recorded-shape.mjs";
 import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
 
@@ -843,5 +843,189 @@ describe("buildRecordedRequest: the review's findings", () => {
     expect(
       refusal(() => build(SEARCH.id, { body: { query: "mutation{x}" } }, {}, index)),
     ).toContain("cannot be called");
+  });
+});
+
+// Behaviour 63, decision 41: a derived parameter the agent leaves out is filled with the value
+// Vimma fetched for the call; without one the request is pending and is never sent.
+describe("a derived parameter (behaviour 63)", () => {
+  const CART_ID = "3f2a9c1e-7b4d-4e8a-9c0d-1a2b3c4d5e6f";
+  const CART: RecordedOperation = {
+    ...PRODUCT,
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: [],
+    reply: { cartId: "string" },
+  };
+  const LINES: RecordedOperation = {
+    ...PRODUCT,
+    id: "post-api-carts-p1-lines",
+    read: false,
+    method: "POST",
+    path: "/api/carts/{p1}/lines",
+    query: ["store"],
+    body: { type: "json", fields: { form_key: "string", product: "number" } },
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+      { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+    ],
+  };
+  /** A literal the path argument must not equal: another operation's `/api/carts/mine/lines`. */
+  const MINE: RecordedOperation = {
+    ...LINES,
+    id: "post-api-carts-mine-lines",
+    path: "/api/carts/mine/lines",
+    derivedParams: undefined,
+  };
+  const index = recordedIndex({ ...SHOP, operations: [CART, LINES, MINE] });
+  const FETCHED = new Map([
+    ["path p1", CART_ID],
+    ["query store", "store-k204-helsinki"],
+    ["body form_key", "Fk7Qz2mXv9LpA1bC"],
+  ]);
+  const add = (input: { args?: unknown; body?: unknown; fetched?: ReadonlyMap<string, string> }) =>
+    build(LINES.id, input, {}, index);
+
+  test("left out and not fetched, the request is pending: never one to send", () => {
+    const r = add({ body: { product: 1 } });
+    expect(r.recorded?.pending).toEqual(LINES.derivedParams);
+    expect(r.recorded?.fetched ?? []).toEqual([]);
+  });
+
+  test("fetched, each value goes to its place, and the request says which it filled", () => {
+    const r = add({ body: { product: 1 }, fetched: FETCHED });
+    expect(r.url).toBe(`https://shop.example/api/carts/${CART_ID}/lines?store=store-k204-helsinki`);
+    expect(JSON.parse(r.body ?? "")).toEqual({ product: 1, form_key: "Fk7Qz2mXv9LpA1bC" });
+    expect(r.recorded?.pending ?? []).toEqual([]);
+    expect(r.recorded?.fetched?.map((f) => `${f.in} ${f.name}`)).toEqual([
+      "path p1",
+      "query store",
+      "body form_key",
+    ]);
+  });
+
+  test("the address an agent is told names each fetched parameter without its value", () => {
+    const r = add({ body: { product: 1 }, fetched: FETCHED });
+    expect(addressForAgent(r)).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+  });
+
+  test("an argument the agent passes is sent as it is, and nothing is fetched for it", () => {
+    const r = add({
+      args: { p1: "a1b2c3d4e5", store: "mine-store" },
+      body: { product: 1, form_key: "own-form-key" },
+    });
+    expect(r.url).toBe("https://shop.example/api/carts/a1b2c3d4e5/lines?store=mine-store");
+    expect(JSON.parse(r.body ?? "").form_key).toBe("own-form-key");
+    expect(r.recorded?.pending ?? []).toEqual([]);
+    expect(addressForAgent(r)).toBe(r.url);
+  });
+
+  test("a fetched path value is checked as an agent's path argument is", () => {
+    const literal = new Map([...FETCHED, ["path p1", "mine"]]);
+    expect(refusal(() => add({ body: { product: 1 }, fetched: literal }))).toContain(
+      "p1 is a segment of another operation",
+    );
+    const paying = new Map([...FETCHED, ["path p1", "checkout-payment-1234"]]);
+    expect(refusal(() => add({ body: { product: 1 }, fetched: paying }))).toMatch(
+      /nothing was sent/,
+    );
+  });
+
+  test("a derived parameter takes no kept default: the fetched value is sent", () => {
+    const r = buildRecordedRequest(
+      {
+        name: "shop",
+        site: "shop.example",
+        only: [LINES.id],
+        write: true,
+        defaults: [["store", "old-store-value"]],
+      },
+      index,
+      LINES.id,
+      { body: { product: 1 } },
+    );
+    expect(r.url).not.toContain("old-store-value");
+    expect(r.recorded?.pending?.map((d) => d.name)).toEqual(["p1", "store", "form_key"]);
+    const sent = buildRecordedRequest(
+      {
+        name: "shop",
+        site: "shop.example",
+        only: [LINES.id],
+        write: true,
+        defaults: [["store", "old-store-value"]],
+      },
+      index,
+      LINES.id,
+      { body: { product: 1 }, fetched: FETCHED },
+    );
+    expect(new URL(sent.url).searchParams.getAll("store")).toEqual(["store-k204-helsinki"]);
+  });
+
+  test("a tampered entry whose derived parameter is no parameter of it is not usable", () => {
+    const bad = recordedIndex({ ...SHOP, operations: [CART, LINES] });
+    const entry = bad.operations.find((o) => o.id === LINES.id) as Operation;
+    (entry.recorded as { derivedParams: unknown }).derivedParams = [
+      { in: "query", name: "elsewhere", from: { cookie: "c" } },
+    ];
+    expect(refusal(() => build(LINES.id, { body: { product: 1 } }, {}, bad))).toContain(
+      "not usable",
+    );
+  });
+
+  test("whatever is fetched, the request stays https on the operation's own host (property)", () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 8, maxLength: 60 }), (value) => {
+        const fetched = new Map([...FETCHED, ["path p1", value]]);
+        let r;
+        try {
+          r = add({ body: { product: 1 }, fetched });
+        } catch (e) {
+          expect(e).toBeInstanceOf(ApiRequestError);
+          return;
+        }
+        const url = new URL(r.url);
+        expect(url.protocol).toBe("https:");
+        expect(url.host).toBe("shop.example");
+        expect(url.pathname.startsWith("/api/carts/")).toBe(true);
+        expect(url.pathname.endsWith("/lines")).toBe(true);
+      }),
+    );
+  });
+});
+
+describe("pendingRefusal", () => {
+  test("names each parameter left out, and says to pass it or use the pages", () => {
+    const CART: RecordedOperation = {
+      ...PRODUCT,
+      id: "get-api-cart",
+      path: "/api/cart",
+      query: [],
+      reply: { cartId: "string" },
+    };
+    const LINES: RecordedOperation = {
+      ...PRODUCT,
+      id: "post-api-carts-p1-lines",
+      read: false,
+      method: "POST",
+      path: "/api/carts/{p1}/lines",
+      query: ["store"],
+      body: { type: "json", fields: { product: "number" } },
+      derivedParams: [
+        { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+        { in: "query", name: "store", from: { cookie: "shop_store" } },
+      ],
+    };
+    const index = recordedIndex({ ...SHOP, operations: [CART, LINES] });
+    expect(pendingRefusal(build(LINES.id, { body: { product: 1 } }, {}, index))).toBe(
+      "post-api-carts-p1-lines needs p1 and store, which Vimma fetches from the site only for " +
+        "an agent the user allowed with a grant: pass them, or use the site's pages; nothing " +
+        "was sent",
+    );
+    expect(
+      pendingRefusal(
+        build(LINES.id, { args: { store: "own-store" }, body: { product: 1 } }, {}, index),
+      ),
+    ).toMatch(/needs p1, .* pass it, or use/);
   });
 });

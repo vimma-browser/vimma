@@ -78,13 +78,17 @@ function clearDenies() {
 registerCleanupFunction(clearDenies);
 
 /**
- * The shop kept with ONLY, writes on, and `lines` more of its file, with `config` more of
- * config.toml, for `task`; afterwards every grant, allowance, count and mark is gone, and the
- * shop answers as recorded.
- * @param {{ config?: string, lines?: string }} options
+ * The shop kept with ONLY (or `only`), writes on, and `lines` more of its file, with `config`
+ * more of config.toml, for `task`; afterwards every grant, allowance, count and mark is gone, and
+ * the shop answers as recorded. `description`: the kept description, the fixture's by default.
+ * @param {{ config?: string, lines?: string, only?: string[],
+ *   description?: ReturnType<typeof shopDescription> }} options
  * @param {() => Promise<void>} task
  */
-async function withKeptShop({ config = "", lines = "" }, task) {
+async function withKeptShop(
+  { config = "", lines = "", only = ONLY, description = shopDescription() },
+  task,
+) {
   await withShopRecording(config, async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -94,12 +98,12 @@ async function withKeptShop({ config = "", lines = "" }, task) {
     await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
     await IOUtils.writeUTF8(
       PathUtils.join(folder, "shop.recorded.json"),
-      descriptionText(shopDescription()),
+      descriptionText(description),
     );
     await IOUtils.writeUTF8(
       PathUtils.join(folder, "shop.toml"),
       `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
-        `only = [${ONLY.map((id) => `"${id}"`).join(", ")}]\nwrite = true\n${lines}`,
+        `only = [${only.map((id) => `"${id}"`).join(", ")}]\nwrite = true\n${lines}`,
     );
     await ConfigHost.reload();
     Assert.equal(ApiHost.service("shop")?.source, "recorded", "the kept shop is in force");
@@ -515,6 +519,230 @@ addShopTask(async function a_batch_reads_a_token_for_each_of_its_writes() {
         "GET /api/session ann - 200",
         "POST /api/favourites ann tok-00000002 200",
       ]);
+    } finally {
+      agent.c.close();
+    }
+  });
+});
+
+// Behaviour 63, decision 41, RA17: a parameter derived as a header is. The basket of the shop's
+// second form lives at its own address, a UUID a read gives; its store and form key are cookies.
+
+/** The basket's id read. */
+const CART = "get-api-cart";
+/** A line added to the basket at its own address. */
+const LINES = "post-api-carts-p1-lines";
+/** ann's and bob's basket ids (file_vimma_api_record_shop.sjs CARTS). */
+const ANN_CART = "c0ffee00-a11e-4a11-8a11-0000000a11a1";
+const BOB_CART = "c0ffee00-b0b0-4b0b-8b0b-0000000b0b0b";
+
+/** The fixture's description with the basket's read and its line write, as a recording made it. */
+function cartDescription() {
+  const d = shopDescription();
+  const base = /** @type {ShopRecordedOperation} */ (d.operations.find((o) => o.id === BASKET));
+  d.operations.push(
+    {
+      ...base,
+      id: CART,
+      read: true,
+      method: "GET",
+      path: "/api/cart",
+      headers: [],
+      body: null,
+      reply: { cartId: "string", count: "number" },
+      replyAlways: ["cartId", "count"],
+      derived: [],
+    },
+    {
+      ...base,
+      id: LINES,
+      path: "/api/carts/{p1}/lines",
+      query: ["store"],
+      headers: [],
+      body: {
+        type: "json",
+        fields: { form_key: "string", product: "number", quantity: "number" },
+      },
+      reply: { cart: "string", count: "number" },
+      replyAlways: ["cart", "count"],
+      derived: [],
+      derivedParams: [
+        { in: "path", name: "p1", from: { operation: CART, field: "cartId" } },
+        { in: "query", name: "store", from: { cookie: "shop_store" } },
+        { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+      ],
+    },
+  );
+  d.operations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return d;
+}
+
+/** A line for the basket, its id, store and form key left to Vimma. @param {number} product */
+const cartLine = (product) => ({ operation: LINES, body: { product, quantity: 1 } });
+
+/** The shop's API requests so far as `METHOD host path?query user status`, oldest first. */
+async function cartSeen() {
+  return (await shopLog()).map(
+    (e) => `${e.method} ${e.host} ${e.path}${e.query ? `?${e.query}` : ""} ${e.user} ${e.status}`,
+  );
+}
+
+// Recording: three lines added to the basket describe its id in the path as the field of the
+// basket's read, and the store and the form key as the cookies they echo, by name alone.
+addShopTask(async function a_recording_derives_the_baskets_id_and_its_cookies() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await signInShop(shopAgentContainer(), "ann");
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const product of [1, 2, 3]) {
+      const r = await shopCall(shop, "addCartLine", [product, 1]);
+      Assert.equal(r.status, 200, `the page's line ${product} is answered`);
+    }
+    ApiRecorder.stop();
+    const { description } = await untilShopStopped();
+    const lines = description.operations.find((/** @type {{ id: string }} */ o) => o.id === LINES);
+    Assert.equal(lines?.path, "/api/carts/{p1}/lines");
+    Assert.deepEqual(lines?.derivedParams, [
+      { in: "path", name: "p1", from: { operation: CART, field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+      { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+    ]);
+    const text = JSON.stringify(description);
+    for (const value of [ANN_CART, "ann-store-k204", "ann-form-key-7Q"]) {
+      Assert.ok(!text.includes(value), `the description holds no value: ${value}`);
+    }
+  });
+});
+
+// Behaviours 24 and 63, RA17: under a grant, the basket's id is read, and the store and form key
+// taken from the jar, in each caller's own container, before the write's question, which shows
+// the request whole and names the read; nothing is written before the yes, no value reaches the
+// agent, also where the reply echoes it, and every request stays on the shop's host.
+addShopTask(async function under_a_grant_the_parameters_are_fetched_before_the_question() {
+  await withKeptShop({ only: [LINES], description: cartDescription() }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    const one = await conversation("cart", "bob");
+    try {
+      const pending = agent.call(cartLine(1));
+      const q = await questionOf(agent.conn);
+      Assert.stringContains(
+        textOf(q),
+        "wants to send a request with the agent workspace's sign-in on example.com: shop → " +
+          `POST https://example.com/api/carts/${ANN_CART}/lines?store=ann-store-k204  ` +
+          'product 1, quantity 1, form_key "ann-form-key-7Q" · with p1 from get-api-cart',
+      );
+      Assert.deepEqual(
+        await cartSeen(),
+        ["GET example.com /api/cart ann 200"],
+        "the read was made before the question, and nothing was written",
+      );
+      AgentGate.answer(q.id, { kind: "once" });
+      const r = await pending;
+      Assert.equal(r.error, undefined, "the write went through");
+      Assert.equal(r.result?.status, 200);
+      const told = JSON.stringify(r.result);
+      for (const value of [ANN_CART, "ann-store-k204", "ann-form-key-7Q"]) {
+        Assert.ok(!told.includes(value), `no fetched value reaches the agent: ${value}`);
+      }
+      const mine = one.call(cartLine(2));
+      const theirs = await questionOf(one.conn);
+      Assert.stringContains(textOf(theirs), `/api/carts/${BOB_CART}/lines?store=bob-store-k204`);
+      Assert.stringContains(
+        textOf(theirs),
+        'form_key "bob-form-key-7Q" · with p1 from get-api-cart',
+      );
+      AgentGate.answer(theirs.id, { kind: "once" });
+      const bob = await mine;
+      Assert.equal(bob.status, 200);
+      Assert.ok(!bob.body.includes(BOB_CART), "nor the conversation's model");
+      Assert.deepEqual(await cartSeen(), [
+        "GET example.com /api/cart ann 200",
+        `POST example.com /api/carts/${ANN_CART}/lines?store=ann-store-k204 ann 200`,
+        "GET example.com /api/cart bob 200",
+        `POST example.com /api/carts/${BOB_CART}/lines?store=bob-store-k204 bob 200`,
+      ]);
+    } finally {
+      agent.c.close();
+      await one.close();
+    }
+  });
+});
+
+// Behaviour 63, M1, RA8: without a grant nothing is fetched: the call is refused after the
+// question every command asks, as a wrong argument is, and says to pass the parameters.
+addShopTask(async function without_a_grant_a_left_out_parameter_is_refused() {
+  await withKeptShop({ only: [LINES], description: cartDescription() }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    try {
+      await c.handshake({ protocol: 2, role: "agent" });
+      await c.call("agent-hello", { client: { name: "shop-agent" } });
+      const pending = c.response(c.request("agent-api-call", { service: "shop", ...cartLine(1) }));
+      await until(() => AgentGate.waiting.length > 0, "the command's question");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      const r = await pending;
+      Assert.equal(r.error?.code, "invalid-args");
+      Assert.equal(
+        r.error?.message,
+        `${LINES} needs p1, store and form_key, which Vimma fetches from the site only for an ` +
+          "agent the user allowed with a grant: pass them, or use the site's pages; nothing " +
+          "was sent",
+      );
+      Assert.deepEqual(await cartSeen(), [], "nothing was read or sent");
+    } finally {
+      c.close();
+    }
+  });
+});
+
+// Behaviours 24 and 63: the request the question showed is the one sent, so a check that fails
+// after the yes (here the sign-in, gone while the question waited) sends nothing.
+addShopTask(async function a_check_that_fails_after_the_yes_sends_nothing() {
+  await withKeptShop({ only: [LINES], description: cartDescription() }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    try {
+      const pending = agent.call(cartLine(1));
+      const q = await questionOf(agent.conn);
+      signOutShop(shopAgentContainer());
+      AgentGate.answer(q.id, { kind: "once" });
+      const r = await pending;
+      Assert.equal(r.error?.code, "failed");
+      Assert.stringContains(r.error?.message ?? "", "sign in");
+      Assert.deepEqual(await cartSeen(), ["GET example.com /api/cart ann 200"], "no write");
+    } finally {
+      agent.c.close();
+    }
+  });
+});
+
+// Behaviours 26 and 63: a batch fetches each request's parameters before its one question,
+// which shows each request whole.
+addShopTask(async function a_batch_fetches_for_each_request_before_its_question() {
+  await withKeptShop({ only: [LINES], description: cartDescription() }, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const agent = await grantedAgent();
+    try {
+      const pending = agent.call({ calls: [cartLine(1), cartLine(2)] });
+      const q = await questionOf(agent.conn);
+      Assert.stringContains(
+        textOf(q),
+        `1. POST https://example.com/api/carts/${ANN_CART}/lines?store=ann-store-k204  ` +
+          'product 1, quantity 1, form_key "ann-form-key-7Q" · with p1 from get-api-cart · ' +
+          `2. POST https://example.com/api/carts/${ANN_CART}/lines?store=ann-store-k204  ` +
+          'product 2, quantity 1, form_key "ann-form-key-7Q" · with p1 from get-api-cart',
+      );
+      Assert.deepEqual(await cartSeen(), [
+        "GET example.com /api/cart ann 200",
+        "GET example.com /api/cart ann 200",
+      ]);
+      AgentGate.answer(q.id, { kind: "once" });
+      const r = await pending;
+      Assert.equal(r.error, undefined, "the batch went through");
+      Assert.ok(!JSON.stringify(r.result).includes(ANN_CART), "no value reaches the agent");
+      Assert.equal((await cartSeen()).filter((l) => l.startsWith("POST")).length, 2);
     } finally {
       agent.c.close();
     }
