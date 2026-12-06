@@ -229,6 +229,18 @@ describe("a kept media type in the diff (behaviour 60)", () => {
     // The same type on both sides names nothing.
     expect(diffDescriptions(fresh, fresh, [READ])).toEqual(none);
   });
+
+  test("names each operation whose body's Content-Type a y would change", () => {
+    const TYPE = "application/vnd.shop+json";
+    const kept = changed(WRITE, (op) => (op.contentType = "application/json;charset=UTF-8"));
+    const fresh = changed(WRITE, (op) => (op.contentType = TYPE));
+    const diff = diffDescriptions(kept, fresh, [WRITE]);
+    expect(diff.media).toEqual([[WRITE, TYPE, "Content-Type"]]);
+    expect(diffText(diff)).toBe(`1 changed: ${WRITE} · ${WRITE} sends Content-Type ${TYPE}`);
+    expect(diffText(diffDescriptions(fresh, shop(), [WRITE]))).toBe(
+      `1 changed: ${WRITE} · ${WRITE} no longer sends Content-Type`,
+    );
+  });
 });
 
 // Behaviour 60, decision 40 (RA16): the kept values a new recording adds or changes are listed
@@ -554,6 +566,29 @@ describe("droppedRelabels and narrowedReadOps (decision 20)", () => {
       `shop was recorded again on shop.example: 1 changed: ${WRITE} · no longer labelled ` +
         `reads: ${WRITE}, "get-\\u202e". Replace the kept description? ` +
         "Nothing is added to only.   y replace · n keep the old one",
+    );
+  });
+});
+
+// Decision 57: a `y` to a new recording also replaces whether calls need a cookie, so the
+// question names a change of it, either way, as it names a changed operation.
+describe("a change of the cookie rule (decision 57)", () => {
+  const without = (): RecordedDescription => ({ ...shop(), withoutCookie: true });
+
+  test("is listed when the new recording sent no cookie and the kept one did, and back", () => {
+    const off = diffDescriptions(shop(), without(), []);
+    expect(off.cookie).toBe("not needed");
+    expect(diffText(off)).toBe("calls go without a cookie: the new recording sent none");
+    const on = diffDescriptions(without(), shop(), []);
+    expect(on.cookie).toBe("needed");
+    expect(diffText(on)).toBe("calls need a cookie for the site: the new recording sent one");
+  });
+
+  test("is not listed when it stays", () => {
+    expect(diffDescriptions(shop(), shop(), [])).not.toHaveProperty("cookie");
+    expect(diffDescriptions(without(), without(), [])).not.toHaveProperty("cookie");
+    expect(diffText(diffDescriptions(shop(), shop(), []))).toBe(
+      "no operation added, gone or changed",
     );
   });
 });

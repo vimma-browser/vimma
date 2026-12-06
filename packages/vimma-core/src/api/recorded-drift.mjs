@@ -68,7 +68,7 @@ const DOCUMENT_CODES = ["GRAPHQL_VALIDATION_FAILED", "GRAPHQL_PARSE_FAILED"];
 
 /**
  * Whether a GraphQL reply's `errors` say the server rejects the document itself, which is the
- * recording's and never the agent's (decision 57).
+ * recording's and never the agent's (decision 58).
  * @param {unknown} reply
  */
 function documentRejected(reply) {
@@ -175,7 +175,7 @@ export const STALE_RUN = 3;
  * since an argument that selects fewer fields (`include`, `sections`) leaves fields out; a reply
  * of the recorded class that fits starts the count again; a 401, a 403 and a back-off, for which
  * driftOf says nothing, leave the count as it is. A 4xx to a call that carried a value the agent
- * chose (`agentArgs`) leaves it as it is too, whatever its body (decision 57): the site refused
+ * chose (`agentArgs`) leaves it as it is too, whatever its body (decision 58): the site refused
  * that value, and an agent that tries arguments must not wear out an operation that the site
  * still serves. An unknown persisted query still marks at once, since it names the recorded hash,
  * and a GraphQL document the server no longer validates still counts, since it is the recording's.

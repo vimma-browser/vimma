@@ -24,7 +24,7 @@
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
  *   parameter, a JSON object body's top-level field or a GraphQL variable of its name that the
  *   agent left out, never into a list body (decision 53) and never one named for a search's
- *   words (decision 53); so they go only where this request goes;
+ *   words (decision 51); so they go only where this request goes;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
@@ -33,7 +33,7 @@
  */
 
 import { wrapUntrusted } from "../agent/agent.mjs";
-import { ApiRequestError, buildRequest } from "./api-request.mjs";
+import { ApiRequestError, PLAIN_JSON, buildRequest } from "./api-request.mjs";
 import {
   browserSetsHeader,
   isCredentialHeader,
@@ -44,7 +44,7 @@ import {
 } from "../config/apis-file.mjs";
 import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
-import { keptMediaType } from "./recorded-constants.mjs";
+import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
 import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 import { changeText } from "./api-allowance.mjs";
@@ -512,6 +512,28 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   if (rec.accept !== undefined && keptMediaType(rec.accept, { list: true }) !== rec.accept) {
     return unusable();
   }
+  // Behaviour 56: the body's kept type, held to the format the entry sends, as the description's
+  // reader holds it (recorded-description.mjs bodyFormat).
+  const format =
+    rec.graphql !== undefined
+      ? isObj(rec.graphql) && rec.graphql.transport === "post"
+        ? "json"
+        : null
+      : op.body?.media === "json"
+        ? op.body.contentType === PLAIN_JSON
+          ? "text"
+          : "json"
+        : op.body?.media === "form"
+          ? "form"
+          : null;
+  if (
+    rec.contentType !== undefined &&
+    (format === null ||
+      typeof rec.contentType !== "string" ||
+      keptBodyType(rec.contentType, format) !== rec.contentType)
+  ) {
+    return unusable();
+  }
   if (rec.callable !== true) {
     fail(
       `${op.id} cannot be called: Vimma recorded too little of it to send it again; use the ` +
@@ -541,7 +563,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
         "the [headers] and [defaults] of its file",
     ),
   );
-  // Decision 57: whether the agent chose a value of the call, before Vimma fills in its own (a
+  // Decision 58: whether the agent chose a value of the call, before Vimma fills in its own (a
   // fetched derived value, a kept default), so that a 4xx to it is read as a refused argument.
   // An empty list sends no query parameter (buildRequest), so it is no value.
   const agentArgs =
@@ -801,8 +823,12 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   ) {
     return fail(`the address of ${op.id} would leave ${site}'s own hosts; nothing was sent`);
   }
+  // Behaviour 56: the body under the type its page sent it with, in place of Vimma's own.
+  const contentType =
+    typeof rec.contentType === "string" && request.body !== null ? rec.contentType : undefined;
   return Object.freeze({
     ...request,
+    ...(contentType === undefined ? {} : { contentType }),
     recorded: Object.freeze({
       site,
       from: /** @type {string} */ (rec.from),
@@ -810,6 +836,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
       ...(agentArgs ? { agentArgs: true } : {}),
       // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
       ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
+      ...(contentType === undefined ? {} : { contentType }),
       // Behaviour 61: the address an agent is told, without the values filled in it.
       ...(addressFilled
         ? {

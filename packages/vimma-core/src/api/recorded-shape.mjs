@@ -30,10 +30,13 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
+import { searchName } from "./api-words.mjs";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
+  OWN_BODY_TYPES,
   OriginValues,
+  keptBodyType,
   keptMediaType,
   nameRefused,
 } from "./recorded-constants.mjs";
@@ -46,6 +49,7 @@ import {
   MAX_RECORDED_OPERATIONS,
   MAX_SHAPE_FIELDS,
   SHAPE_LEVELS,
+  bodyFormat,
   descriptionText,
   isOwnHost,
   isBatch,
@@ -71,6 +75,8 @@ import {
  * @property {boolean} paymentSignal  the tab's page showed a payment signal of M33 at the time
  * @property {string[]} [replyCookies]  the values of the cookies the reply's `Set-Cookie` set,
  *   which test 2 of behaviour 57 alone reads
+ * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
+ *   reply ended (decision 57): a fetch a service worker answered shows no Cookie header
  */
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
@@ -118,6 +124,20 @@ const TELEMETRY_WORDS = Object.freeze([
   "collect",
   "pixel",
   "impression",
+]);
+
+/**
+ * Behaviour 66: a path that holds one of these, whole or with a final `s`, is a basket's or a
+ * list's, whose write a telemetry word in a product's name does not make telemetry.
+ */
+const SHOP_LIST_WORDS = Object.freeze([
+  "basket",
+  "cart",
+  "bag",
+  "list",
+  "wishlist",
+  "favourite",
+  "favorite",
 ]);
 
 /** The methods a recorded operation may have; a request of any other is ignored. */
@@ -867,33 +887,102 @@ function readObservation(observation, site) {
   };
 }
 
+/** Behaviour 66: how deep an acknowledgement is read; a deeper reply holds data. */
+const MAX_ACK_DEPTH = 4;
+
+/**
+ * Whether an object of a telemetry write's reply holds data: a string, a number, a list with an
+ * element, or an object that holds data. `true`, `false`, `null`, `{}` and `[]` only acknowledge
+ * (OpenTelemetry's `{"partialSuccess":{}}`, `{"ok":true}`).
+ * @param {unknown} v @param {number} depth @returns {boolean}
+ */
+function holdsData(v, depth) {
+  if (v === null || typeof v === "boolean") return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (!isRecord(v)) return true;
+  if (depth >= MAX_ACK_DEPTH) return true;
+  return Object.values(/** @type {object} */ (v)).some((x) => holdsData(x, depth + 1));
+}
+
+/**
+ * Behaviour 66's third kind: JSON sent as text/plain, to a host of the site other than the page's,
+ * with no header but those the browser sets and the CORS-safelisted `Content-Language`: a request
+ * made so that it needs no CORS preflight, as `navigator.sendBeacon` sends a string and a tracker's
+ * script on a host of the site (Bloomreach's `br-api`) sends its events. Such a request carries the
+ * site's cookies all the same, so they do not tell it apart; a site's own API on another host sends
+ * a header of its script (an anti-forgery token, an Authorization), and needs a preflight anyway.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ */
+function isBeacon(r) {
+  // From another origin a PUT, PATCH or DELETE needs a preflight whatever its type.
+  if (r.method !== "POST") return false;
+  if (mediaType(r.contentType) !== "text/plain" || r.url.hostname === r.pageHost) return false;
+  const body = r.bodyText === null ? undefined : parseJson(r.bodyText);
+  if (!isRecord(body) && !Array.isArray(body)) return false;
+  // A search sent this way is a read the agent needs: its words in a top-level field (decision
+  // 51's names), or a search's word in a literal segment of its path.
+  const items = Array.isArray(body) ? body.slice(0, MAX_ARRAY_ELEMENTS) : [body];
+  if (items.some((b) => isRecord(b) && Object.keys(/** @type {object} */ (b)).some(searchName))) {
+    return false;
+  }
+  const segments = r.url.pathname.split("/").filter((seg) => seg !== "" && isLiteral(seg));
+  if (segments.some(searchName)) return false;
+  const headers = Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : [];
+  return headers.every((pair) => {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string") return true;
+    const lower = pair[0].toLowerCase();
+    return (
+      BROWSER_HEADERS.has(lower) || /^(?:sec|proxy)-/.test(lower) || lower === "content-language"
+    );
+  });
+}
+
 /**
  * Whether behaviour 66 leaves a request out as telemetry: a write, not read as GraphQL, whose
  * path has more segments that are not literal than literal ones (an anti-bot sensor's
- * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), or whose path or host label left of the site holds a telemetry word
- * and whose reply holds no named field. A reply that was too long to read, or that does not
- * parse, is not judged empty.
+ * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), that is sent as a beacon (isBeacon), or whose path or host label left
+ * of the site holds a telemetry word and whose reply holds no data. A reply that was too long to
+ * read, or that does not parse, is not judged empty; an empty one is.
  * @param {NonNullable<ReturnType<typeof readObservation>>} r
  */
 function isTelemetry(r) {
-  if (r.method === "GET" || r.method === "HEAD" || r.graphql || r.sentGraphql.length > 0) {
+  // GraphQL by a bare id (behaviour 70) is GraphQL too.
+  if (
+    r.method === "GET" ||
+    r.method === "HEAD" ||
+    r.graphql ||
+    r.sentGraphql.length > 0 ||
+    r.bareId
+  ) {
     return false;
   }
   const segments = r.url.pathname.split("/").filter((seg) => seg !== "");
   const literal = segments.filter(isLiteral).length;
   if (segments.length - literal > literal) return true;
-  const words = [
-    ...wordsOf(r.sub(r.url.hostname)),
-    ...segments.flatMap((seg) => wordsOf(decodeSegment(decodeSegment(seg)))),
+  if (isBeacon(r)) return true;
+  const segmentWords = segments.map((seg) => wordsOf(decodeSegment(decodeSegment(seg))));
+  const isWord = (/** @type {string} */ w, /** @type {readonly string[]} */ list) =>
+    list.some((t) => w === t || w === `${t}s`);
+  // A basket's or a list's write is the shop's, whatever its product is called.
+  if (segmentWords.flat().some((w) => isWord(w, SHOP_LIST_WORDS))) return false;
+  // A telemetry word leads its host label or path segment (`metrics`, `Metric-Batch`, `otlp`), so
+  // that a product's name with one inside (`google-pixel`, `dark-rum`) does not count.
+  const leading = [
+    ...r
+      .sub(r.url.hostname)
+      .split(".")
+      .map((label) => wordsOf(label)[0]),
+    ...segmentWords.map((words) => words[0]),
   ];
-  if (!words.some((w) => TELEMETRY_WORDS.some((t) => w === t || w === `${t}s`))) return false;
+  if (!leading.some((w) => w !== undefined && isWord(w, TELEMETRY_WORDS))) return false;
   if (typeof r.o.replyBody !== "string") return false;
+  if (r.o.replyBody.trim() === "") return true;
   const reply = parseJson(r.o.replyBody);
   // A reply that does not parse is not judged empty either: the classes stay narrow (decision 44).
   if (reply === undefined) return false;
-  const named = (/** @type {unknown} */ v) =>
-    isRecord(v) && Object.keys(/** @type {object} */ (v)).length > 0;
-  return !(named(reply) || (Array.isArray(reply) && reply.some(isRecord)));
+  // A bare value, or a list whose objects hold no data, at the top.
+  if (Array.isArray(reply)) return !reply.some((x) => isRecord(x) && holdsData(x, 1));
+  return !(isRecord(reply) && holdsData(reply, 0));
 }
 
 /** @param {NonNullable<ReturnType<typeof readObservation>>} r */
@@ -987,6 +1076,9 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string | null | undefined} accept  the `Accept` every request that a script set one
  *   for carried, as keptMediaType keeps it; undefined: none was set; null: one broke the rule, or
  *   two differed
+ * @property {string | null | undefined} contentType  the `Content-Type` every request that sent
+ *   a body a call sends again carried, as keptBodyType keeps it (behaviour 56); undefined: no
+ *   such body; null: one broke the rule, or two differed
  * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
@@ -1211,6 +1303,7 @@ function heldOf(r) {
     query,
     headers,
     accept: acceptOf(o.requestHeaders),
+    contentType: bodyTypeOf(r, body, gql),
     body,
     graphql: gql,
     ok: status >= 200 && status <= 299,
@@ -1241,6 +1334,24 @@ function acceptOf(requestHeaders) {
     .map((pair) => pair[1]);
   if (values.length === 0 || (values.length === 1 && values[0] === "*/*")) return undefined;
   return values.length === 1 ? keptMediaType(values[0], { list: true }) : null;
+}
+
+/**
+ * The `Content-Type` of a request's body as Held keeps it (behaviour 56): of a body a call sends
+ * again, a JSON object, JSON sent as text, a form or GraphQL by POST, held to the format it was
+ * read as; undefined for no such body.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ * @param {Held["body"]} body @param {Held["graphql"]} gql
+ * @returns {Held["contentType"]}
+ */
+function bodyTypeOf(r, body, gql) {
+  if (r.bodyText === null) return undefined;
+  const format = bodyFormat({
+    kind: gql ? "graphql" : "rest",
+    body: gql ? null : body,
+    graphql: gql ? { transport: gql.transport } : undefined,
+  });
+  return format === null ? undefined : keptBodyType(r.contentType, format);
 }
 
 /**
@@ -1471,6 +1582,7 @@ function combine(a, b) {
     query: new Set([...a.query, ...b.query].slice(0, MAX_NAMES)),
     headers,
     accept: joinAccept(a.accept, b.accept),
+    contentType: joinAccept(a.contentType, b.contentType),
     body,
     graphql,
     ok: reply.ok,
@@ -1578,6 +1690,24 @@ function heldRead(h, notByGet) {
 }
 
 /**
+ * An operation's kept `Content-Type` (behaviour 56), left out when it is the type a call sends its
+ * body with anyway, so that the description of a site that sends Vimma's own types is unchanged.
+ * @param {Held} h @returns {{ contentType?: string }}
+ */
+function ownContentType(h) {
+  if (typeof h.contentType !== "string") return {};
+  const format = bodyFormat({
+    kind: h.kind,
+    body: h.graphql ? null : h.body,
+    graphql: h.graphql ? { transport: h.graphql.transport } : undefined,
+  });
+  if (format === null || keptBodyType(h.contentType, format) !== h.contentType) return {};
+  return h.contentType.toLowerCase() === OWN_BODY_TYPES[format].toLowerCase()
+    ? {}
+    : { contentType: h.contentType };
+}
+
+/**
  * @param {Held} h @param {string} id @param {ReadonlySet<string>} notByGet  as heldRead's
  * @returns {RecordedOperation}
  */
@@ -1596,6 +1726,7 @@ function operationOf(h, id, notByGet) {
     query: [...h.query].sort(),
     headers: [...h.headers.values()].sort(),
     ...(typeof h.accept === "string" ? { accept: h.accept } : {}),
+    ...ownContentType(h),
     body: g ? null : h.body,
     ...(g && {
       graphql: {
@@ -1638,6 +1769,8 @@ export class RecordingShapes {
   #excluded = 0;
   #telemetry = 0;
   #observed = 0;
+  /** A request to one of the site's own hosts carried a cookie (decision 57). */
+  #cookie = false;
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
   #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
@@ -1668,6 +1801,7 @@ export class RecordingShapes {
    * @param {Observation} observation @returns {"seen" | "excluded" | "telemetry" | "ignored"}
    */
   observe(observation) {
+    if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
     try {
       const r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
@@ -1720,6 +1854,44 @@ export class RecordingShapes {
     } catch {
       return "ignored";
     }
+  }
+
+  /**
+   * Whether `observation` carried a cookie to one of the site's own hosts (decision 57): every
+   * request the recorder hands over counts, also one that leaves no shape (a page, a left-out
+   * checkout, a redirect). One whose address cannot be read counts when it carried any cookie,
+   * and so does one whose container held a cookie for the site (`jarCookie`), the safe
+   * direction: a call of a recording that sent one needs one.
+   * @param {Observation} observation
+   */
+  #sentCookie(observation) {
+    try {
+      if (observation?.jarCookie === true) return true;
+      const headers = /** @type {unknown} */ (observation?.requestHeaders);
+      if (!Array.isArray(headers)) return false;
+      const cookie = headers.some(
+        (pair) =>
+          Array.isArray(pair) &&
+          typeof pair[0] === "string" &&
+          pair[0].toLowerCase() === "cookie" &&
+          typeof pair[1] === "string" &&
+          pair[1].trim() !== "",
+      );
+      if (!cookie) return false;
+      const at = typeof observation.url === "string" ? observation.url : "";
+      if (!URL.canParse(at)) return true;
+      return isOwnHost(this.#site, new URL(at).hostname.toLowerCase());
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * The recording's container held a cookie for the site at its stop (decision 57): its calls
+   * then need one, whatever the observed requests' headers showed.
+   */
+  heldCookie() {
+    this.#cookie = true;
   }
 
   /**
@@ -1930,9 +2102,12 @@ export class RecordingShapes {
     const derived = this.#derive.sources(operations, idOf);
     const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
-      const { accept, ...rest } = op;
+      const { accept, contentType, ...rest } = op;
       // Test 2 for a kept media type, against every value the recording saw (behaviour 56).
-      const kept = accept !== undefined && !this.#origin.taints(accept) ? { accept } : {};
+      const kept = {
+        ...(accept !== undefined && !this.#origin.taints(accept) ? { accept } : {}),
+        ...(contentType !== undefined && !this.#origin.taints(contentType) ? { contentType } : {}),
+      };
       const derivedParams = params.get(op.id);
       return {
         ...rest,
@@ -1950,6 +2125,7 @@ export class RecordingShapes {
       recorded: day,
       excluded: this.#excluded,
       ...(this.#telemetry > 0 && { telemetry: this.#telemetry }),
+      ...(!this.#cookie && { withoutCookie: /** @type {true} */ (true) }),
       dropped,
       operations: list,
     });
@@ -2010,5 +2186,6 @@ export class RecordingShapes {
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;
+    this.#cookie = false;
   }
 }

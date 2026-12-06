@@ -195,6 +195,111 @@ describe("buildRecordedRequest: a kept Accept (behaviour 56)", () => {
   });
 });
 
+describe("buildRecordedRequest: a kept Content-Type (behaviour 56)", () => {
+  const BASKET = byId("post-api-basket-items");
+  const op = (over: Partial<RecordedOperation>): RecordedOperation => ({
+    ...BASKET,
+    id: "op",
+    derived: [],
+    headers: [],
+    ...over,
+  });
+  const fields = { product: "number" as const };
+
+  test("a body is sent under the type its page sent it with", () => {
+    const vendor = "application/vnd.shop.list+json;version=1";
+    const json = build(
+      "op",
+      { body: { product: 3 } },
+      {},
+      indexOf(op({ contentType: vendor, body: { type: "json", fields } })),
+    );
+    expect([json.contentType, json.body, json.recorded?.contentType]).toEqual([
+      vendor,
+      '{"product":3}',
+      vendor,
+    ]);
+    const text = build(
+      "op",
+      { body: { product: 3 } },
+      {},
+      indexOf(
+        op({
+          contentType: "text/plain",
+          body: { type: "json", contentType: "text/plain", fields },
+        }),
+      ),
+    );
+    expect(text.contentType).toBe("text/plain");
+    const formType = "application/x-www-form-urlencoded;charset=UTF-8";
+    const form = build(
+      "op",
+      { body: { product: "3" } },
+      {},
+      indexOf(op({ contentType: formType, body: { type: "form", fields: { product: "string" } } })),
+    );
+    expect([form.contentType, form.body]).toEqual([formType, "product=3"]);
+    const graphql = build(
+      SEARCH.id,
+      { body: { term: "oat" } },
+      {},
+      indexOf({ ...SEARCH, contentType: "application/json;charset=utf-8" }),
+    );
+    expect(graphql.contentType).toBe("application/json;charset=utf-8");
+  });
+
+  test("without one, Vimma's own type, and the request names none", () => {
+    const req = build(
+      "op",
+      { body: { product: 3 } },
+      {},
+      indexOf(op({ body: { type: "json", fields } })),
+    );
+    expect(req.contentType).toBe("application/json");
+    expect(req.recorded).not.toHaveProperty("contentType");
+  });
+
+  test("an index entry whose Content-Type breaks the rule or names another format is not used", () => {
+    const index = indexOf(op({ body: { type: "json", fields } }));
+    for (const contentType of [
+      'application/json;a="b"',
+      "application/json;token=x",
+      "application/json,text/plain",
+      "multipart/form-data;boundary=x",
+      "multipart/form-data+json",
+      "application/json;charset=utf-7",
+      "application/json;v=1;v=2",
+      "application/json;charset*=utf-7",
+      "application/x-www-form-urlencoded",
+      "text/plain",
+      7,
+    ]) {
+      const changed: ApiIndex = {
+        ...index,
+        operations: index.operations.map((o) => ({
+          ...o,
+          recorded: { ...(o.recorded as object), contentType } as Operation["recorded"],
+        })),
+      };
+      expect(
+        refusal(() => build("op", { body: { product: 3 } }, {}, changed)),
+        String(contentType),
+      ).toContain("is not usable; nothing was sent");
+    }
+    // A read without a body has no type to send it with.
+    const read = tampered(PRODUCT.id, (o) => ({
+      ...o,
+      recorded: {
+        ...(o.recorded as object),
+        contentType: "application/json",
+      } as Operation["recorded"],
+    }));
+    expect(refusal(() => build(PRODUCT.id, { args: { p1: "17" } }, {}, read))).toContain(
+      "is not usable; nothing was sent",
+    );
+  });
+});
+
 // Behaviour 23: a body is sent in the shape the page's script sent it, no other.
 describe("buildRecordedRequest: body shapes as recorded", () => {
   const BASKET = byId("post-api-basket-items");
@@ -1067,10 +1172,10 @@ describe("pendingRefusal", () => {
   });
 });
 
-// Decision 57: the request says whether a value of it is one the agent chose, so that a 4xx to it
+// Decision 58: the request says whether a value of it is one the agent chose, so that a 4xx to it
 // is read as the site refusing that value and not as drift (driftStep). Values Vimma supplies (a
 // kept default, a fetched derived value, the persisted query's hash) are the recording's own.
-describe("a value the agent chose (decision 57)", () => {
+describe("a value the agent chose (decision 58)", () => {
   const CART: RecordedOperation = {
     ...PRODUCT,
     id: "get-api-cart",

@@ -48,8 +48,9 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  * @property {string[]} writes
  * @property {number} total  the seen operations of the description
  * @property {string} recorded  the description's day
- * @property {[string, string][]} media  each proposed operation's kept `Accept`, as
- *   [id, media type], in the order of `only` (behaviour 56): the question names them
+ * @property {MediaEntry[]} media  each proposed operation's kept `Accept`, as [id, media type],
+ *   and its body's kept `Content-Type`, as [id, media type, "Content-Type"], in the order of
+ *   `only` (behaviour 56): the question names them
  * @property {KeptValues} values  the values the site sent every time that a keep writes
  *   (behaviours 59 and 60): the seen list's, none for a widening, whose keep writes none
  * @property {[string, string, string][]} [searches]  the proposed writes that Vimma reads as
@@ -360,22 +361,37 @@ function proposalOf(name, purpose, description, named, values = noValues()) {
     recorded: description.recorded,
     values: structuredClone(values),
     media: [...reads, ...writes].flatMap((id) => {
-      const accept = chosen.find((op) => op.id === id)?.accept;
-      return typeof accept === "string" ? [/** @type {[string, string]} */ ([id, accept])] : [];
+      const op = chosen.find((o) => o.id === id);
+      /** @type {MediaEntry[]} */
+      const out = [];
+      if (typeof op?.accept === "string") out.push([id, op.accept]);
+      if (typeof op?.contentType === "string") out.push([id, op.contentType, "Content-Type"]);
+      return out;
     }),
   };
 }
 
 /**
+ * A kept media type a question names (behaviour 56): [id, type] for an `Accept`, and
+ * [id, type, "Content-Type"] for a body's type.
+ * @typedef {[string, string] | [string, string, "Content-Type"]} MediaEntry
+ */
+
+/**
  * The media types a question names (behaviour 60), each with the ids that send it, in the order
- * first listed: `sends Accept application/x.shop+json;version=2 with search-products`.
- * @param {readonly (readonly [string, string])[]} media  [id, media type]
+ * first listed: `sends Accept application/x.shop+json;version=2 with search-products`, and
+ * `sends Content-Type application/vnd.shop+json with add-item`. Each group is its header and
+ * type, as `Accept application/json`.
+ * @param {readonly (readonly string[])[]} media  MediaEntry
  * @returns {[string, string[]][]}
  */
 export function mediaGroups(media) {
   /** @type {Map<string, string[]>} */
   const groups = new Map();
-  for (const [id, type] of media) groups.set(type, [...(groups.get(type) ?? []), id]);
+  for (const [id, type, header = "Accept"] of media) {
+    const key = `${header} ${type}`;
+    groups.set(key, [...(groups.get(key) ?? []), /** @type {string} */ (id)]);
+  }
   return [...groups];
 }
 
@@ -450,7 +466,7 @@ export function recordedProposeWhat(
   // A widening names the media types of the operations it adds (behaviour 60).
   const media = (proposal.media ?? []).filter(([id]) => !asked || asked.has(id));
   const sends = mediaGroups(media)
-    .map(([type, ids]) => ` · sends Accept ${type} with ${ids.join(", ")}`)
+    .map(([sent, ids]) => ` · sends ${sent} with ${ids.join(", ")}`)
     .join("");
   const count =
     `${asked ? "adds " : ""}${grouped(reads.length + writes.length + searches.length)} of ` +
@@ -467,7 +483,7 @@ export function recordedProposeWhat(
     total: proposal.total,
     only: [...proposal.only],
     // Every id of `only`, as `:mcp request` lists them all; the question names what it adds.
-    media: (proposal.media ?? []).map(([id, type]) => [id, type]),
+    media: (proposal.media ?? []).map((entry) => [...entry]),
     values,
     ...(searches.length ? { searches: searches.map((s) => [...s]) } : {}),
     lifetime,

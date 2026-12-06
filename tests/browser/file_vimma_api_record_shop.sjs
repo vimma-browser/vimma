@@ -71,10 +71,12 @@
 //                                    { product }, which it marks on the list
 //   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
 //                                    a list of results
+//   POST   /api/list/pin             { product } in the shop's own JSON type, LIST_TYPE, which it
+//                                    pins on the list
 //   PATCH  /api/list/lines           a JSON list of { product, quantity }, each line set to its
 //                                    quantity (added when new), as K-Ruoka's basket is sent;
 //                                    422 when an element is not such a line
-//                                    These four answer 415 to a body of another type, as a
+//                                    These five answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
@@ -85,6 +87,10 @@
 //                                    software puts its basket under `checkout`; 422 on a bad body
 //   POST   /api/metrics, POST /EGO9X1Mg0/t4k1/ZrW8nB   a metrics batch and an anti-bot sensor's
 //                                    post, as trackers send them (public)
+//   POST   /api/otlp/trace           an OpenTelemetry export, answered as a collector answers
+//                                    one: { partialSuccess: {} } (public)
+//   POST   /bulk                     a tracker's events, JSON sent as text/plain, answered with
+//                                    its results (public)
 //   GET    /api/notice               text/plain
 //   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
 //   GET    /api/stores               the shop's stores, JSON sent as application/javascript
@@ -110,6 +116,8 @@ const storeToken = (store) => `stk-${store.toLowerCase()}-7q3mwx`;
 
 /** The only type `/api/catalog/search` answers, as a site's own search API does. */
 const SEARCH_TYPE = "application/x.shop.search+json;version=2";
+/** The only body type `/api/list/pin` takes (spaces aside), as a JSON:API-style server does. */
+const LIST_TYPE = "application/vnd.shop.list+json;version=1";
 
 /** The shop's products by id. */
 const PRODUCTS = [
@@ -491,6 +499,10 @@ function api(request, state, body) {
 
   if (path === "/api/metrics" && method === "POST") return reply(200, {});
   if (path === "/EGO9X1Mg0/t4k1/ZrW8nB" && method === "POST") return reply(201, { success: true });
+  if (path === "/api/otlp/trace" && method === "POST") return reply(200, { partialSuccess: {} });
+  if (path === "/bulk" && method === "POST") {
+    return reply(200, { success: true, results: [{ status: "ok", data: {} }] });
+  }
   if (path === "/api/products/card" && method === "GET") {
     const ids = params.getAll("products").map(Number);
     return reply(
@@ -755,6 +767,15 @@ function shapedList(request, state, user, body) {
     if (!known(product)) return reply(422, { error: "invalid" });
     return reply(200, { product, noted: true });
   }
+  if (key === "POST /api/list/pin") {
+    // The whole type, parameters and all: no other JSON type will do.
+    if (header(request, "Content-Type").replace(/ /g, "") !== LIST_TYPE || !parsed(body)) {
+      return reply(415, { error: "unsupported media type", expected: LIST_TYPE });
+    }
+    const product = /** @type {{ product?: unknown }} */ (sent).product;
+    if (!known(product)) return reply(422, { error: "invalid" });
+    return reply(200, { pinned: product, at: list.view().count });
+  }
   if (key === "PATCH /api/list/lines") {
     if (type !== "application/json" || !Array.isArray(sent)) return reply(415, { error: "a list" });
     const lines = /** @type {{ product?: unknown, quantity?: unknown }[]} */ (sent);
@@ -909,6 +930,7 @@ function apiPaths() {
     "/api/list/items",
     "/api/list/form",
     "/api/list/note",
+    "/api/list/pin",
     "/api/list/lines",
     "/api/trpc/list.add",
     "/api/orders",
@@ -918,6 +940,8 @@ function apiPaths() {
     "/checkout/cart/add",
     "/api/metrics",
     "/EGO9X1Mg0/t4k1/ZrW8nB",
+    "/api/otlp/trace",
+    "/bulk",
     "/api/notice",
     "/api/suggest",
     "/api/stores",

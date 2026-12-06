@@ -47,6 +47,8 @@ import { derivedParamText } from "./recorded-derive.mjs";
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
  * @property {string} [accept]  the `Accept` a call sends in place of Vimma's own (behaviour 56)
+ * @property {string} [contentType]  the `Content-Type` a call sends its body under in place of
+ *   Vimma's own (behaviour 56)
  * @property {string[]} headers  the names of the headers the page's script set, with which a
  *   kept `[headers]` value of the same name is sent (behaviour 61)
  * @property {readonly DerivedValue[]} derived
@@ -444,6 +446,7 @@ function entryOf(op, readOps, byId, defaults) {
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
       : {}),
     ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
+    ...(typeof op.contentType === "string" ? { contentType: op.contentType } : {}),
     headers: [...op.headers],
     derived: structuredClone(op.derived),
     ...(op.kind === "rest" && op.derivedParams?.length

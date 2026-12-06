@@ -4763,6 +4763,9 @@ without a question, as long as each is shaped like the one you saw:
   spaces or new punctuation;
 - a body may be at most twice as long, or 2,000 characters.
 
+A write whose body is a list rather than named fields (several basket lines sent at once, for
+instance) offers no `m` and asks every time.
+
 **What you are allowing.** Those requests are ones you do not see before they are sent, chosen by
 an agent that a page it reads can steer: within the token's reach it can, for instance, put
 other labels on other issues of that repository.

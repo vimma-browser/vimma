@@ -214,7 +214,7 @@ addShopTask(async function a_field_missing_from_an_operation_seen_twice_marks_no
 
 // Behaviour 29, decision 14: one JSON 404 goes back to the agent and marks nothing; two replies
 // of another class then one of the recorded class mark nothing; three in a row mark it. The
-// basket's read takes no argument, so every value of it is the recording's own (decision 57).
+// basket's read takes no argument, so every value of it is the recording's own (decision 58).
 addShopTask(async function three_replies_of_another_class_in_a_row_mark_it() {
   await withStaleShop(async (c) => {
     await setShopDrift("status", { code: 404, path: "/api/basket" });
@@ -239,7 +239,7 @@ addShopTask(async function three_replies_of_another_class_in_a_row_mark_it() {
 // Behaviour 29, decision 14: a page that is not JSON with a status of another class (an error
 // page) is counted as any reply of another class: one marks nothing, the third in a row does.
 // The 404s go to the basket, whose values are all the recording's own; a 502 counts whatever
-// the agent chose (decision 57).
+// the agent chose (decision 58).
 addShopTask(async function an_html_error_page_counts_towards_the_three() {
   await withStaleShop(async (c) => {
     await setShopDrift("html-error", { code: 404, path: "/api/basket" });
@@ -265,7 +265,7 @@ addShopTask(async function an_html_error_page_counts_towards_the_three() {
   });
 });
 
-// Decision 57: a 4xx to a call that carried a value the agent chose is the site refusing that
+// Decision 58: a 4xx to a call that carried a value the agent chose is the site refusing that
 // value, not a change of the site. Three 400s to a search with the agent's words (Verkkokauppa's
 // `Invalid user` for a missing session id), and 404s to products the agent named, leave the
 // operations fresh, and the next right call is answered.
@@ -290,7 +290,7 @@ addShopTask(async function an_agents_wrong_arguments_leave_the_operation_fresh()
   });
 });
 
-// Decision 57: drift that is the site's still marks an operation the agent calls with its own
+// Decision 58: drift that is the site's still marks an operation the agent calls with its own
 // arguments: a reply whose recorded fields are gone, at the third in a row, and a 5xx run.
 addShopTask(async function a_changed_reply_still_marks_a_call_with_arguments_stale() {
   await withStaleShop(async (c) => {

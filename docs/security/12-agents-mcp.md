@@ -3036,7 +3036,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   parameter names as
   the write asked, every path argument but the last with the value it had, and a body of at
   most twice the length of the one asked or 2,000 characters when that is more, and when each
-  value of its body (a JSON body's or a form's fields) and its query keeps the kind the write
+  value of its body (a JSON body's or a form's fields, a form's bracketed names read as the
+  lists and objects they were made from, a covered form holding the field paths of the one
+  asked at every depth) and its query keeps the kind the write
   asked had at that field path: a boolean, null, or `true` or `false` as text, its value; a
   number from 0 to 999, or up to three digits as text with or without a decimal part, such a
   number sent the same way, the numbers at one path adding up to at most the larger of 10 and
@@ -3045,8 +3047,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   null only where the write asked held one; and when it holds no boolean, null, number or
   text that reads as a number at a path where the write asked held none. A write asked whose path
   mixes a number, a list or an
-  object with another kind, or a boolean with text, and a body of more than 2,000 values or
-  eight levels, offer no `m`
+  object with another kind, or a boolean with text, a body of more than 2,000 values or
+  eight levels, and a body not read as an object's fields (recorded-apis decision 56: JSON that
+  is not an object, such as a list, a string, a number, a boolean or null; JSON other than the
+  text Vimma writes; a form whose names do not make one object or that a server may read
+  otherwise, such as `a[b]x` or an index `00`; any other type), offer no `m`
   ([recorded-apis](../specs/recorded-apis.md) decision 49; M89 binds a recorded service's
   one-token values too); any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
@@ -3116,6 +3121,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a published write whose JSON body is not an object offers no m and fits nothing`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an allowance held for a list body covers no later list of other values`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form's numbered fields are held to a list's bound, as a JSON body's lines are`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form's lines under other keys, and names a server reads otherwise, are not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form field named __proto__ is compared as any field is`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a body is read by the type it is sent with, as JSON exactly as Vimma writes it`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a_list_body_is_refused_unasked_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
@@ -3146,8 +3158,10 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   A call **must** be refused before anything is sent when its container holds no cookie for
   any of the site's own hosts, and before anything is asked but the one question below; the
   check is made again after a question's yes. The refusal marks nothing stale and counts
-  towards no cap. A cookie counts when it is unexpired, set for one of the site's own hosts
-  and not partitioned under another site. Every check that does not depend on a container
+  towards no cap. A service whose recording sent no cookie to the site's own hosts is the one
+  exception: its calls go from a container without one, carrying none (RA22). A cookie counts
+  when it is unexpired, set for one of the site's own hosts and not partitioned under another
+  site. Every check that does not depend on a container
   comes before the refusal (the
   service in force, the operation approved, the arguments and RA9's checks, `write` for a
   write, the stale mark, RA10's cap, the rates and the mute), so a call that could not be

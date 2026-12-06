@@ -1745,6 +1745,84 @@ describe("review findings", () => {
   });
 });
 
+// Decision 57: a recording none of whose requests to the site's own hosts carried a cookie says
+// so in its description, and a service kept from it is called without one (behaviour 24).
+describe("a recording that sent no cookie (decision 57)", () => {
+  const plain: [string, string][] = [["Accept", "application/json"]];
+  const without = (over: Partial<Observation> = {}) => obs({ requestHeaders: plain, ...over });
+
+  test("says so when no request to the site's own hosts carried one", () => {
+    const shapes = record(
+      without(),
+      without({ url: "https://api.shop.example/api/search?q=oat" }),
+      // Another company's host is never the site's: its cookie is not the site's either.
+      without({
+        url: "https://search.other.example/api?q=oat",
+        requestHeaders: [["Cookie", "theirs=1"]],
+      }),
+    );
+    expect(shapes.description(DAY).withoutCookie).toBe(true);
+    const read = readDescription(descriptionText(shapes.description(DAY)));
+    expect("error" in read ? read.error : read.description.withoutCookie).toBe(true);
+  });
+
+  test("one cookie on any request to an own host takes it away", () => {
+    for (const cookied of [
+      obs(),
+      without({ url: "https://www.shop.example/api/x", requestHeaders: [["cookie", "a=1"]] }),
+      // A request that leaves no shape still went with the cookie: a page, a left-out checkout,
+      // a redirect, a name that reads as data.
+      without({
+        requestHeaders: [["Cookie", "a=1"]],
+        replyContentType: "text/html",
+        replyBody: "<p>hi</p>",
+      }),
+      without({
+        method: "POST",
+        url: "https://shop.example/api/checkout",
+        requestHeaders: [["Cookie", "a=1"]],
+      }),
+      without({ status: 302, replyBody: null, requestHeaders: [["Cookie", "a=1"]] }),
+      without({
+        url: "https://shop.example/" + "x/".repeat(40),
+        requestHeaders: [["Cookie", "a"]],
+      }),
+    ]) {
+      const shapes = record(without(), cookied);
+      expect(shapes.description(DAY).withoutCookie, JSON.stringify(cookied)).toBeUndefined();
+      expect(descriptionText(shapes.description(DAY))).not.toContain("withoutCookie");
+    }
+  });
+
+  test("an observation that cannot be read but carried a cookie takes it away", () => {
+    const shapes = record(without(), without({ url: "https://shop.example:bad/x" }));
+    expect(shapes.description(DAY).withoutCookie).toBe(true);
+    const bad = record(
+      without(),
+      without({ url: "not an address", requestHeaders: [["Cookie", "a=1"]] }),
+    );
+    expect(bad.description(DAY).withoutCookie).toBeUndefined();
+  });
+
+  // A fetch a service worker answers carries no Cookie header in the recorder's view (the
+  // internal redirect to the intercepted channel copies none), so the recorder also says when
+  // the request's container held a cookie for the site, and at the stop for the tab's.
+  test("a container that held a cookie for the site takes it away, header or not", () => {
+    expect(record(without({ jarCookie: true })).description(DAY).withoutCookie).toBeUndefined();
+    expect(record(without({ jarCookie: false })).description(DAY).withoutCookie).toBe(true);
+    const held = record(without());
+    held.heldCookie();
+    expect(held.description(DAY).withoutCookie).toBeUndefined();
+  });
+
+  test("clear forgets the cookie a recording saw", () => {
+    const shapes = record(obs());
+    shapes.clear();
+    shapes.observe(without());
+    expect(shapes.description(DAY).withoutCookie).toBe(true);
+  });
+});
+
 // Behaviour 66, decision 44, RA18: two kinds of write are left out as telemetry, counted apart.
 describe("telemetry and sensor writes", () => {
   const post = (url: string, reply: unknown = {}, over: Partial<Observation> = {}) =>
@@ -1804,6 +1882,55 @@ describe("telemetry and sensor writes", () => {
     const shapes = new RecordingShapes({ site: SITE });
     expect(shapes.observe(post("https://shop.example/api/metrics", { saved: 1 }))).toBe("seen");
     expect(shapes.observe(post("https://shop.example/api/beacon", [{ id: 1 }]))).toBe("seen");
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  // Zalando's OpenTelemetry export answered as a collector does, and Rohlik's click metrics: a
+  // reply whose only fields acknowledge holds no data either.
+  test.each([
+    ["/api/otlp/trace", { partialSuccess: {} }],
+    ["/services/frontend-service/metric/click/batch", { ok: true }],
+    ["/api/metrics", { success: true, errors: [], result: null }],
+    ["/api/telemetry", { accepted: { ok: true, items: [] } }],
+    ["/api/analytics/events", [{ ok: true }]],
+  ])("a write to %s whose reply only acknowledges", (path, reply) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(
+      shapes.observe(
+        post(`https://www.shop.example${path}`, reply, {
+          pageHost: "www.shop.example",
+          requestBody: JSON.stringify({ resourceSpans: [{ scopeSpans: [] }] }),
+        }),
+      ),
+    ).toBe("telemetry");
+    expect(ops(shapes)).toEqual([]);
+  });
+
+  test("an empty reply to a write with a telemetry word is empty", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const body of ["", "  \n"]) {
+      expect(
+        shapes.observe(post("https://shop.example/api/otlp/trace", {}, { replyBody: body })),
+      ).toBe("telemetry");
+    }
+  });
+
+  test("a reply with a value beside its acknowledgement keeps the write", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const reply of [
+      { ok: true, id: "x" },
+      { success: true, count: 0 },
+      { status: "ok" },
+      { partialSuccess: { rejectedSpans: 2 } },
+      [true, { ok: true, saved: [1] }],
+      // Past four levels an object is not read as an acknowledgement.
+      { a: { b: { c: { d: { ok: true } } } } },
+    ]) {
+      expect(
+        shapes.observe(post("https://shop.example/api/metrics", reply)),
+        JSON.stringify(reply),
+      ).toBe("seen");
+    }
     expect(shapes.telemetry).toBe(0);
   });
 
@@ -1868,6 +1995,20 @@ describe("telemetry and sensor writes", () => {
         ),
       ),
     ).toBe("seen");
+    // By a bare id too (behaviour 70), also in a beacon's form.
+    expect(
+      shapes.observe(
+        post(
+          "https://api.shop.example/graphql",
+          {},
+          {
+            requestHeaders: [],
+            requestContentType: "text/plain;charset=UTF-8",
+            requestBody: JSON.stringify({ id: "4f1c9a", variables: { term: "oat" } }),
+          },
+        ),
+      ),
+    ).toBe("seen");
     expect(shapes.telemetry).toBe(0);
   });
 
@@ -1894,6 +2035,181 @@ describe("telemetry and sensor writes", () => {
     const none = record(obs()).description(DAY);
     expect(none.telemetry).toBeUndefined();
     expect(descriptionText(none)).not.toContain("telemetry");
+  });
+
+  // Rohlik's tracker on a host of the site's own (Bloomreach's br-api), anonymised: JSON sent as
+  // text/plain, as navigator.sendBeacon and trackers that avoid a preflight send it, to a host
+  // other than the page's, with the site's cookie and no header its script set.
+  const beacon = (url: string, body: unknown, reply: unknown, over: Partial<Observation> = {}) =>
+    obs({
+      method: "POST",
+      url,
+      pageHost: "www.shop.example",
+      requestHeaders: [
+        ["Accept", "application/json"],
+        ["Accept-Language", "cs"],
+        ["Referer", "https://www.shop.example/"],
+        ["Origin", "https://www.shop.example"],
+        ["Alt-Used", "br-api.shop.example"],
+        ["Cookie", "consent=0; _id=x"],
+        ["Sec-Fetch-Mode", "cors"],
+        ["Priority", "u=4"],
+        ["Content-Language", "cs"],
+      ],
+      requestContentType: "text/plain;charset=UTF-8",
+      requestBody: JSON.stringify(body),
+      replyBody: JSON.stringify(reply),
+      ...over,
+    });
+  const ids = { cookie: "0f3c9a52-7d41-4b8e-9c3e-1a2b3c4d5e6f" };
+  const TRACKER: [string, unknown, unknown][] = [
+    [
+      "/bulk",
+      { commands: [{ name: "event", data: { type: "view" } }], sdk: "js", sdk_version: "4" },
+      { success: true, start_time: 1, end_time: 2, results: [{ status: "ok", data: {} }] },
+    ],
+    [
+      "/campaigns/banners/show",
+      { banner_ids: ["b1"], company_id: "c1", customer_ids: ids, initiator: "page", params: {} },
+      { success: true, data: [], metadata: [] },
+    ],
+    [
+      "/managed-tags/show",
+      { company_id: "c1", current_url: "https://www.shop.example/", customer_ids: ids },
+      { success: true, data: [], errors: [] },
+    ],
+    ["/webxp/projects/c1/cookies/0f3c9a52/link-ids", { external_ids: ids }, ""],
+  ];
+
+  test.each([...TRACKER])(
+    "a tracker's text/plain JSON to another host, no script header %s",
+    (path, body, reply) => {
+      const shapes = new RecordingShapes({ site: SITE });
+      expect(shapes.observe(beacon(`https://br-api.shop.example${path}`, body, reply))).toBe(
+        "telemetry",
+      );
+      expect(ops(shapes)).toEqual([]);
+    },
+  );
+
+  test("the site's own writes in the beacon's other forms are kept", () => {
+    const [, body, reply] = TRACKER[0] ?? [];
+    const shapes = new RecordingShapes({ site: SITE });
+    const kept = [
+      // fetch sends a string as text/plain: a shop's own write on the page's host.
+      beacon("https://www.shop.example/api/list/note", { product: 3 }, { ok: true, id: 3 }),
+      // To another host with a header of the page's script, or with an Authorization header.
+      beacon("https://api.shop.example/api/basket/items", body, reply, {
+        requestHeaders: [
+          ["Cookie", "session=abc"],
+          ["X-CSRF-Token", "t"],
+        ],
+      }),
+      beacon("https://api.shop.example/api/cart/lines", body, reply, {
+        requestHeaders: [["Authorization", "Bearer x"]],
+      }),
+      // Sent as JSON, or a body that is not JSON.
+      beacon("https://api.shop.example/api/list/items", body, reply, {
+        requestContentType: "application/json",
+      }),
+      beacon("https://api.shop.example/api/list/text", body, reply, {
+        requestBody: "product=3",
+      }),
+    ];
+    for (const o of kept) expect(shapes.observe(o), o.url).toBe("seen");
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("the beacon's form is read only for a POST that is no search", () => {
+    const [, body, reply] = TRACKER[0] ?? [];
+    const shapes = new RecordingShapes({ site: SITE });
+    // From another origin a PUT, PATCH or DELETE needs a preflight: the server opted in.
+    for (const method of ["PUT", "PATCH", "DELETE"]) {
+      const o = beacon("https://api.shop.example/api/list/items/3", body, reply, { method });
+      expect(shapes.observe(o), method).toBe("seen");
+    }
+    // A search sent in the beacon's form: its words in a body field, or in the path.
+    for (const [path, sent] of [
+      ["/api/products", { query: "oat", limit: 5 }],
+      ["/api/products", [{ q: "oat" }]],
+      ["/search/products", { filters: [], page: 1 }],
+    ] as [string, unknown][]) {
+      const o = beacon(`https://api.shop.example${path}`, sent, {
+        items: [{ id: 1, name: "Oat" }],
+      });
+      expect(shapes.observe(o), `${path} ${JSON.stringify(sent)}`).toBe("seen");
+    }
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("an order or payment request in the beacon's form is left out as one", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    const o = beacon("https://api.shop.example/api/payment/intent", { amount: 1 }, { id: "x" });
+    expect(shapes.observe(o)).toBe("excluded");
+    expect([shapes.excluded, shapes.telemetry]).toEqual([1, 0]);
+  });
+
+  // A product's name in a path may hold a telemetry word: a basket or list write that answers
+  // with an acknowledgement stays a write.
+  test.each([
+    ["/api/basket/items/google-pixel", { ok: true }],
+    ["/api/basket/items/pixel-9-pro", ""],
+    ["/api/wishlist/dark-rum", { success: true }],
+    ["/api/products/google-pixel/reviews", { ok: true }],
+    ["/api/cart/lines", {}],
+  ])("a shop's write to %s is not telemetry by a product's name", (path, reply) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    const o = post(`https://shop.example${path}`, reply, {
+      requestBody: JSON.stringify({ quantity: 1 }),
+      ...(reply === "" ? { replyBody: "" } : {}),
+    });
+    expect(shapes.observe(o)).toBe("seen");
+  });
+
+  // The writes of the 2026-12-06 shop recordings and of the fixture shop, anonymised: none of them
+  // is telemetry.
+  test.each([
+    ["/kr-api/basket/active", { storeId: "N1", skipClearClosedDeliverySlot: false }],
+    ["/kr-api/offer-category", { category: { kind: "x" }, limit: 5, offset: 0 }],
+    ["/kr-api/products/by-slugs", { slugs: ["oat-drink"], storeId: "N1" }],
+    ["/kr-api/stores/search", { query: "espoo", limit: 5, offset: 0 }],
+    ["/kr-api/tos-offers", { storeId: "N1", pricing: {} }],
+    ["/kr-api/v2/product-search/milk", { storeId: "N1", limit: 5 }],
+    ["/kr-api/v2/products/6410405/availability", { storeId: "N1" }],
+    ["/api/v1/filters/category", { categoryId: 300, categoryType: "normal", filters: [] }],
+    ["/api/v1/filters/search", { search: "milk", filters: [], isFuzzy: false }],
+    ["/api/basket/items", { product: 1, quantity: 2 }],
+    ["/api/cart", { product: 1, quantity: 2 }],
+    ["/api/list/items", { product: 1, quantity: 2 }],
+    ["/checkout/cart/add", { product: 1, qty: 2 }],
+    ["/api/trpc/list.add", { 0: { json: { product: 1, quantity: 2 } } }],
+  ])("a shop's write %s is never telemetry", (path, body) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const over of [
+      {},
+      { requestHeaders: [] },
+      { requestContentType: "text/plain;charset=UTF-8" },
+      { url: `https://api.shop.example${path}`, requestHeaders: [["Cookie", "session=abc"]] },
+      {
+        url: `https://api.shop.example${path}`,
+        requestContentType: "text/plain;charset=UTF-8",
+        requestHeaders: [
+          ["Cookie", "session=abc"],
+          ["X-Requested-With", "XMLHttpRequest"],
+        ],
+      },
+    ] as Partial<Observation>[]) {
+      const o = post(
+        `https://shop.example${path}`,
+        { ok: true },
+        {
+          requestBody: JSON.stringify(body),
+          ...over,
+        },
+      );
+      expect(shapes.observe(o), `${o.url} ${JSON.stringify(over)}`).not.toBe("telemetry");
+    }
+    expect(shapes.telemetry).toBe(0);
   });
 
   test("clear forgets the count", () => {
@@ -2027,6 +2343,224 @@ describe("a script-set Accept is kept with its operation (behaviour 56, decision
     const old = JSON.parse(text);
     delete old.operations[0].accept;
     expect(readDescription(JSON.stringify(old))).not.toHaveProperty("error");
+  });
+});
+
+// Behaviour 56's second half: the Content-Type of a body Vimma sends again, kept by the rule of
+// the Accept and held to the format the body was read as, so that a call reaches the same parser.
+describe("a body's Content-Type is kept with its operation (behaviour 56, decision 38)", () => {
+  const post = (contentType: string, body: string | null, over: Partial<Observation> = {}) =>
+    obs({
+      method: "POST",
+      url: "https://shop.example/api/list/items",
+      requestHeaders: [["Cookie", "sid=kx81secretvalue; store=K204"]],
+      requestContentType: contentType,
+      requestBody: body,
+      ...over,
+    });
+  const json = JSON.stringify({ product: 3, quantity: 1 });
+  const op = (shapes: RecordingShapes) => byId(shapes, "post-api-list-items");
+
+  test("a site's own JSON type is kept from one request, its spaces dropped, and stays callable", () => {
+    const kept = op(record(post("application/vnd.shop.list+json; version=1", json)));
+    expect(kept).toMatchObject({
+      callable: true,
+      contentType: "application/vnd.shop.list+json;version=1",
+      body: { type: "json", fields: { product: "number", quantity: "number" } },
+    });
+    expect(kept.body).not.toHaveProperty("contentType");
+  });
+
+  test("JSON as text and a form keep their own type too, with its charset", () => {
+    expect(op(record(post("application/json;charset=UTF-8", json))).contentType).toBe(
+      "application/json;charset=UTF-8",
+    );
+    const text = op(record(post("text/plain", json)));
+    expect(text).toMatchObject({ contentType: "text/plain", body: { contentType: "text/plain" } });
+    expect(
+      op(record(post("application/x-www-form-urlencoded; charset=UTF-8", "product=3&qty=1"))),
+    ).toMatchObject({
+      callable: true,
+      contentType: "application/x-www-form-urlencoded;charset=UTF-8",
+      body: { type: "form" },
+    });
+  });
+
+  test("the type Vimma sends anyway is not written", () => {
+    for (const [type, body] of [
+      ["application/json", json],
+      ["text/plain;charset=UTF-8", json],
+      ["text/plain;charset=utf-8", json],
+      ["application/x-www-form-urlencoded", "product=3"],
+    ] as [string, string][]) {
+      const kept = op(record(post(type, body)));
+      expect(kept.callable, type).toBe(true);
+      expect(kept, type).not.toHaveProperty("contentType");
+    }
+  });
+
+  test("GraphQL by POST keeps its type; by GET, or a GET with a type and no body, keeps none", () => {
+    const hash = "a".repeat(64);
+    const sent = {
+      operationName: "Cart",
+      variables: {},
+      extensions: { persistedQuery: { version: 1, sha256Hash: hash } },
+    };
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/graphql",
+        requestContentType: "application/json; charset=utf-8",
+        requestBody: JSON.stringify(sent),
+      }),
+    );
+    expect(byId(shapes, "graphql-Cart").contentType).toBe("application/json;charset=utf-8");
+    const byGet = record(
+      obs({
+        url:
+          "https://shop.example/graphql?operationName=Cart&variables=%7B%7D&extensions=" +
+          encodeURIComponent(JSON.stringify(sent.extensions)),
+        requestContentType: "application/vnd.shop+json",
+      }),
+    );
+    expect(byId(byGet, "graphql-Cart")).not.toHaveProperty("contentType");
+    const rest = record(obs({ requestContentType: "application/vnd.shop+json" }));
+    expect(byId(rest, "get-api-products-p1")).not.toHaveProperty("contentType");
+  });
+
+  test("a type of another format keeps nothing, and its body is still not sent", () => {
+    for (const type of [
+      "multipart/form-data; boundary=x",
+      "multipart/form-data",
+      "application/xml",
+      "text/csv",
+      "application/graphql",
+    ]) {
+      const kept = op(record(post(type, json)));
+      expect(kept.callable, type).toBe(false);
+      expect(kept.body?.type, type).toBe("other");
+      expect(kept, type).not.toHaveProperty("contentType");
+    }
+  });
+
+  test("a type against the grammar or the filter keeps nothing, and its call sends Vimma's own", () => {
+    for (const bad of [
+      'application/vnd.shop+json;profile="x"',
+      "application/vnd.shop+json;session=1",
+      "application/vnd.shop+json;boundary=aB3dE6gH9jK2mN5pQ8sT",
+      "application/vnd.shop+json;v=12345",
+      "application/vnd.shop+json;v=abcdefghijklmnopq",
+      `application/${"x".repeat(130)}+json`,
+    ]) {
+      const kept = op(record(post(bad, json)));
+      expect(kept.callable, bad).toBe(true);
+      expect(kept.body?.type, bad).toBe("json");
+      expect(kept, bad).not.toHaveProperty("contentType");
+    }
+  });
+
+  test("a charset other than UTF-8, a repeated or boundary parameter, or JSON under another top type keeps nothing", () => {
+    // Vimma encodes every body as UTF-8: a server that honours another charset would read the
+    // fields otherwise (UTF-7's `+ACI-` is a quote).
+    for (const bad of [
+      "application/json;charset=utf-7",
+      "application/json;charset=UTF-16",
+      "application/json;charset=utf-8;charset=utf-7",
+      "application/json;version=1;Version=2",
+      "application/json;boundary=x",
+      // RFC 2231's extended names, which some servers read as the plain one.
+      "application/json;charset*=utf-7",
+      "application/json;charset=utf-8;charset*=utf-7",
+      "application/json;boundary*=x",
+      "application/+json",
+      "multipart/form-data+json;boundary=abc",
+      "text/xml+json",
+    ]) {
+      const kept = op(record(post(bad, json)));
+      expect(kept, bad).not.toHaveProperty("contentType");
+    }
+    expect(op(record(post("text/plain;charset=utf-7", json)))).not.toHaveProperty("contentType");
+    expect(
+      op(record(post("application/x-www-form-urlencoded;charset=utf-7", "product=3"))),
+    ).not.toHaveProperty("contentType");
+    expect(op(record(post("application/json;charset=Utf-8", json))).contentType).toBe(
+      "application/json;charset=Utf-8",
+    );
+  });
+
+  test("two types in one operation keep neither; a request without a body does not count", () => {
+    expect(
+      op(record(post("application/vnd.shop+json", json), post("application/json", json))),
+    ).not.toHaveProperty("contentType");
+    expect(op(record(post("application/vnd.shop+json", json), post("", null))).contentType).toBe(
+      "application/vnd.shop+json",
+    );
+  });
+
+  test("test 2: a type that holds a cookie's value is not kept", () => {
+    expect(op(record(post("application/x.kx81secretvalue+json", json)))).not.toHaveProperty(
+      "contentType",
+    );
+  });
+
+  test("the description reads it back, and refuses one that breaks the rule or its body", () => {
+    const shapes = record(post("application/vnd.shop.list+json; version=1", json));
+    const text = descriptionText(shapes.description(DAY));
+    const read = readDescription(text);
+    expect(read).not.toHaveProperty("error");
+    expect(descriptionText((read as { description: never }).description)).toBe(text);
+    const change = (f: (o: Record<string, unknown>) => void) => {
+      const parsed = JSON.parse(text);
+      f(parsed.operations[0]);
+      return readDescription(JSON.stringify(parsed));
+    };
+    for (const bad of [
+      'application/json;a="b"',
+      "application/json;token=1",
+      "application/json,text/plain",
+      "application/json;charset=utf-7",
+      "multipart/form-data+json",
+      // Another format than the body's: a parser that would read Vimma's text otherwise.
+      "multipart/form-data",
+      "application/x-www-form-urlencoded",
+      "text/plain",
+      "application/xml",
+      7,
+      "",
+      null,
+    ]) {
+      expect(
+        change((o) => (o.contentType = bad)),
+        String(bad),
+      ).toHaveProperty("error");
+    }
+    // A form takes a form's type, JSON sent as text its own.
+    expect(
+      change((o) => {
+        o.body = { type: "form", fields: { product: "string" } };
+        o.contentType = "application/json";
+      }),
+    ).toHaveProperty("error");
+    expect(
+      change((o) => {
+        o.body = { type: "json", contentType: "text/plain", fields: { product: "number" } };
+        o.contentType = "text/plain;version=1";
+      }),
+    ).not.toHaveProperty("error");
+    // An operation that sends no body has no type to send it with.
+    expect(
+      change((o) => {
+        o.body = { type: "other", contentType: "text/csv" };
+        o.callable = false;
+      }),
+    ).toHaveProperty("error");
+    expect(
+      change((o) => {
+        o.body = null;
+      }),
+    ).toHaveProperty("error");
+    // A description kept before the key still loads.
+    expect(change((o) => delete o.contentType)).not.toHaveProperty("error");
   });
 });
 

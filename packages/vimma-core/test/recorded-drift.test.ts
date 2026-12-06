@@ -343,12 +343,12 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
   });
 });
 
-// Decision 57: a 4xx reply to a call that carried a value the agent chose (a path argument, a
+// Decision 58: a 4xx reply to a call that carried a value the agent chose (a path argument, a
 // query parameter, a body field or a GraphQL variable) is the site refusing the agent's
 // argument, not a change of the site, so it counts towards no run; a 5xx, a reply without a
 // field or of another kind, a page of the recorded class and an unknown persisted query still
 // count or mark as before, and a 4xx to a call the recording's own values make still counts.
-describe("driftStep with an argument the agent chose (decision 57)", () => {
+describe("driftStep with an argument the agent chose (decision 58)", () => {
   const AGENT = { agentArgs: true };
   const json = (status: number) => reply(status, JSON.stringify({ error: "Invalid user" }));
   const step = (run: number, r: ReturnType<typeof reply>, options = AGENT) =>
