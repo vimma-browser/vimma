@@ -74,11 +74,14 @@ import {
 } from "../core/api-agent.mjs";
 import {
   derivedHeaders,
+  derivedParamText,
   derivedParamValues,
   derivedReads,
   derivedSourceFields,
+  derivedStorage,
   derivedText,
   sentCookies,
+  storageKey,
 } from "../core/recorded-derive.mjs";
 import { buildRecordedRequest } from "../core/recorded-request.mjs";
 import { isJsonType } from "../core/recorded-shape.mjs";
@@ -456,7 +459,7 @@ let revokes = 0;
  */
 /**
  * A new recording of a kept recorded service, compared with its kept description and waiting
- * for the user's `y` (recorded-apis behaviour 30 and decision 60, RA13): the service as its file
+ * for the user's `y` (recorded-apis behaviour 30 and decision 61, RA13): the service as its file
  * read when the question was asked, both descriptions, the one a `y` writes (`merged`: the kept
  * operations with those the new recording saw replaced), their diff, and `only` and `read_ops`
  * as a `y` leaves them, which hold no id the old ones did not; `dropped`, the ids of `read_ops`
@@ -2245,8 +2248,10 @@ async function fetchDerived(asked, recorded, request, userContextId, { owner, st
  * grant, after step 3 of behaviour 24 and before the call's own question, so that the question
  * shows the request whole: each cookie from the jar of the call's container as it would send it
  * to the request's address, each field from the reply of the read it comes from, which Vimma
- * makes here in that container (ownRead), counted and logged as its own. The address the jar is
- * read for holds each pending path parameter's stand-in, so a cookie set only for a path under
+ * makes here in that container (ownRead), counted and logged as its own, each page storage entry
+ * from a top-level page of the site's own host that recorded it, open in that container
+ * (behaviour 71; ApiRecorder.pageStorage). The address the jar is read for holds each pending
+ * path parameter's stand-in, so a cookie set only for a path under
  * the value's own segment is not sent, which is the stricter side. Nothing of it is kept: the
  * caller builds the request again with the values, which go to that request alone. A value that
  * cannot be had refuses the call with nothing sent; the day's cap or the rates of the read it
@@ -2268,9 +2273,39 @@ async function fetchParams(asked, recorded, request, userContextId, { owner, sti
     if (got) replies.set(id, got.reply);
     if (!still()) return { net: "changed", error: changed(asked) };
   }
+  /** @type {Map<string, string>} */
+  const storage = new Map();
+  for (const { host, keys } of derivedStorage(pending)) {
+    // readDescription and buildRecordedRequest hold the host to the site's own; checked again
+    // here, since the value goes to the site beside the container's cookies.
+    const named = pending.find((d) => "storage" in d.from && d.from.host === host);
+    const what = named
+      ? `${named.name} (${derivedParamText(named).slice(named.name.length + 2)})`
+      : host;
+    if (!isOwnHost(site, host)) {
+      return {
+        net: "off",
+        error: `${asked.name}: ${what} is not the site's own; nothing was sent`,
+      };
+    }
+    const got = await ApiRecorder.pageStorage(userContextId, host, keys);
+    if (!still()) return { net: "changed", error: changed(asked) };
+    if (got === null) {
+      const where =
+        recorded.signIn === "conversation" ? "this conversation" : "the agent workspace";
+      return {
+        net: "off",
+        error:
+          `${asked.name}: ${what} could not be fetched: open https://${host} in ${where} first, ` +
+          "or pass it; nothing was sent",
+      };
+    }
+    for (const [key, value] of got) storage.set(storageKey(host, key), value);
+  }
   const values = derivedParamValues(pending, {
     cookies: jarCookies(site, request.url, userContextId),
     replies,
+    storage,
   });
   if ("missing" in values) {
     return {
@@ -3122,7 +3157,7 @@ export const ApiHost = {
   },
 
   /**
-   * The picker of the kept recorded service `name` (recorded-apis decision 61): the service as
+   * The picker of the kept recorded service `name` (recorded-apis decision 62): the service as
    * its file reads and its kept description, or why it does not open. Not while a recording of
    * the name runs, whose stop may replace the description, nor for a file with a hand-written
    * `proposed = true`, which `:api confirm` approves first (behaviour 26).
@@ -3146,7 +3181,7 @@ export const ApiHost = {
   },
 
   /**
-   * `k` in the picker of a kept recorded service (recorded-apis decision 61): `only` and
+   * `k` in the picker of a kept recorded service (recorded-apis decision 62): `only` and
    * `read_ops` become the marks and labels, with no question and no purpose prompt, since marking
    * them is the choice and the purpose is the file's. The checks are the first keep's
    * (checkPicked: ids of the description, on the site's own hosts, that Vimma can send, at most
@@ -3325,7 +3360,7 @@ export const ApiHost = {
 
   /**
    * A stopped recording of a kept recorded service's name compared with its kept description
-   * (recorded-apis behaviour 30 and decision 60, RA13), before the question: null when `name` is
+   * (recorded-apis behaviour 30 and decision 61, RA13), before the question: null when `name` is
    * no kept recorded service or has no seen list, so the stop asks nothing; an error when the
    * kept description cannot be read, when the two hold more operations together than a
    * description may, or when `only` would be left empty, since nothing may take the place of the
@@ -3391,7 +3426,7 @@ export const ApiHost = {
   },
 
   /**
-   * `y` to the diff of a new recording (recorded-apis behaviour 30 and decision 60, RA13): `only`
+   * `y` to the diff of a new recording (recorded-apis behaviour 30 and decision 61, RA13): `only`
    * loses the ids the merged description does not hold and `read_ops` the labels of operations
    * changed or new (decision 20), first, so that a failure after it leaves a narrower service and
    * never a new description under ids or labels given for the old one; then the description is

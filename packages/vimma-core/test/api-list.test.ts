@@ -1526,7 +1526,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
         "not kept",
     );
-    // recorded-apis decision 61: p in a kept recorded service's view opens its picker.
+    // recorded-apis decision 62: p in a kept recorded service's view opens its picker.
     expect(view.pick).toBe(true);
     expect(view.kept).toBe(true);
     expect(text).toContain(

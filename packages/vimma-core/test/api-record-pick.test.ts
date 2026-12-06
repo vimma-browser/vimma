@@ -436,7 +436,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
 // Decision 61: `p` in a kept recorded service's view opens the same picker with the kept
 // operations marked and their labels, so that the user adds or drops operations without a new
 // recording; `k` then keeps the marks with no purpose prompt, since the purpose is the file's.
-describe("the picker of a kept recorded service (decision 61)", () => {
+describe("the picker of a kept recorded service (decision 62)", () => {
   const kept = () =>
     pickState("shop", seen(), null, { only: [GET, POST, "get-gone"], readOps: [POST] });
 

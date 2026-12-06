@@ -952,7 +952,7 @@ export const API_VIEW_HINT =
 
 /**
  * The hint of a kept recorded service's view: `p` opens the picker of its operations
- * (docs/specs/recorded-apis.md decision 61), and the keys of a service apply.
+ * (docs/specs/recorded-apis.md decision 62), and the keys of a service apply.
  */
 export const KEPT_RECORDED_VIEW_HINT = API_VIEW_HINT.replace(
   "j/k scroll · ",

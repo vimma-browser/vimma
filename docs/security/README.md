@@ -54,4 +54,4 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §20     | [The PDF viewer](20-pdf-viewer.md)                                              | V1 to V12                              |
 | §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D6                               |
 | §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG7                             |
-| §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA22                            |
+| §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA23                            |

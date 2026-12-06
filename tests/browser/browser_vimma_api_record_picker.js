@@ -129,7 +129,7 @@ async function runCommand(line) {
 
 /**
  * `:api`, the shop's row, Enter for its view, then `p` for the picker.
- * @param {{ kept?: boolean }} [options]  `kept`: the shop is a kept service (decision 61)
+ * @param {{ kept?: boolean }} [options]  `kept`: the shop is a kept service (decision 62)
  */
 async function openPicker({ kept = false } = {}) {
   await runCommand("api");

@@ -687,7 +687,7 @@ function onlyEntries(only) {
  * @param {string} today  the local date (localDay): a token's expiry, a last call's day
  * @returns {{ title: string, lines: ViewLine[], pick?: true, kept?: true }}  `pick`: a seen
  *   list's or a kept recorded service's, from which PICK_KEY opens the picker (recorded-apis
- *   behaviour 20, decision 61); `kept`: the kept service's
+ *   behaviour 20, decision 62); `kept`: the kept service's
  */
 export function serviceView(v, today) {
   const name = shownName(v.name);
@@ -974,7 +974,7 @@ export const PICK_KEY = "p";
  *   reads: readonly string[], values?: readonly string[],
  *   kept?: { only: readonly string[], readOps: readonly string[] } }} PickState  `values`: the
  *   kept values its keep writes, each as `name value`, shown in the purpose prompt (behaviour
- *   60); `kept`: a kept recorded service's picker (decision 61), with the marks and labels it
+ *   60); `kept`: a kept recorded service's picker (decision 62), with the marks and labels it
  *   opened with, its file's
  */
 
@@ -1012,7 +1012,7 @@ function pickDetail(op) {
 
 /**
  * The picker of the seen list `name` (recorded-apis behaviour 20), nothing marked; or of the
- * kept recorded service `name` (decision 61), its `only` marked and its `read_ops` labelled, an id
+ * kept recorded service `name` (decision 62), its `only` marked and its `read_ops` labelled, an id
  * the description does not hold left out, since it selects nothing.
  * @param {string} name @param {RecordedDescription} description
  * @param {{ headers: readonly (readonly [string, string])[],

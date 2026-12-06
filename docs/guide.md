@@ -5025,6 +5025,13 @@ question waits in its conversation for as long as the task runs:
   so for an agent you allowed with a grant, before the call's question, so a write's question
   shows the whole address and names the read (`· with p1 from get-cart`); an agent without a
   grant has to pass the value itself. The agent never sees a fetched value.
+- **Values the page keeps in its own storage**, such as a visitor's session id that a shop's
+  search wants, are handled the same way: when the page sent one in at least three requests,
+  each time equal to an entry of its page storage, the recording notes the entry's name and
+  the page it belongs to, and a call that leaves the value out reads it from that page, open
+  in the agent workspace (or the conversation), and sends it only where the recording did.
+  When no such page is open, the call sends nothing and tells the agent to open the site
+  first.
 - **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
   When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
   such as search, filter or suggest, with no word of a change, an order or an account, and

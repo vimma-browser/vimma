@@ -1419,7 +1419,7 @@ function headersStart(text) {
  *   reads as a service while vimma.feature.api_record is on. `values`: the lines of `[defaults]`
  *   and `[headers]` that the `y` to a new recording's diff writes (recorded-apis behaviour 60),
  *   a recorded file's alone; `relabel`: `read_ops` may gain ids the edited `only` holds (the
- *   picker of a kept recorded service, recorded-apis decision 61), not only lose them
+ *   picker of a kept recorded service, recorded-apis decision 62), not only lose them
  * @returns {{ text: string } | { error: string }}
  */
 export function editServiceFile(
@@ -1452,7 +1452,7 @@ export function editServiceFile(
     if (key !== "read_ops") continue;
     // The `y` to a new recording's diff drops labels (recorded-apis decision 20); a label is
     // otherwise the user's edit of the file alone (decision 50), or `k` in the picker of a kept
-    // recorded service (`relabel`, decision 61), whose labels the caller checked as the first
+    // recorded service (`relabel`, decision 62), whose labels the caller checked as the first
     // keep's and which may label only an id the edited `only` holds.
     const ids = /** @type {readonly string[] | null} */ (value) ?? [];
     if (
