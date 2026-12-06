@@ -439,14 +439,22 @@ const escapes = new WeakMap();
  */
 function countEscape(browser) {
   escapes.set(browser, (escapes.get(browser) ?? 0) + 1);
+  insertKeysAtEscape.set(browser, insertKeys.get(browser) ?? 0);
 }
 
 /**
- * How many times the user pressed `i` or `gi` in each tab, counted at the key: Esc pressed in
+ * How many times the user pressed `i`, `gi` or the login key in each tab, counted at the key: Esc pressed in
  * normal mode leaves alone the insert of such a key pressed after it (`_blurAfterPage`).
  * @type {WeakMap<MozBrowser, number>}
  */
 const insertKeys = new WeakMap();
+
+/**
+ * `insertKeys` at the user's last Esc in each tab (countEscape): a key asking for insert pressed
+ * after that Esc keeps its own insert and focus against the login key's late answer.
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const insertKeysAtEscape = new WeakMap();
 
 /** @param {MozBrowser} browser */
 function countInsertKey(browser) {
@@ -513,6 +521,39 @@ function explicitInsertLater(browser) {
   const before = escapes.get(browser) ?? 0;
   return () => {
     if ((escapes.get(browser) ?? 0) === before) enterExplicitInsert(browser);
+  };
+}
+
+/**
+ * The login key's insert, counted at the key as `gi`'s is (insert-focus decision 38): the key
+ * focuses its field only once the page and the logins answered, so an Esc pressed after the key
+ * comes before that. `escaped` says whether one did. `enter`, once the field has focus, enters
+ * explicit insert, or, after such an Esc, leaves the tab in normal and blurs the page as that Esc
+ * would have, since its blur may have reached the page before the key's focus; a key asking for
+ * insert after the last Esc (`i`, `gi`, another login key) keeps its own insert and focus. Either
+ * way a field took focus after the key, so the login wait no longer ends by its time (a manager
+ * may have drawn its list there on that focus). Returns whether it entered.
+ * @param {MozBrowser} browser
+ * @returns {{ escaped: () => boolean, enter: () => boolean }}
+ */
+function loginInsertLater(browser) {
+  const enter = explicitInsertLater(browser);
+  const before = escapes.get(browser) ?? 0;
+  const escaped = () => (escapes.get(browser) ?? 0) !== before;
+  return {
+    escaped,
+    enter: () => {
+      if (!escaped()) {
+        enter();
+        return true;
+      }
+      LoginGuard.fieldFocused(browser);
+      if ((insertKeys.get(browser) ?? 0) === insertKeysAtEscape.get(browser)) {
+        if (browserModes.get(browser) === "insert") setBrowserModeByUser(browser, "normal");
+        blurPage(browser);
+      }
+      return false;
+    },
   };
 }
 
@@ -727,9 +768,9 @@ const HOST_STATE = {
   // The runners run the user's keys: a mode they leave is left by the user.
   setBrowserMode: setBrowserModeByUser,
   blurPage,
-  enterExplicitInsert,
   insertByKey,
   explicitInsertLater,
+  loginInsertLater,
   lastFieldFrame: (browser) => lastFieldFrame.get(browser),
   elementOf,
   findOf,

@@ -117,8 +117,18 @@ export const LoginGuard = {
    * @param {string} mode
    */
   modeChanged(browser, mode) {
+    if (mode === "insert") this.fieldFocused(browser);
+  },
+
+  /**
+   * A field of `browser`'s tab took focus after the key, also when an Esc took that focus away
+   * again before insert (VimmaHost's `loginInsertLater`): the wait no longer ends by
+   * LOGIN_GUARD_WAIT_MS, since a manager may have drawn its list on that focus.
+   * @param {MozBrowser} browser
+   */
+  fieldFocused(browser) {
     const g = live(browser);
-    if (g && mode === "insert") g.inserted = true;
+    if (g) g.inserted = true;
   },
 
   /**

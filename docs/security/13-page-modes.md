@@ -44,8 +44,13 @@ embed.
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
   generation and do not undo normal mode. `Esc` in normal mode, which the page has first, also
   ends an insert that a key pressed before it (`gi`) entered before the page's reply, and leaves
-  only the insert and focus of `i` or `gi` pressed after it; both are decided from the parent's
-  own key order. This holds for an uncompromised content process: a report's `user` and
+  only the insert and focus of `i`, `gi` or the login key pressed after it; both are decided from
+  the parent's own key order. The login key is ordered the same way: after an `Esc` pressed after
+  it, its late answer enters no insert, and takes back the focus it gave its login field, unless
+  `i`, `gi` or another login key came after that `Esc` (insert-focus decision 38). Accepted, as
+  for `gi`: a key asking for insert pressed after `Esc` and before the page's reply skips that
+  `Esc`'s blur and hold, also when it then focuses nothing (`gi` on a page with no field, a login
+  key that refuses), so a page's own focus after it can enter insert, as on a page where no `Esc` was pressed. This holds for an uncompromised content process: a report's `user` and
   `gen` fields and `Vimma:Click` come from the content process, so a compromised one can do what
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
@@ -61,6 +66,10 @@ embed.
   [`gi_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_i_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill.js),
+  [`the_key_and_esc_sent_together_from_insert_end_in_normal`](../../tests/browser/browser_vimma_login_fill.js),
+  [`esc_and_the_key_sent_together_end_in_insert`](../../tests/browser/browser_vimma_login_fill.js),
+  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_esc_closes_a_dialog_that_listens_on_itself`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_in_an_editable_dialog_leaves_no_editable_focus`](../../tests/browser/browser_vimma_insert_focus.js),
