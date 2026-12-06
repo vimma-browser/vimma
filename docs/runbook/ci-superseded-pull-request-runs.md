@@ -10,8 +10,14 @@ the newest queued run of a group). In a called workflow `github.event_name`
 is the caller's event, so the upstream autopilot's and the Beta canary's calls of `e2e.yml` are
 never cancelled while they run. `tools/test/workflow-concurrency.test.ts` holds every workflow with a
 `pull_request` trigger to this, and keeps concurrency groups distinct across workflows.
-`dependabot-automerge.yml` is the one exception: its runs take seconds and act on the pull
-request's merge state, so they keep their order.
+Two workflows are exceptions, listed with their reasons in that test. `dependabot-automerge.yml`
+runs take seconds and act on the pull request's merge state, so they keep their order.
+`key-guard.yml`, the required check "Mozilla release key unchanged or approved", has no group at
+all: opening a pull request with labels fires `opened` and `labeled` within a second, and a group
+cancelled whichever run GitHub queued last, which was often the newest; the ruleset then showed the
+check as expected until someone re-ran that run. A group with `cancel-in-progress: false` would
+still cancel a pending run that a newer one replaces. Its runs take seconds, and each judges the
+labels of its own event.
 
 A cancelled run does not hold a merge back. Required checks belong to a commit: the cancelled
 run reported on the previous head, and the run of the newest head reports every required check

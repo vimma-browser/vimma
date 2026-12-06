@@ -22,9 +22,10 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: key-guard-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group. Opening a pull request with labels fires opened and labeled within a
+# second; a group cancelled whichever run GitHub queued last, often the newest, and the ruleset
+# then left the required check unreported until someone re-ran it. Each run judges its own
+# event's labels and takes seconds, so every run is left to finish.
 
 jobs:
   key-guard:

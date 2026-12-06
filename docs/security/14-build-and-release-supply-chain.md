@@ -107,7 +107,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`fails a changed fingerprint without the label, and passes it with`](../../tools/ci/test/key-guard.test.mjs),
   [`passes event values to run: through env only`](../../tools/ci/test/key-guard.test.mjs),
   [`skips the whole job once the pull request is merged, and still runs on a closed unmerged one`](../../tools/ci/test/key-guard.test.mjs),
-  [`still judges when started through a symlinked path`](../../tools/ci/test/key-guard.test.mjs)
+  [`still judges when started through a symlinked path`](../../tools/ci/test/key-guard.test.mjs),
+  [`lets every run finish: no concurrency group cancels one`](../../tools/ci/test/key-guard.test.mjs)
 - B2. A nightly or release build **never** builds from an `engine/` it did not extract in the
   same job from the tarball it verified, and **never** restores a tree, an objdir or a compiler
   cache from the Actions cache; a release **must** build in a fresh objdir with an empty

@@ -38,7 +38,8 @@ export function concurrencyGroup(text: string): string | null {
 /**
  * @param text a workflow file
  * @param options keepsRuns: the workflow may let a superseded pull
- *   request run finish (an allowlisted exception with its reason in the test)
+ *   request run finish, with cancel-in-progress: false or no group at all (an allowlisted
+ *   exception with its reason in the test)
  * @returns why the workflow's concurrency breaks the rule, or null
  */
 export function prConcurrencyProblem(
@@ -48,6 +49,9 @@ export function prConcurrencyProblem(
   const events = triggers(text);
   if (!events.some((e) => PR_TRIGGERS.has(e))) return null;
   const c = parseWorkflow(text).concurrency;
+  // With no group no run is ever cancelled; a group with cancel-in-progress: false still
+  // replaces a pending run with a newer one.
+  if (keepsRuns && c === undefined) return null;
   if (!isMap(c)) return "no workflow-level concurrency mapping (group and cancel-in-progress)";
   if (typeof c.group !== "string") return "concurrency has no group";
   if (!PER_PR_KEY.test(c.group))

@@ -16,6 +16,12 @@ const KEEPS_RUNS: Record<string, string> = {
   // Its jobs take seconds and turn auto-merge on or leave a comment for the head they ran on, so
   // cancelling one saves nothing; its runs keep their order instead.
   "dependabot-automerge.yml": "seconds-long runs that act on the pull request's merge state",
+  // A required check whose runs take seconds. Opening a pull request with labels fires opened and
+  // labeled within a second, and a group cancelled whichever run GitHub queued last, often the
+  // newest-created; the ruleset then left the check unreported until someone re-ran it. A group
+  // with cancel-in-progress: false still cancels a pending run that a newer one replaces, so it
+  // has no group at all.
+  "key-guard.yml": "a seconds-long required check, judged by every run's own labels",
 };
 
 /**
@@ -112,6 +118,17 @@ describe("pull request concurrency: the rule", () => {
     );
     expect(prConcurrencyProblem(keep, { keepsRuns: true })).toBeNull();
     expect(prConcurrencyProblem(keep)).toMatch(/not cancelled/);
+  });
+
+  it("an allowlisted workflow may have no group, so that not even a pending run is replaced", () => {
+    const none = synthetic("  pull_request:\n", "");
+    expect(prConcurrencyProblem(none, { keepsRuns: true })).toBeNull();
+    expect(prConcurrencyProblem(none)).toMatch(/no workflow-level/);
+    const cancels = synthetic(
+      "  pull_request:\n",
+      "concurrency:\n  group: t-${{ github.ref }}\n  cancel-in-progress: true\n",
+    );
+    expect(prConcurrencyProblem(cancels, { keepsRuns: true })).toMatch(/must keep its runs/);
   });
 });
 
