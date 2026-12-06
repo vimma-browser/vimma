@@ -47,6 +47,8 @@ export class HelpOverlay {
     this.dialog = null;
     /** @type {HTMLInputElement | null} */
     this.input = null;
+    /** @type {HTMLElement | null} the line a filter that matches no row shows */
+    this.empty = null;
     /** @type {Element | null} focused before open; close() falls back if it is gone */
     this.opener = null;
   }
@@ -122,6 +124,7 @@ export class HelpOverlay {
     this.dialog?.remove();
     this.dialog = null;
     this.input = null;
+    this.empty = null;
   }
 
   focusFilter() {
@@ -147,6 +150,13 @@ export class HelpOverlay {
       }
       /** @type {HTMLElement} */ (section).hidden = !any;
     }
+    // An empty box reads as broken. Commands with no key are listed nowhere here, so the line
+    // points at the command line's completion, where they are.
+    const empty = /** @type {HTMLElement} */ (this.empty);
+    empty.hidden = shown.size > 0;
+    empty.textContent = empty.hidden
+      ? ""
+      : `No binding matches "${query.trim()}" · commands: Esc, then : and Tab`;
   }
 
   /**
@@ -193,6 +203,10 @@ export class HelpOverlay {
     if (this.runnable) {
       dialog.append(el("p", "vimma-help-legend", "Dimmed rows: not implemented yet"));
     }
+    const empty = el("p", "vimma-help-empty");
+    empty.setAttribute("role", "status");
+    empty.hidden = true;
+    dialog.append(empty);
 
     /** @type {HTMLElement | null} */
     let section = null;
@@ -221,6 +235,7 @@ export class HelpOverlay {
     doc.body.append(dialog);
     this.dialog = dialog;
     this.input = input;
+    this.empty = empty;
     return dialog;
   }
 }

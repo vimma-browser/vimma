@@ -1598,6 +1598,37 @@ describe("source = recorded", () => {
     });
   });
 
+  // recorded-apis decision 63: `k` in a kept recorded service's picker writes `only` and the
+  // labels the user marked, which may add a label, but only to an id the edited `only` holds.
+  test("the picker of a kept service may label an id of the edited only, and no other", () => {
+    const file = shop(["write = false"]);
+    const edit = (only: string[], readOps: string[]) =>
+      editServiceFile(
+        "shop.toml",
+        file,
+        [
+          { key: "only", value: only },
+          { key: "read_ops", value: readOps },
+        ],
+        { recorded: true, relabel: true },
+      );
+    expect(edit(["get-api-products-p1", "post-api-search"], ["post-api-search"])).toEqual({
+      text: file
+        .replace('["get-api-products-p1"]', '["get-api-products-p1", "post-api-search"]')
+        .concat('read_ops = ["post-api-search"]\n'),
+    });
+    const refused = {
+      error: "apis/shop.toml: read_ops is not set by a command; change it in the file",
+    };
+    expect(edit(["get-api-products-p1"], ["post-api-search"])).toEqual(refused);
+    // Without the option, a label is never added.
+    expect(
+      editServiceFile("shop.toml", file, [{ key: "read_ops", value: ["get-api-products-p1"] }], {
+        recorded: true,
+      }),
+    ).toEqual(refused);
+  });
+
   test("a recorded file with an error keeps what passed its own checks", () => {
     const r = parseServiceFile("shop.toml", shop(['base = "https://shop.example"']), on);
     expect(r.service).toBeNull();

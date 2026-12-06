@@ -9,11 +9,13 @@
 // only of an operation seen three times or more; one JSON 404 goes back to
 // the agent and marks nothing; a 401 says where to sign in, by the call's container, and marks nothing. A stale
 // operation is refused before anything is sent, and `:api` says `stale` with the count.
-// Behaviour 30 (security RA13): recording the kept shop again shows the diff at the stop, on
-// `:api record stop` and on any other stop; `n` keeps the old description, `y` replaces it,
-// removes the ids gone from `only`, adds none, leaves `write` and the site as they were, clears
-// the stale marks and ends every standing allowance, and drops the read label (`read_ops`) of an
-// operation changed or gone (decision 20); a recording on another site is refused.
+// Behaviour 30 and decision 62 (security RA13): recording the kept shop again shows the diff at
+// the stop, on `:api record stop` and on any other stop; `n` keeps the old description, `y`
+// replaces the operations the new recording saw and keeps the others as they were, in `only`
+// too, adds nothing to `only`, leaves `write` and the site as they were, clears the stale marks
+// of what it saw and keeps those of what it did not, and ends every standing allowance; the read
+// label (`read_ops`) of an operation not seen stays (decision 20); a recording on another site is
+// refused.
 
 "use strict";
 
@@ -429,10 +431,11 @@ async function keptOnly(folder) {
   return service?.only ?? [];
 }
 
-// Behaviour 30, RA13: the diff at `:api record stop`; `n` changes nothing; `y` replaces the
-// description, removes from `only` what is gone and adds nothing (the session, a new read,
-// stays out), keeps `write = false` and the site, clears the stale marks and moves the
-// service's revision on, which ends every standing allowance.
+// Behaviour 30, decision 62, RA13: the diff at `:api record stop`; `n` changes nothing and says
+// what is still stale; `y` replaces what the new recording saw, keeps the six operations it did
+// not see in the description and in `only`, adds nothing to `only` (the session, a read outside
+// it, stays out), keeps `write = false` and the site, clears the stale mark of the product, which
+// it saw, and moves the service's revision on, which ends every standing allowance.
 addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_yes() {
   await withStaleShop(async (c, folder) => {
     await setShopDrift("html", { path: "/api/products" });
@@ -447,12 +450,21 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     await typeShopCommand("api record stop");
     await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked at the stop");
     const asked = shopPromptText();
-    // The page read three operations the kept description holds; the other six are gone.
-    Assert.stringContains(asked, "6 gone: delete-api-basket-items-p1, get-api-basket,");
-    Assert.stringContains(asked, "removed from only: get-api-basket, query-SearchProducts");
-    Assert.stringContains(asked, "Nothing is added to only.   y replace · n keep the old one");
+    // The page read three operations the kept description holds; the other six stay.
+    Assert.stringContains(asked, `no longer stale: ${PRODUCT}`);
+    Assert.stringContains(asked, "6 not seen this time stay as they were");
+    for (const word of ["gone", "agents can no longer call", "new, not kept"]) {
+      Assert.ok(!asked.includes(word), `nothing is ${word}`);
+    }
+    Assert.stringContains(
+      asked,
+      "Replace what it saw? Agents get no new operation.   y replace · n keep the old one",
+    );
     EventUtils.synthesizeKey("n");
-    await until(() => shopNoticeText() === "shop: the kept description stays", "n keeps it");
+    await until(
+      () => shopNoticeText() === `shop: the kept description stays; still stale: ${PRODUCT}`,
+      "n keeps it and says what is still stale",
+    );
     Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "n leaves the file");
     Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), json, "n leaves the description");
     Assert.stringContains(await shopRow(), "stale (1 operation)", "n leaves the marks");
@@ -466,16 +478,28 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     await until(
       () =>
         shopNoticeText() ===
-        "shop: the new recording is in force; removed from only: get-api-basket, query-SearchProducts",
-      "y replaces it",
+        "shop: the new recording is in force; 6 operations not seen stay as they were",
+      "y replaces what it saw",
     );
     const replaced = JSON.parse(await IOUtils.readUTF8(SHOP_JSON(folder)));
+    const keptIds = shopDescription().operations.map((op) => op.id);
     Assert.deepEqual(
       replaced.operations.map((/** @type {{ id: string }} */ op) => op.id),
-      seen.description.operations.map((op) => op.id),
-      "the description is the new recording's",
+      keptIds,
+      "the description still holds every operation",
     );
-    Assert.deepEqual(await keptOnly(folder), [PRODUCT, "get-api-search"], "only lost the gone ids");
+    for (const op of seen.description.operations) {
+      Assert.deepEqual(
+        replaced.operations.find((/** @type {{ id: string }} */ o) => o.id === op.id)?.seen,
+        op.seen,
+        `${op.id} is the new recording's`,
+      );
+    }
+    Assert.deepEqual(
+      await keptOnly(folder),
+      [PRODUCT, "get-api-search", "get-api-basket", SEARCH],
+      "only keeps the operations not seen",
+    );
     const now = await IOUtils.readUTF8(SHOP_TOML(folder));
     Assert.stringContains(now, "write = false", "writes stay off");
     Assert.stringContains(now, 'site = "example.com"', "the site stays");
@@ -494,33 +518,80 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
   });
 });
 
-// Behaviour 30, decision 20: the question names the read labels a `y` drops, and the `y` drops
-// the label of an operation the new recording no longer holds; `n` keeps it.
-addShopTask(async function a_yes_drops_the_read_label_of_an_operation_gone() {
+// Decision 60 with decision 20: the read label of an operation the new recording did not see
+// stays with it, since the operation stays as it was; the question names no label.
+addShopTask(async function a_yes_keeps_the_read_label_of_an_operation_not_seen() {
   await withStaleShop(async (_c, folder) => {
     const labelled = 'read_ops = ["post-api-favourites"]\n';
-    const shop = await recordShopAgain();
+    await recordShopAgain();
     await typeShopCommand("api record stop");
     await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
-    Assert.stringContains(shopPromptText(), "no longer labelled reads: post-api-favourites");
-    EventUtils.synthesizeKey("n");
-    await until(() => shopNoticeText() === "shop: the kept description stays", "n keeps it");
-    Assert.stringContains(await IOUtils.readUTF8(SHOP_TOML(folder)), labelled, "n keeps the label");
-
-    await recordShopAgain(shop);
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    Assert.ok(!shopPromptText().includes("no longer labelled reads"), "no label is dropped");
     EventUtils.synthesizeKey("y");
     await until(
       () => shopNoticeText().startsWith("shop: the new recording is in force"),
-      "y replaces it",
+      "y replaces what it saw",
     );
-    Assert.stringContains(shopNoticeText(), "no longer labelled reads: post-api-favourites");
+    Assert.ok(!shopNoticeText().includes("labelled"), "the notice names no label");
     const now = await IOUtils.readUTF8(SHOP_TOML(folder));
-    Assert.stringContains(now, "read_ops = []\n", "the label is dropped");
-    Assert.deepEqual(ApiHost.service("shop")?.readOps, [], "and out of force");
+    Assert.stringContains(now, labelled, "the label stays");
+    Assert.deepEqual(ApiHost.service("shop")?.readOps, ["post-api-favourites"], "and in force");
     Assert.stringContains(now, "write = false", "writes stay off");
   }, 'read_ops = ["post-api-favourites"]\n');
+});
+
+// Decision 60: an operation the new recording did not see keeps its stale mark, since nothing
+// showed it matches the site again; the question and the notice of `y` name it, and a call of it
+// is still refused before anything is sent.
+addShopTask(async function a_stale_operation_not_seen_again_stays_stale() {
+  await withStaleShop(async (c) => {
+    await setShopDrift("html", { path: "/api/basket" });
+    await read(c, "get-api-basket");
+    await setShopDrift("off");
+    Assert.stringContains(await shopRow(), "stale (1 operation)");
+    await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.stringContains(shopPromptText(), "still stale, not seen this time: get-api-basket");
+    Assert.ok(!shopPromptText().includes("no longer stale"), "nothing stale was seen");
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+      "y replaces what it saw",
+    );
+    Assert.stringContains(shopNoticeText(), "; still stale: get-api-basket");
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "the mark stays");
+    const before = (await shopLog()).length;
+    const r = await read(c, "get-api-basket");
+    Assert.stringContains(String(r.error?.message), "no longer matches");
+    Assert.equal((await shopLog()).length, before, "refused before anything is sent");
+    await until(async () => {
+      const kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
+      return JSON.stringify(kept.shop?.ids) === '["get-api-basket"]';
+    }, "the mark is in the profile under the new description");
+  });
+});
+
+// Decision 60, security review: an operation marked stale while the question waits keeps its
+// mark through the `y`, since the new recording did not see it.
+addShopTask(async function a_mark_made_while_the_question_waits_stays() {
+  await withStaleShop(async (c) => {
+    await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.ok(!shopPromptText().includes("still stale"), "nothing was stale when asked");
+    await setShopDrift("html", { path: "/api/basket" });
+    await read(c, "get-api-basket");
+    await setShopDrift("off");
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "marked while asked");
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+      "y replaces what it saw",
+    );
+    Assert.stringContains(shopNoticeText(), "; still stale: get-api-basket");
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "the mark stays");
+  });
 });
 
 // Behaviour 30 with behaviour 4: a stop that is not the command (here its tab closing) asks too,
@@ -542,7 +613,7 @@ addShopTask(async function a_stop_by_closing_its_tab_asks_too() {
     await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked once they are free");
     EventUtils.synthesizeKey("y");
     await until(() => shopNoticeText().startsWith("shop: the new recording is in force"), "y");
-    Assert.deepEqual(await keptOnly(folder), [PRODUCT, "get-api-search"]);
+    Assert.deepEqual(await keptOnly(folder), [PRODUCT, "get-api-search", "get-api-basket", SEARCH]);
   });
 });
 
@@ -645,10 +716,13 @@ addShopTask(async function a_new_recordings_diff_shows_its_values_and_a_yes_writ
         "X-Shop-Build 25104 (was 25103)",
       "the question lists each value added or changed, with the old one",
     );
-    Assert.stringContains(asked, "Replace the kept description and write the values?");
+    Assert.stringContains(asked, "Replace what it saw and write the values?");
     Assert.ok(!asked.includes("by hand"), "a line the new recording lacks is not listed");
     EventUtils.synthesizeKey("n");
-    await until(() => shopNoticeText() === "shop: the kept description stays", "n keeps it");
+    await until(
+      () => shopNoticeText().startsWith("shop: the kept description stays"),
+      "n keeps it",
+    );
     Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "n writes no value");
 
     await recordAgain();

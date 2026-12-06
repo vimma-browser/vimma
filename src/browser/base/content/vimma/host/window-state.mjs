@@ -42,6 +42,7 @@ import {
   apiView,
   askForgetUnused,
   askKeepPicked,
+  keepRepicked,
   askRemove,
   runApiRowKey,
 } from "./api-ops.mjs";
@@ -485,6 +486,16 @@ export function newWindowState(host, win, keymap, env) {
       // shows the picker again as it was.
       pick: apiPick,
       keep: (id, keep, pick) => {
+        // Decision 61: a kept service's marks are kept at once, and its view shows again.
+        if (pick.kept) {
+          keepRepicked(keep, pick, {
+            say: (text, options) => state.notice.show(text, options),
+            done: () => {
+              state.apiList.reread().catch((e) => console.error("vimma: api view", e));
+            },
+          });
+          return;
+        }
         state.apiList.close();
         askKeepPicked(keep, pick, {
           say: (text, options) => state.notice.show(text, options),

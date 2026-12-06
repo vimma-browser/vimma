@@ -327,7 +327,7 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
   });
 });
 
-// Behaviour 64, decision 62: on a JSON:API shop the search's siblings right after the version
+// Behaviour 64, decision 64: on a JSON:API shop the search's siblings right after the version
 // answer with the same top-level names, and each still stays its own operation, so that the
 // search keeps the id a recording of it alone gives and an agent finds it by its word.
 addShopTask(async function a_versioned_searchs_siblings_stay_apart_with_their_words() {

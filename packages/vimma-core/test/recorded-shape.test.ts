@@ -360,7 +360,7 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
     expect(three.operations).toBe(1);
   });
 
-  // Behaviour 64, decision 62: right after an API version or `api`, a segment names a resource,
+  // Behaviour 64, decision 64: right after an API version or `api`, a segment names a resource,
   // which a JSON:API site's siblings share their top-level names with (Verkkokauppa).
   const jsonApi = JSON.stringify({ data: [], included: [], meta: { total: 0 } });
   const sibling = (path: string, pageUrl = "https://shop.example/fi/etusivu") =>

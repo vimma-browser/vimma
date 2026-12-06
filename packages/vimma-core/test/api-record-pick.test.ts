@@ -454,6 +454,53 @@ describe("the picker of a seen list (behaviour 20)", () => {
   });
 });
 
+// Decision 61: `p` in a kept recorded service's view opens the same picker with the kept
+// operations marked and their labels, so that the user adds or drops operations without a new
+// recording; `k` then keeps the marks with no purpose prompt, since the purpose is the file's.
+describe("the picker of a kept recorded service (decision 63)", () => {
+  const kept = () =>
+    pickState("shop", seen(), null, { only: [GET, POST, "get-gone"], readOps: [POST] });
+
+  test("opens with the kept operations marked and their labels, in the description's order", () => {
+    const s = kept();
+    expect(s.kept).toEqual({ only: [GET, POST], readOps: [POST] });
+    // An id of only that the description does not hold selects nothing and is not a row.
+    expect(s.marked).toEqual([GET, POST]);
+    expect(s.reads).toEqual([POST]);
+    expect(pickLines(s).rows.find((r) => r.id === POST)?.kind).toBe("read, your label (POST)");
+  });
+
+  test("k keeps the marks as they are now: one added, one dropped", () => {
+    const s = after([...to(SEARCH.id), "space", ...to(GET), "space"], kept());
+    expect(pickKey(s, "k")).toEqual({
+      keep: { name: "shop", only: [SEARCH.id, POST], readOps: [POST] },
+    });
+  });
+
+  test("k with nothing changed, or nothing marked, says so and keeps nothing", () => {
+    const same = pickKey(kept(), "k");
+    expect(same && "say" in same ? same.say : null).toBe(
+      "nothing changed: space marks or unmarks an operation, r labels a write a read",
+    );
+    const none = after([...to(GET), "space", ...to(POST), "space"], kept());
+    const r = pickKey(none, "k");
+    expect(r && "say" in r ? r.say : null).toBe(
+      "a kept service keeps at least one operation (:api remove shop removes it)",
+    );
+  });
+
+  test("a label taken off is a change", () => {
+    const s = after([...to(POST), "r"], kept());
+    expect(pickKey(s, "k")).toEqual({ keep: { name: "shop", only: [GET, POST], readOps: [] } });
+  });
+
+  test("the title says what is kept", () => {
+    expect(pickLines(kept()).title).toBe(
+      `Pick from shop on shop.example · 2 of ${seen().operations.length} kept`,
+    );
+  });
+});
+
 describe("checkPicked: the picker's keep (behaviour 20)", () => {
   const picked = (over: Record<string, unknown> = {}) => ({
     name: "shop",

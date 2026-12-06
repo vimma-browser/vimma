@@ -67,7 +67,7 @@ import {
  * @property {string} url  the whole address with its query
  * @property {string} pageHost  the host of the top-level page of the tab that made it
  * @property {string} [pageUrl]  that page's address, which only the merge of literals reads
- *   (decision 62)
+ *   (decision 64)
  * @property {[string, string][]} requestHeaders  every header as sent, Cookie included
  * @property {string} requestContentType  "" when none
  * @property {string | null} requestBody  the upload as text; null when none or over the limit
@@ -1649,7 +1649,7 @@ function replyNames(h) {
 /**
  * The words of a page's address, in lower case: its path segments and its query values, whole
  * and split at spaces, `+` and commas, each decoded. A literal among them is data the page
- * shows, such as a search's words or a user's name (decision 62).
+ * shows, such as a search's words or a user's name (decision 64).
  * @param {unknown} pageUrl @returns {Set<string>}
  */
 function addressWords(pageUrl) {
@@ -1677,7 +1677,7 @@ function addressWords(pageUrl) {
 
 /**
  * Whether the segment after `before` names one of the API's resources (behaviour 64, decision
- * 62): right after an API version or `api`, a segment is a word of the site's program, such as
+ * 64): right after an API version or `api`, a segment is a word of the site's program, such as
  * Verkkokauppa's `product-search` beside `autocomplete`, whose JSON:API replies share their
  * top-level names, and as a parameter an agent would have to guess it.
  * @param {string | null | undefined} before
@@ -1686,7 +1686,7 @@ const namesResource = (before) =>
   typeof before === "string" && (VERSION_SEGMENT.test(before) || before.toLowerCase() === "api");
 
 /**
- * Decision 62: siblings right after an API version or `api` stay apart when they are the API's
+ * Decision 64: siblings right after an API version or `api` stay apart when they are the API's
  * own resources: their requests carry different query names, and none of their words is a word
  * of the address of a page that sent them. Words that are data (a search's, a user's name) come
  * with the same query names, or show in the page's address, and still become a parameter.
