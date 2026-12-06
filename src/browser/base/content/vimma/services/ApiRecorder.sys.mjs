@@ -16,7 +16,8 @@
 // (behaviour 13). A recording stops on the command, with its tab (the user's only, behaviour 51),
 // with the agent workspace, at quit, with MCP or the feature turned off, at its caps of time and
 // requests (behaviours 4, 33 and 35), and, for an agent's, when its agent stops it or its task
-// or connection ends (behaviour 51). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
+// or connection ends (behaviour 51); its agent's stop first waits, briefly, for the requests
+// already observed (behaviour 52, decision 51). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
 // `:api remove <name>` or a new recording of the name (behaviour 14).
 // Two kinds of script request it does not record are counted (behaviour 69, core
 // recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
@@ -120,6 +121,9 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {number} minutes  the caps it started with (behaviour 35)
  * @property {number} maxRequests
  * @property {(() => void)[]} undo  removes its listeners
+ * @property {boolean} closing  an agent's stop waits for the requests already observed to end
+ *   (behaviour 52): no request sent after it is observed
+ * @property {Set<() => void>} settlers  told each time an observed request ends, and at the stop
  */
 
 /** Behaviour 33's defaults, used when no config was read. */
@@ -143,6 +147,11 @@ const CARDS_MS = 3000;
  * cannot make the parent hold bodies, or ask its frames for card fields, without bound.
  */
 const MAX_PENDING = 64;
+/**
+ * The longest an agent's stop waits for the requests observed before it to end (behaviour 52):
+ * as long as a reply's card check may take, so that a reply in by then is not lost to the check.
+ */
+const SETTLE_MS = 2 * CARDS_MS;
 
 /** @type {RecorderDeps | null} */
 let deps = null;
@@ -254,7 +263,8 @@ function nameTaken(name, site) {
  * site's page (an advertiser's, say) or an add-on's script is not taken for the site. A request
  * whose upload is over MAX_BODY_CHARS is not observed: the observer would read it whole on the
  * main thread before it could be cut. Decided once a channel, at its first notification, so
- * that every later one agrees; and turned away while MAX_PENDING requests are open.
+ * that every later one agrees; and turned away while MAX_PENDING requests are open, and once an
+ * agent's stop waits for the requests it observed already.
  * @param {Recording} r @param {nsIChannel} channel
  * @returns {{ browser: MozBrowser, pageHost: string } | null}
  */
@@ -262,7 +272,7 @@ function observedBy(r, channel) {
   if (r.decided.has(channel)) return r.decided.get(channel) ?? null;
   let by = null;
   try {
-    by = r.pending.size < MAX_PENDING ? decide(r, channel) : null;
+    by = r.pending.size < MAX_PENDING && !r.closing ? decide(r, channel) : null;
   } catch {
     // A channel being torn down: nothing to observe.
   }
@@ -411,7 +421,22 @@ async function finish(p, cut) {
   if (recording !== r || !r.pending.has(p)) return;
   // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
-  if (!r.pending.delete(p) || recording !== r) return;
+  if (!r.pending.delete(p)) return;
+  try {
+    if (recording === r) shape(r, p, paymentSignal, requestBody, replyBody, cut);
+  } finally {
+    // Once its observation is in the shapes, so that a stop that waited for it keeps it.
+    for (const settled of r.settlers) settled();
+  }
+}
+
+/**
+ * The observation of `p`, whose reply ended, to the shapes, and the caps checked.
+ * @param {Recording} r @param {PendingRequest} p @param {boolean} paymentSignal
+ * @param {string | null} requestBody @param {string | null} replyBody
+ * @param {boolean} cut  the reply was truncated or blocked
+ */
+function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
   const channel = p.channel;
   /** @type {[string, string][]} */
   const requestHeaders = [];
@@ -675,6 +700,8 @@ function begin(tab, name, site, by) {
       minutes,
       maxRequests,
       undo: [],
+      closing: false,
+      settlers: new Set(),
     })
   );
   r.observer = new lazy.NetworkObserver({
@@ -723,10 +750,11 @@ function begin(tab, name, site, by) {
 export const ApiRecorder = {
   /**
    * Tests only (honoured in automation): `minuteMs` is how long a minute of
-   * `record_max_minutes` lasts, so that a test reaches the time cap.
-   * @type {{ minuteMs: number | null }}
+   * `record_max_minutes` lasts, so that a test reaches the time cap; `settleMs` is how long an
+   * agent's stop waits at most, so that a test reaches that bound.
+   * @type {{ minuteMs: number | null, settleMs: number | null }}
    */
-  limits: { minuteMs: null },
+  limits: { minuteMs: null, settleMs: null },
 
   /**
    * Once per process (vimma.js); later calls change nothing.
@@ -868,6 +896,7 @@ export const ApiRecorder = {
       p.replyBody = null;
     }
     r.pending.clear();
+    for (const settled of [...r.settlers]) settled();
     /** @type {RecordedDescription | null} */
     let description = null;
     /** @type {ConstantValues} */
@@ -954,6 +983,46 @@ export const ApiRecorder = {
         console.error("vimma: a recording's stop listener", /** @type {Error} */ (e)?.name);
       }
     }
+  },
+
+  /**
+   * An agent's stop (behaviour 52): no request sent from now on is observed, and the recording
+   * stops with `reason` once every request it observed has ended, its reply in and its card
+   * check answered, or after `ms`. An agent stops right after its last step, and a page that
+   * step opened may still be waiting for the replies to the requests it made as it loaded, a
+   * results page's search among them. Another stop meanwhile ends the wait.
+   * @param {StopReason} reason @param {number} [ms]  the bound, SETTLE_MS unless given
+   * @returns {Promise<void>}
+   */
+  async stopSettled(reason, ms) {
+    const r = recording;
+    if (!r) return;
+    r.closing = true;
+    if (r.pending.size > 0) {
+      const waited = new Set(r.pending);
+      const bound = ms ?? ((Cu.isInAutomation && this.limits.settleMs) || SETTLE_MS);
+      await new Promise((resolve) => {
+        /** @type {ReturnType<typeof lazy.setTimeout> | undefined} */
+        let timer;
+        const check = () => {
+          if (recording === r && [...waited].some((p) => r.pending.has(p))) return;
+          lazy.clearTimeout(timer);
+          r.settlers.delete(check);
+          resolve(undefined);
+        };
+        timer = lazy.setTimeout(() => {
+          r.settlers.delete(check);
+          resolve(undefined);
+        }, bound);
+        r.settlers.add(check);
+      });
+    }
+    if (recording === r) this.stop(reason);
+  },
+
+  /** Whether an agent's stop waits for the requests its recording observed already. */
+  get stopping() {
+    return !!recording?.closing;
   },
 
   /**

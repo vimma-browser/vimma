@@ -14,7 +14,8 @@
 
 /* global Client -- from head_vimma_control.js */
 /* global installShop, openShop, loadShopTab, shopCall, addShopTask, shopAgentContainer,
-   withShopRecording, startShopRecording, shopStatusText, shopNoticeText, SHOP_PAGE
+   withShopRecording, startShopRecording, shopStatusText, shopNoticeText, SHOP_PAGE, shopLog,
+   holdShopReplies
    -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -184,6 +185,89 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
     c.close();
   });
 });
+
+// Behaviour 52, with 57's test 1: an agent opens three of the store's search addresses, each in
+// a new tab whose page searches as it loads, and stops at once, as an agent does after its last
+// step. vimma_open hands back a page's elements before its search has its reply, here held by
+// the shop as a slow server holds it, so the stop waits for the requests already sent: the
+// search is seen, and the build header and the store each page sent are kept. A request sent
+// after the stop is not observed, and the wait has a bound.
+addShopTask(
+  async function an_agents_stop_waits_for_the_searches_its_new_tabs_sent_as_they_loaded() {
+    await installShop();
+    await withShopRecording("", async () => {
+      const c = await agentClient();
+      await grant(c);
+      const first = await openShop();
+      const asked = start(c, await idOf(c, first));
+      AgentGate.answer((await startQuestion()).id, { kind: "once" });
+      Assert.equal((await c.response(asked)).result?.state, "recording", "the agent records");
+
+      await holdShopReplies("/api/store/search");
+      try {
+        const opens = ["oat", "rye", "tea"].map((q) =>
+          c.request("agent-open", { url: `${SHOP_PAGE}?store=1&q=${q}`, elements: true }),
+        );
+        // The task's first page of the site asks, also under the grant.
+        AgentGate.answer((await question()).id, { kind: "once" });
+        for (const id of opens) {
+          const r = await c.response(id);
+          Assert.equal(r.error, undefined, "the agent opened a results page in a new tab");
+        }
+        await until(async () => {
+          const log = await shopLog();
+          return log.filter((e) => e.path === "/api/store/search").length === 3;
+        }, "each page sent its search as it loaded, and waits for the reply");
+
+        const stopping = c.request("agent-api-record", { action: "stop" });
+        await until(() => !ApiRecorder.running || ApiRecorder.stopping, "the agent's stop came");
+        Assert.equal((await shopCall(first, "product", [2])).status, 200, "a read after the stop");
+        await holdShopReplies("");
+        const stop = /** @type {{ operations?: number, excluded?: number }} */ (
+          (await c.response(stopping)).result
+        );
+        Assert.equal(stop?.operations, 1, "the search is seen, and nothing sent after it");
+        Assert.equal(stop?.excluded, 0, "and none of the searches is left out");
+        Assert.strictEqual(ApiRecorder.running, null, "the recording stopped");
+        Assert.deepEqual(
+          /** @type {{ constants: unknown }} */ (ApiRecorder.seen("shop")).constants,
+          { headers: [["X-Shop-Build", "25104"]], defaults: [["storeId", "K204"]], more: 0 },
+          "the build header and the store, which each page sent as it loaded, are kept",
+        );
+      } finally {
+        await holdShopReplies("");
+        c.close();
+      }
+
+      // A reply that does not come within the bound is not waited for any longer.
+      const d = await agentClient("shop-agent-2");
+      await grant(d);
+      const again = start(d, await idOf(d, first));
+      AgentGate.answer((await startQuestion()).id, { kind: "once" });
+      Assert.equal((await d.response(again)).result?.state, "recording", "a second recording");
+      ApiRecorder.limits.settleMs = 300;
+      await holdShopReplies("/api/store/search");
+      try {
+        const before = (await shopLog()).length;
+        const searching = shopCall(first, "storeSearch", ["oat"]);
+        await until(
+          async () => (await shopLog()).slice(before).some((e) => e.path === "/api/store/search"),
+          "the search waits for its reply",
+        );
+        const stop = /** @type {{ operations?: number }} */ (
+          (await d.call("agent-api-record", { action: "stop" })).result
+        );
+        Assert.equal(stop?.operations, 0, "the stop went ahead without the reply");
+        Assert.strictEqual(ApiRecorder.running, null, "and the recording stopped");
+        await holdShopReplies("");
+        Assert.equal((await searching).status, 200, "the page got its reply later");
+      } finally {
+        await holdShopReplies("");
+        d.close();
+      }
+    });
+  },
+);
 
 // Behaviour 49: an `n` is a tool error, and a second start for the site is refused with no
 // question until the connection ends; the fourth start in a minute is `busy`.
