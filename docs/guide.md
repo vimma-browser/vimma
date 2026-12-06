@@ -5300,7 +5300,7 @@ kept shop: 2 reads, 1 write · 2 values (:api shows them) · each write asks, an
 - **Vimma's own agent** proposes as an MCP agent does: in a conversation with a model, a task
   sent with `Enter` is offered the API tools while any recording waits to be kept, your own or
   another conversation's, so you can record once and ask whichever conversation is open to do
-  the task. Its `t` reads in that conversation (`t try in this conversation, reads only`). A
+  the task. Its `t` reads in that conversation (`t try, reads only, in this conversation`). A
   task sent with `ctrl+Enter`, which asks before each step, gets no tool list that tells it of
   a recording you have not kept; if a service is in force, its find names one only after your
   `y`. After the keep the chat calls the service either way.
@@ -5399,7 +5399,7 @@ to a file with `save_as`.
 Every call that changes something asks, and shows the method, the whole address and each field:
 
 ```text
-▲ claude-code wants to send a request with the agent workspace's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771", quantity 2   y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole
+▲ claude-code wants to send a request with the agent workspace's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771", quantity 2   y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole
 ```
 
 `y` sends that one request. While the agent has a grant, `m` sends it and lets up to 50 more
@@ -5409,7 +5409,8 @@ needs. Each of those must be shaped like the one you saw:
 - the same body fields and query parameters, and a body at most twice as long, or 2,000
   characters;
 - every changing part of the address but the last as it was. The last one is free when it
-  holds a digit, as a product or line number does, and the hint then says so (`any p1`);
+  holds a digit, as a product or line number does, and the hint then says so
+  (`to this address with any last id`);
 - a query value without a digit as it was, since a word there can name the action.
 
 A write that does not fit asks as usual, and the allowance stays for those that do.
@@ -5420,7 +5421,7 @@ your sign-in on the site can do.
 
 **Where you see them:** each one is a notice
 (`shop POST https://shop.example/api/basket/lines (allowed, 3 of 50)`), a `:mcp log` row and a
-line of Vimma's chat; the status bar counts down (`▲ shop post-api-basket-lines 47 left`), and
+line of Vimma's chat; the status bar counts down (`▲ shop 47 more writes`), and
 `:mcp` lists each allowance.
 
 **It ends** after 50 writes; when the grant ends (`ctrl+b shift+a`, `:mcp revoke`, the agent
@@ -5482,7 +5483,7 @@ The first time a conversation's call finds no sign-in of its own, while the agen
 one, Vimma asks once for that service:
 
 ```text
-▲ built-in ("Weekly groceries") wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
+▲ built-in ("Weekly groceries") wants to use your sign-in on shop.example for shop in every chat: it is the agent workspace's, and this chat's own tabs are not signed in · first call GET shop.example/api/products?q=oat+drink   y yes, in every chat · n no, sign in in this chat's own tab
 ```
 
 - **`y`** writes `shared_sign_in = true` to the service's file. From then on every
@@ -5498,7 +5499,8 @@ one, Vimma asks once for that service:
   the sign-in itself, with the agent workspace's other cookies.
 
 When a call finds no cookie for the site at all, nothing is sent and the agent is told where
-you should sign in first. For a conversation whose service has no `shared_sign_in` line yet, a
+you should sign in first, unless the recording itself sent none, as on a shop used signed out:
+such a service is called without one. For a conversation whose service has no `shared_sign_in` line yet, a
 notice in Vimma also names both remedies.
 
 **A cookie is not a sign-in.** Vimma can tell that a container holds a cookie for the site, not

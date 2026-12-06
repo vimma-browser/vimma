@@ -439,14 +439,11 @@ addShopTask(async function a_write_raises_the_question_before_its_own() {
       const text = textOf(q);
       Assert.stringContains(
         text,
-        "wants to call shop with the agent workspace's sign-in on example.com: this " +
-          "conversation has none of its own",
+        "wants to use your sign-in on example.com for shop in every chat: it is the agent " +
+          "workspace's, and this chat's own tabs are not signed in",
       );
       Assert.ok(
-        text.endsWith(
-          "Allow it for shop, in every conversation? · it starts with POST " +
-            "example.com/api/list/items",
-        ),
+        text.endsWith("· first call POST example.com/api/list/items"),
         `the write's method and address, last: ${text}`,
       );
       Assert.ok(!text.includes("quantity"), "the write's fields are in its own question");
@@ -485,12 +482,12 @@ addShopTask(async function a_batch_raises_the_question_once_and_a_no_sends_none_
       const pending = one.call({ calls: [listWrite(1), listWrite(2)] });
       const q = await signInQuestion();
       const text = textOf(q);
-      Assert.stringContains(text, "wants to call shop with the agent workspace's sign-in");
+      Assert.stringContains(
+        text,
+        "wants to use your sign-in on example.com for shop in every chat",
+      );
       Assert.ok(
-        text.endsWith(
-          "Allow it for shop, in every conversation? · it starts with 2 requests, the first " +
-            "POST example.com/api/list/items",
-        ),
+        text.endsWith("· first of 2 requests POST example.com/api/list/items"),
         `the batch's number of requests and its first one's method and address: ${text}`,
       );
       Assert.equal(

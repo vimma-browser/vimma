@@ -193,9 +193,9 @@ add_task(async function a_conversation_proposes_a_first_recording_from_its_own_t
     Assert.equal(q.what?.proposal, true, "asked as a proposal");
     const line = questionLine(q, { grantMinutes: 0 });
     const text = line.parts.map((p) => p.text).join("");
-    Assert.stringContains(text, "proposes shop (recorded) on example.com");
-    Assert.stringContains(text, `get-api-basket (reads) · the agent says "${PURPOSE}"`);
-    Assert.equal(line.hint, "t try in this conversation, reads only · k keep · n no");
+    Assert.stringContains(text, `asks to use example.com as shop for "${PURPOSE}"`);
+    Assert.stringContains(text, "1 read (GET /api/basket)");
+    Assert.equal(line.hint, "k keep · t try, reads only, in this conversation · n no");
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });
     const result = await AgentChat.done(c.id);
     Assert.equal(result.outcome, "done", "the task ran to its reply");
