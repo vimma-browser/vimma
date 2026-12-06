@@ -563,6 +563,14 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
         "the [headers] and [defaults] of its file",
     ),
   );
+  // Decision 58: whether the agent chose a value of the call, before Vimma fills in its own (a
+  // fetched derived value, a kept default), so that a 4xx to it is read as a refused argument.
+  // An empty list sends no query parameter (buildRequest), so it is no value.
+  const agentArgs =
+    (isObj(args) &&
+      Object.values(args).some((v) => v !== undefined && !(Array.isArray(v) && v.length === 0))) ||
+    (isObj(body) && Object.keys(body).length > 0) ||
+    (Array.isArray(body) && body.length > 0);
   // Behaviour 63: a derived parameter the agent left out takes the value Vimma fetched for it,
   // which is then checked as the agent's own argument is; one not fetched is pending.
   // Arguments or a body that are no object are refused below, as they are without one.
@@ -825,6 +833,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
       site,
       from: /** @type {string} */ (rec.from),
       derived,
+      ...(agentArgs ? { agentArgs: true } : {}),
       // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
       ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
       ...(contentType === undefined ? {} : { contentType }),

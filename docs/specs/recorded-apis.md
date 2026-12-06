@@ -23,9 +23,10 @@ and body `Content-Type` of behaviour 56 (Delivery 7.1), behaviour 64 (Delivery 7
 keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
-behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, and decision 57's call of a
-service recorded without a cookie, implemented behind the same pref; decision 56's rule for a
-published body, implemented in every build; the rest not built:
+behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, decision 57's call of a service
+recorded without a cookie and decision 58's 4xx to an agent's argument, implemented behind the
+same pref; decision 56's rule for a published body, implemented in every build; the rest not
+built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -565,6 +566,15 @@ agent-apis to be in force.
     what reads as a token (16 or more letters, digits, `_` and `-` with a digit). These two mark nothing,
     JSON or not, and leave the count of three as it is; a reply of the recorded status class
     starts the count again.
+
+    (Since changed: a reply with a 4xx status to a call that carried a value the agent chose
+    (a path argument, a query parameter, a body field or a GraphQL variable, also one that
+    equals a kept default) counts towards no run of three and leaves the count as it is, JSON
+    or not; it still goes back to the agent as this behaviour says. A call whose every value
+    is the recording's own (none, a kept default Vimma filled in, a derived value Vimma
+    fetched) counts its 4xx as before, and a 5xx, a reply of the recorded class without a
+    field or of another kind, a page of the recorded class and an unknown persisted query
+    count or mark whatever the arguments; decision 58.)
 
 30. Recording a kept service again is the user's act: `:api record <name>` on the same site.
     At its stop Vimma shows a diff against the kept description (operations added, gone and
@@ -2089,7 +2099,8 @@ Facts of other tools:
     Recording again is the user's act and shows a diff (behaviour 30), because a new
     description changes what the approved ids mean, and the approval was given for the old one.
     Rejected: refreshing a description on its own from the agent's page traffic, because that
-    is a recording nobody started.
+    is a recording nobody started. (Since changed: a 4xx to a call with a value the agent chose
+    is not counted; decision 58.)
 15. **Local only, with a plain notice, at the pace of a person.** Vimma ships no recorded
     description and distributes none, because a description of a site's internal API
     is made from one user's use of it, and distributing them would make Vimma a tool for
@@ -3269,6 +3280,44 @@ Facts of other tools:
     sign-in page would mark the operation stale for every caller. Rejected: keeping the
     refusal and stating the limit, because a grocer that needs no sign-in to search would
     then never be callable unless the user accepts its tracking cookies.
+58. **A 4xx to an argument the agent chose is not drift.** On Verkkokauppa the agent's first
+    search left out a session id that the site's page keeps in its own storage, and the site
+    answered `400 Invalid user`; its second try did the same, and the third, with a made-up
+    id, marked the search stale, so it was refused until the user recorded the site again,
+    although the site had not changed. A 4xx is the site refusing the request as sent, and
+    when the agent chose a value of it, the agent's value is the first suspect: an agent
+    learning an operation's arguments, which is how it is meant to work from its signature,
+    must not wear out an operation the site still serves. So a 4xx reply to a call that
+    carried a value the agent chose counts towards no run of three and leaves the count as it
+    is, JSON or an error page alike; an operation recorded with a 4xx keeps the rules of its
+    own class, since its 4xx is the reply the recording saw. "A value the agent chose" is any
+    path argument, query parameter, body field or GraphQL variable the agent passed in the
+    call, an empty `args` or `body`, and a query parameter given as an empty list, which sends
+    nothing, being none; a value the agent passes that equals a kept default is still the
+    agent's. A value Vimma supplies (a kept default the agent left out, a derived value it
+    fetched, the persisted query's hash) is the recording's own, so a call made of such values
+    alone is fully determined by the recording, and its 4xx still counts as decision 14 says,
+    because what fails it is the site or the session, never the agent. A change of the site
+    still marks an operation the agent calls with its own arguments: a 5xx run, three replies
+    of the recorded class without a field or of another kind, a page of the recorded class, an
+    unknown persisted query, and a GraphQL error whose code says the server rejects the
+    document (`GRAPHQL_VALIDATION_FAILED`, `GRAPHQL_PARSE_FAILED`), which counts towards the
+    three whatever the status, because the document is the recording's and a variable's own
+    error has another code (`BAD_USER_INPUT`); a server that reports a mistyped variable as a
+    validation failure counts the agent's value again, as before this decision. The cost is a site that changes an operation so
+    that every call of it gets a 4xx: an operation that always takes the agent's arguments (a
+    search) is then never marked, and each call returns the site's 4xx to the agent, which the
+    agent instructions send to the pages after a failure that is not about its arguments; the
+    rates, the loop breaker of five failures in a row and the day's cap bound how often it
+    tries, and a write is still asked (behaviour 26) and ends its standing allowance on the
+    4xx (behaviour 39). Rejected: counting only a 4xx whose JSON names no argument, because a
+    site's error reply rarely names the parameter it refused (`Invalid user`), and reading the
+    text would make the rule depend on each site's words; the GraphQL codes are a protocol's,
+    read as the persisted-query code already is. Rejected: keeping decision 14 and leaving it
+    to the agent to stop after two refusals, because the agent cannot see the count, and the
+    third try is where it has learnt the most. Rejected for now: a longer second count (ten
+    such 4xx in a row) that marks the operation, because the loop breaker already stops an
+    agent that keeps failing, and the count would again punish an agent that is learning.
 
 ## Security and privacy
 
@@ -4030,6 +4079,17 @@ the flag either way),
 `browser_vimma_api_record_call.js` (`a_service_recorded_without_a_cookie_is_called_without_one`
 from a container without a cookie, signed out; `a_service_recorded_with_a_cookie_still_needs_one`
 refused with nothing sent).
+
+Decision 58 (a 4xx to an argument the agent chose): `recorded-drift.test.ts` (three 400s, 404s
+and 422s with the agent's arguments leave the count; a 5xx, a missing field, another kind, a
+page of the recorded class and an unknown persisted query count or mark as before; a 4xx
+without the agent's arguments counts), `recorded-request.test.ts` (`agentArgs` for a path
+argument, a query parameter, a body field and a variable, never for kept defaults, fetched values
+or an empty `args`), and `browser_vimma_api_record_stale.js`
+(`an_agents_wrong_arguments_leave_the_operation_fresh`,
+`a_changed_reply_still_marks_a_call_with_arguments_stale`; `three_replies_of_another_class_in_a_row_mark_it`
+and `an_html_error_page_counts_towards_the_three` count their 404s on the basket's read, which
+takes no argument, in place of a product the agent named).
 
 ## Docs and changelog
 
