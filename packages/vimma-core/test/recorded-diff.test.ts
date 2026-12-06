@@ -558,9 +558,9 @@ describe("droppedRelabels and narrowedReadOps (decision 20)", () => {
   });
 });
 
-// Decision 54: a `y` to a new recording also replaces whether calls need a cookie, so the
+// Decision 56: a `y` to a new recording also replaces whether calls need a cookie, so the
 // question names a change of it, either way, as it names a changed operation.
-describe("a change of the cookie rule (decision 54)", () => {
+describe("a change of the cookie rule (decision 56)", () => {
   const without = (): RecordedDescription => ({ ...shop(), withoutCookie: true });
 
   test("is listed when the new recording sent no cookie and the kept one did, and back", () => {

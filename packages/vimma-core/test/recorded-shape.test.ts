@@ -1745,9 +1745,9 @@ describe("review findings", () => {
   });
 });
 
-// Decision 54: a recording none of whose requests to the site's own hosts carried a cookie says
+// Decision 56: a recording none of whose requests to the site's own hosts carried a cookie says
 // so in its description, and a service kept from it is called without one (behaviour 24).
-describe("a recording that sent no cookie (decision 54)", () => {
+describe("a recording that sent no cookie (decision 56)", () => {
   const plain: [string, string][] = [["Accept", "application/json"]];
   const without = (over: Partial<Observation> = {}) => obs({ requestHeaders: plain, ...over });
 

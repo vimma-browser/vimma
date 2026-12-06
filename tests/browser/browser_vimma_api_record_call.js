@@ -362,7 +362,7 @@ async function recordAndKeepReads() {
 const shopCookies = (id) =>
   Services.cookies.getCookiesFromHost("example.com", { userContextId: id }).length;
 
-// Decision 54: a site that sets no cookie (S-kaupat with only the necessary ones) is recorded
+// Decision 56: a site that sets no cookie (S-kaupat with only the necessary ones) is recorded
 // without one, and its kept service is called from a container that holds none, signed out as
 // the recording was, without the refusal of behaviour 24 and without a question under a grant.
 addShopTask(async function a_service_recorded_without_a_cookie_is_called_without_one() {
@@ -421,7 +421,7 @@ addShopTask(async function a_service_recorded_without_a_cookie_is_called_without
   });
 });
 
-// Decision 54: a recording whose requests carried the site's cookie keeps behaviour 24's rule:
+// Decision 56: a recording whose requests carried the site's cookie keeps behaviour 24's rule:
 // its kept service is refused, with nothing sent, from a container that holds none.
 addShopTask(async function a_service_recorded_with_a_cookie_still_needs_one() {
   await withShopRecording("", async () => {

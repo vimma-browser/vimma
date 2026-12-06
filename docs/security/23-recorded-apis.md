@@ -1114,7 +1114,7 @@ to RA8 and RA12 hold as they are written.
   also one that left no shape, no container it observed held a cookie for the site when a reply
   ended, and the recording's container held none at its stop, the description says
   `"withoutCookie": true`, and its calls go from a container without a cookie, carrying none
-  (spec decision 54). The jar is read as well as the headers because a request a service worker
+  (spec decision 56). The jar is read as well as the headers because a request a service worker
   answers shows the recorder no `Cookie` header. A recording that sent one, an observation whose
   address cannot be read but that carried one, and a description without the key (every one kept
   before it) need a cookie, and a value of the key other than `true` is refused when the file is

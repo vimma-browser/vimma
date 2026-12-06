@@ -30,7 +30,7 @@ import { needsCookie } from "./recorded-description.mjs";
  * @property {string[]} changed  ids both hold whose operation differs, in the new recording's order
  * @property {string[]} onlyGone  ids of `only` the new recording does not hold, in `only`'s order
  * @property {"needed" | "not needed"} [cookie]  a `y` changes whether calls need a cookie for
- *   the site (decision 54): the new recording sent one and the kept did not, or the reverse;
+ *   the site (decision 56): the new recording sent one and the kept did not, or the reverse;
  *   absent when it stays
  * @property {[string, string | null][]} [media]  each changed operation whose kept `Accept` a `y`
  *   changes, with the new one or null for none (behaviour 60); absent when none does
@@ -356,7 +356,7 @@ export function diffText(diff) {
       .map(([list, w]) => group(list, `${list.length} ${w}`)),
     ...(onlyGone.length ? [group(onlyGone, "removed from only")] : []),
     ...media,
-    // Decision 54: whether calls need a cookie is the recording's, and a `y` changes it.
+    // Decision 56: whether calls need a cookie is the recording's, and a `y` changes it.
     ...(diff?.cookie === "not needed"
       ? ["calls go without a cookie: the new recording sent none"]
       : diff?.cookie === "needed"

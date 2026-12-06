@@ -73,7 +73,7 @@ import {
  * @property {string[]} [replyCookies]  the values of the cookies the reply's `Set-Cookie` set,
  *   which test 2 of behaviour 57 alone reads
  * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
- *   reply ended (decision 54): a fetch a service worker answered shows no Cookie header
+ *   reply ended (decision 56): a fetch a service worker answered shows no Cookie header
  */
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
@@ -1724,7 +1724,7 @@ export class RecordingShapes {
   #excluded = 0;
   #telemetry = 0;
   #observed = 0;
-  /** A request to one of the site's own hosts carried a cookie (decision 54). */
+  /** A request to one of the site's own hosts carried a cookie (decision 56). */
   #cookie = false;
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
@@ -1812,7 +1812,7 @@ export class RecordingShapes {
   }
 
   /**
-   * Whether `observation` carried a cookie to one of the site's own hosts (decision 54): every
+   * Whether `observation` carried a cookie to one of the site's own hosts (decision 56): every
    * request the recorder hands over counts, also one that leaves no shape (a page, a left-out
    * checkout, a redirect). One whose address cannot be read counts when it carried any cookie,
    * and so does one whose container held a cookie for the site (`jarCookie`), the safe
@@ -1842,7 +1842,7 @@ export class RecordingShapes {
   }
 
   /**
-   * The recording's container held a cookie for the site at its stop (decision 54): its calls
+   * The recording's container held a cookie for the site at its stop (decision 56): its calls
    * then need one, whatever the observed requests' headers showed.
    */
   heldCookie() {
