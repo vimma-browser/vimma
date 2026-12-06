@@ -34,6 +34,11 @@
 //   POST   /api/product-search/{words}   { storeId, limit }: products whose name holds the
 //                                    words, a search sent by POST with its words in the path,
 //                                    as some shops send theirs (public); one of SEARCH_WORDS
+//   GET    /api/store/search?q=&storeId=   a store's search, as a shop's page sends it with its
+//                                    script's build number and the store it shows: 409 "Client
+//                                    version is too old" unless `X-Shop-Build` is 25104, 400
+//                                    unless storeId is one of STORES, and for `q=moved` a 302 to
+//                                    example.org, another site; the reply never holds the store
 //   POST   /api/ref                  { ref }, a reference the shop also sets as the cookie
 //                                    `shop_ref` on a path no page has, so that only the
 //                                    reply's Set-Cookie carries it to the browser
@@ -78,6 +83,11 @@
 
 /** The reference `/api/ref` hands out and sets as a cookie: letters only, as an opaque id is. */
 const SHOP_REF = "kqwnxzpltrab";
+
+/** The build number `/api/store/search` wants in `X-Shop-Build`, as a shop's script sends it. */
+const SHOP_BUILD = "25104";
+/** The stores `/api/store/search` knows. */
+const STORES = ["K204", "N106"];
 
 /** The only type `/api/catalog/search` answers, as a site's own search API does. */
 const SEARCH_TYPE = "application/x.shop.search+json;version=2";
@@ -234,7 +244,8 @@ function text(response, type, text) {
 
 /**
  * A reply an API handler answers with: its status and JSON, or a text of another type.
- * @typedef {{ status: number, json?: unknown, type?: string, text?: string, cookie?: string }} Reply
+ * @typedef {{ status: number, json?: unknown, type?: string, text?: string, cookie?: string,
+ *   location?: string }} Reply
  */
 
 /** @param {number} status @param {unknown} value @returns {Reply} */
@@ -469,6 +480,23 @@ function api(request, state, body) {
       total: hits.length,
       items: hits.slice(0, Number(sent?.limit) || 10).map((p) => ({ id: p.id, name: p.name })),
     });
+  }
+  if (path === "/api/store/search" && method === "GET") {
+    if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
+      return reply(409, { error: "Client version is too old" });
+    }
+    if (!STORES.includes(params.get("storeId") ?? "")) {
+      return reply(400, { error: "a store is required" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    if (q === "moved") {
+      return {
+        ...reply(302, { moved: true }),
+        location: "https://example.org/api/ads?slot=moved",
+      };
+    }
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, { total: hits.length, items: hits.map((p) => ({ id: p.id, name: p.name })) });
   }
   if (path === "/api/ref" && method === "POST") {
     return {
@@ -730,6 +758,7 @@ function handleApi(request, response) {
     fetchSite: header(request, "Sec-Fetch-Site"),
     ifNoneMatch: header(request, "If-None-Match"),
     accept: header(request, "Accept"),
+    build: header(request, "X-Shop-Build"),
     contentType: header(request, "Content-Type"),
     body: body.slice(0, 2000),
     status: r.status,
@@ -740,6 +769,7 @@ function handleApi(request, response) {
     response.setHeader("Retry-After", String(state.drift.retry), false);
   }
   if (r.cookie) response.setHeader("Set-Cookie", r.cookie, true);
+  if (r.location) response.setHeader("Location", r.location, false);
   if (r.json !== undefined) json(response, r.status, r.json);
   else {
     statusLine(response, r.status);
@@ -755,6 +785,7 @@ function apiPaths() {
     "/api/search",
     "/api/v2/search",
     "/api/catalog/search",
+    "/api/store/search",
     "/api/ref",
     "/api/basket",
     "/api/basket/items",

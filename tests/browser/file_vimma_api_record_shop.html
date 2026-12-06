@@ -147,6 +147,17 @@
           Accept: "application/x.shop.search+json; version=2",
         });
       }
+      /** A store's search, with the script's build number and the store the page shows. */
+      function storeSearch(q) {
+        return send(
+          "GET",
+          `/api/store/search?${new URLSearchParams({ q, storeId: "K204" })}`,
+          undefined,
+          {
+            "X-Shop-Build": "25104",
+          },
+        );
+      }
       /**
        * A search that carries the reference `/api/ref` gave, a pick the page's script keeps as a
        * cookie of a path no request has, and the shop's own source name.

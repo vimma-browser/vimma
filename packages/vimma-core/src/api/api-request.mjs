@@ -105,12 +105,23 @@ export class ApiRequestError extends Error {
  *   content type, the token and Vimma's own: a required header's fixed value from the index, and
  *   the service's `[headers]` (behaviour 52); left out when there are none
  * @property {{ site: string, from: string, derived: readonly DerivedValue[],
- *   graphql?: { name: string, type: string }, accept?: string }} [recorded]
+ *   graphql?: { name: string, type: string }, accept?: string, agentUrl?: string }} [recorded]
  *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
  *   agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
  *   name and type of a GraphQL operation, which its write's question shows (recorded-apis
- *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own (behaviour 56)
+ *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own (behaviour 56);
+ *   `agentUrl`: the address as an agent is told it, each value Vimma filled in from the
+ *   service's `[defaults]` read `[recorded]` (behaviour 61), when one is in the address
  */
+
+/**
+ * The address of `request` as a text Vimma gives an agent names it (a call's result): the
+ * request's own, but a recorded call's with each kept value Vimma filled in named without it,
+ * since no kept value is ever sent to a model (docs/specs/recorded-apis.md behaviour 61, RA16).
+ * The user's surfaces (a question, `:mcp request`, `:mcp log`, a notice) show `request.url`.
+ * @param {Pick<ApiRequest, "url" | "recorded">} request
+ */
+export const addressForAgent = (request) => request.recorded?.agentUrl ?? request.url;
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);

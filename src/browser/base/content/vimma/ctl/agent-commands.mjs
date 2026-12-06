@@ -69,7 +69,7 @@ import {
   proposeWhat,
   takenAs,
 } from "../core/api-propose.mjs";
-import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import { addressForAgent, ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import {
   BATCH_PACE_MS,
   IdempotencyKeys,
@@ -1102,7 +1102,15 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   let request;
   try {
     request = buildRecordedRequest(
-      { name, only: service.only, write: service.write, site: service.site ?? "" },
+      // Behaviour 61: with the values its file keeps, or its try holds.
+      {
+        name,
+        only: service.only,
+        write: service.write,
+        site: service.site ?? "",
+        headers: service.headers,
+        defaults: service.defaults ?? [],
+      },
       rc.index,
       args.operation,
       { args: args.args, body: args.body },
@@ -2296,7 +2304,14 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
   let requests;
   try {
     requests = buildRecordedBatch(
-      { name, only: service.only, write: service.write, site: service.site ?? "" },
+      {
+        name,
+        only: service.only,
+        write: service.write,
+        site: service.site ?? "",
+        headers: service.headers,
+        defaults: service.defaults ?? [],
+      },
       rc.index,
       args.calls,
     );
@@ -2556,7 +2571,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
       items.push({
         kind: "sent",
         result: {
-          header: `${request.method} ${request.url} → ${sent.status}`,
+          // recorded-apis behaviour 61: without a value Vimma filled in.
+          header: `${request.method} ${addressForAgent(request)} → ${sent.status}`,
           body: wrapUntrusted(""),
           status: sent.status,
           problem: sent.error,

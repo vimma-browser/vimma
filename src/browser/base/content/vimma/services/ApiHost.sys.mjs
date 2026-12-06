@@ -1454,6 +1454,17 @@ function seenIndex(description) {
 }
 
 /**
+ * A try's index (recorded-apis behaviour 60): the seen list's, or, when the try holds values its
+ * site sends every time, one whose signatures mark the names of its `[defaults]` (behaviour 61).
+ * @param {RecordedDescription} description @param {ApiService} service  the try's
+ * @returns {ApiIndex}
+ */
+function triedIndex(description, service) {
+  const defaults = (service.defaults ?? []).map(([name]) => name);
+  return defaults.length ? recordedIndex(description, { defaults }) : seenIndex(description);
+}
+
+/**
  * A kept recorded service's description and index (recorded-apis behaviours 21 and 22): read
  * from `apis/<name>.recorded.json` beside its file, through the same byte cap a description
  * file has, and refused when it does not read (recorded-description.mjs readDescription) or
@@ -1476,7 +1487,15 @@ async function keptRecorded(service) {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   file.initWithPath(path);
   if (file.isSymlink()) return { error: `${shown} is a link; Vimma reads only the file it wrote` };
-  const stamp = JSON.stringify([info.lastModified, info.size, service.site, service.readOps]);
+  // recorded-apis behaviour 61: the signatures mark the names of `[defaults]`.
+  const defaults = (service.defaults ?? []).map(([name]) => name);
+  const stamp = JSON.stringify([
+    info.lastModified,
+    info.size,
+    service.site,
+    service.readOps,
+    defaults,
+  ]);
   const memo = recordedKept.get(service.name);
   if (memo?.stamp === stamp) return memo;
   const got = await readDescription(path, MAX_RECORDED_CHARS);
@@ -1496,7 +1515,7 @@ async function keptRecorded(service) {
   const entry = {
     stamp,
     description: r.description,
-    index: recordedIndex(r.description, { readOps: service.readOps }),
+    index: recordedIndex(r.description, { readOps: service.readOps, defaults }),
   };
   recordedKept.set(service.name, entry);
   return entry;
@@ -2204,7 +2223,16 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
   let request;
   try {
     request = buildRecordedRequest(
-      { name, site, only: [id], write: false },
+      // recorded-apis behaviour 61: the read carries the service's kept values as any call of
+      // that operation does.
+      {
+        name,
+        site,
+        only: [id],
+        write: false,
+        headers: asked.headers,
+        defaults: asked.defaults ?? [],
+      },
       recordedIndex(description),
       id,
       {},
@@ -2892,7 +2920,7 @@ export const ApiHost = {
         key: `recorded:${p.name}`,
         etag: null,
         checked: Date.now(),
-        index: seenIndex(prepared.description),
+        index: triedIndex(prepared.description, service),
       },
       owner,
       by,

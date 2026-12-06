@@ -1,0 +1,240 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/recorded-apis.md behaviour 61, decision 40, Delivery 7.3; security RA16. The
+// fixture shop's store search answers 409 "Client version is too old" without its script's build
+// header and 400 without a store, as real shops do. The user records it while the page searches,
+// an agent proposes the search, and `k` (or `t`) keeps the two values the page sent every time.
+// The agent then leaves both out of its call, and Vimma sends them: the call succeeds. An agent's
+// own store id is sent as it is, a redirect to another site is not followed, and nothing Vimma
+// tells the agent holds either value.
+
+"use strict";
+
+/* global Client -- from head_vimma_control.js */
+/* global apisFolder -- from head_vimma_apis.js */
+/* global installShop, signInShop, openShop, shopCall, shopLog, addShopTask, shopAgentContainer,
+   withShopRecording, untilShopStopped, startShopRecording -- from head_vimma_api_record.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
+
+const { ApiRecorder } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+);
+const { ApiHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
+
+// A task that fails before its end leaves no grant to the next file.
+registerCleanupFunction(() => AgentGate.revoke());
+
+const PURPOSE = "weekly groceries";
+const SEARCH = "get-api-store-search";
+/** The two values the shop's page sends every time, which no text to an agent may hold. */
+const KEPT = ["K204", "25104"];
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/** The agent question line's text while it is shown, else "". */
+const agentLineText = () => {
+  const el = document.getElementById("vimma-agent-prompt");
+  return el && !el.hidden ? (el.textContent ?? "") : "";
+};
+
+/**
+ * Records the shop while its page searches three times with its build header and store, and
+ * stops: the seen list holds the search and the two values.
+ */
+async function recordStoreSearches() {
+  const shop = await openShop();
+  await startShopRecording(shop);
+  for (const q of ["oat", "rye", "tea"]) {
+    Assert.equal((await shopCall(shop, "storeSearch", [q])).status, 200, `the page's ${q}`);
+  }
+  await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+  ApiRecorder.stop();
+  const seen = await untilShopStopped();
+  Assert.deepEqual(
+    seen.constants,
+    { headers: [["X-Shop-Build", "25104"]], defaults: [["storeId", "K204"]], more: 0 },
+    "the build header and the store are kept with the seen list",
+  );
+}
+
+/**
+ * An agent with a grant, connected over the control socket.
+ * @returns {Promise<Client>}
+ */
+async function grantedAgent() {
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name: "shop-agent" } });
+  const listId = c.request("agent-api-find", {});
+  await until(() => AgentGate.waiting.length > 0, "the first call asks");
+  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    kind: "grant",
+    minutes: null,
+  });
+  await c.response(listId);
+  return c;
+}
+
+/**
+ * The agent proposes the store search, and `key` answers the question; the question's text.
+ * @param {Client} c @param {"k" | "t"} key
+ */
+async function proposeSearch(c, key) {
+  const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only: [SEARCH] });
+  await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+  AgentUi.answer(window);
+  await until(() => agentLineText() !== "", "the question line opens");
+  const shown = agentLineText();
+  await until(() => {
+    const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
+    return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+  }, "the line is armed");
+  EventUtils.synthesizeKey(key, {});
+  const r = await c.response(id);
+  Assert.equal(r.error, undefined, `${key} answers the proposal`);
+  return shown;
+}
+
+/**
+ * The agent's call of the store search with `args`: its result, with the request the shop got.
+ * @param {Client} c @param {Record<string, unknown>} args
+ */
+async function callSearch(c, args) {
+  const before = (await shopLog()).length;
+  const r = await c.call("agent-api-call", { service: "shop", operation: SEARCH, args });
+  const sent = (await shopLog()).slice(before);
+  return { r, sent };
+}
+
+/**
+ * The local network permissions a recorded call's container got for the shop (decision 11), which
+ * the harness wants gone at the end of a file.
+ */
+function forgetShopPermissions() {
+  for (const p of Services.perms.all) {
+    if (
+      ["loopback-network", "local-network"].includes(p.type) &&
+      p.principal.originNoSuffix === "https://example.com"
+    ) {
+      Services.perms.removePermission(p);
+    }
+  }
+}
+
+/** @param {unknown} what @param {string} label */
+function holdsNoKeptValue(what, label) {
+  const text = JSON.stringify(what);
+  for (const value of KEPT) Assert.ok(!text.includes(value), `${label} holds no ${value}`);
+}
+
+addShopTask(async function a_kept_header_and_default_are_sent_and_never_told_to_the_agent() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    await recordStoreSearches();
+    const c = await grantedAgent();
+    try {
+      Assert.stringContains(
+        await proposeSearch(c, "k"),
+        "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
+        "the question showed both values",
+      );
+      const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
+      Assert.stringContains(text, '[headers]\n"X-Shop-Build" = "25104"\n', "the header is kept");
+      Assert.stringContains(text, '[defaults]\n"storeId" = "K204"\n', "the store is kept");
+
+      // vimma_api_find marks the parameter and says nothing of a value or of the header.
+      const found = await c.call("agent-api-find", { service: "shop", operation: SEARCH });
+      Assert.stringContains(
+        JSON.stringify(found.result),
+        "storeId string (Vimma sends the recorded value when left out)",
+        "the signature says Vimma fills the store in",
+      );
+      Assert.ok(!JSON.stringify(found.result).includes("X-Shop-Build"), "no header is named");
+      holdsNoKeptValue(found, "the find");
+
+      // The agent leaves both out: Vimma sends them, and the shop answers.
+      const left = await callSearch(c, { q: "oat" });
+      Assert.equal(left.r.error, undefined, "the call went through");
+      Assert.equal(left.r.result?.status, 200, "the shop takes the call");
+      Assert.stringContains(JSON.stringify(left.r.result), "Oat drink", "with the search's hits");
+      Assert.equal(left.sent.length, 1, "one request");
+      const [one] = left.sent;
+      Assert.equal(one?.build, "25104", "the kept header went with it");
+      Assert.equal(new URLSearchParams(one?.query).get("storeId"), "K204", "and the kept store");
+      Assert.equal(one?.host, "example.com", "to the site's own host");
+      Assert.stringContains(
+        left.r.result?.header ?? "",
+        "storeId=[recorded]",
+        "the agent's address names the store without its value",
+      );
+      holdsNoKeptValue(left.r, "the call's result");
+
+      // An argument the agent passes is sent as it is.
+      const own = await callSearch(c, { q: "rye", storeId: "N106" });
+      Assert.equal(own.r.result?.status, 200, "the shop takes the agent's store");
+      Assert.equal(new URLSearchParams(own.sent[0]?.query).get("storeId"), "N106");
+      Assert.equal(own.sent[0]?.build, "25104", "the kept header still goes with it");
+      Assert.stringContains(own.r.result?.header ?? "", "storeId=N106");
+
+      // A redirect to another site is not followed, so the values never reach it.
+      const moved = await callSearch(c, { q: "moved" });
+      Assert.equal(moved.r.result?.status, 302, "the shop moved the search");
+      Assert.stringContains(moved.r.result?.header ?? "", "a redirect, not followed");
+      Assert.deepEqual(
+        moved.sent.map((e) => e.host),
+        ["example.com"],
+        "nothing went to example.org",
+      );
+      holdsNoKeptValue(moved.r, "the redirect's result");
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      forgetShopPermissions();
+    }
+  });
+});
+
+addShopTask(async function a_try_sends_the_values_its_question_showed() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    await recordStoreSearches();
+    const c = await grantedAgent();
+    try {
+      Assert.stringContains(await proposeSearch(c, "t"), "keeps 2 values", "the try's question");
+      const found = await c.call("agent-api-find", { service: "shop", operation: SEARCH });
+      Assert.stringContains(
+        JSON.stringify(found.result),
+        "storeId string (Vimma sends the recorded value when left out)",
+      );
+      const { r, sent } = await callSearch(c, { q: "tea" });
+      Assert.equal(r.error, undefined, "the tried call went through");
+      Assert.equal(r.result?.status, 200, "the shop takes it");
+      Assert.equal(sent[0]?.build, "25104", "with the header the try holds");
+      Assert.equal(new URLSearchParams(sent[0]?.query).get("storeId"), "K204", "and its store");
+      holdsNoKeptValue(r, "the tried call's result");
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      forgetShopPermissions();
+    }
+  });
+});
