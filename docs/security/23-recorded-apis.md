@@ -62,7 +62,7 @@ to RA8 and RA12 hold as they are written.
   [`each_refusal_says_why_before_any_question`](../../tests/browser/browser_vimma_api_record.js),
   [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
 - RA2. While a recording runs, the status bar of every window **must** show its mark with the
-  name and the number of seen operations (`● rec shop 9`), for as long as any request is
+  name and the number of seen operations (`● rec shop 9 seen`), for as long as any request is
   observed (behaviour 3). The observer is made after nothing can refuse the start, and it is
   destroyed before the mark goes:
   [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
@@ -261,7 +261,7 @@ to RA8 and RA12 hold as they are written.
   agent command reaches it, within what `:control on` grants (S13). Its rows and notices name
   each operation by its method and path, the host shown when it is not the site's, two that
   share both told apart by their ids, and the selected row's detail adds its full host and its
-  id (decision 69):
+  id (decision 70):
   [`two operations on the same method and path are told apart by their ids`](../../packages/vimma-core/test/api-record-pick.test.ts),
   [`p_on_a_seen_list_row_opens_the_picker_from_the_list`](../../tests/browser/browser_vimma_api_record_picker.js). Its Enter keeps the operations you marked with the purpose you type (empty: the site and the day of the recording) and asks nothing
   more, since marking them is the choice (decision 8); it checks what a proposal's keep checks
@@ -292,7 +292,7 @@ to RA8 and RA12 hold as they are written.
   `:api confirm` on a file with a hand-written `proposed = true` asks with the purpose first, in
   quotes with quote look-alikes and bidi controls escaped as a proposal's are, then each
   operation by its method and path, reads before changes, and an id the description does not
-  hold by its id, so that nothing in it reads as Vimma's own words (decision 69):
+  hold by its id, so that nothing in it reads as Vimma's own words (decision 70):
   [`:api confirm's recorded question escapes the purpose and names an unknown id`](../../packages/vimma-core/test/api-list.test.ts),
   [`api_commands_on_a_recorded_service`](../../tests/browser/browser_vimma_api_record_propose.js).
   No key renames an id, because a new recording's diff compares ids (RA13):

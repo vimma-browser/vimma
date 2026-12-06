@@ -1044,15 +1044,16 @@ describe("the mark of a running recording (docs/specs/recorded-apis.md behaviour
     statusSegments({ ...base, recording }).find((s) => s.id === "recording");
 
   test("names the recording and the operations seen, in words for a screen reader", () => {
+    // The count says what it counts, so that a bare number is not read as a step or a tab.
     expect(mark({ name: "shop", count: 9 })).toMatchObject({
-      text: "● rec shop 9",
+      text: "● rec shop 9 seen",
       label: "recording shop, 9 operations seen",
       side: "right",
       keep: true,
     });
     expect(mark({ name: "shop", count: 1 })?.label).toBe("recording shop, 1 operation seen");
     expect(mark({ name: "shop", count: 0 })).toMatchObject({
-      text: "● rec shop 0",
+      text: "● rec shop 0 seen",
       label: "recording shop, 0 operations seen",
     });
     const fg = mark({ name: "shop", count: 9 })?.fg;
@@ -1116,11 +1117,11 @@ describe("the mark of a running recording (docs/specs/recorded-apis.md behaviour
           expect(rec?.text.startsWith("● rec…") || rec?.text.startsWith("● rec "), at).toBe(true);
         // Cut only at its end, never below `● rec…`.
         if (rec) expect(textWidth(rec.text), at).toBeGreaterThanOrEqual(textWidth("● rec…"));
-        if (rec && rec.text !== "● rec shop 9") {
+        if (rec && rec.text !== "● rec shop 9 seen") {
           expect(rec.text.endsWith("…"), at).toBe(true);
           // `● rec …` would read as a word left out.
           expect(rec.text, at).not.toMatch(/\s…$/u);
-          expect("● rec shop 9".startsWith(rec.text.slice(0, -1)), at).toBe(true);
+          expect("● rec shop 9 seen".startsWith(rec.text.slice(0, -1)), at).toBe(true);
         }
         // The rest shows only beside the mark, and so does the URL, except cut to fewer columns
         // than `● rec…` as the last resort (C3), where the mark does not fit.
@@ -1130,7 +1131,7 @@ describe("the mark of a running recording (docs/specs/recorded-apis.md behaviour
         const url = fit.find((s) => s.id === "url");
         if (url && textWidth(url.text) >= textWidth("● rec…")) expect(rec, at).toBeDefined();
       }
-      expect(texts(fitStatus(segs, statusWidth(segs))).recording).toBe("● rec shop 9");
+      expect(texts(fitStatus(segs, statusWidth(segs))).recording).toBe("● rec shop 9 seen");
     });
   }
 
@@ -1156,9 +1157,76 @@ describe("the mark of a running recording (docs/specs/recorded-apis.md behaviour
     const name = "a".repeat(32);
     const segs = statusSegments({ mode: "normal", recording: { name, count: 120 } });
     expect(texts(fitStatus(segs, textWidth("NORMAL") + 1 + 20)).recording).toBe(
-      truncate(`● rec ${name} 120`, 20, "end"),
+      truncate(`● rec ${name} 120 seen`, 20, "end"),
     );
     expect(texts(fitStatus(segs, 1 + 1 + 6))).toEqual({ mode: "N", recording: "● rec…" });
+  });
+});
+
+describe("the mark of a recording not kept (docs/specs/recorded-apis.md behaviour 3)", () => {
+  const mark = (unkept: StatusInput["unkept"], more: Partial<StatusInput> = {}) =>
+    statusSegments({ ...base, ...more, unkept }).find((s) => s.id === "unkept");
+
+  test("names the recording, quietly, with words for a screen reader", () => {
+    expect(mark(["shop"])).toMatchObject({
+      text: "○ shop not kept",
+      label: "recording shop not kept: :api lists it",
+      fg: "--vimma-fg-dim",
+      side: "right",
+    });
+    expect(mark(["shop", "shop2", "news"])).toMatchObject({
+      text: "○ shop not kept +2",
+      label: "recordings shop, shop2 and news not kept: :api lists them",
+    });
+    const fg = mark(["shop"])?.fg;
+    expect(THEME_TOKENS.some((t) => t.name === fg)).toBe(true);
+  });
+
+  test("is absent with none, and leaves out the name that is recording again", () => {
+    expect(mark(undefined)).toBeUndefined();
+    expect(mark([])).toBeUndefined();
+    expect(mark(["shop"], { recording: { name: "shop", count: 0 } })).toBeUndefined();
+    expect(mark(["news", "shop"], { recording: { name: "shop", count: 0 } })?.text).toBe(
+      "○ news not kept",
+    );
+  });
+
+  // The bar of a 1280 px window holds about 150 columns. It never overflows; with ordinary names
+  // every mark shows, and with the longest names a service can have (32 characters) the quiet
+  // mark is the one that gives way, before the running recording and the allowance.
+  test("at 1280 px: the bar fits, and the marks give way in their order", () => {
+    const bar = (rec: string, unkept: string[], allowed: string) =>
+      fitStatus(
+        statusSegments({
+          mode: "normal",
+          workspace: { name: "work", index: 1 },
+          tab: {
+            index: 3,
+            count: 12,
+            title: "A long page title of a shop's product page with its many words",
+            url: "https://www.example.com/products/oat-drink-1-l?ref=search&q=oat",
+          },
+          recording: { name: rec, count: 120 },
+          unkept,
+          agent: { waiting: 0, minutes: 9, ran: false, allowance: `▲ ${allowed} 49 more writes` },
+        }),
+        150,
+      );
+    const usual = bar("k-ruoka", ["shop", "news"], "shop");
+    const at = usual.map((s) => s.text).join("|");
+    expect(statusWidth(usual), at).toBeLessThanOrEqual(150);
+    expect(texts(usual), at).toMatchObject({
+      recording: "● rec k-ruoka 120 seen",
+      unkept: "○ shop not kept +1",
+      agent: "▲ shop 49 more writes",
+    });
+    const long = "a".repeat(32);
+    const longest = bar(long, [`b${long.slice(1)}`, "shop"], `c${long.slice(1)}`);
+    const at2 = longest.map((s) => s.text).join("|");
+    expect(statusWidth(longest), at2).toBeLessThanOrEqual(150);
+    expect(texts(longest).recording, at2).toBe(`● rec ${long} 120 seen`);
+    expect(texts(longest).agent, at2).toBe(`▲ c${long.slice(1)} 49 more writes`);
+    expect(texts(longest).unkept, at2).toBeUndefined();
   });
 });
 
@@ -1668,13 +1736,13 @@ describe("truncateUrl and the agent and hover segments: exact edges", () => {
         mode: "normal",
         agent: { waiting: 0, minutes: 9, ran: false, ...more },
       }).find((s) => s.id === "agent");
-    expect(agent({ allowance: "▲ github issues/add-labels 7 left" })).toMatchObject({
-      text: "▲ github issues/add-labels 7 left",
+    expect(agent({ allowance: "▲ github 7 more writes" })).toMatchObject({
+      text: "▲ github 7 more writes",
       fg: "--vimma-text-yellow",
-      label: "agent writes allowed: github issues/add-labels 7 left",
+      label: "agent writes allowed: github 7 more writes",
     });
     // A question waiting comes first: the allowance is not said, nor its colour or label.
-    const waiting = agent({ waiting: 1, allowance: "▲ github issues/add-labels 7 left" });
+    const waiting = agent({ waiting: 1, allowance: "▲ github 7 more writes" });
     expect(waiting).toMatchObject({ text: "◇ agent 1?", fg: "--vimma-text-cyan" });
     expect(waiting).not.toHaveProperty("label");
   });

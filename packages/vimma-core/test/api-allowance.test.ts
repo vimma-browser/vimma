@@ -607,13 +607,26 @@ describe("what each covered write shows (behaviour 42)", () => {
     );
     expect(
       allowanceStatus([{ left: 7, data: { service: "github", op: "issues/add-labels" } }]),
-    ).toBe("▲ github issues/add-labels 7 left");
+    ).toBe("▲ github 7 more writes");
+    // One left is one write; the operation is not named, since its id is not the user's word
+    // and the question that made the allowance named its address.
+    expect(
+      allowanceStatus([{ left: 1, data: { service: "shop", op: "post-api-basket-items" } }]),
+    ).toBe("▲ shop 1 more write");
     expect(
       allowanceStatus([
         { left: 7, data: { service: "github", op: "issues/add-labels" } },
         { left: 2, data: { service: "github", op: "issues/create" } },
       ]),
-    ).toBe("▲ github issues/create 2 left +1");
+    ).toBe("▲ github 2 more writes +1 allowance");
+    // The others are counted as allowances, so that `+2` is not read as two more writes.
+    expect(
+      allowanceStatus([
+        { left: 7, data: { service: "github", op: "issues/add-labels" } },
+        { left: 2, data: { service: "github", op: "issues/create" } },
+        { left: 9, data: { service: "shop", op: "post-api-basket-items" } },
+      ]),
+    ).toBe("▲ github 2 more writes +2 allowances");
     expect(allowanceStatus([])).toBeNull();
     const row = logCells({
       at: 0,
@@ -647,9 +660,9 @@ describe("what each covered write shows (behaviour 42)", () => {
     // The status bar's agent segment shows it while it is in force.
     const bar = statusSegments({
       mode: "normal",
-      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github issues/add-labels 7 left" },
+      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github 7 more writes" },
     });
-    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github issues/add-labels 7 left");
+    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github 7 more writes");
   });
 });
 

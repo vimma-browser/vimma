@@ -273,7 +273,7 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
         () => shopNoticeText() === `shop POST ${URL_ADD} product 3, quantity 4 (allowed, 2 of 50)`,
         "each covered write is a notice with its fields and its number",
       );
-      Assert.equal(AgentUi.status()?.allowance, "▲ shop post-api-list-items 48 left");
+      Assert.equal(AgentUi.status()?.allowance, "▲ shop 48 more writes");
       const rows = AgentGate.log.filter(
         (/** @type {GateLogRow} */ e) =>
           e.at >= start && e.tool === "vimma_api_call" && e.outcome === "allowance",

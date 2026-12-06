@@ -275,6 +275,8 @@ const removedListeners = new Set();
  * @type {Set<(name: string) => void>}
  */
 const changedListeners = new Set();
+/** @type {Set<() => void>} told after each read of the folder (ApiHost.onRead) */
+const readListeners = new Set();
 /**
  * Each kept service's revision, by name: bumped whenever its entry reads differently or goes,
  * and whenever its token changes, so that a standing write allowance holds only while both are
@@ -1892,7 +1894,7 @@ function recordedView(description, index, only, signIn, values = null) {
       method: op.method,
       host: op.host,
       path: op.path,
-      // recorded-apis decision 69: a GraphQL operation's name, which its route shows.
+      // recorded-apis decision 70: a GraphQL operation's name, which its route shows.
       ...(op.graphql ? { graphql: { name: op.graphql.name } } : {}),
       read: !recordedWrite(index, op.id),
       seen: op.seen,
@@ -2748,6 +2750,13 @@ export const ApiHost = {
       }
     }
     errors = next.flatMap((r) => r.errors);
+    for (const listener of readListeners) {
+      try {
+        listener();
+      } catch (e) {
+        console.error("vimma: folder-read listener", e);
+      }
+    }
     prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
     // Behaviour 56: a service whose file left the folder leaves no record of operations seen, as
     // its cached index goes; a file with an error keeps it, since the user is editing it.
@@ -4221,6 +4230,14 @@ export const ApiHost = {
   },
 
   /**
+   * @param {() => void} listener  told after each read of the folder, once its services are in
+   *   force: a keep's new file ends a recording's `○ not kept` mark (recorded-apis behaviour 3)
+   */
+  onRead(listener) {
+    readListeners.add(listener);
+  },
+
+  /**
    * A kept service's revision (behaviour 41): it changes whenever the service's entry or its
    * token does, so that a standing write allowance made at one revision covers nothing at
    * another.
@@ -5062,7 +5079,7 @@ export const ApiHost = {
    * @param {string} name
    * `ids`: the operations in force under `only` now, which a yes records as seen.
    * `recorded`: a recorded service's site and operations, which its question names
-   * (recorded-apis gap G11), each with its method and path (recorded-apis decision 69).
+   * (recorded-apis gap G11), each with its method and path (recorded-apis decision 70).
    * @returns {Promise<{ service: ApiService, operations: string | null, ids: string[] | null,
    *   recorded?: { site: string, reads: string[], writes: string[], routes: string[][] } }
    *   | { seen: ApiService, ids: string[], added: string[], gone: string[] }

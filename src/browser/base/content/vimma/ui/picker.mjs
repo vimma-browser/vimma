@@ -108,7 +108,7 @@ const styled = new WeakSet();
  * @property {boolean} [typeFirst]  typing from the first key, Esc closes, and only the rows
  *   around the selection in the DOM, as tab search, for a list that can be long (bookmarks)
  * @property {(item: AnyItem) => string | undefined} [rowHint]  the hint while `item` is
- *   selected, for a picker whose keys depend on the row (`:api`, recorded-apis decision 69)
+ *   selected, for a picker whose keys depend on the row (`:api`, recorded-apis decision 70)
  */
 
 /** @type {PickerLook} */
@@ -273,7 +273,7 @@ const APIS = {
   id: API_LIST_ID,
   title: "APIs for agents",
   listLabel: "Service files in apis/ and tried services, by name",
-  // recorded-apis decision 69: the keys that act on the selected row, from its item.
+  // recorded-apis decision 70: the keys that act on the selected row, from its item.
   hint: API_LIST_HINT,
   rowHint: (item) => ("kind" in item && item.kind === "api" ? item.hint : undefined),
   cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
@@ -1048,7 +1048,7 @@ export class ApiListPicker extends AddonPicker {
       } else if (API_VIEW_KEYS.includes(key)) this.host.api?.(key, this.viewing);
       return;
     }
-    // recorded-apis decision 69: PICK_KEY on a seen list's or a kept recorded service's row opens
+    // recorded-apis decision 70: PICK_KEY on a seen list's or a kept recorded service's row opens
     // its picker at once, as Enter then PICK_KEY would; Esc there shows its view. While a search
     // is typed, the key is a letter of the query.
     const m = this.state?.mode === "browse" ? pickerSelection(this.state) : null;

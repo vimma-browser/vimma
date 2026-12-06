@@ -487,7 +487,7 @@ add_task(async function api_commands_on_a_recorded_service() {
     await until(() => promptText().includes("confirm API shop"), "the question");
     Assert.stringContains(
       promptText(),
-      // recorded-apis decision 69: the purpose first and each operation by method and path,
+      // recorded-apis decision 70: the purpose first and each operation by method and path,
       // as the proposal's question named them.
       `confirm API shop on example.com for "${PURPOSE}"? 1 read (GET /api/basket) · ` +
         "1 change, asked each time (POST /api/basket/items) · 2 operations (of 9; only) · " +

@@ -145,7 +145,8 @@ agent-apis to be in force.
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
-   request is observed.
+   request is observed. (Since changed: the mark reads `● rec shop 9 seen`, and a stopped
+   recording that is not kept yet has a quiet mark of its own, `○ shop not kept`; decision 69.)
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
    at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
@@ -398,7 +399,7 @@ time`, in the words of behaviour 17's.)
     Vimma does not read as a search it labels only at a second `r`; an empty purpose keeps with
     the site and the day of the recording; decision 65.) (Since changed: `p` on the seen list's row in `:api`
     opens the picker too, and the picker names each operation by its method and path, its id in
-    the selected row's detail; decision 69.)
+    the selected row's detail; decision 70.)
 
 ### A kept recorded service
 
@@ -827,7 +828,8 @@ to this address, any values`, and `to this address with any last id, any values`
     `allowed (writes of post-api-basket-lines, 3 of 50)`, a notice with the method, the whole
     address and its number, `shop POST https://shop.example/api/basket/lines (allowed, 3 of
 50)`, the same text as a transcript line in Vimma's chat, the status bar's
-    `▲ shop post-api-basket-lines 47 left`, and a line in `:mcp`. (Since changed: a line
+    `▲ shop post-api-basket-lines 47 left` (since changed: `▲ shop 47 more writes`, decision
+    69), and a line in `:mcp`. (Since changed: a line
     that is stored with the conversation names a parameter that Vimma filled in or fetched
     without its value; behaviours 61 and 63.) (Since changed: the notice and the transcript
     line name the body's fields as the write's question shows them, `shop POST
@@ -1800,6 +1802,13 @@ workspace first, or pass it` (in this conversation, for a conversation's call). 
     - every other rule of behaviour 63 holds: the agent may pass the parameter itself,
       without a grant the call is refused as a wrong argument is, and Vimma sends the value to
       no model.
+
+72. The bindings overlay (`ctrl+b ?`) lists recording as its own row, `api_record`, "Record a
+    site's own requests as an API for agents (:api record)", with no default key, because a
+    user who filters the overlay for `record` or `api` looks there before the guide. The row
+    is left out while `vimma.feature.api_record` is off, because `:api record` then answers
+    only that recorded APIs are off. Bound to a key in `config.toml`, the action does what
+    `:api record` does.
 
 ## Research
 
@@ -3797,7 +3806,24 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     store's id only in its body; and a default for paging only when its value is the first page
     (`0`, `1`), because the question would still show it and a size is no first page.
 
-69. **`:api` names only the keys that act where the user is, and a row leads with its next
+69. **The status bar's marks say what they count and what waits.** A running recording's mark
+    reads `● rec shop 3 seen`, because a bare number beside a name was read as a step, a tab
+    or a time. A stopped recording that is not kept yet shows `○ shop not kept` in every
+    window until it is kept or forgotten, with `+1`, `+2` and so on for the others, because
+    the stop's notice goes after a few seconds and the recording is forgotten after 7 days
+    (decision 67). The hollow dot and the dim colour keep it quiet beside the running mark's red;
+    it gives way before the running mark, the cues and the agent segment, and outlasts the
+    page title, as the pop-up cue does. A kept recording's file ends the mark at the next read
+    of the folder, and `:api remove` ends it with the recording. A new recording of a kept
+    service has no such mark, since a file of its name is kept and decision 62 says what its
+    stop does with it. A standing allowance reads `▲ shop 49 more writes` (`+1 allowance` when
+    there are others), not `▲ shop post-api-basket-items 49 left`, because the
+    operation's id is Vimma's word, not the user's, and the question that made the allowance
+    showed its address; `:mcp` still lists each allowance with its operation. Rejected:
+    listing every unkept name, because names of up to 32 characters would push the page out
+    of a 1280-pixel bar.
+
+70. **`:api` names only the keys that act where the user is, and a row leads with its next
     step.** The list's hint named twelve keys on every row, and on a recorded one `t`, `r` and
     `c` only said why they did nothing; a seen list's row ended in its step, which the dialog
     cut at 1280 pixels while the name column left an empty middle. So:
@@ -3807,24 +3833,25 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
       `c` only while `proposed = true` holds; a service with a description adds `t` and `r` in
       place of `p`, and `c` while it is proposed or has operations to mark as seen; a try
       `Enter`, `l`, `y` and `t` when it takes a token; a file with an error `Enter`, `l`, `o`,
-      `y`, `Y` and `d`; a token without a service `d`. `w` says what it does now (`w turn writes
-on`). A key the hint leaves out still says why when pressed, because a habit from another
-      row should not fail in silence.
+      `y`, `Y` and `d`; a token without a service `d`. `w` says what it does now:
+      `w turn writes on`. A key the hint leaves out still says why when pressed, because a
+      habit from another row should not fail in silence.
     - **`p` on a seen list's or a kept recorded service's row opens its picker,** as `Enter`
-      then `p` would, and `Esc` there shows the view: one key from the list to the choice the row
-      asks for.
-    - **A seen list's row starts with its step,** `p picks the operations to keep, or an agent
-proposes them`, then the count, the site and the day; and the list's name column is as
-      wide as the longest name shown, up to its cap, so that the row's text starts after the
-      name.
-    - **Requests are named by method and path wherever the user decides or reads,** as behaviour
-      17's question names them: `:api confirm`'s question on a recorded file (`confirm API shop
-on shop.example for "weekly groceries"? 1 read (GET /api/basket) · 1 change, asked each
-time (POST /api/basket/items) · ...`, the purpose escaped as the proposal escapes it), the
-      view's `only` line and its values' operations, the picker's rows and notices, and the purpose
-      prompt (`keep shop (1 read, 1 change, asked each time) for:` under `always sends storeId
-K204, as the site did`). The id stays where an agent's name for it is needed: last on each
-      operation line of the view and in the selected picker row's detail.
+      then `p` would, and `Esc` there shows the view: one key from the list to the choice the
+      row asks for.
+    - **A seen list's row starts with its step:**
+      `p picks the operations to keep, or an agent proposes them`, then the count, the site and
+      the day. The list's name column is as wide as the longest name shown, up to its cap, so
+      that the row's text starts after the name, and the view's word column as wide as its
+      longest word.
+    - **Requests are named by method and path wherever the user decides or reads,** as
+      behaviour 17's question names them: `:api confirm`'s question on a recorded file, such as
+      `confirm API shop on shop.example for "weekly groceries"? 1 read (GET /api/basket) · ...`,
+      with the purpose escaped as the proposal escapes it; the view's `only` line and its
+      values' operations; the picker's rows and notices; and the purpose prompt, which reads
+      `keep shop (1 read, 1 change, asked each time) for:` under
+      `always sends storeId K204, as the site did`. The id stays where an agent's name for it is
+      needed: last on each operation line of the view and in the selected picker row's detail.
 
     Rejected: a fixed hint with the keys that never apply greyed out, because the line is the
     same length and still asks the user to tell live keys from dead ones; and dropping the

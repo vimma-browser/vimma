@@ -4823,7 +4823,7 @@ other labels on other issues of that repository.
 - in a notice with what it sent,
   `github POST https://api.github.com/repos/o/r/issues/32/labels labels ["triage"] (allowed, 3 of 10)`;
 - in a `:mcp log` row and a line of Vimma's chat;
-- in the status bar, which shows the writes left (`▲ github issues/add-labels 7 left`);
+- in the status bar, which shows the writes left (`▲ github 7 more writes`);
 - in `:mcp`, which lists each allowance;
 - in the question before a payment, which counts them:
   `… on shop.example · 43 writes ran under m`, or, when the payment is on another site,
@@ -5032,7 +5032,7 @@ question waits in its conversation for as long as the task runs:
 ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
 ```
 
-- **`y` starts it.** The status bar shows `● rec shop 9` while it runs. It records the site's
+- **`y` starts it.** The status bar shows `● rec shop 9 seen` while it runs. It records the site's
   requests in every agent tab: the agent workspace's own and each conversation's, so new tabs
   the agent opens are recorded too, but never your other workspaces or a private window. Only
   the shapes of the requests are kept, and of their values only the few the site sends every
@@ -5075,6 +5075,8 @@ question waits in its conversation for as long as the task runs:
   ```text
   forget the recording shop (3 operations, not kept)? it cannot be brought back y/N
   ```
+
+  While it waits, the status bar keeps a quiet mark, `○ shop not kept`, in every window.
 
 - **Values the site sends every time** let the agent's calls work where the shapes alone
   would be refused: a store's id, or the build number of the site's script, without which a
@@ -5139,6 +5141,7 @@ question waits in its conversation for as long as the task runs:
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
+`ctrl+b ?` filtered with `record` lists it, and `api_record` in `[keys]` gives it a key.
 
 To keep a recording yourself, stop it, select it in `:api` and press `p` (in the list or in its
 view). The picker names each request by its method and path, such as `GET /api/basket`, as the

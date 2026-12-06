@@ -48,7 +48,7 @@ const SEARCH = "post-api-search";
 const BASKET = "post-api-basket-items";
 const DELETE = "delete-api-basket-items-p1";
 const READ = "get-api-basket";
-/** Each as the picker's rows and notices name it (decision 69). @type {Record<string, string>} */
+/** Each as the picker's rows and notices name it (decision 70). @type {Record<string, string>} */
 const ROUTE = {
   [SEARCH]: "POST /api/search",
   [BASKET]: "POST /api/basket/items",

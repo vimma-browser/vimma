@@ -93,9 +93,9 @@ import { quoteLikes } from "../text/strings.mjs";
  * @property {"tokens"} [section]  the section of the tokens without a service (behaviour 64);
  *   the services' rows have none
  * @property {string} hint  the hint line while the row is selected: only the keys that act on
- *   it (docs/specs/recorded-apis.md decision 69)
+ *   it (docs/specs/recorded-apis.md decision 70)
  * @property {true} [pick]  PICK_KEY on the row opens the picker of its operations: a seen list's
- *   or a kept recorded service's (decision 69)
+ *   or a kept recorded service's (decision 70)
  */
 
 /**
@@ -138,7 +138,7 @@ const telemetryText = (/** @type {number | undefined} */ n) =>
   n ? `${n} request${n === 1 ? "" : "s"} not recorded (telemetry)` : "";
 
 /**
- * What a seen list is for (recorded-apis behaviours 14, 16 and 20, decision 69): the picker that
+ * What a seen list is for (recorded-apis behaviours 14, 16 and 20, decision 70): the picker that
  * PICK_KEY opens from its row or its view (`here` in the view itself), or an agent's proposal.
  * The user's own step first, because it is the one a person can take now.
  * @param {{ here?: boolean }} [options]
@@ -147,7 +147,7 @@ const seenUse = ({ here = false } = {}) =>
   `${PICK_KEY} picks the operations to keep${here ? " here" : ""}, or an agent proposes them`;
 
 /**
- * The facts that decide which keys act on a row or in a view (decision 69).
+ * The facts that decide which keys act on a row or in a view (decision 70).
  * @typedef {object} KeyFacts
  * @property {ApiRowState | "token"} state  `proposed` for a kept file with `proposed = true`
  * @property {string} name
@@ -158,7 +158,7 @@ const seenUse = ({ here = false } = {}) =>
  */
 
 /**
- * The keys that act where the user is (recorded-apis decision 69), in the hint's order: on the
+ * The keys that act where the user is (recorded-apis decision 70), in the hint's order: on the
  * list's row (`row`, with Enter and `d`) or in the service's view. A key left out still says why
  * when pressed (apiRowKey), but the hint names only those that do something, since a hint of
  * twelve keys of which half refuse taught the user to read none of it.
@@ -196,7 +196,7 @@ function keysOf(f, row) {
 }
 
 /**
- * A key as the hint names it (decision 69): `w` by what it does now, `d` by what it does to a
+ * A key as the hint names it (decision 70): `w` by what it does now, `d` by what it does to a
  * seen list or a token, which is to forget it, and to a file, which is to move it aside.
  * @param {string} key @param {KeyFacts} f
  */
@@ -239,7 +239,7 @@ const VIEW_NAV = "j/k scroll · Esc or q back to the list";
 export const API_LIST_HINT = LIST_NAV;
 
 /**
- * The hint line for `f` (decision 69): the keys that act, then the list's or the view's own.
+ * The hint line for `f` (decision 70): the keys that act, then the list's or the view's own.
  * @param {KeyFacts} f @param {boolean} row
  */
 function hintOf(f, row) {
@@ -620,7 +620,7 @@ export function addQuestion(p, operations, signIn = "no token", outside = 0) {
  * `:api confirm`'s y/N question (behaviour 43, decision 38): `base` and `spec` whole, because the
  * confirmation is the look at the origin an agent chose, the purpose as an escaped string, the
  * operation count when the index is cached, and the one line `y` removes.
- * A recorded service's (recorded-apis behaviour 21, gap G11, decision 69) names its site in place
+ * A recorded service's (recorded-apis behaviour 21, gap G11, decision 70) names its site in place
  * of `base` and `spec`, the purpose first, and its operations by method and path (routeTexts),
  * reads then changes, as its proposal's question does (behaviour 17); an id `routes` does not
  * hold is named by its id.
@@ -822,7 +822,7 @@ function onlyEntries(only) {
  * @param {ApiViewData} v
  * @param {string} today  the local date (localDay): a token's expiry, a last call's day
  * @returns {{ title: string, lines: ViewLine[], hint: string, pick?: true, kept?: true }}
- *   `hint`: the keys that act in this view (recorded-apis decision 69); `pick`: a seen list's or
+ *   `hint`: the keys that act in this view (recorded-apis decision 70); `pick`: a seen list's or
  *   a kept recorded service's, from which PICK_KEY opens the picker (recorded-apis behaviour 20,
  *   decision 63); `kept`: the kept service's
  */
@@ -947,7 +947,7 @@ export function serviceView(v, today) {
   const cut = ops?.truncated ? ", the description had more" : "";
   let only = notRead;
   if (v.only && v.only.length) {
-    // recorded-apis decision 69: a recorded service's by method and path, as its operation lines
+    // recorded-apis decision 70: a recorded service's by method and path, as its operation lines
     // and its questions name them; the ids stay on the operation lines, which agents read.
     const entries = rec
       ? (() => {
@@ -1136,7 +1136,7 @@ export const PICK_KEY = "p";
  *   off the site's own hosts), or null
  * @property {string} method  the method shown after a label (`no question (your choice) · POST`)
  * @property {string} route  its method and path as a person reads it (routeTexts, escaped): the
- *   row's text and the name its notices use (decision 69)
+ *   row's text and the name its notices use (decision 70)
  * @property {string} detail  its method, host and path template, its field names, and its id
  */
 
@@ -1468,7 +1468,7 @@ export function pickDefaultPurpose(state) {
 
 /**
  * What the picker draws (recorded-apis behaviour 20): its title with the count marked, and one
- * line a row: whether it is marked, its method and path (decision 69), whether it reads or
+ * line a row: whether it is marked, its method and path (decision 70), whether it reads or
  * writes (`no question (your choice)` for one `r` labelled), and for the selected row its method,
  * host and path template, field names and id.
  * @param {PickState} state

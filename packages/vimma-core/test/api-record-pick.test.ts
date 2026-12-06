@@ -58,7 +58,7 @@ const UNKNOWN = "api:unknown-Basket";
 const UPLOAD = "post-api-upload";
 
 /**
- * Each as the picker names it (recorded-apis decision 69): by method and path, the host only
+ * Each as the picker names it (recorded-apis decision 70): by method and path, the host only
  * when it is not the site's, and a GraphQL operation's name after it.
  */
 const ROUTE: Record<string, string> = {

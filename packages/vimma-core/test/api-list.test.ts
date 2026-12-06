@@ -1250,7 +1250,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       apiId: "seen:shop",
       display: "shop",
       state: "recorded, not kept",
-      // recorded-apis decision 69: the next step first, where a row cut at the right shows it.
+      // recorded-apis decision 70: the next step first, where a row cut at the right shows it.
       detail:
         "p picks the operations to keep, or an agent proposes them · 9 operations seen · " +
         "example.com · recorded 2026-12-04 · 2 requests not recorded (order or payment)",
@@ -1651,7 +1651,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     );
   });
 
-  // recorded-apis decision 69: the purpose is the agent's words, so a quote look-alike or a bidi
+  // recorded-apis decision 70: the purpose is the agent's words, so a quote look-alike or a bidi
   // control in it is escaped; an id the description no longer holds is named by its id.
   test(":api confirm's recorded question escapes the purpose and names an unknown id", () => {
     expect(
@@ -1675,7 +1675,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     );
   });
 
-  // recorded-apis decision 69: the only line names a recorded service's operations by method and
+  // recorded-apis decision 70: the only line names a recorded service's operations by method and
   // path, as each operation line under it does; the ids stay on those lines.
   test("a kept recorded view's only line names its operations by method and path", () => {
     const view = serviceView(
@@ -1714,7 +1714,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
   });
 });
 
-// recorded-apis decision 69: the hint names only the keys that act where the user is, on the
+// recorded-apis decision 70: the hint names only the keys that act where the user is, on the
 // selected row of the list or in a service's view; the keys that do not apply still say why.
 describe("the hint of :api's list and view names only the keys that act", () => {
   const NAV = " · j/k move · / search · Esc close";
