@@ -1724,6 +1724,55 @@ describe("telemetry and sensor writes", () => {
     expect(shapes.telemetry).toBe(0);
   });
 
+  // Zalando's OpenTelemetry export answered as a collector does, and Rohlik's click metrics: a
+  // reply whose only fields acknowledge holds no data either.
+  test.each([
+    ["/api/otlp/trace", { partialSuccess: {} }],
+    ["/services/frontend-service/metric/click/batch", { ok: true }],
+    ["/api/metrics", { success: true, errors: [], result: null }],
+    ["/api/telemetry", { accepted: { ok: true, items: [] } }],
+    ["/api/analytics/events", [{ ok: true }]],
+  ])("a write to %s whose reply only acknowledges", (path, reply) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(
+      shapes.observe(
+        post(`https://www.shop.example${path}`, reply, {
+          pageHost: "www.shop.example",
+          requestBody: JSON.stringify({ resourceSpans: [{ scopeSpans: [] }] }),
+        }),
+      ),
+    ).toBe("telemetry");
+    expect(ops(shapes)).toEqual([]);
+  });
+
+  test("an empty reply to a write with a telemetry word is empty", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const body of ["", "  \n"]) {
+      expect(
+        shapes.observe(post("https://shop.example/api/otlp/trace", {}, { replyBody: body })),
+      ).toBe("telemetry");
+    }
+  });
+
+  test("a reply with a value beside its acknowledgement keeps the write", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const reply of [
+      { ok: true, id: "x" },
+      { success: true, count: 0 },
+      { status: "ok" },
+      { partialSuccess: { rejectedSpans: 2 } },
+      [true, { ok: true, saved: [1] }],
+      // Past four levels an object is not read as an acknowledgement.
+      { a: { b: { c: { d: { ok: true } } } } },
+    ]) {
+      expect(
+        shapes.observe(post("https://shop.example/api/metrics", reply)),
+        JSON.stringify(reply),
+      ).toBe("seen");
+    }
+    expect(shapes.telemetry).toBe(0);
+  });
+
   test("a reply that cannot be read is not judged empty", () => {
     const shapes = new RecordingShapes({ site: SITE });
     expect(
@@ -1785,6 +1834,20 @@ describe("telemetry and sensor writes", () => {
         ),
       ),
     ).toBe("seen");
+    // By a bare id too (behaviour 70), also in a beacon's form.
+    expect(
+      shapes.observe(
+        post(
+          "https://api.shop.example/graphql",
+          {},
+          {
+            requestHeaders: [],
+            requestContentType: "text/plain;charset=UTF-8",
+            requestBody: JSON.stringify({ id: "4f1c9a", variables: { term: "oat" } }),
+          },
+        ),
+      ),
+    ).toBe("seen");
     expect(shapes.telemetry).toBe(0);
   });
 
@@ -1811,6 +1874,181 @@ describe("telemetry and sensor writes", () => {
     const none = record(obs()).description(DAY);
     expect(none.telemetry).toBeUndefined();
     expect(descriptionText(none)).not.toContain("telemetry");
+  });
+
+  // Rohlik's tracker on a host of the site's own (Bloomreach's br-api), anonymised: JSON sent as
+  // text/plain, as navigator.sendBeacon and trackers that avoid a preflight send it, to a host
+  // other than the page's, with the site's cookie and no header its script set.
+  const beacon = (url: string, body: unknown, reply: unknown, over: Partial<Observation> = {}) =>
+    obs({
+      method: "POST",
+      url,
+      pageHost: "www.shop.example",
+      requestHeaders: [
+        ["Accept", "application/json"],
+        ["Accept-Language", "cs"],
+        ["Referer", "https://www.shop.example/"],
+        ["Origin", "https://www.shop.example"],
+        ["Alt-Used", "br-api.shop.example"],
+        ["Cookie", "consent=0; _id=x"],
+        ["Sec-Fetch-Mode", "cors"],
+        ["Priority", "u=4"],
+        ["Content-Language", "cs"],
+      ],
+      requestContentType: "text/plain;charset=UTF-8",
+      requestBody: JSON.stringify(body),
+      replyBody: JSON.stringify(reply),
+      ...over,
+    });
+  const ids = { cookie: "0f3c9a52-7d41-4b8e-9c3e-1a2b3c4d5e6f" };
+  const TRACKER: [string, unknown, unknown][] = [
+    [
+      "/bulk",
+      { commands: [{ name: "event", data: { type: "view" } }], sdk: "js", sdk_version: "4" },
+      { success: true, start_time: 1, end_time: 2, results: [{ status: "ok", data: {} }] },
+    ],
+    [
+      "/campaigns/banners/show",
+      { banner_ids: ["b1"], company_id: "c1", customer_ids: ids, initiator: "page", params: {} },
+      { success: true, data: [], metadata: [] },
+    ],
+    [
+      "/managed-tags/show",
+      { company_id: "c1", current_url: "https://www.shop.example/", customer_ids: ids },
+      { success: true, data: [], errors: [] },
+    ],
+    ["/webxp/projects/c1/cookies/0f3c9a52/link-ids", { external_ids: ids }, ""],
+  ];
+
+  test.each([...TRACKER])(
+    "a tracker's text/plain JSON to another host, no script header %s",
+    (path, body, reply) => {
+      const shapes = new RecordingShapes({ site: SITE });
+      expect(shapes.observe(beacon(`https://br-api.shop.example${path}`, body, reply))).toBe(
+        "telemetry",
+      );
+      expect(ops(shapes)).toEqual([]);
+    },
+  );
+
+  test("the site's own writes in the beacon's other forms are kept", () => {
+    const [, body, reply] = TRACKER[0] ?? [];
+    const shapes = new RecordingShapes({ site: SITE });
+    const kept = [
+      // fetch sends a string as text/plain: a shop's own write on the page's host.
+      beacon("https://www.shop.example/api/list/note", { product: 3 }, { ok: true, id: 3 }),
+      // To another host with a header of the page's script, or with an Authorization header.
+      beacon("https://api.shop.example/api/basket/items", body, reply, {
+        requestHeaders: [
+          ["Cookie", "session=abc"],
+          ["X-CSRF-Token", "t"],
+        ],
+      }),
+      beacon("https://api.shop.example/api/cart/lines", body, reply, {
+        requestHeaders: [["Authorization", "Bearer x"]],
+      }),
+      // Sent as JSON, or a body that is not JSON.
+      beacon("https://api.shop.example/api/list/items", body, reply, {
+        requestContentType: "application/json",
+      }),
+      beacon("https://api.shop.example/api/list/text", body, reply, {
+        requestBody: "product=3",
+      }),
+    ];
+    for (const o of kept) expect(shapes.observe(o), o.url).toBe("seen");
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("the beacon's form is read only for a POST that is no search", () => {
+    const [, body, reply] = TRACKER[0] ?? [];
+    const shapes = new RecordingShapes({ site: SITE });
+    // From another origin a PUT, PATCH or DELETE needs a preflight: the server opted in.
+    for (const method of ["PUT", "PATCH", "DELETE"]) {
+      const o = beacon("https://api.shop.example/api/list/items/3", body, reply, { method });
+      expect(shapes.observe(o), method).toBe("seen");
+    }
+    // A search sent in the beacon's form: its words in a body field, or in the path.
+    for (const [path, sent] of [
+      ["/api/products", { query: "oat", limit: 5 }],
+      ["/api/products", [{ q: "oat" }]],
+      ["/search/products", { filters: [], page: 1 }],
+    ] as [string, unknown][]) {
+      const o = beacon(`https://api.shop.example${path}`, sent, {
+        items: [{ id: 1, name: "Oat" }],
+      });
+      expect(shapes.observe(o), `${path} ${JSON.stringify(sent)}`).toBe("seen");
+    }
+    expect(shapes.telemetry).toBe(0);
+  });
+
+  test("an order or payment request in the beacon's form is left out as one", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    const o = beacon("https://api.shop.example/api/payment/intent", { amount: 1 }, { id: "x" });
+    expect(shapes.observe(o)).toBe("excluded");
+    expect([shapes.excluded, shapes.telemetry]).toEqual([1, 0]);
+  });
+
+  // A product's name in a path may hold a telemetry word: a basket or list write that answers
+  // with an acknowledgement stays a write.
+  test.each([
+    ["/api/basket/items/google-pixel", { ok: true }],
+    ["/api/basket/items/pixel-9-pro", ""],
+    ["/api/wishlist/dark-rum", { success: true }],
+    ["/api/products/google-pixel/reviews", { ok: true }],
+    ["/api/cart/lines", {}],
+  ])("a shop's write to %s is not telemetry by a product's name", (path, reply) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    const o = post(`https://shop.example${path}`, reply, {
+      requestBody: JSON.stringify({ quantity: 1 }),
+      ...(reply === "" ? { replyBody: "" } : {}),
+    });
+    expect(shapes.observe(o)).toBe("seen");
+  });
+
+  // The writes of the 2026-12-06 shop recordings and of the fixture shop, anonymised: none of them
+  // is telemetry.
+  test.each([
+    ["/kr-api/basket/active", { storeId: "N1", skipClearClosedDeliverySlot: false }],
+    ["/kr-api/offer-category", { category: { kind: "x" }, limit: 5, offset: 0 }],
+    ["/kr-api/products/by-slugs", { slugs: ["oat-drink"], storeId: "N1" }],
+    ["/kr-api/stores/search", { query: "espoo", limit: 5, offset: 0 }],
+    ["/kr-api/tos-offers", { storeId: "N1", pricing: {} }],
+    ["/kr-api/v2/product-search/milk", { storeId: "N1", limit: 5 }],
+    ["/kr-api/v2/products/6410405/availability", { storeId: "N1" }],
+    ["/api/v1/filters/category", { categoryId: 300, categoryType: "normal", filters: [] }],
+    ["/api/v1/filters/search", { search: "milk", filters: [], isFuzzy: false }],
+    ["/api/basket/items", { product: 1, quantity: 2 }],
+    ["/api/cart", { product: 1, quantity: 2 }],
+    ["/api/list/items", { product: 1, quantity: 2 }],
+    ["/checkout/cart/add", { product: 1, qty: 2 }],
+    ["/api/trpc/list.add", { 0: { json: { product: 1, quantity: 2 } } }],
+  ])("a shop's write %s is never telemetry", (path, body) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    for (const over of [
+      {},
+      { requestHeaders: [] },
+      { requestContentType: "text/plain;charset=UTF-8" },
+      { url: `https://api.shop.example${path}`, requestHeaders: [["Cookie", "session=abc"]] },
+      {
+        url: `https://api.shop.example${path}`,
+        requestContentType: "text/plain;charset=UTF-8",
+        requestHeaders: [
+          ["Cookie", "session=abc"],
+          ["X-Requested-With", "XMLHttpRequest"],
+        ],
+      },
+    ] as Partial<Observation>[]) {
+      const o = post(
+        `https://shop.example${path}`,
+        { ok: true },
+        {
+          requestBody: JSON.stringify(body),
+          ...over,
+        },
+      );
+      expect(shapes.observe(o), `${o.url} ${JSON.stringify(over)}`).not.toBe("telemetry");
+    }
+    expect(shapes.telemetry).toBe(0);
   });
 
   test("clear forgets the count", () => {
