@@ -309,12 +309,12 @@ describe("the kept values in the diff (behaviour 60)", () => {
       ],
     });
     expect(diffText({ ...none, ...diff })).toBe(
-      "2 values the site sent every time: a 1 (new), X-H0 2 (was 1) · " +
+      '2 values the site sent every time: a "1" (new), X-H0 2 (was 1) · ' +
         "2 values not written: [defaults] is full · 1 value not written: [headers] is full",
     );
   });
 
-  test("every value is listed, none counted, each name and value escaped and cut (M90)", () => {
+  test("every value is listed whole, none counted, each name and value escaped (M90)", () => {
     const defaults = Array.from(
       { length: 16 },
       (_, i) => [`d${i}`, `v${i}`] as [string, string | number | boolean],
@@ -329,15 +329,71 @@ describe("the kept values in the diff (behaviour 60)", () => {
       ...diffValues(
         { headers: [], defaults: [] },
         {
-          headers: [["X-A", "a, b (was c) · d"]],
+          headers: [["X-A", "a, b (was c) - d"]],
           defaults: [["q", `${"z".repeat(200)}-end`]],
           more: 0,
         },
       ),
     });
-    expect(odd).toContain('X-A "a, b (was c) \\u00b7 d" (new)');
-    expect(odd).toMatch(/q z+…z+-end \(new\)/);
+    expect(odd).toContain('X-A "a, b (was c) - d" (new)');
+    expect(odd).toContain(`q ${"z".repeat(200)}-end (new)`);
     expect(odd.replace(/[·…]/g, "")).toMatch(/^[\x20-\x7e]*$/);
+  });
+
+  // Review of this change: a line the file's reader would refuse is never offered, since its `y`
+  // would fail on every new recording; it is counted as not written instead.
+  test("a value whose line the file's reader refuses is counted, never written", () => {
+    const diff = diffValues(
+      { headers: [], defaults: [], tokenHeader: "X-Api-Key" },
+      {
+        headers: [
+          [`X-${"a".repeat(70)}`, "1"],
+          ["x-api-key", "1"],
+          ["X-Ok", "1"],
+        ],
+        defaults: [
+          ["__proto__", "x"],
+          ["ok", "1"],
+        ],
+        more: 0,
+      },
+    );
+    expect(diff).toEqual({
+      values: [
+        { table: "defaults", name: "ok", was: null, value: "1" },
+        { table: "headers", name: "X-Ok", was: null, value: "1" },
+      ],
+      refused: [
+        ["defaults", 1],
+        ["headers", 2],
+      ],
+    });
+    expect(diffText({ ...none, ...diff })).toBe(
+      '2 values the site sent every time: ok "1" (new), X-Ok 1 (new) · ' +
+        "1 value not written: [defaults] refuses its name · " +
+        "2 values not written: [headers] refuses their names",
+    );
+  });
+
+  // A header's value is always text; a default's string that reads as a number or a boolean is
+  // quoted, so that it is not taken for the number the file would not hold.
+  test("a name or value is shown whole, and a string that reads as a number in quotes", () => {
+    const name = `filter${"x".repeat(56)}[${"y".repeat(30)}]`;
+    const text = diffText({
+      ...none,
+      ...diffValues(
+        { headers: [], defaults: [] },
+        {
+          headers: [],
+          defaults: [
+            [name, "true"],
+            ["n", 24],
+          ],
+          more: 0,
+        },
+      ),
+    });
+    expect(text).toBe(`2 values the site sent every time: "${name}" "true" (new), n 24 (new)`);
   });
 
   test("never throws on values of the wrong shape", () => {

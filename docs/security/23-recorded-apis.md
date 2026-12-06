@@ -735,15 +735,22 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
   The diff of a new recording is built for the values too: it lists every value the new
   recording adds or changes by name, with the new value and the old one or `(new)`, each
-  escaped and cut as an id is and none left to count, because no other surface shows a new
-  recording's values of a kept service; it counts the values a full table leaves out
-  (`1 value not written: [defaults] is full`); and the `y` writes exactly those lines, in the
-  same edit of the file as the narrowing of `only` and `read_ops` and only while the file still
-  reads as the service the question was about, removing none. The agent that stopped the
-  recording is told only that the question was asked (`replace_asked`), never the values.
+  escaped as an id is (M90) but never cut and none left to count, because no other surface
+  shows a new recording's values of a kept service and a `y` writes each whole; a default's
+  string that reads as a number or a boolean is quoted. It counts the values a full table
+  leaves out (`1 value not written: [defaults] is full`) and those whose line the file's reader
+  would refuse (`[headers] refuses its name`), so that a `y` never fails on them; and the `y`
+  writes exactly the lines listed, in the same edit of the file as the narrowing of `only` and
+  `read_ops` and only while the file still reads as the service the question was about,
+  removing none. When the description cannot be written after that edit, the values stay
+  written beside the old description and the notice says so. `__proto__` is no name of
+  `[defaults]`, for the filter or the reader. The agent that stopped the recording is told only
+  that the question was asked (`replace_asked`), never the values.
   [`lists each value added or changed with the old one, and removes none`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`a value past a full table's cap is not written and is counted`](../../packages/vimma-core/test/recorded-diff.test.ts),
-  [`every value is listed, none counted, each name and value escaped and cut (M90)`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`every value is listed whole, none counted, each name and value escaped (M90)`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a value whose line the file's reader refuses is counted, never written`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a name or value is shown whole, and a string that reads as a number in quotes`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`the y to a new recording's diff writes the kept values it listed, line by line`](../../packages/vimma-core/test/apis-file.test.ts),
   [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.js).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): a call does not yet

@@ -959,6 +959,24 @@ function readRecorded(raw, name, recordedOn, problems) {
   };
 }
 
+/**
+ * Whether the service file's reader refuses `name = value` as a line of `table` on its own (its
+ * name, its value; not the table's cap or a second spelling of the name), so that the `y` to a new
+ * recording's diff never offers a line that would make the file an error (recorded-apis
+ * behaviour 60).
+ * @param {"headers" | "defaults"} table @param {string} name
+ * @param {string | number | boolean} value @param {string | null} [tokenHeader]
+ */
+export function keptLineRefused(table, name, value, tokenHeader = null) {
+  /** @type {{ path: Path, message: string }[]} */
+  const problems = [];
+  // A computed key is an own property, `__proto__` included, as the TOML parser makes it.
+  const raw = { [name]: typeof value === "number" ? BigInt(value) : value };
+  if (table === "headers") readHeaders(raw, tokenHeader, problems);
+  else readDefaults(raw, problems);
+  return problems.length > 0;
+}
+
 /** The most names `[defaults]` holds (recorded-apis behaviour 59). */
 export const MAX_DEFAULTS = 16;
 
