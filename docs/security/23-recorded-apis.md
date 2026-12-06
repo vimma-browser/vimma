@@ -1247,7 +1247,9 @@ to RA8 and RA12 hold as they are written.
   token or a key in a field. The agent that reads it then holds it, beyond the approved
   operations, which matters most for a conversation whose own pages lack the sign-in (M87).
   Vimma withholds only a field it knows as a derived value (RA12); which reads you approve
-  is the bound.
+  is the bound. A site's public key that its pages fetch for any visitor stays a read the
+  agent may call, such as the search key of a shop's `GET /api/algolia/signed-api-key`,
+  because it gives the agent nothing that a signed-out visitor's page does not get.
 - A conversation can bring up the sign-in question of M87 by calling a kept service, and
   the notice that names `:api set <name> shared_sign_in on`. Both are Vimma's own text, the
   question is asked once for a service, and the answer and the command are yours.

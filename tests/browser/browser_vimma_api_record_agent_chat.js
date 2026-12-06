@@ -6,8 +6,9 @@
 // docs/security/12-agents-mcp.md M94. A conversation of Vimma's own agent with a (scripted) model
 // is offered vimma_api_record in every task while a start could pass, sent with Enter or
 // ctrl+Enter; the API tools join from the request after its own recording started, and a later
-// task gets them while that seen list waits unkept. Its recording observes its own container
-// and ends with its task, the user's stop of the task and the conversation's deletion.
+// task gets them while that seen list waits unkept, as does another conversation's task sent
+// with Enter (behaviour 45), and not one sent with ctrl+Enter. Its recording observes its own
+// container and ends with its task, the user's stop of the task and the conversation's deletion.
 
 "use strict";
 
@@ -156,14 +157,19 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
       Assert.ok(toolsOf(later)[0].includes("vimma_api_propose"), "a later task can propose");
 
       // M94: another conversation's task without the grant is not told of that list; its tool
-      // list holds the record tool and no API tool. (A task sent with Enter is offered the API
-      // tools for a seen list it could propose: behaviour 45, browser_vimma_api_record_chat.js.)
+      // list holds the record tool and no API tool.
       const other = AgentChat.create({ provider: PROVIDER }).id;
       const second = script([{ reply: "ok second" }]);
       await AgentChat.send(other, second, { ask: true });
       await AgentChat.done(other);
       Assert.ok(toolsOf(second)[0].includes("vimma_api_record"), "another is offered the tool");
       for (const t of API_TOOLS) Assert.ok(!toolsOf(second)[0].includes(t), `another: no ${t}`);
+      // Behaviour 45, decision 28: the same conversation's task sent with Enter, under its
+      // grant, is offered them for that list, so that it can propose what this one recorded.
+      const third = script([{ reply: "ok third" }]);
+      await AgentChat.send(other, third);
+      await AgentChat.done(other);
+      for (const t of API_TOOLS) Assert.ok(toolsOf(third)[0].includes(t), `another, Enter: ${t}`);
 
       // A recording that the task does not stop ends with the task.
       const again = script([...START, { reply: "Started." }]);

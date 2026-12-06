@@ -2533,7 +2533,13 @@ Facts of other tools:
     conversation with nothing recorded would pay for three tools it cannot use. Rejected:
     offering them under `ctrl+Enter` too, because such a task runs without the grant and
     would learn of a seen list before any yes; the cost is one key, since the same task sent
-    with `Enter` proposes, and the picker keeps operations with no agent at all.
+    with `Enter` proposes, and the picker keeps operations with no agent at all. Rejected:
+    offering them only for a recording the conversation itself asked for (decision 35 alone),
+    because a user who records a site with `:api record`, or in one conversation, and then
+    asks the conversation in front of them to do the task, would see it fail to find the
+    recording and have to repeat the recording there; the wider list adds no reach, since
+    under a grant `vimma_api_find` lists every seen list for an MCP agent too (RA8) and every
+    proposal still asks the user.
 
 ### A recording an agent asks for
 
@@ -3390,7 +3396,9 @@ conversation too once the user allowed that for the service. Both are bounded as
   the caller started none (behaviours 47 and 52). Under a grant the refusal says that a
   recording runs, without its name or site, and `vimma_api_find` lists the seen lists, as
   before. A model's tool list holds `vimma_api_record` whether or not anything was recorded,
-  and gains the API tools only for a recording its own conversation asked for (decision 35).
+  and gains the API tools for a recording its own conversation asked for (decision 35), and,
+  for a task sent with `Enter` under the conversation's grant, for any seen list it could
+  propose (behaviour 45, decision 28); a task sent with `ctrl+Enter` gains them for no other.
 - **The limits on asking are per task and per connection.** A new task of a conversation,
   which only the user sends, and a new connection of an MCP agent start the counts and a
   no again (behaviour 49, decision 33), as a reconnect ends a mute (M3).

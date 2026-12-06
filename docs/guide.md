@@ -5000,11 +5000,12 @@ page, an element list and a click, and you answer two or three questions for the
 It takes three steps, the first two once for a site:
 
 1. **You record**, or tell an agent to ([below](#telling-an-agent-to-record-a-sites-api)). In a
-   tab of the agent workspace, signed in on the site, run `:api record shop`, use the site as
-   you would for the task (search, open a product, add it to the basket), and run
-   `:api record stop`.
+   tab of the agent workspace, signed in on the site, run `:api record shop` and answer `y`,
+   use the site as you would for the task (search, open a product, add it to the basket), and
+   run `:api record stop`.
 2. **An agent proposes** the few operations its task needs, Vimma's own or one connected over
-   MCP, and you answer one question; `k` keeps them. Or you pick them yourself, with no agent.
+   MCP, and you answer one question: `k` keeps them, `t` lets the agent try the reads first.
+   Or you pick them yourself, with no agent.
 3. **Later tasks call them.** Reads run under the agent's grant. A change asks you, and `m` on
    its question allows 50 more of the same operation.
 
@@ -5012,6 +5013,12 @@ Vimma keeps the shapes of the requests (their names, types and structure) and, o
 that went through them, only the few the site sends every time, which you see before they are
 kept. A call uses the sign-in you made on the site yourself. Only your `y` starts a recording,
 also when an agent asks for one, and only you keep what it saw; no page can.
+
+**Where it does not help.** A site whose script signs or computes each request (a signature, a
+device fingerprint, a challenge's answer) fails the first call. A site that sends its product
+data only inside HTML pages or a framework's server components, or searches on another
+company's server, leaves nothing to record for that part. The recording's stop says what it did
+not cover ([below](#what-is-recorded)), and the agent uses the site's pages there.
 
 Recording, and an agent's proposal of a recording, need agents turned on (`:mcp on`); picking
 the operations yourself does not, and Vimma's own agent calls a kept service without it. The
@@ -5226,11 +5233,12 @@ kept shop: 2 reads, 1 write · each write asks, and m on its question allows 50 
   run unasked. The agent never chooses which operations are offered.
 
 - **Vimma's own agent** proposes as an MCP agent does: in a conversation with a model, a task
-  sent with `Enter` is offered the API tools while a recording waits to be kept, and its `t`
-  reads in that conversation (`t try in this conversation, reads only`). A task sent with
-  `ctrl+Enter`, which asks before each step, gets no tool list that tells it of a recording
-  you have not kept; if a service is in force, its find names one only after your `y`. After
-  the keep the chat calls the service either way.
+  sent with `Enter` is offered the API tools while any recording waits to be kept, your own or
+  another conversation's, so you can record once and ask whichever conversation is open to do
+  the task. Its `t` reads in that conversation (`t try in this conversation, reads only`). A
+  task sent with `ctrl+Enter`, which asks before each step, gets no tool list that tells it of
+  a recording you have not kept; if a service is in force, its find names one only after your
+  `y`. After the keep the chat calls the service either way.
 
 ##### Picking operations yourself
 
