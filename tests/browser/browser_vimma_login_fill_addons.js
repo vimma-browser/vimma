@@ -437,6 +437,32 @@ add_task(async function a_tab_switch_while_auto_reads_the_add_ons_runs_nothing()
   BrowserTestUtils.removeTab(tab);
 });
 
+add_task(async function the_key_and_esc_sent_together_end_in_normal() {
+  // insert-focus behaviour 11: keys sent together keep their order. The manager focuses its
+  // field once it ran, after the Esc pressed right after the key: the Esc, the last key, wins.
+  setManager("auto");
+  const bitwarden = await install({
+    ...BITWARDEN,
+    commands: ["autofill_login"],
+    fieldCommand: "autofill_login",
+  });
+  const tab = await openPage();
+  const browser = tab.linkedBrowser;
+  /** @type {FixtureCommandRun | null} */
+  let run = null;
+  bitwarden.command("autofill_login").then((r) => (run = r));
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("l");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => run, "the manager ran its fill command");
+  await SpecialPowers.spawn(browser, [], () => {});
+  await SpecialPowers.spawn(browser, [], () => {});
+  Assert.equal(mode(), "normal", "Esc, the last key, leaves the tab in normal mode");
+  if (mode() === "insert") EventUtils.synthesizeKey("KEY_Escape");
+  BrowserTestUtils.removeTab(tab);
+  await removeAddon(bitwarden);
+});
+
 add_task(async function after_esc_the_key_runs_the_manager_and_its_field_takes_the_keys() {
   // Esc holds the tab in normal mode against the page's own focus (security K4); the key is the
   // user's own action, so a field the manager focuses in answer takes the keys.

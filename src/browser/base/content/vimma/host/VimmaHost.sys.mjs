@@ -517,6 +517,37 @@ function explicitInsertLater(browser) {
 }
 
 /**
+ * The login key's insert, counted at the key as `gi`'s is (insert-focus decision 38): the key
+ * focuses its field only once the page and the logins answered, so an Esc pressed after the key
+ * comes before that. `escaped` says whether one did. `enter`, once the field has focus, enters
+ * explicit insert, or, after such an Esc, leaves the tab in normal and blurs the page as that Esc
+ * would have, since its blur may have reached the page before the key's focus; a key asking for
+ * insert after the Esc (`i`, `gi`) keeps its own insert and focus. Returns whether it entered.
+ * @param {MozBrowser} browser
+ * @returns {{ escaped: () => boolean, enter: () => boolean }}
+ */
+function loginInsertLater(browser) {
+  const enter = explicitInsertLater(browser);
+  const before = escapes.get(browser) ?? 0;
+  const keys = insertKeys.get(browser) ?? 0;
+  const escaped = () => (escapes.get(browser) ?? 0) !== before;
+  return {
+    escaped,
+    enter: () => {
+      if (!escaped()) {
+        enter();
+        return true;
+      }
+      if ((insertKeys.get(browser) ?? 0) === keys) {
+        if (browserModes.get(browser) === "insert") setBrowserModeByUser(browser, "normal");
+        blurPage(browser);
+      }
+      return false;
+    },
+  };
+}
+
+/**
  * How long after the user's key or click a focus the page makes counts as theirs: a page that
  * opens its dialog once its server answers the click focuses the field outside any input
  * handler. The same 5 s as Firefox's transient user activation
@@ -727,9 +758,9 @@ const HOST_STATE = {
   // The runners run the user's keys: a mode they leave is left by the user.
   setBrowserMode: setBrowserModeByUser,
   blurPage,
-  enterExplicitInsert,
   insertByKey,
   explicitInsertLater,
+  loginInsertLater,
   lastFieldFrame: (browser) => lastFieldFrame.get(browser),
   elementOf,
   findOf,

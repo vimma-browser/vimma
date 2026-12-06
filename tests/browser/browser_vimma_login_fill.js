@@ -496,6 +496,124 @@ add_task(async function after_the_key_the_page_moving_focus_off_the_field_keeps_
   await done(tab);
 });
 
+/**
+ * Watches the Vimma actor's queries to the top frame of `browser` until `stop()`: `sent` holds,
+ * by message name, the last such query's answer (null when it failed).
+ * @param {MozBrowser} browser
+ */
+function watchQueries(browser) {
+  const bc = /** @type {CanonicalBrowsingContext} */ (browser.browsingContext);
+  const wg = /** @type {WindowGlobalParent} */ (bc.currentWindowGlobal);
+  const actor = wg.getActor("Vimma");
+  /** @type {Map<string, Promise<unknown>>} */
+  const sent = new Map();
+  const send = actor.sendQuery;
+  actor.sendQuery = function (/** @type {string} */ name, /** @type {unknown} */ data) {
+    const answer = send.call(this, name, data);
+    sent.set(
+      name,
+      answer.catch(() => null),
+    );
+    return answer;
+  };
+  return {
+    sent,
+    stop: () => {
+      // The actor's own sendQuery again, from its prototype.
+      delete (/** @type {{ sendQuery?: unknown }} */ (actor).sendQuery);
+    },
+  };
+}
+
+/**
+ * Presses `keys` in one go, the login key among them, and resolves once that key has done all
+ * it does in `browser`: asked the page for its login field, counted the logins, and focused the
+ * field or stopped; and once what the host sent after its answer has reached the page.
+ * @param {MozBrowser} browser
+ * @param {() => void} keys
+ */
+async function sendTogether(browser, keys) {
+  const queries = watchQueries(browser);
+  try {
+    keys();
+    await TestUtils.waitForCondition(
+      () => queries.sent.has("Vimma:LoginField"),
+      "the key asks the page for its login field",
+    );
+    await queries.sent.get("Vimma:LoginField");
+    // The key counts the site's logins next, then asks the field to open its list. The storage
+    // answers in order, so a count asked now answers after the key's, and a tick later the key
+    // has sent its next query, or stopped.
+    await Services.logins.countLoginsAsync("https://example.com", "", "");
+    await TestUtils.waitForTick();
+    const open = queries.sent.get("Vimma:LoginOpen");
+    if (open) {
+      await open;
+      await TestUtils.waitForTick();
+    }
+  } finally {
+    queries.stop();
+  }
+  await SpecialPowers.spawn(browser, [], () => {});
+  await SpecialPowers.spawn(browser, [], () => {});
+}
+
+// insert-focus behaviour 11 (#2060): keys sent together keep their order. The login key enters
+// insert only once its field has focus, after the page answered, so an Esc pressed right after
+// it came before that answer: the Esc, the last key, wins.
+add_task(async function the_key_and_esc_sent_together_end_in_normal() {
+  const tab = await openPage(page("https://example.com"));
+  const browser = tab.linkedBrowser;
+  await sendTogether(browser, () => {
+    EventUtils.synthesizeKey("g");
+    EventUtils.synthesizeKey("l");
+    EventUtils.synthesizeKey("KEY_Escape");
+  });
+  Assert.equal(mode(), "normal", "Esc, the last key, leaves the tab in normal mode");
+  Assert.equal((await pageState(browser)).focused, "", "no field has focus");
+  Assert.ok(!listOpen(), "Firefox's list is not open");
+  await done(tab);
+});
+
+add_task(async function the_key_and_esc_sent_together_from_insert_end_in_normal() {
+  const tab = await openPage(page("https://example.com"));
+  const browser = tab.linkedBrowser;
+  await focusField(browser, "pass");
+  await TestUtils.waitForCondition(() => mode() === "insert", "insert mode in the password field");
+  await sendTogether(browser, () => {
+    pressTheKey();
+    EventUtils.synthesizeKey("KEY_Escape");
+  });
+  await TestUtils.waitForCondition(
+    async () => (await pageState(browser)).focused === "",
+    "Esc's blur reached the page",
+  );
+  Assert.equal(mode(), "normal", "Esc, the last key, leaves the tab in normal mode");
+  Assert.ok(!listOpen(), "Firefox's list is not open");
+  await done(tab);
+});
+
+add_task(async function esc_and_the_key_sent_together_end_in_insert() {
+  // The other order: the key, pressed last, wins over the Esc's blur.
+  const tab = await openPage(page("https://example.com"));
+  const browser = tab.linkedBrowser;
+  await sendTogether(browser, () => {
+    EventUtils.synthesizeKey("KEY_Escape");
+    EventUtils.synthesizeKey("g");
+    EventUtils.synthesizeKey("l");
+  });
+  await TestUtils.waitForCondition(() => listOpen(), "Firefox's list opens");
+  Assert.equal(mode(), "insert", "the key, the last one, puts the tab in insert mode");
+  Assert.equal((await pageState(browser)).focused, "user", "the username field has focus");
+  await closeList();
+  EventUtils.sendString("x");
+  await TestUtils.waitForCondition(
+    async () => (await pageState(browser)).user === "x",
+    "typing reaches the username field",
+  );
+  await done(tab);
+});
+
 add_task(async function save_false_says_saved_logins_are_off() {
   const tab = await openPage(page("https://example.com"));
   await SpecialPowers.pushPrefEnv({ set: [[SAVE, false]] });

@@ -115,6 +115,9 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
      `no saved login for <host>` when Firefox has none for the field's origin, and
      `saved logins are off ([passwords] save)` when `signon.rememberSignons` is `false`; in each
      case focus and mode stay as they were.
+   - (Since changed: an `Esc` pressed right after the key, before the field has focus, is the
+     last word: the field is not focused, or loses its focus again, and the tab stays in normal
+     mode; [insert-focus](insert-focus.md), decision 38.)
 4. **A manager with a fill command.** The key runs the extension's command, exactly as that
    command's own shortcut would: the extension fills the form, and what it does with several
    matches or a locked vault is its own behaviour.
