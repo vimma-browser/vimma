@@ -803,8 +803,12 @@ Decision 27 is replaced by:
     such an `Esc` it does not focus the field if it has not yet; if it has (the page ran the
     focus first), it enters no insert and leaves the tab in normal with the page blurred, as that
     `Esc` would, since the `Esc`'s blur may have reached the page before the focus. A key asking
-    for insert after that `Esc` (`i`, `gi`) keeps its own insert and focus. An `Esc` before the
-    key leaves the key's insert and focus alone, as behaviour 11 says. A manager's run needs
+    for insert after the last `Esc` (`i`, `gi`, another login key) keeps its own insert and
+    focus. A field that took focus after the key keeps the login wait from ending by its time
+    ([keyboard-logins](keyboard-logins.md) decision 22), also when the `Esc` took that focus away,
+    since a manager may have drawn its list on it. An `Esc` before the key leaves the key's insert
+    and focus alone, as behaviour 11 says; a key that then refuses (no login field, no saved login)
+    leaves that `Esc`'s blur undone, as `gi` on a page with no field does. A manager's run needs
     nothing more: the field it focuses is the page's own after the `Esc`'s blur, which the hold of
     behaviour 6 keeps in normal mode. Rejected: leaving it to the login guard (decision 27),
     because the guard decides what an `Esc` in insert mode sends the page, not the order of the

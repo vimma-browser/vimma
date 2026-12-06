@@ -73,7 +73,6 @@ const INSECURE_ROW = "insecureWarning";
 const LOGIN_ROW = "loginWithOrigin";
 
 /**
-/**
  * The login key's insert mode in its tab, taken at the key (VimmaHost's `loginInsertLater`):
  * `escaped` says whether the user pressed Esc there since the key; `enter`, once the login field
  * has focus, puts the tab in insert mode as `gi` does, or after such an Esc takes that focus away
