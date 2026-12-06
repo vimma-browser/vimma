@@ -21,10 +21,17 @@ import {
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
 import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
-import { MAX_ONLY_IDS, isOwnHost, routeOf } from "./recorded-description.mjs";
+import {
+  MAX_ONLY_IDS,
+  changesWord,
+  isOwnHost,
+  routeOf,
+  routeTexts,
+} from "./recorded-description.mjs";
 import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
 import { keptFor } from "./recorded-constants.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
+import { quoteLikes } from "../text/strings.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
@@ -59,6 +66,8 @@ import { notCoveredText } from "./recorded-uncovered.mjs";
  *   last good index staying in force, until one succeeds (behaviour 65)
  * @property {number} [unseen]  the operations a refresh added under `only` since the user last
  *   approved (behaviour 56)
+ * @property {boolean} [confirmable]  operations were added or are gone under `only` since the
+ *   user last approved, which `:api confirm` marks as seen (recorded-apis decision 71)
  * @property {{ site: string, day: string, excluded: number, telemetry?: number, stale?: number,
  *   age?: string | null } | null} [recorded]  a recorded service's or a seen list's site, the day
  *   its recording stopped and the requests it left out (docs/specs/recorded-apis.md behaviours 8
@@ -85,6 +94,10 @@ import { notCoveredText } from "./recorded-uncovered.mjs";
  * @property {boolean} active   never
  * @property {"tokens"} [section]  the section of the tokens without a service (behaviour 64);
  *   the services' rows have none
+ * @property {string} hint  the hint line while the row is selected: only the keys that act on
+ *   it (docs/specs/recorded-apis.md decision 71)
+ * @property {true} [pick]  PICK_KEY on the row opens the picker of its operations: a seen list's
+ *   or a kept recorded service's (decision 71)
  */
 
 /**
@@ -127,14 +140,124 @@ const telemetryText = (/** @type {number | undefined} */ n) =>
   n ? `${n} request${n === 1 ? "" : "s"} not recorded (telemetry)` : "";
 
 /**
- * What a seen list is for and how it goes (recorded-apis behaviours 14, 16 and 20): an agent's
- * proposal, or the picker that PICK_KEY opens from its view (`here` in the view itself).
- * @param {string} name  shown already
+ * What a seen list is for (recorded-apis behaviours 14, 16 and 20, decision 71): the picker that
+ * PICK_KEY opens from its row or its view (`here` in the view itself), or an agent's proposal.
+ * The user's own step first, because it is the one a person can take now.
  * @param {{ here?: boolean }} [options]
  */
-const seenUse = (name, { here = false } = {}) =>
-  `an agent proposes the operations it needs, or ${PICK_KEY} ${here ? "picks them here" : "in its view picks them"}; ` +
-  `:api remove ${name} forgets the list`;
+const seenUse = ({ here = false } = {}) =>
+  `${PICK_KEY} picks the operations to keep${here ? " here" : ""}, or an agent proposes them`;
+
+/**
+ * The facts that decide which keys act on a row or in a view (decision 71).
+ * @typedef {object} KeyFacts
+ * @property {ApiRowState | "token"} state  `proposed` for a kept file with `proposed = true`
+ * @property {string} name
+ * @property {boolean} recorded  a recorded service, a seen list or a recorded try
+ * @property {boolean} write
+ * @property {boolean} tokenTry  a running try of `:api add` of a service that takes a token:
+ *   the one try `:api token` takes (behaviour 45)
+ * @property {boolean} unseen  operations added or gone since they were approved (behaviour 56)
+ * @property {boolean} off  turned off (behaviour 58), which `:api refresh` refuses
+ */
+
+/**
+ * The keys that act where the user is (recorded-apis decision 71), in the hint's order: on the
+ * list's row (`row`, with Enter and `d`) or in the service's view. A key left out still says why
+ * when pressed (apiRowKey), but the hint names only those that do something, since a hint of
+ * twelve keys of which half refuse taught the user to read none of it.
+ * @param {KeyFacts} f @param {boolean} row
+ * @returns {string[]}  as formatKey writes them
+ */
+function keysOf(f, row) {
+  const copy = isServiceName(f.name) ? ["y"] : [];
+  const path = copy.length ? ["shift+y"] : [];
+  /** @type {string[]} */
+  let keys;
+  if (f.state === "token") return row ? ["d"] : [];
+  if (f.state === SEEN_STATE) keys = ["enter", PICK_KEY, "l", ...copy, "d"];
+  else if (f.state === "error") keys = ["enter", "l", "o", ...copy, ...path, "d"];
+  else if (f.state === "tried" || f.state === "tried, ended") {
+    keys = ["enter", ...(f.tokenTry && !f.recorded ? ["t"] : []), "l", ...copy];
+  } else {
+    // A recorded service takes no token and is refreshed by a new recording (behaviours 24 and
+    // 29); `c` confirms a proposal, or records the operations a refresh added as seen.
+    // `w` cannot turn writes on before `c` confirms a proposal (agent-apis behaviour 43), and
+    // an off service is not refreshed (behaviour 58).
+    const confirms = f.state === "proposed" || (!f.recorded && f.unseen);
+    keys = [
+      "enter",
+      ...(f.recorded ? [PICK_KEY] : ["t"]),
+      ...(f.state !== "proposed" || f.write ? ["w"] : []),
+      ...(confirms ? ["c"] : []),
+      ...(f.recorded || f.off ? [] : ["r"]),
+      "l",
+      "o",
+      ...copy,
+      ...path,
+      "d",
+    ];
+  }
+  return row ? keys : keys.filter((k) => k !== "enter" && k !== "d");
+}
+
+/**
+ * A key as the hint names it (decision 71): `w` by what it does now, `d` by what it does to a
+ * seen list or a token, which is to forget it, and to a file, which is to move it aside.
+ * @param {string} key @param {KeyFacts} f
+ */
+function keyWords(key, f) {
+  switch (key) {
+    case "enter":
+      return "Enter view";
+    case PICK_KEY:
+      return `${PICK_KEY} pick operations`;
+    case "w":
+      return `w turn writes ${f.write ? "off" : "on"}`;
+    case "d":
+      return f.state === SEEN_STATE || f.state === "token" ? "d forget" : "d remove";
+    case "shift+y":
+      return "Y path";
+    default:
+      return `${key} ${KEY_WORDS[key] ?? ""}`;
+  }
+}
+
+/** @type {Record<string, string>} */
+const KEY_WORDS = {
+  t: "token",
+  c: "confirm",
+  r: "refresh",
+  l: "log",
+  o: "file",
+  y: "name",
+};
+
+/**
+ * Whether a row or view is a running try of `:api add`, whose token `:api token` takes: an
+ * agent's try or an ended one takes none (ApiHost.tryTokenTarget).
+ * @param {string} state @param {string | undefined} by  the row's `by`
+ */
+const addTry = (state, by) => state === "tried" && !!by && !by.startsWith("agent ");
+
+/** The list's own keys, after a row's. */
+const LIST_NAV = "j/k move · / search · Esc close";
+
+/** The view's own keys, after its service's. */
+const VIEW_NAV = "j/k scroll · Esc or q back to the list";
+
+/**
+ * The hint of the list while no row is selected (an empty list): its own keys.
+ */
+export const API_LIST_HINT = LIST_NAV;
+
+/**
+ * The hint line for `f` (decision 71): the keys that act, then the list's or the view's own.
+ * @param {KeyFacts} f @param {boolean} row
+ */
+function hintOf(f, row) {
+  return [...keysOf(f, row).map((k) => keyWords(k, f)), row ? LIST_NAV : VIEW_NAV].join(" · ");
+}
 
 /**
  * The start of the row id of a token without a service (behaviour 64): with a `/`, which no file
@@ -200,13 +323,14 @@ export function apiItems(rows, today = "") {
       let parts;
       const rec = r.recorded;
       if (r.state === SEEN_STATE && rec) {
-        // recorded-apis behaviour 14: shapes in memory, not a file; the user's step is none.
+        // recorded-apis behaviour 14: shapes in memory, not a file. Decision 71: the next step
+        // first, so that a row cut at the dialog's width still shows it.
         parts = [
+          seenUse(),
+          r.operations ?? "",
           shownName(rec.site),
           `recorded ${rec.day}`,
-          r.operations ?? "",
           ...[excludedText(rec.excluded), telemetryText(rec.telemetry)].filter(Boolean),
-          seenUse(shownName(r.name)),
         ];
       } else if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
       else if (r.state === "tried" || r.state === "tried, ended") {
@@ -279,6 +403,16 @@ export function apiItems(rows, today = "") {
           file,
         ];
       }
+      /** @type {KeyFacts} */
+      const facts = {
+        state: r.state,
+        name: r.name,
+        recorded: !!rec,
+        write: r.write,
+        tokenTry: addTry(r.state, r.by) && (r.auth === "token" || r.auth === "basic"),
+        unseen: !!(r.confirmable ?? r.unseen),
+        off: !!r.off,
+      };
       return {
         kind: /** @type {const} */ ("api"),
         apiId:
@@ -291,6 +425,9 @@ export function apiItems(rows, today = "") {
         state: r.state,
         detail: parts.join(" · "),
         active: false,
+        hint: hintOf(facts, true),
+        // Decision 71: PICK_KEY on the row opens the picker its view opens.
+        ...(keysOf(facts, true).includes(PICK_KEY) ? { pick: /** @type {const} */ (true) } : {}),
       };
     });
 }
@@ -360,7 +497,7 @@ export function apiRowKey(key, row) {
   // recorded-apis behaviour 14: a seen list is shapes in memory, with no file, token or write.
   if (row.state === SEEN_STATE) {
     return {
-      refuse: `${shown}: a seen list has no file; ${seenUse(shown).replace("; ", ", and ")}`,
+      refuse: `${shown}: a seen list has no file; ${seenUse()}, and :api remove ${shown} forgets the list`,
     };
   }
   if (key === "o" || key === "shift+y") {
@@ -497,25 +634,35 @@ export function addQuestion(p, operations, signIn = "no token", outside = 0) {
  * `:api confirm`'s y/N question (behaviour 43, decision 38): `base` and `spec` whole, because the
  * confirmation is the look at the origin an agent chose, the purpose as an escaped string, the
  * operation count when the index is cached, and the one line `y` removes.
- * A recorded service's (recorded-apis behaviour 21, gap G11) names its site in place of `base`
- * and `spec`, and its operations by id, reads first, as its proposal's question did.
+ * A recorded service's (recorded-apis behaviour 21, gap G11, decision 71) names its site in place
+ * of `base` and `spec`, the purpose first, and its operations by method and path (routeTexts),
+ * reads then changes, as its proposal's question does (behaviour 17); an id `routes` does not
+ * hold is named by its id.
  * @param {{ name: string, base: string, spec: string, purpose: string | null,
  *   operations: string | null, recorded?: { site: string, reads: readonly string[],
- *   writes: readonly string[] } }} s
+ *   writes: readonly string[], routes?: readonly (readonly string[])[] } }} s
  */
 export function confirmQuestion(s) {
   // Only a service an agent proposed is confirmed, so its purpose is the agent's words.
   const purpose = s.purpose === null ? "" : `the agent says ${JSON.stringify(s.purpose)} · `;
   if (s.recorded) {
     const { site, reads, writes } = s.recorded;
-    const ids = [
-      ...(reads.length ? [`${reads.map(shownName).join(", ")} (reads)`] : []),
-      ...(writes.length ? [`${writes.map(shownName).join(", ")} (writes, asked)`] : []),
-    ].join("; ");
+    const shown = routeTexts([...reads, ...writes], s.recorded.routes ?? []);
+    const of = (/** @type {readonly string[]} */ ids) =>
+      ids.map((id) => shownName(shown.get(id) ?? id)).join(", ");
+    // The purpose is the agent's words: a quote look-alike in it is escaped, as the proposal's
+    // question escapes it, so that it cannot seem to end the quotes before Vimma's facts.
+    const forWhat =
+      s.purpose === null ? "" : ` for ${shownName(quoteLikes(JSON.stringify(s.purpose)))}`;
+    // The count first, where a line cut at the bar's width still shows it.
+    const listed = [
+      s.operations ?? "not indexed yet",
+      ...(reads.length ? [`${counted(reads.length, "read")} (${of(reads)})`] : []),
+      ...(writes.length ? [`${changesWord(writes.length)} (${of(writes)})`] : []),
+    ].join(" · ");
     return (
-      `confirm API ${s.name} (recorded) on ${shownName(site)}? ${purpose}` +
-      `${s.operations ?? "not indexed yet"}${ids ? `: ${ids}` : ""} · y removes proposed = true ` +
-      `from ${APIS_DIR}/${serviceFileName(s.name)} y/N`
+      `confirm API ${s.name} on ${shownName(site)}${forWhat}? ${listed} · y removes ` +
+      `proposed = true from ${APIS_DIR}/${serviceFileName(s.name)} y/N`
     );
   }
   return (
@@ -647,6 +794,7 @@ export function baseQuestion(b) {
  *   notCovered?: NotCovered | null, signIn: boolean | null,
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
+ *   graphql?: { name: string | null } | null,
  *   read: boolean, seen: number, approved: boolean, accept?: string,
  *   contentType?: string }[],
  *   values?: readonly { name: string, value: string, used: boolean, search?: boolean,
@@ -688,9 +836,10 @@ function onlyEntries(only) {
  * a sync or an agent chose is escaped as the list escapes it.
  * @param {ApiViewData} v
  * @param {string} today  the local date (localDay): a token's expiry, a last call's day
- * @returns {{ title: string, lines: ViewLine[], pick?: true, kept?: true }}  `pick`: a seen
- *   list's or a kept recorded service's, from which PICK_KEY opens the picker (recorded-apis
- *   behaviour 20, decision 63); `kept`: the kept service's
+ * @returns {{ title: string, lines: ViewLine[], hint: string, pick?: true, kept?: true }}
+ *   `hint`: the keys that act in this view (recorded-apis decision 71); `pick`: a seen list's or
+ *   a kept recorded service's, from which PICK_KEY opens the picker (recorded-apis behaviour 20,
+ *   decision 63); `kept`: the kept service's
  */
 export function serviceView(v, today) {
   const name = shownName(v.name);
@@ -706,12 +855,22 @@ export function serviceView(v, today) {
   /** @param {string} label @param {string} text */
   const problem = (label, text) => lines.push({ label, text, problem: true });
 
+  const rec = v.recorded;
+  /** @type {KeyFacts} */
+  const facts = {
+    state: v.state === "kept" && v.proposed ? "proposed" : v.state,
+    name: v.name,
+    recorded: !!rec,
+    write: !!v.write,
+    tokenTry: addTry(v.state, v.by) && (v.auth === "token" || v.auth === "basic"),
+    unseen: !!(v.seen?.added.length || v.seen?.gone.length),
+    off: !!v.off,
+  };
   const state =
     v.state === "error"
       ? "error, not in force"
       : [v.state, ...(v.proposed ? ["proposed"] : []), ...(v.off ? ["off"] : [])].join(", ");
   line("state", v.by ? `${state} · by ${shownName(v.by)}` : state);
-  const rec = v.recorded;
   if (rec) {
     recordedHead(rec, line);
     // recorded-apis behaviours 29 and 31: each with the remedy, a new recording.
@@ -721,8 +880,8 @@ export function serviceView(v, today) {
     if (v.state === SEEN_STATE) {
       recordedOperations(rec, line);
       recordedValues(rec, line);
-      line("file", `none: ${seenUse(name, { here: true }).replace("; ", " (")})`);
-      return { title: `API ${name}`, lines, pick: true };
+      line("file", `none: ${seenUse({ here: true })} (:api remove ${name} forgets the list)`);
+      return { title: `API ${name}`, lines, pick: true, hint: hintOf(facts, false) };
     }
     // recorded-apis behaviours 24 and 42: a conversation's calls use its own sign-in unless
     // the file lets every conversation use the agent workspace's.
@@ -804,10 +963,22 @@ export function serviceView(v, today) {
   const cut = ops?.truncated ? ", the description had more" : "";
   let only = notRead;
   if (v.only && v.only.length) {
+    // recorded-apis decision 71: a recorded service's by method and path, as its operation lines
+    // and its questions name them; the ids stay on the operation lines, which agents read.
+    const entries = rec
+      ? (() => {
+          const site = rec.site;
+          const shown = routeTexts(
+            v.only,
+            rec.operations.map((op) => [op.id, ...routeOf(op, site)]),
+          );
+          return v.only.map((id) => shown.get(id) ?? id);
+        })()
+      : v.only;
     only = ops
       ? `${grouped(ops.kept)} of ${grouped(ops.total)} operation${ops.total === 1 ? "" : "s"} ` +
-        `(${onlyEntries(v.only)})${cut}`
-      : `${onlyEntries(v.only)} (not indexed yet)`;
+        `(${onlyEntries(entries)})${cut}`
+      : `${onlyEntries(entries)} (not indexed yet)`;
   } else if (v.only) {
     only = `none: every operation (${ops ? `${grouped(ops.total)}${cut}` : "not indexed yet"})`;
   }
@@ -867,8 +1038,11 @@ export function serviceView(v, today) {
   );
   if (v.error) lines.push({ label: "error", text: shownName(v.error), problem: true });
   // Decision 61: a kept recorded service's operations are picked again from its view.
-  if (rec && v.state === "kept") return { title: `API ${name}`, lines, pick: true, kept: true };
-  return { title: `API ${name}`, lines };
+  const hint = hintOf(facts, false);
+  if (rec && v.state === "kept") {
+    return { title: `API ${name}`, lines, pick: true, kept: true, hint };
+  }
+  return { title: `API ${name}`, lines, hint };
 }
 
 /**
@@ -938,13 +1112,18 @@ const valueText = (s) =>
  */
 function recordedValues(rec, line) {
   const plain = valueText;
+  // Decision 71: the operations a value goes with by method and path, as the lines above name them.
+  const routes = routeTexts(
+    rec.operations.map((op) => op.id),
+    rec.operations.map((op) => [op.id, ...routeOf(op, rec.site)]),
+  );
   for (const { name, value, used, search, ops } of rec.values ?? []) {
     // Decision 51: a line of a search's words is the file's, and is never sent. Decision 61: a
     // seen list's value kept per operation names the operations a keep writes it for.
     const mark = search
       ? " · never sent: a search's words are the agent's"
       : ops?.length
-        ? ` · with ${ops.map((id) => shownName(id)).join(", ")}`
+        ? ` · with ${ops.map((id) => shownName(routes.get(id) ?? id)).join(", ")}`
         : used
           ? ""
           : " · no operation takes it";
@@ -972,7 +1151,9 @@ export const PICK_KEY = "p";
  * @property {string | null} unpickable  why it cannot be kept (Vimma cannot send it, or it is
  *   off the site's own hosts), or null
  * @property {string} method  the method shown after a label (`no question (your choice) · POST`)
- * @property {string} detail  its method, host and path template, and its field names
+ * @property {string} route  its method and path as a person reads it (routeTexts, escaped): the
+ *   row's text and the name its notices use (decision 71)
+ * @property {string} detail  its method, host and path template, its field names, and its id
  */
 
 /**
@@ -1022,6 +1203,8 @@ function pickDetail(op) {
   } else if (op.body?.type === "other") parts.push(`body ${op.body.contentType}`);
   if (typeof op.accept === "string") parts.push(`sends Accept ${op.accept}`);
   if (typeof op.contentType === "string") parts.push(`sends Content-Type ${op.contentType}`);
+  // Decision 71: the id last, which agents name the operation by and the row no longer shows.
+  parts.push(`id ${op.id}`);
   // A page's requests made every part of it (the spec's "A page can plant only shapes").
   return shownName(parts.join(" · "));
 }
@@ -1046,6 +1229,10 @@ function pickDetail(op) {
 export function pickState(name, description, values = null, kept = null, isSearch = () => false) {
   // Decision 61: the values kept per operation are listed by the marks, as keptFor writes them.
   const scoped = values?.scoped ?? [];
+  const routes = routeTexts(
+    description.operations.map((op) => op.id),
+    description.operations.map((op) => [op.id, ...routeOf(op, description.site)]),
+  );
   const rows = description.operations.map((op) => {
     const relabel = relabelRefusal(op);
     /** @type {string | null} */
@@ -1061,6 +1248,7 @@ export function pickState(name, description, values = null, kept = null, isSearc
       search: relabel === null && isSearch(op),
       unpickable,
       method: shownName(op.method),
+      route: shownName(routes.get(op.id) ?? op.id),
       detail: pickDetail(op),
     };
   });
@@ -1151,7 +1339,7 @@ export function pickKey(state, key, { repeat = false } = {}) {
     return { state: selected === state.selected ? state : { ...state, selected } };
   };
   const row = state.rows[state.selected];
-  const shown = row ? shownName(row.id) : "";
+  const shown = row ? row.route : "";
   switch (key) {
     case "j":
     case "down":
@@ -1263,7 +1451,8 @@ export function pickKeepLabel(state) {
   const nWrites = kept.length - nReads;
   const what = [
     ...(nReads ? [counted(nReads, "read")] : []),
-    ...(nWrites ? [counted(nWrites, "write")] : []),
+    // Decision 71: in the words of a proposal's question (behaviour 17).
+    ...(nWrites ? [changesWord(nWrites)] : []),
   ].join(", ");
   const values = pickValues(state).length;
   const above = values ? ` · sends ${counted(values, "fixed value")}` : "";
@@ -1279,9 +1468,7 @@ export function pickKeepLabel(state) {
  */
 export function pickKeptValues(state) {
   const values = pickValues(state);
-  return values.length
-    ? `keeps ${counted(values.length, "value")} the site sent every time: ${values.join(", ")}`
-    : "";
+  return values.length ? `always sends ${values.join(", ")}, as the site did` : "";
 }
 
 /**
@@ -1297,8 +1484,9 @@ export function pickDefaultPurpose(state) {
 
 /**
  * What the picker draws (recorded-apis behaviour 20): its title with the count marked, and one
- * line a row: whether it is marked, its id, whether it reads or writes (`no question (your
- * choice)` for one `r` labelled), and for the selected row its method, path template and field names.
+ * line a row: whether it is marked, its method and path (decision 71), whether it reads or
+ * writes (`no question (your choice)` for one `r` labelled), and for the selected row its method,
+ * host and path template, field names and id.
  * @param {PickState} state
  * @returns {{ title: string, rows: { id: string, marked: boolean, selected: boolean,
  *   problem: boolean, text: string, kind: string, detail: string | null }[] }}
@@ -1316,7 +1504,7 @@ export function pickLines(state) {
       marked: marked.has(r.id),
       selected: i === state.selected,
       problem: !!r.unpickable,
-      text: shownName(r.id),
+      text: r.route,
       kind: r.unpickable
         ? r.unpickable.startsWith("Vimma")
           ? "cannot be sent"
@@ -1410,6 +1598,18 @@ export function tokenItems(tokens) {
       display: shownName(t.name),
       state: /** @type {const} */ ("token"),
       detail: [...bound, why, "d forgets it"].join(" · "),
+      hint: hintOf(
+        {
+          state: "token",
+          name: t.name,
+          recorded: false,
+          write: false,
+          tokenTry: false,
+          unseen: false,
+          off: false,
+        },
+        true,
+      ),
       active: false,
       section: /** @type {const} */ ("tokens"),
     };

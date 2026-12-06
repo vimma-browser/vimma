@@ -57,6 +57,20 @@ const MUTATION = "api:mutation-PlaceOrder";
 const UNKNOWN = "api:unknown-Basket";
 const UPLOAD = "post-api-upload";
 
+/**
+ * Each as the picker names it (recorded-apis decision 71): by method and path, the host only
+ * when it is not the site's, and a GraphQL operation's name after it.
+ */
+const ROUTE: Record<string, string> = {
+  [GET]: "GET /api/products/{p1}",
+  [POST]: "POST /api/search",
+  [BASKET]: "POST /api/basket/items",
+  [DELETE]: "DELETE /api/basket/items/{p1}",
+  [MUTATION]: "POST api.shop.example/graphql PlaceOrder",
+  [UNKNOWN]: "POST api.shop.example/graphql Basket",
+  [UPLOAD]: "POST /api/upload",
+};
+
 /** The fixture's shop with the writes a picker must tell apart, sorted by id as a recording is. */
 function seen(): RecordedDescription {
   const ops = [
@@ -221,12 +235,12 @@ describe("the picker of a seen list (behaviour 20)", () => {
   test("r on a search says what the label does and how to undo it (decision 65)", () => {
     const r = pickKey(after(to(POST)), "r");
     expect(r && "say" in r ? r.say : null).toBe(
-      `${POST} will run without a question: only for a request that reads, such as a search. ` +
+      `${ROUTE[POST]} will run without a question: only for a request that reads, such as a search. ` +
         "r again undoes it",
     );
     const s = after([...to(POST), "r"]);
     const off = pickKey(s, "r");
-    expect(off && "say" in off ? off.say : null).toBe(`${POST} asks before each call again`);
+    expect(off && "say" in off ? off.say : null).toBe(`${ROUTE[POST]} asks before each call again`);
   });
 
   test("r on a write that does not read as a search asks for r again first (decision 65)", () => {
@@ -235,14 +249,14 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(first.state.reads).toEqual([]);
     expect(first.state.marked).toEqual([]);
     expect(first.say).toBe(
-      `${BASKET} does not look like a search: if it changes something, such as a basket, ` +
+      `${ROUTE[BASKET]} does not look like a search: if it changes something, such as a basket, ` +
         "it would change it without a question. r again to label it anyway",
     );
     const second = pickKey(first.state, "r");
     if (!second || !("state" in second)) throw new Error("r keeps the picker open");
     expect(second.state.reads).toEqual([BASKET]);
     expect(second.state.marked).toEqual([BASKET]);
-    expect(second.say).toContain(`${BASKET} will run without a question`);
+    expect(second.say).toContain(`${ROUTE[BASKET]} will run without a question`);
     // A held r is not the second press, and a held Enter keeps nothing.
     const held = pickKey(first.state, "r", { repeat: true });
     expect(held && "state" in held ? held.state.reads : null).toEqual([]);
@@ -274,7 +288,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     ] as const) {
       const s = after(to(id));
       const r = pickKey(s, "r");
-      expect(r && "say" in r ? r.say : null, id).toContain(`${id}: ${why}`);
+      expect(r && "say" in r ? r.say : null, id).toContain(`${ROUTE[id]}: ${why}`);
       expect(r && "state" in r ? r.state : null).toBe(s);
     }
   });
@@ -284,7 +298,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     for (const key of ["space", "r"]) {
       const r = pickKey(s, key);
       expect(r && "say" in r ? r.say : null).toBe(
-        `${UPLOAD}: Vimma did not record enough of it to send it, so it cannot be kept`,
+        `${ROUTE[UPLOAD]}: Vimma did not record enough of it to send it, so it cannot be kept`,
       );
       expect(r && "state" in r ? r.state.marked : null).toEqual([]);
     }
@@ -324,10 +338,10 @@ describe("the picker of a seen list (behaviour 20)", () => {
       "keep shop (2 reads) for: ",
     );
     expect(pickKeepLabel(after([...to(BASKET), "space", ...to(GET), "space"]))).toBe(
-      "keep shop (1 read, 1 write) for: ",
+      "keep shop (1 read, 1 change, asked each time) for: ",
     );
     expect(pickKeepLabel(after([...to(BASKET), "space", ...to(POST), "space"]))).toBe(
-      "keep shop (2 writes) for: ",
+      "keep shop (2 changes, asked each time) for: ",
     );
   });
 
@@ -343,7 +357,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     // the label counts them, so that the count shows however the list above scrolls.
     expect(pickKeepLabel(s)).toBe("keep shop (1 read · sends 2 fixed values) for: ");
     expect(pickKeptValues(s)).toBe(
-      "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
+      "always sends storeId K204, X-Shop-Build 25104, as the site did",
     );
     // Escaped and quoted when they hold more than an id's characters, as a question shows them,
     // and every one listed: no question follows the picker's keep to show the rest.
@@ -355,7 +369,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
       ],
     });
     const listed = pickKeptValues(after([...to(GET, many), "space"], many));
-    expect(listed).toContain('keeps 8 values the site sent every time: "odd\\u202e" "a, b", n0 x,');
+    expect(listed).toContain('always sends "odd\\u202e" "a, b", n0 x,');
     expect(listed).toContain("n5 x, n6 x");
     expect(listed).not.toContain("more");
     expect(pickKeptValues(pickState("shop", seen()))).toBe("");
@@ -375,11 +389,9 @@ describe("the picker of a seen list (behaviour 20)", () => {
       pickState("shop", seen(), values),
     );
     expect(pickKeepLabel(one)).toBe("keep shop (1 read · sends 2 fixed values) for: ");
-    expect(pickKeptValues(one)).toBe(
-      "keeps 2 values the site sent every time: assortment FI, lang fi_FI",
-    );
+    expect(pickKeptValues(one)).toBe("always sends assortment FI, lang fi_FI, as the site did");
     const both = after([...to(POST, one), "space"], one);
-    expect(pickKeptValues(both)).toBe("keeps 1 value the site sent every time: assortment FI");
+    expect(pickKeptValues(both)).toBe("always sends assortment FI, as the site did");
   });
 
   test("Esc and q go back to the view", () => {
@@ -408,7 +420,9 @@ describe("the picker of a seen list (behaviour 20)", () => {
     }
   });
 
-  test("the lines: the mark, the id and its kind; the selected row adds method, path and fields", () => {
+  // Decision 71: a row leads with its method and path, which a person checks against the address
+  // bar; the id, which agents name it by, ends the selected row's detail.
+  test("the lines: the mark, the route and its kind; the selected row adds host, fields, id", () => {
     const s = after([...to(POST), "r", ...to(GET), "space"]);
     const { title, rows } = pickLines(s);
     expect(title).toBe("Pick from shop on shop.example · 2 of 8 marked");
@@ -418,7 +432,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
       marked: true,
       selected: false,
       problem: false,
-      text: POST,
+      text: "POST /api/search",
       kind: "no question (your choice) · POST",
       detail: null,
     });
@@ -427,12 +441,18 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(line(UPLOAD)).toMatchObject({ kind: "cannot be sent", problem: true });
     const selected = rows.find((r) => r.selected);
     expect(selected?.id).toBe(GET);
-    expect(selected?.detail).toBe("GET shop.example/api/products/{p1} · query lang");
+    expect(selected?.text).toBe("GET /api/products/{p1}");
+    expect(selected?.detail).toBe(
+      "GET shop.example/api/products/{p1} · query lang · id get-api-products-p1",
+    );
     const post = pickLines(after(to(POST))).rows.find((r) => r.selected);
-    expect(post?.detail).toBe("POST shop.example/api/search · query lang · body first, q");
+    expect(post?.detail).toBe(
+      "POST shop.example/api/search · query lang · body first, q · id post-api-search",
+    );
     const mutation = pickLines(after(to(MUTATION))).rows.find((r) => r.selected);
     expect(mutation?.detail).toBe(
-      "POST api.shop.example/graphql · GraphQL mutation PlaceOrder · variables method",
+      "POST api.shop.example/graphql · GraphQL mutation PlaceOrder · variables method · " +
+        "id api:mutation-PlaceOrder",
     );
   });
 
@@ -440,7 +460,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     const anon = gql({ id: "api:query" }, { name: null as unknown as string });
     const [row] = pickLines(pickState("shop", { ...SHOP, operations: [anon] })).rows;
     expect(row?.detail).toBe(
-      "POST api.shop.example/graphql · GraphQL query · variables first, term",
+      "POST api.shop.example/graphql · GraphQL query · variables first, term · id api:query",
     );
   });
 
@@ -457,15 +477,23 @@ describe("the picker of a seen list (behaviour 20)", () => {
     const [row] = pickLines(pickState("shop", { ...SHOP, operations: [sent] })).rows;
     expect(row?.detail).toBe(
       "POST shop.example/api/list · body product · sends Accept application/x.shop+json · " +
-        "sends Content-Type application/vnd.shop+json",
+        "sends Content-Type application/vnd.shop+json · id post-api-list",
     );
+  });
+
+  test("two operations on the same method and path are told apart by their ids", () => {
+    const a = rest({ id: "get-api-x-a", path: "/api/x" });
+    const b = rest({ id: "get-api-x-b", path: "/api/x", query: ["page"] });
+    const { rows } = pickLines(pickState("shop", { ...SHOP, operations: [a, b] }));
+    expect(rows.map((r) => r.text)).toEqual(["GET /api/x get-api-x-a", "GET /api/x get-api-x-b"]);
   });
 
   test("a page's text in a line is escaped as the list escapes it", () => {
     const odd = rest({ id: "get-api-x", path: "/api/‮evil", query: ["a\u0007b"] });
     const s = pickState("shop", { ...SHOP, operations: [odd] });
     const [row] = pickLines(s).rows;
-    expect(row?.detail).toBe("GET shop.example/api/\\u202eevil · query a\\u0007b");
+    expect(row?.text).toBe("GET /api/\\u202eevil");
+    expect(row?.detail).toBe("GET shop.example/api/\\u202eevil · query a\\u0007b · id get-api-x");
   });
 
   test("a seen list's view tells how to pick and offers the picker", () => {
@@ -503,7 +531,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(view.lines.at(-1)).toEqual({
       label: "file",
       text:
-        "none: an agent proposes the operations it needs, or p picks them here " +
+        "none: p picks the operations to keep here, or an agent proposes them " +
         "(:api remove shop forgets the list)",
     });
   });

@@ -98,6 +98,7 @@ import {
   isOwnHost,
   needsCookie,
   readDescription as readRecordedText,
+  routeOf,
 } from "../core/recorded-description.mjs";
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
@@ -1994,6 +1995,8 @@ function recordedView(description, index, only, signIn, values = null) {
       method: op.method,
       host: op.host,
       path: op.path,
+      // recorded-apis decision 71: a GraphQL operation's name, which its route shows.
+      ...(op.graphql ? { graphql: { name: op.graphql.name } } : {}),
       read: !recordedWrite(index, op.id),
       seen: op.seen,
       approved: only === null || only.includes(op.id),
@@ -5173,9 +5176,9 @@ export const ApiHost = {
    * @param {string} name
    * `ids`: the operations in force under `only` now, which a yes records as seen.
    * `recorded`: a recorded service's site and operations, which its question names
-   * (recorded-apis gap G11).
+   * (recorded-apis gap G11), each with its method and path (recorded-apis decision 71).
    * @returns {Promise<{ service: ApiService, operations: string | null, ids: string[] | null,
-   *   recorded?: { site: string, reads: string[], writes: string[] } }
+   *   recorded?: { site: string, reads: string[], writes: string[], routes: string[][] } }
    *   | { seen: ApiService, ids: string[], added: string[], gone: string[] }
    *   | { error: string }>}
    */
@@ -5192,6 +5195,7 @@ export const ApiHost = {
       const r = await keptRecorded(service);
       if ("error" in r) return { error: `${name}: ${r.error}` };
       const writes = service.only.filter((id) => recordedWrite(r.index, id));
+      const site = r.description.site;
       return {
         service,
         operations: operationsText(countsOf(r.index, service, service.only)),
@@ -5200,6 +5204,9 @@ export const ApiHost = {
           site: service.site ?? "",
           reads: service.only.filter((id) => !writes.includes(id)),
           writes,
+          routes: r.description.operations
+            .filter((op) => service.only.includes(op.id))
+            .map((op) => [op.id, ...routeOf(op, site)]),
         },
       };
     }
@@ -5908,6 +5915,7 @@ export const ApiHost = {
         let operations = null;
         let wider = "";
         let unseen = 0;
+        let confirmable = false;
         /** @type {string | null} */
         let error = null;
         /** @type {number | null} */
@@ -5924,7 +5932,10 @@ export const ApiHost = {
             const count = (only) => operationsText(countsOf(entry.index, s, only));
             operations = count(s.only);
             if (w) wider = count(w.service.only);
-            unseen = (await opsSinceApproved(s, entry.index))?.added.length ?? 0;
+            const since = await opsSinceApproved(s, entry.index);
+            unseen = since?.added.length ?? 0;
+            // recorded-apis decision 71: `c` marks operations gone since too (confirmPlan).
+            confirmable = !!since && (since.added.length > 0 || since.gone.length > 0);
           }
           // Behaviour 65: since when; why, too, when no index says what the service has.
           unreachable = problem?.since ?? null;
@@ -5948,6 +5959,7 @@ export const ApiHost = {
           off: !s.enabled,
           operations,
           unseen,
+          ...(confirmable ? { confirmable } : {}),
           unreachable,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
           paused: rates.servicePause(s, Date.now()),

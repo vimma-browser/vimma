@@ -399,7 +399,9 @@ time`, in the words of behaviour 17's.) (Since changed: a widening of a kept rec
     63.) (Since changed: `j` and `k` move in the picker and Enter keeps; `r` says that the
     operation will run without a question and that `r` again undoes it, and on a write that
     Vimma does not read as a search it labels only at a second `r`; an empty purpose keeps with
-    the site and the day of the recording; decision 65.)
+    the site and the day of the recording; decision 65.) (Since changed: `p` on the seen list's row in `:api`
+    opens the picker too, and the picker names each operation by its method and path, its id in
+    the selected row's detail; decision 71.)
 
 ### A kept recorded service
 
@@ -3858,6 +3860,43 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     question shows. Rejected: `k` over a tried widening with the earlier operations added to
     the question, because one question would then answer for operations the user tried
     under another.
+
+71. **`:api` names only the keys that act where the user is, and a row leads with its next
+    step.** The list's hint named twelve keys on every row, and on a recorded one `t`, `r` and
+    `c` only said why they did nothing; a seen list's row ended in its step, which the dialog
+    cut at 1280 pixels while the name column left an empty middle. So:
+    - **The hint follows the selected row, and the view's its service.** It names the keys
+      that act, in the order of behaviour 61 of agent-apis: a seen list `Enter`, `p`, `l`, `y`
+      and `d` (which forgets it); a kept recorded service `p`, `w`, `l`, `o`, `y`, `Y` and `d`,
+      with `c` only while `proposed = true` holds; a service with a description adds `t` and
+      `r` in place of `p`, `r` only while it is on, and `c` while it is proposed or has
+      operations added or gone to mark as seen; a try `Enter`, `l`, `y`, and `t` on a running
+      try of `:api add` that takes a token; a file with an error `Enter`, `l`, `o`, `y`, `Y` and
+      `d`; a token without a service `d`. `w` says what it does now (`w turn writes on`), and a
+      proposal with writes off has none until `c`, since writes are turned on only after the
+      confirmation (agent-apis behaviour 43). A key the hint leaves out still says why when
+      pressed, because a habit from another row should not fail in silence.
+    - **`p` on a seen list's or a kept recorded service's row opens its picker,** as `Enter`
+      then `p` would, and `Esc` there shows the view: one key from the list to the choice the
+      row asks for.
+    - **A seen list's row starts with its step:**
+      `p picks the operations to keep, or an agent proposes them`, then the count, the site and
+      the day. The list's name column is as wide as the longest name shown, up to its cap, so
+      that the row's text starts after the name, and the view's word column as wide as its
+      longest word.
+    - **Requests are named by method and path wherever the user decides or reads,** as
+      behaviour 17's question names them: `:api confirm`'s question on a recorded file, such as
+      `confirm API shop on shop.example for "weekly groceries"? 2 of 9 operations · 1 read ...`,
+      the count first where a cut line still shows it and the purpose escaped as the proposal
+      escapes it; the view's `only` line and its
+      values' operations; the picker's rows and notices; and the purpose prompt, which reads
+      `keep shop (1 read, 1 change, asked each time) for:` under
+      `always sends storeId K204, as the site did`. The id stays where an agent's name for it is
+      needed: last on each operation line of the view and in the selected picker row's detail.
+
+    Rejected: a fixed hint with the keys that never apply greyed out, because the line is the
+    same length and still asks the user to tell live keys from dead ones; and dropping the
+    refusals of keys the hint leaves out, because a key pressed out of habit should say why.
 
 ## Security and privacy
 
