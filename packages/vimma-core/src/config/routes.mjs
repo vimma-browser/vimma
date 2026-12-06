@@ -32,7 +32,6 @@ import { tomlTypeName } from "./toml.mjs";
 
 /** A `[[routes]]` rule's keys. */
 export const ROUTE_KEYS = Object.freeze(["domain", "url", "app", "workspace"]);
-const KEYS = ROUTE_KEYS;
 const LABEL = "[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?";
 const DOMAIN = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*$`);
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
@@ -164,8 +163,8 @@ export function validateRoutes(value) {
     const before = problems.length;
     for (const [key, v] of Object.entries(rule)) {
       const path = [i, key];
-      if (!KEYS.includes(key)) {
-        const suggestion = closest(key, KEYS);
+      if (!ROUTE_KEYS.includes(key)) {
+        const suggestion = closest(key, ROUTE_KEYS);
         problems.push({
           path,
           message: `unknown key "${key}"`,

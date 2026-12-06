@@ -9,8 +9,12 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { format } from "prettier";
-import { CONFIG_SETTINGS, TOP_KEYS } from "../../../packages/vimma-core/src/config/config.mjs";
-import { configReferencePage } from "../config-reference.ts";
+import {
+  AGENT_DEFAULTS,
+  CONFIG_SETTINGS,
+  TOP_KEYS,
+} from "../../../packages/vimma-core/src/config/config.mjs";
+import { configReferencePage, templateSections, templateTable } from "../config-reference.ts";
 
 const configMd = () => readFileSync(new URL("../../../docs/config.md", import.meta.url), "utf8");
 const guideMd = () => readFileSync(new URL("../../../docs/guide.md", import.meta.url), "utf8");
@@ -105,6 +109,47 @@ describe("docs/config.md, the config.toml reference", () => {
     expect(headings.filter((h, i) => headings.indexOf(h) !== i)).toEqual([]);
     expect(headings).toContain("`[[agent.providers]]` for an agent CLI");
     expect(configReferencePage()).toMatch(/^\| `url` +\| `"file:\/\/\/home\/me\/notes\/"` \|/m);
+  });
+
+  test("shows [agent]'s real defaults as defaults, and its examples as unset", () => {
+    const md = configReferencePage();
+    const agent = md.slice(md.indexOf("### `[agent]`"), md.indexOf("### `[[agent.providers]]`"));
+    expect(agent).toContain("| Key | Default | What it does |");
+    expect(agent).toMatch(
+      new RegExp(`^\\| \`max_running\` \\| \`${AGENT_DEFAULTS.maxRunning}\` \\|`, "m"),
+    );
+    expect(agent).toMatch(/^\| `local_only` \| `false` \|/m);
+    expect(agent).toMatch(/^\| `keep_days` \| unset \|/m);
+  });
+
+  test("refuses a template line it cannot read instead of turning it into text", () => {
+    expect(() => templateSections(["[ui]", '# split_1 = "#fff" # one space'])).toThrow(
+      /cannot read/,
+    );
+    expect(() => templateSections(['# [sites."a#b"]  # x'])).toThrow(/cannot read/);
+    expect(
+      templateSections(["[theme.colors]", '# split_1 = "#fff"  # a split\'s colour'])[0]?.rows,
+    ).toHaveLength(1);
+  });
+
+  test("escapes | and <name> once in a row with an example", () => {
+    const [s] = templateSections(["[ui]", '# a_b = "x|<leader>y"  # takes a | b or <leader>']);
+    expect(templateTable(s!)).toContain(
+      '| `a_b` | unset | takes a \\| b or `<leader>` (example: `"x\\|<leader>y"`) |',
+    );
+  });
+
+  test("links every guide section about a setting", () => {
+    const md = configReferencePage();
+    for (const id of [
+      "picking-a-tab-during-a-split",
+      "firefoxs-bookmarks-toolbar",
+      "bookmarks-in-a-file",
+      "downloads-from-the-agent-workspace",
+      "choosing-a-model-for-the-agent-chat",
+    ]) {
+      expect(md, id).toContain(`(guide.md#${id})`);
+    }
   });
 
   test("says every key, the prefix and the leader can be remapped", () => {

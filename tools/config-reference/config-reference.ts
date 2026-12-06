@@ -4,8 +4,8 @@
 
 // docs/config.md, the config.toml reference (issue #1443): the :config template's own annotated
 // lines (vimma-core's configTables), one Markdown table per TOML table, grouped by topic. The
-// guide links to it instead of carrying every setting, so it stays readable, and vimma.dev shows
-// it as its own page. npm run gen-docs writes it; prettier then aligns the tables.
+// guide links to it instead of carrying every setting, so it stays readable, and vimma.dev can
+// render it as a page of its own. npm run gen-docs writes it; prettier then aligns the tables.
 import { configTables } from "../../packages/vimma-core/src/index.mjs";
 
 /** A topic's heading, its tables in configTables' names, and the guide sections that say more. */
@@ -42,13 +42,16 @@ const GROUPS: { heading: string; tables: string[]; more: [string, string][] }[] 
     ],
     more: [
       ["Several splits", "guide.md#several-splits"],
+      ["Picking a tab during a split", "guide.md#picking-a-tab-during-a-split"],
       ["Layouts", "guide.md#layouts"],
       ["Colours and themes", "guide.md#colours-and-themes"],
       ["Hiding the toolbar", "guide.md#hiding-the-toolbar"],
+      ["Firefox's Bookmarks Toolbar", "guide.md#firefoxs-bookmarks-toolbar"],
       ["Tab line", "guide.md#tab-line"],
       ["Side panel", "guide.md#side-panel"],
       ["Private workspace", "guide.md#private-workspace"],
       ["Bookmarks", "guide.md#bookmarks"],
+      ["Bookmarks in a file", "guide.md#bookmarks-in-a-file"],
       ["Search engines", "guide.md#search-engines"],
       ["Sleeping tabs", "guide.md#sleeping-tabs"],
       ["Saved passwords", "guide.md#saved-passwords"],
@@ -68,7 +71,9 @@ const GROUPS: { heading: string; tables: string[]; more: [string, string][] }[] 
     tables: ["mcp", "agent"],
     more: [
       ["Agent workspace", "guide.md#agent-workspace"],
+      ["Downloads from the agent workspace", "guide.md#downloads-from-the-agent-workspace"],
       ["Vimma's own agent", "guide.md#vimmas-own-agent"],
+      ["Choosing a model for the agent chat", "guide.md#choosing-a-model-for-the-agent-chat"],
       ["Using an agent CLI in the chat window", "guide.md#using-an-agent-cli-in-the-chat-window"],
     ],
   },
@@ -89,7 +94,7 @@ const INTRO = [
 ];
 
 /** One TOML table of the template: its header, the lines that introduce it, and its settings. */
-interface Section {
+export interface Section {
   header: string;
   note: string;
   intro: string[];
@@ -98,10 +103,17 @@ interface Section {
 }
 
 const HEADER = /^(# )?(\[\[?[^\]#]+\]\]?)\s*(?:# (.*))?$/;
-const SETTING = /^(# )?("[^"]*"|[a-z_]+) = (.+?)\s{2,}# (.*)$/;
+const SETTING = /^(# )?("[^"]*"|[a-z0-9_]+) = (.+?)\s{2,}# (.*)$/;
+/** A line that looks like a header or a setting: one the patterns above miss is an error. */
+const LOOKS_LIKE = /^(?:# )?(?:\[|(?:"[^"]*"|[\w.-]+) = )/;
+/**
+ * Tables the template comments out whole, although most of their values are the defaults: `[agent]`
+ * is left out of the defaults while it is shown commented. A row whose note says "unset" has none.
+ */
+const COMMENTED_DEFAULTS = ["[agent]"];
 
-/** The template's lines of one configTables entry as sections, one per TOML header. */
-function sections(lines: string[]): Section[] {
+/** The template's lines of one configTables entry as sections, exported for the tests. */
+export function templateSections(lines: string[]): Section[] {
   const out: Section[] = [];
   let intro: string[] = [];
   let current: Section | undefined;
@@ -126,7 +138,7 @@ function sections(lines: string[]): Section[] {
           header: header[2],
           note: header[3] ?? "",
           intro,
-          example: Boolean(header[1]),
+          example: Boolean(header[1]) && !COMMENTED_DEFAULTS.includes(header[2]),
           rows: [],
         };
         out.push(current);
@@ -139,9 +151,12 @@ function sections(lines: string[]): Section[] {
         key: setting[2],
         value: setting[3],
         note: setting[4],
-        unset: Boolean(setting[1]) && !current.example,
+        unset: COMMENTED_DEFAULTS.includes(current.header)
+          ? /\bunset\b/.test(setting[4])
+          : Boolean(setting[1]) && !current.example,
       });
-    } else if (line.startsWith("# ")) intro.push(line.slice(2));
+    } else if (LOOKS_LIKE.test(line)) throw new Error(`config reference: cannot read "${line}"`);
+    else if (line.startsWith("# ")) intro.push(line.slice(2));
     else if (line.trim()) throw new Error(`config reference: cannot read "${line}"`);
   }
   return out;
@@ -180,15 +195,16 @@ function heading(s: Section, all: Section[]): string {
   return twice && use ? `### ${code(s.header)} for ${use}` : `### ${code(s.header)}`;
 }
 
-function table(s: Section, all: Section[]): string[] {
+/** `s` as a heading, its introduction and its table, exported for the tests. */
+export function templateTable(s: Section, all: Section[] = [s]): string[] {
   const out = [heading(s, all), ""];
   if (s.intro.length) out.push(...wrap(paragraph(s.intro)), "");
   if (s.note) out.push(...wrap(paragraph([s.note.charAt(0).toUpperCase() + s.note.slice(1)])), "");
   out.push(`| Key | ${s.example ? "Example" : "Default"} | What it does |`, "| --- | --- | --- |");
   for (const r of s.rows) {
     const value = r.unset ? "unset" : code(r.value);
-    const note = r.unset ? `${r.note} (example: ${code(r.value)})` : r.note;
-    out.push(`| ${code(r.key)} | ${value} | ${cell(note)} |`);
+    const note = r.unset ? `${cell(r.note)} (example: ${code(r.value)})` : cell(r.note);
+    out.push(`| ${code(r.key)} | ${value} | ${note} |`);
   }
   return [...out, ""];
 }
@@ -205,8 +221,8 @@ export function configReferencePage(): string {
     for (const name of g.tables) {
       const lines = tables.get(name);
       if (!lines) throw new Error(`config reference: no table "${name}" in configTables`);
-      const parts = sections(lines);
-      for (const s of parts) out.push(...table(s, parts));
+      const parts = templateSections(lines);
+      for (const s of parts) out.push(...templateTable(s, parts));
     }
     out.push(...wrap(`See also: ${g.more.map(([t, href]) => `[${t}](${href})`).join(", ")}.`), "");
   }

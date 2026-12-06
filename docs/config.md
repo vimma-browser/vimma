@@ -197,10 +197,12 @@ the platform.
 | ------- | ------- | ----------------------------------------------------------------- |
 | `check` | `true`  | false stops every update check, even when this file has a mistake |
 
-See also: [Several splits](guide.md#several-splits), [Layouts](guide.md#layouts), [Colours and
-themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Tab
-line](guide.md#tab-line), [Side panel](guide.md#side-panel), [Private
-workspace](guide.md#private-workspace), [Bookmarks](guide.md#bookmarks), [Search
+See also: [Several splits](guide.md#several-splits), [Picking a tab during a
+split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and
+themes](guide.md#colours-and-themes), [Hiding the toolbar](guide.md#hiding-the-toolbar), [Firefox's
+Bookmarks Toolbar](guide.md#firefoxs-bookmarks-toolbar), [Tab line](guide.md#tab-line), [Side
+panel](guide.md#side-panel), [Private workspace](guide.md#private-workspace),
+[Bookmarks](guide.md#bookmarks), [Bookmarks in a file](guide.md#bookmarks-in-a-file), [Search
 engines](guide.md#search-engines), [Sleeping tabs](guide.md#sleeping-tabs), [Saved
 passwords](guide.md#saved-passwords), [Updates](guide.md#updates).
 
@@ -269,16 +271,16 @@ AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent wo
 
 Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
 
-| Key            | Example   | What it does                                                     |
-| -------------- | --------- | ---------------------------------------------------------------- |
-| `default`      | `"local"` | the provider new conversations use (unset: the first one picked) |
-| `local_only`   | `false`   | true refuses every model that is not on this machine             |
-| `max_running`  | `3`       | how many tasks run at once (1–10)                                |
-| `max_steps`    | `100`     | a task stops after this many tool calls (1–1000)                 |
-| `max_tokens`   | `2000000` | a task stops after this many tokens (1000–100000000)             |
-| `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000) |
-| `keep_days`    | `30`      | delete conversations unused this long (1–3650 days); unset, kept |
-| `keep_results` | `6`       | tool results kept whole (0: all); unset, 20 local, 6 hosted      |
+| Key            | Default   | What it does                                                                          |
+| -------------- | --------- | ------------------------------------------------------------------------------------- |
+| `default`      | unset     | the provider new conversations use (unset: the first one picked) (example: `"local"`) |
+| `local_only`   | `false`   | true refuses every model that is not on this machine                                  |
+| `max_running`  | `3`       | how many tasks run at once (1–10)                                                     |
+| `max_steps`    | `100`     | a task stops after this many tool calls (1–1000)                                      |
+| `max_tokens`   | `2000000` | a task stops after this many tokens (1000–100000000)                                  |
+| `max_cost`     | `2`       | a task stops at this cost, with prices set (above 0, up to 1000)                      |
+| `keep_days`    | unset     | delete conversations unused this long (1–3650 days); unset, kept (example: `30`)      |
+| `keep_results` | unset     | tool results kept whole (0: all); unset, 20 local, 6 hosted (example: `6`)            |
 
 ### `[[agent.providers]]` for a model behind an API
 
@@ -306,6 +308,8 @@ An agent CLI (Claude Code, Codex, Gemini CLI) on its own login.
 | `model`       | `"sonnet"`      | the CLI's own model option; unset, its default               |
 | `max_minutes` | `30`            | the longest one task may run, in minutes (1–1440)            |
 
-See also: [Agent workspace](guide.md#agent-workspace), [Vimma's own
-agent](guide.md#vimmas-own-agent), [Using an agent CLI in the chat
+See also: [Agent workspace](guide.md#agent-workspace), [Downloads from the agent
+workspace](guide.md#downloads-from-the-agent-workspace), [Vimma's own
+agent](guide.md#vimmas-own-agent), [Choosing a model for the agent
+chat](guide.md#choosing-a-model-for-the-agent-chat), [Using an agent CLI in the chat
 window](guide.md#using-an-agent-cli-in-the-chat-window).
