@@ -352,7 +352,7 @@ describe("the kept values in the diff (behaviour 60)", () => {
           ["X-Ok", "1"],
         ],
         defaults: [
-          ["__proto__", "x"],
+          ["_method", "DELETE"],
           ["ok", "1"],
         ],
         more: 0,

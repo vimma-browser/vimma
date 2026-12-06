@@ -743,9 +743,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   writes exactly the lines listed, in the same edit of the file as the narrowing of `only` and
   `read_ops` and only while the file still reads as the service the question was about,
   removing none. When the description cannot be written after that edit, the values stay
-  written beside the old description and the notice says so. `__proto__` is no name of
-  `[defaults]`, for the filter or the reader. The agent that stopped the recording is told only
-  that the question was asked (`replace_asked`), never the values.
+  written beside the old description and the notice says so. The agent that stopped the
+  recording is told only that the question was asked (`replace_asked`), never the values.
   [`lists each value added or changed with the old one, and removes none`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`a value past a full table's cap is not written and is counted`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`every value is listed whole, none counted, each name and value escaped (M90)`](../../packages/vimma-core/test/recorded-diff.test.ts),

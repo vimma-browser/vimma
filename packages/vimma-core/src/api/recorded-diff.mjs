@@ -179,7 +179,7 @@ function pairs(list, header) {
  * (MAX_HEADERS, MAX_DEFAULTS) is not written and counted in `full`, so that a `y` never leaves a
  * file its reader refuses; a changed line of a full table is written. A value whose line the
  * reader refuses on its own (keptLineRefused: a header name past 64 characters, the file's
- * `token_header`, `__proto__`) is counted in `refused` and not written either, since its `y`
+ * `token_header`, a method-override name) is counted in `refused` and not written either, since its `y`
  * would fail on every new recording.
  * @param {{ headers?: unknown, defaults?: unknown, tokenHeader?: unknown }} file  the service
  *   file's tables and its `token_header`
