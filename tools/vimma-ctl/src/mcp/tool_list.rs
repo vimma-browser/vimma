@@ -1140,12 +1140,17 @@ mod tests {
                 Some(Value::String(n)) => n.clone(),
                 _ => panic!("{tool}"),
             };
-            assert!(!name.contains("export") && !name.contains("openapi"), "{name}");
+            assert!(
+                !name.contains("export") && !name.contains("openapi"),
+                "{name}"
+            );
             let Value::Object(props) = at(tool, &["inputSchema", "properties"]) else {
                 panic!("{name}: no properties")
             };
             assert!(
-                props.keys().all(|k| !k.contains("export") && !k.contains("openapi")),
+                props
+                    .keys()
+                    .all(|k| !k.contains("export") && !k.contains("openapi")),
                 "{name}"
             );
         }
