@@ -1170,7 +1170,8 @@ value is kept.
        counted across operations, so that an operation seen once still gets a value that
        the site's other requests carried. (Since changed: a parameter whose name holds a
        word of the site's edition needs one request, and a name that two operations sent
-       with two values is kept with each operation; decision 61.)
+       with two values is kept with each operation; decision 61. A paging name is never kept,
+       nor a value that only writes' bodies sent; decision 68.)
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -3711,6 +3712,38 @@ values`, in place of `2 values above`, which named where they were and not what 
     every quit for a week and be learnt as a key press; and keeping the shapes only, because
     a keep after a restart would then write a service whose calls lack the values its
     recording saw.
+
+68. **A write's body and a paging name are never kept as a value the site sends every time.**
+    Three products added to a basket kept `quantity 1`, and the keep's question read `keeps 1
+value the site sent every time: quantity 1`, as if an agent could only add one; K-Ruoka's
+    search kept `offset 0`. Neither makes a call work: a write's body is what the agent fills
+    for each change, and a paging value is where the page happened to start. Kept, they are
+    noise in the one question that should be short, and a page number or an offset clicked
+    three times would page every later call that leaves it out. So:
+    - **A value that only writes' bodies sent is not kept.** At least one request that carried
+      it must be a read's, a search's sent by `POST`, or carry it in its query (also when its
+      body sent it too); a write's body
+      still counts for test 1 and still refuses another value, so a store's id that the
+      searches and the basket both send is kept as before, and one the basket sends otherwise
+      is refused as before. A value kept with one operation (decision 61) is never a write's
+      body's alone; a write whose body sent the same value is named with it, so that a keep of
+      both still writes it. A search sent by `POST` is read here by its path alone (the last
+      literal segment, or the one before a last word that names no change or payment, holds a
+      search's word, behaviour 68), not by all of decision 46's checks,
+      because its body carries what the shop needs with every search (K-Ruoka's `storeId`),
+      and a POST that reads as a search and changes something keeps only what it kept before.
+    - **A paging name is never kept.** A parameter whose name has offset, page, limit, first or
+      skip as a whole word (`pageSize`, `per_page`, `page[number]`, GraphQL's `first`), as a
+      search's words are not (decision 51). A call that leaves it out sends none, and the site
+      uses its own first page and size.
+
+    Costs: a site that refuses a search without a page's size answers the first call with an
+    error, and the agent passes the size, which `vimma_api_find` lists; a value of a GraphQL
+    operation that Vimma cannot read as a query (a persisted one by a bare hash sent by `POST`, or
+    by `GET` when its name was also sent otherwise) is a write's and is kept only when a read sent
+    it too; and names such as `firstVisit`, `pageType` or `landingPage` are read as paging ones. Rejected: no default for any body field, because K-Ruoka's search sends its
+    store's id only in its body; and a default for paging only when its value is the first page
+    (`0`, `1`), because the question would still show it and a size is no first page.
 
 ## Security and privacy
 

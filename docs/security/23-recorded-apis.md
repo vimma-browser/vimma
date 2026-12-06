@@ -717,6 +717,17 @@ to RA8 and RA12 hold as they are written.
   anywhere (`searchterm`), in a query, a top-level body field or a GraphQL variable; unless its
   last word names a setting of the search (spec behaviour 57's list: `searchType`, `queryId`,
   `textFormat`), which stays to the four tests.
+  A paging parameter **must never** be kept either (decision 68), because a page number or an
+  offset kept would page every later call that leaves it out: a name that, split into words as
+  M86 splits an id, has offset, page, limit, first or skip as a whole word (`pageSize`,
+  `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 68),
+  because a write's body is what the agent fills (`quantity 1` of three basket adds): at least
+  one request that carried it **must** be a read's, a search's sent by `POST` (a path whose last
+  literal segment, or the one before a last word that names no change or payment, holds a
+  search's word), or carry it in its query; a write's body still counts
+  for test 1 and still refuses another value. A value kept with one operation is never a
+  write's body's alone, and a write whose body sent the same value is named with it, so that a
+  keep of both writes it.
   **Never** kept: a path segment's value, a field below a body's top level, a list, an
   object, a number that is not an integer, any value of a reply, and any value of a request
   that RA7 or RA18 left out. A name is kept **only** when no request on any of the site's
@@ -745,6 +756,12 @@ to RA8 and RA12 hold as they are written.
   [`past 64 header and 256 parameter names a host, a name is not followed`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`q oat searched three times is not kept; storeId K204 sent with it still is`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`the words are not counted among the values past the caps`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`quantity 1 of three basket adds is not kept; the store's id the searches sent is`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a write's body still counts towards a read's value, and still refuses another one`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a value kept with an operation is never a write's alone; a write that agrees keeps it`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`the paging name %s is never kept`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a name a write's request sent in its query and its body is the query's`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a write's body is not kept, a POST search's is; a paging name is never kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a_search_word_searched_three_times_is_never_kept_or_sent`](../../tests/browser/browser_vimma_api_record_send.js),
   [`no credential form planted in any position is ever returned (property)`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a request left out (order or payment) is not read, nor is a reply's value`](../../packages/vimma-core/test/recorded-shape.test.ts),
