@@ -68,7 +68,7 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
         shopNoticeText() ===
         "recording shop stopped: 3 operations seen, 6 requests not recorded (order or " +
           "payment) · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · " +
-          "gone when Vimma quits",
+          "it waits 7 days",
       "the stop gives their number",
     );
     Assert.deepEqual(
@@ -120,8 +120,8 @@ addShopTask(async function telemetry_posts_leave_no_shape_and_are_counted() {
       () =>
         shopNoticeText() ===
         "recording shop stopped: 1 operation seen, 2 requests not recorded (telemetry) · " +
-          "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when " +
-          "Vimma quits",
+          "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
+          "7 days",
       "the stop gives their number",
     );
     Assert.deepEqual(
@@ -159,8 +159,8 @@ addShopTask(async function acknowledged_exports_and_tracker_beacons_are_telemetr
       () =>
         shopNoticeText() ===
         "recording shop stopped: 2 operations seen, 2 requests not recorded (telemetry) · " +
-          "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when " +
-          "Vimma quits",
+          "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
+          "7 days",
       "the stop gives their number",
     );
     Assert.deepEqual(

@@ -533,7 +533,7 @@ addShopTask(async function a_conversations_recording_ends_with_its_task() {
         () =>
           shopNoticeText() ===
           "recording shop stopped, its agent's task ended: 1 operation seen · not kept yet: " +
-            "ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits",
+            "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
         "the task's end stops it",
       );
       const told = /** @type {{ reason?: string }} */ (

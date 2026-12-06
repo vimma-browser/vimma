@@ -1640,6 +1640,9 @@ async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
     return r;
   });
   if ("error" in written) return { error: written.error };
+  // recorded-apis decision 64: what is kept is in apis/ now, so the recording no longer waits
+  // in the profile.
+  ApiRecorder.resave(p.name);
   return { ok: true };
 }
 
@@ -3359,8 +3362,8 @@ export const ApiHost = {
   },
 
   /**
-   * `:api remove <name>` of a seen list that no file has (recorded-apis behaviour 14): forgotten
-   * at once, since it is shapes in memory and nothing to move aside; whether there was one.
+   * Forgets a seen list that no file has, with its waiting file (recorded-apis behaviour 14,
+   * decision 64), after the question of `:api remove <name>`; whether there was one.
    * @param {string} name
    */
   forgetSeen(name) {

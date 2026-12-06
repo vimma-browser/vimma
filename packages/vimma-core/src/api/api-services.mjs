@@ -34,6 +34,7 @@ import {
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 import { exportOpenApi, exportText } from "./recorded-export.mjs";
+import { WAIT_DAYS } from "./recorded-waiting.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { NotCovered } from "./recorded-uncovered.mjs" */
@@ -1021,14 +1022,14 @@ export function recordStopText({
   ];
   const uncovered = notCoveredText(notCovered);
   const tail = uncovered ? ` · ${uncovered}` : "";
-  // The seen list waits in memory only: a user who reads "seen" takes it as saved, so the stop
-  // says that it is not kept and how to keep it. At quit it is already gone.
+  // A user who reads "seen" takes it as saved, so the stop says that it is not kept, how to
+  // keep it and how long it waits (decision 64). At quit nobody reads it.
   if (operations > 0) {
     const keep =
       reason === "quit"
         ? ""
         : ` · not kept yet: ask an agent to use ${name}, or pick them in :api (Enter, p) · ` +
-          "gone when Vimma quits";
+          `it waits ${WAIT_DAYS} days`;
     return `${head}: ${parts.join(", ")}${tail}${keep}`;
   }
   const listed = excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";

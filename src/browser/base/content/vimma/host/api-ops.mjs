@@ -49,6 +49,7 @@ import {
 } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { keptAgainNotice, replaceQuestion } from "../core/recorded-diff.mjs";
+import { forgetRecordingQuestion } from "../core/recorded-waiting.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
@@ -366,6 +367,54 @@ export function askRemove(fileName, say, ask, after = () => {}) {
           },
         );
     });
+  return null;
+}
+
+/**
+ * `:api remove <name>` and `d` on a recording that was not kept (docs/specs/recorded-apis.md
+ * behaviour 14, decision 64): asks y/N, since a forget cannot be undone as a removed file's move
+ * aside can, and forgets it on `y` unless a new recording of the name replaced it meanwhile.
+ * @param {string} name
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiUi["ask"]} ask
+ * @param {() => void} [after]  runs once the question is answered or refused, either way
+ * @returns {{ text: string, error: boolean, ms: number } | null}
+ */
+export function askForgetRecording(name, say, ask, after = () => {}) {
+  const seen = ApiRecorder.seen(name);
+  if (!seen || !ApiHost.hasSeen(name)) {
+    return { text: `${name}: no recording waits under that name`, error: true, ms: OUTCOME_MS };
+  }
+  if (!ask)
+    return { text: `${name}: no question line in this window`, error: true, ms: OUTCOME_MS };
+  const asked = ask(
+    forgetRecordingQuestion(name, seen.description.operations.length),
+    () => {
+      if (ApiRecorder.seen(name) !== seen) {
+        say(`${name}: a new recording replaced it meanwhile; nothing was forgotten`, {
+          error: true,
+          ms: OUTCOME_MS,
+        });
+      } else {
+        ApiHost.forgetSeen(name);
+        say(`${name}: recording forgotten`, { ms: OUTCOME_MS });
+      }
+      after();
+    },
+    () => {
+      say(`${name}: nothing forgotten`, { ms: OUTCOME_MS });
+      after();
+    },
+  );
+  // The question line does not show over a page in DOM fullscreen.
+  if (!asked) {
+    after();
+    return {
+      text: `${name}: cannot ask now (another question is open, or full screen); nothing was done`,
+      error: true,
+      ms: OUTCOME_MS,
+    };
+  }
   return null;
 }
 
@@ -945,9 +994,10 @@ export function runApi(win, text, say, ui = {}) {
       const said = ApiHost.drop(name);
       return { text: said.text, error: said.error, ms: OUTCOME_MS };
     }
-    // docs/specs/recorded-apis.md behaviour 14: a seen list is in memory only; it goes at once.
-    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.forgetSeen(name)) {
-      return { text: `${name}: seen list forgotten`, error: false, ms: OUTCOME_MS };
+    // docs/specs/recorded-apis.md behaviour 14, decision 64: a recording that was not kept is
+    // asked about, since nothing brings it back.
+    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.hasSeen(name)) {
+      return askForgetRecording(name, say, ask);
     }
     if (!ApiHost.rows.some((r) => r.fileName === fileName)) {
       const names = ApiHost.rows.map((r) => serviceStem(r.fileName) ?? r.fileName);

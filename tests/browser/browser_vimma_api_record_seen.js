@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 13 and 14 and Delivery. The recorder's seen
-// lists: a stopped recording's shapes stay in the parent's memory until Vimma quits, `:api remove`
-// or a new recording of the name; they are listed only while vimma.feature.api_record is on, and
-// nothing of them reaches the profile folder or the folder of config.toml. The list here is seeded
-// as a recording of the fixture shop leaves it (head_vimma_api_record.js).
+// Spec: docs/specs/recorded-apis.md, behaviours 13 and 14, decision 64 and Delivery. The
+// recorder's seen lists: a stopped recording's shapes stay in the parent's memory until a keep,
+// `:api remove` or a new recording of the name; they are listed only while
+// vimma.feature.api_record is on, and of the profile folder and the folder of config.toml only
+// the list's own waiting file holds them (browser_vimma_api_record_waiting.js). The list here is
+// seeded as a recording of the fixture shop leaves it (head_vimma_api_record.js).
 
 "use strict";
 
@@ -152,7 +153,7 @@ add_task(
     Assert.deepEqual(ApiRecorder.seenNames, [], "no list is named with the feature off");
     Assert.strictEqual(ApiRecorder.seen("shop"), null, "and none is shown");
     await SpecialPowers.popPrefEnv();
-    Assert.deepEqual(ApiRecorder.seenNames, ["shop"], "back with the feature, until Vimma quits");
+    Assert.deepEqual(ApiRecorder.seenNames, ["shop"], "back with the feature");
     await setSwitches({ record: true, mcp: false });
     Assert.ok(ApiRecorder.seen("shop"), "MCP off leaves a stopped recording's list in view");
     await SpecialPowers.popPrefEnv();
@@ -193,7 +194,7 @@ async function filesHolding(dir, marker) {
 }
 
 add_task(
-  shopTask(async function nothing_of_a_seen_list_reaches_a_file() {
+  shopTask(async function a_seen_list_reaches_no_file_but_its_waiting_file() {
     await setSwitches({ record: true, mcp: true });
     const marker = "seenmarker_7f3a9c";
     seedShopSeen("markershop", shopDescription({ marker }));
@@ -211,8 +212,10 @@ add_task(
       "moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs",
     );
     await SessionSaver.run();
+    await ApiRecorder.saved();
 
     const profile = PathUtils.profileDir;
+    const waiting = PathUtils.join(profile, "vimma", "api-recordings", "markershop.json");
     // The control: the walk finds a marker that is in a file.
     const control = PathUtils.join(profile, "record-seen-control.txt");
     await IOUtils.writeUTF8(control, "controlmarker_2b8e");
@@ -222,7 +225,11 @@ add_task(
       "the walk works",
     );
     await IOUtils.remove(control);
-    Assert.deepEqual(await filesHolding(profile, marker), [], "nothing in the profile folder");
+    Assert.deepEqual(
+      await filesHolding(profile, marker),
+      [waiting],
+      "in the profile folder, only its waiting file",
+    );
     const { ConfigHost } = ChromeUtils.importESModule(
       "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
     );

@@ -17,9 +17,10 @@
 // with the agent workspace, at quit, with MCP or the feature turned off, at its caps of time and
 // requests (behaviours 4, 33 and 35), and, for an agent's, when its agent stops it or its task
 // or connection ends (behaviour 51); its agent's stop first waits, briefly, for the requests
-// already observed (behaviour 52, decision 52). A stopped recording's shapes stay in memory as
-// its seen list until Vimma quits, `:api remove <name>` or a new recording of the name
-// (behaviour 14).
+// already observed (behaviour 52, decision 52). A stopped recording's shapes stay as its seen
+// list until a keep, `:api remove <name>`, a new recording of the name or 7 days after its stop
+// (behaviour 14): in memory, and while no service file has its name, also in the profile's
+// vimma/api-recordings/<name>.json, mode 0600, which the next start reads back (decision 64).
 // Two kinds of script request it does not record are counted (behaviour 69, core
 // recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
 // another company's host with a JSON reply, by host, of which only the reply's media type is read.
@@ -33,14 +34,22 @@ import { isOwnHost, readDescription, siteProblem } from "../core/recorded-descri
 import { RecordingShapes, isJsonType } from "../core/recorded-shape.mjs";
 import { Uncovered, isPageData, isSearchAddress } from "../core/recorded-uncovered.mjs";
 import { recordStopText } from "../core/api-services.mjs";
+import {
+  MAX_WAITING,
+  MAX_WAITING_CHARS,
+  WAIT_MS,
+  readWaiting,
+  waitingText,
+} from "../core/recorded-waiting.mjs";
 
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
 /** @import { Observation } from "../core/recorded-shape.mjs" */
 /** @import { NotCovered } from "../core/recorded-uncovered.mjs" */
 
 const lazy =
-  /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "setTimeout" | "clearTimeout">} */ ({});
+  /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "AsyncShutdown" | "setTimeout" | "clearTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
+  AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -175,6 +184,20 @@ const STORAGE_SHARE_MS = 100;
 
 /** @type {RecorderDeps | null} */
 let deps = null;
+/**
+ * Where the recordings that were not kept wait (decision 64): a file a name, the profile's own,
+ * so that one profile's recordings never show in another's.
+ */
+const waitingDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings");
+/** The files hold the values the filter kept: the user's alone, as a kept service's file is. */
+const FILE_MODE = 0o600;
+const DIR_MODE = 0o700;
+/** A write cut short leaves `.<name>.json.<8 hex>`, removed at the next start. */
+const PARTIAL = /^\.[a-z][a-z0-9-]*\.json\.[0-9a-f]{8}$/;
+/** The reads and writes of the waiting files, one after another, in the order asked. */
+let saving = Promise.resolve();
+/** Whether the start's read was queued and the quit's wait for the writes is in place. */
+let waitingStarted = false;
 /** @type {Map<string, SeenRecording>} by name */
 const seenLists = new Map();
 /** @type {Set<(name: string) => void>} */
@@ -216,6 +239,153 @@ function deepFreeze(value) {
     for (const v of Object.values(value)) deepFreeze(v);
   }
   return value;
+}
+
+/** @param {SeenRecording} list */
+const expired = (list) => Date.now() - list.stoppedAt > WAIT_MS;
+
+/**
+ * Holds `list` as its name's seen list and writes its waiting file; an expired list goes, and
+ * past MAX_WAITING the lists that stopped first go with their files (decision 64).
+ * @param {SeenRecording} list
+ */
+function hold(list) {
+  seenLists.set(list.name, list);
+  persist(list.name);
+  const old = [...seenLists.values()].filter((l) => l !== list && expired(l));
+  const rest = [...seenLists.values()]
+    .filter((l) => !old.includes(l))
+    .sort((a, b) => b.stoppedAt - a.stoppedAt || (a.name < b.name ? -1 : 1));
+  for (const l of [...old, ...rest.slice(MAX_WAITING)]) {
+    seenLists.delete(l.name);
+    persist(l.name);
+    changed(l.name);
+  }
+}
+
+/**
+ * Whether a service file holds `name`: its seen list then only waits for the diff of behaviour
+ * 30 in this session, and a keep wrote what is kept.
+ * @param {string} name
+ */
+function filed(name) {
+  try {
+    const fileName = serviceFileName(name);
+    return lazy.ApiHost.rows.some((r) => r.fileName === fileName);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Queues the write of `name`'s waiting file as its seen list is now, or its removal when it has
+ * none or a service file holds the name. The text is made now, so that the files follow the
+ * order of the changes.
+ * @param {string} name
+ */
+function persist(name) {
+  if (!isServiceName(name)) return;
+  const list = seenLists.get(name);
+  const text = list && !filed(name) ? waitingText(list) : null;
+  const path = PathUtils.join(waitingDir(), `${name}.json`);
+  saving = saving
+    .then(() =>
+      text === null ? IOUtils.remove(path, { ignoreAbsent: true }) : writeWaiting(path, text),
+    )
+    .catch((e) => {
+      console.error("vimma: a recording's waiting file could not be written", e?.name);
+    });
+}
+
+/**
+ * Writes `text` to `path` through a file made empty with mode 0600 before any text is in it, so
+ * that the values are never readable more widely, even for a moment, then moved into place.
+ * @param {string} path @param {string} text
+ */
+async function writeWaiting(path, text) {
+  const dir = waitingDir();
+  await IOUtils.makeDirectory(dir, { createAncestors: true, permissions: DIR_MODE });
+  // A folder made more widely by hand is narrowed: the values are the user's alone.
+  await IOUtils.setPermissions(dir, DIR_MODE, false);
+  const tmp = PathUtils.join(
+    dir,
+    `.${PathUtils.filename(path)}.${Services.uuid.generateUUID().toString().slice(1, 9)}`,
+  );
+  try {
+    await IOUtils.writeUTF8(tmp, "", { mode: "create" });
+    await IOUtils.setPermissions(tmp, FILE_MODE, false);
+    await IOUtils.writeUTF8(tmp, text, { mode: "overwrite" });
+    await IOUtils.move(tmp, path);
+  } catch (e) {
+    await IOUtils.remove(tmp, { ignoreAbsent: true }).catch(() => {});
+    throw e;
+  }
+}
+
+/**
+ * The start's read of the waiting files (decision 64): each one that reads back and is not
+ * expired becomes its name's seen list, unless a recording of this session already left one;
+ * an expired or unreadable file and a write cut short are removed, and past MAX_WAITING the
+ * oldest. A file of another name is left alone, since the folder is in the user's profile.
+ */
+async function loadWaiting() {
+  const dir = waitingDir();
+  /** @type {string[]} */
+  let paths;
+  try {
+    paths = await IOUtils.getChildren(dir);
+  } catch {
+    return; // no folder: nothing waits
+  }
+  const now = Date.now();
+  /** @type {{ path: string, list: SeenRecording }[]} */
+  const found = [];
+  for (const path of paths) {
+    const file = PathUtils.filename(path);
+    if (PARTIAL.test(file)) {
+      await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+      continue;
+    }
+    const name = file.endsWith(".json") ? file.slice(0, -".json".length) : "";
+    if (!isServiceName(name)) continue;
+    /** @type {ReturnType<typeof readWaiting>} */
+    let read = { error: "unreadable" };
+    try {
+      // The type first: a FIFO in its place would block the read. UTF-8 is at most 4 bytes a
+      // character, and readWaiting holds the text to its cap.
+      const stat = await IOUtils.stat(path);
+      if (stat.type === "regular" && (stat.size ?? 0) <= 4 * MAX_WAITING_CHARS) {
+        read = readWaiting(await IOUtils.readUTF8(path), now);
+      }
+    } catch {
+      // Unreadable: removed below.
+    }
+    if ("error" in read || read.waiting.name !== name) {
+      await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+      continue;
+    }
+    const w = read.waiting;
+    found.push({
+      path,
+      list: {
+        name: w.name,
+        site: w.site,
+        description: w.description,
+        stoppedAt: w.stoppedAt,
+        reason: /** @type {StopReason} */ (w.reason),
+        constants: w.constants,
+      },
+    });
+  }
+  found.sort((a, b) => b.list.stoppedAt - a.list.stoppedAt);
+  for (const { path } of found.slice(MAX_WAITING)) {
+    await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+  }
+  for (const { list } of found.slice(0, MAX_WAITING)) {
+    if (seenLists.has(list.name)) continue;
+    seenLists.set(list.name, deepFreeze(list));
+    changed(list.name);
+  }
 }
 
 /** Today as "YYYY-MM-DD", in local time, as a kept service's age is counted. */
@@ -912,6 +1082,20 @@ export const ApiRecorder = {
    */
   init(d) {
     deps ??= d;
+    if (waitingStarted) return;
+    waitingStarted = true;
+    saving = saving.then(loadWaiting);
+    try {
+      // A stop at quit writes its file after quit-application-granted; the profile must still
+      // be there for it.
+      lazy.AsyncShutdown.profileBeforeChange.addBlocker(
+        "Vimma: the recordings that wait are written",
+        () => saving,
+      );
+    } catch (e) {
+      // Already shutting down: nothing more is written.
+      console.error("vimma: the recordings' writes are not awaited at quit", e);
+    }
   },
 
   /** The feature's pref is on and MCP is on: only then may a recording start. */
@@ -1091,7 +1275,7 @@ export const ApiRecorder = {
         reason,
         constants,
       });
-      seenLists.set(r.name, list);
+      hold(list);
     }
     const operations = "error" in read ? 0 : read.description.operations.length;
     const notCovered = "error" in read ? null : (read.description.notCovered ?? null);
@@ -1236,22 +1420,57 @@ export const ApiRecorder = {
    * @returns {SeenRecording | null}
    */
   seen(name) {
-    return (featureOn() && seenLists.get(name)) || null;
+    const list = featureOn() ? seenLists.get(name) : undefined;
+    return list && !expired(list) ? list : null;
   },
 
   /** The names of the seen lists, sorted; none while the feature is off. */
   get seenNames() {
-    return featureOn() ? [...seenLists.keys()].sort() : [];
+    if (!featureOn()) return [];
+    return [...seenLists.values()]
+      .filter((list) => !expired(list))
+      .map((list) => list.name)
+      .sort();
   },
 
   /**
-   * Drops the seen list `name` (`:api remove`); whether there was one.
+   * Drops the seen list `name` (`:api remove`) and its waiting file; whether there was one.
    * @param {string} name
    */
   forget(name) {
     if (!seenLists.delete(name)) return false;
+    persist(name);
     changed(name);
     return true;
+  },
+
+  /**
+   * Writes or removes the waiting file of `name` as things are now (decision 64): the file goes
+   * once a service file holds the name, so a keep leaves no copy of the seen list behind.
+   * @param {string} name
+   */
+  resave(name) {
+    persist(name);
+  },
+
+  /** The writes and removals asked so far, done. */
+  saved() {
+    return saving;
+  },
+
+  /**
+   * Automation only: what a restart does to the seen lists. Memory is emptied and the waiting
+   * files are read again, as the start reads them.
+   */
+  async reloadForTests() {
+    if (!Cu.isInAutomation) throw new Error("reloadForTests runs only in automation");
+    await saving;
+    const names = [...seenLists.keys()];
+    seenLists.clear();
+    lastBy.clear();
+    for (const name of names) changed(name);
+    saving = saving.then(loadWaiting);
+    await saving;
   },
 
   /**
@@ -1271,19 +1490,24 @@ export const ApiRecorder = {
    * @param {string} name @param {RecordedDescription} description
    * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
    *   more: number }} [constants]
+   * @param {{ stoppedAt?: number }} [options]  when it stopped: now unless given
    */
-  setSeenForTests(name, description, constants = { headers: [], defaults: [], more: 0 }) {
+  setSeenForTests(
+    name,
+    description,
+    constants = { headers: [], defaults: [], more: 0 },
+    { stoppedAt = Date.now() } = {},
+  ) {
     if (!Cu.isInAutomation) throw new Error("setSeenForTests runs only in automation");
     if (!isServiceName(name)) throw new Error(`a service cannot have the name ${name}`);
     const read = readDescription(JSON.stringify(description));
     if ("error" in read) throw new Error(read.error);
-    seenLists.set(
-      name,
+    hold(
       deepFreeze({
         name,
         site: read.description.site,
         description: read.description,
-        stoppedAt: Date.now(),
+        stoppedAt,
         reason: /** @type {StopReason} */ ("command"),
         constants,
       }),
