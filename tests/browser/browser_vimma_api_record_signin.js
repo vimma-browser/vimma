@@ -389,7 +389,16 @@ addShopTask(async function one_question_for_two_calls_and_a_change_while_it_wait
       const third = one.read();
       const q3 = await signInQuestion();
       await typeShopCommand("api set shop shared_sign_in off");
-      await until(() => ApiHost.service("shop")?.sharedSignIn === false, "the command wrote it");
+      // The command says its notice once the file is read again, after the service already
+      // reads `false`: answered before that notice, the answer's would be replaced by it.
+      await until(
+        () =>
+          shopNoticeText() ===
+          "shop: each conversation's calls use its own sign-in on example.com " +
+            "(:api set shop shared_sign_in on changes it)",
+        "the command's notice",
+      );
+      Assert.equal(ApiHost.service("shop")?.sharedSignIn, false, "the command wrote it");
       AgentGate.answer(q3.id, { kind: "once" });
       const e = await errorOf(third);
       Assert.ok(/changed/.test(String(e?.message)), `denied as changed: ${e?.message}`);
