@@ -298,20 +298,13 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
   });
 
   test("versions are literals like the others: three at one place become a parameter (G1)", () => {
-    const at = (v: string) => obs({ url: `https://shop.example/rest/${v}/products/1` });
+    const at = (v: string) => obs({ url: `https://shop.example/api/${v}/products/1` });
     expect(ops(record(at("v1"), at("v2"))).map((o) => o.path)).toEqual([
-      "/rest/v1/products/{p1}",
-      "/rest/v2/products/{p1}",
-    ]);
-    expect(ops(record(at("v1"), at("v2"), at("v3"))).map((o) => o.path)).toEqual([
-      "/rest/{p1}/products/{p2}",
-    ]);
-    // Right after `api` a version names the API the page chose, and stays (decision 62).
-    const api = (v: string) => obs({ url: `https://shop.example/api/${v}/products/1` });
-    expect(ops(record(api("v1"), api("v2"), api("v3"))).map((o) => o.path)).toEqual([
       "/api/v1/products/{p1}",
       "/api/v2/products/{p1}",
-      "/api/v3/products/{p1}",
+    ]);
+    expect(ops(record(at("v1"), at("v2"), at("v3"))).map((o) => o.path)).toEqual([
+      "/api/{p1}/products/{p2}",
     ]);
   });
 
@@ -369,15 +362,16 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
 
   // Behaviour 64, decision 62: right after an API version or `api`, a segment names a resource,
   // which a JSON:API site's siblings share their top-level names with (Verkkokauppa).
-  test("siblings right after an API version or api stay literal, whatever their replies", () => {
-    const jsonApi = JSON.stringify({ data: [], included: [], meta: { total: 0 } });
-    const at = (path: string) =>
-      obs({ url: `https://search.shop.example${path}?filter[q]=x`, replyBody: jsonApi });
+  const jsonApi = JSON.stringify({ data: [], included: [], meta: { total: 0 } });
+  const sibling = (path: string, pageUrl = "https://shop.example/fi/etusivu") =>
+    obs({ url: `https://search.shop.example${path}`, replyBody: jsonApi, pageUrl });
+
+  test("siblings right after an API version or api stay literal when they are resources", () => {
     const versioned = record(
-      at("/fi/api/v1/product-search"),
-      at("/fi/api/v1/autocomplete"),
-      at("/fi/api/v1/popular-search-terms"),
-      at("/fi/api/v1/product-search"),
+      sibling("/fi/api/v1/product-search?filter[q]=hiiri&page[size]=48&sort=-score"),
+      sibling("/fi/api/v1/autocomplete?filter[q]=hii&sessionId=x"),
+      sibling("/fi/api/v1/popular-search-terms?page[size]=5"),
+      sibling("/fi/api/v1/product-search?filter[q]=hiiri&page[size]=48&sort=-score"),
     );
     expect(ops(versioned).map((o) => [o.id, o.path, o.seen])).toEqual([
       ["search:get-fi-api-v1-autocomplete", "/fi/api/v1/autocomplete", 1],
@@ -385,18 +379,53 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
       ["search:get-fi-api-v1-product-search", "/fi/api/v1/product-search", 2],
     ]);
     // The search's id is the one a recording that saw it alone gave it.
-    expect(ops(record(at("/fi/api/v1/product-search"))).map((o) => o.id)).toEqual([
+    expect(ops(record(sibling("/fi/api/v1/product-search?filter[q]=x"))).map((o) => o.id)).toEqual([
       "search:get-fi-api-v1-product-search",
     ]);
-    const bare = record(at("/API/search"), at("/API/suggest"), at("/API/trending"));
+    const bare = record(
+      sibling("/API/search?q=x"),
+      sibling("/API/suggest?p=x"),
+      sibling("/API/trending"),
+    );
     expect(ops(bare).map((o) => o.path)).toEqual(["/API/search", "/API/suggest", "/API/trending"]);
-    // One place further on, three words are data again and become a parameter.
+    // One place further on, the rule of decision 42 alone decides.
     const deeper = record(
-      at("/api/v1/users/alice"),
-      at("/api/v1/users/bob"),
-      at("/api/v1/users/carol"),
+      sibling("/api/v1/users/alice?a=1"),
+      sibling("/api/v1/users/bob?b=1"),
+      sibling("/api/v1/users/carol"),
     );
     expect(ops(deeper).map((o) => o.path)).toEqual(["/api/v1/users/{p1}"]);
+  });
+
+  test("words right after an API version or api that are data still become a parameter", () => {
+    // A search's words or user names come with the same query names, whatever the page.
+    const typed = record(
+      sibling("/api/v1/oat?page=1"),
+      sibling("/api/v1/rye?page=1"),
+      sibling("/api/v1/milk?page=1"),
+    );
+    expect(ops(typed).map((o) => o.path)).toEqual(["/api/v1/{p1}"]);
+    const names = record(
+      sibling("/v2/alice/repos"),
+      sibling("/v2/bob/repos"),
+      sibling("/v2/carol/repos"),
+    );
+    expect(ops(names).map((o) => o.path)).toEqual(["/v2/{p1}/repos"]);
+    // With other query names, a word the page's address shows is data too: in its query or path.
+    const shown = record(
+      sibling("/api/oat?page=2", "https://shop.example/search?q=Oat+drink"),
+      sibling("/api/rye", "https://shop.example/search?q=rye"),
+      sibling("/api/milk?sort=price", "https://shop.example/search?q=milk"),
+    );
+    expect(ops(shown).map((o) => o.path)).toEqual(["/api/{p1}"]);
+    const visited = record(
+      sibling("/api/acme/projects?page=2", "https://shop.example/org/acme"),
+      sibling("/api/globex/projects", "https://shop.example/org/globex"),
+      sibling("/api/initech/projects?sort=name", "https://shop.example/org/initech"),
+    );
+    expect(ops(visited).map((o) => o.path)).toEqual(["/api/{p1}/projects"]);
+    // Their address words are never kept.
+    expect(JSON.stringify(visited.description(DAY))).not.toContain("globex");
   });
 
   // Behaviour 64, decision 42: a list has no top-level names, so the merge reads its elements'.
@@ -2359,12 +2388,12 @@ describe("a script-set Accept is kept with its operation (behaviour 56, decision
 
   test("literals merged into one operation keep their Accept when it agrees", () => {
     const at = (word: string, a: string) =>
-      obs({ url: `https://shop.example/api/lists/${word}`, requestHeaders: [["Accept", a]] });
+      obs({ url: `https://shop.example/api/${word}`, requestHeaders: [["Accept", a]] });
     const one = "application/x.list+json";
     const merged = record(at("alpha", one), at("beta", one), at("gamma", one));
-    expect(byId(merged, "get-api-lists-p1").accept).toBe(one);
+    expect(byId(merged, "get-api-p1").accept).toBe(one);
     const split = record(at("alpha", one), at("beta", one), at("gamma", "application/json"));
-    expect(byId(split, "get-api-lists-p1").accept).toBeUndefined();
+    expect(byId(split, "get-api-p1").accept).toBeUndefined();
   });
 
   test("the description reads it back, and refuses one that breaks the rule", () => {

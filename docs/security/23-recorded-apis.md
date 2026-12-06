@@ -1036,14 +1036,18 @@ to RA8 and RA12 hold as they are written.
     names that every element of every request held, kept by RA5's rules for field names
     (elements with none in common compare as alike); an operation whose lists were always
     empty joins its list siblings when they agree, and stays apart when they do not. The
-    names must be the same, not alike. The merge reads only names, never a value, and its
+    names must be the same, not alike. The merge reads only the replies' names, never a value of them, and its
     element names stay in the recording: the description gains no key. Three values of data
     at one place whose replies differ in a name every element held stay literal in the
-    description, as one or two such values always did (decision 42). A literal right after an
-    API version or the segment `api` is never merged, because there it names a resource of
-    the site's program that an agent cannot guess (decision 62); a site that puts data there
-    keeps three or more such words literal in the description, as one or two always were.
-    [`siblings right after an API version or api stay literal, whatever their replies`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    description, as one or two such values always did (decision 42). Literals right after an
+    API version or the segment `api` stay apart when their requests carry different query
+    names and none of them is a word of the address of a page that sent them (decision 62),
+    because there they name the API's resources; a search's words, user names and slugs
+    there come with one form of request or show in the page's address, and still merge. The
+    page's address is read only for that comparison and never kept. Data at that place whose
+    requests differ in their query names and that no page's address shows stays literal.
+    [`siblings right after an API version or api stay literal when they are resources`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`words right after an API version or api that are data still become a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a_versioned_searchs_siblings_stay_apart_with_their_words`](../../tests/browser/browser_vimma_api_record_keep.js),
     [`siblings whose list replies hold other names stay apart with their literal segments`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`siblings whose list replies hold the same names merge into a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),

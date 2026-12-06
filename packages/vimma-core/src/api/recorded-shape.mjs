@@ -66,6 +66,8 @@ import {
  * @property {string} method
  * @property {string} url  the whole address with its query
  * @property {string} pageHost  the host of the top-level page of the tab that made it
+ * @property {string} [pageUrl]  that page's address, which only the merge of literals reads
+ *   (decision 62)
  * @property {[string, string][]} requestHeaders  every header as sent, Cookie included
  * @property {string} requestContentType  "" when none
  * @property {string | null} requestBody  the upload as text; null when none or over the limit
@@ -231,6 +233,9 @@ const MAX_SHAPE_NAMES = 512;
 const MAX_ARRAY_ELEMENTS = 100;
 /** Gap G1: the different literals at one place that make it a parameter. */
 const MERGE_LITERALS = 3;
+/** The words of a page's address the merge of literals compares, and of one operation's pages. */
+const MAX_ADDRESS_WORDS = 64;
+const MAX_PAGE_WORDS = 256;
 /** The longest path observed, and its most segments: a longer one is ignored (G1's merge reads
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
@@ -850,6 +855,7 @@ function readObservation(observation, site) {
     raw.map(isLiteral),
   );
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
+  const pageWords = addressWords(o.pageUrl);
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";
   const bodyText = typeof o.requestBody === "string" ? o.requestBody : null;
   const jsonBody = bodyText !== null && isJsonType(contentType) ? parseJson(bodyText) : undefined;
@@ -897,6 +903,7 @@ function readObservation(observation, site) {
     path,
     method,
     pageHost,
+    pageWords,
     contentType,
     bodyText,
     jsonBody,
@@ -1122,6 +1129,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
+ * @property {Set<string>} pageWords  the words of the addresses of the pages that sent it
+ *   (addressWords), which only the merge of literals reads and nothing keeps
  */
 
 /** @param {(string | null)[]} segments */
@@ -1341,6 +1350,7 @@ function heldOf(r) {
     write,
     basket: r.path.basket,
     keys: new Set(),
+    pageWords: r.pageWords,
   };
 }
 
@@ -1620,6 +1630,7 @@ function combine(a, b) {
     write: a.write || b.write,
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
+    pageWords: new Set([...a.pageWords, ...b.pageWords].slice(0, MAX_PAGE_WORDS)),
   };
 }
 
@@ -1636,6 +1647,35 @@ function replyNames(h) {
 }
 
 /**
+ * The words of a page's address, in lower case: its path segments and its query values, whole
+ * and split at spaces, `+` and commas, each decoded. A literal among them is data the page
+ * shows, such as a search's words or a user's name (decision 62).
+ * @param {unknown} pageUrl @returns {Set<string>}
+ */
+function addressWords(pageUrl) {
+  /** @type {Set<string>} */
+  const words = new Set();
+  if (typeof pageUrl !== "string") return words;
+  let url;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return words;
+  }
+  /** @param {string} w */
+  const add = (w) => {
+    const v = w.trim().toLowerCase();
+    if (v && v.length <= 64 && words.size < MAX_ADDRESS_WORDS) words.add(v);
+  };
+  for (const seg of url.pathname.split("/")) add(decodeSegment(seg));
+  for (const value of url.searchParams.values()) {
+    add(value);
+    for (const w of value.split(/[\s+,]+/)) add(w);
+  }
+  return words;
+}
+
+/**
  * Whether the segment after `before` names one of the API's resources (behaviour 64, decision
  * 62): right after an API version or `api`, a segment is a word of the site's program, such as
  * Verkkokauppa's `product-search` beside `autocomplete`, whose JSON:API replies share their
@@ -1644,6 +1684,21 @@ function replyNames(h) {
  */
 const namesResource = (before) =>
   typeof before === "string" && (VERSION_SEGMENT.test(before) || before.toLowerCase() === "api");
+
+/**
+ * Decision 62: siblings right after an API version or `api` stay apart when they are the API's
+ * own resources: their requests carry different query names, and none of their words is a word
+ * of the address of a page that sent them. Words that are data (a search's, a user's name) come
+ * with the same query names, or show in the page's address, and still become a parameter.
+ * @param {Held[]} group @param {number} at
+ */
+function staysApart(group, at) {
+  if (!namesResource(group[0]?.segments[at - 1])) return false;
+  const forms = new Set(group.map((h) => [...h.query].sort().join("&")));
+  if (forms.size < 2) return false;
+  const shown = new Set(group.flatMap((h) => [...h.pageWords]));
+  return !group.some((h) => shown.has(String(h.segments[at]).toLowerCase()));
+}
 
 /**
  * Gap G1: three or more literals at one place, in REST operations that otherwise share method,
@@ -1666,7 +1721,6 @@ function mergeLiterals(held) {
         any = true;
         // A basket's `checkout` and basket segments must stay in its template (behaviour 65).
         if (h.kind !== "rest" || h.basket || s === null || s === "") continue;
-        if (namesResource(h.segments[at - 1])) continue;
         const others = h.segments.map((x, i) => (i === at ? "*" : x === null ? "{}" : x));
         const key = `${h.method} ${h.host} ${others.join("/")}`;
         const place = places.get(key) ?? /** @type {Place} */ ({ byNames: new Map(), empty: [] });
@@ -1688,6 +1742,7 @@ function mergeLiterals(held) {
       }
       for (const group of groups) {
         if (new Set(group.map((h) => h.segments[at])).size < MERGE_LITERALS) continue;
+        if (staysApart(group, at)) continue;
         const one = group
           .map((h) => ({ ...h, segments: h.segments.map((s, i) => (i === at ? null : s)) }))
           .reduce(combine);
