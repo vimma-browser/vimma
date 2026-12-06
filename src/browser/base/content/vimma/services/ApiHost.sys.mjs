@@ -3127,7 +3127,7 @@ export const ApiHost = {
   },
 
   /**
-   * `k` in the picker of a seen list (recorded-apis behaviour 20, decisions 8 and 20): the user
+   * Enter in the picker of a seen list (recorded-apis behaviour 20, decisions 8 and 20): the user
    * marked the operations and typed the purpose, so no question follows. The two files are
    * written as `k` on a proposal writes them (writeRecorded), with `read_ops` for the writes the
    * user labelled reads and `write = true` when a kept write is left unlabelled. Refused when a
@@ -3190,7 +3190,7 @@ export const ApiHost = {
   },
 
   /**
-   * `k` in the picker of a kept recorded service (recorded-apis decision 63): `only` and
+   * Enter in the picker of a kept recorded service (recorded-apis decision 63): `only` and
    * `read_ops` become the marks and labels, with no question and no purpose prompt, since marking
    * them is the choice and the purpose is the file's. The checks are the first keep's
    * (checkPicked: ids of the description, on the site's own hosts, that Vimma can send, at most

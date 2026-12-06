@@ -7,18 +7,28 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   PICK_KEY,
+  pickDefaultPurpose,
   pickKeepLabel,
   pickKeptValues,
   pickKey,
   pickLines,
-  pickState,
+  pickState as corePickState,
   serviceView,
 } from "../src/api/api-list.mjs";
 import { isRead } from "../src/api/openapi-index.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex, relabelRefusal } from "../src/api/recorded-index.mjs";
-import { MAX_ONLY_IDS, checkPicked, recordedFileText } from "../src/api/recorded-propose.mjs";
+import {
+  MAX_ONLY_IDS,
+  checkPicked,
+  isPostSearch,
+  recordedFileText,
+} from "../src/api/recorded-propose.mjs";
+
+/** The picker as the host opens it, with Vimma's reading of a search sent by POST. */
+const pickState = (...args: Parameters<typeof corePickState>) =>
+  corePickState(args[0], args[1], args[2] ?? null, args[3] ?? null, isPostSearch);
 
 const read = readDescription(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
@@ -181,9 +191,12 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(after(["space"], s).marked).toEqual([]);
   });
 
-  test("the moves: down, up, ctrl+j, ctrl+k, ctrl+n and ctrl+p, held at the ends", () => {
+  test("the moves: j, k, down, up, ctrl+j, ctrl+k, ctrl+n and ctrl+p, held at the ends", () => {
     const s = pickState("shop", seen());
     expect(after(["up"], s).selected).toBe(0);
+    // j and k move as in the list and the view (decision 65): k never keeps.
+    expect(after(["j", "j", "k"], s).selected).toBe(1);
+    expect(after(["k"], s).selected).toBe(0);
     expect(after(["down", "ctrl+j", "ctrl+n"], s).selected).toBe(3);
     expect(after(["down", "down", "ctrl+k"], s).selected).toBe(1);
     expect(after(["down", "ctrl+p"], s).selected).toBe(0);
@@ -203,6 +216,49 @@ describe("the picker of a seen list (behaviour 20)", () => {
     const again = after(["r"], s);
     expect(again.reads).toEqual([]);
     expect(again.marked).toEqual([POST]);
+  });
+
+  test("r on a search says what the label does and how to undo it (decision 65)", () => {
+    const r = pickKey(after(to(POST)), "r");
+    expect(r && "say" in r ? r.say : null).toBe(
+      `${POST} will run without a question: only for a request that reads, such as a search. ` +
+        "r again undoes it",
+    );
+    const s = after([...to(POST), "r"]);
+    const off = pickKey(s, "r");
+    expect(off && "say" in off ? off.say : null).toBe(`${POST} asks before each call again`);
+  });
+
+  test("r on a write that does not read as a search asks for r again first (decision 65)", () => {
+    const first = pickKey(after(to(BASKET)), "r");
+    if (!first || !("state" in first)) throw new Error("r keeps the picker open");
+    expect(first.state.reads).toEqual([]);
+    expect(first.state.marked).toEqual([]);
+    expect(first.say).toBe(
+      `${BASKET} does not look like a search: if it changes something, such as a basket, ` +
+        "it would change it without a question. r again to label it anyway",
+    );
+    const second = pickKey(first.state, "r");
+    if (!second || !("state" in second)) throw new Error("r keeps the picker open");
+    expect(second.state.reads).toEqual([BASKET]);
+    expect(second.state.marked).toEqual([BASKET]);
+    expect(second.say).toContain(`${BASKET} will run without a question`);
+    // A held r is not the second press, and a held Enter keeps nothing.
+    const held = pickKey(first.state, "r", { repeat: true });
+    expect(held && "state" in held ? held.state.reads : null).toEqual([]);
+    const marked = after([...to(GET), "space"]);
+    expect(pickKey(marked, "enter", { repeat: true })).toEqual({ state: marked });
+    // Without Vimma's reading of a search, every label takes the second r.
+    const plain = corePickState("shop", seen());
+    const once = pickKey(after(to(POST, plain), plain), "r");
+    expect(once && "state" in once ? once.state.reads : null).toEqual([]);
+    // Any other key in between asks again: a move away and back, or a mark.
+    for (const between of [["j", "k"], ["space"], ["x"]]) {
+      const s = after([...to(BASKET), "r", ...between]);
+      const again = pickKey(s, "r");
+      expect(again && "state" in again ? again.state.reads : null, between.join()).toEqual([]);
+      expect(again && "say" in again ? again.say : null).toContain("does not look like a search");
+    }
   });
 
   test("unmarking a labelled row takes its label off too", () => {
@@ -234,22 +290,22 @@ describe("the picker of a seen list (behaviour 20)", () => {
     }
   });
 
-  test("k keeps the marked ones in the description's order, with the labels among them", () => {
+  test("Enter keeps the marked ones in the description's order, with the labels among them", () => {
     const s = after([...to(GET), "space", ...to(SEARCH.id), "space", ...to(POST), "r"]);
-    expect(pickKey(s, "k")).toEqual({
+    expect(pickKey(s, "enter")).toEqual({
       keep: { name: "shop", only: [SEARCH.id, GET, POST], readOps: [POST] },
     });
   });
 
-  test("k with nothing marked says how to mark", () => {
+  test("Enter with nothing marked says how to mark", () => {
     const s = pickState("shop", seen());
-    const r = pickKey(s, "k");
+    const r = pickKey(s, "enter");
     expect(r && "say" in r ? r.say : null).toBe(
-      "mark the operations to keep with space first (r marks a write and labels it a read)",
+      "mark the operations to keep with space first (r marks a search and lets it run without a question)",
     );
   });
 
-  test(`k with more than ${MAX_ONLY_IDS} marked asks for fewer`, () => {
+  test(`Enter with more than ${MAX_ONLY_IDS} marked asks for fewer`, () => {
     const many = rest({ id: "x", read: true });
     const ops = Array.from({ length: MAX_ONLY_IDS + 1 }, (_, i) => ({
       ...many,
@@ -257,13 +313,13 @@ describe("the picker of a seen list (behaviour 20)", () => {
     }));
     let s = pickState("shop", { ...SHOP, operations: ops });
     for (let i = 0; i <= MAX_ONLY_IDS; i++) s = after(["space", "down"], s);
-    const r = pickKey(s, "k");
+    const r = pickKey(s, "enter");
     expect(r && "say" in r ? r.say : null).toBe(
       `a service keeps at most ${MAX_ONLY_IDS} operations: ${MAX_ONLY_IDS + 1} are marked`,
     );
   });
 
-  test("k's purpose prompt names the service and what it keeps, the labels counted as reads", () => {
+  test("Enter's purpose prompt names the service and what it keeps, the labels counted as reads", () => {
     expect(pickKeepLabel(after([...to(GET), "space", ...to(POST), "r"]))).toBe(
       "keep shop (2 reads) for: ",
     );
@@ -285,7 +341,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     const s = after([...to(GET, picker), "space"], picker);
     // The prompt's own line keeps room for the purpose: the values go on the line above it, and
     // the label counts them, so that the count shows however the list above scrolls.
-    expect(pickKeepLabel(s)).toBe("keep shop (1 read · 2 values above) for: ");
+    expect(pickKeepLabel(s)).toBe("keep shop (1 read · sends 2 fixed values) for: ");
     expect(pickKeptValues(s)).toBe(
       "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
     );
@@ -318,7 +374,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
       [...to(GET, pickState("shop", seen(), values)), "space"],
       pickState("shop", seen(), values),
     );
-    expect(pickKeepLabel(one)).toBe("keep shop (1 read · 2 values above) for: ");
+    expect(pickKeepLabel(one)).toBe("keep shop (1 read · sends 2 fixed values) for: ");
     expect(pickKeptValues(one)).toBe(
       "keeps 2 values the site sent every time: assortment FI, lang fi_FI",
     );
@@ -335,8 +391,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
   test("no key renames an id: every other key leaves the rows as they were", () => {
     const s = after([...to(POST), "r"]);
     const keys = [
-      ..."abcdefghijlmnostuvwxyz0123456789".split(""),
-      "enter",
+      ..."abcdefghijklmnostuvwxyz0123456789".split(""),
       "tab",
       "shift+r",
       "shift+i",
@@ -364,7 +419,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
       selected: false,
       problem: false,
       text: POST,
-      kind: "read, your label (POST)",
+      kind: "no question (your choice) · POST",
       detail: null,
     });
     expect(line(BASKET)?.kind).toBe("write");
@@ -467,23 +522,26 @@ describe("the picker of a kept recorded service (decision 63)", () => {
     // An id of only that the description does not hold selects nothing and is not a row.
     expect(s.marked).toEqual([GET, POST]);
     expect(s.reads).toEqual([POST]);
-    expect(pickLines(s).rows.find((r) => r.id === POST)?.kind).toBe("read, your label (POST)");
+    expect(pickLines(s).rows.find((r) => r.id === POST)?.kind).toBe(
+      "no question (your choice) · POST",
+    );
   });
 
-  test("k keeps the marks as they are now: one added, one dropped", () => {
+  test("Enter keeps the marks as they are now: one added, one dropped", () => {
     const s = after([...to(SEARCH.id), "space", ...to(GET), "space"], kept());
-    expect(pickKey(s, "k")).toEqual({
+    expect(pickKey(s, "enter")).toEqual({
       keep: { name: "shop", only: [SEARCH.id, POST], readOps: [POST] },
     });
   });
 
-  test("k with nothing changed, or nothing marked, says so and keeps nothing", () => {
-    const same = pickKey(kept(), "k");
+  test("Enter with nothing changed, or nothing marked, says so and keeps nothing", () => {
+    expect(pickKey(kept(), "k")).toMatchObject({ state: { selected: 0 } });
+    const same = pickKey(kept(), "enter");
     expect(same && "say" in same ? same.say : null).toBe(
-      "nothing changed: space marks or unmarks an operation, r labels a write a read",
+      "nothing changed: space marks or unmarks an operation, r lets a search run without a question",
     );
     const none = after([...to(GET), "space", ...to(POST), "space"], kept());
-    const r = pickKey(none, "k");
+    const r = pickKey(none, "enter");
     expect(r && "say" in r ? r.say : null).toBe(
       "a kept service keeps at least one operation (:api remove shop removes it)",
     );
@@ -491,7 +549,9 @@ describe("the picker of a kept recorded service (decision 63)", () => {
 
   test("a label taken off is a change", () => {
     const s = after([...to(POST), "r"], kept());
-    expect(pickKey(s, "k")).toEqual({ keep: { name: "shop", only: [GET, POST], readOps: [] } });
+    expect(pickKey(s, "enter")).toEqual({
+      keep: { name: "shop", only: [GET, POST], readOps: [] },
+    });
   });
 
   test("the title says what is kept", () => {
@@ -577,6 +637,21 @@ describe("checkPicked: the picker's keep (behaviour 20)", () => {
     expect("error" in r && r.error).toBe(
       'operation "zzz-off" is not on one of shop.example\'s own hosts, so it cannot be kept',
     );
+  });
+
+  test("an empty purpose keeps with the site and the day it was recorded (decision 65)", () => {
+    expect(pickDefaultPurpose(pickState("shop", seen()))).toBe("shop.example, recorded 2026-12-03");
+    const long = `${"a".repeat(110)}.example`;
+    expect(pickDefaultPurpose(pickState("shop", { ...seen(), site: long }))).toBe(
+      "shop, recorded 2026-12-03",
+    );
+    expect(
+      "error" in
+        checkPicked(
+          picked({ purpose: pickDefaultPurpose(pickState("shop", seen())) }) as never,
+          seen(),
+        ),
+    ).toBe(false);
   });
 
   test("a purpose of no printable line is refused, said as the purpose's", () => {

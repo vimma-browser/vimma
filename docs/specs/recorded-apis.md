@@ -28,7 +28,8 @@ recorded without a cookie, decision 58's 4xx to an agent's argument and decision
 shop's page always sends, implemented behind the
 same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
 behind the same pref; decision 62's new recording that keeps what it did not see and decision
-63's picker of a kept service, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
+63's picker of a kept service, implemented behind the same pref; decision 65's picker keys,
+`r` notice and default purpose, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -355,7 +356,10 @@ agent-apis to be in force.
     a proposal still carries no label, and `r` on its question is the user's key, behaviour
     68.) (Since changed: `p` in a kept recorded service's view opens the same picker with its
     operations marked, and `k` there keeps the marks at once, with no purpose prompt; decision
-    63.)
+    63.) (Since changed: `j` and `k` move in the picker and Enter keeps; `r` says that the
+    operation will run without a question and that `r` again undoes it, and on a write that
+    Vimma does not read as a search it labels only at a second `r`; an empty purpose keeps with
+    the site and the day of the recording; decision 65.)
 
 ### A kept recorded service
 
@@ -2574,6 +2578,7 @@ Facts of other tools:
     `:api keep <name>` after a try and the picker's `k` keep in the same way, because each
     is the user's own act on the list they were shown or marked, and a keep that left
     writes off on one route of three would send the user to `:api set` on that route alone.
+    (Since changed: the picker keeps with Enter, decision 65.)
     The cost on that route is that `:api keep` is typed after the question has gone: the
     question's hint said `k keep, writes on`, a widening's hint names `:api keep` with
     `writes on` (behaviour 19), and the keep's notice says what it turned on. A kept
@@ -3599,6 +3604,36 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     the search's id would still change with what a recording saw. Rejected: comparing the replies
     more deeply (a JSON:API element's `type`), because that is a value, which the merge never reads,
     and it holds only for one protocol.
+65. **The picker moves with `j` and `k`, keeps with Enter, says what `r` does, and needs no typed
+    purpose.** The picker's keys now follow the list and the view it opens from: `j` and `k`
+    move (with the arrows and `ctrl+j`/`ctrl+k`), `space` marks, Enter keeps, and Esc or `q`
+    goes back; its hint reads `j/k move · space mark · r no question for a search · Enter keep ·
+Esc back`. `k` kept before, so a user who pressed `k` to move up, as the list and the view
+    had just taught, started the keep; Enter is the key every other picker uses to take what is
+    selected, and no other key of the picker uses it. These are keys inside `:api`'s picker, not
+    default keys of the keymap, so `config.toml` does not list them. `r` says what the label
+    does: `<id> will run without a question: only for a request that reads, such as a search.
+r again undoes it`, and the row reads `no question (your choice) · POST`, because a label
+    that took every question away showed only `read, your label`, and a user who pressed `r` on
+    a basket's `POST` was not told that its writes would then run unasked. On a write that
+    Vimma does not read as a search sent by `POST` (the reading of decision 46 that offers `r`
+    on a proposal), the first `r` labels nothing and says `<id> does not look like a search: if
+it changes something, such as a basket, it would change it without a question. r again to
+label it anyway`; a second `r` at once labels it, a held `r` counts as one press, and any
+    other key in between, the purpose prompt's Enter and Esc among them, drops the
+    pending `r`. A search Vimma reads as one is labelled at the first `r`, so the common case
+    costs no extra key, and the user can still label what Vimma cannot read, because the user
+    is looking at the request (decision 20). An empty purpose keeps with `<site>, recorded
+<day>`, the site and the day of the recording (the service's name in place of a site too
+    long for a purpose), which the prompt's placeholder names, because the purpose is a note
+    for the user and agents, and an error at an empty Enter stopped a keep the user had already
+    chosen. The label of the purpose prompt counts the values a keep writes as `sends 2 fixed
+values`, in place of `2 values above`, which named where they were and not what they are.
+    Rejected: keeping `k` and dropping `j` and `k` as moves, because the list and the view move
+    with them and a key that means "up" one screen earlier must not mean "keep" here; a
+    question after every `r`, because a search, the case the label exists for, would then ask
+    twice; and skipping the purpose prompt, because a user who wants to say what the service is
+    for still has the one place to do so.
 
 ## Security and privacy
 
@@ -3974,7 +4009,9 @@ Written first and seen to fail, in the phase that builds each part.
 - `browser_vimma_api_record_picker.js`: `r` marks a seen write as a read and `r` again takes
   the mark off; a kept relabelled operation runs as a read; no key renames an id; the values a
   recording kept are listed above the purpose prompt, which keeps its own line for the purpose,
-  and the keep writes them as `[defaults]`.
+  and the keep writes them as `[defaults]`; `j` and `k` move and Enter keeps, `r` on a write
+  that does not read as a search labels only at a second `r`, and an empty purpose keeps with
+  the site and the day (decision 65).
 - `browser_vimma_api_record_scope.js`: requests of another workspace, another site, a private
   window, a document load and a non-JSON reply are not observed.
 - `browser_vimma_api_record_payment.js`: a request on a page with a card field leaves no shape.

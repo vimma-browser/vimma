@@ -39,6 +39,7 @@ import {
   baseQuestion,
   confirmQuestion,
   forgetTokenQuestion,
+  pickDefaultPurpose,
   pickKeepLabel,
   pickKeptValues,
   pickState,
@@ -47,6 +48,7 @@ import {
   shownName,
   tokenItems,
 } from "../core/api-list.mjs";
+import { isPostSearch } from "../core/recorded-propose.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { keptAgainNotice, replaceQuestion } from "../core/recorded-diff.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
@@ -181,7 +183,13 @@ export async function apiPick(id) {
     if ("error" in kept) return kept;
     const { service, description } = kept;
     return {
-      state: pickState(stem, description, null, { only: service.only, readOps: service.readOps }),
+      state: pickState(
+        stem,
+        description,
+        null,
+        { only: service.only, readOps: service.readOps },
+        isPostSearch,
+      ),
     };
   }
   if (!id.startsWith(SEEN_ID) || id.endsWith(".toml")) {
@@ -195,11 +203,11 @@ export async function apiPick(id) {
   if (ApiRecorder.running?.name === name) {
     return { error: `the recording of ${name} still runs: :api record stop ends it` };
   }
-  return { state: pickState(name, seen.description, seen.constants) };
+  return { state: pickState(name, seen.description, seen.constants, null, isPostSearch) };
 }
 
 /**
- * `k` in the picker of a kept recorded service (recorded-apis decision 63): the marks kept at
+ * Enter in the picker of a kept recorded service (recorded-apis decisions 63 and 65): the marks kept at
  * once, with no purpose prompt and no question, then `done`, which shows the service's view again.
  * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
  * @param {PickState} pick  the picker as it was, opened on a kept service
@@ -220,9 +228,10 @@ export async function keepRepicked(keep, pick, ui) {
 }
 
 /**
- * `k` in the picker (recorded-apis behaviour 20, decision 8): the purpose prompt, then the keep
- * with no question, since marking the operations was the choice. A purpose the keep refuses is
- * asked for again with the text typed; Esc goes back to the picker with its marks.
+ * Enter in the picker (recorded-apis behaviour 20, decisions 8 and 65): the purpose prompt, then
+ * the keep with no question, since marking the operations was the choice. An empty purpose keeps
+ * with the site and the day it was recorded, which the placeholder names. A purpose the keep
+ * refuses is asked for again with the text typed; Esc goes back to the picker with its marks.
  * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
  * @param {PickState} pick  the picker as it was
  * @param {{ say: Say, prompt: (options: { label: string, value?: string,
@@ -232,18 +241,20 @@ export async function keepRepicked(keep, pick, ui) {
  * @param {string} [value]  the purpose typed before, when it is asked for again
  */
 export function askKeepPicked(keep, pick, ui, value = "") {
+  const fallback = pickDefaultPurpose(pick);
   ui.prompt({
     label: pickKeepLabel(pick),
     // Behaviour 60: no question follows, so the values the keep writes are listed here.
     above: pickKeptValues(pick),
     value,
-    placeholder: "what agents may use it for",
-    submit: (purpose) => {
+    placeholder: `what agents may use it for (Enter alone: ${fallback})`,
+    submit: (typed) => {
+      const purpose = typed.trim() === "" ? fallback : typed;
       ApiHost.keepPicked({ ...keep, purpose }, pick.description).then(
         (r) => {
           if ("error" in r) {
             ui.say(r.error, { error: true, ms: OUTCOME_MS });
-            if (r.purpose) askKeepPicked(keep, pick, ui, purpose);
+            if (r.purpose) askKeepPicked(keep, pick, ui, typed);
             return;
           }
           ui.say(r.notice || `kept ${keep.name}`, { ms: OUTCOME_MS });
@@ -257,7 +268,7 @@ export function askKeepPicked(keep, pick, ui, value = "") {
     // Esc alone goes back to the picker: a close for any other reason (a tab switch, another
     // question on the line) must not bring the modal list back over it (security review).
     escape: ui.back,
-    // `k` held in the picker would otherwise type the purpose.
+    // Enter held in the picker would otherwise keep with the default purpose at once.
     dropHeld: true,
   });
 }
