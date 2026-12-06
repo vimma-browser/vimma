@@ -161,6 +161,42 @@ add_task(async function slash_filters_the_rows() {
   });
 });
 
+add_task(async function a_filter_that_matches_nothing_says_so() {
+  await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
+    browser.focus();
+    await openHelp();
+    /** The line the overlay shows when no row is left; null while it has none. */
+    const emptyLine = () =>
+      /** @type {HTMLElement | null} */ (shown().querySelector(".vimma-help-empty"));
+    Assert.ok(
+      !emptyLine() || !BrowserTestUtils.isVisible(emptyLine()),
+      "no empty-match line while every row shows",
+    );
+
+    EventUtils.synthesizeKey("/");
+    EventUtils.sendString("zqxw");
+    Assert.deepEqual(visibleNames(), [], "sanity: nothing matches zqxw");
+    const line = found(emptyLine());
+    Assert.ok(BrowserTestUtils.isVisible(line), "a filter that matches nothing shows a line");
+    Assert.equal(
+      line.textContent,
+      'No binding matches "zqxw" · commands: Esc, then : and Tab',
+      "it names the filter and where commands are listed",
+    );
+    Assert.equal(line.getAttribute("role"), "status", "screen readers hear it");
+
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.sendString("rename");
+    Assert.ok(visibleNames().length > 0, "sanity: rename matches rows");
+    Assert.ok(!BrowserTestUtils.isVisible(line), "the line goes once a row matches again");
+
+    await closeHelp();
+  });
+});
+
 /**
  * The text of a row's keys column.
  * @param {Element} dialog
