@@ -1924,7 +1924,7 @@ const operationWords = (method, path) =>
  * @param {string} name  the service's @param {unknown} method @param {unknown} path
  */
 export const staleWhy = (name, method, path) =>
-  `${operationWords(method, path)} no longer matches the site; record it again: ` +
+  `${operationWords(method, path)} no longer matches the site; record ${clean(name)} again: ` +
   `:api record ${clean(name)}`;
 
 /**
@@ -1944,7 +1944,7 @@ export const notSignedInWhy = (signIn, site) =>
  */
 export const staleNotice = (name, site, method, path) =>
   `${clean(name)}: ${operationWords(method, path)} no longer matches ${clean(site)}, so agents ` +
-  `use the site's pages for it. Record it again: :api record ${clean(name)}`;
+  `use the site's pages for it. Record ${clean(name)} again: :api record ${clean(name)}`;
 
 /**
  * What a call did, in the words of its notice (`clicked button "Lisää" in "Maito"`): the notice

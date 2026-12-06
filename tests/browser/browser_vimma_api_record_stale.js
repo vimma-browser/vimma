@@ -220,18 +220,47 @@ addShopTask(async function the_user_is_told_of_the_mark_and_of_each_refusal() {
       await productRead(c);
       const marked =
         "shop: GET /api/products/{p1} no longer matches example.com, so agents use the site's " +
-        "pages for it. Record it again: :api record shop";
+        "pages for it. Record shop again: :api record shop";
       Assert.deepEqual(
-        told.filter((t) => t.startsWith("shop:")),
-        [marked],
-        "the mark is said once, in plain words",
+        told,
+        ["shop-agent called the shop API at example.com (grant)", marked],
+        "the call, then the mark once, in plain words",
       );
       told.length = 0;
       await productRead(c);
       Assert.deepEqual(told, [
         "shop-agent did not call the shop API at example.com: GET /api/products/{p1} no longer " +
-          "matches the site; record it again: :api record shop",
+          "matches the site; record shop again: :api record shop",
       ]);
+    } finally {
+      AgentGate.removeListener(onGate);
+    }
+  });
+});
+
+// Behaviour 29: two calls sent before either reply marked the operation both come back stale;
+// the user is told of the mark once.
+addShopTask(async function two_calls_that_find_the_drift_together_say_it_once() {
+  await withStaleShop(async (c) => {
+    /** @type {string[]} */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+    };
+    AgentGate.addListener(onGate);
+    try {
+      await setShopDrift("html", { path: "/api/products" });
+      const [a, b] = await Promise.all([
+        read(c, PRODUCT, { p1: "1" }),
+        read(c, PRODUCT, { p1: "2" }),
+      ]);
+      for (const r of [a, b]) Assert.stringContains(r.error?.message ?? "", "no longer matches");
+      Assert.equal(
+        told.filter((t) => t.startsWith("shop: GET /api/products")).length,
+        1,
+        `${told}`,
+      );
     } finally {
       AgentGate.removeListener(onGate);
     }

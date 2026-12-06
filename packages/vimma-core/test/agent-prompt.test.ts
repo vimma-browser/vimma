@@ -515,7 +515,7 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
   test("a refused API call says it was not called, with the host and the reason", () => {
     const why = staleWhy("shop", "get", "/api/search");
     expect(why).toBe(
-      "GET /api/search no longer matches the site; record it again: :api record shop",
+      "GET /api/search no longer matches the site; record shop again: :api record shop",
     );
     const refused = {
       tool: "vimma_api_call",
@@ -524,16 +524,16 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     };
     expect(ranNotice(refused, Infinity, 0)).toBe(
       "claude-code did not call the shop API at shop.example: GET /api/search no longer matches " +
-        "the site; record it again: :api record shop",
+        "the site; record shop again: :api record shop",
     );
     expect(ranNotice(refused, 12 * MIN, 0)).not.toContain("(grant");
     expect(stepText(refused)).toBe(
       "did not call the shop API at shop.example: GET /api/search no longer matches the site; " +
-        "record it again: :api record shop",
+        "record shop again: :api record shop",
     );
     expect(refusedNotice(refused.what)).toBe(
       "the shop API at shop.example was not called: GET /api/search no longer matches the site; " +
-        "record it again: :api record shop",
+        "record shop again: :api record shop",
     );
     const signedOut = {
       ...refused,
@@ -557,7 +557,7 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
   test("the stale mark's notice names the operation by method and path", () => {
     expect(staleNotice("shop", "shop.example", "GET", "/api/search")).toBe(
       "shop: GET /api/search no longer matches shop.example, so agents use the site's pages for " +
-        "it. Record it again: :api record shop",
+        "it. Record shop again: :api record shop",
     );
   });
 

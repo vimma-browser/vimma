@@ -354,7 +354,10 @@ describe("an agent CLI's steps from the gate", () => {
       refused: "not signed in on shop.example in the agent workspace",
     };
     t.cliGate({ kind: "ran", tool: "vimma_api_call", what });
-    expect(t.entries.map((e) => [e.text, e.outcome])).toEqual([
+    // While M1's question waits, the line reads as the call asked for.
+    t.cliGate({ kind: "asked", tool: "vimma_api_call", what });
+    expect(t.entries[1]?.text).toBe("called the shop API at shop.example");
+    expect(t.entries.slice(0, 1).map((e) => [e.text, e.outcome])).toEqual([
       [
         "did not call the shop API at shop.example: not signed in on shop.example in the agent " +
           "workspace",

@@ -1055,23 +1055,48 @@ async function askSignIn(conn, state, rid, service, request, rev) {
 }
 
 /**
- * How many of a recorded service's operations in force for `conn` are marked stale (recorded-apis
- * behaviour 29); 0 when its description cannot be read, which its calls say themselves.
- * @param {string} name @param {ConnId} conn
+ * How many of a recorded service's operations in force are marked stale (recorded-apis behaviour
+ * 29); 0 when its description cannot be read, which its calls say themselves. Read through
+ * ApiHost.recordedCall, which loads the marks kept in the profile, so that the first find after
+ * a restart counts them too.
+ * @param {ApiService} service @param {ConnId} conn
  */
-async function staleInForce(name, conn) {
-  const found = await ApiHost.recordedFind(name, conn);
-  if (!found || "error" in found) return 0;
-  const only = found.only;
-  return found.stale.filter((id) => !only || only.includes(id)).length;
+async function staleInForce(service, conn) {
+  const rc = await ApiHost.recordedCall(service.name, conn);
+  if ("error" in rc) return 0;
+  return (service.only ?? []).filter((id) => ApiHost.isStale(service.name, rc.description, id))
+    .length;
 }
 
 /** Why a recorded call was refused, in a few words of its notice (behaviour 24). */
-const OFF_WHY = "the user turned it off (:api)";
+const OFF_WHY = "you turned it off (:api)";
 const UNREAD_WHY = "its recording could not be read";
 const ARGS_WHY = "the agent's arguments do not fit the operation";
+const PENDING_WHY = "it needs a value Vimma reads from the site only under a grant";
 /** @param {string} name */
-const readsOnlyWhy = (name) => `it reads only until the user keeps it (:api keep ${name})`;
+const readsOnlyWhy = (name) => `it reads only until you keep it (:api keep ${name})`;
+
+/**
+ * The operations whose stale mark the user was told of, by the description they were marked
+ * under (behaviour 29): two calls sent before either reply marked the operation each come back
+ * stale, and the mark is said once. A new recording is a new description, so its marks are said
+ * again.
+ * @type {WeakMap<object, Set<string>>}
+ */
+const staleTold = new WeakMap();
+
+/**
+ * The notice of an operation's stale mark, once for its description.
+ * @param {ApiService} service @param {object} description
+ * @param {{ id: string, method: string, path: string }} op
+ */
+function tellStale(service, description, op) {
+  const told = staleTold.get(description) ?? new Set();
+  staleTold.set(description, told);
+  if (told.has(op.id)) return;
+  told.add(op.id);
+  AgentGate.notify(staleNotice(service.name, service.site ?? "", op.method, op.path));
+}
 
 /**
  * The refusal of a recorded call or batch before anything is sent (recorded-apis behaviour 24):
@@ -1175,7 +1200,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   // the read would come before any question; without one the call is refused as a wrong
   // argument is, after M1's question (RA8).
   if (request.recorded?.pending?.length && !granted(conn)) {
-    return refuse("invalid-args", pendingRefusal(request), ARGS_WHY);
+    return refuse("invalid-args", pendingRefusal(request), PENDING_WHY);
   }
   const entry = /** @type {import("../core/openapi-index.mjs").Operation} */ (op);
   // agent-apis behaviour 47: a write has its own count.
@@ -1655,9 +1680,7 @@ async function recordedSend(conn, state, args, rid, call) {
   );
   // Behaviour 29: this reply marked the operation stale. Said once, here: the calls after it
   // are refused before anything is sent, each with its own notice.
-  if (sent.net === "stale") {
-    AgentGate.notify(staleNotice(name, service.site ?? "", entry.method, entry.path));
-  }
+  if (sent.net === "stale") tellStale(service, rc.description, entry);
   // Behaviour 44: a 401 or 403 in a conversation's own container, for a file with no line.
   if (
     sent.net === "sign-in" &&
@@ -2513,7 +2536,7 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
   // a grant.
   const pendingOne = requests.find((r) => r.recorded?.pending?.length);
   if (pendingOne && !granted(conn)) {
-    return refuse("invalid-args", pendingRefusal(pendingOne), ARGS_WHY);
+    return refuse("invalid-args", pendingRefusal(pendingOne), PENDING_WHY);
   }
   const rate = rateAsWrite(conn, service, rated, requests.length, busy);
   const stale = entries.find((e) => ApiHost.isStale(name, rc.description, e.id));
@@ -2728,8 +2751,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
       if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
       // Behaviour 29, as for a single call: the write whose reply marked its operation stale.
       const marked = recorded?.entries[i];
-      if (sent.net === "stale" && marked) {
-        AgentGate.notify(staleNotice(service.name, service.site ?? "", marked.method, marked.path));
+      if (sent.net === "stale" && recorded && marked) {
+        tellStale(service, recorded.description, marked);
       }
       // Behaviour 63, as for a single call: a write of the batch whose 401 marked the token.
       if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
@@ -2864,7 +2887,7 @@ const COMMANDS = {
             });
             // Behaviour 29: the row counts the operations in force that are stale, so that an
             // agent knows before it calls one that it must use the site's pages for them.
-            const stale = await staleInForce(s.name, conn);
+            const stale = await staleInForce(s, conn);
             return stale ? { ...row, stale } : row;
           }
           return serviceRow(

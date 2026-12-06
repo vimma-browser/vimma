@@ -420,14 +420,19 @@ agent-apis to be in force.
     it is the agent workspace's own. The refusal marks nothing stale and counts towards no
     daily cap (decision 21). `:api token` is refused on a recorded service.
 
-    A call refused before anything is sent, by any check of this behaviour or of behaviour 29,
-    says so to the user, with the site and the reason in a few words, never that it called:
+    A call refused before anything is asked, by a check of steps 1 to 3 below (behaviour 29's
+    stale mark among them), says so to the user, with the site and the reason in a few words,
+    never that it called:
     under a grant in the notice of the call, in a conversation in its line, and after M1's
     question in a notice of its own (decision 61):
 
     ```text
     claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
     ```
+
+    A call refused by the checks made again after a yes (step 5) is told to the agent only: the
+    gate's notice of the call was shown when it let the call through, and such a refusal needs a
+    change in the moment between the two, such as another call's reply marking the operation.
 
     A container holds a cookie for the site when its jar has an unexpired cookie set for one
     of the site's own hosts that is not partitioned under another site (one the site set
@@ -561,7 +566,7 @@ agent-apis to be in force.
     the operation by its method and path and says what to do next (decision 61):
 
     ```text
-    shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record it again: :api record shop
+    shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
     ```
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page

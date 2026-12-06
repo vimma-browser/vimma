@@ -328,6 +328,36 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
   });
 });
 
+// Behaviour 24, M1: without a grant a refusal is said after the question; after a yes,
+// a notice of its own tells them the call was not made, where and why.
+addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
+  await withKeptShop({}, async () => {
+    const c = await agentClient();
+    /** @type {string[]} */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+    };
+    AgentGate.addListener(onGate);
+    try {
+      const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
+      await until(() => AgentGate.waiting.length > 0, "M1's question");
+      Assert.deepEqual(told, [], "nothing said before the answer");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.deepEqual(told, [
+        "the shop API at example.com was not called: not signed in on example.com in the agent " +
+          "workspace",
+      ]);
+    } finally {
+      AgentGate.removeListener(onGate);
+      c.close();
+    }
+  });
+});
+
 // Behaviour 24, step 5: the cookie check is made again after the question's yes, since the
 // cookies can go while it waits.
 addShopTask(async function cookies_gone_while_the_question_waited_send_nothing() {

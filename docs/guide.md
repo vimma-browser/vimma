@@ -5075,7 +5075,7 @@ naming the request by its method and path; agents then use the site's pages for 
 record the site again:
 
 ```text
-shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record it again: :api record shop
+shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
 ```
 
 ##### Exporting a recorded API as OpenAPI
