@@ -21,8 +21,9 @@ of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behavi
 (Delivery 7.6), behaviour 66 (Delivery 7.7), behaviour 68 (Delivery 7.10) and behaviour 69
 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the
 keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
-`y` writes, the sending of behaviour 61 and the notice of behaviour 62, and behaviour 67 with
-behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), implemented behind the same pref;
+`y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
+behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), and the derived parameters of
+behaviour 63 (Delivery 7.4), implemented behind the same pref;
 the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -1329,8 +1330,10 @@ value is kept.
     ```
 
 63. A parameter's value may be derived as a header's is (behaviour 27). A query parameter, a
-    path parameter (`{p1}`) or a top-level field of a JSON object body is described as
-    derived when its operation carried it in at least 3 requests and, in every one of them,
+    path parameter (`{p1}`), a top-level field of a JSON object body or a field of a form
+    body is described as
+    derived when its operation carried it in at least 3 requests (a name repeated in one
+    request counted once) and, in every one of them,
     its value equalled a cookie sent with that request or a string field of an earlier
     reply of a read. The rules of a header hold: a value of 8 to 4,096 printable characters
     without a space, a source the description can name, a source read that needs no
@@ -1338,33 +1341,48 @@ value is kept.
     never stored. Three requests are asked where a header needs one, because a parameter is
     often an ordinary id: a product's id that equalled a field of an earlier reply in the
     one request a recording saw would otherwise be described as derived, and its source
-    field withheld from the agent. The description names the source
-    (`p1: field cartId of get-cart`, `storeId: cookie store`), and:
+    field withheld from the agent. The description names the source in the operation's
+    `derivedParams` list, beside `derived`, which keeps naming headers only, so that a
+    description kept before the list still loads; `:api` and the signature write it as
+    `p1: field cartId of get-cart` or `storeId: cookie store`. A parameter that the
+    description derives takes no kept default (behaviour 61): the fetched value is the
+    site's own for this call, and a default kept from the recording would be an old one.
+    And:
     - the agent may pass the parameter itself. Its argument is then sent as it is, under
       the checks of behaviour 23, and nothing is fetched;
     - when the agent's arguments leave it out and the caller has a grant, Vimma fetches the
       value by its own read in the call's container, counted and logged as behaviour 27
-      says, after step 3 of behaviour 24 and before the call's own question. A write's
+      says, or takes it from the jar of that container as behaviour 27 takes a cookie,
+      after step 3 of behaviour 24 and before the call's own question. A write's
       question therefore shows the request whole, the fetched value in its address or its
-      fields included, and names the read (`with p1 from get-cart`). The request that the
+      fields included, and names each read a value came from (`with p1 from get-cart`); a
+      value from a cookie needs no read and is named by no more than its place in the
+      request. The request that the
       question showed is the one that is sent: when a check of step 5 fails after the yes,
       the call ends as that step says, and the fetched value is dropped with it. A header's
       derived value is still fetched after the yes (behaviour 27), also when it comes from
       the read a parameter came from, which is then made twice. A batch's parameters are
-      fetched for each of its requests before its one question;
+      fetched for each of its requests before its one question. A read that a grant runs
+      without a question fetches its parameter in the same place;
     - a fetched value is held to the checks behaviour 23 makes on a path argument, as an
       agent's argument is, and under a standing allowance it is compared as any path
       argument, query value or field is (behaviour 38);
-    - without a grant, a call that leaves the parameter out is a tool error before anything
-      is asked or sent, which says to pass the parameter or to use the site's pages,
-      because a read made before the question would be a request that an agent the user
-      has not allowed caused unasked (M1);
+    - without a grant, a call that leaves the parameter out is refused as a call with a
+      wrong argument is: after the question every command asks an agent without a grant
+      (M1), so that the agent learns nothing of the recording before it (RA8), with nothing
+      fetched or sent. The tool error says to pass the parameter or to use the site's
+      pages, because a read made before the call's own question would be a request that an
+      agent the user has not allowed caused unasked (M1);
     - `vimma_api_find` says of the parameter that Vimma fetches it when it is left out, and
-      names its source and no value;
+      names its source and no value (`p1 string (Vimma fetches it from field cartId of
+get-cart when left out)`);
     - Vimma sends a fetched value to no model: it is withheld from the call's reply as a
       derived header's value is, the field it comes from is left out of the reply when the
       agent itself calls that read, and a text of Vimma's own wording that a model is sent
-      names the parameter without its value, as behaviour 61 says of a kept value;
+      names the parameter without its value, as behaviour 61 says of a kept value: the
+      address an agent is told, and a line of a conversation's record, hold `{p1}` in a
+      fetched path parameter's place (a record line percent-encodes its braces) and
+      `[fetched]` as a fetched query value;
     - a derived parameter is not kept: test 2 of behaviour 57 refuses its value.
 
     A GraphQL variable is not derived this way: it is below the body's top level.
@@ -2763,7 +2781,17 @@ Facts of other tools:
     agent the user has not allowed cause a request (M1). The shortest value matched stays 8
     characters, because a shorter one equals some field by chance; a short constant is what
     the filter keeps (decision 39). A GraphQL variable is left to that filter too, because
-    a variable sits below the body's top level, where behaviour 27 does not look. Rejected:
+    a variable sits below the body's top level, where behaviour 27 does not look. A form
+    body's field counts as a JSON body's top-level field does, because shop software that
+    sends forms copies its anti-forgery value into one (Magento's `form_key`, a cookie its
+    pages put in every form they send). The sources are a list of their own in the
+    description, `derivedParams`, and not entries of `derived`, because a header and a
+    parameter are told apart by their place as well as their name, and a description kept
+    before the list must load as it did. A derived parameter takes no kept default, because
+    the default would be a value from the day of the recording, where the site expects
+    today's. Without a grant the call is refused after the question M1 asks, as any refused
+    call of an agent without a grant is (RA8), and not before it, so that a refusal tells
+    such an agent nothing of the recording. Rejected:
     deriving alone and keeping nothing, because a short constant that comes from the
     site's script matches no cookie and no reply safely. Rejected: naming a fetched
     parameter's place in the question and fetching after the yes, because the user would
@@ -3618,11 +3646,12 @@ Vitest (`packages/vimma-core`):
   basket, sidebar or minicart is recorded as a write whatever its method, and `read_ops`
   never makes it a read; `checkout` anywhere else, in a host label, or beside another word
   of behaviour 8 is left out.
-- `recorded-derive.test.ts`: a query parameter, a path parameter and a top-level body field
-  that equalled a cookie or a field of an earlier read's reply in each of three requests
-  are described as derived, each with its source; one seen twice, and one that matched
-  twice and not a third time, are not; a source read that needs an argument is none; a
-  GraphQL variable is not derived; a derived parameter is never also a kept value.
+- `recorded-derive.test.ts`: a query parameter, a path parameter, a top-level body field
+  and a form's field that equalled a cookie or a field of an earlier read's reply in each of
+  three requests are described as derived, each with its source; one seen twice, and one
+  that matched twice and not a third time, are not; a source read that needs an argument is
+  none; a GraphQL variable is not derived; a derived parameter is never also a kept value;
+  a fetched value that cannot be sent as it is is missing.
 - `apis-file.test.ts`: `[headers]` and `[defaults]` in a recorded file with their caps,
   value types and lengths; the names each refuses; `[defaults]` is an error in a published
   file; the writer adds and replaces a line of either table, removes none, and writes none
@@ -3706,11 +3735,13 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 - `browser_vimma_api_record_call.js`: product tiles at `/api/products/card` are recorded as a
   read that runs under a grant without a question, and `/checkout/cart/add` as a write that
   asks, while `/api/checkout` still leaves no shape.
-- `browser_vimma_api_record_derived.js`: under a grant a path parameter from a read's field
-  and a query parameter from a cookie are fetched in the call's container before the
+- `browser_vimma_api_record_derived.js`: a recording of three basket lines describes the
+  basket's id in the path as a field of the basket's read, and a query parameter and a body
+  field as cookies; under a grant they are fetched in the call's container before the
   write's question, which shows the address whole and names the read; the value is in no
-  tool result; without a grant the call is refused before anything is sent; a check that
-  fails after the yes sends nothing; a batch fetches for each request before its question.
+  tool result and never goes to another host; without a grant the call is refused before
+  anything is fetched or sent; a check that fails after the yes sends nothing; a batch
+  fetches for each request before its question.
 - `browser_vimma_api_record_propose.js`: `r` on the question keeps the searches as reads,
   a search then runs under a grant without a question, and `k` keeps them as writes that
   ask; a proposal without a candidate has no `r`; an agent command cannot press `r`.

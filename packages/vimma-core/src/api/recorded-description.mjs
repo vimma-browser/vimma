@@ -70,6 +70,12 @@ export const AGE_WARNING_DAYS = 30;
  *   of the read `operation` of the same description
  */
 /**
+ * @typedef {{ in: "path" | "query" | "body", name: string, from: DerivedValue["from"] }}
+ *   DerivedParam  behaviour 63: a path parameter (`p1`), a query parameter or a top-level field
+ *   of a JSON or form body of the same operation, whose value comes from `from` as a derived
+ *   header's does
+ */
+/**
  * @typedef {object} GraphqlShape
  * @property {string} name  the operation's name, /^[A-Za-z_]\w{0,63}$/
  * @property {"query" | "mutation" | "subscription" | "unknown"} type
@@ -115,6 +121,8 @@ export const AGE_WARNING_DAYS = 30;
  *   drift rule calls missing
  * @property {number} seen  how many requests made this operation
  * @property {DerivedValue[]} derived  [] until phase 4; never a value
+ * @property {DerivedParam[]} [derivedParams]  behaviour 63, sorted path, query, body, then by
+ *   name; absent when none, so that a description kept before the key reads as it did
  */
 /**
  * @typedef {object} RecordedDescription
@@ -153,6 +161,7 @@ const OPERATION_KEYS = [
   "replyAlways",
   "seen",
   "derived",
+  "derivedParams",
 ];
 const GRAPHQL_KEYS = ["name", "type", "variables", "hash", "document", "transport"];
 const GRAPHQL_NAME = /^[A-Za-z_]\w{0,63}$/;
@@ -231,6 +240,15 @@ function sortedMap(map) {
   );
 }
 
+/** A derived value's source, its keys in order. @param {DerivedValue["from"]} from */
+const sourceOut = (from) =>
+  "cookie" in from
+    ? ordered([["cookie", from.cookie]])
+    : ordered([
+        ["operation", from.operation],
+        ["field", from.field],
+      ]);
+
 /** @param {RecordedOperation} op */
 function operationOut(op) {
   /** @type {[string, unknown][]} */
@@ -296,18 +314,24 @@ function operationOut(op) {
       op.derived.map((d) =>
         ordered([
           ["header", d.header],
-          [
-            "from",
-            "cookie" in d.from
-              ? ordered([["cookie", d.from.cookie]])
-              : ordered([
-                  ["operation", d.from.operation],
-                  ["field", d.from.field],
-                ]),
-          ],
+          ["from", sourceOut(d.from)],
         ]),
       ),
     ],
+    ...(op.derivedParams?.length
+      ? [
+          /** @type {[string, unknown]} */ ([
+            "derivedParams",
+            op.derivedParams.map((d) =>
+              ordered([
+                ["in", d.in],
+                ["name", d.name],
+                ["from", sourceOut(d.from)],
+              ]),
+            ),
+          ]),
+        ]
+      : []),
   );
   return ordered(out);
 }
@@ -701,23 +725,74 @@ function checkDerived(value, where) {
     const key = /** @type {string} */ (entry.header).toLowerCase();
     if (seen.has(key)) refuse(`${where} derived names ${quote(entry.header)} twice`);
     seen.add(key);
-    const src = /** @type {Record<string, unknown>} */ (entry.from);
-    if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
-      const from = record(src, `${where} derived from`, ["cookie"]);
-      if (typeof from.cookie !== "string" || !COOKIE_NAME.test(from.cookie)) {
-        refuse(`${where} derived from names no cookie`);
-      }
-    } else {
-      const from = record(src, `${where} derived from`, ["operation", "field"]);
-      if (typeof from.operation !== "string" || !RECORDED_ID.test(from.operation)) {
-        refuse(`${where} derived from names no operation`);
-      }
-      const parts = typeof from.field === "string" ? from.field.split(".") : [];
-      if (parts.length < 1 || parts.length > 3 || !parts.every((p) => PATH_PART.test(p))) {
-        refuse(`${where} derived field is not a path of one to three names`);
-      }
-    }
+    checkSource(entry.from, `${where} derived`);
     return /** @type {{ header: string, from: Record<string, unknown> }} */ (entry);
+  });
+}
+
+/**
+ * A derived value's source: a cookie's name, or an operation's id and a field path of one to
+ * three names.
+ * @param {unknown} src @param {string} where
+ */
+function checkSource(src, where) {
+  if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
+    const from = record(src, `${where} from`, ["cookie"]);
+    if (typeof from.cookie !== "string" || !COOKIE_NAME.test(from.cookie)) {
+      refuse(`${where} from names no cookie`);
+    }
+  } else {
+    const from = record(src, `${where} from`, ["operation", "field"]);
+    if (typeof from.operation !== "string" || !RECORDED_ID.test(from.operation)) {
+      refuse(`${where} from names no operation`);
+    }
+    const parts = typeof from.field === "string" ? from.field.split(".") : [];
+    if (parts.length < 1 || parts.length > 3 || !parts.every((p) => PATH_PART.test(p))) {
+      refuse(`${where} field is not a path of one to three names`);
+    }
+  }
+}
+
+/** The places of a derived parameter, in the order a description lists them. */
+const PARAM_PLACES = ["path", "query", "body"];
+
+/**
+ * An operation's derived parameters (behaviour 63): each a parameter of its own path, query or
+ * JSON or form body's top level, named once in its place, with a source as a header's.
+ * @param {unknown} value @param {Record<string, unknown>} op  checked already
+ * @param {string} where
+ * @returns {{ from: Record<string, unknown> }[]}
+ */
+function checkDerivedParams(value, op, where) {
+  if (!Array.isArray(value)) refuse(`${where} derivedParams is not a list`);
+  const body = /** @type {RecordedBody | null} */ (op.body);
+  const fields = body && body.type !== "other" ? body.fields : {};
+  /** @type {Record<string, (name: string) => boolean>} */
+  const holds = {
+    path: (name) => /^p\d{1,3}$/.test(name) && String(op.path).includes(`{${name}}`),
+    query: (name) => /** @type {string[]} */ (op.query).includes(name),
+    // A GraphQL operation's body is Vimma's wrapping: its variables are never derived.
+    body: (name) => op.kind === "rest" && Object.hasOwn(fields, name),
+  };
+  const seen = new Set();
+  return value.map((d) => {
+    const entry = record(d, `${where} derivedParams`, ["in", "name", "from"]);
+    const place = entry.in;
+    if (typeof place !== "string" || !PARAM_PLACES.includes(place)) {
+      refuse(`${where} derivedParams in is not path, query or body`);
+    }
+    const name = entry.name;
+    if (typeof name !== "string" || !holds[/** @type {string} */ (place)]?.(name)) {
+      refuse(
+        `${where} derivedParams names ${typeof name === "string" ? quote(name) : "no name"}, ` +
+          `which is not a ${place} parameter of it`,
+      );
+    }
+    const key = `${place} ${name}`;
+    if (seen.has(key)) refuse(`${where} derivedParams names ${quote(name)} twice`);
+    seen.add(key);
+    checkSource(entry.from, `${where} derivedParams`);
+    return /** @type {{ from: Record<string, unknown> }} */ (entry);
   });
 }
 
@@ -732,9 +807,14 @@ function checkOperation(value, site, index) {
     value,
     `operation ${index + 1}`,
     OPERATION_KEYS.filter(
-      (k) => k !== "graphql" && k !== "accept" && k !== "failed" && k !== "created",
+      (k) =>
+        k !== "graphql" &&
+        k !== "accept" &&
+        k !== "failed" &&
+        k !== "created" &&
+        k !== "derivedParams",
     ),
-    ["graphql", "accept", "failed", "created"],
+    ["graphql", "accept", "failed", "created", "derivedParams"],
   );
   if (typeof op.id !== "string" || !RECORDED_ID.test(op.id)) {
     refuse(`operation ${index + 1} has an id that is not 1 to 100 of A-Z a-z 0-9 _ . / : -`);
@@ -801,7 +881,16 @@ function checkOperation(value, site, index) {
   }
   names(op.replyAlways, `${where} replyAlways`, (s) => FIELD_NAME.test(s));
   count(op.seen, `${where} seen`);
-  return { id: op.id, read: op.read, derived: checkDerived(op.derived, where) };
+  return {
+    id: op.id,
+    read: op.read,
+    derived: [
+      ...checkDerived(op.derived, where),
+      ...(Object.hasOwn(op, "derivedParams")
+        ? checkDerivedParams(op.derivedParams, op, where)
+        : []),
+    ],
+  };
 }
 
 /**

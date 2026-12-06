@@ -1265,6 +1265,66 @@ function paramsOf(r, h) {
   return out;
 }
 
+/**
+ * The values of one request that behaviour 63 may derive, as DerivedTracker takes them: each
+ * path segment by its index, decoded, each query parameter the shape holds, and each top-level
+ * string field of a JSON or form body the shape holds. None of a GraphQL request, whose variables
+ * are below the body's top level (decision 41).
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
+ * @returns {["path" | "query" | "body", string, string][]}
+ */
+function derivableParams(r, h) {
+  /** @type {["path" | "query" | "body", string, string][]} */
+  const out = [];
+  if (h.graphql || r.graphql || h.kind !== "rest") return out;
+  // Every value a request carried is handed on, also one that cannot match (a short segment, a
+  // number), since behaviour 63 asks that each request carrying the parameter matched. A name
+  // repeated in one request is one value, or none that matches when the repeats differ, so that
+  // one request never counts as several.
+  /** @param {"path" | "query" | "body"} place @param {[string, unknown][]} entries */
+  const add = (place, entries) => {
+    /** @type {Map<string, string>} */
+    const seen = new Map();
+    for (const [name, value] of entries) {
+      const text = typeof value === "string" ? value : "";
+      seen.set(name, seen.has(name) && seen.get(name) !== text ? "" : text);
+    }
+    for (const [name, value] of seen) out.push([place, name, value]);
+  };
+  add(
+    "path",
+    r.url.pathname
+      .split("/")
+      .slice(1)
+      .map((segment, i) => {
+        try {
+          return [String(i), decodeURIComponent(segment)];
+        } catch {
+          // A segment that does not decode is no value a call could send again.
+          return [String(i), ""];
+        }
+      }),
+  );
+  add(
+    "query",
+    [...r.url.searchParams].filter(([name]) => h.query.has(name)).slice(0, MAX_NAMES * 2),
+  );
+  /** @param {[string, unknown][]} entries @param {readonly string[]} names */
+  const fields = (entries, names) => {
+    const held = new Set(names);
+    add("body", entries.filter(([name]) => held.has(name)).slice(0, MAX_NAMES));
+  };
+  if (h.body?.type === "json") {
+    const json =
+      r.jsonBody === undefined && r.bodyText !== null ? parseJson(r.bodyText) : r.jsonBody;
+    if (isRecord(json))
+      fields(Object.entries(/** @type {object} */ (json)), Object.keys(h.body.fields));
+  } else if (h.body?.type === "form" && r.bodyText !== null) {
+    fields([...new URLSearchParams(r.bodyText)], Object.keys(h.body.fields));
+  }
+  return out;
+}
+
 /** One operation's Accept from two of its parts. @param {Held["accept"]} a @param {Held["accept"]} b */
 const joinAccept = (a, b) => (a === undefined ? b : b === undefined || a === b ? a : null);
 
@@ -1676,6 +1736,7 @@ export class RecordingShapes {
       headers,
       cookie: cookies.join("; "),
       reply,
+      params: derivableParams(r, h),
     });
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
     // every value that matched a source here counts, which is the stricter side.
@@ -1827,11 +1888,18 @@ export class RecordingShapes {
       return operationOf(h, id, this.#notByGet);
     });
     const derived = this.#derive.sources(operations, idOf);
+    const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
       const { accept, ...rest } = op;
       // Test 2 for a kept media type, against every value the recording saw (behaviour 56).
       const kept = accept !== undefined && !this.#origin.taints(accept) ? { accept } : {};
-      return { ...rest, ...kept, derived: derived.get(op.id) ?? [] };
+      const derivedParams = params.get(op.id);
+      return {
+        ...rest,
+        ...kept,
+        derived: derived.get(op.id) ?? [],
+        ...(derivedParams ? { derivedParams } : {}),
+      };
     });
     operations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     let dropped = this.#dropped.size;
@@ -1874,10 +1942,17 @@ export class RecordingShapes {
     }
     // A derived value whose source read was left out above cannot be fetched.
     const kept = new Set(operations.map((op) => op.id));
-    operations = operations.map((op) => ({
-      ...op,
-      derived: op.derived.filter((d) => !("operation" in d.from) || kept.has(d.from.operation)),
-    }));
+    /** @param {{ from: import("./recorded-description.mjs").DerivedValue["from"] }} d */
+    const fetchable = (d) => !("operation" in d.from) || kept.has(d.from.operation);
+    operations = operations.map((op) => {
+      const { derivedParams, ...rest } = op;
+      const still = (derivedParams ?? []).filter(fetchable);
+      return {
+        ...rest,
+        derived: op.derived.filter(fetchable),
+        ...(still.length ? { derivedParams: still } : {}),
+      };
+    });
     return make(operations);
   }
 

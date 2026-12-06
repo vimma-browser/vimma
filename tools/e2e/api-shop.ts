@@ -14,7 +14,9 @@
 // one is a logged JSON 404 rather than the test server's own.
 //
 //   GET    /                         the shop's page
-//   GET    /signin?user=<u>          signs `u` in: `shop_session` (HttpOnly, SameSite=Lax) and
+//   GET    /signin?user=<u>          signs `u` in: `shop_session` (HttpOnly, SameSite=Lax),
+//                                    `shop_store` (`<u>-store-k204`) and `shop_form`
+//                                    (`<u>-form-key-7Q`), readable by the page's script, and
 //                                    `shop_csrf` (`<u>-csrf`, readable by the page's script,
 //                                    SameSite=Strict), host-only cookies of the shop's host
 // The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
@@ -28,6 +30,12 @@
 //                                    unless `X-Shop-Build` is 25104, 400 unless storeId is one of
 //                                    STORES; the reply never holds the store
 //   GET    /api/basket               the session's basket (401 signed out)
+//   GET    /api/cart                 { cartId, count }: the id of the session's basket, a UUID
+//                                    (CARTS)
+//   POST   /api/carts/{cartId}/lines?store=   { product, quantity, form_key } into that basket:
+//                                    404 for another basket, 400 unless `store` is the
+//                                    `shop_store` cookie, 403 unless `form_key` is the
+//                                    `shop_form` cookie; its reply echoes the basket's id
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
 //   DELETE /api/basket/items/{id}    guarded
@@ -77,6 +85,11 @@ type Product = {
 const SHOP_BUILD = "25104";
 /** The stores `/api/store/search` knows, as the .sjs's. */
 const STORES = ["K204", "N106"];
+/** Each user's basket id, as GET /api/cart gives it, as the .sjs's CARTS. */
+const CARTS: Record<string, string> = {
+  ann: "c0ffee00-a11e-4a11-8a11-0000000a11a1",
+  bob: "c0ffee00-b0b0-4b0b-8b0b-0000000b0b0b",
+};
 
 /** The shop's products by id, as the .sjs has them. */
 const PRODUCTS: readonly Product[] = [
@@ -293,6 +306,31 @@ export function createShop(host: string) {
       return reply(200, { user: { name: user }, csrfToken: token });
     }
     if (path === "/api/basket" && method === "GET") return reply(200, basketOf(user).view());
+    if (path === "/api/cart" && method === "GET") {
+      const cartId = CARTS[user];
+      if (!cartId) return reply(404, { error: "no basket" });
+      return reply(200, { cartId, count: basketOf(user).view().count });
+    }
+    const cartLine = /^\/api\/carts\/([0-9a-f-]+)\/lines$/.exec(path);
+    if (cartLine && method === "POST") {
+      if (cartLine[1] !== CARTS[user]) return reply(404, { error: "no such basket" });
+      const store = params.get("store");
+      if (!store || store !== cookie("shop_store")) return reply(400, { error: "store" });
+      const sent = parsed(body);
+      if (!sent?.form_key || sent.form_key !== cookie("shop_form")) {
+        return reply(403, { error: "form key" });
+      }
+      const product = PRODUCTS.find((p) => p.id === sent.product)?.id;
+      const quantity = sent.quantity;
+      if (product === undefined || !positive(quantity)) {
+        return reply(422, { error: "invalid", fields: ["product", "quantity"] });
+      }
+      const lines = basketOf(user).lines;
+      const l = lines.find((x) => x.product === product);
+      if (l) l.quantity += quantity;
+      else lines.push({ product, quantity });
+      return reply(200, { cart: cartLine[1], count: basketOf(user).view().count });
+    }
     if (path === "/api/orders" && method === "GET") {
       return reply(200, { orders: orders[user] ?? [] });
     }
@@ -405,6 +443,8 @@ export function createShop(host: string) {
             "set-cookie": [
               `shop_session=${user}; Path=/; Secure; HttpOnly; SameSite=Lax`,
               `shop_csrf=${user}-csrf; Path=/; Secure; SameSite=Strict`,
+              `shop_store=${user}-store-k204; Path=/; Secure; SameSite=Lax`,
+              `shop_form=${user}-form-key-7Q; Path=/; Secure; SameSite=Lax`,
             ],
           },
           body: `<!doctype html><meta charset="utf-8"><title>Signed in</title><p>Signed in as ${user}`,
