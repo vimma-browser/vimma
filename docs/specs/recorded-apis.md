@@ -432,6 +432,20 @@ agent-apis to be in force.
     it is the agent workspace's own. The refusal marks nothing stale and counts towards no
     daily cap (decision 21). `:api token` is refused on a recorded service.
 
+    A call refused before anything is asked, by a check of steps 1 to 3 below (behaviour 29's
+    stale mark among them), says so to the user, with the site and the reason in a few words,
+    never that it called:
+    under a grant in the notice of the call, in a conversation in its line, and after M1's
+    question in a notice of its own (decision 65):
+
+    ```text
+    claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
+    ```
+
+    A call refused by the checks made again after a yes (step 5) is told to the agent only: the
+    gate's notice of the call was shown when it let the call through, and such a refusal needs a
+    change in the moment between the two, such as another call's reply marking the operation.
+
     A container holds a cookie for the site when its jar has an unexpired cookie set for one
     of the site's own hosts that is not partitioned under another site (one the site set
     while embedded in another site's page). How the jar is read for this is settled with the
@@ -558,9 +572,16 @@ agent-apis to be in force.
     service as `stale` with the number of stale operations. `vimma_api_find` ends a stale
     operation's line, and the first line of its signature, with
     `stale: use the site's pages until the user records <name> again`, because an agent that
-    sees the operation unmarked calls it, is refused, and only then turns to the pages.
+    sees the operation unmarked calls it, is refused, and only then turns to the pages; with no
+    arguments it counts them on the service's row (`1 operation is stale`), for the same reason.
     (Since changed: until a new recording sees it again; an operation a new recording does not
-    see keeps its mark, decision 62.)
+    see keeps its mark, decision 62.) The call whose reply marks the operation says so to the
+    user once, in a notice that names the operation by its method and path and says what to do
+    next (decision 65):
+
+    ```text
+    shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
+    ```
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
@@ -3634,6 +3655,21 @@ values`, in place of `2 values above`, which named where they were and not what 
     question after every `r`, because a search, the case the label exists for, would then ask
     twice; and skipping the purpose prompt, because a user who wants to say what the service is
     for still has the one place to do so.
+
+65. **The user is told when a call was refused and when an operation went stale.** The notice of
+    a call under a grant is shown when the gate lets it through, before Vimma's own checks, so a
+    call refused for a stale operation or a missing sign-in read as one that was made, with no
+    site. A refused call's notice and its line in a conversation now say that it was not
+    called, where, and why, because the user learnt that the site changed or that the agent
+    workspace is signed out only if the model chose to say so, and signing in is something only
+    the user can do. The service's row in `vimma_api_find` counts its stale operations for the
+    same reason on the agent's side. The reason is Vimma's
+    own text, never the agent's, so an agent cannot write the user's notice. The call whose
+    reply marks an operation stale has a notice of its own, once, naming the operation by its
+    method and path rather than its id, because the method and path are what a person can match
+    against the site, and the id is a word Vimma made of them. Rejected: a notice for each
+    refused call of a stale operation in place of the one at the mark, because an agent that
+    retries would repeat it; each refused call's own notice already says why.
 
 ## Security and privacy
 

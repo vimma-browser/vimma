@@ -5144,6 +5144,22 @@ and press `p`: the picker shows every recorded operation with the kept ones mark
 marks or unmarks one, `r` lets a search run without a question, and `Enter` keeps the marks at
 once. Marking a write turns writes on for the service, and keeping none turns them off.
 
+You see when a recorded request cannot be used. A call that Vimma refuses before anything is
+sent says so in its notice, with the site and the reason, so that you can fix what only you can,
+such as signing in on the site's page in the agent workspace:
+
+```text
+claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
+```
+
+When the site changes, the call whose reply no longer matches the recording says so once,
+naming the request by its method and path; agents then use the site's pages for it until you
+record the site again:
+
+```text
+shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
+```
+
 ##### Exporting a recorded API as OpenAPI
 
 `:api export <name>` writes what Vimma recorded of a site's API as an OpenAPI 3.1 document, so
