@@ -21,6 +21,8 @@ import {
   laterStage,
   dayBefore,
   parseApiCommand,
+  exportPlan,
+  exportedNotice,
   recordQuestion,
   recordStopText,
   readCacheEntry,
@@ -69,6 +71,27 @@ describe("parseApiCommand", () => {
       expect(r.kind, text).toBe("refuse");
       expect(r.kind === "refuse" && r.text, text).toMatch(/^:api record takes a name/);
     }
+  });
+
+  // recorded-api-export behaviour 1: `:api export <name>` takes one service name and nothing more.
+  test("export <name>", () => {
+    expect(parseApiCommand("export shop")).toEqual({ kind: "export", name: "shop" });
+    expect(parseApiCommand("  export   my-shop2 ")).toEqual({ kind: "export", name: "my-shop2" });
+    for (const text of [
+      "export",
+      "export shop now",
+      "export Shop",
+      "export ../shop",
+      "export 1x",
+    ]) {
+      const r = parseApiCommand(text);
+      expect(r.kind, text).toBe("refuse");
+      expect(r.kind === "refuse" && r.text, text).toBe(
+        ":api export takes one service name (:api lists them)",
+      );
+    }
+    const near = parseApiCommand("exprot shop");
+    expect(near.kind === "refuse" && near.text).toMatch(/did you mean "export"\?$/);
   });
 
   // Decisions 59 and 60: `:api` and `:api list` are the list; remove and restore take one name.
@@ -1173,5 +1196,82 @@ describe("the recording's question and stop notices", () => {
     expect(recordStopText({ ...base, operations: 0, reason: "command" })).toBe(
       "recording shop stopped: no operation seen",
     );
+  });
+});
+
+describe("the export's plan and notice (recorded-api-export behaviours 2 to 4)", () => {
+  const SHOP = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const shop = () => structuredClone(SHOP);
+
+  test("a description becomes the file's name and text, with what was left out", () => {
+    const plan = exportPlan("shop", shop());
+    if ("refused" in plan) throw new Error(plan.refused);
+    expect(plan.fileName).toBe("shop.openapi.json");
+    expect(plan.operations).toBe(2);
+    expect(plan.leftOut).toEqual([{ id: "api:query-SearchProducts", reason: "graphql" }]);
+    expect(JSON.parse(plan.text).openapi).toBe("3.1.0");
+    expect(plan.text.endsWith("}\n")).toBe(true);
+  });
+
+  test("the notice counts the operations, names the file and the folder, and what was left out", () => {
+    const plan = exportPlan("shop", shop());
+    if ("refused" in plan) throw new Error(plan.refused);
+    expect(exportedNotice("shop", plan, "shop.openapi.json", "~/Downloads")).toBe(
+      'exported shop: 2 operations to "shop.openapi.json" in ~/Downloads · 1 left out (GraphQL)',
+    );
+    const d = shop();
+    d.operations = d.operations.filter((o: any) => o.kind === "rest").slice(0, 1);
+    const one = exportPlan("shop", d);
+    if ("refused" in one) throw new Error(one.refused);
+    expect(exportedNotice("shop", one, "shop.openapi (1).json", "/data/dl")).toBe(
+      'exported shop: 1 operation to "shop.openapi (1).json" in /data/dl',
+    );
+  });
+
+  test("several reasons are counted each", () => {
+    const d = shop();
+    const get = d.operations.find((o: any) => o.id === "get-api-products-p1");
+    d.operations.push(
+      { ...structuredClone(get), id: "propfind-x", method: "PROPFIND", read: false },
+      { ...structuredClone(get), id: "z-other-host", host: "api.shop.example" },
+      { ...structuredClone(get), id: "z-same", path: get.path },
+    );
+    const plan = exportPlan("shop", d);
+    if ("refused" in plan) throw new Error(plan.refused);
+    expect(exportedNotice("shop", plan, "shop.openapi.json", "~/Downloads")).toBe(
+      'exported shop: 2 operations to "shop.openapi.json" in ~/Downloads · 4 left out ' +
+        "(1 GraphQL, 1 a method OpenAPI does not have, 1 same path on another host, 1 same path)",
+    );
+  });
+
+  test("nothing to export is refused with the reason", () => {
+    const gql = shop();
+    gql.operations = gql.operations.filter((o: any) => o.kind === "graphql");
+    gql.operations.push({ ...structuredClone(gql.operations[0]), id: "b" });
+    expect(exportPlan("shop", gql)).toEqual({
+      refused: "nothing to export from shop: all 2 operations are GraphQL",
+    });
+    const one = shop();
+    one.operations = one.operations.filter((o: any) => o.kind === "graphql");
+    expect(exportPlan("shop", one)).toEqual({
+      refused: "nothing to export from shop: its 1 operation is GraphQL",
+    });
+    const mixed = shop();
+    mixed.operations = [
+      mixed.operations[0],
+      { ...structuredClone(mixed.operations[1]), method: "PROPFIND", read: false },
+    ];
+    expect(exportPlan("shop", mixed)).toEqual({
+      refused:
+        "nothing to export from shop: all 2 operations are left out " +
+        "(1 GraphQL, 1 a method OpenAPI does not have)",
+    });
+    const none = shop();
+    none.operations = [];
+    expect(exportPlan("shop", none)).toEqual({
+      refused: "nothing to export from shop: it holds no operation",
+    });
   });
 });

@@ -518,6 +518,30 @@ describe("only agent-api-record names a recording (recorded-apis behaviours 46 a
   });
 });
 
+// recorded-api-export behaviour 5: only the user's `:api export` writes an export; no command of
+// any role, and no argument of an API command, asks for one or learns of one.
+describe("no command names an export (recorded-api-export behaviour 5)", () => {
+  test("no command of any role or version names an export", () => {
+    const all = [...CONTROL_COMMANDS, ...RESERVED_COMMANDS, ...AGENT_COMMANDS];
+    expect(all.filter((c) => /export|openapi/i.test(c))).toEqual([]);
+  });
+
+  test("no API command takes an argument that asks for an export", () => {
+    for (const [command, args] of [
+      ["agent-api-find", {}],
+      ["agent-api-propose", { name: "shop", purpose: "p", only: ["a"] }],
+      ["agent-api-call", { service: "shop", operation: "a" }],
+      ["agent-api-record", { action: "stop" }],
+    ] as const) {
+      for (const key of ["export", "openapi"]) {
+        expect(errorsOf(req(command, { ...args, [key]: true })), `${command} ${key}`).toContain(
+          `unknown field "args.${key}"`,
+        );
+      }
+    }
+  });
+});
+
 describe("agent-api-find's result: a recorded service (recorded-apis behaviour 15)", () => {
   const row = {
     name: "shop",

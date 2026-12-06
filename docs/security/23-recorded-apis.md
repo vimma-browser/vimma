@@ -21,7 +21,7 @@ runs. An agent connected over MCP, and a conversation of the built-in agent, rea
 recorded service only through `vimma_api_find` and `vimma_api_call`, under the agent gate. Your
 `k` on a proposal turns on the writes its question lists (RA8), `r` also labels the searches
 sent by `POST` that Vimma picked as reads (RA19), and your answer to one question
-for a service decides whether conversations use the agent workspace's sign-in for it (M87).
+for a service decides whether conversations use the agent workspace's sign-in for it (M87). Only your `:api export` writes a recorded description to a file (RA21).
 
 **Groundwork.** A rule below that carries a gap mark is not yet met by code, and the pull request
 that builds it replaces the mark with its tests; RA1 to RA7 are met by the recorder and the
@@ -904,12 +904,61 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`the head of a find says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the stop says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/agent-results.test.ts).
 
+- RA21. Only you export a recorded description, and the file holds its shapes and nothing else
+  (spec [recorded-api-export](../specs/recorded-api-export.md), behaviours 1 to 6 and 15,
+  decisions 1, 8, 10 and 15). `:api export <name>` is a command of the command line, which agent
+  keys do not have; it asks nothing, because you typed it. No control-socket command of any role
+  and no MCP tool names an export or takes an argument that asks for one, and an export is no
+  row of `:mcp log` and is told no model. Full control (`:control on`, S13) can type the
+  command as it can any key. The export follows these rules:
+  - **Its only input is the description.** A kept service's `apis/<name>.recorded.json`, read
+    and checked as a call reads it (F11: a link is not followed, a file outside the format is
+    refused with the reader's reason), or the seen list of a stopped recording, or the one a
+    try of it holds. Never the
+    service's file: its `purpose`, `only`, `read_ops`, switches and the values it keeps in
+    `[headers]` and `[defaults]` (RA15, RA16) **must not** reach the document. A list that is
+    still recording, a published service and a file with errors are refused, and nothing is
+    written.
+  - **Names and types only.** The description holds no value (RA5, RA6), and the document
+    writes its ids, hosts, path templates, query, header and field names, JSON types, statuses
+    and the day of the recording by a fixed mapping that infers no format, enum or example. A
+    derived value is its header's name and its source's name (a cookie's, or an operation's id
+    and a field path), never a value (RA12). A body's media type is written without its
+    parameters, which can hold a value of one request (a multipart `boundary`).
+  - **What describes your use stays out.** The host of the page a request came from, a kept
+    `Accept` or `Content-Type`, a GraphQL operation's name, hash, document and variables, the
+    counts of requests seen, excluded and dropped, and what a recording did not cover
+    (behaviour 15).
+  - **A file of yours, written once.** It goes to Firefox's download folder with mode 0600
+    under a new name (` (1)`, ` (2)` …), never replacing a file, and is listed as your own
+    download, without the agent mark; Vimma sends it nowhere. No command reads an OpenAPI
+    document back as a recorded service: the file returns to Vimma only as a published service,
+    whose requests carry no cookie (agent-apis decision 5).
+    [`no command of any role or version names an export`](../../packages/vimma-core/test/control-api.test.ts),
+    [`no API command takes an argument that asks for an export`](../../packages/vimma-core/test/control-api.test.ts),
+    [`no_tool_takes_an_argument_that_asks_for_an_export`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+    [`every string of the document is a fixed word or a string of the description`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`no schema holds a keyword that states a value`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`a media type is written without its parameters, which can hold a value`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`the service's settings and the recording's counts stay out`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`a_recording_exports_its_shapes_and_none_of_its_values`](../../tests/browser/browser_vimma_api_record_export.js),
+    [`a_kept_service_exports_without_its_kept_values_and_refusals_write_nothing`](../../tests/browser/browser_vimma_api_record_export.js),
+    [`a_list_of_graphql_alone_and_a_feature_off_export_nothing`](../../tests/browser/browser_vimma_api_record_export.js).
+
 **Limits.** These rules do not cover:
 
 - A value inside a short, letter-only path segment, such as a user name in a path, is kept as a
   literal when the recording saw it with one value only (RA5). So is a short letter-only name
   that is data (a map keyed by user names such as `john_doe`), and a bare enum value written
   into a GraphQL document (`user(name: johnsmith)`).
+- An export (RA21) carries what a shape can still hold: a user name kept as a literal path
+  segment and a map keyed by short letter-only data are names of the document like any other,
+  since no rule tells them from names the site's program chose. A file kept in your folder
+  shows them to no one; read an exported file before you pass it on.
+- Every name in an export (paths, field, header and query names) is text the site chose, and
+  pages an agent drove may have chosen it. JSON escaping keeps the file's own structure, but a
+  tool that reads the export (a client generator, documentation, another agent) reads those
+  names as untrusted text, as Vimma treats page text, and must handle them as such.
 - A `GET` that changes state, on a site that misuses the method, runs as a read and is not asked
   each time. That holds for the read Vimma makes for a derived value too (RA12), which may be one
   outside `only`; a write's question names that read by its id, not by its address.

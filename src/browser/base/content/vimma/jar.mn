@@ -102,6 +102,7 @@ browser.jar:
         content/browser/vimma/services/ApiHost.sys.mjs (services/ApiHost.sys.mjs)
         content/browser/vimma/services/ApiKeys.sys.mjs (services/ApiKeys.sys.mjs)
         content/browser/vimma/services/ApiRecorder.sys.mjs (services/ApiRecorder.sys.mjs)
+        content/browser/vimma/services/SavedFile.sys.mjs (services/SavedFile.sys.mjs)
         content/browser/vimma/services/api-index-worker.mjs (services/api-index-worker.mjs)
         content/browser/vimma/services/api-net.mjs (services/api-net.mjs)
         content/browser/vimma/services/end-process.mjs (services/end-process.mjs)
