@@ -2636,7 +2636,7 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
       api("/api/checkout?storeId=K204"),
       api("/api/checkout?storeId=K204"),
       api("/api/checkout?storeId=K204"),
-      // Without the fixture's lang=fi, an edition's value that one request keeps (decision 60).
+      // Without the fixture's lang=fi, an edition's value that one request keeps (decision 61).
       obs({
         url: "https://shop.example/api/products/17",
         replyBody: JSON.stringify({ storeId: "K204" }),
@@ -2836,10 +2836,10 @@ describe("RecordingShapes.constants: the review's findings", () => {
   });
 });
 
-// Decision 60: values the page always sends, which real shops' recordings left out. S-kaupat's
+// Decision 61: values the page always sends, which real shops' recordings left out. S-kaupat's
 // GraphQL reads send storeId, which each reply names back; Lidl's search, sent once on a filter's
 // click, needs assortment, locale and version, and another of its reads sends locale otherwise.
-describe("RecordingShapes.constants: an echoed value and values kept per operation (decision 60)", () => {
+describe("RecordingShapes.constants: an echoed value and values kept per operation (decision 61)", () => {
   const HASH = "85a4eed2f0a1e3269ac49b94276ca952922568369d85ddd5dcee34481e4c0f91";
   const ext = encodeURIComponent(JSON.stringify({ persistedQuery: { sha256Hash: HASH } }));
   const products = (queryString: string) =>

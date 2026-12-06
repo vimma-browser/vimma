@@ -34,7 +34,7 @@ container's origin attributes carries that container's cookies and no other's (M
 
 **Built in part.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
 it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70).
-Of them, RA17, RA18, RA19 and RA20 are built, and RA15 and RA16 are built but for what their
+Of them, RA17, RA18, RA19 and RA20 are built (RA17's parameters from page storage as RA23), and RA15 and RA16 are built but for what their
 gap marks name. Until the pull request that builds a part replaces its mark with its tests, RA5
 to RA8 and RA12 hold as they are written.
 
@@ -208,8 +208,9 @@ to RA8 and RA12 hold as they are written.
   same way. A keep **never** turns on a write the question did not list: a kept widening
   sets `write = true` only when it adds a write to an `only` that held none, and its hint
   names `:api keep` with `writes on` whenever it adds a write and `write` is `true` after
-  the keep. A try **never** writes, and each write still asks
-  (M89).
+  the keep. A try **never** writes, nor does an operation a tried widening adds until you keep
+  it, also when the kept file has writes on: its write is a tool error, never a write's
+  question (behaviour 19). Each write still asks (M89).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
   to read, so nobody can see what it does): each stays a write and asks as a write does (M89),
@@ -249,6 +250,7 @@ to RA8 and RA12 hold as they are written.
   [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a_tried_widening_refuses_the_write_it_adds`](../../tests/browser/browser_vimma_api_record_call.js),
   [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   A recording that still runs is refused in core alone until the recorder runs one.
@@ -622,7 +624,7 @@ to RA8 and RA12 hold as they are written.
        operations; for a parameter whose name holds a word of the site's edition (locale,
        lang, language, version, build, assortment), in at least 1, because the page sends
        such a value as part of its own setup rather than as what you typed or picked
-       (decision 60). A parameter's name that two operations sent with two values is kept
+       (decision 61). A parameter's name that two operations sent with two values is kept
        with each operation whose own requests all sent one value, in as many requests as the
        name needs, and that no request outside the operations sent otherwise; a keep writes
        it only when every operation it keeps that sent the name kept that one value (one that
@@ -722,7 +724,7 @@ to RA8 and RA12 hold as they are written.
   other reply of the site's own hosts held it (a write's, one past the cap, or one that is not
   JSON, read as its runs between quotes, spaces and markup): the page had the value first and the
   reply names it back (a store's id that each reply's store carries), so the site's reply did not
-  hand it out (decision 60). Past 16,384 values sent first, or 16,384 strings of other replies, no
+  hand it out (decision 61). Past 16,384 values sent first, or 16,384 strings of other replies, no
   further value is counted as sent first. A value
   longer than 32 characters is never held, since test 4 refuses it. An own host's request that
   left no shape counts for no name, and refuses one it carried with another value. At most 1,024
@@ -746,7 +748,7 @@ to RA8 and RA12 hold as they are written.
   [`a search's words and the four tests hold for a value kept with an operation`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`the keep writes the value of the operations it names, and drops the rest`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`operations that sent two values of a name keep none of it`](../../packages/vimma-core/test/recorded-propose.test.ts),
-  [`a value kept per operation is listed when the marked operations agree on it (decision 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`a value kept per operation is listed when the marked operations agree on it (decision 61)`](../../packages/vimma-core/test/api-record-pick.test.ts),
   [`a_search_sent_once_keeps_its_editions_values`](../../tests/browser/browser_vimma_api_record_send.js).
   The `Content-Type` of the first case is built:
   [`a site's own JSON type is kept from one request, its spaces dropped, and stays callable`](../../packages/vimma-core/test/recorded-shape.test.ts),
@@ -1210,6 +1212,39 @@ to RA8 and RA12 hold as they are written.
   [`a_service_recorded_without_a_cookie_is_called_without_one`](../../tests/browser/browser_vimma_api_record_call.js),
   [`a_service_recorded_with_a_cookie_still_needs_one`](../../tests/browser/browser_vimma_api_record_call.js),
   [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js).
+- RA23. A parameter may come from the site's own page storage as RA17 derives one from a
+  cookie (spec behaviour 71, decision 60): described by an entry's key, the host of the page
+  that holds it and a field of its JSON, never by the value, when every one of at least three
+  requests carried a value equal to that entry of the page storage of the top-level page that
+  sent it. The recorder reads only that page's `localStorage`, an `https` page on one of the
+  site's own hosts in the request's agent container, in the page's own process through
+  Vimma's actor, and holds only the values that can be a derived value, bounded per page, in
+  the parent's memory until the stop, as RA12's compared values are; each entry of a content
+  process's reply **must** be checked again in the parent against the rules of a derived value,
+  at most 256 per read, and a reply that breaks them gives none. A key is named only when it
+  has a name's characters and no part of it, nor any name of its field, reads as data; a
+  description reads at most 16 entries of one page. A header is **never** described as coming from page storage. The
+  reader **must** refuse a source on a host that is not one of the site's own. At call time,
+  under a grant and only for a parameter the agent left out, Vimma reads the entry from a
+  top-level page of `https://<host>` (the default port, outside private browsing, not
+  partitioned) open in the call's container, the first such tab only, and from no other
+  container, frame or origin;
+  the value goes only into that call's request to the operation's own host, is checked as
+  RA17 checks a fetched value, is withheld from the agent as RA17 says, and is never stored.
+  Without such a page nothing is read or sent, and the tool error says to open the site.
+  No question is added: the value is the site's own, sent only to the site from the container
+  whose sign-in the call already carries, and a write still asks (RA8):
+  [`three searches that sent the storage's value describe its key and field`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a key that reads as data is never named`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a header that sent the storage's value is not derived from it`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`the value is never kept as a value the site sends every time`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a header is never derived from page storage`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`another host's entry of the same key is never read`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a description whose storage source is another site's host cannot be called`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`fetched, the value goes to the operation's own host, and the agent is told none`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a_recording_derives_the_session_id_from_page_storage`](../../tests/browser/browser_vimma_api_record_storage.js),
+  [`a_call_reads_the_value_from_the_sites_page_in_its_container`](../../tests/browser/browser_vimma_api_record_storage.js),
+  [`without_the_sites_page_open_nothing_is_sent`](../../tests/browser/browser_vimma_api_record_storage.js).
 
 **Limits.** These rules do not cover:
 
@@ -1301,7 +1336,7 @@ to RA8 and RA12 hold as they are written.
   it) passes as a constant in the same way when its name is none that RA15 reads as a search's
   words (`w`, `input`). A line you write into `[headers]` or `[defaults]` by
   hand is not held to the filter. A page that a recording observes can plant a kept value by sending
-  three requests with it, one under a name of the site's edition (decision 60), and a media type
+  three requests with it, one under a name of the site's edition (decision 61), and a media type
   with one; the value is shown to you and goes back only to that site. A filter you clicked once
   under such a name (a language of a book shop's listing) is kept the same way, and you see it at
   the keep. A per-visitor id that the page made itself, and a value the page read from a reply it
@@ -1312,8 +1347,11 @@ to RA8 and RA12 hold as they are written.
   that a checkout repeated) is judged by its form alone, and you see it at the keep. A site's reply
   may echo a kept value, which the agent then reads.
 - An identity value that a page keeps in its own storage, which no cookie and no reply
-  supplies, is neither kept nor derived (RA17); such an operation fails and
-  the agent uses the pages. Under a grant, a call that leaves a derived parameter out makes
+  supplies, is read from the site's page as RA23 says only when it is a parameter; one sent
+  as a header, or kept in `sessionStorage`, is neither kept nor derived, and such an
+  operation fails and the agent uses the pages. A page of the site can make the recorder
+  name an entry of its own storage by sending its value in three requests, as it can a
+  cookie; the entry's value then goes only to that site's host. Under a grant, a call that leaves a derived parameter out makes
   Vimma's own read before any question of that call, as a read under a grant is made.
 - A read of saved cards that the remaining forms of `card` miss can be recorded, and reaches an
   agent only when you approve that operation; an order placed at `/checkout/cart/<word>` with

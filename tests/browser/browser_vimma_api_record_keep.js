@@ -165,7 +165,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       agentLineText(),
       "shop-agent proposes shop (recorded) on example.com · 3 of 5 operations: " +
         "get-api-basket, get-api-search (reads); post-api-basket-items (writes, asked) · " +
-        // Decision 60: a language the page sent with one request is the site's edition.
+        // Decision 61: a language the page sent with one request is the site's edition.
         "keeps 1 value the site sent every time: lang en · " +
         'the agent says "' +
         `${PURPOSE}"`,

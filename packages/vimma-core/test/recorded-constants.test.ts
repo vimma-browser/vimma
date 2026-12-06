@@ -768,9 +768,9 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
 });
 
 // Behaviour 57's test 1 for a name of the site's edition, and values kept per operation
-// (decision 60): a search the page sends once, on a filter's click, with `assortment=FI`,
+// (decision 61): a search the page sends once, on a filter's click, with `assortment=FI`,
 // `locale=fi_FI` and `version=2.1.0`, while another operation sends `locale=fi-FI`.
-describe("an edition's values and values kept per operation (behaviour 57, decision 60)", () => {
+describe("an edition's values and values kept per operation (behaviour 57, decision 61)", () => {
   type Req = { op: string; params: [string, unknown, "query" | "json"][]; counts?: boolean };
   const track = (reqs: Req[], idOf?: Map<string, string>) => {
     const t = new ConstantsTracker({ origin: new OriginValues() });

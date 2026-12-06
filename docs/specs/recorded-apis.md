@@ -24,9 +24,10 @@ keep of behaviour 59, the showing of behaviour 60 with a new recording's diff an
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
 behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, decision 57's call of a service
-recorded without a cookie, decision 58's 4xx to an agent's argument and decision 60's values a
+recorded without a cookie, decision 58's 4xx to an agent's argument and decision 61's values a
 shop's page always sends, implemented behind the
-same pref; decision 56's rule for a published body, implemented in every build; the rest not
+same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
+behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -1125,7 +1126,7 @@ value is kept.
        counted across operations, so that an operation seen once still gets a value that
        the site's other requests carried. (Since changed: a parameter whose name holds a
        word of the site's edition needs one request, and a name that two operations sent
-       with two values is kept with each operation; decision 60.)
+       with two values is kept with each operation; decision 61.)
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -1203,7 +1204,7 @@ value is kept.
       a string of an earlier reply of a read, at any depth, is refused as a derived value is
       (behaviour 63), whether or not it is described as derived. (Since changed: not when a
       request of the recording carried that value before any reply of a read held it;
-      decision 60.) A request on one of the
+      decision 61.) A request on one of the
       site's own hosts that left no shape (its reply was not JSON, or its operation was
       past the cap) adds nothing to test 1's count, and its value of a name that differs
       refuses that name.
@@ -1244,7 +1245,7 @@ value is kept.
     service's file holds one value for a name and a value **must** go only where the site's
     own page sent it. (Since changed: a name that two operations sent with two values is
     kept with each operation, and a keep writes the value its operations agree on;
-    decision 60.) At most 64 header names and 256 parameter names are followed for a
+    decision 61.) At most 64 header names and 256 parameter names are followed for a
     host, and a name beyond that is not kept. At most 8 header values and 16 parameter
     values are kept for a recording; when more pass, those that the most requests carried
     are kept, the first by name among equals, and the seen list says how many were not
@@ -1435,6 +1436,8 @@ get-cart when left out)`);
     - a derived parameter is not kept: test 2 of behaviour 57 refuses its value.
 
     A GraphQL variable is not derived this way: it is below the body's top level.
+    (Since changed: a parameter may also come from an entry of the site's page storage;
+    behaviour 71, decision 60.)
 
 64. A literal path segment seen with three or more values at one place (behaviour 9)
     becomes a parameter only across requests whose replies have the same shape at the top:
@@ -1646,6 +1649,56 @@ elsewhere, which a recording does not cover`. The stop's notice puts it after th
     of that name for another reason, which stays a page step. No value is kept but as behaviours 56 to
     58 say, raw traffic is discarded at the stop, and an agent supplies no part of a
     description, a kept value or a label.
+
+71. A parameter's value may come from the site's own page storage (`localStorage`), read at
+    call time as a derived value is (behaviours 27 and 63). A query parameter, a path
+    parameter or a top-level field of a JSON object or form body is described as coming from
+    page storage when its operation carried it in at least 3 requests and, in every one of
+    them, its value equalled an entry of the page storage of the top-level page that sent
+    the request, as the request went: the entry's whole text, or a string field of an entry
+    that is a JSON object, to three levels, read as a reply's fields are. The rules of
+    behaviour 63 hold: a value of 8 to 4,096 printable characters without a space, a request
+    counted once, one that matched nothing counting against it, and the value never kept
+    (test 2 of behaviour 57). A cookie of the same value is named before page storage, and
+    page storage before a read's field, because neither of the first two needs a request.
+    The description names the entry's key, the page's host and the field, never the value:
+    `{"storage": "sessions.grs", "host": "www.shop.example", "field": "id"}` in
+    `derivedParams`, and the signature an agent reads says `sessionId string (Vimma
+fetches it from field id of page storage sessions.grs on www.shop.example when left
+out)`. And:
+    - the recording reads only the page storage of the top-level page of the request, an
+      `https` page on one of the site's own hosts in the agent container the request came
+      from, in that page's own process, and only the values that can be a derived value;
+      what it reads lives where behaviour 63's compared values live, in the parent process
+      during the recording only (behaviour 13). A key is named only when its characters are
+      a name's (letters, digits and `_ $ @ . : / -`, at most 128) and none of its parts
+      separated by `.`, `:` or `/`, nor any name of its field, reads as data, by the rule of
+      a cookie's name (gap G6); the parent holds each entry a page's process hands over to
+      these rules, and takes at most 256 of them;
+    - a header is never described as coming from page storage, because a header a page
+      copies from its storage is often a bearer credential, which agent-apis keeps out of
+      every agent call;
+    - the reader refuses a description whose page storage source names a host that is not
+      one of the site's own, a key outside those characters, a field of more than three
+      names, or more than 16 entries of one page, as it refuses any other malformed source;
+    - when the agent leaves the parameter out and the caller has a grant, Vimma reads the
+      entry where behaviour 63 fetches a value, after step 3 of behaviour 24 and before the
+      call's own question, from the first tab of the call's container that shows a
+      top-level page of `https://<host>`, in that page's process, and sends it only in that
+      call's request, to the operation's own host. A page that does not answer within 2
+      seconds gives no entry, and the call ends as a missing value without trying another
+      tab. Without such a tab nothing is read or
+      sent, and the tool error says where to open the site: `open https://<host> in the agent
+workspace first, or pass it` (in this conversation, for a conversation's call). An
+      entry that is gone, is not JSON where a field is named, or holds no value that can be
+      sent as it is, is a missing value, as behaviour 63 says;
+    - no new question is asked: the value is the site's own, read from the site's own page in
+      the container the call already uses, and sent only to the site; a write still asks
+      (behaviour 26) and its question shows the request whole, the value included, as
+      behaviour 63 says of a fetched value;
+    - every other rule of behaviour 63 holds: the agent may pass the parameter itself,
+      without a grant the call is refused as a wrong argument is, and Vimma sends the value to
+      no model.
 
 ## Research
 
@@ -3344,8 +3397,36 @@ Facts of other tools:
     (`order`, `buy`, a payment phrase) is read through the pages; `card` alone is still a
     product's tile, as behaviour 65 says. Rejected: asking for such a read, because it would add
     a question to reads that no other read has, for an address the recording itself left out.
+60. **A parameter may come from the site's own page storage.** On Verkkokauppa the search
+    answers `400 Invalid user` without a session id that the site's page makes and keeps in
+    its own page storage (`localStorage`, a JSON entry whose `id` field the search sends), so
+    an agent's search always failed, although every other part of the recording worked. The
+    value is of the same kind as a cookie's that behaviour 63 already fetches: the site's own,
+    made by its page, sent only back to the site. So the recorder compares a parameter with the
+    page storage of the page that sent it, as it compares one with the request's cookies, and
+    a call reads the entry fresh from the site's page in the call's container (behaviour 71),
+    with no new question, because the user's grant already lets the agent call the site with
+    that container's sign-in, which is the stronger credential. The bounds follow the cookie's:
+    only the site's own origin's storage, only in the call's container, only a value the
+    recording saw sent in every one of at least three requests, never shown to the agent, and
+    sent only to the operation's own host, which the recording sent it to. The parent process
+    cannot open a page's `localStorage` without a document of that origin: LocalStorage checks
+    each client against a live window of the same principal (`dom/localstorage/
+ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turning that pref
+    off would weaken the check for every site. So the entry is read in the site's page itself,
+    through Vimma's actor, which costs a call made with no page of the site open in the
+    container: it fails with an error that says to open the site, and the agent does so with
+    one `vimma_open`. Only `localStorage` is read, because `sessionStorage` belongs to one tab
+    and a call belongs to none. Rejected: loading a hidden page of the site for each such call,
+    because it would make page requests the user did not see and load the site's scripts for a
+    read. Rejected: a chrome document with a content principal of the site in the parent
+    process, because it would run a site's storage outside its process, against Fission's
+    model. Rejected: keeping the value at the stop as a kept value, because it is a session's
+    and changes, and test 2 of behaviour 57 refuses a value that matched a source. Rejected: a
+    question before the first read of a page's storage, because the user already allowed the call
+    and the site, and it would add a question for every service that needs one.
 
-60. **The values a shop's page always sends are kept, also from one request or with one
+61. **The values a shop's page always sends are kept, also from one request or with one
     operation.** Two shops' recordings kept too little for an agent's call to work with only
     its words. S-kaupat's GraphQL reads send the store's id (`storeId 513971200`) with every
     request, and each reply's store names it back; test 2 refused it, because a later request's
@@ -3551,6 +3632,14 @@ conversation too once the user allowed that for the service. Both are bounded as
   fetched before a write's question, so that the question shows the request whole, and it
   passes the checks of a path argument; without a grant nothing is fetched and the
   parameter is required.
+- **A parameter from page storage is the site's own, read in the site's page** (behaviour
+  71, decision 60). Only the `localStorage` of a top-level `https` page on one of the site's
+  own hosts, in the call's container, is read, in that page's own process, for a parameter
+  the recording saw equal to that entry in every one of at least three requests; the value
+  goes only to the operation's own host, as a cookie's would, and to no model. A header is
+  never taken from page storage, since such a header is often a bearer credential. A page
+  of the site can make the recorder name an entry of its own storage, as it can a cookie;
+  its value still goes only to that site.
 - **What is left out, and what is no longer.** Telemetry and sensor writes leave no shape
   (behaviour 66). `card` alone in a read's path and a basket under `checkout` are recorded,
   the second as a write that asks and is never labelled a read (behaviour 65); every other
@@ -3781,11 +3870,13 @@ Written first and seen to fail, in the phase that builds each part.
   asks with no command typed; `:api keep` after a try writes the same; a kept widening
   that adds a write turns writes on when `only` held none, one that adds a read leaves
   `write = false` as the user set it, and one that adds a write beside writes the user
-  turned off leaves them off and names `:api set <name> write on`; a write a tried
-  widening adds is refused until it is kept; the picker's keep with a write marked;
+  turned off leaves them off and names `:api set <name> write on`; the picker's keep with a
+  write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.
-- `browser_vimma_api_record_call.js`: a read with the container's cookies; under a grant no
+- `browser_vimma_api_record_call.js`: a write a widening tried on a kept file with writes on
+  adds is refused alone and in a batch, before anything is asked or sent, until it is kept,
+  while the file's own write still asks; a read with the container's cookies; under a grant no
   read asks, the first of a connection included, and without a grant a read's question
   names the sign-in; a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the
   cookies of its own container and none of the agent workspace's or of a second
@@ -4013,6 +4104,16 @@ Vitest (`packages/vimma-core`):
   that matched twice and not a third time, are not; a source read that needs an argument is
   none; a GraphQL variable is not derived; a derived parameter is never also a kept value;
   a fetched value that cannot be sent as it is is missing.
+- `recorded-storage.test.ts` (behaviour 71): a query parameter that equalled a field of a
+  page storage entry's JSON in each of three requests is described by the entry's key, the
+  page's host and the field; two requests, a request whose page held no such entry, the
+  same key on another host of the site and a key that reads as data name none; a cookie of
+  the same value is named first; a header is never described as coming from page storage;
+  the reader refuses another site's host, a key outside a name's characters and a field of
+  four names; the value read at call time is the entry's field, and a missing entry, text
+  that is not JSON and a value that cannot be sent are missing; the request builder leaves
+  the parameter pending, sends a read value to the operation's own host, tells the agent
+  `[fetched]`, and refuses a source on another site's host.
 - `apis-file.test.ts`: `[headers]` and `[defaults]` in a recorded file with their caps,
   value types and lengths; the names each refuses; `[defaults]` is an error in a published
   file; the writer adds and replaces a line of either table, removes none, and writes none
@@ -4103,6 +4204,12 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
   tool result and never goes to another host; without a grant the call is refused before
   anything is fetched or sent; a check that fails after the yes sends nothing; a batch
   fetches for each request before its question.
+- `browser_vimma_api_record_storage.js` (behaviour 71): a recording of three visitor searches
+  describes the session id as the `id` of the page storage entry `sessions.grs` on the
+  shop's host, and neither the description nor the kept values hold it; under a grant the
+  call reads it from the shop's page in the agent workspace, not from the same page in
+  another container, sends it to the shop's host and tells the agent nothing of it; with no
+  page of the shop open in the container nothing is sent and the error says to open it.
 - `browser_vimma_api_record_propose.js`: `r` on the question keeps the searches as reads,
   a search then runs under a grant without a question, and `k` keeps them as writes that
   ask; a proposal without a candidate has no `r`; an agent command cannot press `r`.

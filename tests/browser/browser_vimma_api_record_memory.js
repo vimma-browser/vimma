@@ -70,7 +70,7 @@ addShopTask(async function no_value_of_the_traffic_is_kept() {
     await shopCall(shop, "search", [query]);
     await shopCall(shop, "product", [7, lang]);
     // A second language for the same read, so that lang is no value the site sends every time:
-    // decision 60 keeps an edition's value, such as a language, from a single request.
+    // decision 61 keeps an edition's value, such as a language, from a single request.
     await shopCall(shop, "product", [8, "fi"]);
     // The session's one-use token goes out again as a header value.
     Assert.equal((await shopCall(shop, "favourite", [3])).status, 200, "a favourite");

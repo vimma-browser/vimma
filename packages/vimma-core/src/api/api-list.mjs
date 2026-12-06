@@ -932,7 +932,7 @@ const valueText = (s) =>
 function recordedValues(rec, line) {
   const plain = valueText;
   for (const { name, value, used, search, ops } of rec.values ?? []) {
-    // Decision 51: a line of a search's words is the file's, and is never sent. Decision 60: a
+    // Decision 51: a line of a search's words is the file's, and is never sent. Decision 61: a
     // seen list's value kept per operation names the operations a keep writes it for.
     const mark = search
       ? " · never sent: a search's words are the agent's"
@@ -977,7 +977,7 @@ export const PICK_KEY = "p";
  *   scoped?: readonly [string, string, string[]][],
  *   carried?: readonly [string, string[]][] }} PickState  `values`: the kept values its
  *   keep writes, each as `name value`, shown in the purpose prompt (behaviour 60); `scoped`: the
- *   values kept per operation, name and value as shown, with their operations (decision 60)
+ *   values kept per operation, name and value as shown, with their operations (decision 61)
  */
 
 /**
@@ -1022,7 +1022,7 @@ function pickDetail(op) {
  * @returns {PickState}
  */
 export function pickState(name, description, values = null) {
-  // Decision 60: the values kept per operation are listed by the marks, as keptFor writes them.
+  // Decision 61: the values kept per operation are listed by the marks, as keptFor writes them.
   const scoped = values?.scoped ?? [];
   const rows = description.operations.map((op) => {
     const relabel = relabelRefusal(op);
@@ -1071,7 +1071,7 @@ export function pickState(name, description, values = null) {
 
 /**
  * Every value the picker's keep writes, each as `name value`: the seen list's, and those kept per
- * operation that the marked operations agree on (decision 60).
+ * operation that the marked operations agree on (decision 61).
  * @param {PickState} state
  */
 function pickValues(state) {

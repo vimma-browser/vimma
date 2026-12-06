@@ -305,7 +305,7 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(pickKeptValues(pickState("shop", seen()))).toBe("");
   });
 
-  test("a value kept per operation is listed when the marked operations agree on it (decision 60)", () => {
+  test("a value kept per operation is listed when the marked operations agree on it (decision 61)", () => {
     const values = {
       headers: [] as [string, string][],
       defaults: [["assortment", "FI"]] as [string, string][],

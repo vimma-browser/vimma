@@ -70,10 +70,17 @@ export const AGE_WARNING_DAYS = 30;
  *   of the read `operation` of the same description
  */
 /**
- * @typedef {{ in: "path" | "query" | "body", name: string, from: DerivedValue["from"] }}
+ * @typedef {{ storage: string, host: string, field?: string }} StorageSource  behaviour 71: an
+ *   entry of the page storage (localStorage) of `https://<host>`, one of the site's own hosts,
+ *   by its key; `field`, a dotted path of at most three names in the entry's JSON object, or none
+ *   when the entry's whole value is the value
+ */
+/**
+ * @typedef {{ in: "path" | "query" | "body", name: string,
+ *   from: DerivedValue["from"] | StorageSource }}
  *   DerivedParam  behaviour 63: a path parameter (`p1`), a query parameter or a top-level field
  *   of a JSON or form body of the same operation, whose value comes from `from` as a derived
- *   header's does
+ *   header's does, or from the site's page storage (behaviour 71)
  */
 /**
  * @typedef {object} GraphqlShape
@@ -191,6 +198,13 @@ const CONTENT_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,199}$/;
 /** A cookie's name, an RFC 6265 token. */
 const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{1,128}$/;
 const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
+/**
+ * A page storage entry's key a description may name (behaviour 71): a name's characters, as a
+ * cookie's, and the dots, colons and slashes stores put in their namespaced keys.
+ */
+export const STORAGE_KEY = /^[A-Za-z0-9_$@.:/-]{1,128}$/;
+/** The page storage entries of one page a call may read (behaviour 71). */
+export const MAX_STORAGE_KEYS_READ = 16;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const MAX_PATH = 2048;
 const MAX_DOCUMENT = 64 * 1024;
@@ -249,14 +263,25 @@ function sortedMap(map) {
   );
 }
 
-/** A derived value's source, its keys in order. @param {DerivedValue["from"]} from */
+/**
+ * A derived value's source, its keys in order.
+ * @param {DerivedParam["from"]} from
+ */
 const sourceOut = (from) =>
   "cookie" in from
     ? ordered([["cookie", from.cookie]])
-    : ordered([
-        ["operation", from.operation],
-        ["field", from.field],
-      ]);
+    : "storage" in from
+      ? ordered([
+          ["storage", from.storage],
+          ["host", from.host],
+          ...(from.field === undefined
+            ? []
+            : [/** @type {[string, unknown]} */ (["field", from.field])]),
+        ])
+      : ordered([
+          ["operation", from.operation],
+          ["field", from.field],
+        ]);
 
 /** @param {RecordedOperation} op */
 function operationOut(op) {
@@ -777,13 +802,41 @@ function checkDerived(value, where) {
   });
 }
 
+/** A field path of one to three names. @param {unknown} field */
+const isFieldPath = (field) => {
+  const parts = typeof field === "string" ? field.split(".") : [];
+  return parts.length >= 1 && parts.length <= 3 && parts.every((p) => PATH_PART.test(p));
+};
+
 /**
  * A derived value's source: a cookie's name, or an operation's id and a field path of one to
- * three names.
- * @param {unknown} src @param {string} where
+ * three names; for a parameter (`site` given) also an entry of the page storage of one of the
+ * site's own hosts, by its key and an optional field path (behaviour 71). A header never takes
+ * a storage source: a header from page storage is often a bearer credential.
+ * @param {unknown} src @param {string} where @param {string} [site]  for a parameter's source
  */
-function checkSource(src, where) {
-  if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
+function checkSource(src, where, site) {
+  if (
+    site !== undefined &&
+    typeof src === "object" &&
+    src !== null &&
+    Object.hasOwn(src, "storage")
+  ) {
+    const from = record(src, `${where} from`, ["storage", "host"], ["field"]);
+    if (typeof from.storage !== "string" || !STORAGE_KEY.test(from.storage)) {
+      refuse(`${where} from names no storage key`);
+    }
+    if (
+      typeof from.host !== "string" ||
+      hostProblem(from.host) !== null ||
+      !isOwnHost(site, from.host)
+    ) {
+      refuse(`${where} from host ${quote(from.host)} is not one of ${site}'s own hosts`);
+    }
+    if (Object.hasOwn(from, "field") && !isFieldPath(from.field)) {
+      refuse(`${where} field is not a path of one to three names`);
+    }
+  } else if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
     const from = record(src, `${where} from`, ["cookie"]);
     if (typeof from.cookie !== "string" || !COOKIE_NAME.test(from.cookie)) {
       refuse(`${where} from names no cookie`);
@@ -793,10 +846,7 @@ function checkSource(src, where) {
     if (typeof from.operation !== "string" || !RECORDED_ID.test(from.operation)) {
       refuse(`${where} from names no operation`);
     }
-    const parts = typeof from.field === "string" ? from.field.split(".") : [];
-    if (parts.length < 1 || parts.length > 3 || !parts.every((p) => PATH_PART.test(p))) {
-      refuse(`${where} field is not a path of one to three names`);
-    }
+    if (!isFieldPath(from.field)) refuse(`${where} field is not a path of one to three names`);
   }
 }
 
@@ -805,12 +855,13 @@ const PARAM_PLACES = ["path", "query", "body"];
 
 /**
  * An operation's derived parameters (behaviour 63): each a parameter of its own path, query or
- * JSON or form body's top level, named once in its place, with a source as a header's.
+ * JSON or form body's top level, named once in its place, with a source as a header's or an
+ * entry of the site's page storage (behaviour 71).
  * @param {unknown} value @param {Record<string, unknown>} op  checked already
- * @param {string} where
+ * @param {string} where @param {string} site
  * @returns {{ from: Record<string, unknown> }[]}
  */
-function checkDerivedParams(value, op, where) {
+function checkDerivedParams(value, op, where, site) {
   if (!Array.isArray(value)) refuse(`${where} derivedParams is not a list`);
   const body = /** @type {RecordedBody | null} */ (op.body);
   // A list body has no top-level field to derive (decision 53): its fields are its elements'.
@@ -824,7 +875,7 @@ function checkDerivedParams(value, op, where) {
     body: (name) => op.kind === "rest" && Object.hasOwn(fields, name),
   };
   const seen = new Set();
-  return value.map((d) => {
+  const checked = value.map((d) => {
     const entry = record(d, `${where} derivedParams`, ["in", "name", "from"]);
     const place = entry.in;
     if (typeof place !== "string" || !PARAM_PLACES.includes(place)) {
@@ -840,9 +891,22 @@ function checkDerivedParams(value, op, where) {
     const key = `${place} ${name}`;
     if (seen.has(key)) refuse(`${where} derivedParams names ${quote(name)} twice`);
     seen.add(key);
-    checkSource(entry.from, `${where} derivedParams`);
+    checkSource(entry.from, `${where} derivedParams`, site);
     return /** @type {{ from: Record<string, unknown> }} */ (entry);
   });
+  // A call reads at most this many entries of one page (recorded-derive.mjs MAX_STORAGE_KEYS).
+  /** @type {Map<unknown, Set<unknown>>} */
+  const keysByHost = new Map();
+  for (const { from } of checked) {
+    if (!Object.hasOwn(from, "storage")) continue;
+    const keys = keysByHost.get(from.host) ?? new Set();
+    keys.add(from.storage);
+    keysByHost.set(from.host, keys);
+    if (keys.size > MAX_STORAGE_KEYS_READ) {
+      refuse(`${where} derivedParams reads more than ${MAX_STORAGE_KEYS_READ} entries of one page`);
+    }
+  }
+  return checked;
 }
 
 /**
@@ -951,7 +1015,7 @@ function checkOperation(value, site, index) {
     derived: [
       ...checkDerived(op.derived, where),
       ...(Object.hasOwn(op, "derivedParams")
-        ? checkDerivedParams(op.derivedParams, op, where)
+        ? checkDerivedParams(op.derivedParams, op, where, site)
         : []),
     ],
   };

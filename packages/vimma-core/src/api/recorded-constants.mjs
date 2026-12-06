@@ -155,7 +155,7 @@ const SITE_WORDS = Object.freeze([
 /**
  * Test 1's words for the site's edition: its language, its version or its assortment. A name
  * that holds one passes test 1 in one request, because the page sends such a value as part of
- * its own setup, never as what the person typed or picked (decision 60); a store, a region or a
+ * its own setup, never as what the person typed or picked (decision 61); a store, a region or a
  * country can be a filter the person clicked once, so those still take three.
  */
 const EDITION_WORDS = Object.freeze([
@@ -394,7 +394,7 @@ export function keptBodyType(value, format) {
 
 /**
  * Test 1: the requests on one host that must carry the same value (behaviour 57), and those of
- * one operation for a value kept with that operation alone (decision 60).
+ * one operation for a value kept with that operation alone (decision 61).
  */
 const MIN_CONSTANT_REQUESTS = 3;
 /** The names followed for a host (behaviour 58): a name beyond is not kept. */
@@ -456,7 +456,7 @@ export class ConstantsTracker {
   #overflow = false;
   /** Test 3 of each spelling judged, so that a name is judged once, not at every request. */
   /** @type {Map<string, boolean>} */ #judged = new Map();
-  /** Decision 60: operation key, then parameter name. @type {Map<string, Map<string, Followed>>} */
+  /** Decision 61: operation key, then parameter name. @type {Map<string, Map<string, Followed>>} */
   #byOp = new Map();
   /** The parameters of requests that left no shape. @type {Map<string, Followed>} */
   #outside = new Map();
@@ -560,7 +560,7 @@ export class ConstantsTracker {
   }
 
   /**
-   * Follows the parameters of one request per operation (decision 60), or, for a request that
+   * Follows the parameters of one request per operation (decision 61), or, for a request that
    * left no shape, the values it sent outside any operation, which refuse every other value of
    * their name. Past MAX_FOLLOWED names of operations nothing more is followed, and no value is
    * kept with an operation.
@@ -622,7 +622,7 @@ export class ConstantsTracker {
    * requests (one for a name of the site's edition) and every host that carried it carried that
    * one value, of one JSON type. A parameter's name that the service cannot keep because two
    * operations sent two values is kept with each operation whose every request sent one value,
-   * as `scoped` [name, value, ids] (decision 60), held to the same tests; a keep writes such a
+   * as `scoped` [name, value, ids] (decision 61), held to the same tests; a keep writes such a
    * value only when the operations it keeps agree on it (recorded-propose.mjs keptFor).
    * @param {ReadonlyMap<string, string>} [idOf]  each operation key's id in the description; a
    *   key without one is its own id
@@ -681,7 +681,7 @@ export class ConstantsTracker {
   }
 
   /**
-   * Decision 60's values: for each parameter's name, each value that every request of one or
+   * Decision 61's values: for each parameter's name, each value that every request of one or
    * more operations sent, in at least test 1's count of that operation's requests, that no
    * request outside the operations sent otherwise, and that tests 3 and 4 and test 2 pass. A name
    * followed past a host's bound is not kept, as #pass does not keep it.
@@ -760,7 +760,7 @@ export class ConstantsTracker {
       const types = new Set(list.map((f) => f.type).filter((t) => t !== null));
       if (types.size > 1) continue;
       const { name } = first;
-      // Decision 60's count of one is a parameter's: a header is the same on every request.
+      // Decision 61's count of one is a parameter's: a header is the same on every request.
       const min = kind === "p" ? minRequests(name) : MIN_CONSTANT_REQUESTS;
       if (!list.some((f) => f.count >= min)) continue;
       if (nameRefused(name) || formRefused(text, name) || this.#origin.taints(text)) continue;
@@ -788,7 +788,7 @@ export class ConstantsTracker {
 }
 
 /**
- * The values a keep of the operations `ids` writes (decision 60): the seen list's headers and
+ * The values a keep of the operations `ids` writes (decision 61): the seen list's headers and
  * defaults as they are, and of each name kept per operation, the value of the operations it
  * names, when every one of them that sent the name kept that value; a name they send with two
  * values, one that a kept operation sent without a kept value, and one that none of them

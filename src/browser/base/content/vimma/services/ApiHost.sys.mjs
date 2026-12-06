@@ -74,11 +74,14 @@ import {
 } from "../core/api-agent.mjs";
 import {
   derivedHeaders,
+  derivedParamText,
   derivedParamValues,
   derivedReads,
   derivedSourceFields,
+  derivedStorage,
   derivedText,
   sentCookies,
+  storageKey,
 } from "../core/recorded-derive.mjs";
 import { buildRecordedRequest } from "../core/recorded-request.mjs";
 import { isJsonType } from "../core/recorded-shape.mjs";
@@ -1837,7 +1840,7 @@ async function keptIndex(service, force) {
  *   defaults: readonly (readonly [string, string | number | boolean])[],
  *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[],
  *   more: number } | null} [values]  the kept values: the seen list's, or the service's file's;
- *   a seen list's `scoped` are shown with their operations (decision 60)
+ *   a seen list's `scoped` are shown with their operations (decision 61)
  * @returns {RecordedView}
  */
 function recordedView(description, index, only, signIn, values = null) {
@@ -2226,8 +2229,10 @@ async function fetchDerived(asked, recorded, request, userContextId, { owner, st
  * grant, after step 3 of behaviour 24 and before the call's own question, so that the question
  * shows the request whole: each cookie from the jar of the call's container as it would send it
  * to the request's address, each field from the reply of the read it comes from, which Vimma
- * makes here in that container (ownRead), counted and logged as its own. The address the jar is
- * read for holds each pending path parameter's stand-in, so a cookie set only for a path under
+ * makes here in that container (ownRead), counted and logged as its own, each page storage entry
+ * from a top-level page of the site's own host that recorded it, open in that container
+ * (behaviour 71; ApiRecorder.pageStorage). The address the jar is read for holds each pending
+ * path parameter's stand-in, so a cookie set only for a path under
  * the value's own segment is not sent, which is the stricter side. Nothing of it is kept: the
  * caller builds the request again with the values, which go to that request alone. A value that
  * cannot be had refuses the call with nothing sent; the day's cap or the rates of the read it
@@ -2249,9 +2254,39 @@ async function fetchParams(asked, recorded, request, userContextId, { owner, sti
     if (got) replies.set(id, got.reply);
     if (!still()) return { net: "changed", error: changed(asked) };
   }
+  /** @type {Map<string, string>} */
+  const storage = new Map();
+  for (const { host, keys } of derivedStorage(pending)) {
+    // readDescription and buildRecordedRequest hold the host to the site's own; checked again
+    // here, since the value goes to the site beside the container's cookies.
+    const named = pending.find((d) => "storage" in d.from && d.from.host === host);
+    const what = named
+      ? `${named.name} (${derivedParamText(named).slice(named.name.length + 2)})`
+      : host;
+    if (!isOwnHost(site, host)) {
+      return {
+        net: "off",
+        error: `${asked.name}: ${what} is not the site's own; nothing was sent`,
+      };
+    }
+    const got = await ApiRecorder.pageStorage(userContextId, host, keys);
+    if (!still()) return { net: "changed", error: changed(asked) };
+    if (got === null) {
+      const where =
+        recorded.signIn === "conversation" ? "this conversation" : "the agent workspace";
+      return {
+        net: "off",
+        error:
+          `${asked.name}: ${what} could not be fetched: open https://${host} in ${where} first, ` +
+          "or pass it; nothing was sent",
+      };
+    }
+    for (const [key, value] of got) storage.set(storageKey(host, key), value);
+  }
   const values = derivedParamValues(pending, {
     cookies: jarCookies(site, request.url, userContextId),
     replies,
+    storage,
   });
   if ("missing" in values) {
     return {
@@ -3208,7 +3243,7 @@ export const ApiHost = {
     // Behaviour 60: the values the new recording kept, against the file's lines.
     const diff = {
       ...diffDescriptions(kept.description, seen.description, service.only),
-      // Decision 60: of the values kept per operation, those the kept operations agree on.
+      // Decision 61: of the values kept per operation, those the kept operations agree on.
       ...diffValues(service, keptFor(seen.constants, service.only ?? [])),
     };
     const only = narrowedOnly(service.only, diff);
@@ -3774,6 +3809,19 @@ export const ApiHost = {
    */
   isTried(name, owner) {
     return !serviceNamed(name) && !!liveTry(name, owner);
+  },
+
+  /**
+   * Whether the recorded operation `id`, in force for a caller, is outside the kept file of
+   * `name`: only a widening that caller tries adds such an operation, and it reads only until
+   * `:api keep` writes it (recorded-apis behaviour 19), as a try's do. Read from the file rather
+   * than from the widening, so that a widening that ends while a call waits still counts.
+   * `isTried` is false for a widening of a kept file, so a call checks this as well.
+   * @param {string} name @param {string} id
+   */
+  outsideKept(name, id) {
+    const kept = serviceNamed(name);
+    return !!kept && isRecorded(kept) && !(kept.only ?? []).includes(id);
   },
 
   /**

@@ -1409,7 +1409,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
             { name: "X-Odd‮", value: "1", used: false },
             // Decision 51: a search's words in a file's [defaults] are never sent.
             { name: "q", value: "oat", used: true, search: true },
-            // Decision 60: a value kept with the operations that sent it names them.
+            // Decision 61: a value kept with the operations that sent it names them.
             { name: "lang", value: "fi_FI", used: true, ops: ["get-api-basket"] },
           ],
           more: 2,

@@ -514,9 +514,9 @@ describe("kept values in a proposal (behaviours 59 and 60)", () => {
   });
 });
 
-// Decision 60: a value kept with the operations that sent it is written only when the operations
+// Decision 61: a value kept with the operations that sent it is written only when the operations
 // a keep names agree on it, so that it goes only where the site's own page sent it.
-describe("values kept per operation in a proposal (decision 60)", () => {
+describe("values kept per operation in a proposal (decision 61)", () => {
   const SCOPED = {
     headers: [] as [string, string][],
     defaults: [["assortment", "FI"]] as [string, string | number | boolean][],

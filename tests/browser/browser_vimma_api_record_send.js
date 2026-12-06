@@ -397,7 +397,7 @@ addShopTask(async function a_search_word_searched_three_times_is_never_kept_or_s
   });
 });
 
-// Decision 60, as S-kaupat's reads need it: the page sends its store's long id with every read,
+// Decision 61, as S-kaupat's reads need it: the page sends its store's long id with every read,
 // and each reply names the store back. The id is the page's, sent before any reply held it, so
 // it is kept, and the agent's search works with its words alone.
 addShopTask(async function a_store_id_the_replies_name_back_is_kept_and_sent() {
@@ -441,7 +441,7 @@ addShopTask(async function a_store_id_the_replies_name_back_is_kept_and_sent() {
   });
 });
 
-// Decision 60, as Lidl's search needs it: the page sends its search once, on a filter's click,
+// Decision 61, as Lidl's search needs it: the page sends its search once, on a filter's click,
 // with its assortment, locale and version, and loads a text with its locale spelt otherwise.
 // The edition's values are kept from the one request, the locale with the search alone, and the
 // agent's search works with its words alone; the text's locale is not written.

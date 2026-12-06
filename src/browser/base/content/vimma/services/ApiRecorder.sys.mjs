@@ -65,7 +65,7 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
  *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
  *   more: number }} ConstantValues  `scoped`: the values kept with the operations that sent
- *   them, and `carried` every operation that sent each such name (decision 60)
+ *   them, and `carried` every operation that sent each such name (decision 61)
  */
 /**
  * What the recorder needs of higher folders, handed to `init` by vimma.js: whether MCP is on and
@@ -84,7 +84,10 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
  *   recordMaxRequests?: number } } | null }} [configHost]
  * @property {{ agentCards(browser: MozBrowser, ms: number, options?: { lateMs?: number }):
- *   Promise<boolean> }} [actors]
+ *   Promise<boolean>,
+ *   agentStorage(wg: WindowGlobalParent, keys: string[] | undefined, ms: number):
+ *   Promise<[string, string, string][] | Map<string, string> | null> }} [actors]  also the page
+ *   storage of a top-level page, for behaviour 71
  * @property {RecorderHost} [host]
  * @property {(name: string, host: RecorderHost) => void} [stopped]  told, with `host`, of every
  *   stop but the command's and quit's that left a seen list, so that a new recording of a kept
@@ -119,6 +122,8 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  *   whether each channel seen is observed, as first decided
  * @property {WeakMap<MozBrowser, { check: Promise<boolean>, at: number }>} cards  a tab's
  *   latest card-field check in flight, and when it started
+ * @property {WeakMap<WindowGlobalParent, { read: Promise<[string, string, string][]>,
+ *   at: number }>} stored  a page's latest read of its page storage, and when it started
  * @property {number} startedAt
  * @property {number} endsAt
  * @property {number} minutes  the caps it started with (behaviour 35)
@@ -156,6 +161,17 @@ const MAX_PENDING = 64;
  * as long as a reply's card check may take, so that a reply in by then is not lost to the check.
  */
 const SETTLE_MS = 2 * CARDS_MS;
+
+/**
+ * How long a page has to hand over its page storage's values (behaviour 71); one that does not
+ * answer by then adds none, so the request counts against a parameter from it.
+ */
+const STORAGE_MS = 2000;
+/**
+ * How long one read of a page's storage serves the requests made after it: short, since a page
+ * writes an entry right before the first request that sends it.
+ */
+const STORAGE_SHARE_MS = 100;
 
 /** @type {RecorderDeps | null} */
 let deps = null;
@@ -349,12 +365,15 @@ class PendingRequest {
   /**
    * @param {Recording} r @param {nsIHttpChannel} channel @param {string} pageHost
    * @param {Promise<boolean>} payment  whether the page showed a card field at the request
+   * @param {Promise<[string, string, string][]>} storage  the top page's storage values as the
+   *   request went (behaviour 71)
    */
-  constructor(r, channel, pageHost, payment) {
+  constructor(r, channel, pageHost, payment, storage) {
     this.recording = r;
     this.channel = channel;
     this.pageHost = pageHost;
     this.payment = payment;
+    this.storage = storage;
   }
 
   /** Whether the recording it belongs to still runs: after the stop nothing more is kept. */
@@ -425,9 +444,10 @@ async function finish(p, cut) {
   if (recording !== r || !r.pending.has(p)) return;
   // Still pending while its card check runs, so that MAX_PENDING bounds the bodies held here.
   const paymentSignal = await p.payment;
+  const storage = await p.storage;
   if (!r.pending.delete(p)) return;
   try {
-    if (recording === r) shape(r, p, paymentSignal, requestBody, replyBody, cut);
+    if (recording === r) shape(r, p, paymentSignal, requestBody, replyBody, cut, storage);
   } finally {
     // Once its observation is in the shapes, so that a stop that waited for it keeps it.
     for (const settled of r.settlers) settled();
@@ -439,8 +459,9 @@ async function finish(p, cut) {
  * @param {Recording} r @param {PendingRequest} p @param {boolean} paymentSignal
  * @param {string | null} requestBody @param {string | null} replyBody
  * @param {boolean} cut  the reply was truncated or blocked
+ * @param {[string, string, string][]} storage  the top page's storage values (behaviour 71)
  */
-function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
+function shape(r, p, paymentSignal, requestBody, replyBody, cut, storage) {
   const channel = p.channel;
   /** @type {[string, string][]} */
   const requestHeaders = [];
@@ -511,6 +532,7 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
     // redirect to the intercepted channel copies none, HttpBaseChannel.cpp
     // IsHeaderBlacklistedForRedirectCopy), so the container's jar is read too.
     jarCookie: jarValues(r.site, channel.loadInfo?.originAttributes?.userContextId ?? 0).length > 0,
+    storage,
   };
   const before = r.shapes.operations;
   const outcome = r.shapes.observe(observation);
@@ -545,6 +567,91 @@ function settled(r, ms) {
     }, ms);
     r.settlers.add(check);
   });
+}
+
+/**
+ * Whether `wg` is a top-level page of `https://<host>` in the container `userContextId`, outside
+ * private browsing, whose page storage is the site's own for that container (behaviour 71).
+ * @param {WindowGlobalParent | null | undefined} wg @param {string} host
+ * @param {number} userContextId
+ */
+function ownTopPage(wg, host, userContextId) {
+  const principal = wg?.documentPrincipal;
+  if (!wg || wg.browsingContext?.parent || !principal?.isContentPrincipal) return false;
+  const attrs = /** @type {{ userContextId: number, privateBrowsingId: number,
+    firstPartyDomain?: string, partitionKey?: string }} */ (principal.originAttributes);
+  try {
+    return (
+      principal.schemeIs("https") &&
+      principal.asciiHost === host &&
+      // The default port only: nsIPrincipal has no port of its own, its hostPort names one.
+      !/:\d+$/.test(principal.hostPort) &&
+      attrs.userContextId === userContextId &&
+      attrs.privateBrowsingId === 0 &&
+      attrs.firstPartyDomain === "" &&
+      attrs.partitionKey === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The page storage values of `browser`'s top-level page on `pageHost` now (behaviour 71), for a
+ * request it is sending: one read in flight for a page at a time, which the requests of its first
+ * STORAGE_SHARE_MS share. A page that does not answer, or is not such a page, gives none.
+ * @param {Recording} r @param {MozBrowser} browser @param {string} pageHost
+ * @returns {Promise<[string, string, string][]>}
+ */
+function storageOf(r, browser, pageHost) {
+  const wg = browser.browsingContext?.currentWindowGlobal;
+  const reader = deps?.actors?.agentStorage;
+  // The request's own container, which decide() checked against the tab's.
+  const userContextId = browser.browsingContext?.originAttributes?.userContextId ?? 0;
+  if (
+    !wg ||
+    !reader ||
+    !isAgentContainer(userContextId) ||
+    !ownTopPage(wg, pageHost, userContextId)
+  ) {
+    return Promise.resolve([]);
+  }
+  const running = r.stored.get(wg);
+  const now = ChromeUtils.now();
+  if (running && now - running.at < STORAGE_SHARE_MS) return running.read;
+  const read = reader(wg, undefined, STORAGE_MS)
+    .then((got) => (Array.isArray(got) ? got : []))
+    .catch(() => /** @type {[string, string, string][]} */ ([]));
+  r.stored.set(wg, { read, at: now });
+  return read;
+}
+
+/**
+ * The text of the page storage entries `keys` of a top-level page of `https://<host>` in the
+ * container `userContextId` (behaviour 71), read from the first tab that shows one, for a call's
+ * derived parameter: null when no tab shows such a page, else the entries it holds by key (none
+ * when it did not answer in STORAGE_MS). Read in
+ * the page's own process, since the parent cannot open a page's storage without a document of it.
+ * @param {number} userContextId @param {string} host @param {string[]} keys
+ * @returns {Promise<Map<string, string> | null>}
+ */
+async function pageStorage(userContextId, host, keys) {
+  const reader = deps?.actors?.agentStorage;
+  if (!reader) return null;
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    const browserWin = /** @type {BrowserWindow} */ (win);
+    if (lazy.PrivateBrowsingUtils.isWindowPrivate(browserWin)) continue;
+    for (const tab of browserWin.gBrowser?.tabs ?? []) {
+      if (tab.userContextId !== userContextId) continue;
+      const wg = tab.linkedBrowser?.browsingContext?.currentWindowGlobal;
+      if (!ownTopPage(wg, host, userContextId)) continue;
+      // The first such page only: one that does not answer gives no entry, and the call ends
+      // as a missing value, rather than waiting on page after page.
+      const got = await reader(/** @type {WindowGlobalParent} */ (wg), keys, STORAGE_MS);
+      return got instanceof Map ? got : new Map();
+    }
+  }
+  return null;
 }
 
 /**
@@ -729,6 +836,7 @@ function begin(tab, name, site, by) {
       pending: new Set(),
       decided: new WeakMap(),
       cards: new WeakMap(),
+      stored: new WeakMap(),
       startedAt,
       endsAt: startedAt + minutes * minuteMs(),
       minutes,
@@ -755,6 +863,7 @@ function begin(tab, name, site, by) {
         channel.QueryInterface(Ci.nsIHttpChannel),
         by?.pageHost ?? "",
         by ? cardsOf(r, by.browser) : Promise.resolve(true),
+        by ? storageOf(r, by.browser, by.pageHost) : Promise.resolve([]),
       );
       if (by) r.pending.add(p);
       return p;
@@ -789,6 +898,13 @@ export const ApiRecorder = {
    * @type {{ minuteMs: number | null, settleMs: number | null }}
    */
   limits: { minuteMs: null, settleMs: null },
+
+  /**
+   * The page storage entries `keys` of the site's page on `host` in the container
+   * `userContextId`, for a recorded call's derived parameter (behaviour 71): null when no tab of
+   * that container shows a top-level page of `https://<host>`.
+   */
+  pageStorage,
 
   /**
    * Once per process (vimma.js); later calls change nothing.

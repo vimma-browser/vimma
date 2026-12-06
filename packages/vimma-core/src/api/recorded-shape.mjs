@@ -77,7 +77,22 @@ import {
  *   which test 2 of behaviour 57 alone reads
  * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
  *   reply ended (decision 57): a fetch a service worker answered shows no Cookie header
+ * @property {[string, string, string][]} [storage]  the values of the page storage of the
+ *   top-level page (`https://<pageHost>`) as the request went, as recorded-derive.mjs's
+ *   storageStrings gives them, which only the derived parameters of behaviour 71 read
  */
+
+/**
+ * An observation's page storage values as the tracker takes them: only well-formed entries, so
+ * that what a content process sent cannot reach it in another form.
+ * @param {unknown} storage @returns {[string, string, string][]}
+ */
+function storageOf(storage) {
+  if (!Array.isArray(storage)) return [];
+  return storage.filter(
+    (e) => Array.isArray(e) && e.length === 3 && e.every((x) => typeof x === "string"),
+  );
+}
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
 export const EXCLUDE_WORDS = Object.freeze([
@@ -222,7 +237,7 @@ const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
 /** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
 const MAX_REPLY_STRINGS = 16_384;
-/** The characters of a reply that is not JSON read for decision 60's handed-out values. */
+/** The characters of a reply that is not JSON read for decision 61's handed-out values. */
 const MAX_HANDED_TEXT = 262_144;
 const MAX_REPLY_NODES = 20_000;
 const MAX_REPLY_DEPTH = 16;
@@ -1793,7 +1808,7 @@ export class RecordingShapes {
   #replyFull = false;
   /**
    * Strings of 8 to 32 characters that a request carried before any read's reply held them
-   * (decision 60): a later reply that names one back echoes the page's value, so it is not
+   * (decision 61): a later reply that names one back echoes the page's value, so it is not
    * refused for that. Past the bound none is added, and such a value is refused as before.
    * @type {Set<string>}
    */
@@ -1884,7 +1899,7 @@ export class RecordingShapes {
 
   /**
    * Remembers the strings of 8 to 32 characters of any reply of one of the site's own hosts,
-   * a write's, one past the cap or one that is not JSON included (decision 60), so that a value
+   * a write's, one past the cap or one that is not JSON included (decision 61), so that a value
    * the site handed out through such a reply is never excused as one the page sent first. A
    * reply that is not JSON gives its runs between quotes, spaces and markup.
    * @param {NonNullable<ReturnType<typeof readObservation>>} r
@@ -2009,10 +2024,12 @@ export class RecordingShapes {
       cookie: cookies.join("; "),
       reply,
       params: derivableParams(r, h),
+      pageHost: typeof r.o.pageHost === "string" ? r.o.pageHost : "",
+      storage: storageOf(r.o.storage),
     });
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
     // every value that matched a source here counts, which is the stricter side, except one the
-    // page sent before a reply held it (decision 60): no operation derives that one from a reply
+    // page sent before a reply held it (decision 61): no operation derives that one from a reply
     // in every request, and a cookie's value is test 2's by #originOf.
     for (const value of matched) if (!this.#sentFirst.has(value)) this.#origin.add(value);
   }
@@ -2023,7 +2040,7 @@ export class RecordingShapes {
    * until then they are refused, never kept).
    * A value the page sent before any reply held it is the page's own, and a reply that names it
    * later echoes it (a store's id the reply's store carries), so it is not refused for that
-   * (decision 60).
+   * (decision 61).
    * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
    * @param {boolean} counts @param {string} [op]  the key of the operation it was merged into
    */
@@ -2139,7 +2156,7 @@ export class RecordingShapes {
 
   /**
    * Each operation with its id, in the order of their keys, and the id of each key merged into
-   * one: the description's ids, which the kept values of decision 60 are named by too.
+   * one: the description's ids, which the kept values of decision 61 are named by too.
    * @returns {{ held: [Held, string][], idOf: Map<string, string> }}
    */
   #named() {
@@ -2249,7 +2266,7 @@ export class RecordingShapes {
     }
     // A derived value whose source read was left out above cannot be fetched.
     const kept = new Set(operations.map((op) => op.id));
-    /** @param {{ from: import("./recorded-description.mjs").DerivedValue["from"] }} d */
+    /** @param {{ from: import("./recorded-description.mjs").DerivedParam["from"] }} d */
     const fetchable = (d) => !("operation" in d.from) || kept.has(d.from.operation);
     operations = operations.map((op) => {
       const { derivedParams, ...rest } = op;

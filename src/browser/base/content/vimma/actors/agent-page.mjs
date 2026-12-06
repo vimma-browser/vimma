@@ -24,6 +24,12 @@ import { cutTo } from "../core/agent-keys.mjs";
 import { isConsequential, mayAllowHere, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { quietVerdict } from "../core/agent-wait.mjs";
 import {
+  MAX_STORAGE_ENTRIES,
+  MAX_STORAGE_ITEM_CHARS,
+  MAX_STORAGE_KEYS,
+  storageStrings,
+} from "../core/recorded-derive.mjs";
+import {
   actTargetOf,
   cardFieldShown,
   passwordFieldShown,
@@ -199,6 +205,48 @@ export class AgentPage {
     } catch (e) {
       console.error("vimma agent checkpoint: card fields", e);
       return true;
+    }
+  }
+
+  /**
+   * The page storage (localStorage) of this top-level page, for a recorded parameter the site's
+   * page took from it (docs/specs/recorded-apis.md behaviour 71; security RA23). Without `keys`,
+   * the values a recording compares, as storageStrings gives them; with `keys`, the text of each
+   * of those entries, or null, for a call. Only a top-level page answers: a frame's storage is
+   * partitioned under the page that embeds it. A failure, or storage the page may not use,
+   * answers nothing.
+   * @param {{ keys?: unknown } | undefined} data
+   * @returns {[string, string, string][] | Record<string, string | null> | null}
+   */
+  pageStorage(data) {
+    const win = this.#actor.contentWindow;
+    if (!win || this.#actor.browsingContext?.parent) return null;
+    try {
+      const storage = win.localStorage;
+      if (!storage) return null;
+      if (data?.keys === undefined) {
+        /** @type {[string, string][]} */
+        const items = [];
+        const n = Math.min(storage.length, MAX_STORAGE_ENTRIES);
+        for (let i = 0; i < n; i++) {
+          const key = storage.key(i);
+          const value = key === null ? null : storage.getItem(key);
+          if (key !== null && value !== null) items.push([key, value]);
+        }
+        return storageStrings(items);
+      }
+      if (!Array.isArray(data.keys) || data.keys.length > MAX_STORAGE_KEYS) return null;
+      /** @type {Record<string, string | null>} */
+      const out = Object.create(null);
+      for (const key of data.keys) {
+        if (typeof key !== "string") return null;
+        const value = storage.getItem(key);
+        out[key] =
+          typeof value === "string" && value.length <= MAX_STORAGE_ITEM_CHARS ? value : null;
+      }
+      return out;
+    } catch {
+      return null; // storage turned off for the page, or its quota manager failed
     }
   }
 
