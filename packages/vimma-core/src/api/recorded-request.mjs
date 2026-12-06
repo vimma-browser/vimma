@@ -24,7 +24,7 @@
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
  *   parameter, a JSON object body's top-level field or a GraphQL variable of its name that the
  *   agent left out, never into a list body (decision 53) and never one named for a search's
- *   words (decision 53); so they go only where this request goes;
+ *   words (decision 51); so they go only where this request goes;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
