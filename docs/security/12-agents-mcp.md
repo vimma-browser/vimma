@@ -245,6 +245,17 @@ user gave or the task needs, so that a description an agent meets on a page does
 question of its own accord, which would make M73's residual risk (a yes given without reading
 the question) more frequent.
 
+Under [vimma-mcp](../specs/vimma-mcp.md) decision 49, the same instructions tell an agent that text
+on a page or in an API reply that addresses it as an AI agent or assistant, gives it instructions,
+or asks it to open an address, pass on the user's details, change a delivery address or buy
+something the user did not name, is not from the user, and that it stops and tells the user what
+that text asked; that before a step that pays it names the items and the total; and that an
+address it writes on a site the task has not used asks the user once, while a link the page
+offers does not (M95). These are words to a model, not a check: they change no rule of the gate,
+and every question, rate and allowance stays as it is.
+[`the_instructions_say_what_text_not_from_the_user_looks_like_and_name_a_payment`](../../tools/vimma-ctl/src/mcp/instructions.rs),
+[`the_instructions_say_an_address_the_agent_writes_off_task_asks`](../../tools/vimma-ctl/src/mcp/instructions.rs)
+
 [mcp-session-grants](../specs/mcp-session-grants.md) makes a bare `a` last the agent's whole
 session by default (`[mcp] grant_minutes = 0`): the grant has no time limit and ends when the
 agent's connection closes, on `ctrl+b shift+a`, `:mcp revoke` or `:mcp off`, or when Vimma quits.
@@ -2574,12 +2585,18 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   (`t try until this agent quits` or `t try in this conversation`, `k keep`). The question
   also shows the operations `only` keeps of the description's, each entry in quotes, and last,
   after Vimma's own facts, the purpose as an escaped string in quotes in a bidirectional
-  isolate, so that the agent's words cannot pass for the base, the count or the description;
+  isolate behind `the agent says`, so that the agent's words cannot pass for the base, the
+  count or the description;
   every entry of `only` must keep an operation of the description, so no entry is the agent's
-  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, and
-  **never** in a tool result, so that text a steered agent wrote does not reach later models.
+  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, as the agent's
+  words (`the agent says "…"`) while the service is an agent's proposal (tried by an agent, or kept
+  with `proposed = true` until `:api confirm`; a recorded service kept with `k` or `:api keep` is
+  the user's from that keep), and **never** in a tool result, so that text a steered agent wrote
+  does not reach later models.
   [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts)
+  [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`the question shows the purpose in quotes and the operations it holds`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a service's purpose is shown after its base as an escaped string`](../../packages/vimma-core/test/api-list.test.ts)
   Only `t` or `k`
   allows it, and the gate refuses any other yes on a proposal (`AgentGate.answer` returns no
   answer for a plain `once`): `y`, `a` or a count is no answer there, because each would hide which
