@@ -26,9 +26,12 @@ import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.m
 import { FORM_TYPE, PLAIN_JSON } from "./api-request.mjs";
 import { callShape } from "./recorded-diff.mjs";
 import { hashByGet } from "./recorded-description.mjs";
+import { searchName } from "./api-words.mjs";
+import { derivedParamText } from "./recorded-derive.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
-/** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
+/** @import { FieldShape, GraphqlShape } from "./recorded-description.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
 /**
@@ -49,6 +52,7 @@ import { hashByGet } from "./recorded-description.mjs";
  * @property {string[]} headers  the names of the headers the page's script set, with which a
  *   kept `[headers]` value of the same name is sent (behaviour 61)
  * @property {readonly DerivedValue[]} derived
+ * @property {readonly DerivedParam[]} [derivedParams]  behaviour 63; absent when none
  * @property {string} shape  the operation as the diff of behaviour 30 compares it (callShape),
  *   with the same of each read its derived values come from: a standing allowance keeps it, and
  *   covers a later write only while the operation in force has the same (decision 23)
@@ -263,14 +267,29 @@ function renderFields(fields, level, lines, note = () => "") {
 const DEFAULT_NOTE = " (Vimma sends the recorded value when left out)";
 
 /**
+ * What the signature says of a derived parameter (behaviour 63): that Vimma fetches it when the
+ * agent leaves it out, and from where, never its value.
+ * @param {DerivedParam} d
+ */
+const derivedNote = (d) =>
+  ` (Vimma fetches it from ${derivedParamText(d).slice(d.name.length + 2)} when left out)`;
+
+/**
  * The signature's detail (behaviour 10 of agent-apis): parameters, the body or a GraphQL
  * operation's variables, and the reply with its status and fields, at most SIGNATURE_CHARS.
  * @param {RecordedOperation} op @param {Param[]} params
  * @param {ReadonlySet<string>} defaults  the names of the service's `[defaults]`
  */
 function signatureOf(op, params, defaults) {
+  const derived = op.kind === "rest" ? (op.derivedParams ?? []) : [];
+  /** @param {DerivedParam["in"]} place @param {string} name */
+  const fetched = (place, name) => {
+    const d = derived.find((x) => x.in === place && x.name === name);
+    return d ? derivedNote(d) : null;
+  };
+  // A derived parameter takes no default (behaviour 63), so its own note wins.
   /** @param {string} name */
-  const note = (name) => (defaults.has(name) ? DEFAULT_NOTE : "");
+  const note = (name) => fetched("body", name) ?? (defaults.has(name) ? DEFAULT_NOTE : "");
   /** @type {string[]} */
   const lines = [];
   for (const [place, title] of /** @type {const} */ ([
@@ -282,8 +301,10 @@ function signatureOf(op, params, defaults) {
     lines.push(title);
     // A path parameter takes no default (behaviour 58 keeps no path segment's value).
     for (const p of list) {
-      const filled = place === "query" ? note(p.name) : "";
-      lines.push(`  ${p.name}${p.required ? "*" : ""} ${p.type}${filled}`);
+      const filled =
+        fetched(place, p.name) ?? (place === "query" && defaults.has(p.name) ? DEFAULT_NOTE : "");
+      const required = p.required && fetched(place, p.name) === null;
+      lines.push(`  ${p.name}${required ? "*" : ""} ${p.type}${filled}`);
     }
   }
   if (op.kind === "graphql" && op.graphql) {
@@ -298,7 +319,8 @@ function signatureOf(op, params, defaults) {
     renderFields(op.body.fields, 1, lines, note);
   } else if (op.body?.type === "form") {
     lines.push("Body (a form, each value a string, a number or a boolean):");
-    renderFields(op.body.fields, 1, lines);
+    // A form's field takes no default (behaviour 61), and may be derived (behaviour 63).
+    renderFields(op.body.fields, 1, lines, (name) => fetched("body", name) ?? "");
   } else if (op.body) {
     lines.push(`Body: ${shown(op.body.contentType, MAX_CONTENT_TYPE)}, not supported`);
   }
@@ -361,7 +383,10 @@ function bodyOf(op) {
 function shapeOf(op, byId) {
   /** @type {Set<string>} */
   const sources = new Set();
-  for (const d of Array.isArray(op.derived) ? op.derived : []) {
+  for (const d of [
+    ...(Array.isArray(op.derived) ? op.derived : []),
+    ...(Array.isArray(op.derivedParams) ? op.derivedParams : []),
+  ]) {
     const from = /** @type {{ operation?: unknown }} */ (d?.from ?? {});
     if (typeof from.operation === "string") sources.add(from.operation);
   }
@@ -380,6 +405,9 @@ function shapeOf(op, byId) {
  * @returns {Operation}
  */
 function entryOf(op, readOps, byId, defaults) {
+  // A path parameter stays required in the entry, as buildRequest holds every path parameter:
+  // a derived one left out is filled with its fetched value before the request is built
+  // (recorded-request.mjs), and its signature line says it may be left out (behaviour 63).
   /** @type {Param[]} */
   const params = [
     ...pathNames(op.path).map((name) => ({
@@ -416,6 +444,9 @@ function entryOf(op, readOps, byId, defaults) {
     ...(typeof op.contentType === "string" ? { contentType: op.contentType } : {}),
     headers: [...op.headers],
     derived: structuredClone(op.derived),
+    ...(op.kind === "rest" && op.derivedParams?.length
+      ? { derivedParams: structuredClone(op.derivedParams) }
+      : {}),
     shape: shapeOf(op, byId),
   };
   return {
@@ -440,11 +471,12 @@ function entryOf(op, readOps, byId, defaults) {
  *   the file's `read_ops`, the writes the user relabelled as reads (behaviour 20). It never
  *   relabels DELETE, PUT, PATCH, or a GraphQL mutation, subscription or operation of unknown
  *   type (gap G10). `defaults`: the names of the service's `[defaults]`, which the signatures
- *   mark without their values (behaviour 61)
+ *   mark without their values (behaviour 61), except those of a search's words (decision 51)
  * @returns {ApiIndex}
  */
 export function recordedIndex(description, { readOps = [], defaults = [] } = {}) {
-  const kept = new Set(defaults);
+  // Decision 51: a call never fills in a search's words, so no signature says it does.
+  const kept = new Set(defaults.filter((name) => !searchName(name)));
   /** @type {Map<string, RecordedOperation>} */
   const byId = new Map();
   for (const op of description.operations) if (!byId.has(op.id)) byId.set(op.id, op);

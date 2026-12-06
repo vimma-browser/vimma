@@ -647,9 +647,11 @@ export function baseQuestion(b) {
  *   operations: readonly { id: string, method: string, host: string, path: string,
  *   read: boolean, seen: number, approved: boolean, accept?: string,
  *   contentType?: string }[],
- *   values?: readonly { name: string, value: string, used: boolean }[], more?: number }}
+ *   values?: readonly { name: string, value: string, used: boolean, search?: boolean }[],
+ *   more?: number }}
  *   RecordedView  `values`: the kept values (behaviours 58 and 59), the seen list's or the
- *   file's, `used` false for one no operation's shape takes; `more`: those past the caps;
+ *   file's, `used` false for one no operation's shape takes, `search` true for a `[defaults]`
+ *   line of a search's words, which a call never sends (decision 51); `more`: those past the caps;
  *   `notCovered`: what the recording did not cover (behaviour 69)
  */
 
@@ -921,14 +923,20 @@ const valueText = (s) =>
 /**
  * One line for each kept value (recorded-apis behaviours 58 and 59): its name and value, which
  * the site's traffic or the user's file gave, escaped as an id is (M90: in quotes when it holds
- * more than the characters of an id), and marked when no operation's shape takes it; then the
- * count of values the caps left out.
+ * more than the characters of an id), and marked when no operation's shape takes it or when a
+ * call never sends it (decision 51); then the count of values the caps left out.
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedValues(rec, line) {
   const plain = valueText;
-  for (const { name, value, used } of rec.values ?? []) {
-    line("value", `${plain(name)} ${plain(value)}${used ? "" : " · no operation takes it"}`);
+  for (const { name, value, used, search } of rec.values ?? []) {
+    // Decision 51: a line of a search's words is the file's, and is never sent.
+    const mark = search
+      ? " · never sent: a search's words are the agent's"
+      : used
+        ? ""
+        : " · no operation takes it";
+    line("value", `${plain(name)} ${plain(value)}${mark}`);
   }
   if (rec.more)
     line("values", `${grouped(rec.more)} more value${rec.more === 1 ? "" : "s"} not kept`);
@@ -1118,9 +1126,15 @@ export function pickKey(state, key) {
   return null;
 }
 
+/** @param {number} n @param {string} noun */
+const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
+
 /**
  * The label of `k`'s purpose prompt (recorded-apis behaviour 20): the service and what the keep
- * holds, a write the user labelled counted as a read, as the keep's notice counts it.
+ * holds, a write the user labelled counted as a read, as the keep's notice counts it. The values
+ * the keep writes go on the line above it (pickKeptValues), so that this line keeps its room for
+ * the purpose however many there are; it counts them, so that the count shows however far that
+ * line scrolls.
  * @param {PickState} state
  */
 export function pickKeepLabel(state) {
@@ -1129,19 +1143,27 @@ export function pickKeepLabel(state) {
   const kept = state.rows.filter((r) => marked.has(r.id));
   const nReads = kept.filter((r) => r.read || reads.has(r.id)).length;
   const nWrites = kept.length - nReads;
-  /** @param {number} n @param {string} noun */
-  const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
   const what = [
     ...(nReads ? [counted(nReads, "read")] : []),
     ...(nWrites ? [counted(nWrites, "write")] : []),
   ].join(", ");
+  const values = state.values?.length ?? 0;
+  const above = values ? ` · ${counted(values, "value")} above` : "";
+  return `keep ${shownName(state.name)} (${what}${above}) for: `;
+}
+
+/**
+ * The line above `k`'s purpose prompt (recorded-apis behaviour 60): every value the keep writes,
+ * each escaped as a question shows it, or "" when the seen list kept none. Every one, where a
+ * question lists six and counts the rest, because no question follows the picker's keep and
+ * `:mcp request` shows a proposal's whole, not a picker's.
+ * @param {PickState} state
+ */
+export function pickKeptValues(state) {
   const values = state.values ?? [];
-  // As a question lists them (behaviour 60): six, and the rest counted.
-  const keeps = values.length
-    ? ` · keeps ${counted(values.length, "value")} the site sent every time: ` +
-      `${values.slice(0, 6).join(", ")}${values.length > 6 ? ` and ${values.length - 6} more` : ""}`
+  return values.length
+    ? `keeps ${counted(values.length, "value")} the site sent every time: ${values.join(", ")}`
     : "";
-  return `keep ${shownName(state.name)} (${what}${keeps}) for: `;
 }
 
 /**

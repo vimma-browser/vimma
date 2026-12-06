@@ -460,7 +460,9 @@ export function recordLine(e) {
     if (yes === "yes") return null;
     // agent-apis behaviour 38: a batch's no is one answer, for every request in it.
     if (Array.isArray(w.batch)) return `${w.batch.length} API writes${on(w.host)}: no`;
-    const target = apiTarget(w.method, w.url);
+    // recorded-apis behaviours 61 and 63: the address as the agent was told it, without a value
+    // Vimma filled in or fetched.
+    const target = apiTarget(w.method, typeof w.agentUrl === "string" ? w.agentUrl : w.url);
     return target ? `${target}: no` : `an API write${on(w.host)}: no`;
   }
   if (e.tool === "vimma_api_propose") {

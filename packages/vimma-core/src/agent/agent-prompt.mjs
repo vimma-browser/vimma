@@ -16,7 +16,7 @@ import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
-import { escaped, tokenFromText } from "../api/api-agent.mjs";
+import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.mjs";
 import { RECORD_SENTENCES } from "../api/api-services.mjs";
 import { textWidth } from "../text/textwidth.mjs";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.mjs";
@@ -662,7 +662,7 @@ function writeVerb(w) {
 function writeParts(w, { long = true } = {}) {
   const write =
     /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown,
-     *   graphql?: unknown, unknown?: unknown, derived?: unknown }} */ (
+     *   graphql?: unknown, unknown?: unknown, derived?: unknown, fetched?: unknown }} */ (
       w.write &&
       // Stryker disable next-line ConditionalExpression: a write that is no object reads as {} does: it has no fields, more, long or headers
       typeof w.write === "object"
@@ -691,10 +691,24 @@ function writeParts(w, { long = true } = {}) {
   const reads = Array.isArray(write.derived)
     ? write.derived.map((id) => (typeof id === "string" ? clean(id) : "")).filter(Boolean)
     : [];
-  /** @type {Part[]} */
-  const readsPart = reads.length
-    ? [{ text: ` · ${tokenFromText(reads)}`, isolate: /** @type {const} */ ("ltr") }]
+  // recorded-apis behaviour 63: the reads Vimma made before the question for the parameters it
+  // fetched, each by the parameter's name.
+  const pairs = Array.isArray(write.fetched)
+    ? write.fetched.flatMap((pair) =>
+        Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string"
+          ? [/** @type {[string, string]} */ ([clean(pair[0]), clean(pair[1])])]
+          : [],
+      )
     : [];
+  /** @type {Part[]} */
+  const readsPart = [
+    ...(pairs.length
+      ? [{ text: ` · ${fetchedFromText(pairs)}`, isolate: /** @type {const} */ ("ltr") }]
+      : []),
+    ...(reads.length
+      ? [{ text: ` · ${tokenFromText(reads)}`, isolate: /** @type {const} */ ("ltr") }]
+      : []),
+  ];
   // recorded-apis behaviour 26: a GraphQL write names its operation, then its variables as a
   // body's fields; one of unknown type says that nobody can tell what it does.
   const graphql = typeof write.graphql === "string" ? clean(write.graphql) : "";

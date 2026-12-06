@@ -34,9 +34,9 @@ container's origin attributes carries that container's cookies and no other's (M
 
 **Built in part.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
 it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70).
-Of them, RA18, RA19 and RA20 are built, RA15 and RA16 are built but for what their gap marks
-name, and RA17 is not. Until the pull request that builds a part replaces its mark with its
-tests, RA5 to RA8 and RA12 hold as they are written.
+Of them, RA17, RA18, RA19 and RA20 are built, and RA15 and RA16 are built but for what their
+gap marks name. Until the pull request that builds a part replaces its mark with its tests, RA5
+to RA8 and RA12 hold as they are written.
 
 - RA1. Only you start and approve a recording. `:api record <name>` and `:api record stop` are
   commands of the command line, which agent keys do not have, and a recording starts only after
@@ -145,7 +145,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   are held only from its start to the end of its reply: a request whose upload is over 512 KiB
   is not observed, so the parent never reads it, a reply over 512 KiB is shaped without its
   body, and at most 64 requests are observed at once. A reply still coming in at the stop is
-  read to its end by Firefox's observer, which cannot let go of it earlier, but is never kept.
+  read to its end by Firefox's observer, which cannot let go of it earlier, but is never kept;
+  an agent's own stop first waits for such replies, at most 6 seconds (RA14).
   An error the recorder logs names no value.
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   The seen list also holds the values RA15's filter kept, beside the shapes and never in the
@@ -426,7 +427,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`no value of any traffic reaches the description (property)`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a value that cannot be a header's value as it is, is missing`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a cookie whose name reads as data is never named`](../../packages/vimma-core/test/recorded-derive.test.ts),
-  [`candidates per header, headers per operation and indexed values`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`candidates per header, headers and parameters per operation and indexed values`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a_recording_describes_where_each_derived_value_comes_from`](../../tests/browser/browser_vimma_api_record_derived.js).
   The call's part: the values are fetched after the question's yes and step 5's checks, for
   that one request (and again for each write an allowance covers, or each write of a batch),
@@ -462,7 +463,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`a_back_off_on_the_tokens_read_is_busy_and_keeps_the_allowance`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`under_a_shared_sign_in_the_values_come_from_the_agent_workspace`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_batch_reads_a_token_for_each_of_its_writes`](../../tests/browser/browser_vimma_api_record_derived.js).
-  RA17, not built yet, derives a parameter in the same way.
+  RA17 derives a parameter in the same way.
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and
   changed, by id); `n` keeps the old one. Operations in `only` that are gone are listed and
@@ -521,7 +522,11 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   conversation's task ends or the caller's connection closes, when its container is no longer
   an agent's, when MCP is turned off, at quit and at the caps of RA3; it does not end with a
   tab, since an agent closes tabs as it works, nor with a grant or at a mute, since it rests
-  on its own `y`. An agent stops **only** the recording it asked for, with no question, and
+  on its own `y`. The caller's stop observes no request sent after it, and ends the recording
+  once the requests observed before it have ended, or after 6 seconds, so that the replies to
+  what its last step's page sent as it loaded are recorded and nothing later is:
+  [`an_agents_stop_waits_for_the_searches_its_new_tabs_sent_as_they_loaded`](../../tests/browser/browser_vimma_api_record_agent.js).
+  An agent stops **only** the recording it asked for, with no question, and
   an agent without a grant learns of no other: a stop's error says only that the caller
   started none, and a start refused because a recording already runs names neither its name
   nor its site and is said to such an agent only after the question every command asks it,
@@ -620,6 +625,16 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   contains one of them that is 8 characters or longer. A shorter value is not compared, since `1` is
   part of some cookie by chance and a value under 8 characters could not be derived either; tests 3
   and 4 judge it. A cookie's value is one a request sent or a reply set.
+  A parameter named for a search's words **must never** be kept, whatever the four tests say
+  (decision 51), because a word searched three times is yours and not the site's: a name, in
+  any case, with a part (split at every character that is not a letter or a digit and at every
+  change of case) that is `q`, `s`, `k`, `kw`, `wd`, `nkw`, `ntt`, `kwd`, `kws`, `qs` or `qry`
+  (`filter[q]`, `_nkw`), or that, split into words as M86 splits an id, holds search, query,
+  queries, keyword, term, text, phrase, find, lookup, suggest or autocomplete with an ending, or
+  whose letters hold search, query, queries, keyword, phrase, lookup, suggest or autocomplete
+  anywhere (`searchterm`), in a query, a top-level body field or a GraphQL variable; unless its
+  last word names a setting of the search (spec behaviour 57's list: `searchType`, `queryId`,
+  `textFormat`), which stays to the four tests.
   **Never** kept: a path segment's value, a field below a body's top level, a list, an
   object, a number that is not an integer, any value of a reply, and any value of a request
   that RA7 or RA18 left out. A name is kept **only** when no request on any of the site's
@@ -646,6 +661,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`tests 2 to 4 refuse by origin, name and form`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`the caps keep the values most requests carried, the first by name among equals`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`past 64 header and 256 parameter names a host, a name is not followed`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`q oat searched three times is not kept; storeId K204 sent with it still is`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`the words are not counted among the values past the caps`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a_search_word_searched_three_times_is_never_kept_or_sent`](../../tests/browser/browser_vimma_api_record_send.js),
   [`no credential form planted in any position is ever returned (property)`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a request left out (order or payment) is not read, nor is a reply's value`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`test 2: a value a reply's Set-Cookie set, or a cookie sent, is refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
@@ -696,14 +714,18 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   - **What you see.** The question of a proposal lists the values a keep writes, by name
     and value, after the operations and before the agent's purpose, with the number of those
     that did not fit, and names a proposed operation's kept media types; `:mcp request`
-    shows each whole; the picker lists them above its purpose prompt; the diff of a new
+    shows each whole; the picker lists every one above its purpose prompt; the diff of a new
     recording lists each value it adds or changes with the old and the new one. `:api` lists
     a service's kept values. Each name and value comes from the site and is cut and escaped
     as an id is (M90). The notice before a recording says that a few values the site sends
     every time are kept.
   - **Where it is sent.** A kept header goes only with a call of an operation whose shape
     lists that header's name, and a kept default fills only a parameter of that name that
-    the agent's arguments left out, in a request built as RA9 builds every recorded request:
+    the agent's arguments left out, and **never** one named for a search's words (RA15): such a
+    line, which a keep wrote before that rule or you wrote, is read and is no error, is not
+    sent, is not marked in `vimma_api_find`, and `:api` marks it as never sent; it still
+    counts toward the table's cap until you delete it. Each goes in a
+    request built as RA9 builds every recorded request:
     to `https` on one of the site's own hosts. A kept value **never** goes to another host,
     with another service's call or along a redirect, and the session channel still refuses
     a request that sets `Authorization`, `Cookie` or `Proxy-Authorization` itself (M87). A
@@ -746,12 +768,17 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   list's values (a widening none), a try holds them with its proposal, and a keep or `:api keep`
   writes them as `[headers]` and `[defaults]`, read back before the file is written; the
   question lists them before the agent's purpose, cut and escaped, with the rest counted,
-  `:mcp request` shows each whole, the picker lists them in its purpose prompt, the keep's
-  notice counts them and `:api` lists them, marking one no operation takes.
+  `:mcp request` shows each whole, the picker lists every one on a line above its purpose
+  prompt, which leaves the prompt's own line its room for the purpose and counts them there (the
+  line above is at most half the window, so its start and the field stay on screen, and the
+  seen list's view behind the picker lists every one too), the keep's notice counts them and
+  `:api` lists them, marking one no operation takes.
   [`a proposal of a seen list carries its values; a widening carries none`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a proposal names the values a keep writes, cut and escaped, before the media types`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`k's purpose prompt lists the values the keep writes, as no question follows (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`the values the keep writes are listed above k's purpose prompt, every one (behaviour 60)`](../../packages/vimma-core/test/api-record-pick.test.ts),
+  [`the_purpose_prompt_lists_the_values_the_keep_writes`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`the_most_values_a_keep_writes_stay_on_screen_above_the_prompt`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts),
   [`a header by its name in any case, a default by a query, body or variable name`](../../packages/vimma-core/test/recorded-index.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
@@ -794,6 +821,9 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`fills no path parameter, no form field and no name the shape does not hold`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a table that holds a credential's name or another method refuses the call`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a call that leaves q out sends no q, and the store is still filled in`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`nor in a JSON body or a GraphQL variable`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the signature marks no search's words as filled in`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`the agent's address names a filled parameter without its value`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a call's result header holds none, for a reply, a redirect and a withheld body`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`the rule against the same read tells a filled value from the agent's own`](../../packages/vimma-core/test/recorded-send.test.ts),
@@ -814,14 +844,51 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   show the request whole, the fetched value included, with the read it came from, and a
   check that fails after the yes sends nothing; a fetched value is held to RA9's checks of a
   path argument and is compared under a standing allowance as any argument is (M89). Without a grant nothing is fetched: a call that leaves
-  the parameter out is refused before anything is asked or sent (M1). Vimma sends a fetched
+  the parameter out is refused after the question M1 asks, as a wrong argument is (RA8),
+  with nothing fetched or sent; a grant revoked while a call fetches stops its next read. Vimma sends a fetched
   value to no model: it is withheld from the call's reply and from the read it comes from,
   and a text of Vimma's own that a model is sent names the parameter without its value. The
   agent may pass the parameter itself, and its argument is then sent under RA9's checks. A
   derived parameter is not kept (RA15, test 2), and a GraphQL variable is not derived this
-  way (spec behaviour 63, decision 41).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, only a header is derived (RA12).
+  way (spec behaviour 63, decision 41). A form body's field is derived as a JSON body's
+  top-level field is, and a derived parameter takes no kept default (RA16). The values the
+  recording compares stay where RA12's do, bounded per operation. A request built without the
+  value of a parameter the agent left out holds a stand-in and is **never** sent: the host
+  refuses it whatever reached it. The address the agent is told, and a line of a
+  conversation's record, hold `{p1}` (percent-encoded in a record line, `%7Bp1%7D`) and
+  `[fetched]` in a fetched value's place. A request counts once towards the three, and one
+  whose value matched nothing, in any form, counts against the parameter. Tests (the
+  description's half):
+  [`a path parameter from a read's field, a query parameter and a body field from cookies`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a form's field is derived as a JSON body's top-level field is`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`seen in two requests, a parameter is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a parameter that matched twice and not a third time is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a request whose value matched nothing counts against it, whatever its form`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a name repeated in one request counts once, and twice with two values matches none`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a read that needs an argument is no source`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a GraphQL variable is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a derived parameter is never also a kept value`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`the description reads back with its derived parameters and holds no value`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a path, a query and a body parameter of the operation`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a_recording_derives_the_baskets_id_and_its_cookies`](../../tests/browser/browser_vimma_api_record_derived.js).
+  The call's part:
+  [`left out and not fetched, the request is pending: never one to send`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`fetched, each value goes to its place, and the request says which it filled`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`the address an agent is told names each fetched parameter without its value`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`an argument the agent passes is sent as it is, and nothing is fetched for it`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a fetched path value is checked as an agent's path argument is`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a derived parameter takes no kept default: the fetched value is sent`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`whatever is fetched, the request stays https on the operation's own host (property)`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a value that cannot be sent as it is, is missing, named by its source`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`derivedSourceFields counts a parameter's source as a header's`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`each line says Vimma fetches it when left out, from where, never a value`](../../packages/vimma-core/test/recorded-index.test.ts),
+  [`the question shows the address whole and names the read a value came from`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the record of the write and of a no to it hold no fetched value`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the call's result holds neither value, also when the reply echoes them`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`under_a_grant_the_parameters_are_fetched_before_the_question`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`without_a_grant_a_left_out_parameter_is_refused`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`a_check_that_fails_after_the_yes_sends_nothing`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`a_batch_fetches_for_each_request_before_its_question`](../../tests/browser/browser_vimma_api_record_derived.js).
 - RA18. What a recording leaves out, merges and reads as a read changes in these places
   (spec behaviours 64 to 67 and 70, decisions 42 to 45), and in no other:
   - `card` in the path of a `GET` or `HEAD` no longer leaves the request out by itself. It
@@ -1096,14 +1163,15 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   a kept basket id points every caller's write at the recorded basket. You see such a value in the
   question of the keep, and a line you delete from the file is not sent. A word you typed that every
   request of a recording carried (the one search word of a recording that searched three times for
-  it) passes as a constant in the same way. A line you write into `[headers]` or `[defaults]` by
+  it) passes as a constant in the same way when its name is none that RA15 reads as a search's
+  words (`w`, `input`). A line you write into `[headers]` or `[defaults]` by
   hand is not held to the filter. A page that a recording observes can plant a kept value by sending
   three requests with it, and a media type with one; the value is shown to you and goes back only to
   that site. A code under a word the filter's list does not hold (a discount code of a few letters
   that a checkout repeated) is judged by its form alone, and you see it at the keep. A site's reply
   may echo a kept value, which the agent then reads.
-- Once RA17 is built: an identity value that a page keeps in its own storage, which no
-  cookie and no reply supplies, is neither kept nor derived; such an operation fails and
+- An identity value that a page keeps in its own storage, which no cookie and no reply
+  supplies, is neither kept nor derived (RA17); such an operation fails and
   the agent uses the pages. Under a grant, a call that leaves a derived parameter out makes
   Vimma's own read before any question of that call, as a read under a grant is made.
 - A read of saved cards that the remaining forms of `card` miss can be recorded, and reaches an

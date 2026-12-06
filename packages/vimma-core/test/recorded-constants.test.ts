@@ -9,6 +9,7 @@ import {
   nameRefused,
   formRefused,
 } from "../src/api/recorded-constants.mjs";
+import { searchName } from "../src/api/api-words.mjs";
 
 describe("test 3: a credential or a person by name", () => {
   test.each([
@@ -620,10 +621,10 @@ describe("ConstantsTracker: the review's findings", () => {
     expect(
       track(
         [1, 2, 3].map(() => ({
-          params: [["filter[q]", "x", "query"]] as [string, unknown, "query"][],
+          params: [["filter[brand]", "x", "query"]] as [string, unknown, "query"][],
         })),
       ).defaults,
-    ).toEqual([["filter[q]", "x"]]);
+    ).toEqual([["filter[brand]", "x"]]);
     // A header's name that a reader orders first (an integer) would not read back in order.
     expect(
       track([1, 2, 3].map(() => ({ headers: [["123", "v"]] as [string, string][] }))).headers,
@@ -644,5 +645,123 @@ describe("ConstantsTracker: the review's findings", () => {
       }
     }
     expect(track(reqs)).toEqual({ headers: [], defaults: [], more: 0 });
+  });
+});
+
+// Behaviour 57's rule for a search's words (decision 51): the same word searched three times is
+// not a value the site sends every time, so it is never kept as a default that a call would send
+// when the agent leaves the parameter out.
+describe("a search's words are never kept (behaviour 57, decision 51)", () => {
+  const track = (params: [string, unknown, "query" | "json"][], n = 3) => {
+    const t = new ConstantsTracker({ origin: new OriginValues() });
+    for (let i = 0; i < n; i++) t.request({ host: "shop.example", headers: [], params });
+    return t.kept();
+  };
+
+  test("q oat searched three times is not kept; storeId K204 sent with it still is", () => {
+    expect(
+      track([
+        ["q", "oat", "query"],
+        ["storeId", "K204", "query"],
+      ]),
+    ).toEqual({ headers: [], defaults: [["storeId", "K204"]], more: 0 });
+  });
+
+  test.each([
+    "q",
+    "Q",
+    "s",
+    "k",
+    "kw",
+    "query",
+    "Query",
+    "QUERY",
+    "queries",
+    "search",
+    "searchTerm",
+    "search_term",
+    "searchterm",
+    "SearchText",
+    "searchQuery",
+    "freeTextSearch",
+    "queryString",
+    "querystring",
+    "term",
+    "terms",
+    "keyword",
+    "keywords",
+    "Keywords",
+    "text",
+    "phrase",
+    "find",
+    "lookup",
+    "suggest",
+    "autocomplete",
+    "filter[q]",
+    "filter[search]",
+    "q[name_cont]",
+    "__q",
+    "$search",
+    // The review's names of real sites' searches (eBay, Endeca, Baidu and short forms).
+    "_nkw",
+    "Ntt",
+    "wd",
+    "kwd",
+    "kws",
+    "qs",
+    "qry",
+    "plain_text",
+  ])("%s is a search's words, in a query and in a JSON body", (name) => {
+    expect(searchName(name)).toBe(true);
+    expect(track([[name, "oat", "query"]]).defaults).toEqual([]);
+    expect(track([[name, "oat", "json"]]).defaults).toEqual([]);
+  });
+
+  test.each([
+    "storeId",
+    "companyId",
+    "source",
+    "sort",
+    "lang",
+    "context",
+    "contextId",
+    "pageSize",
+    "page[size]",
+    "filter[brand]",
+    "status",
+    "sku",
+    "qty",
+    "kind",
+    // A name that ends in a word that qualifies a search names a setting of it, not its words.
+    "searchType",
+    "search_type",
+    "searchtype",
+    "searchMode",
+    "searchable",
+    "searchField",
+    "textFormat",
+    "text_format",
+    "termId",
+    "queryId",
+    "queryHash",
+    "searchVersion",
+    "searchLimit",
+    // A digit inside a token makes it another word, not a short name of a search.
+    "k8s",
+    "s3Bucket",
+    "s3",
+    "v2s",
+  ])("%s is no search's words, and is kept", (name) => {
+    expect(searchName(name)).toBe(false);
+    expect(track([[name, "web", "query"]]).defaults).toEqual([[name, "web"]]);
+  });
+
+  test("the words are not counted among the values past the caps", () => {
+    const params: [string, unknown, "query"][] = Array.from({ length: 16 }, (_, i) => [
+      `p${String.fromCharCode(97 + i)}`,
+      "x",
+      "query",
+    ]);
+    expect(track([...params, ["q", "oat", "query"]]).more).toBe(0);
   });
 });

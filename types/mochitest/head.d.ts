@@ -382,6 +382,12 @@ declare function setShopDrift(
   },
 ): Promise<void>;
 /**
+ * Holds the shop's replies to `path` from now on, as a slow server's: each request is logged as
+ * it comes in, and its reply waits until holdShopReplies("") lets every held one go.
+ * @param {string} path
+ */
+declare function holdShopReplies(path: string): Promise<void>;
+/**
  * The agent workspace's container, which every test of this folder has.
  * @returns {number}
  */
@@ -469,8 +475,18 @@ declare function shopListOperations({ unknown }: { unknown: boolean }): ShopReco
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.
  * @param {string} [name] @param {ShopRecordedDescription} [description]
+ * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} [constants]  the values the recording kept; none by default
  */
-declare function seedShopSeen(name?: string, description?: ShopRecordedDescription): void;
+declare function seedShopSeen(
+  name?: string,
+  description?: ShopRecordedDescription,
+  constants?: {
+    headers: [string, string][];
+    defaults: [string, string | number | boolean][];
+    more: number;
+  },
+): void;
 /**
  * Closes the shop tabs openShop opened, signs out the containers signInShop signed in and
  * forgets the lists seedShopSeen seeded, so that the next task starts without them: a later

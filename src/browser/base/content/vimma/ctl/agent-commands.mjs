@@ -56,7 +56,7 @@ import {
   siteServices,
   writeRecord,
 } from "../core/api-agent.mjs";
-import { buildRecordedRequest } from "../core/recorded-request.mjs";
+import { buildRecordedRequest, pendingRefusal } from "../core/recorded-request.mjs";
 import { notCoveredText } from "../core/recorded-uncovered.mjs";
 import { derivedReads } from "../core/recorded-derive.mjs";
 import { staleError } from "../core/recorded-drift.mjs";
@@ -887,7 +887,14 @@ function ownRead(conn, service, forId) {
  * @param {number} [own]
  */
 function derivedReadsOver(name, requests, own = 0) {
-  const n = requests.reduce((sum, r) => sum + derivedReads(r.recorded?.derived ?? []).length, 0);
+  // A parameter's read and a header's are made apart, also when they are the same (behaviour 63).
+  const n = requests.reduce(
+    (sum, r) =>
+      sum +
+      derivedReads(r.recorded?.derived ?? []).length +
+      derivedReads(r.recorded?.pending ?? []).length,
+    0,
+  );
   return n ? ApiHost.recordedOver(name, "read", recordedReadsPerDay(), n + own) : null;
 }
 
@@ -1101,23 +1108,16 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
   let request;
   try {
-    request = buildRecordedRequest(
-      // Behaviour 61: with the values its file keeps, or its try holds.
-      {
-        name,
-        only: service.only,
-        write: service.write,
-        site: service.site ?? "",
-        headers: service.headers,
-        defaults: service.defaults ?? [],
-      },
-      rc.index,
-      args.operation,
-      { args: args.args, body: args.body },
-    );
+    request = recordedRequest(service, rc.index, args);
   } catch (e) {
     if (e instanceof ApiRequestError) return refuse("invalid-args", e.message);
     throw e;
+  }
+  // Behaviour 63: a derived parameter the agent left out is fetched only under a grant, since
+  // the read would come before any question; without one the call is refused as a wrong
+  // argument is, after M1's question (RA8).
+  if (request.recorded?.pending?.length && !granted(conn)) {
+    return refuse("invalid-args", pendingRefusal(request));
   }
   const entry = /** @type {import("../core/openapi-index.mjs").Operation} */ (op);
   // agent-apis behaviour 47: a write has its own count.
@@ -1157,6 +1157,95 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
     });
   } catch (e) {
     same?.release();
+    throw e;
+  }
+}
+
+/**
+ * A recorded call's request (behaviour 23), built with the values its file keeps or its try
+ * holds (behaviour 61), and with the values Vimma fetched for the derived parameters the agent
+ * left out (behaviour 63), when there are any.
+ * @param {ApiService} service @param {import("../core/openapi-index.mjs").ApiIndex} index
+ * @param {{ operation: unknown, args?: unknown, body?: unknown }} call
+ * @param {ReadonlyMap<string, string>} [fetched]
+ * @throws {ApiRequestError}
+ */
+function recordedRequest(service, index, call, fetched) {
+  return buildRecordedRequest(
+    {
+      name: service.name,
+      only: service.only,
+      write: service.write,
+      site: service.site ?? "",
+      headers: service.headers,
+      defaults: service.defaults ?? [],
+    },
+    index,
+    call.operation,
+    { args: call.args, body: call.body, ...(fetched ? { fetched } : {}) },
+  );
+}
+
+/**
+ * The request of a recorded call or of a batch's item with the values of its derived parameters
+ * fetched (behaviour 63, decision 41), under the caller's grant, in the call's container, after
+ * its sign-in check and before its question, so that the question shows the request whole; the
+ * fetched values are held to every check of an agent's argument as the request is built again.
+ * A request with no pending parameter is returned as it is. A value that cannot be fetched, the
+ * day's cap or the rates of the read it needs, and a change of the service end the call with
+ * nothing sent.
+ * @param {ConnId} conn @param {ApiService} service
+ * @param {{ index: import("../core/openapi-index.mjs").ApiIndex,
+ *   description: import("../core/recorded-description.mjs").RecordedDescription }} rc
+ * @param {{ operation: unknown, args?: unknown, body?: unknown }} call
+ * @param {Readonly<import("../core/api-request.mjs").ApiRequest>} request
+ * @param {{ entry: import("../core/openapi-index.mjs").Operation, userContextId: number,
+ *   signIn: "conversation" | "workspace", cap: () => number,
+ *   busy: (refusal: import("../core/api-rate.mjs").ApiRefusal) => AgentError }} how
+ * @returns {Promise<Readonly<import("../core/api-request.mjs").ApiRequest>>}
+ */
+async function withFetched(conn, service, rc, call, request, how) {
+  if (!request.recorded?.pending?.length) return request;
+  // The grant is read again before each fetch: a batch fetches item by item, and a revoke
+  // between them stops the next read (behaviour 63).
+  if (!granted(conn)) throw new AgentError("denied", `${service.name}: the grant ended`, "changed");
+  const got = await ApiHost.fetchParams(request, {
+    asked: service,
+    owner: conn,
+    allowed: () => granted(conn),
+    userContextId: how.userContextId,
+    recorded: {
+      operation: how.entry,
+      description: rc.description,
+      signIn: how.signIn,
+      cap: how.cap,
+      ownRead: ownRead(conn, service, how.entry.id),
+    },
+  });
+  if (!("fetched" in got)) {
+    if ("refusal" in got && got.refusal) throw how.busy(got.refusal);
+    if (got.net === "paused") {
+      throw how.busy(
+        apiRates.paused(conn, service, Date.now()) ?? {
+          message: "error" in got ? got.error : "",
+          retryAfter: 1,
+        },
+      );
+    }
+    if (got.net === "changed") {
+      const why = "error" in got ? got.error : `${service.name} changed; nothing was sent`;
+      throw new AgentError("denied", why, "changed");
+    }
+    throw new AgentError(
+      "failed",
+      "error" in got ? got.error : `${service.name}: nothing was sent`,
+    );
+  }
+  try {
+    return recordedRequest(service, rc.index, call, got.fetched);
+  } catch (e) {
+    // A fetched value that fails a check of an agent's argument (behaviour 23).
+    if (e instanceof ApiRequestError) throw new AgentError("failed", e.message);
     throw e;
   }
 }
@@ -1239,15 +1328,15 @@ async function recordedSignIn(conn, state, rid, { service, rev, tried, request, 
  *   request: Readonly<import("../core/api-request.mjs").ApiRequest>,
  *   entry: import("../core/openapi-index.mjs").Operation,
  *   rc: { description: import("../core/recorded-description.mjs").RecordedDescription,
- *     age: string | null },
+ *     index: import("../core/openapi-index.mjs").ApiIndex, age: string | null },
  *   cap: () => number, maxChars: number, tried: boolean,
  *   refuse: (code: string, message: string) => Promise<never>,
  *   same: { release: () => void } | null, rated: Rated }} call
  * @returns {Promise<import("../services/ApiHost.sys.mjs").CallResult>}
  */
 async function recordedSend(conn, state, args, rid, call) {
-  const { service, rev, busy, request, entry, rc, cap, maxChars, tried, refuse, same, rated } =
-    call;
+  const { service, rev, busy, entry, rc, cap, maxChars, tried, refuse, same, rated } = call;
+  let { request } = call;
   const tool = "vimma_api_call";
   const name = service.name;
   const key = request.read ? null : writeKey(service, entry.id);
@@ -1275,6 +1364,15 @@ async function recordedSend(conn, state, args, rid, call) {
   }
   const { signIn, userContextId } = container;
   const site = /** @type {string} */ (service.site);
+  // Behaviour 63: the derived parameters the agent left out, fetched under its grant before the
+  // question, which then shows them; a standing allowance compares them as any argument.
+  request = await withFetched(conn, service, rc, args, request, {
+    entry,
+    userContextId,
+    signIn,
+    cap,
+    busy,
+  });
   // Behaviours 25, 26 and 31: the question, when one is asked, names the call's sign-in and an
   // old description's age; what is asked is what is sent (agent-apis decision 16), and
   // `:mcp request` shows a write's whole body.
@@ -1737,12 +1835,14 @@ const saidNo = (conn, site) =>
 /**
  * A stop (recorded-apis behaviour 52): no question; only the caller's own recording, and the
  * counts of its last one when that had ended already. An agent that asked for none learns
- * nothing of another recording.
+ * nothing of another recording. The stop waits for the requests already observed to end, since
+ * an agent stops right after its last step, while a page it opened may still wait for its replies.
  * @param {ConnId} conn
  */
-function stopRecordingOf(conn) {
-  const now = ApiRecorder.running?.by === conn;
-  if (now) ApiRecorder.stop("agent");
+async function stopRecordingOf(conn) {
+  // Whether this call ended it: not when another stop (the user's, a cap, a second stop of the
+  // agent's own) came first while it waited.
+  const now = ApiRecorder.running?.by === conn && (await ApiRecorder.stopSettled("agent"));
   const last = ApiRecorder.lastOf(conn);
   if (!last) throw new AgentError("failed", "no recording that you started runs");
   // Logged when it ended a recording: a stop asks nothing, so a row for each call would let an
@@ -2318,6 +2418,10 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
         rc.index.operations.find((o) => o.id === r.operation)
       ),
   );
+  // Behaviour 63: as a single call's, a batch's left-out derived parameter is fetched only under
+  // a grant.
+  const pendingOne = requests.find((r) => r.recorded?.pending?.length);
+  if (pendingOne && !granted(conn)) return refuse("invalid-args", pendingRefusal(pendingOne));
   const rate = rateAsWrite(conn, service, rated, requests.length, busy);
   const stale = entries.find((e) => ApiHost.isStale(name, rc.description, e.id));
   if (stale) return refuse("failed", staleError(name, stale.id));
@@ -2347,6 +2451,32 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
   }
   const { signIn, userContextId } = container;
   const site = /** @type {string} */ (service.site);
+  // Behaviour 63: each request's derived parameters, fetched before the batch's one question.
+  /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>[]} */
+  const fetchedRequests = [];
+  for (const [i, request] of requests.entries()) {
+    const got = await withFetched(conn, service, rc, args.calls[i] ?? { operation: "" }, request, {
+      entry: /** @type {import("../core/openapi-index.mjs").Operation} */ (entries[i]),
+      userContextId,
+      signIn,
+      cap,
+      busy,
+    });
+    // The question must show every field of the request it fetched for, as buildRecordedBatch
+    // checked before the fetch (agent-apis behaviour 17).
+    if (got !== request) {
+      try {
+        callWhat(got, { session: site, signIn });
+      } catch (e) {
+        if (e instanceof ApiAgentError) {
+          throw new AgentError("invalid-args", `calls[${i}]: ${e.message}`);
+        }
+        throw e;
+      }
+    }
+    fetchedRequests.push(got);
+  }
+  requests = fetchedRequests;
   const number = ++batches;
   const marks = { token: false, session: site, signIn };
   const what = batchWhat(requests, { ...marks, age: rc.age, batch: number });

@@ -14,7 +14,7 @@
 /* global focusContent -- from head.js */
 
 /* exported SHOP_ORIGIN, SHOP_PAGE, SHOP_HASHES, shopUrl, shopApi, installShop, shopLog,
-   setShopDrift, shopAgentContainer, shopOtherContainer, signInShop, signOutShop,
+   setShopDrift, holdShopReplies, shopAgentContainer, shopOtherContainer, signInShop, signOutShop,
    shopSessionCookie, openShop, shopCall, shopDescription, seedShopSeen, shopTask, tidyShop,
    withShopRecording, showShopTab, startShopRecording, shopStatusText, shopNoticeText,
    shopPromptText, typeShopCommand, untilShopStopped, addShopTask */
@@ -156,6 +156,15 @@ async function setShopDrift(mode, { code, retry, path, said } = {}) {
   if (path !== undefined) params.path = path;
   if (said !== undefined) params.said = said;
   await shopCase("drift", params);
+}
+
+/**
+ * Holds the shop's replies to `path` from now on, as a slow server's: each request is logged as
+ * it comes in, and its reply waits until holdShopReplies("") lets every held one go.
+ * @param {string} path
+ */
+async function holdShopReplies(path) {
+  await shopCase("hold", { path });
 }
 
 /**
@@ -470,9 +479,11 @@ function shopListOperations({ unknown }) {
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.
  * @param {string} [name] @param {ShopRecordedDescription} [description]
+ * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} [constants]  the values the recording kept; none by default
  */
-function seedShopSeen(name = "shop", description = shopDescription()) {
-  ShopRecorder.setSeenForTests(name, description);
+function seedShopSeen(name = "shop", description = shopDescription(), constants = undefined) {
+  ShopRecorder.setSeenForTests(name, description, constants);
   shopLeftovers.seen.add(name);
 }
 
@@ -541,6 +552,7 @@ async function withShopRecording(config, task) {
     for (const tab of [...gBrowser.tabs]) if (!tabsBefore.has(tab)) BrowserTestUtils.removeTab(tab);
     ShopRecorder.stop();
     ShopRecorder.limits.minuteMs = null;
+    ShopRecorder.limits.settleMs = null;
     for (const name of ShopRecorder.seenNames) ShopRecorder.forget(name);
     await SpecialPowers.popPrefEnv();
     await ShopControl.settled();
