@@ -66,6 +66,8 @@ import {
  * @property {string} method
  * @property {string} url  the whole address with its query
  * @property {string} pageHost  the host of the top-level page of the tab that made it
+ * @property {string} [pageUrl]  that page's address, which only the merge of literals reads
+ *   (decision 64)
  * @property {[string, string][]} requestHeaders  every header as sent, Cookie included
  * @property {string} requestContentType  "" when none
  * @property {string | null} requestBody  the upload as text; null when none or over the limit
@@ -231,12 +233,16 @@ const MAX_SHAPE_NAMES = 512;
 const MAX_ARRAY_ELEMENTS = 100;
 /** Gap G1: the different literals at one place that make it a parameter. */
 const MERGE_LITERALS = 3;
+/** The longest page address whose words the merge of literals reads (decision 64). */
+const MAX_ADDRESS_CHARS = 8192;
 /** The longest path observed, and its most segments: a longer one is ignored (G1's merge reads
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
 /** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
 const MAX_REPLY_STRINGS = 16_384;
+/** The characters of a reply that is not JSON read for decision 61's handed-out values. */
+const MAX_HANDED_TEXT = 262_144;
 const MAX_REPLY_NODES = 20_000;
 const MAX_REPLY_DEPTH = 16;
 /** The query and header names one operation keeps. */
@@ -848,6 +854,7 @@ function readObservation(observation, site) {
     raw.map(isLiteral),
   );
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
+  const pageWords = addressWords(o.pageUrl);
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";
   const bodyText = typeof o.requestBody === "string" ? o.requestBody : null;
   const jsonBody = bodyText !== null && isJsonType(contentType) ? parseJson(bodyText) : undefined;
@@ -895,6 +902,7 @@ function readObservation(observation, site) {
     path,
     method,
     pageHost,
+    pageWords,
     contentType,
     bodyText,
     jsonBody,
@@ -1120,6 +1128,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
+ * @property {boolean[]} shown  for each segment, whether a page that sent it showed its literal
+ *   in its address (showsIn), which only the merge of literals reads
  */
 
 /** @param {(string | null)[]} segments */
@@ -1339,6 +1349,8 @@ function heldOf(r) {
     write,
     basket: r.path.basket,
     keys: new Set(),
+    // Only whether each literal shows in the page's address is held, never the address.
+    shown: segments.map((s) => typeof s === "string" && s !== "" && showsIn(s, r.pageWords)),
   };
 }
 
@@ -1618,6 +1630,7 @@ function combine(a, b) {
     write: a.write || b.write,
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
+    shown: a.segments.map((_, i) => Boolean(a.shown[i] || b.shown[i])),
   };
 }
 
@@ -1631,6 +1644,65 @@ function replyNames(h) {
   // The names every element held, not any element's: a field a site leaves out when it has no
   // value (an image on some posts) must not keep three user names literal (decision 42).
   return h.replyItem === null ? null : `array ${[...h.replyItem].sort().join(",")}`;
+}
+
+/**
+ * The words of a page's address, in lower case: the runs of letters and digits of its path, its
+ * query and its fragment (a hash route), each decoded. A literal made of them is data the page
+ * shows, such as a search's words or a user's name (decision 64).
+ * @param {unknown} pageUrl @returns {Set<string>}
+ */
+function addressWords(pageUrl) {
+  /** @type {Set<string>} */
+  const words = new Set();
+  if (typeof pageUrl !== "string" || pageUrl.length > MAX_ADDRESS_CHARS) return words;
+  let url;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return words;
+  }
+  for (const part of [url.pathname, url.search, url.hash]) {
+    const text = decodeSegment(decodeSegment(part.replace(/\+/g, " "))).toLowerCase();
+    for (const w of text.split(/[^\p{L}\p{N}]+/u)) if (w) words.add(w);
+  }
+  return words;
+}
+
+/**
+ * Whether a literal segment shows in a page's address: each of its words, split at `-` and
+ * `_`, is a word of the address.
+ * @param {string} literal @param {Set<string>} words
+ */
+function showsIn(literal, words) {
+  const own = literal.toLowerCase().split(/[-_]+/).filter(Boolean);
+  return own.length > 0 && own.every((w) => words.has(w));
+}
+
+/**
+ * Whether the segment after `before` names one of the API's resources (behaviour 64, decision
+ * 64): right after an API version or `api`, a segment is a word of the site's program, such as
+ * Verkkokauppa's `product-search` beside `autocomplete`, whose JSON:API replies share their
+ * top-level names, and as a parameter an agent would have to guess it.
+ * @param {string | null | undefined} before
+ */
+const namesResource = (before) =>
+  typeof before === "string" && (VERSION_SEGMENT.test(before) || before.toLowerCase() === "api");
+
+/**
+ * Decision 64: siblings right after an API version or `api` stay apart when they are the API's
+ * own resources: each one's requests carry a set of query names of its own, and none of them
+ * shows in the address of a page that sent it. Words that are data (a search's, a user's name)
+ * share their query names, or show in the page's address, and still become a parameter.
+ * @param {Held[]} group @param {number} at
+ */
+function staysApart(group, at) {
+  if (!namesResource(group[0]?.segments[at - 1])) return false;
+  // Each literal its own set of query names: one search paged or sorted once differs from its
+  // siblings in a name only, and must not keep their words.
+  const forms = new Set(group.map((h) => [...h.query].sort().join("&")));
+  if (forms.size < group.length) return false;
+  return !group.some((h) => h.shown[at]);
 }
 
 /**
@@ -1675,6 +1747,7 @@ function mergeLiterals(held) {
       }
       for (const group of groups) {
         if (new Set(group.map((h) => h.segments[at])).size < MERGE_LITERALS) continue;
+        if (staysApart(group, at)) continue;
         const one = group
           .map((h) => ({ ...h, segments: h.segments.map((s, i) => (i === at ? null : s)) }))
           .reduce(combine);
@@ -1804,6 +1877,20 @@ export class RecordingShapes {
    */
   #replyStrings = new Set();
   #replyFull = false;
+  /**
+   * Strings of 8 to 32 characters that a request carried before any read's reply held them
+   * (decision 61): a later reply that names one back echoes the page's value, so it is not
+   * refused for that. Past the bound none is added, and such a value is refused as before.
+   * @type {Set<string>}
+   */
+  #sentFirst = new Set();
+  /**
+   * Strings of any own-host reply (#noteHandedOut): a value among them is never added to
+   * #sentFirst. Past the bound, no value is.
+   * @type {Set<string>}
+   */
+  #handedOut = new Set();
+  #handedFull = false;
   /** Behaviours 57 and 58: the values that may be kept beside shapes. */
   #constants = new ConstantsTracker({ origin: this.#origin });
 
@@ -1822,8 +1909,10 @@ export class RecordingShapes {
    */
   observe(observation) {
     if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
+    /** @type {ReturnType<typeof readObservation>} */
+    let r = null;
     try {
-      const r = readObservation(observation, this.#site);
+      r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
       if (!r) return "ignored";
       // Behaviour 67: a name sent in a body, also one left out or in a batch, was not only ever
@@ -1873,6 +1962,43 @@ export class RecordingShapes {
       return "seen";
     } catch {
       return "ignored";
+    } finally {
+      // After this request's own values were judged: a reply hands its values out to later ones.
+      if (r) this.#noteHandedOut(r);
+    }
+  }
+
+  /**
+   * Remembers the strings of 8 to 32 characters of any reply of one of the site's own hosts,
+   * a write's, one past the cap or one that is not JSON included (decision 61), so that a value
+   * the site handed out through such a reply is never excused as one the page sent first. A
+   * reply that is not JSON gives its runs between quotes, spaces and markup.
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r
+   */
+  #noteHandedOut(r) {
+    if (this.#handedFull || !isOwnHost(this.#site, r.url.hostname)) return;
+    const text = typeof r.o.replyBody === "string" ? r.o.replyBody : "";
+    if (!text) return;
+    /** @param {string} v */
+    const add = (v) => {
+      if (v.length < 8 || v.length > 32 || this.#handedOut.has(v)) return;
+      if (this.#handedOut.size >= MAX_REPLY_STRINGS) this.#handedFull = true;
+      else this.#handedOut.add(v);
+    };
+    const parsed = parseJson(text);
+    if (parsed !== undefined) {
+      let nodes = 0;
+      /** @param {unknown} v @param {number} depth */
+      const walk = (v, depth) => {
+        if (this.#handedFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
+        if (typeof v === "string") add(v);
+        else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
+        else if (isRecord(v))
+          for (const x of Object.values(/** @type {object} */ (v))) walk(x, depth + 1);
+      };
+      walk(parsed, 0);
+    } else {
+      for (const part of text.slice(0, MAX_HANDED_TEXT).split(/[\s"'<>=&,;(){}[\]`]+/)) add(part);
     }
   }
 
@@ -1960,7 +2086,7 @@ export class RecordingShapes {
     const read = h.ok && heldRead(h, this.#notByGet);
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
     // This request's own values are judged against earlier replies only.
-    this.#constantsOf(r, h, true);
+    this.#constantsOf(r, h, true, key);
     if (read) this.#rememberReply(reply);
     const matched = this.#derive.request({
       op: key,
@@ -1973,24 +2099,44 @@ export class RecordingShapes {
       storage: storageOf(r.o.storage),
     });
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
-    // every value that matched a source here counts, which is the stricter side.
-    for (const value of matched) this.#origin.add(value);
+    // every value that matched a source here counts, which is the stricter side, except one the
+    // page sent before a reply held it (decision 61): no operation derives that one from a reply
+    // in every request, and a cookie's value is test 2's by #originOf.
+    for (const value of matched) if (!this.#sentFirst.has(value)) this.#origin.add(value);
   }
 
   /**
    * Hands one request's headers and parameters to the filter. A parameter's value that an earlier
    * reply of a read held is test 2's, as a derived header's is (behaviour 63 derives such values;
    * until then they are refused, never kept).
+   * A value the page sent before any reply held it is the page's own, and a reply that names it
+   * later echoes it (a store's id the reply's store carries), so it is not refused for that
+   * (decision 61).
    * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
-   * @param {boolean} counts
+   * @param {boolean} counts @param {string} [op]  the key of the operation it was merged into
    */
-  #constantsOf(r, h, counts) {
+  #constantsOf(r, h, counts, op) {
     const params = paramsOf(r, h);
     for (const [, value] of params) {
       if (typeof value !== "string" || value.length < 8) continue;
-      if (this.#replyFull || this.#replyStrings.has(value)) this.#origin.add(value);
+      if (this.#replyFull || this.#replyStrings.has(value)) {
+        if (!this.#sentFirst.has(value)) this.#origin.add(value);
+      } else if (
+        value.length <= 32 &&
+        !this.#handedFull &&
+        !this.#handedOut.has(value) &&
+        this.#sentFirst.size < MAX_REPLY_STRINGS
+      ) {
+        this.#sentFirst.add(value);
+      }
     }
-    this.#constants.request({ host: h.host, headers: scriptHeaders(r, h), params, counts });
+    this.#constants.request({
+      host: h.host,
+      headers: scriptHeaders(r, h),
+      params,
+      counts,
+      ...(counts && op !== undefined ? { op } : {}),
+    });
   }
 
   /** Remembers a read's reply's strings for #constantsOf. @param {unknown} reply */
@@ -2028,7 +2174,7 @@ export class RecordingShapes {
    * @returns {ReturnType<ConstantsTracker["kept"]>}
    */
   constants() {
-    return this.#constants.kept();
+    return this.#constants.kept(this.#named().idOf);
   }
 
   /**
@@ -2079,6 +2225,31 @@ export class RecordingShapes {
     return this.#merged;
   }
 
+  /**
+   * Each operation with its id, in the order of their keys, and the id of each key merged into
+   * one: the description's ids, which the kept values of decision 61 are named by too.
+   * @returns {{ held: [Held, string][], idOf: Map<string, string> }}
+   */
+  #named() {
+    const sorted = [...this.#ops()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
+    /** @type {Set<string>} */
+    const ids = new Set();
+    /** @type {Map<string, string>} */
+    const idOf = new Map();
+    const held = sorted.map((h) => {
+      const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
+      const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
+      let id = base;
+      for (let n = 0; ids.has(id); n++) {
+        id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
+      }
+      ids.add(id);
+      for (const key of h.keys) idOf.set(key, id);
+      return /** @type {[Held, string]} */ ([h, id]);
+    });
+    return { held, idOf };
+  }
+
   /** Seen operations so far (the status bar's number). */
   get operations() {
     return this.#ops().length;
@@ -2104,23 +2275,9 @@ export class RecordingShapes {
    * @param {string} day  "YYYY-MM-DD" @returns {RecordedDescription}
    */
   description(day) {
-    const held = [...this.#ops()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
-    /** @type {Set<string>} */
-    const ids = new Set();
-    /** @type {Map<string, string>} */
-    const idOf = new Map();
+    const { held, idOf } = this.#named();
     /** @type {RecordedOperation[]} */
-    let operations = held.map((h) => {
-      const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
-      const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
-      let id = base;
-      for (let n = 0; ids.has(id); n++) {
-        id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
-      }
-      ids.add(id);
-      for (const key of h.keys) idOf.set(key, id);
-      return operationOf(h, id, this.#notByGet);
-    });
+    let operations = held.map(([h, id]) => operationOf(h, id, this.#notByGet));
     const derived = this.#derive.sources(operations, idOf);
     const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
@@ -2205,6 +2362,9 @@ export class RecordingShapes {
     this.#constants.clear();
     this.#replyStrings.clear();
     this.#replyFull = false;
+    this.#sentFirst.clear();
+    this.#handedOut.clear();
+    this.#handedFull = false;
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;

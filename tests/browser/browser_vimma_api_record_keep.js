@@ -122,8 +122,9 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     await until(
       () =>
         shopNoticeText() ===
-        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment) " +
-          "(:api lists them)",
+        "recording shop stopped: 5 operations seen, 2 requests not recorded (order or payment)" +
+          " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone " +
+          "when Vimma quits",
       "the stop says what it saw",
     );
 
@@ -165,9 +166,11 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       agentLineText(),
       "shop-agent proposes shop (recorded) on example.com · 3 of 5 operations: " +
         "get-api-basket, get-api-search (reads); post-api-basket-items (writes, asked) · " +
+        // Decision 61: a language the page sent with one request is the site's edition.
+        "keeps 1 value the site sent every time: lang en · " +
         'the agent says "' +
         `${PURPOSE}"`,
-      "the question names the site, each operation and the purpose",
+      "the question names the site, each operation, the kept value and the purpose",
     );
     Assert.stringContains(
       agentLineText(),
@@ -191,8 +194,9 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     Assert.equal(
       await IOUtils.readUTF8(toml),
       `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
-        `only = ["get-api-basket", "get-api-search", "post-api-basket-items"]\nwrite = true\n`,
-      "no proposed line, and writes on: the keep listed one",
+        `only = ["get-api-basket", "get-api-search", "post-api-basket-items"]\nwrite = true\n` +
+        `\n[defaults]\n"lang" = "en"\n`,
+      "no proposed line, writes on: the keep listed one, and the value it showed",
     );
     Assert.equal(await modeOf(toml), "600");
     const text = await IOUtils.readUTF8(json);
@@ -321,6 +325,36 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
         }
       }
     }
+  });
+});
+
+// Behaviour 64, decision 64: on a JSON:API shop the search's siblings right after the version
+// answer with the same top-level names, and each still stays its own operation, so that the
+// search keeps the id a recording of it alone gives and an agent finds it by its word.
+addShopTask(async function a_versioned_searchs_siblings_stay_apart_with_their_words() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+      ["searchV2", ["oat", 5]],
+      ["autocompleteV2", ["oa"]],
+      ["popularV2", []],
+    ])) {
+      Assert.equal((await shopCall(shop, fn, args)).status, 200, `the page's ${fn}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.description.operations.map((o) => [o.id, o.path]),
+      [
+        ["get-api-v2-autocomplete", "/api/v2/autocomplete"],
+        ["get-api-v2-popular-search-terms", "/api/v2/popular-search-terms"],
+        ["get-api-v2-search", "/api/v2/search"],
+      ],
+      "each sibling is its own operation, with its word in its path and id",
+    );
   });
 });
 

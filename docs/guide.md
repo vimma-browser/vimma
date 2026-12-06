@@ -20,6 +20,8 @@ What works today. Each line links to the section that explains it.
 - **[Link hints](#link-hints):** `f` labels every link, button and field, and a label's letters
   follow it. `gF` opens a link in a new tab: in the background, or with an upper-case last key,
   switching to it. `gh` [hovers](#hovering-an-element) what a page shows only under the mouse.
+  With `hint_filter = "text"` you [type a link's text instead](#typing-link-text-instead-of-labels)
+  and a number picks.
 - **Copying:** `F` ([element focus](#copying-a-paragraph-element-focus)) copies a paragraph,
   list item or code block with `y`. `v` is [copy mode](#copy-mode), with Vim motions and `y`.
   `gy` copies the address of the link at the caret, in the selection or that a find landed on.
@@ -1119,6 +1121,43 @@ caret stays in the field.
 The labels are drawn by the browser, over the page, not inside it: the page cannot see them,
 restyle them or hide them. Apps that draw their own controls on a canvas (Google Docs, Figma,
 maps, games) have nothing to label.
+
+#### Typing link text instead of labels
+
+If you would rather type the words you are already reading than look for a label, as in
+Vimperator, Tridactyl or qutebrowser, set `hint_filter` under `[modal]` in `config.toml`:
+
+```toml
+[modal]
+hint_filter = "text"   # letters filter hints by their text, numbers pick
+```
+
+`f`, `gF`, `F` and `gh` then draw numbers instead of letters, in reading order: up to ten targets
+get one digit each (`1` to `9`, then `0`), and with more some get two, chosen so that no number is
+the start of another, so a number is complete at its last digit. Letters and spaces filter the
+targets by what they say: a link's text, a button's text, a field's placeholder or label, or the
+`aria-label`, `title` or image `alt` of an icon link. Case, accents and runs of spaces do not
+matter (`cafe` finds "Café"). The targets that do not match lose their hint and the rest are
+numbered again from `1`, so after a letter or two the one you want usually has a single digit.
+When a letter leaves exactly one target, it is picked at once: on a documentation page, `rel` may
+be enough for "Release notes". The letters you go on typing for the rest of the word, up to a
+short pause, do nothing, so they never run as commands on the next page or land in the field you
+picked; `Esc`, a key with `ctrl` or `alt` (the prefix) or a click ends that pause at once.
+
+A digit picks the target with that number, `Enter` picks the first one shown, `Backspace` takes
+back a digit and then a letter, and `Esc` leaves. A letter that would leave no target is ignored,
+so a typo does not empty the page. `gF` opens in the background with text filtering (case does
+not matter in the filter); bind `hint.follow_new_tab_fg` to open and switch. While you filter, the
+status bar shows the filter and how many targets it leaves, such as `"set" · 2 of 9`. Scrolling
+with the wheel keeps the filter and numbers the targets again where the scroll ends.
+
+What a target says is read only when this setting is on, and only up to its first 128
+characters; the value you typed into a field is never read. Targets with no text at all (an image
+link without `alt`, a link in the PDF viewer, an entry of an add-on's menu such as a password
+manager's list) are picked by their number before you type a letter. Digits in a link's text
+cannot be typed as a filter, since digits pick: type a word of it instead. `gb` and the keys an AI
+agent uses keep their letter labels. `hint_filter = "label"`, the default, is the label typing
+described above.
 
 #### Cookie banners
 
@@ -5004,11 +5043,22 @@ question waits in its conversation for as long as the task runs:
   own agent is given the API tools from the step after its recording starts, and in the
   conversation's later tasks while that recording waits to be proposed, so "propose what you
   recorded" in a new message works too.
+- **Until you keep it, a recording waits in memory** and is gone when Vimma quits. Its stop
+  says so and names the two ways to keep it:
+
+  ```text
+  recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+  ```
+
 - **Values the site sends every time** let the agent's calls work where the shapes alone
   would be refused: a store's id, or the build number of the site's script, without which a
   shop may answer "Client version is too old". A recording keeps such a value only when the
   page sent the same one in at least three requests and it does not look like a sign-in, an
-  account or a person's details. Your search words are never kept, even when you searched for
+  account or a person's details. A value of the site's edition, its language, version or
+  assortment (`locale=fi_FI`, `assortment=FI`), is kept from a single request, so a search
+  that the page sends only when you click a filter still works with the agent's words alone.
+  When two of the site's requests send one name with two values, each value stays with the
+  requests that sent it, and a keep writes the one its operations use. Your search words are never kept, even when you searched for
   the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
   always the agent's to fill, and a line of one already in the file is not sent. The
   proposal's question lists each one before the agent's purpose
@@ -5051,7 +5101,7 @@ question waits in its conversation for as long as the task runs:
   those, and its stop says so, as the agent's result and `:api`'s view of it do:
 
   ```text
-  recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
+  recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
   ```
 
   The agent then uses the site's pages for that part. Of a request to another host Vimma
@@ -5061,6 +5111,26 @@ question waits in its conversation for as long as the task runs:
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
+
+##### When the site changes
+
+When a site changes a request, Vimma marks that operation stale and agents use the site's
+pages for it; `:api` shows the service as `stale`. To repair it, record the service again with
+`:api record <name>` and use only the part of the site that changed, such as its search. At the
+stop Vimma asks once, naming what changes and counting what stays:
+
+```text
+shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
+```
+
+`y` replaces only what the new recording saw. The operations you did not use this time stay
+kept as they were, and one that was stale stays stale until a recording sees it again. `n`
+keeps everything as it was. Writes still ask, and every value a `y` writes is listed first.
+
+To add or drop kept operations without recording again, open the service in `:api` (`Enter`)
+and press `p`: the picker shows every recorded operation with the kept ones marked. `space`
+marks or unmarks one, `r` labels a write a read, and `k` keeps the marks at once. Marking a
+write turns writes on for the service, and keeping none turns them off.
 
 You see when a recorded request cannot be used. A call that Vimma refuses before anything is
 sent says so in its notice, with the site and the reason, so that you can fix what only you can,

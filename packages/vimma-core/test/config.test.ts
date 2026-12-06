@@ -399,6 +399,7 @@ describe("mergeWithDefaults", () => {
       theme: { source: "omarchy", name: "vimma", font: "monospace", fontSize: 13, colors: {} },
       panes: { max: 8, layout: "dwindle", mainSize: 0.6, maxSplits: 9, newTab: "alone" },
       hintChars: "asdfghjkl",
+      hintFilter: "label",
       sites: [],
       routes: [],
       routing: { defaultWorkspace: null },

@@ -186,6 +186,13 @@
       function searchV2(q, size) {
         return send("GET", `/api/v2/search?filter[q]=${encodeURIComponent(q)}&page[size]=${size}`);
       }
+      /** The search's siblings on a JSON:API shop: suggestions as one types, popular terms. */
+      function autocompleteV2(q) {
+        return send("GET", `/api/v2/autocomplete?filter[q]=${encodeURIComponent(q)}`);
+      }
+      function popularV2() {
+        return send("GET", "/api/v2/popular-search-terms");
+      }
       /** The search in the shop's own media type, which its script asks for by Accept. */
       function searchMedia(q) {
         return send("GET", `/api/catalog/search?${new URLSearchParams({ q })}`, undefined, {
@@ -202,6 +209,22 @@
             "X-Shop-Build": "25104",
           },
         );
+      }
+      /** A store's products by the store's long id, which the reply names back (S-kaupat). */
+      function storeProducts(q) {
+        return send(
+          "GET",
+          `/api/store/products?${new URLSearchParams({ q, storeId: "513971200" })}`,
+        );
+      }
+      /** A search with the page's own setup, as Lidl's page sends it on a filter's click. */
+      function editionSearch(q) {
+        const setup = { assortment: "FI", locale: "fi_FI", version: "2.1.0", offset: "0" };
+        return send("GET", `/api/edition/search?${new URLSearchParams({ q, ...setup })}`);
+      }
+      /** A text the page loads with its locale spelt otherwise than its search spells it. */
+      function disclaimer() {
+        return send("GET", `/api/disclaimer?${new URLSearchParams({ locale: "fi-FI" })}`);
       }
       /** A store's favourite, with the token the store hands out to its page. */
       async function storeFavourite(productId) {

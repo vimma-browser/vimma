@@ -8,6 +8,7 @@ import {
   keptMediaType,
   nameRefused,
   formRefused,
+  keptFor,
 } from "../src/api/recorded-constants.mjs";
 import { searchName } from "../src/api/api-words.mjs";
 
@@ -763,5 +764,149 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
       "query",
     ]);
     expect(track([...params, ["q", "oat", "query"]]).more).toBe(0);
+  });
+});
+
+// Behaviour 57's test 1 for a name of the site's edition, and values kept per operation
+// (decision 61): a search the page sends once, on a filter's click, with `assortment=FI`,
+// `locale=fi_FI` and `version=2.1.0`, while another operation sends `locale=fi-FI`.
+describe("an edition's values and values kept per operation (behaviour 57, decision 61)", () => {
+  type Req = { op: string; params: [string, unknown, "query" | "json"][]; counts?: boolean };
+  const track = (reqs: Req[], idOf?: Map<string, string>) => {
+    const t = new ConstantsTracker({ origin: new OriginValues() });
+    for (const r of reqs) {
+      t.request({
+        host: "shop.example",
+        op: r.op,
+        headers: [],
+        params: r.params,
+        ...(r.counts === false ? { counts: false } : {}),
+      });
+    }
+    return t.kept(idOf);
+  };
+  const search: Req = {
+    op: "search",
+    params: [
+      ["q", "kahvi", "query"],
+      ["assortment", "FI", "query"],
+      ["locale", "fi_FI", "query"],
+      ["version", "2.1.0", "query"],
+      ["fetchsize", "48", "query"],
+      ["offset", "0", "query"],
+      ["storeId", "K204", "query"],
+    ],
+  };
+  const disclaimer: Req = { op: "disclaimer", params: [["locale", "fi-FI", "query"]] };
+
+  test("a name of the site's edition needs one request; a filter, a page or a store three", () => {
+    expect(track([search])).toEqual({
+      headers: [],
+      // One request each, so by name.
+      defaults: [
+        ["assortment", "FI"],
+        ["locale", "fi_FI"],
+        ["version", "2.1.0"],
+      ],
+      more: 0,
+    });
+  });
+
+  test("a name two operations send with two values is kept with each operation", () => {
+    const kept = track([disclaimer, disclaimer, disclaimer, disclaimer, search]);
+    expect(kept.defaults).toEqual([
+      ["assortment", "FI"],
+      ["version", "2.1.0"],
+    ]);
+    expect(kept.scoped).toEqual([
+      ["locale", "fi-FI", ["disclaimer"]],
+      ["locale", "fi_FI", ["search"]],
+    ]);
+    // An operation's id is the description's, which names the observations merged into it.
+    const ids = new Map([
+      ["search", "get-q-api-search"],
+      ["disclaimer", "get-n-disclaimer-text-basic"],
+    ]);
+    expect(track([disclaimer, disclaimer, disclaimer, search], ids).scoped).toEqual([
+      ["locale", "fi-FI", ["get-n-disclaimer-text-basic"]],
+      ["locale", "fi_FI", ["get-q-api-search"]],
+    ]);
+  });
+
+  test("an operation that sent two values of a name keeps none for it", () => {
+    const other: Req = { op: "search", params: [["locale", "sv_FI", "query"]] };
+    const kept = track([disclaimer, disclaimer, disclaimer, search, other]);
+    expect(kept.scoped).toEqual([["locale", "fi-FI", ["disclaimer"]]]);
+  });
+
+  test("a value of another name than an edition's, sent by one operation fewer than 3 times, is not kept", () => {
+    const a: Req = { op: "a", params: [["offset", "0", "query"]] };
+    const b: Req = { op: "b", params: [["offset", "24", "query"]] };
+    expect(track([a, a, b, b, b])).toEqual({
+      headers: [],
+      defaults: [],
+      scoped: [["offset", "24", ["b"]]],
+      carried: [["offset", ["a", "b"]]],
+      more: 0,
+    });
+  });
+
+  test("a request that left no shape and sent another value refuses the name for every operation", () => {
+    const none: Req = { op: "page", params: [["locale", "en_GB", "query"]], counts: false };
+    const kept = track([disclaimer, disclaimer, disclaimer, search, none]);
+    expect(kept.scoped ?? []).toEqual([]);
+    expect(kept.defaults.map(([n]) => n)).not.toContain("locale");
+  });
+
+  test("an operation that sent the name but kept no value for it disagrees with the others", () => {
+    const a: Req = { op: "a", params: [["storeId", "111", "query"]] };
+    const c: Req = { op: "c", params: [["storeId", "222", "query"]] };
+    const kept = track([a, a, a, c]);
+    expect(kept.scoped).toEqual([["storeId", "111", ["a"]]]);
+    expect(kept.carried).toEqual([["storeId", ["a", "c"]]]);
+    expect(keptFor(kept, ["a", "c"]).defaults).toEqual([]);
+    expect(keptFor(kept, ["a"]).defaults).toEqual([["storeId", "111"]]);
+    const en: Req = { op: "c", params: [["lang", "en", "query"]] };
+    const sv: Req = { op: "c", params: [["lang", "sv", "query"]] };
+    const fi: Req = { op: "a", params: [["lang", "fi", "query"]] };
+    expect(keptFor(track([fi, en, sv]), ["a", "c"]).defaults).toEqual([]);
+  });
+
+  test("the cap keeps or drops every value of one name together", () => {
+    const many: Req[] = Array.from({ length: 16 }, (_, i) => ({
+      op: "x",
+      params: [[`n${i}`, "v", "query"]] as [string, unknown, "query"][],
+    }));
+    const reqs = [...many.flatMap((r) => [r, r, r, r, r, r]), ...Array(10).fill(fiA()), fiB()];
+    function fiA(): Req {
+      return { op: "a", params: [["lang", "fi", "query"]] };
+    }
+    function fiB(): Req {
+      return { op: "b", params: [["lang", "en", "query"]] };
+    }
+    const kept = track(reqs);
+    expect(kept.scoped ?? []).toEqual([]);
+    expect(keptFor(kept, ["a", "b"]).defaults.some(([n]) => n === "lang")).toBe(false);
+  });
+
+  test("a search's words and the four tests hold for a value kept with an operation", () => {
+    const a: Req = {
+      op: "a",
+      params: [
+        ["q", "oat", "query"],
+        ["customerRef", "x1", "query"],
+        ["locale", "abcdef0123456789", "query"],
+      ],
+    };
+    const b: Req = {
+      op: "b",
+      params: [
+        ["q", "rye", "query"],
+        ["customerRef", "x2", "query"],
+        ["locale", "fi", "query"],
+      ],
+    };
+    const kept = track([a, a, a, b, b, b]);
+    expect(kept.scoped).toEqual([["locale", "fi", ["b"]]]);
   });
 });

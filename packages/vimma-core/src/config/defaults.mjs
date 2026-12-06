@@ -290,6 +290,8 @@ const modal = {
   leader: " ",
   timeout_ms: 800,
   hint_chars: DEFAULT_HINT_CHARS,
+  // Letters type a hint's label; "text" filters by the targets' text (hint-text-filter).
+  hint_filter: "label",
   // ctrl+w, ctrl+u, ctrl+h edit text fields as in Vim's insert mode (key-handling-batch).
   insert_editing: true,
   normal: {
@@ -771,6 +773,11 @@ function keymapLines(full) {
         "hint_chars",
         modal.hint_chars,
         "link-hint letters, the first ones most used (2 or more, no capitals)",
+      ),
+      set(
+        "hint_filter",
+        modal.hint_filter,
+        '"text": letters filter hints by their text, numbers pick',
       ),
       set(
         "insert_editing",

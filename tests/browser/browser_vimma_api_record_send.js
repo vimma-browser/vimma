@@ -94,11 +94,12 @@ async function grantedAgent() {
 }
 
 /**
- * The agent proposes the store search, and `key` answers the question; the question's text.
- * @param {Client} c @param {"k" | "t"} key
+ * The agent proposes the store search (or the operations `only`), and `key` answers the
+ * question; the question's text.
+ * @param {Client} c @param {"k" | "t"} key @param {string[]} [only]
  */
-async function proposeSearch(c, key) {
-  const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only: [SEARCH] });
+async function proposeSearch(c, key, only = [SEARCH]) {
+  const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only });
   await until(() => AgentGate.waiting.length > 0, "the proposal waits");
   AgentUi.answer(window);
   await until(() => agentLineText() !== "", "the question line opens");
@@ -114,12 +115,13 @@ async function proposeSearch(c, key) {
 }
 
 /**
- * The agent's call of the store search with `args`: its result, with the request the shop got.
- * @param {Client} c @param {Record<string, unknown>} args
+ * The agent's call of the store search (or of `operation`) with `args`: its result, with the
+ * request the shop got.
+ * @param {Client} c @param {Record<string, unknown>} args @param {string} [operation]
  */
-async function callSearch(c, args) {
+async function callSearch(c, args, operation = SEARCH) {
   const before = (await shopLog()).length;
-  const r = await c.call("agent-api-call", { service: "shop", operation: SEARCH, args });
+  const r = await c.call("agent-api-call", { service: "shop", operation, args });
   const sent = (await shopLog()).slice(before);
   return { r, sent };
 }
@@ -386,6 +388,119 @@ addShopTask(async function a_search_word_searched_three_times_is_never_kept_or_s
       const sent = new URLSearchParams(again.sent[0]?.query);
       Assert.ok(!sent.has("q"), "the file's q is not sent");
       Assert.equal(sent.get("storeId"), "K204", "and its store is");
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      forgetShopPermissions();
+    }
+  });
+});
+
+// Decision 61, as S-kaupat's reads need it: the page sends its store's long id with every read,
+// and each reply names the store back. The id is the page's, sent before any reply held it, so
+// it is kept, and the agent's search works with its words alone.
+addShopTask(async function a_store_id_the_replies_name_back_is_kept_and_sent() {
+  const PRODUCTS_OP = "get-api-store-products";
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye", "tea"]) {
+      Assert.equal((await shopCall(shop, "storeProducts", [q])).status, 200, `the page's ${q}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.constants,
+      { headers: [], defaults: [["storeId", "513971200"]], more: 0 },
+      "the store's id is kept, though every reply named it back",
+    );
+    const c = await grantedAgent();
+    try {
+      Assert.stringContains(
+        await proposeSearch(c, "k", [PRODUCTS_OP]),
+        "keeps 1 value the site sent every time: storeId 513971200",
+        "the question showed the store",
+      );
+      const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
+      Assert.stringContains(text, '[defaults]\n"storeId" = "513971200"\n', "the store is kept");
+      const { r, sent } = await callSearch(c, { q: "oat" }, PRODUCTS_OP);
+      Assert.equal(r.error, undefined, "the call went through");
+      Assert.equal(r.result?.status, 200, "the shop takes the call with the words alone");
+      Assert.stringContains(JSON.stringify(r.result), "Oat drink", "with the search's hits");
+      Assert.equal(new URLSearchParams(sent[0]?.query).get("storeId"), "513971200");
+    } finally {
+      c.close();
+      AgentGate.revoke();
+      await ApiHost.forgetRecordedForTests();
+      forgetShopPermissions();
+    }
+  });
+});
+
+// Decision 61, as Lidl's search needs it: the page sends its search once, on a filter's click,
+// with its assortment, locale and version, and loads a text with its locale spelt otherwise.
+// The edition's values are kept from the one request, the locale with the search alone, and the
+// agent's search works with its words alone; the text's locale is not written.
+addShopTask(async function a_search_sent_once_keeps_its_editions_values() {
+  const EDITION = "get-api-edition-search";
+  const DISCLAIMER = "get-api-disclaimer";
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (let i = 0; i < 3; i++) {
+      Assert.equal((await shopCall(shop, "disclaimer")).status, 200, `the page's text ${i}`);
+    }
+    Assert.equal((await shopCall(shop, "editionSearch", ["oat"])).status, 200, "the search");
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.constants,
+      {
+        headers: [],
+        defaults: [
+          ["assortment", "FI"],
+          ["version", "2.1.0"],
+        ],
+        scoped: [
+          ["locale", "fi-FI", [DISCLAIMER]],
+          ["locale", "fi_FI", [EDITION]],
+        ],
+        carried: [["locale", [DISCLAIMER, EDITION]]],
+        more: 0,
+      },
+      "the edition's values are kept, and each locale with its own operation",
+    );
+    const c = await grantedAgent();
+    try {
+      Assert.stringContains(
+        await proposeSearch(c, "k", [EDITION]),
+        "keeps 3 values the site sent every time: assortment FI, version 2.1.0, locale fi_FI",
+        "the question showed the search's values",
+      );
+      const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
+      Assert.stringContains(
+        text,
+        '[defaults]\n"assortment" = "FI"\n"version" = "2.1.0"\n"locale" = "fi_FI"\n',
+        "the three are kept",
+      );
+      Assert.ok(!text.includes("fi-FI"), "the text's locale is not");
+      const { r, sent } = await callSearch(c, { q: "oat" }, EDITION);
+      Assert.equal(r.error, undefined, "the call went through");
+      Assert.equal(r.result?.status, 200, "the shop takes the search with the words alone");
+      Assert.stringContains(JSON.stringify(r.result), "Oat drink", "with the search's hits");
+      const query = new URLSearchParams(sent[0]?.query);
+      Assert.deepEqual(
+        [query.get("assortment"), query.get("locale"), query.get("version"), query.has("offset")],
+        ["FI", "fi_FI", "2.1.0", false],
+        "the edition's values went with it; the page's offset, seen once, did not",
+      );
     } finally {
       c.close();
       AgentGate.revoke();

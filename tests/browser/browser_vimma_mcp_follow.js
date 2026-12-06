@@ -235,6 +235,29 @@ add_task(async function test_f_lists_links_with_labels_marked_untrusted() {
   await mcp(false);
 });
 
+// docs/specs/hint-text-filter.md decision 3: `hint_filter = "text"` is the user's typing; an
+// agent's `f` keeps its letter labels.
+add_task(async function an_agents_f_still_gets_letter_labels_with_text_filtering() {
+  VimmaHost.configure({ hintFilter: "text" });
+  try {
+    await mcp(true);
+    const tab = await openAgentTab();
+    const c = await agentClient();
+    const r = await keys(c, tab, "f");
+    Assert.ok(r.ok, "f runs");
+    Assert.deepEqual(
+      lines(r.result.links ?? "").map((l) => l.split(" ")[0]),
+      Object.values(LABEL),
+      "the links keep their letter labels",
+    );
+    c.close();
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    VimmaHost.configure({ hintFilter: "label" });
+    await mcp(false);
+  }
+});
+
 add_task(async function test_follow_loads_the_href_without_a_click() {
   await mcp(true);
   const tab = await openAgentTab();

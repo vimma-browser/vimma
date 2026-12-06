@@ -42,6 +42,7 @@ import {
   apiView,
   askForgetUnused,
   askKeepPicked,
+  keepRepicked,
   askRemove,
   runApiRowKey,
 } from "./api-ops.mjs";
@@ -313,12 +314,15 @@ export function newWindowState(host, win, keymap, env) {
     onMouseDown: (e) => {
       // A press the tab line takes leaves the labels and the focused block as they are
       // (docs/specs/tab-line-mouse.md behaviours 10 and 11).
+      // A click ends the guard after an automatic follow (hint-text-filter decision 10).
+      state.hintGuardUntil = 0;
       if (state.tabLine?.takes(e)) return;
       host._cancelHints(state);
       state.element.leave();
     },
     onWheel: (e) => host._hintsScrolled(state, e),
     hint: null,
+    hintGuardUntil: 0,
     element: new ElementFocus({
       overlay: hintOverlay,
       notify: (text) => state.notice.show(text),
@@ -485,6 +489,16 @@ export function newWindowState(host, win, keymap, env) {
       // shows the picker again as it was.
       pick: apiPick,
       keep: (id, keep, pick) => {
+        // Decision 61: a kept service's marks are kept at once, and its view shows again.
+        if (pick.kept) {
+          keepRepicked(keep, pick, {
+            say: (text, options) => state.notice.show(text, options),
+            done: () => {
+              state.apiList.reread().catch((e) => console.error("vimma: api view", e));
+            },
+          });
+          return;
+        }
         state.apiList.close();
         askKeepPicked(keep, pick, {
           say: (text, options) => state.notice.show(text, options),

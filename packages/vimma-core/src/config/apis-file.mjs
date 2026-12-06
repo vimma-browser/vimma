@@ -1410,21 +1410,23 @@ function headersStart(text) {
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
  * @param {readonly ServiceLineEdit[]} edits
- * @param {{ joinLists?: boolean, recorded?: boolean, values?: KeptValueLines }} [options]
+ * @param {{ joinLists?: boolean, recorded?: boolean, values?: KeptValueLines,
+ *   relabel?: boolean }} [options]
  *   `joinLists`: a list written over several lines becomes one line, for `:api keep` of a
  *   widening (behaviour 55), which writes the list the question showed; every other command
  *   refuses such a line (decision 50). `recorded`: as parseServiceFile takes it, so that a
  *   recorded service's file (its `write`, `shared_sign_in`: recorded-apis behaviours 26 and 42)
  *   reads as a service while vimma.feature.api_record is on. `values`: the lines of `[defaults]`
  *   and `[headers]` that the `y` to a new recording's diff writes (recorded-apis behaviour 60),
- *   a recorded file's alone
+ *   a recorded file's alone; `relabel`: `read_ops` may gain ids the edited `only` holds (the
+ *   picker of a kept recorded service, recorded-apis decision 63), not only lose them
  * @returns {{ text: string } | { error: string }}
  */
 export function editServiceFile(
   fileName,
   text,
   edits,
-  { joinLists = false, recorded = false, values } = {},
+  { joinLists = false, recorded = false, values, relabel = false } = {},
 ) {
   const file = `${APIS_DIR}/${fileName}`;
   /** @param {string} key */
@@ -1442,15 +1444,22 @@ export function editServiceFile(
   if (!before.ok || !service) {
     return { error: `${file} has an error (:api lists it); nothing was written` };
   }
+  const onlyEdit = edits.find((e) => e.key === "only");
+  const onlyAfter = onlyEdit
+    ? /** @type {readonly string[]} */ (onlyEdit.value ?? [])
+    : service.only;
   for (const { key, value } of edits) {
     if (key !== "read_ops") continue;
     // The `y` to a new recording's diff drops labels (recorded-apis decision 20); a label is
-    // otherwise the user's edit of the file alone (decision 50), so nothing here adds one.
+    // otherwise the user's edit of the file alone (decision 50), or `k` in the picker of a kept
+    // recorded service (`relabel`, decision 63), whose labels the caller checked as the first
+    // keep's and which may label only an id the edited `only` holds.
     const ids = /** @type {readonly string[] | null} */ (value) ?? [];
     if (
       service.source !== "recorded" ||
-      ids.length > service.readOps.length ||
-      !ids.every((id) => service.readOps.includes(id))
+      (relabel
+        ? !ids.every((id) => onlyAfter.includes(id))
+        : ids.length > service.readOps.length || !ids.every((id) => service.readOps.includes(id)))
     ) {
       return notSet(key);
     }
