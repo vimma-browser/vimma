@@ -1118,16 +1118,25 @@ value is kept.
 
     A parameter named for a search's words is never kept, whatever the four tests say,
     because a word searched three times is the person's, not the site's (decision 51). Its
-    name, in any case and split into words as agent-apis behaviour 50 splits them, holds `q`,
-    `s`, `k` or `kw` as a whole word, or search, query, queries, keyword, term, text, phrase,
-    find, lookup, suggest or autocomplete with an ending as behaviour 50 matches it; or its
-    letters, in lower case and without breaks, hold search, query, queries, keyword, phrase,
-    lookup, suggest or autocomplete anywhere (`searchterm`, `querystring`). The rule holds for
-    a query parameter, a top-level field of a JSON body and a GraphQL variable alike, and for
-    a bracketed part of a name (`filter[q]`). So `q`, `Q`, `searchTerm`, `search_term`,
-    `keywords`, `text` and `filter[q]` are never kept, and `storeId`, `source`, `context`,
-    `qty` and `page[size]` are judged by the four tests. A search's words in a path, such as
-    those of a search sent by `POST` that behaviour 68 offers to keep as a read
+    name is read in any case, in three ways:
+    - split at every character that is not a letter or a digit and at every change of case,
+      digits kept, one of its parts is `q`, `s`, `k`, `kw`, `wd`, `nkw`, `ntt`, `kwd`, `kws`,
+      `qs` or `qry` (`filter[q]`, eBay's `_nkw`, Endeca's `Ntt`; not `k8s` or `s3Bucket`);
+    - split into words as agent-apis behaviour 50 splits them, it holds search, query,
+      queries, keyword, term, text, phrase, find, lookup, suggest or autocomplete with an
+      ending as behaviour 50 matches it;
+    - its letters, in lower case and without breaks, hold search, query, queries, keyword,
+      phrase, lookup, suggest or autocomplete anywhere (`searchterm`, `querystring`);
+
+    unless its last word names a setting of the search, not its words: id, ids, type, types,
+    mode, format, hash, scope, version, enabled, count, field, fields, page, size, limit,
+    offset, sort, order or index, or a word ending in `able`, and, for those of four letters
+    or more, at the end of a name written without a break (`searchtype`). The rule holds for
+    a query parameter, a top-level field of a JSON body and a GraphQL variable alike. So `q`,
+    `Q`, `searchTerm`, `search_term`, `keywords`, `text` and `filter[q]` are never kept, and
+    `storeId`, `source`, `context`, `qty`, `page[size]`, `searchType`, `queryId` and
+    `textFormat` are judged by the four tests. A search's words in a path, such as those of a
+    search sent by `POST` that behaviour 68 offers to keep as a read
     (`/api/product-search/{p1}`), are a path segment's value, which behaviour 58 never keeps.
 
     How the tests are read, where their words leave room:
@@ -2979,16 +2988,20 @@ Facts of other tools:
     searched for oat without the agent asking for it. The four tests cannot tell such a value
     from a store's code, since both are short words repeated on one host, so the rule is by
     name: sites name a search's words with a small set of words (`q`, `s`, `query`,
-    `search`, `searchTerm`, `keywords`, `text`), and refusing one of them costs a call at
-    most a value that the agent passes itself, while keeping one sends the person's old
-    words with the agent's next search and shows them in a file of constants. The short
-    names are matched as whole words only, because as part of a word they are part of many
-    names by chance (`qty`, `sku`), and `term`, `text` and `find` are matched as words only,
-    because `determined` and `context` hold them. A header is not held to the rule, because
-    a header's value is set by the page's script and is not a field a person types into;
-    behaviour 58's tests judge it. A search's words in a path are already never kept
-    (behaviour 58). A line of a search's words that a file already holds, written by a keep
-    before this rule or by the user, is read and not sent, and `:api` marks it, because an
+    `search`, `searchTerm`, `keywords`, `text`). Keeping one sends the person's old words
+    with the agent's next search and shows them in a file of constants; refusing a name that
+    is no search's words costs a constant that the agent cannot supply, because it is never
+    told a kept value (behaviour 61), so the call may fail or answer otherwise, and the user
+    writes the line by hand if a call needs it. The rule therefore leaves out a name whose
+    last word names a setting of the search (`searchType`, `queryId`, `textFormat`), and
+    matches the short names as whole parts of a name only, digits included, because as part
+    of a word they are part of many names by chance (`qty`, `sku`, `k8s`, `s3Bucket`);
+    `term`, `text` and `find` are matched as words only, because `determined` and `context`
+    hold them. A header is not held to the rule, because a header's value is set by the
+    page's script and is not a field a person types into; behaviour 58's tests judge it. A
+    search's words in a path are already never kept (behaviour 58). A line of a search's
+    words that a file already holds, written by a keep before this rule or by the user, is
+    read and not sent, and `:api` marks it, because an
     error at that line would put the whole service out of use for a line that is harmless
     once it is not sent, and because a new recording's `y` removes no line of the tables
     (behaviour 60), so a later keep could not drop it. Rejected: refusing every parameter of
@@ -2996,9 +3009,12 @@ Facts of other tools:
     constants (`storeId`, `source`), which the call needs and the agent cannot guess.
     Rejected: an error at the line, for the reason above. Rejected: dropping the line at the
     next keep, because that keep may never come and the line is sent until then. The
-    accepted risk: a search's words under a name the list does not hold (`w`, `input`) pass
+    accepted risks: a search's words under a name the list does not hold (`w`, `input`) pass
     the tests when the same words were searched three times; the question of the keep shows
-    them (decision 40), and a line the user deletes is not sent.
+    them (decision 40), and a line the user deletes is not sent. A name that the rule reads
+    as a search's words and is none (`top_k`, `findBy`, `includeSuggestions`) loses its
+    constant, which the user writes by hand if a call needs it. A line that is never sent
+    still counts toward the 16 names of `[defaults]` until the user deletes it.
 
 ## Security and privacy
 
@@ -3565,9 +3581,10 @@ Vitest (`packages/vimma-core`):
   `pinCode`, `discountCode`, `postCode`, `zipcode`, `code_verifier`, `code_challenge`), and is not
   refused for `code` beside another word (`storeCode`, `countryCode`, `langCode`, `shippingCode`); a
   name the file's reader refuses is never kept (`keyword`, `apikey`); a name of a search's words
-  (`q`, `Q`, `s`, `k`, `kw`, `searchTerm`, `search_term`, `searchterm`, `keywords`, `text`,
-  `filter[q]`) is never kept, in a query or a body, while `storeId` sent with it is, and
-  `context`, `qty` and `page[size]` are judged by the four tests; a value constant in two
+  (`q`, `Q`, `s`, `k`, `kw`, `_nkw`, `Ntt`, `searchTerm`, `search_term`, `searchterm`,
+  `keywords`, `text`, `filter[q]`) is never kept, in a query or a body, while `storeId` sent
+  with it is, and `context`, `qty`, `page[size]`, `searchType`, `queryId`, `textFormat`,
+  `k8s` and `s3Bucket` are judged by the four tests; a value constant in two
   requests is not kept, in three it is, and a fourth request with
   another value drops it; a name carried twice in one request with two values is not
   constant; requests are counted across the operations of one host, and a name that another
@@ -3646,8 +3663,9 @@ Vitest (`packages/vimma-core`):
 - `agent-store.test.ts`: a record line of a call names a parameter that Vimma filled in or
   fetched without its value, so that `modelMessages` sends a later task's model none.
 - `api-list.test.ts`: the view lists kept values escaped and marks one that no operation
-  takes, and one of a search's words as never sent; an operation's row shows its kept media types; a seen list's view shows its kept
-  values, the telemetry count and the line of behaviour 69.
+  takes, and one of a search's words as never sent; an operation's row shows its kept media
+  types; a seen list's view shows its kept values, the telemetry count and the line of
+  behaviour 69.
 - `api-services.test.ts`: a stop's notice with the telemetry count and the line of
   behaviour 69, with at most three hosts.
 - `recorded-uncovered.test.ts` (new module `api/recorded-uncovered.mjs`): page data by its

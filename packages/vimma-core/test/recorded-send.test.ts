@@ -399,13 +399,36 @@ describe("a search's words in [defaults] are never sent (behaviour 61, decision 
     const words: Kept = {
       defaults: [
         ["term", "oat"],
-        ["searchTerm", "oat"],
+        ["query", "oat"],
         ["first", 20],
+        ["storeId", "K204"],
       ],
     };
     const post = build(indexOf(SEARCH), SEARCH.id, { body: {} }, words);
     expect(post.body).not.toContain("oat");
     expect(post.body).toContain('"first":20');
+    // A GraphQL operation the site sends by GET carries its variables in the address.
+    const byGet = {
+      ...SEARCH,
+      method: "GET",
+      graphql: {
+        ...(SEARCH.graphql as NonNullable<RecordedOperation["graphql"]>),
+        transport: "get",
+      },
+    } as RecordedOperation;
+    const get = build(indexOf(byGet), byGet.id, { body: {} }, words);
+    expect(JSON.parse(new URL(get.url).searchParams.get("variables") ?? "")).toEqual({
+      first: 20,
+    });
+    // A plain JSON body: the search's field is left out, the store is filled in.
+    const jsonSearch = {
+      ...BASKET,
+      id: "post-api-search",
+      path: "/api/search",
+      body: { type: "json", fields: { query: "string", storeId: "string" } },
+    } as RecordedOperation;
+    const json = build(indexOf(jsonSearch), jsonSearch.id, { body: {} }, words);
+    expect(JSON.parse(json.body ?? "{}")).toEqual({ storeId: "K204" });
   });
 
   test("the signature marks no search's words as filled in", () => {

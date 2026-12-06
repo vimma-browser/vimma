@@ -699,7 +699,18 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
     "autocomplete",
     "filter[q]",
     "filter[search]",
-    "q1",
+    "q[name_cont]",
+    "__q",
+    "$search",
+    // The review's names of real sites' searches (eBay, Endeca, Baidu and short forms).
+    "_nkw",
+    "Ntt",
+    "wd",
+    "kwd",
+    "kws",
+    "qs",
+    "qry",
+    "plain_text",
   ])("%s is a search's words, in a query and in a JSON body", (name) => {
     expect(searchName(name)).toBe(true);
     expect(track([[name, "oat", "query"]]).defaults).toEqual([]);
@@ -721,6 +732,25 @@ describe("a search's words are never kept (behaviour 57, decision 51)", () => {
     "sku",
     "qty",
     "kind",
+    // A name that ends in a word that qualifies a search names a setting of it, not its words.
+    "searchType",
+    "search_type",
+    "searchtype",
+    "searchMode",
+    "searchable",
+    "searchField",
+    "textFormat",
+    "text_format",
+    "termId",
+    "queryId",
+    "queryHash",
+    "searchVersion",
+    "searchLimit",
+    // A digit inside a token makes it another word, not a short name of a search.
+    "k8s",
+    "s3Bucket",
+    "s3",
+    "v2s",
   ])("%s is no search's words, and is kept", (name) => {
     expect(searchName(name)).toBe(false);
     expect(track([[name, "web", "query"]]).defaults).toEqual([[name, "web"]]);

@@ -613,12 +613,15 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   part of some cookie by chance and a value under 8 characters could not be derived either; tests 3
   and 4 judge it. A cookie's value is one a request sent or a reply set.
   A parameter named for a search's words **must never** be kept, whatever the four tests say
-  (decision 51), because a word searched three times is yours and not the site's: a name that,
-  in any case and split into words as M86 splits an id, holds `q`, `s`, `k` or `kw` as a whole
-  word, or search, query, queries, keyword, term, text, phrase, find, lookup, suggest or
-  autocomplete with an ending, or whose letters hold search, query, queries, keyword, phrase,
-  lookup, suggest or autocomplete anywhere (`searchterm`), in a query, a top-level body field or a
-  GraphQL variable, and in a bracketed part (`filter[q]`).
+  (decision 51), because a word searched three times is yours and not the site's: a name, in
+  any case, with a part (split at every character that is not a letter or a digit and at every
+  change of case) that is `q`, `s`, `k`, `kw`, `wd`, `nkw`, `ntt`, `kwd`, `kws`, `qs` or `qry`
+  (`filter[q]`, `_nkw`), or that, split into words as M86 splits an id, holds search, query,
+  queries, keyword, term, text, phrase, find, lookup, suggest or autocomplete with an ending, or
+  whose letters hold search, query, queries, keyword, phrase, lookup, suggest or autocomplete
+  anywhere (`searchterm`), in a query, a top-level body field or a GraphQL variable; unless its
+  last word names a setting of the search (spec behaviour 57's list: `searchType`, `queryId`,
+  `textFormat`), which stays to the four tests.
   **Never** kept: a path segment's value, a field below a body's top level, a list, an
   object, a number that is not an integer, any value of a reply, and any value of a request
   that RA7 or RA18 left out. A name is kept **only** when no request on any of the site's
@@ -700,7 +703,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     lists that header's name, and a kept default fills only a parameter of that name that
     the agent's arguments left out, and **never** one named for a search's words (RA15): such a
     line, which a keep wrote before that rule or you wrote, is read and is no error, is not
-    sent, is not marked in `vimma_api_find`, and `:api` marks it as never sent. Each goes in a
+    sent, is not marked in `vimma_api_find`, and `:api` marks it as never sent; it still
+    counts toward the table's cap until you delete it. Each goes in a
     request built as RA9 builds every recorded request:
     to `https` on one of the site's own hosts. A kept value **never** goes to another host,
     with another service's call or along a redirect, and the session channel still refuses

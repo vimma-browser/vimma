@@ -133,10 +133,23 @@ export function holds(words, phrase) {
 export const DEFAULT_NAME = /^[A-Za-z_$][\w$-]{0,63}(?:\[[\w$-]{0,32}\]){0,3}$/;
 
 /**
- * The short names sites give a search's words (`q`, WordPress's `s`, `k`, `kw`), matched as a
- * whole word of the name, since as part of a word they are part of many names by chance.
+ * The short names sites give a search's words (`q`, WordPress's `s`, `k`, `kw`, Baidu's `wd`,
+ * eBay's `_nkw`, Endeca's `Ntt`, and short forms of query and keyword), matched as a whole part
+ * of the name (searchParts), since as part of a word they are part of many names by chance.
  */
-const SEARCH_SHORT = Object.freeze(["q", "s", "k", "kw"]);
+const SEARCH_SHORT = Object.freeze([
+  "q",
+  "s",
+  "k",
+  "kw",
+  "wd",
+  "nkw",
+  "ntt",
+  "kwd",
+  "kws",
+  "qs",
+  "qry",
+]);
 /** The words of a search's words' name, matched as holds matches them (recorded-apis decision 51). */
 const SEARCH_NAME_WORDS = Object.freeze([
   "search",
@@ -167,19 +180,68 @@ const SEARCH_INSIDE = Object.freeze([
   "suggest",
   "autocomplete",
 ]);
+/**
+ * Last words that name a setting of a search, not its words (`searchType`, `queryId`,
+ * `textFormat`): such a name is the site's, and its value may be a constant a call needs. Those
+ * of four letters or more also end a name written without a break (`searchtype`).
+ */
+const SEARCH_QUALIFIERS = Object.freeze([
+  "id",
+  "ids",
+  "type",
+  "types",
+  "mode",
+  "format",
+  "hash",
+  "scope",
+  "version",
+  "enabled",
+  "count",
+  "field",
+  "fields",
+  "page",
+  "size",
+  "limit",
+  "offset",
+  "sort",
+  "order",
+  "index",
+]);
+
+/**
+ * A name's parts as the short names are matched: split at every character that is neither a
+ * letter nor a digit and at every change of case, folded to lower case, digits kept, so that
+ * `filter[q]` holds `q` and `k8s` and `s3Bucket` hold no short name.
+ * @param {string} name
+ */
+function searchParts(name) {
+  return name
+    .replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " ")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((p) => p.toLowerCase());
+}
 
 /**
  * Whether a parameter's name, in any case, reads as the name of a search's words (recorded-apis
  * behaviour 57 and decision 51): a search's words are the person's, so the same word searched
  * three times is never a value the site sends every time, and a call never sends one the agent
  * left out. A query parameter, a top-level body field or a GraphQL variable alike, and a bracketed
- * part too (`filter[q]`).
+ * part too (`filter[q]`); not a name whose last word names a setting of the search.
  * @param {string} name
  */
 export function searchName(name) {
   const words = wordsOf(name);
-  if (words.some((w) => SEARCH_SHORT.includes(w))) return true;
-  if (SEARCH_NAME_WORDS.some((w) => holds(words, w))) return true;
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
+  const last = words.at(-1) ?? "";
+  if (
+    SEARCH_QUALIFIERS.includes(last) ||
+    last.endsWith("able") ||
+    SEARCH_QUALIFIERS.some((q) => q.length >= 4 && letters.endsWith(q))
+  ) {
+    return false;
+  }
+  if (searchParts(name).some((p) => SEARCH_SHORT.includes(p))) return true;
+  if (SEARCH_NAME_WORDS.some((w) => holds(words, w))) return true;
   return SEARCH_INSIDE.some((w) => letters.includes(w));
 }
