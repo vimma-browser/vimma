@@ -332,6 +332,106 @@ addShopTask(async function cookies_gone_while_the_question_waited_send_nothing()
   });
 });
 
+/**
+ * Records the shop's search and a product in the agent workspace as it stands (signed in or
+ * not), stops, and keeps both reads by an agent's proposal under a grant: what `k` writes.
+ * Returns the agent's connection and the stopped recording's description.
+ */
+async function recordAndKeepReads() {
+  const tab = await openShop();
+  await startShopRecording(tab);
+  Assert.equal((await shopCall(tab, "search", ["oat"])).status, 200, "a search");
+  Assert.equal((await shopCall(tab, "product", [1])).status, 200, "a product");
+  await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+  await typeShopCommand("api record stop");
+  const seen = await untilShopStopped();
+  const c = await agentClient();
+  await grant(c);
+  const id = c.request("agent-api-propose", {
+    name: "shop",
+    purpose: "weekly groceries",
+    only: ["get-api-search", "get-api-products-p1"],
+  });
+  const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+  AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+  Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+  return { c, description: seen.description };
+}
+
+/** The cookies the container `userContextId` holds for the shop's site. @param {number} id */
+const shopCookies = (id) =>
+  Services.cookies.getCookiesFromHost("example.com", { userContextId: id }).length;
+
+// Decision 54: a site that sets no cookie (S-kaupat with only the necessary ones) is recorded
+// without one, and its kept service is called from a container that holds none, signed out as
+// the recording was, without the refusal of behaviour 24 and without a question under a grant.
+addShopTask(async function a_service_recorded_without_a_cookie_is_called_without_one() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      signOutShop(shopAgentContainer());
+      const { c, description } = await recordAndKeepReads();
+      Assert.equal(description.withoutCookie, true, "the recording sent no cookie");
+      Assert.equal(shopCookies(shopAgentContainer()), 0, "the container holds none");
+      const before = (await shopLog()).length;
+      const found = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-search",
+        args: { q: "bread" },
+      });
+      Assert.equal(found.result?.status, 200, `the search is sent: ${JSON.stringify(found)}`);
+      Assert.stringContains(JSON.stringify(found.result), "Rye bread", "and answered");
+      Assert.equal(AgentGate.waiting.length, 0, "without a question under a grant");
+      const sent = (await shopLog()).slice(before);
+      Assert.deepEqual(
+        sent.map((r) => `${r.method} ${r.path} ${r.query} ${r.user} ${r.status}`),
+        ["GET /api/search q=bread null 200"],
+        "signed out, as the recording was",
+      );
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      ApiHost.forgetTriesForTests();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+});
+
+// Decision 54: a recording whose requests carried the site's cookie keeps behaviour 24's rule:
+// its kept service is refused, with nothing sent, from a container that holds none.
+addShopTask(async function a_service_recorded_with_a_cookie_still_needs_one() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const { c, description } = await recordAndKeepReads();
+      Assert.equal(description.withoutCookie, undefined, "the recording sent a cookie");
+      signOutShop(shopAgentContainer());
+      const before = (await shopLog()).length;
+      const r = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-search",
+        args: { q: "bread" },
+      });
+      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.equal((await shopLog()).length, before, "nothing was sent");
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      ApiHost.forgetTriesForTests();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+});
+
 // Behaviour 33, RA10: over the day's cap a read is busy with the time it frees, before anything
 // is asked or sent, and says to use the pages.
 addShopTask(async function over_the_days_cap_a_read_is_busy_before_anything_is_sent() {

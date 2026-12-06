@@ -135,6 +135,9 @@ export const AGE_WARNING_DAYS = 30;
  * @property {number} [telemetry]  writes left out as telemetry, behaviour 66; absent for none
  * @property {import("./recorded-uncovered.mjs").NotCovered} [notCovered]  what the recording did
  *   not cover, behaviour 69: counts and at most NAMED_HOSTS host names; absent for nothing
+ * @property {true} [withoutCookie]  no request of the recording to the site's own hosts carried a
+ *   cookie (decision 54): a call of it is then made from a container that holds none; absent
+ *   when one did, and in every description kept before the key, which then needs a cookie
  * @property {number} dropped  operations past MAX_RECORDED_OPERATIONS
  * @property {RecordedOperation[]} operations  sorted by id
  */
@@ -371,10 +374,24 @@ export function descriptionText(description) {
           ]),
         ]
       : []),
+    // Written only when true, so that a description kept before the key reads as it did.
+    ...(description.withoutCookie === true
+      ? [/** @type {[string, unknown]} */ (["withoutCookie", true])]
+      : []),
     ["dropped", description.dropped],
     ["operations", operations],
   ]);
   return `${JSON.stringify(out, null, 2)}\n`;
+}
+
+/**
+ * Whether a call of the service `description` describes needs a cookie for the site in the call's
+ * container (behaviour 24, decision 21): always, but when its recording sent none to the site's
+ * own hosts (decision 54). Anything but `true` needs one, the safe direction.
+ * @param {RecordedDescription} description
+ */
+export function needsCookie(description) {
+  return description.withoutCookie !== true;
 }
 
 /** A refusal while reading; caught at the top, so a check reads as one line. */
@@ -923,7 +940,11 @@ export function readDescription(text) {
     } catch {
       refuse("the description is not JSON");
     }
-    const d = record(value, "the description", TOP_KEYS, ["telemetry", "notCovered"]);
+    const d = record(value, "the description", TOP_KEYS, [
+      "telemetry",
+      "notCovered",
+      "withoutCookie",
+    ]);
     if (d.format !== DESCRIPTION_FORMAT) refuse(`format is not ${DESCRIPTION_FORMAT}`);
     const problem = siteProblem(d.site);
     if (problem !== null) refuse(problem);
@@ -932,6 +953,9 @@ export function readDescription(text) {
     count(d.excluded, "excluded");
     if (Object.hasOwn(d, "telemetry")) count(d.telemetry, "telemetry");
     if (Object.hasOwn(d, "notCovered")) checkNotCovered(d.notCovered);
+    if (Object.hasOwn(d, "withoutCookie") && d.withoutCookie !== true) {
+      refuse("withoutCookie is not true");
+    }
     count(d.dropped, "dropped");
     if (!Array.isArray(d.operations)) refuse("operations is not a list");
     if (d.operations.length > MAX_RECORDED_OPERATIONS) {

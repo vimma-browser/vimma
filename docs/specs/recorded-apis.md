@@ -23,7 +23,8 @@ of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behavi
 keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
-behaviour 63 (Delivery 7.4), and decision 53's JSON list bodies, implemented behind the same pref;
+behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, and decision 54's call of a
+service recorded without a cookie, implemented behind the same pref;
 the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -444,6 +445,14 @@ agent-apis to be in force.
 
     (Since changed: a parameter's derived value is fetched, under a grant, after step 3
     and before step 4, so that the call's question shows it; behaviour 63.)
+
+    (Since changed: the no-cookie check of steps 3 and 5 applies only to a service whose
+    recording sent a cookie. When no request of the recording to any of the site's own
+    hosts carried a `Cookie` header, its description says `"withoutCookie": true`, and a
+    call of it goes from a container that holds no cookie for the site, carrying none, as
+    the recording's requests did; the question of behaviour 41 is then never asked, since
+    no call of it is refused for no cookie. A description without the key, every one kept
+    before it included, needs a cookie as before; decision 54.)
 
 25. A read of a recorded service is asked as every agent command is (M1): under a grant it
     runs without a question, and the first call of a service on a connection asks no
@@ -2142,7 +2151,8 @@ Facts of other tools:
     because a site may answer a signed-out request with a sign-in page instead of such a
     status. Rejected: asking decision 25's question when the service is kept, because the
     user cannot yet know whether a conversation will ever call it signed out, and a question
-    about a case that has not come up is answered by habit.
+    about a case that has not come up is answered by habit. (Since changed: a service whose
+    recording sent no cookie is called without one; decision 54.)
 22. **A recorded write has the standing allowance of agent-apis, with a count of 50.** Under a
     grant, `m` on a write's question sends it and allows 50 more writes of that operation
     (behaviours 36 to 40), because the task this feature exists for cannot be done with a
@@ -3091,6 +3101,32 @@ Facts of other tools:
     element as one cut value, because the 40 columns a value gets would hide most of a line;
     a value nested inside an element is still cut at 40 columns, as an object body's is, and
     `:mcp request` shows the body whole.
+54. **A service recorded without a cookie is called without one.** S-kaupat, answered with
+    only the necessary cookies, sets no cookie on its own hosts (it keeps the consent in the
+    page's storage), and its search and product reads answer JSON to a request that carries
+    none; decision 21's check refused every call of it all the same, because the agent
+    workspace's container held no cookie for the site. The check exists so that a signed-out
+    request is not answered with a sign-in page that marks the operation stale. A recording
+    whose requests carried no cookie shows that the site answered them without one, so the
+    same request from a container without one gets the reply the recording saw, and the
+    check would only stop a call that works. So the recorder notes whether any request to
+    one of the site's own hosts carried a `Cookie` header: every request it observes counts,
+    also one that leaves no shape (a page, a left-out checkout, a redirect), and one whose
+    address cannot be read counts when it carried any cookie. Only when none did, the
+    description says `"withoutCookie": true`, and behaviour 24's check is skipped for every
+    call of it, read or write; a container that does hold a cookie for the site still sends
+    it, as decision 11 says. The flag is the description's, so a new recording replaces it
+    with the rest (behaviour 30), and the diff does not name it, since it adds no operation
+    and no reach: a call it lets through carries no sign-in at all, so it can do on the site
+    only what any visitor can, and a write is asked as any write is (behaviour 26). The cost is a site that
+    needs a sign-in only for some operations, recorded signed out: a call of such an
+    operation goes signed out, and its 401 or 403 marks nothing and says where to sign in
+    (decision 14), while a sign-in page marks it stale, which a recording made signed in does
+    not risk. Rejected: letting every read go without a cookie, because a read of a service
+    recorded signed in is the case decision 21 is for, and its sign-in page would mark the
+    operation stale for every caller. Rejected: keeping the refusal and stating the limit,
+    because a grocer that needs no sign-in to search would then never be callable unless
+    the user accepts its tracking cookies.
 
 ## Security and privacy
 
@@ -3831,6 +3867,14 @@ fields on the question, more than 32 refused), `api-allowance.test.ts` (no `m`, 
 `control-v2.test.ts` and `api-batch.test.ts` (an object or a list of objects), `vimma-ctl`'s
 argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 (`a_list_body_is_callable_and_asks_every_time`).
+
+Decision 54 (a service recorded without a cookie): `recorded-shape.test.ts` (`withoutCookie`
+only when no request to an own host carried a cookie, one that left no shape included; another
+company's host's cookie does not count; an unreadable address with a cookie counts),
+`recorded-description.test.ts` (the key only `true`, written only then; `needsCookie`), and
+`browser_vimma_api_record_call.js` (`a_service_recorded_without_a_cookie_is_called_without_one`
+from a container without a cookie, signed out; `a_service_recorded_with_a_cookie_still_needs_one`
+refused with nothing sent).
 
 ## Docs and changelog
 

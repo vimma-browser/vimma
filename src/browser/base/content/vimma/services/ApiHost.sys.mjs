@@ -92,6 +92,7 @@ import {
   RECORDED_SUFFIX,
   descriptionText,
   isOwnHost,
+  needsCookie,
   readDescription as readRecordedText,
 } from "../core/recorded-description.mjs";
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
@@ -2140,7 +2141,8 @@ function recordedRefusal(request, asked, recorded, saveAs) {
 /**
  * Step 5 of recorded-apis behaviour 24, after every wait: the operation's stale mark, the day's
  * cap of the call's kind and the container's cookie, read again, since each can change while a
- * question or the pace waits. Null when the call may be sent.
+ * question or the pace waits; a service whose recording sent no cookie needs none (decision 54).
+ * Null when the call may be sent.
  * @param {ApiService} asked @param {RecordedCallOptions} recorded @param {number} userContextId
  * @param {"read" | "write"} kind
  * @returns {CallOutcome | null}
@@ -2151,7 +2153,10 @@ function recordedLate(asked, recorded, userContextId, kind) {
   }
   const over = recordedCounts.over(asked.name, kind, Date.now(), recorded.cap());
   if (over) return { net: "off", error: over.message, refusal: over };
-  if (!siteCookie(/** @type {string} */ (asked.site), userContextId)) {
+  if (
+    needsCookie(recorded.description) &&
+    !siteCookie(/** @type {string} */ (asked.site), userContextId)
+  ) {
     return { net: "off", error: noSiteCookie(recorded.signIn) };
   }
   return null;
@@ -2350,7 +2355,7 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
           hold.why = { net: "off", error: full.message, refusal: full };
           return false;
         }
-        if (!siteCookie(site, userContextId)) return false;
+        if (needsCookie(description) && !siteCookie(site, userContextId)) return false;
         counted = Date.now();
         recordedCounts.add(name, "read", counted);
         return true;
