@@ -9,7 +9,7 @@
 // only of an operation seen three times or more; one JSON 404 goes back to
 // the agent and marks nothing; a 401 says where to sign in, by the call's container, and marks nothing. A stale
 // operation is refused before anything is sent, and `:api` says `stale` with the count.
-// Behaviour 30 and decision 61 (security RA13): recording the kept shop again shows the diff at
+// Behaviour 30 and decision 62 (security RA13): recording the kept shop again shows the diff at
 // the stop, on `:api record stop` and on any other stop; `n` keeps the old description, `y`
 // replaces the operations the new recording saw and keeps the others as they were, in `only`
 // too, adds nothing to `only`, leaves `write` and the site as they were, clears the stale marks
@@ -431,7 +431,7 @@ async function keptOnly(folder) {
   return service?.only ?? [];
 }
 
-// Behaviour 30, decision 61, RA13: the diff at `:api record stop`; `n` changes nothing and says
+// Behaviour 30, decision 62, RA13: the diff at `:api record stop`; `n` changes nothing and says
 // what is still stale; `y` replaces what the new recording saw, keeps the six operations it did
 // not see in the description and in `only`, adds nothing to `only` (the session, a read outside
 // it, stays out), keeps `write = false` and the site, clears the stale mark of the product, which

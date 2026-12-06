@@ -120,6 +120,7 @@ import {
   recordedKeepNotice,
   recordedWriteOnNotice,
 } from "../core/recorded-propose.mjs";
+import { keptFor } from "../core/recorded-constants.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { API_RECORD_PREF, ApiRecorder } from "./ApiRecorder.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
@@ -459,7 +460,7 @@ let revokes = 0;
  */
 /**
  * A new recording of a kept recorded service, compared with its kept description and waiting
- * for the user's `y` (recorded-apis behaviour 30 and decision 61, RA13): the service as its file
+ * for the user's `y` (recorded-apis behaviour 30 and decision 62, RA13): the service as its file
  * read when the question was asked, both descriptions, the one a `y` writes (`merged`: the kept
  * operations with those the new recording saw replaced), their diff, and `only` and `read_ops`
  * as a `y` leaves them, which hold no id the old ones did not; `dropped`, the ids of `read_ops`
@@ -1845,8 +1846,10 @@ async function keptIndex(service, force) {
  * @param {readonly string[] | null} only @param {boolean | null} signIn  the file's
  *   `shared_sign_in`
  * @param {{ headers: readonly (readonly [string, string])[],
- *   defaults: readonly (readonly [string, string | number | boolean])[], more: number } | null}
- *   [values]  the kept values: the seen list's, or the service's file's
+ *   defaults: readonly (readonly [string, string | number | boolean])[],
+ *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[],
+ *   more: number } | null} [values]  the kept values: the seen list's, or the service's file's;
+ *   a seen list's `scoped` are shown with their operations (decision 61)
  * @returns {RecordedView}
  */
 function recordedView(description, index, only, signIn, values = null) {
@@ -1861,6 +1864,12 @@ function recordedView(description, index, only, signIn, values = null) {
           used: takes(name, false),
           // Decision 51: a line of a search's words is shown as the file holds it, never sent.
           ...(searchName(name) ? { search: true } : {}),
+        })),
+        ...(values.scoped ?? []).map(([name, value, ops]) => ({
+          name,
+          value: String(value),
+          used: true,
+          ops: [...ops],
         })),
         ...values.headers.map(([name, value]) => ({ name, value, used: takes(name, true) })),
       ]
@@ -3157,7 +3166,7 @@ export const ApiHost = {
   },
 
   /**
-   * The picker of the kept recorded service `name` (recorded-apis decision 62): the service as
+   * The picker of the kept recorded service `name` (recorded-apis decision 63): the service as
    * its file reads and its kept description, or why it does not open. Not while a recording of
    * the name runs, whose stop may replace the description, nor for a file with a hand-written
    * `proposed = true`, which `:api confirm` approves first (behaviour 26).
@@ -3181,7 +3190,7 @@ export const ApiHost = {
   },
 
   /**
-   * `k` in the picker of a kept recorded service (recorded-apis decision 62): `only` and
+   * `k` in the picker of a kept recorded service (recorded-apis decision 63): `only` and
    * `read_ops` become the marks and labels, with no question and no purpose prompt, since marking
    * them is the choice and the purpose is the file's. The checks are the first keep's
    * (checkPicked: ids of the description, on the site's own hosts, that Vimma can send, at most
@@ -3360,7 +3369,7 @@ export const ApiHost = {
 
   /**
    * A stopped recording of a kept recorded service's name compared with its kept description
-   * (recorded-apis behaviour 30 and decision 61, RA13), before the question: null when `name` is
+   * (recorded-apis behaviour 30 and decision 62, RA13), before the question: null when `name` is
    * no kept recorded service or has no seen list, so the stop asks nothing; an error when the
    * kept description cannot be read, when the two hold more operations together than a
    * description may, or when `only` would be left empty, since nothing may take the place of the
@@ -3404,7 +3413,11 @@ export const ApiHost = {
       };
     }
     // Behaviour 60: the values the new recording kept, against the file's lines.
-    const diff = { ...again.diff, ...diffValues(service, seen.constants) };
+    const diff = {
+      ...again.diff,
+      // Decision 61: of the values kept per operation, those the kept operations agree on.
+      ...diffValues(service, keptFor(seen.constants, service.only ?? [])),
+    };
     const only = narrowedOnly(service.only, diff);
     if (!only.length) {
       return {
@@ -3426,7 +3439,7 @@ export const ApiHost = {
   },
 
   /**
-   * `y` to the diff of a new recording (recorded-apis behaviour 30 and decision 61, RA13): `only`
+   * `y` to the diff of a new recording (recorded-apis behaviour 30 and decision 62, RA13): `only`
    * loses the ids the merged description does not hold and `read_ops` the labels of operations
    * changed or new (decision 20), first, so that a failure after it leaves a narrower service and
    * never a new description under ids or labels given for the old one; then the description is

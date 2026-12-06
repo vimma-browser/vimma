@@ -1598,7 +1598,7 @@ describe("source = recorded", () => {
     });
   });
 
-  // recorded-apis decision 62: `k` in a kept recorded service's picker writes `only` and the
+  // recorded-apis decision 63: `k` in a kept recorded service's picker writes `only` and the
   // labels the user marked, which may add a label, but only to an id the edited `only` holds.
   test("the picker of a kept service may label an id of the edited only, and no other", () => {
     const file = shop(["write = false"]);

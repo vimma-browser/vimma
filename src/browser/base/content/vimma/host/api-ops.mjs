@@ -168,7 +168,7 @@ export async function apiView(id) {
 
 /**
  * The picker of the seen list whose row is `id` (docs/specs/recorded-apis.md behaviour 20),
- * nothing marked, or of the kept recorded service whose row it is (decision 62), its operations
+ * nothing marked, or of the kept recorded service whose row it is (decision 63), its operations
  * marked; or why it does not open: only a stopped recording's seen list that no file has, and a
  * kept recorded service, are picked from.
  * @param {string} id  the list's row id
@@ -199,7 +199,7 @@ export async function apiPick(id) {
 }
 
 /**
- * `k` in the picker of a kept recorded service (recorded-apis decision 62): the marks kept at
+ * `k` in the picker of a kept recorded service (recorded-apis decision 63): the marks kept at
  * once, with no purpose prompt and no question, then `done`, which shows the service's view again.
  * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
  * @param {PickState} pick  the picker as it was, opened on a kept service

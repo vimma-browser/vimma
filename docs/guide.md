@@ -5008,7 +5008,11 @@ question waits in its conversation for as long as the task runs:
   would be refused: a store's id, or the build number of the site's script, without which a
   shop may answer "Client version is too old". A recording keeps such a value only when the
   page sent the same one in at least three requests and it does not look like a sign-in, an
-  account or a person's details. Your search words are never kept, even when you searched for
+  account or a person's details. A value of the site's edition, its language, version or
+  assortment (`locale=fi_FI`, `assortment=FI`), is kept from a single request, so a search
+  that the page sends only when you click a filter still works with the agent's words alone.
+  When two of the site's requests send one name with two values, each value stays with the
+  requests that sent it, and a keep writes the one its operations use. Your search words are never kept, even when you searched for
   the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
   always the agent's to fill, and a line of one already in the file is not sent. The
   proposal's question lists each one before the agent's purpose

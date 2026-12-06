@@ -4,7 +4,7 @@
 
 /**
  * The diff of a new recording of a kept service against its kept description
- * (docs/specs/recorded-apis.md behaviour 30 and decision 61, docs/security/23-recorded-apis.md
+ * (docs/specs/recorded-apis.md behaviour 30 and decision 62, docs/security/23-recorded-apis.md
  * RA13). The new recording replaces the operations it saw and leaves the others as they were
  * (mergedDescription), so the diff compares the kept description with that merge: operations
  * added and changed, by id, the ids of the service's `only` that the merge does not hold, and
@@ -33,7 +33,7 @@ import { MAX_RECORDED_OPERATIONS, needsCookie } from "./recorded-description.mjs
  * @property {string[]} changed  ids both hold whose operation differs, in the new recording's order
  * @property {string[]} onlyGone  ids of `only` the new recording does not hold, in `only`'s order
  * @property {string[]} [unseen]  ids of the kept description the new recording did not see, which
- *   stay as they were (decision 61), in its order; absent from a plain diffDescriptions
+ *   stay as they were (decision 62), in its order; absent from a plain diffDescriptions
  * @property {string[]} [cleared]  stale ids the new recording saw, whose mark a `y` clears
  * @property {string[]} [stale]  stale ids it did not see, which stay stale after a `y`
  * @property {"needed" | "not needed"} [cookie]  a `y` changes whether calls need a cookie for
@@ -404,7 +404,7 @@ export function narrowedOnly(only, diff) {
 }
 
 /**
- * The question at the stop of a new recording of a kept service (behaviour 30, decision 61),
+ * The question at the stop of a new recording of a kept service (behaviour 30, decision 62),
  * answered with `y` (replace what the new recording saw) or `n` (keep the old description). It
  * names what a `y` changes, by id, and only counts the kept operations the new recording did not
  * see, since they stay as they were; a stale one among them is named, because it stays stale.
@@ -438,7 +438,7 @@ export function replaceQuestion({ name, site, diff, dropped = [] }) {
 }
 
 /**
- * The notice of `n` (or Esc) to the question of a new recording (decision 61): the kept
+ * The notice of `n` (or Esc) to the question of a new recording (decision 62): the kept
  * description stays, and so does each stale mark, which it names, since the user recorded again
  * to clear one.
  * @param {string} name @param {readonly string[]} stale  the service's stale ids
@@ -456,7 +456,7 @@ export function keptAgainNotice(name, stale) {
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The description a `y` to a new recording writes (decision 61): the kept operations, each one
+ * The description a `y` to a new recording writes (decision 62): the kept operations, each one
  * the new recording saw replaced by its new shape, and the new recording's other operations
  * added, by id; the day, the counts and what the recording did not cover are the new
  * recording's. An operation the new recording did not see stays as it was, because the user did
@@ -485,7 +485,7 @@ export function mergedDescription(kept, fresh) {
 }
 
 /**
- * A new recording of a kept service against its kept description (decision 61): the description
+ * A new recording of a kept service against its kept description (decision 62): the description
  * a `y` writes and its diff, with the kept ids it did not see (`unseen`), and of the stale ids
  * the kept description holds, those it saw (`cleared`) and those it did not (`stale`). Null when
  * the two hold more than MAX_RECORDED_OPERATIONS operations together.

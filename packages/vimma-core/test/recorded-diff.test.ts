@@ -601,7 +601,7 @@ describe("a change of the cookie rule (decision 57)", () => {
 // Decision 60: a new recording of a kept service replaces the operations it saw and leaves the
 // ones it did not see as they were, kept and, when they were stale, still stale; the question
 // names what changes and counts what stays. Nothing is added to `only` (RA13).
-describe("a new recording of a kept service (decision 61)", () => {
+describe("a new recording of a kept service (decision 62)", () => {
   /** The fixture with only the operations `ids`. */
   const just = (...ids: string[]): RecordedDescription => {
     const d = shop();
