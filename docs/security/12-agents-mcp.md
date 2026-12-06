@@ -3298,16 +3298,22 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
   A batch and a write raise the question with their questions (M89): **⚠ gap**
   ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
-  Beside its container's cookies, a recorded call is to carry the values its service kept
+  Beside its container's cookies, a recorded call carries the values its service kept
   (RA15 and RA16 of [23-recorded-apis.md](23-recorded-apis.md)): a script-set header's
   constant value, a parameter's default where the agent left the parameter out, and its
   operation's own `Accept` and `Content-Type`, each **only** to the site's own hosts and
   **never** in `Authorization`, `Cookie` or `Proxy-Authorization`, which the session channel
   goes on refusing; and a parameter's value may be fetched fresh as a derived header's is,
   under a grant before the call's own question and without a grant not at all (RA17).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, a recorded call carries its container's cookies, a derived header's
-  value (RA12) and no other value of the recording.
+  The kept header, the kept default and the kept `Accept` are built:
+  [`goes with a call of an operation whose shape names it, in any case, and no other`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`fills a query parameter the agent left out, as its text`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the kept
+  `Content-Type` and the fetched parameter (RA17) are not built. Until they are, a JSON body
+  goes under the content type RA9 gives it, and a parameter is sent only as the agent passes
+  it or as a kept default fills it.
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of
@@ -3535,9 +3541,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a seen list's view says what the recording did not cover`](../../packages/vimma-core/test/api-list.test.ts),
   [`the head of a find says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`its result holds a name, a site, a state, caps and counts, and no value`](../../packages/vimma-core/test/control-api.test.ts).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): no call sends a
-  kept value yet, so none can reach a tool result; the rule for a call's texts comes with the
-  sending.
+  A call's texts are built: `vimma_api_find` marks a parameter that Vimma fills in without its
+  value, and a call's result names it in the address as `[recorded]`; a conversation's record
+  of a write names its method, host and path alone, where no kept value goes.
+  [`the signature marks a parameter with a default, and names no value and no header`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the agent's address names a filled parameter without its value`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a call's result header holds none, for a reply, a redirect and a withheld body`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
   behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
   asks the user to record a site's requests in the agents' tabs (every agent container, as

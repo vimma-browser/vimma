@@ -321,6 +321,10 @@ type ShopLogEntry = {
    * the Accept header
    */
   accept: string;
+  /**
+   * the X-Shop-Build header
+   */
+  build: string;
   contentType: string;
   /**
    * the request body's text, cut at 2,000 characters
@@ -346,6 +350,7 @@ type ShopLogEntry = {
  * @property {string} fetchSite  Sec-Fetch-Site
  * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
  * @property {string} accept  the Accept header
+ * @property {string} build  the X-Shop-Build header
  * @property {string} contentType
  * @property {string} body  the request body's text, cut at 2,000 characters
  * @property {number} status  what the shop answered
