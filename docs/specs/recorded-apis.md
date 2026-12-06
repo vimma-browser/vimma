@@ -3372,7 +3372,7 @@ Facts of other tools:
     A stale operation the new recording did not see is named
     (`still stale, not seen this time: get-api-basket`), and `n` names what is still stale
     (`shop: the kept description stays; still stale: get-api-search`). New operations are
-    named `new, not kept`, and an id of `only` that no description holds
+    named `new, not kept`, and an id of `only` that the kept description does not hold
     `agents can no longer call`. What RA13 requires holds: a new recording adds nothing to
     `only` or `read_ops`, drops the label of an operation that changed or is new (decision 20),
     every `y` ends each standing allowance (decision 23), writes are still asked, and every
@@ -3394,7 +3394,8 @@ Facts of other tools:
     description holds, on the site's own hosts, that Vimma can send, at most 100), and `write`
     by what is marked: a write that `only` did not hold turns writes on, as marking it at the
     first keep would have, no write left turns them off, and otherwise `write` stays as the
-    user set it with `:api set <name> write`. The keep's notice is the first keep's
+    user set it with `:api set <name> write`; taking a read label off an operation `only` holds
+    marks no write anew, so it leaves `write` as it is. The keep's notice is the first keep's
     (behaviour 18), and the service's view shows again. `k` with nothing changed says so, and
     `k` with nothing marked is refused, since `only` cannot be empty and `:api remove` is the
     way to remove a service. The keep is refused when the file, its `only` or `read_ops`, or

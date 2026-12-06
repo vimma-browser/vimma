@@ -104,6 +104,7 @@ import { searchName } from "../core/api-words.mjs";
 import {
   diffValues,
   droppedRelabels,
+  idList,
   narrowedOnly,
   narrowedReadOps,
   recordedAgain,
@@ -1914,6 +1915,25 @@ const recordedStalePath = () =>
   PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-stale.json");
 /** Each recorded service's calls sent, across connections (behaviour 33). */
 let recordedCounts = new RecordedCounts();
+/** The names whose picker keep or new recording's replace is being written (exclusive). */
+const writingRecorded = new Set();
+
+/**
+ * Runs `fn` while no other picker keep or replace of the recorded service `name` runs; `busy`
+ * when one does, since each checks the file and the description before it writes.
+ * @template T @param {string} name @param {() => Promise<T>} fn @param {T} busy
+ * @returns {Promise<T>}
+ */
+async function exclusive(name, fn, busy) {
+  if (writingRecorded.has(name)) return busy;
+  writingRecorded.add(name);
+  try {
+    return await fn();
+  } finally {
+    writingRecorded.delete(name);
+  }
+}
+
 /** @type {Map<string, { description: string, ids: Set<string> }>} stale ids, by service */
 const staleMarks = new Map();
 /**
@@ -3141,6 +3161,34 @@ export const ApiHost = {
    * @returns {Promise<{ notice: string } | { error: string }>}
    */
   async keepRepicked(picked, description, opened) {
+    // One at a time with a `y` to a new recording of the name, so that neither writes over what
+    // the other checked: labels never land on an operation's new shape (decision 20).
+    return exclusive(picked.name, () => ApiHost.keepRepickedNow(picked, description, opened), {
+      error: `${picked.name} is being changed; nothing was written, try again`,
+    });
+  },
+
+  /**
+   * `y` to the diff of a new recording (replaceRecordedNow), one at a time with the picker's
+   * keep of the name.
+   * @param {PreparedReplace} prepared
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async replaceRecorded(prepared) {
+    return exclusive(prepared.name, () => ApiHost.replaceRecordedNow(prepared), {
+      text: `${prepared.name} is being changed; nothing was replaced, try again`,
+      error: true,
+    });
+  },
+
+  /**
+   * keepRepicked's steps, run while no other keep or replace of the name runs.
+   * @param {{ name: string, only: readonly string[], readOps: readonly string[] }} picked
+   * @param {RecordedDescription} description
+   * @param {{ only: readonly string[], readOps: readonly string[] }} opened
+   * @returns {Promise<{ notice: string } | { error: string }>}
+   */
+  async keepRepickedNow(picked, description, opened) {
     const { name } = picked;
     const changed = { error: `${name} changed while you picked; nothing was written` };
     if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
@@ -3173,13 +3221,13 @@ export const ApiHost = {
     );
     if ("error" in r) return { error: `${r.error}; nothing was written` };
     const nextOnly = r.proposal.only;
-    const before = recordedIndex(description, { readOps: service.readOps });
     const after = recordedIndex(description, { readOps: r.readOps });
-    const writesBefore = new Set(service.only.filter((id) => recordedWrite(before, id)));
+    // Marked anew: an id `only` did not hold. A label taken off an id it held makes no new
+    // choice of writes, so it leaves `write` as it is.
     const writes = nextOnly.filter((id) => recordedWrite(after, id));
     const write = !writes.length
       ? false
-      : writes.some((id) => !writesBefore.has(id))
+      : writes.some((id) => !service.only.includes(id))
         ? true
         : service.write;
     /** @type {ServiceLineEdit[]} */
@@ -3312,6 +3360,14 @@ export const ApiHost = {
         error: `${name}: the new recording and the kept description hold more than ${MAX_RECORDED_OPERATIONS} operations together; the kept description stays`,
       };
     }
+    // A merge the reader refuses (a kept operation's derived value read from one the new
+    // recording changed) is said now, not after the user's `y`.
+    const back = readRecordedText(descriptionText(again.merged));
+    if ("error" in back) {
+      return {
+        error: `${name}: the new recording does not fit the operations it did not see; the kept description stays (:api record ${name} and use every part of the site again)`,
+      };
+    }
     // Behaviour 60: the values the new recording kept, against the file's lines.
     const diff = { ...again.diff, ...diffValues(service, seen.constants) };
     const only = narrowedOnly(service.only, diff);
@@ -3349,7 +3405,7 @@ export const ApiHost = {
    * @param {PreparedReplace} prepared
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async replaceRecorded(prepared) {
+  async replaceRecordedNow(prepared) {
     const { name, service } = prepared;
     const changedNow = {
       text: `${name} changed while you were asked; nothing was replaced`,
@@ -3452,11 +3508,24 @@ export const ApiHost = {
     await loadRecorded();
     // Decision 60: what the new recording did not see keeps its mark, under the description now
     // in force, whose key is that of its text.
-    const still = prepared.diff.stale ?? [];
+    // Recomputed now, not taken from the question: a call may have marked an operation the new
+    // recording did not see while the user was asked (security review).
+    const unseenIds = prepared.diff.unseen ?? [];
+    const still = [...staleOf(name, prepared.kept)].filter((id) => unseenIds.includes(id));
     if (still.length) {
       staleMarks.set(name, { description: sha256(freshText), ids: new Set(still) });
     } else staleMarks.delete(name);
-    for (const key of staleRuns.keys()) if (key.startsWith(`${name}\n`)) staleRuns.delete(key);
+    // The runs of an operation not seen go on under the new description, since its shape is the
+    // same; every other run starts again.
+    const keptKey = descriptionKey(prepared.kept);
+    for (const [key, run] of [...staleRuns]) {
+      if (!key.startsWith(`${name}\n`)) continue;
+      staleRuns.delete(key);
+      const [, from, id] = key.split("\n");
+      if (from === keptKey && id !== undefined && unseenIds.includes(id)) {
+        staleRuns.set(`${name}\n${sha256(freshText)}\n${id}`, run);
+      }
+    }
     await saveRecorded();
     const removed = prepared.diff.onlyGone.filter((id) => service.only.includes(id));
     const unseen = prepared.diff.unseen?.length ?? 0;
@@ -3466,10 +3535,10 @@ export const ApiHost = {
         (unseen
           ? `; ${unseen} operation${unseen === 1 ? "" : "s"} not seen stay${unseen === 1 ? "s" : ""} as ${unseen === 1 ? "it was" : "they were"}`
           : "") +
-        (still.length ? `; still stale: ${still.join(", ")}` : "") +
-        (removed.length ? `; agents can no longer call: ${removed.join(", ")}` : "") +
+        (still.length ? `; ${idList("still stale", still)}` : "") +
+        (removed.length ? `; ${idList("agents can no longer call", removed)}` : "") +
         (prepared.dropped.length
-          ? `; no longer labelled reads: ${prepared.dropped.join(", ")}`
+          ? `; ${idList("no longer labelled reads", prepared.dropped)}`
           : "") +
         (changes.length ? `; ${valuesWritten(changes.length)} (:api shows them)` : ""),
       error: false,

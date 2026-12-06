@@ -336,6 +336,15 @@ function group(ids, word) {
 }
 
 /**
+ * A group of ids as a notice names them: escaped, cut and at most MAX_SHOWN_IDS, the rest
+ * counted (`still stale: get-a, get-b`).
+ * @param {string} word @param {readonly string[]} ids
+ */
+export function idList(word, ids) {
+  return group(Array.isArray(ids) ? ids.map((id) => String(id ?? "")) : [], word);
+}
+
+/**
  * The diff as the notice at a recording's stop shows it, before its `y` and `n`:
  * `2 new, not kept: get-a, get-b · 1 changed: get-y · agents can no longer call: post-x`, each
  * empty group left out.

@@ -551,6 +551,28 @@ addShopTask(async function a_stale_operation_not_seen_again_stays_stale() {
   });
 });
 
+// Decision 60, security review: an operation marked stale while the question waits keeps its
+// mark through the `y`, since the new recording did not see it.
+addShopTask(async function a_mark_made_while_the_question_waits_stays() {
+  await withStaleShop(async (c) => {
+    await recordShopAgain();
+    await typeShopCommand("api record stop");
+    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.ok(!shopPromptText().includes("still stale"), "nothing was stale when asked");
+    await setShopDrift("html", { path: "/api/basket" });
+    await read(c, "get-api-basket");
+    await setShopDrift("off");
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "marked while asked");
+    EventUtils.synthesizeKey("y");
+    await until(
+      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+      "y replaces what it saw",
+    );
+    Assert.stringContains(shopNoticeText(), "; still stale: get-api-basket");
+    Assert.stringContains(await shopRow(), "stale (1 operation)", "the mark stays");
+  });
+});
+
 // Behaviour 30 with behaviour 4: a stop that is not the command (here its tab closing) asks too,
 // once no field of the window has the keys.
 addShopTask(async function a_stop_by_closing_its_tab_asks_too() {

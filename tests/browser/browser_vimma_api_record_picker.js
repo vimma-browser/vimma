@@ -385,6 +385,36 @@ addShopTask(async function p_on_a_kept_service_adds_and_drops_operations() {
   });
 });
 
+// Decision 61, security review: taking a read label off in a kept service's picker marks no
+// write anew, so `write` stays off; the label leaves read_ops and the operation asks as a write.
+addShopTask(async function taking_a_label_off_leaves_writes_off() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await selectPick(SEARCH);
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.marked, "the search is labelled");
+    EventUtils.synthesizeKey("k");
+    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+    EventUtils.sendString(PURPOSE);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText() === "kept shop: 2 reads", "the first keep");
+
+    await openPicker({ kept: true });
+    Assert.equal(pickRow(SEARCH)?.kind, "read, your label (POST)");
+    await selectPick(SEARCH);
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.kind === "write", "r takes the label off");
+    EventUtils.synthesizeKey("k");
+    await until(() => noticeText().startsWith("kept shop: 1 read, 1 write"), "k keeps at once");
+    const now = await IOUtils.readUTF8(toml);
+    Assert.stringContains(now, "write = false", "writes stay off");
+    Assert.stringContains(now, "read_ops = []", "the label is gone");
+    Assert.equal(ApiHost.service("shop")?.write, false);
+  });
+});
+
 // Security review: only Esc on the purpose prompt brings the picker back. A close for any other
 // reason, such as the user going to another tab, leaves the modal list closed, so that it never
 // stands over that tab or over a question that took the line. And `k` held in the picker types
