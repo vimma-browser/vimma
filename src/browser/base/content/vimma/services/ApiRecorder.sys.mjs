@@ -476,8 +476,9 @@ function allTabs() {
 }
 
 /**
- * The name of the kept recorded service of `site`, or null (decision 68): a new recording with no
- * name records it again, and one under another name says it is kept.
+ * The name of the kept recorded service of `site`, or null (decision 70): a new recording with no
+ * name records it again, and one under another name says it is kept. With several, the first by
+ * file name, the order `:api` lists them in.
  * @param {string} site
  */
 function keptName(site) {
@@ -1178,7 +1179,7 @@ export const ApiRecorder = {
    * off, a private window, MCP off, a recording already running, a tab outside every agent
    * container (decision 36: the agent workspace's own, or a conversation's), a page that is not
    * https or is on a local or unnamed host, and a name taken. Without a name, the kept recorded
-   * service of the tab's site is recorded again, or the site gives one (decision 68); `keptAs`
+   * service of the tab's site is recorded again, or the site gives one (decision 70); `keptAs`
    * names the kept service of the site that a recording under another name would sit beside.
    * @param {BrowserWindow} win @param {string | null} name
    * @returns {{ site: string, name: string, keptAs?: string } | { error: string }}
@@ -1199,7 +1200,7 @@ export const ApiRecorder = {
       };
     }
     const tab = win.gBrowser?.selectedTab;
-    // Decision 68: the user's refusal names the way to the agent workspace; an agent's tab is
+    // Decision 70: the user's refusal names the way to the agent workspace; an agent's tab is
     // always in an agent container, so checkTab's words stay for it.
     if (!tab || !isAgentContainer(tab.userContextId)) {
       return {

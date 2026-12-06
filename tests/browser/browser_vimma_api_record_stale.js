@@ -761,7 +761,7 @@ addShopTask(async function a_kept_service_records_again_only_on_its_site() {
   });
 });
 
-// Decision 68: on a site kept already, no name records the kept service again, and another
+// Decision 70: on a site kept already, no name records the kept service again, and another
 // name's question says the site is kept.
 addShopTask(async function a_kept_site_is_named_in_the_question() {
   await withStaleShop(async () => {

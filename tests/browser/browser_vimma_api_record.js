@@ -40,7 +40,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 
-// Decision 68: the risk first, then what is kept in a person's words.
+// Decision 70: the risk first, then what is kept in a person's words.
 const SENTENCES =
   "The site may not allow automated use and may restrict your account. Vimma keeps how its " +
   "requests are built, and of their values only fixed ones such as a store's id, which you see " +
@@ -72,12 +72,16 @@ async function agentTabOn(url) {
   return tab;
 }
 
-/** Why `:api record <name>` is refused in `win`, or "". @param {BrowserWindow} win */
-const refusalIn = (win, name = "shop") => {
+/**
+ * Why `:api record <name>` is refused in `win`, or "".
+ * @param {BrowserWindow} win @param {string | null} [name]
+ */
+const refusalIn = (win, name = /** @type {string | null} */ ("shop")) => {
   const r = ApiRecorder.check(win, name);
   return "error" in r ? r.error : "";
 };
-const refusal = (name = "shop") => refusalIn(/** @type {BrowserWindow} */ (window), name);
+const refusal = (name = /** @type {string | null} */ ("shop")) =>
+  refusalIn(/** @type {BrowserWindow} */ (window), name);
 
 // Behaviours 1 and 32: each refusal says why, before any question, and nothing is recorded.
 addShopTask(async function each_refusal_says_why_before_any_question() {
@@ -85,7 +89,7 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
   await withShopRecording("", async ({ dir }) => {
     const shop = await openShop();
 
-    // Decision 68: the refusal names the way to the agent workspace.
+    // Decision 70: the refusal names the way to the agent workspace.
     const elsewhere =
       "this tab is not in the agent workspace. :ws agent, open the site there, then record";
     Assert.equal(refusal(), elsewhere, "a tab of the user's own workspace");
@@ -113,12 +117,14 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
     );
     await showShopTab(plain);
     Assert.stringContains(refusal(), "the page is not https", "an http page");
+    Assert.stringContains(refusal(null), "the page is not https", "an http page, no name");
     const local = await agentTabOn("https://localhost/");
     await showShopTab(local);
     Assert.stringContains(refusal(), "localhost is a local address", "a local host");
     const ip = await agentTabOn("https://127.0.0.1/");
     await showShopTab(ip);
     Assert.stringContains(refusal(), "127.0.0.1 is a local address", "an IP address");
+    Assert.stringContains(refusal(null), "127.0.0.1 is a local address", "an IP, no name");
     await showShopTab(shop);
 
     // The name of a published service in apis/ is taken; a recording would replace its file.
@@ -138,6 +144,19 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
       "the name shop is taken by apis/shop.toml: choose another name",
       "a published service's name",
     );
+    // Decision 70: a name from the site that another service holds is refused, never changed.
+    await IOUtils.writeUTF8(
+      PathUtils.join(apis, "example.toml"),
+      'spec = "https://example.com/openapi.json"\nbase = "https://example.com"\n',
+    );
+    await ConfigHost.reload();
+    Assert.equal(
+      refusal(null),
+      "the name example is taken by apis/example.toml: choose another name",
+      "the site's name, taken",
+    );
+    await IOUtils.remove(PathUtils.join(apis, "example.toml"));
+    await ConfigHost.reload();
     Assert.deepEqual(
       ApiRecorder.check(window, "market"),
       { site: "example.com", name: "market" },
@@ -249,7 +268,7 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
   });
 });
 
-// Decision 68: `:api record` with no name asks with one from the tab's site, and `y` records
+// Decision 70: `:api record` with no name asks with one from the tab's site, and `y` records
 // under it.
 addShopTask(async function no_name_records_under_the_sites_name() {
   await installShop();

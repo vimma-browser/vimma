@@ -62,7 +62,7 @@ describe("parseApiCommand", () => {
     expect(parseApiCommand("record shop")).toEqual({ kind: "record", name: "shop" });
     expect(parseApiCommand("  record   my-shop2 ")).toEqual({ kind: "record", name: "my-shop2" });
     expect(parseApiCommand("record stop")).toEqual({ kind: "record-stop" });
-    // Decision 68: no name takes one from the tab's site.
+    // Decision 70: no name takes one from the tab's site.
     expect(parseApiCommand("record")).toEqual({ kind: "record", name: null });
     expect(parseApiCommand("  record ")).toEqual({ kind: "record", name: null });
     for (const text of ["record Shop", "record shop now", "record stop now", "record 1x"]) {
@@ -1121,7 +1121,7 @@ describe("the operations seen under only", () => {
 // says, with its reason for every stop but the command's.
 describe("the recording's question and stop notices", () => {
   test("the question names the site and the name, the risk first, then what is kept", () => {
-    // Decision 68: the risk first, and what is kept in a person's words.
+    // Decision 70: the risk first, and what is kept in a person's words.
     expect(recordQuestion("shop.example", "shop")).toBe(
       'Record shop.example as "shop"? The site may not allow automated use and may restrict ' +
         "your account. Vimma keeps how its requests are built, and of their values only fixed " +
@@ -1145,7 +1145,7 @@ describe("the recording's question and stop notices", () => {
     );
   });
 
-  // Decision 68: a name from the registrable domain, so that `:api record` alone is enough.
+  // Decision 70: a name from the registrable domain, so that `:api record` alone is enough.
   test("a recording's name from its site", () => {
     expect(recordName("k-ruoka.fi")).toBe("k-ruoka");
     expect(recordName("shop.example")).toBe("shop");
@@ -1155,10 +1155,17 @@ describe("the recording's question and stop notices", () => {
     // A name starts with a letter, and `stop` is the command.
     expect(recordName("1password.com")).toBe("site-1password");
     expect(recordName("stop.com")).toBe("stop-site");
+    expect(recordName("stop-.com")).toBe("stop-site");
     // At most 32 characters, and none ends with a hyphen.
     const long = recordName(`${"a".repeat(31)}-bcdef.com`);
     expect(long).toBe("a".repeat(31));
-    for (const site of ["k-ruoka.fi", "1password.com", `${"a".repeat(40)}.com`, "stop.com"]) {
+    for (const site of [
+      "k-ruoka.fi",
+      "1password.com",
+      `${"a".repeat(40)}.com`,
+      "stop.com",
+      "stop-.com",
+    ]) {
       expect(recordName(site)).toMatch(/^[a-z][a-z0-9-]{0,31}$/);
     }
   });

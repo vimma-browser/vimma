@@ -29,7 +29,7 @@ shop's page always sends, implemented behind the
 same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
 behind the same pref; decision 62's new recording that keeps what it did not see and decision
 63's picker of a kept service, implemented behind the same pref; decision 65's picker keys,
-`r` notice and default purpose, implemented behind the same pref; decision 68's start texts
+`r` notice and default purpose, implemented behind the same pref; decision 70's start texts
 and default name, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
@@ -134,7 +134,7 @@ agent-apis to be in force.
    conversation's own (M80), so the refusal that the tab is not in the agent workspace is
    said only of a tab outside them; decision 36. Since changed again: `:api record` with no
    name records the kept recorded service of the tab's site again, or takes the name from the
-   site, and the refusal outside the agent containers names `:ws agent`; decision 68.)
+   site, and the refusal outside the agent containers names `:ws agent`; decision 70.)
 2. Before the recording starts, Vimma shows a notice in its own interface and takes `y` or
    `n`:
 
@@ -144,7 +144,7 @@ agent-apis to be in force.
    ```
 
    (Since changed: the notice says that a few values the site sends every time are kept
-   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 68.)
+   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 70.)
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
@@ -1002,6 +1002,8 @@ the agent containers of decision 36.
     ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
+    (Since changed: the sentences of behaviour 2, in the words of decision 70.)
+
     Nothing is observed before the `y`. The `y` makes and lengthens no grant, and a count,
     `a`, `m` and `x` are no answer to it. The question is a checkpoint: a conversation's
     waits while its task runs, and an MCP agent's has the ask timeout (M74). After the `y`
@@ -1427,7 +1429,7 @@ value is kept.
     Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
-    (Since changed: the risk first, and what is kept in a person's words; decision 68.)
+    (Since changed: the risk first, and what is kept in a person's words; decision 70.)
 
 63. A parameter's value may be derived as a header's is (behaviour 27). A query parameter, a
     path parameter (`{p1}`), a top-level field of a JSON object body or a field of a form
@@ -3734,7 +3736,9 @@ the agent workspace. :ws agent, open the site there, then record`, because the c
       with a digit, `stop-site` for `stop`, at most 32 characters), because a name is one more
       thing to invent before the first recording, and the site's own name is what a user would
       type. The question shows the name, so the user sees it before `y` and can answer `n` and
-      type another. A name taken by another kind of service is refused as a typed one is;
+      type another. A name taken by another kind of service is refused as a typed one is.
+      With two kept recordings of one site, the first by file name is the one, as `:api`
+      lists them;
     - the question puts the risk first and says what is kept in plain words, the same two
       sentences in an agent's start (decision 30):
 

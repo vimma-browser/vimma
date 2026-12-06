@@ -50,7 +50,8 @@ to RA8 and RA12 hold as they are written.
   tool error of behaviour 5, which says that a recording comes first, through
   `vimma_api_record` or your `:api record <name>` (spec behaviours 1, 2, 5 and 54,
   decisions 1 and 29). `:api record` without a name takes it from the tab's site, as Vimma reads
-  it, or from the site's kept service, and the question shows it before your `y` (decision 68).
+  it, or from the site's kept service, and the question shows it before your `y`; a made-up name
+  another service holds is refused as a typed one is, so no file is replaced (decision 70).
   Full control (`:control on`, S13) can type the command and its `y` as it
   can any key; nothing less can. Only the agent role's `agent-api-record` names a recording, and
   the MCP instructions tell an agent to ask for one only when you have asked for it:
