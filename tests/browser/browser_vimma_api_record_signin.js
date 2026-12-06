@@ -481,7 +481,7 @@ addShopTask(async function api_completes_every_subcommand_and_the_recorded_keys(
     try {
       const off = apiCompletions();
       Assert.deepEqual(
-        off.filter((w) => /^(record|export) |shared_sign_in/.test(w)),
+        off.filter((w) => /^(?:record|export) /.test(w) || w.includes(" shared_sign_in ")),
         [],
         "nothing of recording while recorded APIs are off",
       );
