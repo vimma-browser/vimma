@@ -135,7 +135,7 @@ addShopTask(async function telemetry_posts_leave_no_shape_and_are_counted() {
   });
 });
 
-// Behaviour 66, decision 53, RA18: an OpenTelemetry export whose reply only acknowledges, and a
+// Behaviour 66, decision 54, RA18: an OpenTelemetry export whose reply only acknowledges, and a
 // tracker's JSON sent as text/plain to another host of the site with no header of its script, are
 // telemetry too; the shop's basket write and its own text/plain write are kept.
 addShopTask(async function acknowledged_exports_and_tracker_beacons_are_telemetry() {

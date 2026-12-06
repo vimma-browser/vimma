@@ -882,7 +882,7 @@ to RA8 and RA12 hold as they are written.
   [`a_check_that_fails_after_the_yes_sends_nothing`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_batch_fetches_for_each_request_before_its_question`](../../tests/browser/browser_vimma_api_record_derived.js).
 - RA18. What a recording leaves out, merges and reads as a read changes in these places
-  (spec behaviours 64 to 67 and 70, decisions 42 to 45 and 53), and in no other:
+  (spec behaviours 64 to 67 and 70, decisions 42 to 45 and 54), and in no other:
   - `card` in the path of a `GET` or `HEAD` no longer leaves the request out by itself. It
     still **must** when the path also holds credit, debit, payment, bank or saved, when it
     is in the plural in a segment after one that holds account, profile, user, customer,
@@ -922,7 +922,7 @@ to RA8 and RA12 hold as they are written.
     most), or when it is a `POST` whose body is JSON sent as `text/plain` to a host of the
     site other than the page's with no header but those the browser sets (cookies included)
     and `Content-Language`, and neither a top-level field of its body nor a literal segment
-    of its path is named for a search's words (decision 53). GraphQL by a bare id is never
+    of its path is named for a search's words (decision 54). GraphQL by a bare id is never
     telemetry, and an order or payment request in any of these forms is left out as one
     (RA7), since that exclusion is read first. Such a request gets no id, so no
     proposal or call can name an anti-bot sensor's post. A reply too long to read, or that
