@@ -293,6 +293,19 @@ addShopTask(async function a_find_marks_a_stale_operation() {
       list.result ?? {}
     ).services;
     Assert.equal(rows?.find((r) => r.name === "shop")?.stale, 1, "the row counts it");
+
+    // After a restart the mark comes from the profile: a find with the service named is the
+    // first thing an agent does, before any call or `:api` reads the marks.
+    await until(async () => {
+      const kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
+      return kept.shop?.ids.includes(PRODUCT);
+    }, "the mark is written");
+    await ApiHost.reloadRecordedForTests();
+    const again = await c.call("agent-api-find", { service: "shop", query: "products search" });
+    const after = String(/** @type {{ operations?: string }} */ (again.result ?? {}).operations)
+      .split("\n")
+      .find((l) => l.startsWith(`${PRODUCT}  `));
+    Assert.ok(after?.endsWith(mark), `still marked after a restart: ${after}`);
   });
 });
 

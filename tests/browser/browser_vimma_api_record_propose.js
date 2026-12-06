@@ -516,7 +516,7 @@ add_task(async function a_site_that_is_a_public_suffix_is_out_of_force() {
 });
 
 // Behaviour 14: `:api` lists the seen list as `recorded, not kept` and its view shows every seen
-// operation; `:api remove` forgets it, and moves a kept service's two files aside, which
+// operation; `:api remove` asks, then forgets it, and moves a kept service's two files aside, which
 // `:api restore` brings back.
 add_task(async function the_seen_list_in_api_and_remove_and_restore() {
   await withRecorded({}, async (paths) => {
@@ -529,8 +529,11 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
       lines.includes(`operation | POST /api/basket/items · write · seen 2 times · id ${WRITE}`),
       lines.join("\n"),
     );
+    // Decision 64: a recording that was not kept is asked about, since nothing brings it back.
     await runCommand("api remove shop");
-    await until(() => noticeText().includes("shop:"), "the remove's notice");
+    await until(() => promptText().includes("forget the recording shop"), "the question");
+    EventUtils.synthesizeKey("y", {});
+    await until(() => noticeText().includes("shop: recording forgotten"), "the remove's notice");
     Assert.equal(ApiRecorder.seen("shop"), null, "the seen list is forgotten");
 
     seedShopSeen();

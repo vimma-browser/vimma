@@ -4565,7 +4565,7 @@ services after the ones that take a name.
 | `:api set <name> write on`    | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
 | `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base`.                |
-| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
+| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token, or forgets a recording not kept.      |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
 | `:api refresh [<name>]`       | Downloads the service's description again (every kept one without a name) and says what changed.       |
@@ -5053,16 +5053,25 @@ question waits in its conversation for as long as the task runs:
 
   Under a grant a change's question offers `m this and 50 more like it`; each change that `m`
   then lets through is a notice with what it sent, such as
-  `shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)`. Vimma's
-  own agent is given the API tools from the step after its recording starts, and in the
-  conversation's later tasks while that recording waits to be proposed, so "propose what you
-  recorded" in a new message works too.
+  `shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)`.
 
-- **Until you keep it, a recording waits in memory** and is gone when Vimma quits. Its stop
-  says so and names the two ways to keep it:
+- Vimma's own agent is given the API tools from the step after its recording starts, and in
+  the conversation's later tasks while that recording waits to be proposed, so "propose what
+  you recorded" in a new message works too.
+
+- **Until you keep it, a recording waits for 7 days**, also across a restart, so quitting
+  Vimma does not lose it. Its stop says so and names the two ways to keep it:
 
   ```text
-  recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+  recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
+  ```
+
+  It waits in your profile, in a file only you can read, with the values it kept, and goes
+  when you keep it, record that name again, or after 7 days. `:api remove shop` forgets it
+  sooner; it asks first, since nothing brings a forgotten recording back:
+
+  ```text
+  forget the recording shop (3 operations, not kept)? it cannot be brought back y/N
   ```
 
 - **Values the site sends every time** let the agent's calls work where the shapes alone
@@ -5116,7 +5125,7 @@ question waits in its conversation for as long as the task runs:
   those, and its stop says so, as the agent's result and `:api`'s view of it do:
 
   ```text
-  recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+  recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
   ```
 
   The agent then uses the site's pages for that part. Of a request to another host Vimma
