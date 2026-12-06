@@ -24,7 +24,7 @@ keep of behaviour 59, the showing of behaviour 60 with a new recording's diff an
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
 behaviour 63 (Delivery 7.4), and decision 53's JSON list bodies, implemented behind the same pref;
-the rest not built:
+decision 56's rule for a published body, implemented in every build; the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,
@@ -3201,6 +3201,28 @@ Facts of other tools:
     hosts, because the line is read in a notice and at the head of a find. The accepted
     risk: a host whose calls are named as a search's (`/query` of an analytics service)
     takes a place from a busier one, which is then counted among the rest.
+56. **A published write whose body is not a JSON object asks every time, as a recorded list
+    body does.** Decision 49's rules read a body by its fields, and a list, a string or a number
+    has none, so an allowance made on such a body would compare nothing of what a later one
+    holds. Vimma builds a published operation's body from an object today, a JSON object or a
+    form's fields, and refuses a list before anything is asked; the allowance now checks the
+    body it is given for itself, because the gate holds the request as it is, whatever made
+    it, and a rule that rests on another module's check stops holding when that module
+    changes. So the body is read by the type it is sent with: a JSON body only as the object
+    Vimma writes (the text `JSON.stringify` makes, since a byte order mark, spacing or a name
+    sent twice may read otherwise on a server than in Vimma), and a form body as the object its
+    fields were made from, `items[0][price]` as a list of lines and `metadata[key]` as an
+    object, so that decision 49's bounds hold for a form's lines as for a JSON body's. A covered
+    form also has the field paths of the one asked, at every depth, because some servers read
+    an object under brackets as a list too (`items[new_1]`), so new keys there would be new
+    lines. A JSON body that is not an object, a form whose names do not make one object (a name
+    that is a value in one field and holds fields in another, a bracket outside the form
+    `name[a][b]`, an index of digits that Vimma does not write such as `00`), and a body of
+    another type offer no `m` and are never covered, for decision 48's reason: a write that can
+    carry many lines at once is shown each time. Form bodies keep `m`, because services such as
+    payment providers' APIs send their writes that way. Rejected: extending decision 49's kinds
+    to a top-level list, because a list's elements are the lines whose number changes, the same
+    open question decision 48 leaves.
 
 ## Security and privacy
 
@@ -3942,6 +3964,14 @@ fields on the question, more than 32 refused), `api-allowance.test.ts` (no `m`, 
 `control-v2.test.ts` and `api-batch.test.ts` (an object or a list of objects), `vimma-ctl`'s
 argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 (`a_list_body_is_callable_and_asks_every_time`).
+
+Decision 56 (a published body that is not a JSON object): `api-allowance.test.ts` (a list, a
+string, a number, a boolean or null offers no `m`, and an allowance held for a list covers no
+later list; a form's numbered fields held to a list's bound and its bracketed names to an
+object's fields, a covered form with the field paths asked, and names a server reads
+otherwise refused; a body read by its type, as JSON exactly as Vimma writes it), and
+`browser_vimma_agent_apis_allowance.js` (`a_list_body_is_refused_unasked_and_keeps_the_allowance`:
+the list refused before anything is asked, which the decision builds on).
 
 ## Docs and changelog
 
