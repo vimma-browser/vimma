@@ -2466,9 +2466,12 @@ function recordedReply(outcome, net, asked, recorded, read, keep, agentArgs = fa
     const stale = staleError(asked.name, operation.id);
     // A JSON reply of 2xx answers a write that was carried out. A redirect, which is not
     // followed (RA9), and a page where JSON was expected (a challenge may stand in front of the
-    // site) say less; a persisted-query error says the site ran nothing.
+    // site) say less; a persisted-query error and a rejected document say the site ran nothing.
     const made =
-      read || net.status >= 400 || drift?.signal === "persisted-query"
+      read ||
+      net.status >= 400 ||
+      drift?.signal === "persisted-query" ||
+      drift?.signal === "graphql-document"
         ? ""
         : net.status < 300 && drift?.signal !== "not-json"
           ? "was"

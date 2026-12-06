@@ -3125,7 +3125,8 @@ Facts of other tools:
     unknown persisted query, and a GraphQL error whose code says the server rejects the
     document (`GRAPHQL_VALIDATION_FAILED`, `GRAPHQL_PARSE_FAILED`), which counts towards the
     three whatever the status, because the document is the recording's and a variable's own
-    error has another code (`BAD_USER_INPUT`). The cost is a site that changes an operation so
+    error has another code (`BAD_USER_INPUT`); a server that reports a mistyped variable as a
+    validation failure counts the agent's value again, as before this decision. The cost is a site that changes an operation so
     that every call of it gets a 4xx: an operation that always takes the agent's arguments (a
     search) is then never marked, and each call returns the site's 4xx to the agent, which the
     agent instructions send to the pages after a failure that is not about its arguments; the
