@@ -19,10 +19,10 @@ time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the
 of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behaviour 65
 (Delivery 7.6), behaviour 66 (Delivery 7.7), behaviour 68 (Delivery 7.10) and behaviour 69
 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the
-keep of behaviour 59, the showing of behaviour 60 but in a new recording's diff, the sending of
-behaviour 61 and the notice of behaviour 62, and behaviour 67 with behaviour 70's rule for
-GraphQL by a bare id (Delivery 7.8), implemented behind the same pref; the diff's values and the
-rest not built:
+keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
+`y` writes, the sending of behaviour 61 and the notice of behaviour 62, and behaviour 67 with
+behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), implemented behind the same pref;
+the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
 in, the operation index of agent-apis out; `config/apis-file.mjs` for `source`,

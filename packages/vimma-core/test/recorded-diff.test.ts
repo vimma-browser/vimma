@@ -12,6 +12,7 @@ import {
   callShape,
   diffDescriptions,
   diffText,
+  diffValues,
   droppedRelabels,
   narrowedOnly,
   narrowedReadOps,
@@ -221,6 +222,200 @@ describe("a kept media type in the diff (behaviour 60)", () => {
     );
     // The same type on both sides names nothing.
     expect(diffDescriptions(fresh, fresh, [READ])).toEqual(none);
+  });
+});
+
+// Behaviour 60, decision 40 (RA16): the kept values a new recording adds or changes are listed
+// with the old and the new value, so that a `y` writes nothing the question did not show; no line
+// is removed, since a line may be the user's own; and a value that would be a new line of a full
+// table is counted as not written, so that a `y` never leaves a file its reader refuses.
+describe("the kept values in the diff (behaviour 60)", () => {
+  const file = {
+    headers: [["x-shop-build", "25103"]] as [string, string][],
+    defaults: [
+      ["source", "webshop"],
+      ["companyId", 1],
+      ["mine", "by hand"],
+    ] as [string, string | number | boolean][],
+  };
+
+  test("lists each value added or changed with the old one, and removes none", () => {
+    const fresh = {
+      headers: [["X-Shop-Build", "25104"]] as [string, string][],
+      defaults: [
+        ["source", "webshop"],
+        ["companyId", 2],
+        ["storeId", "K204"],
+      ] as [string, string | number | boolean][],
+      more: 0,
+    };
+    const diff = diffValues(file, fresh);
+    expect(diff).toEqual({
+      values: [
+        { table: "defaults", name: "companyId", was: 1, value: 2 },
+        { table: "defaults", name: "storeId", was: null, value: "K204" },
+        // A header's name in any case is the file's line, which keeps its spelling.
+        { table: "headers", name: "x-shop-build", was: "25103", value: "25104" },
+      ],
+    });
+    expect(diffText({ ...none, ...diff })).toBe(
+      "3 values the site sent every time: companyId 2 (was 1), storeId K204 (new), " +
+        "x-shop-build 25104 (was 25103)",
+    );
+    // The same values, and values the file has that the new recording lacks, write nothing.
+    expect(diffValues(file, { headers: [], defaults: [["source", "webshop"]], more: 0 })).toEqual(
+      {},
+    );
+    expect(diffValues(file, { ...file, more: 0 })).toEqual({});
+  });
+
+  test("a value of another JSON type is a change, its text in quotes", () => {
+    const diff = diffValues(
+      { headers: [], defaults: [["page", "24"]] },
+      { headers: [], defaults: [["page", 24]], more: 0 },
+    );
+    expect(diff.values).toEqual([{ table: "defaults", name: "page", was: "24", value: 24 }]);
+    expect(diffText({ ...none, ...diff })).toBe(
+      '1 value the site sent every time: page 24 (was "24")',
+    );
+  });
+
+  test("a value past a full table's cap is not written and is counted", () => {
+    const full = {
+      headers: Array.from({ length: 8 }, (_, i) => [`X-H${i}`, "1"]) as [string, string][],
+      defaults: Array.from({ length: 15 }, (_, i) => [`d${i}`, "1"]) as [string, string][],
+    };
+    const diff = diffValues(full, {
+      headers: [
+        ["X-H0", "2"],
+        ["X-New", "1"],
+      ],
+      defaults: [
+        ["a", "1"],
+        ["b", "1"],
+        ["c", "1"],
+      ],
+      more: 0,
+    });
+    // A changed line of a full table is written; a new one is not, past the cap.
+    expect(diff).toEqual({
+      values: [
+        { table: "defaults", name: "a", was: null, value: "1" },
+        { table: "headers", name: "X-H0", was: "1", value: "2" },
+      ],
+      full: [
+        ["defaults", 2],
+        ["headers", 1],
+      ],
+    });
+    expect(diffText({ ...none, ...diff })).toBe(
+      '2 values the site sent every time: a "1" (new), X-H0 2 (was 1) · ' +
+        "2 values not written: [defaults] is full · 1 value not written: [headers] is full",
+    );
+  });
+
+  test("every value is listed whole, none counted, each name and value escaped (M90)", () => {
+    const defaults = Array.from(
+      { length: 16 },
+      (_, i) => [`d${i}`, `v${i}`] as [string, string | number | boolean],
+    );
+    const text = diffText({
+      ...none,
+      ...diffValues({ headers: [], defaults: [] }, { headers: [], defaults, more: 0 }),
+    });
+    for (const [name, value] of defaults) expect(text).toContain(`${name} ${value} (new)`);
+    const odd = diffText({
+      ...none,
+      ...diffValues(
+        { headers: [], defaults: [] },
+        {
+          headers: [["X-A", "a, b (was c) - d"]],
+          defaults: [["q", `${"z".repeat(200)}-end`]],
+          more: 0,
+        },
+      ),
+    });
+    expect(odd).toContain('X-A "a, b (was c) - d" (new)');
+    expect(odd).toContain(`q ${"z".repeat(200)}-end (new)`);
+    expect(odd.replace(/[·…]/g, "")).toMatch(/^[\x20-\x7e]*$/);
+  });
+
+  // Review of this change: a line the file's reader would refuse is never offered, since its `y`
+  // would fail on every new recording; it is counted as not written instead.
+  test("a value whose line the file's reader refuses is counted, never written", () => {
+    const diff = diffValues(
+      { headers: [], defaults: [], tokenHeader: "X-Api-Key" },
+      {
+        headers: [
+          [`X-${"a".repeat(70)}`, "1"],
+          ["x-api-key", "1"],
+          ["X-Ok", "1"],
+        ],
+        defaults: [
+          ["_method", "DELETE"],
+          ["ok", "1"],
+        ],
+        more: 0,
+      },
+    );
+    expect(diff).toEqual({
+      values: [
+        { table: "defaults", name: "ok", was: null, value: "1" },
+        { table: "headers", name: "X-Ok", was: null, value: "1" },
+      ],
+      refused: [
+        ["defaults", 1],
+        ["headers", 2],
+      ],
+    });
+    expect(diffText({ ...none, ...diff })).toBe(
+      '2 values the site sent every time: ok "1" (new), X-Ok 1 (new) · ' +
+        "1 value not written: [defaults] refuses its name · " +
+        "2 values not written: [headers] refuses their names",
+    );
+  });
+
+  // A header's value is always text; a default's string that reads as a number or a boolean is
+  // quoted, so that it is not taken for the number the file would not hold.
+  test("a name or value is shown whole, and a string that reads as a number in quotes", () => {
+    const name = `filter${"x".repeat(56)}[${"y".repeat(30)}]`;
+    const text = diffText({
+      ...none,
+      ...diffValues(
+        { headers: [], defaults: [] },
+        {
+          headers: [],
+          defaults: [
+            [name, "true"],
+            ["n", 24],
+          ],
+          more: 0,
+        },
+      ),
+    });
+    expect(text).toBe(`2 values the site sent every time: "${name}" "true" (new), n 24 (new)`);
+  });
+
+  test("never throws on values of the wrong shape", () => {
+    expect(diffValues(null as never, undefined as never)).toEqual({});
+    expect(
+      diffValues({ headers: [["X-A", "1"]], defaults: [] }, {
+        headers: "x",
+        defaults: [null, ["a"]],
+      } as never),
+    ).toEqual({});
+  });
+
+  test("the question says that a yes writes them", () => {
+    const diff = {
+      ...none,
+      values: [{ table: "defaults" as const, name: "storeId", was: "K204", value: "K205" }],
+    };
+    expect(replaceQuestion({ name: "shop", site: "shop.example", diff })).toBe(
+      "shop was recorded again on shop.example: 1 value the site sent every time: storeId K205 " +
+        "(was K204). Replace the kept description and write the values? Nothing is added to " +
+        "only.   y replace · n keep the old one",
+    );
   });
 });
 

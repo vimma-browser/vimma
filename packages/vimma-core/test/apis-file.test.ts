@@ -780,6 +780,107 @@ describe("editServiceFile", () => {
     }
   });
 
+  // recorded-apis behaviour 60, decision 40 (RA16): the `y` to a new recording's diff writes
+  // the values it listed, each by its line alone: a changed line in place with its comment, a
+  // new one after its table's last line, a table the file lacks at its end; no line is removed,
+  // and a published service's file, a line the edit cannot rewrite and a full table are refused.
+  test("the y to a new recording's diff writes the kept values it listed, line by line", () => {
+    const base =
+      'source = "recorded"\nsite = "shop.example"\nonly = ["get-a"]\nread_ops = ["get-a"]\n' +
+      "write = false\n";
+    const values = (
+      defaults: [string, string | number | boolean][],
+      headers: [string, string][] = [],
+    ) => ({ values: { defaults, headers }, recorded: true });
+    // Neither table yet: each is added at the end, its names quoted as a keep writes them.
+    const added = editServiceFile(
+      "shop.toml",
+      base,
+      [],
+      values(
+        [
+          ["storeId", "K204"],
+          ["filter[q]", "all"],
+          ["companyId", 1],
+          ["fresh", true],
+        ],
+        [["X-Shop-Build", "25104"]],
+      ),
+    );
+    expect(textOf(added)).toBe(
+      `${base}\n[defaults]\nstoreId = "K204"\n"filter[q]" = "all"\ncompanyId = 1\nfresh = true\n` +
+        '\n[headers]\nX-Shop-Build = "25104"\n',
+    );
+    expect(parseServiceFile("shop.toml", textOf(added), { recorded: true }).service).toMatchObject({
+      defaults: [
+        ["storeId", "K204"],
+        ["filter[q]", "all"],
+        ["companyId", 1],
+        ["fresh", true],
+      ],
+      headers: [["X-Shop-Build", "25104"]],
+    });
+    // A line in place, its comment and quoting kept; a new one after the table's last line; the
+    // user's own line stays; read_ops narrowed in the same edit.
+    const tables =
+      '\n[defaults]\n"source" = "webshop" # the shop\nmine = "by hand"\n\n# build\n' +
+      '[headers]\n"x-shop-build" = "25103"\n';
+    const r = editServiceFile(
+      "shop.toml",
+      base + tables,
+      [{ key: "read_ops", value: [] }],
+      values(
+        [
+          ["source", "app"],
+          ["storeId", "K204"],
+        ],
+        [["x-shop-build", "25104"]],
+      ),
+    );
+    expect(textOf(r)).toBe(
+      base.replace('read_ops = ["get-a"]', "read_ops = []") +
+        '\n[defaults]\n"source" = "app" # the shop\nmine = "by hand"\nstoreId = "K204"\n\n' +
+        '# build\n[headers]\n"x-shop-build" = "25104"\n',
+    );
+    // Only a recorded service's file holds them.
+    expect(
+      editServiceFile(
+        "pets.toml",
+        FILE,
+        [],
+        values([["storeId", "K204"]]) as Parameters<typeof editServiceFile>[3],
+      ),
+    ).toEqual({
+      error: "apis/pets.toml: [defaults] is not set by a command; change it in the file",
+    });
+    // A table written inline, and a line past the reader's cap, are refused, nothing written.
+    expect(
+      editServiceFile(
+        "shop.toml",
+        `${base}defaults = { source = "webshop" }\n`,
+        [],
+        values([["storeId", "K204"]]),
+      ),
+    ).toEqual({
+      error: "apis/shop.toml: [defaults] is not a plain table; change it in the file",
+    });
+    const full = Array.from({ length: 8 }, (_, i) => `"X-H${i}" = "1"`).join("\n");
+    expect(
+      editServiceFile(
+        "shop.toml",
+        `${base}\n[headers]\n${full}\n`,
+        [],
+        values([], [["X-New", "1"]]),
+      ),
+    ).toEqual({
+      error: "apis/shop.toml would not read as a service with that change; nothing was written",
+    });
+    // A name the reader refuses is never written either.
+    expect(editServiceFile("shop.toml", base, [], values([], [["Cookie", "a"]]))).toEqual({
+      error: "apis/shop.toml would not read as a service with that change; nothing was written",
+    });
+  });
+
   test("confirm, set write and set auth each rewrite one line and keep the rest", () => {
     // confirm: the proposed line goes, and nothing else changes.
     const confirmed = textOf(edit(FILE, [{ key: "proposed", value: null }]));
