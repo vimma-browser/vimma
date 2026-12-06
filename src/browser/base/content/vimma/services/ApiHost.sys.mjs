@@ -3802,6 +3802,19 @@ export const ApiHost = {
   },
 
   /**
+   * Whether the recorded operation `id`, in force for a caller, is outside the kept file of
+   * `name`: only a widening that caller tries adds such an operation, and it reads only until
+   * `:api keep` writes it (recorded-apis behaviour 19), as a try's do. Read from the file rather
+   * than from the widening, so that a widening that ends while a call waits still counts.
+   * `isTried` is false for a widening of a kept file, so a call checks this as well.
+   * @param {string} name @param {string} id
+   */
+  outsideKept(name, id) {
+    const kept = serviceNamed(name);
+    return !!kept && isRecorded(kept) && !(kept.only ?? []).includes(id);
+  },
+
+  /**
    * Whether a try of that name, running or ended, is held (`:api token`'s refusal, behaviour 31).
    * @param {string} name
    */

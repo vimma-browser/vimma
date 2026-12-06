@@ -3806,11 +3806,13 @@ Written first and seen to fail, in the phase that builds each part.
   asks with no command typed; `:api keep` after a try writes the same; a kept widening
   that adds a write turns writes on when `only` held none, one that adds a read leaves
   `write = false` as the user set it, and one that adds a write beside writes the user
-  turned off leaves them off and names `:api set <name> write on`; a write a tried
-  widening adds is refused until it is kept; the picker's keep with a write marked;
+  turned off leaves them off and names `:api set <name> write on`; the picker's keep with a
+  write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.
-- `browser_vimma_api_record_call.js`: a read with the container's cookies; under a grant no
+- `browser_vimma_api_record_call.js`: a write a widening tried on a kept file with writes on
+  adds is refused alone and in a batch, before anything is asked or sent, until it is kept,
+  while the file's own write still asks; a read with the container's cookies; under a grant no
   read asks, the first of a connection included, and without a grant a read's question
   names the sign-in; a write asked without a grant with `y` and `n` only, a batch; a conversation's read with the
   cookies of its own container and none of the agent workspace's or of a second
