@@ -34,7 +34,9 @@ import { searchName } from "./api-words.mjs";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
+  OWN_BODY_TYPES,
   OriginValues,
+  keptBodyType,
   keptMediaType,
   nameRefused,
 } from "./recorded-constants.mjs";
@@ -47,6 +49,7 @@ import {
   MAX_RECORDED_OPERATIONS,
   MAX_SHAPE_FIELDS,
   SHAPE_LEVELS,
+  bodyFormat,
   descriptionText,
   isOwnHost,
   isBatch,
@@ -1071,6 +1074,9 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string | null | undefined} accept  the `Accept` every request that a script set one
  *   for carried, as keptMediaType keeps it; undefined: none was set; null: one broke the rule, or
  *   two differed
+ * @property {string | null | undefined} contentType  the `Content-Type` every request that sent
+ *   a body a call sends again carried, as keptBodyType keeps it (behaviour 56); undefined: no
+ *   such body; null: one broke the rule, or two differed
  * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
@@ -1295,6 +1301,7 @@ function heldOf(r) {
     query,
     headers,
     accept: acceptOf(o.requestHeaders),
+    contentType: bodyTypeOf(r, body, gql),
     body,
     graphql: gql,
     ok: status >= 200 && status <= 299,
@@ -1325,6 +1332,24 @@ function acceptOf(requestHeaders) {
     .map((pair) => pair[1]);
   if (values.length === 0 || (values.length === 1 && values[0] === "*/*")) return undefined;
   return values.length === 1 ? keptMediaType(values[0], { list: true }) : null;
+}
+
+/**
+ * The `Content-Type` of a request's body as Held keeps it (behaviour 56): of a body a call sends
+ * again, a JSON object, JSON sent as text, a form or GraphQL by POST, held to the format it was
+ * read as; undefined for no such body.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ * @param {Held["body"]} body @param {Held["graphql"]} gql
+ * @returns {Held["contentType"]}
+ */
+function bodyTypeOf(r, body, gql) {
+  if (r.bodyText === null) return undefined;
+  const format = bodyFormat({
+    kind: gql ? "graphql" : "rest",
+    body: gql ? null : body,
+    graphql: gql ? { transport: gql.transport } : undefined,
+  });
+  return format === null ? undefined : keptBodyType(r.contentType, format);
 }
 
 /**
@@ -1555,6 +1580,7 @@ function combine(a, b) {
     query: new Set([...a.query, ...b.query].slice(0, MAX_NAMES)),
     headers,
     accept: joinAccept(a.accept, b.accept),
+    contentType: joinAccept(a.contentType, b.contentType),
     body,
     graphql,
     ok: reply.ok,
@@ -1662,6 +1688,24 @@ function heldRead(h, notByGet) {
 }
 
 /**
+ * An operation's kept `Content-Type` (behaviour 56), left out when it is the type a call sends its
+ * body with anyway, so that the description of a site that sends Vimma's own types is unchanged.
+ * @param {Held} h @returns {{ contentType?: string }}
+ */
+function ownContentType(h) {
+  if (typeof h.contentType !== "string") return {};
+  const format = bodyFormat({
+    kind: h.kind,
+    body: h.graphql ? null : h.body,
+    graphql: h.graphql ? { transport: h.graphql.transport } : undefined,
+  });
+  if (format === null || keptBodyType(h.contentType, format) !== h.contentType) return {};
+  return h.contentType.toLowerCase() === OWN_BODY_TYPES[format].toLowerCase()
+    ? {}
+    : { contentType: h.contentType };
+}
+
+/**
  * @param {Held} h @param {string} id @param {ReadonlySet<string>} notByGet  as heldRead's
  * @returns {RecordedOperation}
  */
@@ -1680,6 +1724,7 @@ function operationOf(h, id, notByGet) {
     query: [...h.query].sort(),
     headers: [...h.headers.values()].sort(),
     ...(typeof h.accept === "string" ? { accept: h.accept } : {}),
+    ...ownContentType(h),
     body: g ? null : h.body,
     ...(g && {
       graphql: {
@@ -2014,9 +2059,12 @@ export class RecordingShapes {
     const derived = this.#derive.sources(operations, idOf);
     const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
-      const { accept, ...rest } = op;
+      const { accept, contentType, ...rest } = op;
       // Test 2 for a kept media type, against every value the recording saw (behaviour 56).
-      const kept = accept !== undefined && !this.#origin.taints(accept) ? { accept } : {};
+      const kept = {
+        ...(accept !== undefined && !this.#origin.taints(accept) ? { accept } : {}),
+        ...(contentType !== undefined && !this.#origin.taints(contentType) ? { contentType } : {}),
+      };
       const derivedParams = params.get(op.id);
       return {
         ...rest,

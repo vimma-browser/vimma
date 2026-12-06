@@ -229,6 +229,18 @@ describe("a kept media type in the diff (behaviour 60)", () => {
     // The same type on both sides names nothing.
     expect(diffDescriptions(fresh, fresh, [READ])).toEqual(none);
   });
+
+  test("names each operation whose body's Content-Type a y would change", () => {
+    const TYPE = "application/vnd.shop+json";
+    const kept = changed(WRITE, (op) => (op.contentType = "application/json;charset=UTF-8"));
+    const fresh = changed(WRITE, (op) => (op.contentType = TYPE));
+    const diff = diffDescriptions(kept, fresh, [WRITE]);
+    expect(diff.media).toEqual([[WRITE, TYPE, "Content-Type"]]);
+    expect(diffText(diff)).toBe(`1 changed: ${WRITE} · ${WRITE} sends Content-Type ${TYPE}`);
+    expect(diffText(diffDescriptions(fresh, shop(), [WRITE]))).toBe(
+      `1 changed: ${WRITE} · ${WRITE} no longer sends Content-Type`,
+    );
+  });
 });
 
 // Behaviour 60, decision 40 (RA16): the kept values a new recording adds or changes are listed

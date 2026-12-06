@@ -13,7 +13,7 @@
  */
 
 import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
-import { keptMediaType } from "./recorded-constants.mjs";
+import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
 import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.mjs";
 
 export const DESCRIPTION_FORMAT = 1;
@@ -110,6 +110,9 @@ export const AGE_WARNING_DAYS = 30;
  * @property {string[]} headers  names of the request headers the page's script set, sorted
  * @property {string} [accept]  the `Accept` the page's script set, as keptMediaType keeps it
  *   (behaviour 56): a call sends it in place of Vimma's own; absent when none was kept
+ * @property {string} [contentType]  the `Content-Type` of the body the page's script sent, as
+ *   keptBodyType keeps it for the operation's bodyFormat (behaviour 56): a call sends its body
+ *   under it; absent when none was kept, or when it is the type a call sends anyway
  * @property {RecordedBody | null} body  null: no body was sent
  * @property {GraphqlShape} [graphql]  with kind "graphql" only
  * @property {number} status  the status last seen; drift compares its class
@@ -153,6 +156,7 @@ const OPERATION_KEYS = [
   "query",
   "headers",
   "accept",
+  "contentType",
   "body",
   "graphql",
   "status",
@@ -266,6 +270,9 @@ function operationOut(op) {
     ["query", [...op.query].sort(byCode)],
     ["headers", [...op.headers].sort(byCode)],
     ...(op.accept === undefined ? [] : [/** @type {[string, unknown]} */ (["accept", op.accept])]),
+    ...(op.contentType === undefined
+      ? []
+      : [/** @type {[string, unknown]} */ (["contentType", op.contentType])]),
     [
       "body",
       op.body === null
@@ -623,6 +630,22 @@ function checkPath(path, where) {
 }
 
 /**
+ * The format of the body a call of `op` sends (behaviour 56), which its kept `Content-Type` must
+ * name: a JSON object, or GraphQL by POST, is `json`; JSON the page sent as text/plain is `text`;
+ * a form is `form`. Null when a call sends no body: none, one Vimma does not send, or GraphQL by
+ * GET.
+ * @param {{ kind: string, body: RecordedBody | null, graphql?: { transport: string } }} op
+ * @returns {import("./recorded-constants.mjs").BodyFormat | null}
+ */
+export function bodyFormat(op) {
+  const body = op?.body;
+  if (body?.type === "json") return body.contentType === "text/plain" ? "text" : "json";
+  if (body?.type === "form") return "form";
+  if (body === null && op.kind === "graphql" && op.graphql?.transport === "post") return "json";
+  return null;
+}
+
+/**
  * @param {unknown} value
  * @param {string} where
  */
@@ -819,11 +842,12 @@ function checkOperation(value, site, index) {
       (k) =>
         k !== "graphql" &&
         k !== "accept" &&
+        k !== "contentType" &&
         k !== "failed" &&
         k !== "created" &&
         k !== "derivedParams",
     ),
-    ["graphql", "accept", "failed", "created", "derivedParams"],
+    ["graphql", "accept", "contentType", "failed", "created", "derivedParams"],
   );
   if (typeof op.id !== "string" || !RECORDED_ID.test(op.id)) {
     refuse(`operation ${index + 1} has an id that is not 1 to 100 of A-Z a-z 0-9 _ . / : -`);
@@ -856,6 +880,20 @@ function checkOperation(value, site, index) {
     refuse(`${where} accept is not a media type Vimma keeps`);
   }
   checkBody(op.body, where);
+  // Behaviour 56 again: a type only for a body a call sends, and of the format it was read as.
+  if (Object.hasOwn(op, "contentType")) {
+    const format = bodyFormat(/** @type {RecordedOperation} */ (/** @type {unknown} */ (op)));
+    if (format === null) refuse(`${where} has a contentType but sends no body`);
+    if (
+      typeof op.contentType !== "string" ||
+      keptBodyType(
+        op.contentType,
+        /** @type {import("./recorded-constants.mjs").BodyFormat} */ (format),
+      ) !== op.contentType
+    ) {
+      refuse(`${where} contentType is not a media type Vimma keeps for its body`);
+    }
+  }
   // A GET or HEAD sends no body: one in the file would be sent as a read, unasked.
   if (op.body !== null && (op.method === "GET" || op.method === "HEAD")) {
     refuse(`${where} is a ${op.method} with a body`);

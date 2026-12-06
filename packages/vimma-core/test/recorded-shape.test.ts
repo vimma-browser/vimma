@@ -2268,6 +2268,224 @@ describe("a script-set Accept is kept with its operation (behaviour 56, decision
   });
 });
 
+// Behaviour 56's second half: the Content-Type of a body Vimma sends again, kept by the rule of
+// the Accept and held to the format the body was read as, so that a call reaches the same parser.
+describe("a body's Content-Type is kept with its operation (behaviour 56, decision 38)", () => {
+  const post = (contentType: string, body: string | null, over: Partial<Observation> = {}) =>
+    obs({
+      method: "POST",
+      url: "https://shop.example/api/list/items",
+      requestHeaders: [["Cookie", "sid=kx81secretvalue; store=K204"]],
+      requestContentType: contentType,
+      requestBody: body,
+      ...over,
+    });
+  const json = JSON.stringify({ product: 3, quantity: 1 });
+  const op = (shapes: RecordingShapes) => byId(shapes, "post-api-list-items");
+
+  test("a site's own JSON type is kept from one request, its spaces dropped, and stays callable", () => {
+    const kept = op(record(post("application/vnd.shop.list+json; version=1", json)));
+    expect(kept).toMatchObject({
+      callable: true,
+      contentType: "application/vnd.shop.list+json;version=1",
+      body: { type: "json", fields: { product: "number", quantity: "number" } },
+    });
+    expect(kept.body).not.toHaveProperty("contentType");
+  });
+
+  test("JSON as text and a form keep their own type too, with its charset", () => {
+    expect(op(record(post("application/json;charset=UTF-8", json))).contentType).toBe(
+      "application/json;charset=UTF-8",
+    );
+    const text = op(record(post("text/plain", json)));
+    expect(text).toMatchObject({ contentType: "text/plain", body: { contentType: "text/plain" } });
+    expect(
+      op(record(post("application/x-www-form-urlencoded; charset=UTF-8", "product=3&qty=1"))),
+    ).toMatchObject({
+      callable: true,
+      contentType: "application/x-www-form-urlencoded;charset=UTF-8",
+      body: { type: "form" },
+    });
+  });
+
+  test("the type Vimma sends anyway is not written", () => {
+    for (const [type, body] of [
+      ["application/json", json],
+      ["text/plain;charset=UTF-8", json],
+      ["text/plain;charset=utf-8", json],
+      ["application/x-www-form-urlencoded", "product=3"],
+    ] as [string, string][]) {
+      const kept = op(record(post(type, body)));
+      expect(kept.callable, type).toBe(true);
+      expect(kept, type).not.toHaveProperty("contentType");
+    }
+  });
+
+  test("GraphQL by POST keeps its type; by GET, or a GET with a type and no body, keeps none", () => {
+    const hash = "a".repeat(64);
+    const sent = {
+      operationName: "Cart",
+      variables: {},
+      extensions: { persistedQuery: { version: 1, sha256Hash: hash } },
+    };
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/graphql",
+        requestContentType: "application/json; charset=utf-8",
+        requestBody: JSON.stringify(sent),
+      }),
+    );
+    expect(byId(shapes, "graphql-Cart").contentType).toBe("application/json;charset=utf-8");
+    const byGet = record(
+      obs({
+        url:
+          "https://shop.example/graphql?operationName=Cart&variables=%7B%7D&extensions=" +
+          encodeURIComponent(JSON.stringify(sent.extensions)),
+        requestContentType: "application/vnd.shop+json",
+      }),
+    );
+    expect(byId(byGet, "graphql-Cart")).not.toHaveProperty("contentType");
+    const rest = record(obs({ requestContentType: "application/vnd.shop+json" }));
+    expect(byId(rest, "get-api-products-p1")).not.toHaveProperty("contentType");
+  });
+
+  test("a type of another format keeps nothing, and its body is still not sent", () => {
+    for (const type of [
+      "multipart/form-data; boundary=x",
+      "multipart/form-data",
+      "application/xml",
+      "text/csv",
+      "application/graphql",
+    ]) {
+      const kept = op(record(post(type, json)));
+      expect(kept.callable, type).toBe(false);
+      expect(kept.body?.type, type).toBe("other");
+      expect(kept, type).not.toHaveProperty("contentType");
+    }
+  });
+
+  test("a type against the grammar or the filter keeps nothing, and its call sends Vimma's own", () => {
+    for (const bad of [
+      'application/vnd.shop+json;profile="x"',
+      "application/vnd.shop+json;session=1",
+      "application/vnd.shop+json;boundary=aB3dE6gH9jK2mN5pQ8sT",
+      "application/vnd.shop+json;v=12345",
+      "application/vnd.shop+json;v=abcdefghijklmnopq",
+      `application/${"x".repeat(130)}+json`,
+    ]) {
+      const kept = op(record(post(bad, json)));
+      expect(kept.callable, bad).toBe(true);
+      expect(kept.body?.type, bad).toBe("json");
+      expect(kept, bad).not.toHaveProperty("contentType");
+    }
+  });
+
+  test("a charset other than UTF-8, a repeated or boundary parameter, or JSON under another top type keeps nothing", () => {
+    // Vimma encodes every body as UTF-8: a server that honours another charset would read the
+    // fields otherwise (UTF-7's `+ACI-` is a quote).
+    for (const bad of [
+      "application/json;charset=utf-7",
+      "application/json;charset=UTF-16",
+      "application/json;charset=utf-8;charset=utf-7",
+      "application/json;version=1;Version=2",
+      "application/json;boundary=x",
+      // RFC 2231's extended names, which some servers read as the plain one.
+      "application/json;charset*=utf-7",
+      "application/json;charset=utf-8;charset*=utf-7",
+      "application/json;boundary*=x",
+      "application/+json",
+      "multipart/form-data+json;boundary=abc",
+      "text/xml+json",
+    ]) {
+      const kept = op(record(post(bad, json)));
+      expect(kept, bad).not.toHaveProperty("contentType");
+    }
+    expect(op(record(post("text/plain;charset=utf-7", json)))).not.toHaveProperty("contentType");
+    expect(
+      op(record(post("application/x-www-form-urlencoded;charset=utf-7", "product=3"))),
+    ).not.toHaveProperty("contentType");
+    expect(op(record(post("application/json;charset=Utf-8", json))).contentType).toBe(
+      "application/json;charset=Utf-8",
+    );
+  });
+
+  test("two types in one operation keep neither; a request without a body does not count", () => {
+    expect(
+      op(record(post("application/vnd.shop+json", json), post("application/json", json))),
+    ).not.toHaveProperty("contentType");
+    expect(op(record(post("application/vnd.shop+json", json), post("", null))).contentType).toBe(
+      "application/vnd.shop+json",
+    );
+  });
+
+  test("test 2: a type that holds a cookie's value is not kept", () => {
+    expect(op(record(post("application/x.kx81secretvalue+json", json)))).not.toHaveProperty(
+      "contentType",
+    );
+  });
+
+  test("the description reads it back, and refuses one that breaks the rule or its body", () => {
+    const shapes = record(post("application/vnd.shop.list+json; version=1", json));
+    const text = descriptionText(shapes.description(DAY));
+    const read = readDescription(text);
+    expect(read).not.toHaveProperty("error");
+    expect(descriptionText((read as { description: never }).description)).toBe(text);
+    const change = (f: (o: Record<string, unknown>) => void) => {
+      const parsed = JSON.parse(text);
+      f(parsed.operations[0]);
+      return readDescription(JSON.stringify(parsed));
+    };
+    for (const bad of [
+      'application/json;a="b"',
+      "application/json;token=1",
+      "application/json,text/plain",
+      "application/json;charset=utf-7",
+      "multipart/form-data+json",
+      // Another format than the body's: a parser that would read Vimma's text otherwise.
+      "multipart/form-data",
+      "application/x-www-form-urlencoded",
+      "text/plain",
+      "application/xml",
+      7,
+      "",
+      null,
+    ]) {
+      expect(
+        change((o) => (o.contentType = bad)),
+        String(bad),
+      ).toHaveProperty("error");
+    }
+    // A form takes a form's type, JSON sent as text its own.
+    expect(
+      change((o) => {
+        o.body = { type: "form", fields: { product: "string" } };
+        o.contentType = "application/json";
+      }),
+    ).toHaveProperty("error");
+    expect(
+      change((o) => {
+        o.body = { type: "json", contentType: "text/plain", fields: { product: "number" } };
+        o.contentType = "text/plain;version=1";
+      }),
+    ).not.toHaveProperty("error");
+    // An operation that sends no body has no type to send it with.
+    expect(
+      change((o) => {
+        o.body = { type: "other", contentType: "text/csv" };
+        o.callable = false;
+      }),
+    ).toHaveProperty("error");
+    expect(
+      change((o) => {
+        o.body = null;
+      }),
+    ).toHaveProperty("error");
+    // A description kept before the key still loads.
+    expect(change((o) => delete o.contentType)).not.toHaveProperty("error");
+  });
+});
+
 // Behaviours 57 and 58: what a recording hands the filter, and what it keeps beside shapes.
 describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
   const api = (path: string, over: Partial<Observation> = {}) =>
