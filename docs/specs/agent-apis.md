@@ -2208,7 +2208,9 @@ What the runs show:
     `:api add` stays for every connection until Vimma quits, because the user who typed the
     address meant the service for their agents and there is no proposing connection to bind
     it to. Rejected: binding an `:api add` try to the next connection that uses it, because
-    which agent that is depends on timing the user does not see.
+    which agent that is depends on timing the user does not see. (Since changed: a widening of a kept
+    recorded service offers `k`, because its operations are ones Vimma recorded and its
+    question names each; recorded-apis decision 70.)
 49. **A long body and new operations are said where the user looks.** A write's question says
     when its body is not shown whole and names `:mcp request`, because values are cut at 40
     columns (behaviour 17) and a yes to a body of several thousand characters is otherwise

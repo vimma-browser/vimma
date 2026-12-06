@@ -431,8 +431,8 @@ add_task(async function turning_the_feature_off_ends_a_recorded_try() {
   });
 });
 
-// Behaviour 19, decision 27: a widening asks again with t and n; `:api keep` sets write = true
-// only when it adds a write to an only that held none, leaves a write off the user set, and
+// Behaviour 19, decisions 27 and 70: a widening asks again; after `t`, `:api keep` sets write =
+// true only when it adds a write to an only that held none, leaves a write off the user set, and
 // says so.
 add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none() {
   await withRecorded({}, async (paths) => {
@@ -451,12 +451,7 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
     // Adds a write to an only of reads: the keep turns it on, and the hint said so.
     const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only: [WRITE] });
     const q = await question();
-    Assert.equal(
-      lineOf(q).hint,
-      "t try, reads only, until this agent quits · n no · :api keep shop then keeps it, " +
-        "changes asked each time",
-    );
-    Assert.equal(AgentGate.answer(q.id, { kind: "once", choice: "keep" }), null, "no k");
+    Assert.equal(lineOf(q).hint, "k keep · t try, reads only, until this agent quits · n no");
     AgentGate.answer(q.id, { kind: "once", choice: "try" });
     Assert.equal((await c.response(id)).result?.widened, "shop");
     await runCommand("api keep shop");
@@ -465,12 +460,96 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
     // The user turns writes off; a widening that adds a write leaves them off and says how.
     await runCommand("api set shop write off");
     await until(() => ApiHost.service("shop")?.write === false, "write off");
-    r = await propose(c, [WRITE2], "try");
+    const offId = c.request("agent-api-propose", {
+      name: "shop",
+      purpose: PURPOSE,
+      only: [WRITE2],
+    });
+    const offQ = await question();
+    Assert.stringContains(textOf(offQ), "1 change, off until :api set shop write on (PATCH");
+    AgentGate.answer(offQ.id, { kind: "once", choice: "try" });
+    r = await c.response(offId);
     Assert.equal(r.result?.widened, "shop");
     await runCommand("api keep shop");
     await until(() => noticeText().includes("kept shop"), "the widening's keep");
     Assert.stringContains(noticeText(), ":api set shop write on");
     Assert.equal(ApiHost.service("shop")?.write, false, "the user's write off stays");
+    c.close();
+  });
+});
+
+// Decision 70, behaviour 19: `k` on a kept service's widening keeps it as `k` on a first proposal
+// does, with no command typed: the file's only and purpose rewritten, writes on when only held
+// none, the keep's notice, the agent told the service is kept, and the write it added no longer
+// refused as a tried widening's. The question lists the kept value the added read sends.
+add_task(async function k_keeps_a_widening_of_a_kept_service() {
+  await withRecorded({}, async (paths) => {
+    await IOUtils.writeUTF8(paths.json, descriptionText(shopDescription()));
+    const defaults = '\n[defaults]\nlang = "fi"\n';
+    await IOUtils.writeUTF8(paths.toml, keptToml([READ], false) + defaults);
+    await ConfigHost.reload();
+    Assert.equal(ApiHost.service("shop")?.source, "recorded", "the kept file is in force");
+    const c = await agentClient();
+    await grant(c);
+    const id = c.request("agent-api-propose", {
+      name: "shop",
+      purpose: PURPOSE,
+      only: [READ2, WRITE],
+    });
+    const q = await question();
+    Assert.equal(lineOf(q).hint, "k keep · t try, reads only, until this agent quits · n no");
+    Assert.stringContains(textOf(q), "1 change, asked each time (POST /api/basket/items)");
+    Assert.stringContains(textOf(q), "always sends lang fi, as the site did");
+    AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+    Assert.deepEqual((await c.response(id)).result, {
+      added: "shop",
+      operations: 3,
+      recorded: true,
+      sign_in: "workspace",
+    });
+    await until(() => noticeText().includes("kept shop"), "the keep's notice");
+    Assert.stringContains(
+      noticeText(),
+      "kept shop: 2 reads, 1 write · 1 value (:api shows them) · each write asks",
+    );
+    Assert.equal(await fileText(paths.toml), keptToml([READ, READ2, WRITE], true) + defaults);
+    Assert.equal(ApiHost.service("shop")?.write, true);
+    Assert.equal(ApiHost.isTried("shop", null), false);
+    // Kept, the added write is a write of the file: not refused as a tried widening's.
+    const call = c.request("agent-api-call", {
+      service: "shop",
+      operation: WRITE,
+      body: { product: 1, quantity: 1 },
+    });
+    /** @type {{ r: { error?: { message?: string } } | null }} */
+    const got = { r: null };
+    c.response(call).then((x) => (got.r = x));
+    await until(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
+    if (!got.r)
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "deny" });
+    await until(() => got.r, "the call's answer");
+    Assert.ok(!(got.r?.error?.message ?? "").includes("reads only"), "not a tried widening's");
+    c.close();
+  });
+});
+
+// Decision 70: a widening over one this agent tried with `t` would also keep the first, which its
+// question does not list, so it offers `t` alone and the gate takes no `k`.
+add_task(async function a_widening_over_a_tried_widening_offers_no_k() {
+  await withRecorded({}, async (paths) => {
+    await IOUtils.writeUTF8(paths.json, descriptionText(shopDescription()));
+    await IOUtils.writeUTF8(paths.toml, keptToml([READ], false));
+    await ConfigHost.reload();
+    const c = await agentClient();
+    await grant(c);
+    Assert.equal((await propose(c, [READ2], "try")).result?.widened, "shop");
+    const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only: [WRITE] });
+    const q = await question();
+    Assert.ok(!lineOf(q).hint.includes("k keep"), "no k");
+    Assert.equal(AgentGate.answer(q.id, { kind: "once", choice: "keep" }), null, "k is no answer");
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(id);
+    Assert.equal(await fileText(paths.toml), keptToml([READ], false), "nothing was written");
     c.close();
   });
 });

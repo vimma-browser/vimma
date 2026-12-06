@@ -417,6 +417,29 @@ describe("keptWrite: what a kept widening does to write (behaviour 19, decision 
     expect(
       recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
     ).not.toHaveProperty("keepWrites");
+    // Decision 70: a widening Vimma may keep with `k` says so; one whose keep leaves writes off
+    // says that; the kept values its added requests send are listed as a keep's are.
+    const keeps = recordedProposeWhat(r.proposal, {
+      adds: r.adds,
+      keeps: true,
+      writesOff: true,
+      carried: { headers: [["X-Shop", "1"]], defaults: [["lang", "fi"]] },
+      signIn: "conversation" as const,
+    });
+    expect(keeps).toMatchObject({
+      widen: true,
+      keeps: true,
+      writesOff: true,
+      values: [
+        ["lang", "fi"],
+        ["X-Shop", "1"],
+      ],
+    });
+    expect(keeps.detail).toContain("off until :api set shop write on");
+    expect(keeps.detail).toContain("always sends lang fi, X-Shop 1, as the site did");
+    expect(
+      recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
+    ).not.toHaveProperty("keeps");
     // The added operations are called with the agent workspace's sign-in (behaviour 19).
     expect(recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "workspace" })).toMatchObject({
       signIn: "workspace",
