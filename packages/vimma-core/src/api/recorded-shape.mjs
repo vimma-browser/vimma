@@ -233,9 +233,8 @@ const MAX_SHAPE_NAMES = 512;
 const MAX_ARRAY_ELEMENTS = 100;
 /** Gap G1: the different literals at one place that make it a parameter. */
 const MERGE_LITERALS = 3;
-/** The words of a page's address the merge of literals compares, and of one operation's pages. */
-const MAX_ADDRESS_WORDS = 64;
-const MAX_PAGE_WORDS = 256;
+/** The longest page address whose words the merge of literals reads (decision 64). */
+const MAX_ADDRESS_CHARS = 8192;
 /** The longest path observed, and its most segments: a longer one is ignored (G1's merge reads
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
@@ -1129,8 +1128,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
- * @property {Set<string>} pageWords  the words of the addresses of the pages that sent it
- *   (addressWords), which only the merge of literals reads and nothing keeps
+ * @property {boolean[]} shown  for each segment, whether a page that sent it showed its literal
+ *   in its address (showsIn), which only the merge of literals reads
  */
 
 /** @param {(string | null)[]} segments */
@@ -1350,7 +1349,8 @@ function heldOf(r) {
     write,
     basket: r.path.basket,
     keys: new Set(),
-    pageWords: r.pageWords,
+    // Only whether each literal shows in the page's address is held, never the address.
+    shown: segments.map((s) => typeof s === "string" && s !== "" && showsIn(s, r.pageWords)),
   };
 }
 
@@ -1630,7 +1630,7 @@ function combine(a, b) {
     write: a.write || b.write,
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
-    pageWords: new Set([...a.pageWords, ...b.pageWords].slice(0, MAX_PAGE_WORDS)),
+    shown: a.segments.map((_, i) => Boolean(a.shown[i] || b.shown[i])),
   };
 }
 
@@ -1647,32 +1647,36 @@ function replyNames(h) {
 }
 
 /**
- * The words of a page's address, in lower case: its path segments and its query values, whole
- * and split at spaces, `+` and commas, each decoded. A literal among them is data the page
+ * The words of a page's address, in lower case: the runs of letters and digits of its path, its
+ * query and its fragment (a hash route), each decoded. A literal made of them is data the page
  * shows, such as a search's words or a user's name (decision 64).
  * @param {unknown} pageUrl @returns {Set<string>}
  */
 function addressWords(pageUrl) {
   /** @type {Set<string>} */
   const words = new Set();
-  if (typeof pageUrl !== "string") return words;
+  if (typeof pageUrl !== "string" || pageUrl.length > MAX_ADDRESS_CHARS) return words;
   let url;
   try {
     url = new URL(pageUrl);
   } catch {
     return words;
   }
-  /** @param {string} w */
-  const add = (w) => {
-    const v = w.trim().toLowerCase();
-    if (v && v.length <= 64 && words.size < MAX_ADDRESS_WORDS) words.add(v);
-  };
-  for (const seg of url.pathname.split("/")) add(decodeSegment(seg));
-  for (const value of url.searchParams.values()) {
-    add(value);
-    for (const w of value.split(/[\s+,]+/)) add(w);
+  for (const part of [url.pathname, url.search, url.hash]) {
+    const text = decodeSegment(decodeSegment(part.replace(/\+/g, " "))).toLowerCase();
+    for (const w of text.split(/[^\p{L}\p{N}]+/u)) if (w) words.add(w);
   }
   return words;
+}
+
+/**
+ * Whether a literal segment shows in a page's address: each of its words, split at `-` and
+ * `_`, is a word of the address.
+ * @param {string} literal @param {Set<string>} words
+ */
+function showsIn(literal, words) {
+  const own = literal.toLowerCase().split(/[-_]+/).filter(Boolean);
+  return own.length > 0 && own.every((w) => words.has(w));
 }
 
 /**
@@ -1687,17 +1691,18 @@ const namesResource = (before) =>
 
 /**
  * Decision 64: siblings right after an API version or `api` stay apart when they are the API's
- * own resources: their requests carry different query names, and none of their words is a word
- * of the address of a page that sent them. Words that are data (a search's, a user's name) come
- * with the same query names, or show in the page's address, and still become a parameter.
+ * own resources: each one's requests carry a set of query names of its own, and none of them
+ * shows in the address of a page that sent it. Words that are data (a search's, a user's name)
+ * share their query names, or show in the page's address, and still become a parameter.
  * @param {Held[]} group @param {number} at
  */
 function staysApart(group, at) {
   if (!namesResource(group[0]?.segments[at - 1])) return false;
+  // Each literal its own set of query names: one search paged or sorted once differs from its
+  // siblings in a name only, and must not keep their words.
   const forms = new Set(group.map((h) => [...h.query].sort().join("&")));
-  if (forms.size < 2) return false;
-  const shown = new Set(group.flatMap((h) => [...h.pageWords]));
-  return !group.some((h) => shown.has(String(h.segments[at]).toLowerCase()));
+  if (forms.size < group.length) return false;
+  return !group.some((h) => h.shown[at]);
 }
 
 /**

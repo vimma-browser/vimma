@@ -1058,12 +1058,15 @@ to RA8 and RA12 hold as they are written.
     only the replies' names, never a value of them, and its element names stay in the recording: the
     description gains no key. Three values of data at one place whose replies differ in a name every
     element held stay literal in the description, as one or two such values always did (decision
-    42). Literals right after an API version or the segment `api` stay apart when their requests
-    carry different query names and none of them is a word of the address of a page that sent them
-    (decision 64), because there they name the API's resources; a search's words, user names and
-    slugs there come with one form of request or show in the page's address, and still merge. The
-    page's address is read only for that comparison and never kept. Data at that place whose
-    requests differ in their query names and that no page's address shows stays literal.
+    42). Literals right after an API version or the segment `api` stay apart when each one's
+    requests carry a set of query names of its own and none of them shows in the address of a page
+    that sent it (decision 64), because there they name the API's resources; a search's words, user
+    names and slugs there usually share their query names or show in the page's address, and then
+    still merge. Only whether each literal showed in the address is held, and the address is never
+    kept. This is a heuristic: words of data at that place that were each sent with query names of
+    their own while no page's address showed them (a search that leaves the address as it was, a
+    user name fetched for each row of a list) stay literal in the description and in the ids, as one
+    or two such values always did, which departs from decision 51 for those words.
     [`siblings right after an API version or api stay literal when they are resources`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`words right after an API version or api that are data still become a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a_versioned_searchs_siblings_stay_apart_with_their_words`](../../tests/browser/browser_vimma_api_record_keep.js),

@@ -1462,8 +1462,8 @@ get-cart when left out)`);
     an element says nothing of its shape: it joins the merge of its siblings whose replies
     are lists when all of those have the same names, and stays separate otherwise.
     (Since changed: literals right after an API version or the segment `api` stay apart
-    when their requests carry different query names and no page's address shows them,
-    whatever the replies hold; decision 64.)
+    when each one's requests carry query names of their own and no page's address shows
+    them, whatever the replies hold; decision 64.)
 
 65. Two of behaviour 8's words are read more narrowly in a path. Every other word and
     phrase, an operation's name, the field names and the payment signal leave a request out
@@ -3563,31 +3563,38 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     as `p1`, a word that neither `vimma_api_find`'s text nor its signature gave it, and a recording
     that saw the search alone had kept it as `get-fi-api-v1-product-search`. So literals at the
     place right after a version (`v1`, `v2.1`, as behaviour 9 reads one) or after `api` in any case
-    of letters stay apart when they read as the API's own resources: the requests of the siblings
-    carry different sets of query names, and none of their words is a word of the address of a page
-    that sent them (a path segment, or a query value whole or split at spaces, `+` and commas, in
-    lower case). Otherwise the merge of behaviour 64 applies as before. Both tests are needed,
-    because each alone lets data through: a search's words, a user's name or a workspace's slug at
-    that place come with one form of request, and when the form varies (a second page of results, a
-    sort) the page's address shows them, because the person searched for them or visited them;
-    resources differ in their parameters, and a page's address rarely names the API's endpoints.
-    Each such sibling is then its own operation with its own reply shape, its word is in its id and
-    in `vimma_api_find`'s text, and its id is the same whichever siblings a recording happened to
-    see. The address is read only for this comparison, in memory during the recording, and never
-    kept. Costs: resources at that place that take the same query names (three that take none) still
-    merge, as before this decision; data whose requests differ in their query names and that no
-    page's address shows (a user name a list page fetched for each row) stays literal, so those
-    words are in the description, as one or two such values always were (decision 42's accepted
-    cost); and a service kept before this decision with a merged operation at that place keeps it
-    after a new recording, which no longer sees it (decision 62), beside the resources that
-    recording adds, until the user drops it in the picker (decision 63). Rejected: never merging at
-    that place, because every search word or user name typed or visited there would then be written
-    into the description, which decision 42 rejected for the merge as a whole and decision 51 rules
-    out for a search's words. Rejected: keeping the merge and showing the words seen at the place as
-    the parameter's allowed values, because the description would then hold the values of every
-    merge, user names among them, and the search's id would still change with what a recording saw.
-    Rejected: comparing the replies more deeply (a JSON:API element's `type`), because that is a
-    value, which the merge never reads, and it holds only for one protocol.
+    of letters stay apart when they read as the API's own resources: each literal's requests carry a
+    set of query names that no other literal of the group has, and no literal shows in the address
+    of a page that sent it, each of its parts between `-` and `_` being a word of the address's
+    path, query or fragment (the runs of letters and digits, decoded, in lower case). Otherwise the
+    merge of behaviour 64 applies as before. Both tests are needed, because each alone lets data
+    through: a search's words, a user's name or a workspace's slug at that place usually come with
+    one form of request, and a search paged or sorted once differs from the others in a name only;
+    resources differ in their parameters, and a page's address rarely names the API's endpoints,
+    while it usually shows what the person searched for or visited. Each such sibling is then its
+    own operation with its own reply shape, its word is in its id and in `vimma_api_find`'s text,
+    and its id is the same whichever siblings a recording happened to see. The address is read only
+    for this comparison, while the request is read, and only whether each literal showed in it is
+    held; it is never kept. This is a reading of the traffic, not a proof, and its costs are these.
+    Resources at that place that share their query names (three that take none), or whose name is a
+    word of the page's address (`/api/search` from the page `/search`), still merge, as before this
+    decision. Words of data at that place stay literal, and are written into the description and the
+    operations' ids, when each was sent with a set of query names of its own and no page's address
+    showed it: a user name that a list page fetches for each row with differing parameters, or
+    search words that a page sends while the address stays as it was, each with other parameters.
+    That departs from decision 51 for those words, and is accepted because it needs three such
+    requests at a place where an API almost always names its resources, and the alternative leaves
+    the agent guessing a word on every site whose resources share a reply's names. A service kept
+    before this decision with a merged operation at that place keeps it after a new recording, which
+    no longer sees it (decision 62), beside the resources that recording adds, until the user drops
+    it in the picker (decision 63). Rejected: never merging at that place, because every search word
+    or user name typed or visited there would then be written into the description, which decision
+    42 rejected for the merge as a whole and decision 51 rules out for a search's words. Rejected:
+    keeping the merge and showing the words seen at the place as the parameter's allowed values,
+    because the description would then hold the values of every merge, user names among them, and
+    the search's id would still change with what a recording saw. Rejected: comparing the replies
+    more deeply (a JSON:API element's `type`), because that is a value, which the merge never reads,
+    and it holds only for one protocol.
 
 ## Security and privacy
 

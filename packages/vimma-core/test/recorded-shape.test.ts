@@ -428,6 +428,29 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
     expect(JSON.stringify(visited.description(DAY))).not.toContain("globex");
   });
 
+  test("one search paged or sorted, a hash route or a joined slug keeps no word literal", () => {
+    // One sibling with a name more is not a form of its own for each word.
+    const paged = record(
+      sibling("/api/v1/oat"),
+      sibling("/api/v1/rye"),
+      sibling("/api/v1/milk?offset=20"),
+    );
+    expect(ops(paged).map((o) => o.path)).toEqual(["/api/v1/{p1}"]);
+    // A hash route's words, and a slug's parts joined by - or _, show in the address too.
+    const hashed = record(
+      sibling("/api/oat?a=1", "https://shop.example/#/search?q=oat"),
+      sibling("/api/rye?b=1", "https://shop.example/#/search/rye"),
+      sibling("/api/milk", "https://shop.example/#/search;q=MILK"),
+    );
+    expect(ops(hashed).map((o) => o.path)).toEqual(["/api/{p1}"]);
+    const joined = record(
+      sibling("/api/oat-drink?a=1", "https://shop.example/search?q=oat+drink"),
+      sibling("/api/rye_bread?b=1", "https://shop.example/search?q=rye%20bread"),
+      sibling("/api/acme", "https://shop.example/org-acme"),
+    );
+    expect(ops(joined).map((o) => o.path)).toEqual(["/api/{p1}"]);
+  });
+
   // Behaviour 64, decision 42: a list has no top-level names, so the merge reads its elements'.
   const listAt = (slug: string, reply: unknown) =>
     obs({
