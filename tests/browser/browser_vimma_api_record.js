@@ -215,6 +215,11 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
       () => shopStatusText().includes("○ shop not kept"),
       "a quiet mark says the recording waits to be kept",
     );
+    // The feature turned off holds no recording in view, and its mark goes with it.
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+    await until(() => !shopStatusText().includes("not kept"), "off: no mark");
+    await SpecialPowers.popPrefEnv();
+    await until(() => shopStatusText().includes("○ shop not kept"), "on again: the mark is back");
     const seen = await untilShopStopped();
     Assert.equal(seen.reason, "command", "stopped by the command");
     Assert.deepEqual(

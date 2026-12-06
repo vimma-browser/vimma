@@ -52,7 +52,7 @@ import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookm
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectTab, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { PINNED_TEXT } from "../core/sidepanel.mjs";
@@ -3369,4 +3369,7 @@ const redrawRecordingMarks = () => {
   }
 };
 ApiRecorder.onChanged(redrawRecordingMarks);
+// Turned off, the feature holds no recording in view: `○ not kept` goes at once, and comes back
+// with the feature.
+Services.prefs.addObserver(API_RECORD_PREF, redrawRecordingMarks);
 ApiHost.onRead(redrawRecordingMarks);

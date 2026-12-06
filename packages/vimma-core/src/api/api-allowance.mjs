@@ -1024,7 +1024,9 @@ export function allowanceStatus(allowances) {
   const first = [...allowances].sort((a, b) => a.left - b.left)[0];
   if (!first) return null;
   const d = /** @type {{ service?: unknown }} */ (first.data ?? {});
-  const more = allowances.length > 1 ? ` +${allowances.length - 1}` : "";
+  // The others are counted as allowances, so that `+1` is not read as one more write.
+  const others = allowances.length - 1;
+  const more = others ? ` +${others} ${others === 1 ? "allowance" : "allowances"}` : "";
   const writes = first.left === 1 ? "write" : "writes";
   return `▲ ${String(d.service)} ${first.left} more ${writes}${more}`;
 }

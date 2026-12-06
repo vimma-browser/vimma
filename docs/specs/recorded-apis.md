@@ -3610,8 +3610,10 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     question. The hollow dot and the dim colour keep it quiet beside the running mark's red;
     it gives way before the running mark, the cues and the agent segment, and outlasts the
     page title, as the pop-up cue does. A kept recording's file ends the mark at the next read
-    of the folder, and `:api remove` ends it with the recording. A standing allowance reads
-    `▲ shop 49 more writes`, not `▲ shop post-api-basket-items 49 left`, because the
+    of the folder, and `:api remove` ends it with the recording. A new recording of a kept
+    service has no such mark, since a file of its name is kept and decision 62 says what its
+    stop does with it. A standing allowance reads `▲ shop 49 more writes` (`+1 allowance` when
+    there are others), not `▲ shop post-api-basket-items 49 left`, because the
     operation's id is Vimma's word, not the user's, and the question that made the allowance
     showed its address; `:mcp` still lists each allowance with its operation. Rejected:
     listing every unkept name, because names of up to 32 characters would push the page out

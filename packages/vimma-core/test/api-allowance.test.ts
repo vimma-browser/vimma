@@ -618,7 +618,15 @@ describe("what each covered write shows (behaviour 42)", () => {
         { left: 7, data: { service: "github", op: "issues/add-labels" } },
         { left: 2, data: { service: "github", op: "issues/create" } },
       ]),
-    ).toBe("▲ github 2 more writes +1");
+    ).toBe("▲ github 2 more writes +1 allowance");
+    // The others are counted as allowances, so that `+2` is not read as two more writes.
+    expect(
+      allowanceStatus([
+        { left: 7, data: { service: "github", op: "issues/add-labels" } },
+        { left: 2, data: { service: "github", op: "issues/create" } },
+        { left: 9, data: { service: "shop", op: "post-api-basket-items" } },
+      ]),
+    ).toBe("▲ github 2 more writes +2 allowances");
     expect(allowanceStatus([])).toBeNull();
     const row = logCells({
       at: 0,
