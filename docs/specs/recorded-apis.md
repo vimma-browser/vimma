@@ -3635,7 +3635,7 @@ values`, in place of `2 values above`, which named where they were and not what 
     question after every `r`, because a search, the case the label exists for, would then ask
     twice; and skipping the purpose prompt, because a user who wants to say what the service is
     for still has the one place to do so.
-69. **A write's body and a paging name are never kept as a value the site sends every time.**
+66. **A write's body and a paging name are never kept as a value the site sends every time.**
     Three products added to a basket kept `quantity 1`, and the keep's question read `keeps 1
 value the site sent every time: quantity 1`, as if an agent could only add one; K-Ruoka's
     search kept `offset 0`. Neither makes a call work: a write's body is what the agent fills
