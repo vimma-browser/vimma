@@ -642,6 +642,33 @@ describe("RecordingShapes finds where a derived parameter comes from", () => {
     ]);
   });
 
+  test("a request whose value matched nothing counts against it, whatever its form", () => {
+    // Three lines whose path held the basket's id, then two with a short id and a body whose
+    // form key was a number: each carried the parameter, so each must have matched.
+    const short = (n: number): Observation => ({
+      ...line("ab12", n),
+      requestBody: JSON.stringify({ product: n, quantity: 1, form_key: 12345678 }),
+    });
+    const shapes = record(...three(), short(4), short(5));
+    expect(paramsOf(shapes).map((d) => `${d.in} ${d.name}`)).toEqual(["query store"]);
+  });
+
+  test("a name repeated in one request counts once, and twice with two values matches none", () => {
+    const repeated = (id: string, n: number, store = STORE) => ({
+      ...line(id, n),
+      url: `https://shop.example/api/carts/${id}/lines?store=${STORE}&store=${store}`,
+    });
+    // One request that repeats the store three times is still one request.
+    expect(paramsOf(record(cart(CARTS[0] as string), repeated(CARTS[0] as string, 1)))).toEqual([]);
+    const twice = record(
+      ...[0, 1, 2].flatMap((i) => [
+        cart(CARTS[i] as string),
+        repeated(CARTS[i] as string, i + 1, i === 2 ? "store-elsewhere" : STORE),
+      ]),
+    );
+    expect(paramsOf(twice).map((d) => `${d.in} ${d.name}`)).toEqual(["path p1", "body form_key"]);
+  });
+
   test("a read that needs an argument is no source", () => {
     const shapes = record(
       ...three((i) => [cart(CARTS[i] as string, `/api/users/${CARTS[2 - i]}/cart`)]),

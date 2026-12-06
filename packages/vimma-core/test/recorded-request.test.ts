@@ -947,6 +947,19 @@ describe("a derived parameter (behaviour 63)", () => {
     );
     expect(r.url).not.toContain("old-store-value");
     expect(r.recorded?.pending?.map((d) => d.name)).toEqual(["p1", "store", "form_key"]);
+    const sent = buildRecordedRequest(
+      {
+        name: "shop",
+        site: "shop.example",
+        only: [LINES.id],
+        write: true,
+        defaults: [["store", "old-store-value"]],
+      },
+      index,
+      LINES.id,
+      { body: { product: 1 }, fetched: FETCHED },
+    );
+    expect(new URL(sent.url).searchParams.getAll("store")).toEqual(["store-k204-helsinki"]);
   });
 
   test("a tampered entry whose derived parameter is no parameter of it is not usable", () => {

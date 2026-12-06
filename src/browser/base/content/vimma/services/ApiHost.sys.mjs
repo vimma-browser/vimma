@@ -4046,11 +4046,12 @@ export const ApiHost = {
    * nothing sent. The caller builds the request again with them.
    * @param {Readonly<ApiRequest>} request  built with `recorded.pending`
    * @param {{ asked: ApiService, owner: ConnId, userContextId: number,
-   *   recorded: RecordedCallOptions }} how
+   *   recorded: RecordedCallOptions, allowed: () => boolean }} how  `allowed`: whether the
+   *   caller still holds the grant the fetch is made under, read again before each read
    * @returns {Promise<{ fetched: Map<string, string> } | CallOutcome>}
    */
-  async fetchParams(request, { asked, owner, userContextId, recorded }) {
-    const still = () => sameService(ApiHost.serviceFor(asked.name, owner), asked);
+  async fetchParams(request, { asked, owner, userContextId, recorded, allowed }) {
+    const still = () => allowed() && sameService(ApiHost.serviceFor(asked.name, owner), asked);
     if (!recordedOn() || !isRecorded(asked) || !request.recorded?.pending?.length || !still()) {
       return { net: "changed", error: changed(asked) };
     }

@@ -792,7 +792,8 @@ to RA8 and RA12 hold as they are written.
   show the request whole, the fetched value included, with the read it came from, and a
   check that fails after the yes sends nothing; a fetched value is held to RA9's checks of a
   path argument and is compared under a standing allowance as any argument is (M89). Without a grant nothing is fetched: a call that leaves
-  the parameter out is refused before anything is asked or sent (M1). Vimma sends a fetched
+  the parameter out is refused after the question M1 asks, as a wrong argument is (RA8),
+  with nothing fetched or sent; a grant revoked while a call fetches stops its next read. Vimma sends a fetched
   value to no model: it is withheld from the call's reply and from the read it comes from,
   and a text of Vimma's own that a model is sent names the parameter without its value. The
   agent may pass the parameter itself, and its argument is then sent under RA9's checks. A
@@ -802,12 +803,16 @@ to RA8 and RA12 hold as they are written.
   recording compares stay where RA12's do, bounded per operation. A request built without the
   value of a parameter the agent left out holds a stand-in and is **never** sent: the host
   refuses it whatever reached it. The address the agent is told, and a line of a
-  conversation's record, hold `{p1}` and `[fetched]` in a fetched value's place. Tests (the
+  conversation's record, hold `{p1}` (percent-encoded in a record line, `%7Bp1%7D`) and
+  `[fetched]` in a fetched value's place. A request counts once towards the three, and one
+  whose value matched nothing, in any form, counts against the parameter. Tests (the
   description's half):
   [`a path parameter from a read's field, a query parameter and a body field from cookies`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a form's field is derived as a JSON body's top-level field is`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`seen in two requests, a parameter is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a parameter that matched twice and not a third time is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a request whose value matched nothing counts against it, whatever its form`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a name repeated in one request counts once, and twice with two values matches none`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a read that needs an argument is no source`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a GraphQL variable is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a derived parameter is never also a kept value`](../../packages/vimma-core/test/recorded-derive.test.ts),

@@ -1206,9 +1206,13 @@ function recordedRequest(service, index, call, fetched) {
  */
 async function withFetched(conn, service, rc, call, request, how) {
   if (!request.recorded?.pending?.length) return request;
+  // The grant is read again before each fetch: a batch fetches item by item, and a revoke
+  // between them stops the next read (behaviour 63).
+  if (!granted(conn)) throw new AgentError("denied", `${service.name}: the grant ended`, "changed");
   const got = await ApiHost.fetchParams(request, {
     asked: service,
     owner: conn,
+    allowed: () => granted(conn),
     userContextId: how.userContextId,
     recorded: {
       operation: how.entry,
@@ -2449,15 +2453,26 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
   /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>[]} */
   const fetchedRequests = [];
   for (const [i, request] of requests.entries()) {
-    fetchedRequests.push(
-      await withFetched(conn, service, rc, args.calls[i] ?? { operation: "" }, request, {
-        entry: /** @type {import("../core/openapi-index.mjs").Operation} */ (entries[i]),
-        userContextId,
-        signIn,
-        cap,
-        busy,
-      }),
-    );
+    const got = await withFetched(conn, service, rc, args.calls[i] ?? { operation: "" }, request, {
+      entry: /** @type {import("../core/openapi-index.mjs").Operation} */ (entries[i]),
+      userContextId,
+      signIn,
+      cap,
+      busy,
+    });
+    // The question must show every field of the request it fetched for, as buildRecordedBatch
+    // checked before the fetch (agent-apis behaviour 17).
+    if (got !== request) {
+      try {
+        callWhat(got, { session: site, signIn });
+      } catch (e) {
+        if (e instanceof ApiAgentError) {
+          throw new AgentError("invalid-args", `calls[${i}]: ${e.message}`);
+        }
+        throw e;
+      }
+    }
+    fetchedRequests.push(got);
   }
   requests = fetchedRequests;
   const number = ++batches;

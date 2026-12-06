@@ -1277,27 +1277,42 @@ function derivableParams(r, h) {
   /** @type {["path" | "query" | "body", string, string][]} */
   const out = [];
   if (h.graphql || r.graphql || h.kind !== "rest") return out;
-  r.url.pathname
-    .split("/")
-    .slice(1)
-    .forEach((segment, i) => {
-      if (segment.length < 8) return;
-      try {
-        out.push(["path", String(i), decodeURIComponent(segment)]);
-      } catch {
-        // A segment that does not decode is no value a call could send again.
-      }
-    });
-  for (const [name, value] of r.url.searchParams) {
-    if (out.length >= MAX_NAMES * 2) break;
-    if (h.query.has(name)) out.push(["query", name, value]);
-  }
+  // Every value a request carried is handed on, also one that cannot match (a short segment, a
+  // number), since behaviour 63 asks that each request carrying the parameter matched. A name
+  // repeated in one request is one value, or none that matches when the repeats differ, so that
+  // one request never counts as several.
+  /** @param {"path" | "query" | "body"} place @param {[string, unknown][]} entries */
+  const add = (place, entries) => {
+    /** @type {Map<string, string>} */
+    const seen = new Map();
+    for (const [name, value] of entries) {
+      const text = typeof value === "string" ? value : "";
+      seen.set(name, seen.has(name) && seen.get(name) !== text ? "" : text);
+    }
+    for (const [name, value] of seen) out.push([place, name, value]);
+  };
+  add(
+    "path",
+    r.url.pathname
+      .split("/")
+      .slice(1)
+      .map((segment, i) => {
+        try {
+          return [String(i), decodeURIComponent(segment)];
+        } catch {
+          // A segment that does not decode is no value a call could send again.
+          return [String(i), ""];
+        }
+      }),
+  );
+  add(
+    "query",
+    [...r.url.searchParams].filter(([name]) => h.query.has(name)).slice(0, MAX_NAMES * 2),
+  );
   /** @param {[string, unknown][]} entries @param {readonly string[]} names */
   const fields = (entries, names) => {
     const held = new Set(names);
-    for (const [name, value] of entries.slice(0, MAX_NAMES)) {
-      if (held.has(name) && typeof value === "string") out.push(["body", name, value]);
-    }
+    add("body", entries.filter(([name]) => held.has(name)).slice(0, MAX_NAMES));
   };
   if (h.body?.type === "json") {
     const json =

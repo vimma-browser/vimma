@@ -1303,7 +1303,8 @@ value is kept.
 63. A parameter's value may be derived as a header's is (behaviour 27). A query parameter, a
     path parameter (`{p1}`), a top-level field of a JSON object body or a field of a form
     body is described as
-    derived when its operation carried it in at least 3 requests and, in every one of them,
+    derived when its operation carried it in at least 3 requests (a name repeated in one
+    request counted once) and, in every one of them,
     its value equalled a cookie sent with that request or a string field of an earlier
     reply of a read. The rules of a header hold: a value of 8 to 4,096 printable characters
     without a space, a source the description can name, a source read that needs no
@@ -1351,7 +1352,8 @@ get-cart when left out)`);
       agent itself calls that read, and a text of Vimma's own wording that a model is sent
       names the parameter without its value, as behaviour 61 says of a kept value: the
       address an agent is told, and a line of a conversation's record, hold `{p1}` in a
-      fetched path parameter's place and `[fetched]` as a fetched query value;
+      fetched path parameter's place (a record line percent-encodes its braces) and
+      `[fetched]` as a fetched query value;
     - a derived parameter is not kept: test 2 of behaviour 57 refuses its value.
 
     A GraphQL variable is not derived this way: it is below the body's top level.
