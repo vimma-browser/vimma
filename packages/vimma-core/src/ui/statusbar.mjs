@@ -117,8 +117,11 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  */
 /**
  * A hint session (docs/specs/follow-link-switch.md decision 8): its action, and the first label
- * still on screen, null until the targets are collected.
- * @typedef {{ action: import("../page/hints.mjs").HintAction, label: string | null }} HintStatus
+ * still on screen, null until the targets are collected. With text filtering
+ * (docs/specs/hint-text-filter.md decision 11) also `text`, the filter typed, how many targets
+ * it leaves and how many there are.
+ * @typedef {{ action: import("../page/hints.mjs").HintAction, label: string | null,
+ *   text?: true, filter?: string, shown?: number, all?: number }} HintStatus
  */
 /**
  * The selected tab's hover (docs/specs/hover.md decision 8): the element's text, cleaned and cut
@@ -803,6 +806,19 @@ export function statusSegments(input) {
  * @returns {string | null}
  */
 function hintSegmentText(hint) {
+  const outcome = hintOutcomeText(hint);
+  if (!hint?.text || !hint.filter) return outcome;
+  // The filter as text, its quotes showing a trailing space; the count before gF's outcome, so
+  // that a narrow bar cuts the outcome first (hint-text-filter decision 11).
+  const counted = `"${filterTail(hint.filter)}" · ${hint.shown ?? 0} of ${hint.all ?? 0}`;
+  return outcome ? `${counted} · ${outcome}` : counted;
+}
+
+/**
+ * @param {HintStatus | null} hint
+ * @returns {string | null}
+ */
+function hintOutcomeText(hint) {
   if (!hint?.label) return null;
   if (hint.action === "hint.follow_new_tab_fg") return `${hint.label} go there`;
   if (hint.action !== "hint.follow_new_tab") return null;
@@ -810,11 +826,45 @@ function hintSegmentText(hint) {
   return up ? `${hint.label} background · ${up} go there` : `${hint.label} background`;
 }
 
+/** The most columns the hint segment gives the filter (hint-text-filter decision 11). */
+const FILTER_COLUMNS = 24;
+
+/**
+ * The end of a filter, where the user is typing: the last FILTER_COLUMNS columns, or `…` and
+ * as much of the end as fits beside it. A segment cuts only at its end or middle, so the cut at
+ * the start is made here.
+ * @param {string} filter
+ */
+function filterTail(filter) {
+  if (textWidth(filter) <= FILTER_COLUMNS) return filter;
+  const clusters = [...graphemes(filter)].map((g) => g.segment);
+  let out = "";
+  let used = 0;
+  for (let i = clusters.length - 1; i >= 0; i--) {
+    const seg = /** @type {string} */ (clusters[i]);
+    const w = clusterWidth(seg);
+    if (used + w > FILTER_COLUMNS - 1) break;
+    out = seg + out;
+    used += w;
+  }
+  return `…${out}`;
+}
+
 /** What a screen reader hears once when a new-tab hint session starts (decision 9). */
 const HINT_OUTCOMES = /** @type {Record<string, string>} */ ({
   "hint.follow_new_tab": "new tab: lower case opens in the background, upper case goes there",
   "hint.follow_new_tab_fg": "new tab: goes there",
 });
+/**
+ * The same with text filtering, where gF always opens in the background
+ * (hint-text-filter decision 9).
+ */
+const HINT_TEXT_OUTCOMES = /** @type {Record<string, string>} */ ({
+  "hint.follow_new_tab": "new tab: opens in the background",
+  "hint.follow_new_tab_fg": "new tab: goes there",
+});
+/** Said once when a hint session with text filtering starts (hint-text-filter decision 12). */
+const HINT_TEXT_HOW = "type text to filter, a number to pick";
 
 /**
  * Fits segments into `width` columns: least important first, each is shrunk as far as needed
@@ -1048,10 +1098,18 @@ export function statusAnnouncement(
     parts.push(`${element.kind}, ${n} ${n === 1 ? "character" : "characters"}`);
   }
   let hintTold = mode === "hint" && (last.hintTold ?? false);
-  const outcomes = mode === "hint" && hint ? HINT_OUTCOMES[hint.action] : undefined;
-  if (outcomes && !hintTold) {
-    parts.push(outcomes);
-    hintTold = true;
+  if (mode === "hint" && hint && !hintTold) {
+    if (hint.text) {
+      // Joined to the mode when the mode is said now, as one sentence.
+      if (parts.at(-1) === "hint mode") parts.splice(-1, 1, `hint mode: ${HINT_TEXT_HOW}`);
+      else parts.push(HINT_TEXT_HOW);
+      hintTold = true;
+    }
+    const outcomes = (hint.text ? HINT_TEXT_OUTCOMES : HINT_OUTCOMES)[hint.action];
+    if (outcomes) {
+      parts.push(outcomes);
+      hintTold = true;
+    }
   }
   const hovered = hover ? (hover.seq ?? 0) : null;
   if (hover && hovered !== (last.hover ?? null)) parts.push(`hovering ${hover.text}`);

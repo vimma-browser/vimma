@@ -30,15 +30,29 @@ import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
  */
 /**
  * @template {Target} [T=Target]
- * @typedef {{ action: HintAction, chars: string, typed: string, hints: readonly Hint<T>[] }} HintState
+ * @typedef {{ target: T, folded: string }} FilterEntry  a target and its text, folded
+ */
+/**
+ * A hint session. With text filtering (docs/specs/hint-text-filter.md) it also has `text`,
+ * `filter` (the characters typed, as typed), `all` (every target in reading order) and `hints`
+ * holds only the targets whose text contains the filter, numbered over HINT_FILTER_DIGITS;
+ * `typed` is then the digits typed. A label session has none of the extra fields.
+ * @template {Target} [T=Target]
+ * @typedef {{ action: HintAction, chars: string, typed: string, hints: readonly Hint<T>[],
+ *   text?: true, filter?: string, all?: readonly FilterEntry<T>[] }} HintState
  */
 /**
  * @template {Target} [T=Target]
  * @typedef {{ kind: "cancel" }
  *   | { kind: "ignored" }
  *   | { kind: "narrow", visible: number }
- *   | { kind: "select", action: HintAction, target: T, label: string, switch: boolean }} HintResult
- *   `switch`: a new tab opened by the select is selected (docs/specs/follow-link-switch.md)
+ *   | { kind: "renumber", visible: number }
+ *   | { kind: "select", action: HintAction, target: T, label: string, switch: boolean,
+ *       byFilter?: true }} HintResult
+ *   `switch`: a new tab opened by the select is selected (docs/specs/follow-link-switch.md).
+ *   `renumber`: the filter changed, so the hints shown and their numbers did.
+ *   `byFilter`: a filter key left this one target (hint-text-filter behaviour 5), so the host
+ *   swallows the keys that finish the word (decision 10).
  */
 
 export class HintError extends Error {
@@ -145,18 +159,92 @@ export function orderTargets(targets) {
   return rows.flatMap((row) => row.sort((a, b) => a.rect.x - b.rect.x || byPosition(a, b)));
 }
 
+/** The digits text filtering numbers hints with, in number-row order (decision 4). */
+export const HINT_FILTER_DIGITS = "1234567890";
+/** Most characters a filter holds (the spec's "Key by key"). */
+export const HINT_FILTER_MAX = 64;
+/** Longest text a target carries for the filter, in code units (decision 6). */
+export const HINT_FILTER_MAX_TEXT = 128;
+
 /**
+ * Text as the filter compares it (decision 7): lower case, decomposed (NFKD) with its combining
+ * marks dropped, and each run of white space made one space. Not trimmed: a filter's last space
+ * is part of it.
+ * @param {string} s
+ */
+export function foldHintText(s) {
+  return s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
+}
+
+/**
+ * Whether a key types into the filter (the spec's "Key by key"): one character other than a
+ * digit, or `space`, without ctrl, alt or meta. The host uses it to keep these keys out of the
+ * last keys (decision 18).
+ * @param {Chord} chord
+ */
+export function isFilterKey(chord) {
+  if (chord.ctrl || chord.alt || chord.meta) return false;
+  if (chord.key === "space") return true;
+  return [...chord.key].length === 1 && !/^[0-9]$/.test(chord.key);
+}
+
+/**
+ * A text-filtering session over `all` with `filter`: the matching targets numbered from the
+ * first digit, no digit typed.
  * @template {Target} T
- * @param {readonly T[]} targets
- * @param {{ action: string, chars?: string }} options
+ * @param {HintAction} action
+ * @param {readonly FilterEntry<T>[]} all
+ * @param {string} filter
  * @returns {HintState<T>}
  */
-export function startHints(targets, { action, chars = DEFAULT_HINT_CHARS }) {
+function textState(action, all, filter) {
+  const needle = foldHintText(filter);
+  const shown = all.filter((e) => e.folded.includes(needle));
+  const labels = hintLabels(shown.length, HINT_FILTER_DIGITS);
+  return Object.freeze({
+    action,
+    chars: HINT_FILTER_DIGITS,
+    typed: "",
+    hints: Object.freeze(
+      shown.map((e, i) =>
+        Object.freeze({ label: /** @type {string} */ (labels[i]), target: e.target }),
+      ),
+    ),
+    text: /** @type {const} */ (true),
+    filter,
+    all,
+  });
+}
+
+/**
+ * Every target in reading order with its folded text; a target without text has "".
+ * @template {Target & { text?: string }} T
+ * @param {readonly T[]} targets
+ * @returns {readonly FilterEntry<T>[]}
+ */
+const filterEntries = (targets) =>
+  Object.freeze(
+    orderTargets(targets).map((target) =>
+      Object.freeze({ target, folded: foldHintText(target.text ?? "").trim() }),
+    ),
+  );
+
+/**
+ * A new hint session. `filter: "text"` (docs/specs/hint-text-filter.md) numbers the targets
+ * over HINT_FILTER_DIGITS whatever `chars` is, and filters them by their `text`.
+ * @template {Target & { text?: string }} T
+ * @param {readonly T[]} targets
+ * @param {{ action: string, chars?: string, filter?: "label" | "text" }} options
+ * @returns {HintState<T>}
+ */
+export function startHints(targets, { action, chars = DEFAULT_HINT_CHARS, filter = "label" }) {
   if (!(/** @type {readonly string[]} */ (HINT_ACTIONS).includes(action))) {
     throw new HintError("bad-action", `not a hint action: "${action}"`);
   }
   const labels = hintLabels(targets.length, chars);
   if (targets.length === 0) throw new HintError("no-targets", "no hint targets");
+  if (filter === "text")
+    return textState(/** @type {HintAction} */ (action), filterEntries(targets), "");
   const hints = orderTargets(targets).map((target, i) =>
     Object.freeze({ label: /** @type {string} */ (labels[i]), target }),
   );
@@ -208,12 +296,44 @@ export function hintLabelCase(action) {
 }
 
 /**
- * What the status bar shows of a hint session: its action and the first label still on screen.
+ * A session over new targets, after a wheel moved them (decision 13): a text session keeps its
+ * filter, unless it matches none of them, and drops its digits; nothing is selected, even when
+ * one target is left. A label session starts again with its characters.
+ * @template {Target & { text?: string }} T
+ * @param {HintState<T>} state
+ * @param {readonly T[]} targets
+ * @returns {HintState<T>}
+ */
+export function refilterHints(state, targets) {
+  if (!state.text) return startHints(targets, { action: state.action, chars: state.chars });
+  const next = startHints(targets, { action: state.action, filter: "text" });
+  const kept = textState(
+    state.action,
+    /** @type {readonly FilterEntry<T>[]} */ (next.all),
+    state.filter ?? "",
+  );
+  return kept.hints.length ? kept : next;
+}
+
+/**
+ * What the status bar shows of a hint session: its action and the first label still on screen;
+ * with text filtering also the filter, how many targets it leaves and how many there are.
  * @param {HintState} state  any target type: only labels are read
- * @returns {{ action: HintAction, label: string | null }}
+ * @returns {{ action: HintAction, label: string | null }
+ *   | { action: HintAction, label: string | null, text: true, filter: string, shown: number,
+ *       all: number }}
  */
 export function hintStatus(state) {
-  return { action: state.action, label: visibleHints(state)[0]?.label ?? null };
+  const label = visibleHints(state)[0]?.label ?? null;
+  if (!state.text) return { action: state.action, label };
+  return {
+    action: state.action,
+    label,
+    text: true,
+    filter: state.filter ?? "",
+    shown: state.hints.length,
+    all: state.all?.length ?? 0,
+  };
 }
 
 /**
@@ -241,6 +361,7 @@ const CANCEL = Object.freeze({ kind: /** @type {const} */ ("cancel") });
 export function hintKey(state, chord) {
   if (chord.ctrl || chord.alt || chord.meta) return { state, result: IGNORED };
   if (chord.key === "esc") return { state, result: chord.shift ? IGNORED : CANCEL };
+  if (state.text) return textKey(state, chord);
   if (chord.key === "backspace") {
     if (state.typed === "") return { state, result: IGNORED };
     const next = Object.freeze({ ...state, typed: [...state.typed].slice(0, -1).join("") });
@@ -274,6 +395,77 @@ export function hintKey(state, chord) {
  * @returns {{ kind: "narrow", visible: number }}
  */
 const narrow = (state) => Object.freeze({ kind: "narrow", visible: visibleHints(state).length });
+
+/**
+ * @template {Target} T
+ * @param {HintState<T>} state
+ * @param {Hint<T>} hit
+ * @param {boolean} byFilter
+ * @returns {HintResult<T>}
+ */
+function selectHint(state, hit, byFilter) {
+  // A number has no upper case and the filter ignores case: only the switching action switches
+  // (decision 9).
+  const result = {
+    kind: /** @type {const} */ ("select"),
+    action: state.action,
+    target: hit.target,
+    label: hit.label,
+    switch: state.action === "hint.follow_new_tab_fg",
+  };
+  return Object.freeze(byFilter ? { ...result, byFilter: /** @type {const} */ (true) } : result);
+}
+
+/**
+ * A key in a text-filtering session (the spec's "Key by key"); modifiers and Esc are handled
+ * before it.
+ * @template {Target} T
+ * @param {HintState<T>} state
+ * @param {Chord} chord
+ * @returns {{ state: HintState<T>, result: HintResult<T> }}
+ */
+function textKey(state, chord) {
+  const filter = state.filter ?? "";
+  const all = state.all ?? [];
+  if (chord.key === "backspace") {
+    if (state.typed !== "") {
+      const next = Object.freeze({ ...state, typed: state.typed.slice(0, -1) });
+      return { state: next, result: narrow(next) };
+    }
+    if (filter === "") return { state, result: IGNORED };
+    const next = textState(state.action, all, [...filter].slice(0, -1).join(""));
+    return { state: next, result: renumber(next) };
+  }
+  if (chord.key === "enter") {
+    const first = visibleHints(state)[0];
+    return { state, result: first ? selectHint(state, first, false) : IGNORED };
+  }
+  if (/^[0-9]$/.test(chord.key)) {
+    const next = Object.freeze({ ...state, typed: state.typed + chord.key });
+    const visible = visibleHints(next);
+    if (visible.length === 0) return { state, result: IGNORED };
+    if (visible.length === 1 && visible[0]?.label === next.typed) {
+      return { state: next, result: selectHint(next, /** @type {Hint<T>} */ (visible[0]), false) };
+    }
+    return { state: next, result: narrow(next) };
+  }
+  if (!isFilterKey(chord)) return { state, result: IGNORED };
+  const ch = chord.key === "space" ? " " : chord.key;
+  if ([...filter].length >= HINT_FILTER_MAX) return { state, result: IGNORED };
+  if (ch === " " && (filter === "" || filter.endsWith(" "))) return { state, result: IGNORED };
+  const next = textState(state.action, all, filter + ch);
+  if (next.hints.length === 0) return { state, result: IGNORED };
+  if (next.hints.length === 1) {
+    return { state: next, result: selectHint(next, /** @type {Hint<T>} */ (next.hints[0]), true) };
+  }
+  return { state: next, result: renumber(next) };
+}
+
+/**
+ * @param {HintState} state  any target type: only the count is read
+ * @returns {{ kind: "renumber", visible: number }}
+ */
+const renumber = (state) => Object.freeze({ kind: "renumber", visible: state.hints.length });
 
 /**
  * How long, in ms, chrome waits for the top frame's `Vimma:CollectHints` answer in the user's
@@ -455,14 +647,18 @@ export function hintCollectReason({ queried, raw, reply, live }) {
  * collection (`texts`) only links, with their text; an agent's `vimma_elements` (`elements`) every
  * kind but blocks, each with its description, checked by parseAgentElement, and the frame's forms.
  * @param {unknown} value
- * @param {{ blocks?: boolean, texts?: boolean, elements?: boolean, hover?: boolean }} [options]
+ * With `filterTexts` (docs/specs/hint-text-filter.md decision 6) any kind, a hover target too,
+ * may carry its text for the filter, at most HINT_FILTER_MAX_TEXT code units.
+ * @param {{ blocks?: boolean, texts?: boolean, elements?: boolean, hover?: boolean,
+ *   filterTexts?: boolean }} [options]
  *   the collection asked for text blocks, for links with their text (an agent's `f`), for every
- *   element with its description (`vimma_elements`), or for hover targets (`gh`)
+ *   element with its description (`vimma_elements`), for hover targets (`gh`), or for each
+ *   target's text for the user's text filter
  * @returns {HintReply | null}
  */
 export function parseHintReply(
   value,
-  { blocks = false, texts = false, elements = false, hover = false } = {},
+  { blocks = false, texts = false, elements = false, hover = false, filterTexts = false } = {},
 ) {
   try {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -488,16 +684,24 @@ export function parseHintReply(
       if ((kind === "block") !== blocks) return null;
       if ((kind === "hover") !== hover) return null;
       if (texts && kind !== "link") return null;
+      const filterText = filterTexts && text !== undefined;
+      if (filterText && (typeof text !== "string" || text.length > HINT_FILTER_MAX_TEXT)) {
+        return null;
+      }
       if (kind === "hover") {
         if (typeof hoverKind !== "string" || !HOVER_KIND_SET.has(hoverKind)) return null;
-        if (href !== undefined || text !== undefined || agent !== undefined) return null;
+        if (href !== undefined || agent !== undefined) return null;
+        if (text !== undefined && !filterText) return null;
         if (blockKind !== undefined || box !== undefined) return null;
-        outTargets.push({
+        /** @type {ReplyTarget} */
+        const h = {
           id: /** @type {number} */ (id),
           rect: r,
           kind: "hover",
           hoverKind: /** @type {HoverKind} */ (hoverKind),
-        });
+        };
+        if (filterText) h.text = /** @type {string} */ (text);
+        outTargets.push(h);
         continue;
       }
       if (hoverKind !== undefined) return null;
@@ -511,7 +715,9 @@ export function parseHintReply(
         if (typeof href !== "string" || href.length > HINT_REPLY_MAX_HREF) return null;
         out.href = href;
       }
-      if (texts && text !== undefined) {
+      if (filterText) {
+        out.text = /** @type {string} */ (text);
+      } else if (texts && text !== undefined) {
         if (typeof text !== "string" || text.length > HINT_REPLY_MAX_TEXT) return null;
         out.text = text;
       }
