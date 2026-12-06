@@ -708,8 +708,24 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     );
     const any = { ...PRODUCT, id: "get-api-p1", path: "/api/{p1}" };
     expect(refusal(() => build(any.id, { args: { p1: "saved-cards" } }, {}, indexOf(any)))).toMatch(
-      /saved payment cards|orders or payment/,
+      /saved payment cards.*nothing was sent/,
     );
+    // Every form a server may read is checked, the once-decoded one a recording reads among
+    // them, and as a server that folds case and drops invisible characters routes it.
+    for (const p1 of [
+      "%6Frders%2562",
+
+      "OrDers",
+      "oRders",
+      "PaYment",
+      "or\u200bders",
+      "or\u00adders",
+    ]) {
+      expect(
+        refusal(() => build(me.id, { args: { p1 } }, {}, indexOf(me))),
+        p1,
+      ).toMatch(/orders or payment.*nothing was sent/);
+    }
     // A product's name without such a word reads; `card` alone in a read's path is a tile.
     for (const p1 of ["oat-drink", "771", "gift-card", "cardigan"]) {
       expect(build("get-api-products-p1", { args: { p1 } }).url, p1).toBe(

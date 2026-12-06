@@ -3209,7 +3209,8 @@ Facts of other tools:
     as behaviour 65 reads a `GET`'s path, so no recorded read ever reached such an address in
     the user's recording. A segment recorded as a parameter takes any value the agent passes,
     and a read runs under a grant without a question, so the path a read's arguments make is
-    read as a recording reads an address, as sent and decoded once and twice,
+    read as a recording reads an address, as sent and decoded once and twice, each also
+    in lower case without invisible characters as some servers route a path,
     and a read whose path would be left out is refused before anything is asked or sent, with
     the site's pages named. It is refused rather than asked, because that is how a write's and
     a kept search's path arguments are already checked (behaviours 23 and 68), how a read's

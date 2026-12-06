@@ -327,7 +327,8 @@ to RA8 and RA12 hold as they are written.
   same method and host, each before anything is asked (behaviour 23, decision 6). A `GET` or
   `HEAD` **must** be refused, before anything is asked or sent, when the path its arguments
   make holds a word or phrase of RA7 as a recording reads a `GET`'s path (RA18's narrowing of
-  `card` included), checked as sent and decoded once and twice, because a recorded read's path
+  `card` included), checked as sent and decoded once and twice, each also in lower case
+  without invisible characters, as some servers route a path, because a recorded read's path
   arguments are checked for the same words as its address (decision 57). A product's name
   that holds one of the words is then read through the site's pages.
   [`a POST whose path argument holds an order or payment word is refused, also when labelled a read`](../../packages/vimma-core/test/recorded-request.test.ts),

@@ -452,13 +452,20 @@ function checkPathArgs(service, op, host, index, args) {
   // A read's arguments may not make the path one a recording leaves out where the template was
   // not (behaviour 65, decision 57): read as sent, and as a server that decodes it once or
   // twice more reads it.
-  const whys = [false, true].map((deepest) =>
-    readPathRefusal(
-      op.path,
-      segments.map((seg, i) => {
-        const forms = sent[i];
-        return forms ? /** @type {string} */ (deepest ? forms.at(-1) : forms[0]) : seg;
-      }),
+  // Each depth a server may decode to (the once-decoded form is what a recording reads), each
+  // also as a server that folds case and drops invisible characters routes it (`OrDers`).
+  const fold = (/** @type {string} */ f) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
+  const whys = [0, 1, 2].flatMap((depth) =>
+    [false, true].map((folded) =>
+      readPathRefusal(
+        op.path,
+        segments.map((seg, i) => {
+          const forms = sent[i];
+          if (!forms) return seg;
+          const f = /** @type {string} */ (forms[Math.min(depth, forms.length - 1)]);
+          return folded ? fold(f) : f;
+        }),
+      ),
     ),
   );
   // A basket's reason first: `checkout%2Fcart` reads as one only once decoded.
