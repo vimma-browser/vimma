@@ -43,7 +43,7 @@ function rows(md: string): Set<string> {
   const out = new Set<string>();
   let table = "";
   for (const line of md.split("\n")) {
-    const h = /^### `(\[.+\])`$/.exec(line);
+    const h = /^### `(\[.+\])`/.exec(line);
     if (h?.[1]) table = tableOf(h[1]);
     const row = /^\| `([^`]+)` \|/.exec(line);
     if (row?.[1] && table) out.add(`${table}.${row[1]}`);
@@ -53,7 +53,7 @@ function rows(md: string): Set<string> {
 
 /** The tables `md` has a section for. */
 function tables(md: string): Set<string> {
-  return new Set([...md.matchAll(/^### `(\[.+\])`$/gm)].map((m) => tableOf(m[1] ?? "")));
+  return new Set([...md.matchAll(/^### `(\[.+\])`/gm)].map((m) => tableOf(m[1] ?? "")));
 }
 
 describe("docs/config.md, the config.toml reference", () => {
@@ -98,6 +98,13 @@ describe("docs/config.md, the config.toml reference", () => {
     expect(configReferencePage()).toMatch(
       /^### `\[routing\]`\n\n\| Key \| Example \| What it does \|\n.*\n\| `default_workspace` \| `"work"` \|/m,
     );
+  });
+
+  test("gives each table one heading of its own, so each has its own anchor", () => {
+    const headings = [...configReferencePage().matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+    expect(headings.filter((h, i) => headings.indexOf(h) !== i)).toEqual([]);
+    expect(headings).toContain("`[[agent.providers]]` for an agent CLI");
+    expect(configReferencePage()).toMatch(/^\| `url` +\| `"file:\/\/\/home\/me\/notes\/"` \|/m);
   });
 
   test("says every key, the prefix and the leader can be remapped", () => {

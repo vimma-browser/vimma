@@ -225,18 +225,12 @@ A workspace named work (1 to 32 characters).
 Which workspace a link opens in: the first rule that matches wins. None by default. A routes.toml
 beside this file, when it exists, holds them (and [routing]) instead.
 
-| Key         | Example        | What it does                                                     |
-| ----------- | -------------- | ---------------------------------------------------------------- |
-| `domain`    | `"github.com"` | github.com and its subdomains; "*.corp.example": subdomains only |
-| `app`       | `"slack"`      | links that program opens; with domain, both must match           |
-| `workspace` | `"work"`       | the workspace the link opens in                                  |
-
-### `[[routes]]`
-
-| Key         | Example                    | What it does                                                  |
-| ----------- | -------------------------- | ------------------------------------------------------------- |
-| `url`       | `"file:///home/me/notes/"` | a URL prefix in place of a domain, for file: and about: pages |
-| `workspace` | `"work"`                   | the workspace those pages open in                             |
+| Key         | Example                    | What it does                                                     |
+| ----------- | -------------------------- | ---------------------------------------------------------------- |
+| `domain`    | `"github.com"`             | github.com and its subdomains; "*.corp.example": subdomains only |
+| `app`       | `"slack"`                  | links that program opens; with domain, both must match           |
+| `workspace` | `"work"`                   | the workspace the link opens in                                  |
+| `url`       | `"file:///home/me/notes/"` | a URL prefix in place of a domain, for file: and about: pages    |
 
 ### `[routing]`
 
@@ -286,7 +280,7 @@ Vimma's own agent (ctrl+b i). A model you pick in its window is added here, neve
 | `keep_days`    | `30`      | delete conversations unused this long (1–3650 days); unset, kept |
 | `keep_results` | `6`       | tool results kept whole (0: all); unset, 20 local, 6 hosted      |
 
-### `[[agent.providers]]`
+### `[[agent.providers]]` for a model behind an API
 
 A model behind an API, one table each; never its key.
 
@@ -300,7 +294,7 @@ A model behind an API, one table each; never its key.
 | `price_in`  | `3`                           | the price per million input tokens, for max_cost; with price_out |
 | `price_out` | `15`                          | the price per million output tokens                              |
 
-### `[[agent.providers]]`
+### `[[agent.providers]]` for an agent CLI
 
 An agent CLI (Claude Code, Codex, Gemini CLI) on its own login.
 

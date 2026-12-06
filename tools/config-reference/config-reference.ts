@@ -104,6 +104,7 @@ const SETTING = /^(# )?("[^"]*"|[a-z_]+) = (.+?)\s{2,}# (.*)$/;
 function sections(lines: string[]): Section[] {
   const out: Section[] = [];
   let intro: string[] = [];
+  let current: Section | undefined;
   for (const line of lines) {
     const header = HEADER.exec(line);
     const setting = SETTING.exec(line);
@@ -111,24 +112,34 @@ function sections(lines: string[]): Section[] {
       const last = out.at(-1);
       // A header with no settings of its own, such as [workspaces] before [workspaces.work],
       // hands its introduction on to the table that follows.
-      if (last && !last.rows.length) intro = [...last.intro, ...intro];
-      if (last && !last.rows.length) out.pop();
-      out.push({
-        header: header[2],
-        note: header[3] ?? "",
-        intro,
-        example: Boolean(header[1]),
-        rows: [],
-      });
+      if (last && !last.rows.length) {
+        intro = [...last.intro, ...intro];
+        out.pop();
+      }
+      const same = out.find((x) => x.header === header[2]);
+      if (same && !header[3]) {
+        // A second [[routes]] example only shows other keys: one table holds them all, so a
+        // page has one heading (and one anchor) for it.
+        current = same;
+      } else {
+        current = {
+          header: header[2],
+          note: header[3] ?? "",
+          intro,
+          example: Boolean(header[1]),
+          rows: [],
+        };
+        out.push(current);
+      }
       intro = [];
     } else if (setting?.[2] && setting[3] && setting[4] !== undefined) {
-      const section = out.at(-1);
-      if (!section) throw new Error(`config reference: "${line}" comes before any table`);
-      section.rows.push({
+      if (!current) throw new Error(`config reference: "${line}" comes before any table`);
+      if (current.rows.some((r) => r.key === setting[2])) continue;
+      current.rows.push({
         key: setting[2],
         value: setting[3],
         note: setting[4],
-        unset: Boolean(setting[1]) && !section.example,
+        unset: Boolean(setting[1]) && !current.example,
       });
     } else if (line.startsWith("# ")) intro.push(line.slice(2));
     else if (line.trim()) throw new Error(`config reference: cannot read "${line}"`);
@@ -159,8 +170,18 @@ const paragraph = (lines: string[]) => {
   return /[.!?]$/.test(t) ? t : `${t}.`;
 };
 
-function table(s: Section): string[] {
-  const out = [`### ${code(s.header)}`, ""];
+/**
+ * `s`'s heading. A table shown twice for two uses, such as [[agent.providers]] for a model behind
+ * an API and for an agent CLI, adds the start of its note, so each heading and anchor is its own.
+ */
+function heading(s: Section, all: Section[]): string {
+  const twice = all.filter((x) => x.header === s.header).length > 1;
+  const use = s.note.split(/[,;(]/)[0]?.trim();
+  return twice && use ? `### ${code(s.header)} for ${use}` : `### ${code(s.header)}`;
+}
+
+function table(s: Section, all: Section[]): string[] {
+  const out = [heading(s, all), ""];
   if (s.intro.length) out.push(...wrap(paragraph(s.intro)), "");
   if (s.note) out.push(...wrap(paragraph([s.note.charAt(0).toUpperCase() + s.note.slice(1)])), "");
   out.push(`| Key | ${s.example ? "Example" : "Default"} | What it does |`, "| --- | --- | --- |");
@@ -184,7 +205,8 @@ export function configReferencePage(): string {
     for (const name of g.tables) {
       const lines = tables.get(name);
       if (!lines) throw new Error(`config reference: no table "${name}" in configTables`);
-      for (const s of sections(lines)) out.push(...table(s));
+      const parts = sections(lines);
+      for (const s of parts) out.push(...table(s, parts));
     }
     out.push(...wrap(`See also: ${g.more.map(([t, href]) => `[${t}](${href})`).join(", ")}.`), "");
   }
