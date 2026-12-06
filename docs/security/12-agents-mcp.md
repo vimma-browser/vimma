@@ -3310,10 +3310,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`fills a query parameter the agent left out, as its text`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
+  The fetched parameter is built, its value read from the jar of the call's container or by
+  Vimma's own read in it:
+  [`under_a_grant_the_parameters_are_fetched_before_the_question`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`without_a_grant_a_left_out_parameter_is_refused`](../../tests/browser/browser_vimma_api_record_derived.js).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the kept
-  `Content-Type` and the fetched parameter (RA17) are not built. Until they are, a JSON body
-  goes under the content type RA9 gives it, and a parameter is sent only as the agent passes
-  it or as a kept default fills it.
+  `Content-Type` is not built. Until it is, a JSON body goes under the content type RA9 gives
+  it.
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of

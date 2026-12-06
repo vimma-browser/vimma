@@ -221,6 +221,22 @@
           { "X-Session-Token": token },
         );
       }
+      /**
+       * A line added to the basket at its own address, as a shop whose basket id a read gives
+       * sends it: the store and the form key from the page's cookies.
+       */
+      async function addCartLine(productId, quantity) {
+        const c = await send("GET", "/api/cart");
+        if (c.status !== 200) return c;
+        const { cartId } = JSON.parse(c.text);
+        const cookies = Object.fromEntries(document.cookie.split("; ").map((p) => p.split("=")));
+        const query = new URLSearchParams({ store: cookies.shop_store });
+        return send("POST", `/api/carts/${cartId}/lines?${query}`, {
+          product: productId,
+          quantity,
+          form_key: cookies.shop_form,
+        });
+      }
       function productCards(...ids) {
         return send("GET", `/api/products/card?${ids.map((id) => `products=${id}`).join("&")}`);
       }

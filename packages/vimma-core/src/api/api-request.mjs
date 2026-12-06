@@ -52,7 +52,7 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
-/** @import { DerivedValue } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
 
 /** The longest address built: what common servers and proxies accept in a request line. */
 export const MAX_URL_CHARS = 8192;
@@ -106,7 +106,9 @@ export class ApiRequestError extends Error {
  *   the service's `[headers]` (behaviour 52); left out when there are none
  * @property {{ site: string, from: string, derived: readonly DerivedValue[],
  *   graphql?: { name: string, type: string }, accept?: string, agentUrl?: string,
- *   filled?: readonly string[] }} [recorded]
+ *   filled?: readonly string[], params?: readonly DerivedParam[],
+ *   fetched?: readonly (DerivedParam & { value: string })[],
+ *   pending?: readonly DerivedParam[] }} [recorded]
  *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
  *   agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
  *   name and type of a GraphQL operation, which its write's question shows (recorded-apis
@@ -114,7 +116,10 @@ export class ApiRequestError extends Error {
  *   `agentUrl`: the address as an agent is told it, each value Vimma filled in from the
  *   service's `[defaults]` read `[recorded]` (behaviour 61), when one is in the address (a
  *   GraphQL variable's too, as the string `[recorded]` whatever its type); `filled`: the names
- *   of the parameters, fields and variables Vimma filled in, when there are any
+ *   of the parameters, fields and variables Vimma filled in, when there are any; `params`: the
+ *   operation's derived parameters (recorded-apis behaviour 63), `fetched`: those Vimma fetched
+ *   for this request, with their values, which reach no agent; `pending`: those left out and not
+ *   fetched, which make a request that is never sent
  */
 
 /**

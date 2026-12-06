@@ -12,7 +12,9 @@
 //   drift);
 // - `signin&user=<u>`: a page that signs `u` in: the session cookie `shop_session` (HttpOnly,
 //   SameSite=Lax) and the anti-forgery cookie `shop_csrf` (`<u>-csrf`, readable by the page's
-//   script, SameSite=Strict), both for every host of example.com;
+//   script, SameSite=Strict), both for every host of example.com; and, readable by the page's
+//   script, the store the page shows, `shop_store` (`<u>-store-k204`), and the form key its
+//   basket's form sends, `shop_form` (`<u>-form-key-7Q`), as Magento's pages copy theirs;
 // - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
 // - `drift&drift=status|field|fewer|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`:
 //   how the API answers from now on, as a site that changed does (spec behaviour 29), or as one
@@ -47,6 +49,12 @@
 //                                    `shop_ref` on a path no page has, so that only the
 //                                    reply's Set-Cookie carries it to the browser
 //   GET    /api/basket               the session's basket (401 signed out)
+//   GET    /api/cart                 { cartId, count }: the id of the session's basket, a UUID
+//                                    (CARTS), as a shop that keeps its basket at its own address
+//   POST   /api/carts/{cartId}/lines?store=   { product, quantity, form_key } into that basket:
+//                                    404 for another basket, 400 unless `store` is the
+//                                    `shop_store` cookie, 403 unless `form_key` is the
+//                                    `shop_form` cookie; its reply echoes the basket's id
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
 //   DELETE /api/basket/items/{id}    guarded
@@ -124,6 +132,11 @@ const SIBLINGS = {
 };
 /** Product and basket line ids with a registered path: past the last product, a JSON 404. */
 const IDS = 20;
+/** Each user's basket id, as GET /api/cart gives it; another user has none. */
+const CARTS = /** @type {Record<string, string>} */ ({
+  ann: "c0ffee00-a11e-4a11-8a11-0000000a11a1",
+  bob: "c0ffee00-b0b0-4b0b-8b0b-0000000b0b0b",
+});
 /** The words `/api/product-search/` answers: a path handler is registered for each. */
 const SEARCH_WORDS = ["oat", "rye", "bread", "tea", "drink", "maksa"];
 
@@ -574,6 +587,27 @@ function api(request, state, body) {
     return reply(200, { user: { name: user }, csrfToken: token });
   }
   if (path === "/api/basket" && method === "GET") return reply(200, basketOf(state, user).view());
+  if (path === "/api/cart" && method === "GET") {
+    const cartId = CARTS[user];
+    if (!cartId) return reply(404, { error: "no basket" });
+    return reply(200, { cartId, count: basketOf(state, user).view().count });
+  }
+  const cartLine = /^\/api\/carts\/([0-9a-f-]+)\/lines$/.exec(path);
+  if (cartLine && method === "POST") {
+    if (cartLine[1] !== CARTS[user]) return reply(404, { error: "no such basket" });
+    const store = params.get("store");
+    if (!store || store !== cookie(request, "shop_store")) return reply(400, { error: "store" });
+    const sent = parsed(body);
+    if (!sent?.form_key || sent.form_key !== cookie(request, "shop_form")) {
+      return reply(403, { error: "form key" });
+    }
+    if (!PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.quantity)) {
+      return reply(422, { error: "invalid", fields: ["product", "quantity"] });
+    }
+    const basket = basketOf(state, user);
+    addLine(basket.lines, sent.product, sent.quantity);
+    return reply(200, { cart: cartLine[1], count: basket.view().count });
+  }
   if (path === "/api/orders" && method === "GET")
     return reply(200, { orders: state.orders[user] ?? [] });
   if (path === "/api/favourites" && method === "POST") {
@@ -833,6 +867,8 @@ function apiPaths() {
     "/api/ref",
     "/api/basket",
     "/api/basket/items",
+    "/api/cart",
+    ...Object.values(CARTS).map((id) => `/api/carts/${id}/lines`),
     "/api/favourites",
     "/api/list/items",
     "/api/list/form",
@@ -877,6 +913,8 @@ function handleRequest(request, response) {
     for (const [name, value, rest] of [
       ["shop_session", user, "HttpOnly; SameSite=Lax"],
       ["shop_csrf", `${user}-csrf`, "SameSite=Strict"],
+      ["shop_store", `${user}-store-k204`, "SameSite=Lax"],
+      ["shop_form", `${user}-form-key-7Q`, "SameSite=Lax"],
     ]) {
       response.setHeader(
         "Set-Cookie",

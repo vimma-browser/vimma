@@ -65,13 +65,15 @@ describe("createShop", () => {
     expect(preflight.api, "a preflight is no call").toBe(false);
   });
 
-  it("signs a user in with an HttpOnly session cookie and a readable anti-forgery cookie", () => {
+  it("signs a user in with an HttpOnly session cookie and readable anti-forgery, store and form cookies", () => {
     const shop = createShop(HOST);
     const r = shop.handle(req("GET", "/signin?user=agent<b>"));
     expect(r.status).toBe(200);
     expect(r.headers["set-cookie"]).toEqual([
       "shop_session=agentb; Path=/; Secure; HttpOnly; SameSite=Lax",
       "shop_csrf=agentb-csrf; Path=/; Secure; SameSite=Strict",
+      "shop_store=agentb-store-k204; Path=/; Secure; SameSite=Lax",
+      "shop_form=agentb-form-key-7Q; Path=/; Secure; SameSite=Lax",
     ]);
     expect(r.body).toContain("Signed in as agentb");
     expect(r.api).toBe(false);
@@ -260,5 +262,28 @@ describe("createShop", () => {
       const r = shop.handle(req("PATCH", "/api/list/lines", { user: "ann", body }));
       expect(r.status, JSON.stringify(body)).toBe(Array.isArray(body) ? 422 : 415);
     }
+  });
+});
+
+describe("the basket at its own address (recorded-apis behaviour 63)", () => {
+  const ANN = "c0ffee00-a11e-4a11-8a11-0000000a11a1";
+  /** A line from ann's page, with the store's and the form key's cookies. */
+  const line = (shop: ReturnType<typeof createShop>, path: string, form = "ann-form-key-7Q") => {
+    const r = req("POST", path, { user: "ann", body: { product: 1, quantity: 1, form_key: form } });
+    const cookie = `${r.headers.cookie}; shop_store=ann-store-k204; shop_form=ann-form-key-7Q`;
+    return shop.handle({ ...r, headers: { ...r.headers, cookie } });
+  };
+
+  it("gives the basket's id, and takes a line only with the store and form key of the cookies", () => {
+    const shop = createShop(HOST);
+    expect(json(shop.handle(req("GET", "/api/cart", { user: "ann" }))).cartId).toBe(ANN);
+    expect(json(line(shop, `/api/carts/${ANN}/lines?store=ann-store-k204`))).toEqual({
+      cart: ANN,
+      count: 1,
+    });
+    expect(line(shop, `/api/carts/${ANN}/lines?store=other`).status).toBe(400);
+    expect(line(shop, `/api/carts/${ANN}/lines?store=ann-store-k204`, "other").status).toBe(403);
+    const bob = "c0ffee00-b0b0-4b0b-8b0b-0000000b0b0b";
+    expect(line(shop, `/api/carts/${bob}/lines?store=ann-store-k204`).status).toBe(404);
   });
 });

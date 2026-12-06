@@ -295,6 +295,15 @@ export function tokenFromText(ids) {
 }
 
 /**
+ * How a write's question names the reads its fetched parameters came from (recorded-apis
+ * behaviour 63): `with p1 from get-cart`, or `with p1 from get-cart, storeId from get-store`.
+ * @param {readonly (readonly [string, string])[]} pairs  each parameter's name and read's id
+ */
+export function fetchedFromText(pairs) {
+  return `with ${pairs.map(([name, id]) => `${name} from ${id}`).join(", ")}`;
+}
+
+/**
  * What `:mcp log` shows of the read Vimma makes for a derived value (recorded-apis behaviour 27,
  * decision 12): Vimma's own, for the write `forId`, which the agent neither chose nor sees.
  * @param {Readonly<ApiRequest>} request  the source read's @param {string} forId
@@ -338,6 +347,9 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     ...(session === undefined
       ? {}
       : { session, signIn: signIn ?? "workspace", ...(age ? { age } : {}) }),
+    // recorded-apis behaviours 61 and 63: the address as an agent is told it, which a line of a
+    // conversation's record is written from, since a model reads those lines later.
+    ...(request.recorded?.agentUrl ? { agentUrl: request.recorded.agentUrl } : {}),
   };
   // The log row says so too: the marker is what the user checks the entry by.
   const named = proposed === undefined ? request.service : `${request.service} (proposed)`;
@@ -373,8 +385,18 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     // recorded-apis behaviour 27: the reads Vimma makes after the yes for the values it derives,
     // so that the question says everything the yes sends.
     const reads = derivedReads(request.recorded?.derived ?? []);
-    const derived = reads.length ? { derived: reads } : {};
-    const fromReads = reads.length ? ` · ${tokenFromText(reads)}` : "";
+    // Behaviour 63: the reads its fetched parameters came from, which the yes made already; a
+    // value from a cookie is shown in its place and needs no read.
+    const pairs = (request.recorded?.fetched ?? []).flatMap((f) =>
+      "operation" in f.from ? [/** @type {[string, string]} */ ([f.name, f.from.operation])] : [],
+    );
+    const derived = {
+      ...(reads.length ? { derived: reads } : {}),
+      ...(pairs.length ? { fetched: pairs } : {}),
+    };
+    const fromReads =
+      (pairs.length ? ` · ${fetchedFromText(pairs)}` : "") +
+      (reads.length ? ` · ${tokenFromText(reads)}` : "");
     if (graphql) {
       const unknown = graphql.type === "unknown";
       return {
@@ -1224,7 +1246,9 @@ export function writeRecord(request, outcome) {
   const sent = outcome?.sent === true;
   return {
     method: request.method,
-    url: request.url,
+    // recorded-apis behaviours 61 and 63: a model reads the record later, so it holds no value
+    // Vimma filled in or fetched.
+    url: addressForAgent(request),
     status: sent ? (outcome?.status ?? null) : null,
     sent,
   };

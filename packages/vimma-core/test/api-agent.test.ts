@@ -31,6 +31,7 @@ import {
   writeRecord,
 } from "../src/api/api-agent.mjs";
 import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
+import { recordLine } from "../src/agent/agent-store.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
@@ -1686,5 +1687,93 @@ describe("the problem of a 4xx reply (behaviour 14)", () => {
         `the service refused the call (${status}): its reply says why`,
       );
     }
+  });
+});
+
+// recorded-apis behaviour 63: a write whose parameter Vimma fetched shows the request whole and
+// names the read it came from; no text a model is sent holds the value.
+describe("a write with a fetched parameter (recorded-apis behaviour 63)", () => {
+  const SHOP: RecordedDescription = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const CART_ID = "3f2a9c1e-7b4d-4e8a-9c0d-1a2b3c4d5e6f";
+  const product = SHOP.operations.find((o) => o.id === "get-api-products-p1") as RecordedOperation;
+  const cart: RecordedOperation = {
+    ...product,
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: [],
+    reply: { cartId: "string" },
+  };
+  const lines: RecordedOperation = {
+    ...product,
+    id: "post-api-carts-p1-lines",
+    read: false,
+    method: "POST",
+    path: "/api/carts/{p1}/lines",
+    query: ["store"],
+    body: { type: "json", fields: { product: "number" } },
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+    ],
+  };
+  const request = buildRecordedRequest(
+    { name: "shop", site: "shop.example", only: [lines.id], write: true },
+    recordedIndex({ ...SHOP, operations: [cart, lines] }),
+    lines.id,
+    {
+      body: { product: 1 },
+      fetched: new Map([
+        ["path p1", CART_ID],
+        ["query store", "store-k204-helsinki"],
+      ]),
+    },
+  );
+
+  test("the question shows the address whole and names the read a value came from", () => {
+    const what = callWhat(request, { session: "shop.example" }) as {
+      write: Record<string, unknown>;
+      detail: string;
+    };
+    expect(what.write.fetched).toEqual([["p1", "get-api-cart"]]);
+    expect(what.detail).toBe(
+      `shop POST https://shop.example/api/carts/${CART_ID}/lines?store=store-k204-helsinki  ` +
+        "product 1 · with p1 from get-api-cart",
+    );
+    expect(
+      questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      ).label,
+    ).toBe(
+      "▲ claude-code wants to send a request with the agent workspace's sign-in on " +
+        `shop.example: shop → POST https://shop.example/api/carts/${CART_ID}/lines?` +
+        "store=store-k204-helsinki  product 1 · with p1 from get-api-cart",
+    );
+  });
+
+  test("the record of the write and of a no to it hold no fetched value", () => {
+    const record = writeRecord(request, { net: "reply", status: 200, sent: true });
+    expect(record?.url).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+    const what = callWhat(request, { session: "shop.example" }) as Record<string, unknown>;
+    expect(what.agentUrl).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+    const line = recordLine({ kind: "answered", tool: "vimma_api_call", what, answer: "deny" });
+    expect(line).not.toContain(CART_ID);
+    expect(line).toContain("POST shop.example/api/carts/%7Bp1%7D/lines: no");
+  });
+
+  test("the call's result holds neither value, also when the reply echoes them", () => {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ cart: CART_ID, store: "store-k204-helsinki", count: 1 }),
+    );
+    const result = callResult(
+      request,
+      { kind: "reply", status: 200, contentType: "application/json", bytes },
+      { recorded: true, token: request.recorded?.fetched?.map((f) => f.value) ?? [] },
+    );
+    const text = JSON.stringify(result);
+    expect(text).not.toContain(CART_ID);
+    expect(text).not.toContain("store-k204-helsinki");
   });
 });

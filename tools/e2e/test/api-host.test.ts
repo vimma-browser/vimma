@@ -200,6 +200,8 @@ describe("startApiHost with the fixture shop", () => {
     expect(signin.headers["set-cookie"]).toEqual([
       "shop_session=a; Path=/; Secure; HttpOnly; SameSite=Lax",
       "shop_csrf=a-csrf; Path=/; Secure; SameSite=Strict",
+      "shop_store=a-store-k204; Path=/; Secure; SameSite=Lax",
+      "shop_form=a-form-key-7Q; Path=/; Secure; SameSite=Lax",
     ]);
     const signedIn = { cookie: "shop_session=a; shop_csrf=a-csrf" };
     const added = await viaProxy(

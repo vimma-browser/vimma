@@ -4986,6 +4986,13 @@ question waits in its conversation for as long as the task runs:
   number that went stale. A call then sends them: a header with the operations whose page
   sent it, a default when the agent leaves that parameter out. The agent is told only that
   Vimma sends a recorded value, never the value.
+- **Values the site hands out**, such as a basket's id that a read returns or a form key the
+  page copies from a cookie, are never kept. When the page sent one in at least three
+  requests, each time equal to a cookie or to a field of an earlier read, the recording notes
+  only where it comes from, and Vimma fetches it fresh for a call that leaves it out. It does
+  so for an agent you allowed with a grant, before the call's question, so a write's question
+  shows the whole address and names the read (`· with p1 from get-cart`); an agent without a
+  grant has to pass the value itself. The agent never sees a fetched value.
 - **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
   When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
   such as search, filter or suggest, with no word of a change, an order or an account, and

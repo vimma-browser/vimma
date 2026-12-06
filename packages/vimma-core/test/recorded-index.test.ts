@@ -13,6 +13,7 @@ import {
   operationLine,
   operationSignature,
   selectOperations,
+  type Operation,
 } from "../src/api/openapi-index.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
@@ -501,5 +502,62 @@ describe("takesValue", () => {
     expect(takesValue(shop, "X-Shop-Build", false)).toBe(false);
     // An inherited name is no field.
     expect(takesValue(shop, "toString", false)).toBe(false);
+  });
+});
+
+// Behaviour 63: a derived parameter is optional, and its line names its source and no value.
+describe("a derived parameter in the index", () => {
+  const CART = rest({
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: [],
+    reply: { cartId: "string" },
+  });
+  const LINES = rest({
+    id: "post-api-carts-p1-lines",
+    read: false,
+    method: "POST",
+    path: "/api/carts/{p1}/lines",
+    query: ["store"],
+    body: { type: "form", fields: { form_key: "string", product: "string" } },
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+      { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+    ],
+  });
+  const entry = () =>
+    recordedIndex(shop(CART, LINES), { defaults: ["store"] }).operations.find(
+      (o) => o.id === LINES.id,
+    ) as Operation;
+
+  test("a derived path parameter's line has no star, as the agent may leave it out", () => {
+    expect(entry().signature).not.toContain("p1*");
+    expect(entry().signature).toMatch(/^ {2}p1 string /m);
+  });
+
+  test("each line says Vimma fetches it when left out, from where, never a value", () => {
+    const signature = entry().signature;
+    expect(signature).toContain(
+      "p1 string (Vimma fetches it from field cartId of get-api-cart when left out)",
+    );
+    // The derived note wins over a kept default's of the same name.
+    expect(signature).toContain(
+      "store string (Vimma fetches it from cookie shop_store when left out)",
+    );
+    expect(signature).toContain(
+      "form_key string (Vimma fetches it from cookie shop_form when left out)",
+    );
+    expect(signature).not.toContain("recorded value");
+  });
+
+  test("the call keeps its derived parameters, and its shape holds their source's", () => {
+    const e = entry();
+    expect(e.recorded?.derivedParams).toEqual(LINES.derivedParams);
+    const without = recordedIndex(
+      shop(CART, { ...LINES, derivedParams: undefined }),
+    ).operations.find((o) => o.id === LINES.id) as Operation;
+    expect(JSON.parse(e.recorded?.shape ?? "[]")).toContain(callShape(CART));
+    expect(JSON.parse(without.recorded?.shape ?? "[]")).not.toContain(callShape(CART));
   });
 });
