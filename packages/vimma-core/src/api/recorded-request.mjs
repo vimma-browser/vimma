@@ -19,7 +19,8 @@
  *   recorded ones;
  * - with no path argument that names another operation's literal segment at its place, and, for
  *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
- *   recorded as a parameter takes any value the agent passes and may hold the action;
+ *   recorded as a parameter takes any value the agent passes and may hold the action; and for a
+ *   read, none that makes a path a recording would leave out (decision 59);
  * - with the service's kept values (behaviour 61): a `[headers]` value only with an operation
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
  *   parameter, a JSON object body's top-level field or a GraphQL variable of its name that the
@@ -329,7 +330,7 @@ export function pendingRefusal(request) {
   );
 }
 
-/** Methods whose path arguments may hold behaviour 8's words: those that are reads by method. */
+/** Methods that are reads by method: their path arguments are read as the path they make. */
 const READ_METHODS = ["GET", "HEAD"];
 
 /**
@@ -448,24 +449,38 @@ function checkPathArgs(service, op, host, index, args) {
     }
   }
   if (write) return;
-  // A read's arguments may hold behaviour 8's words (a product's name), but not make the path
-  // one a recording leaves out where the template was not (behaviour 65): read as sent, and as
-  // a server that decodes it once or twice more reads it.
-  for (const deepest of [false, true]) {
-    const path = segments.map((seg, i) => {
-      const forms = sent[i];
-      return forms ? /** @type {string} */ (deepest ? forms.at(-1) : forms[0]) : seg;
-    });
-    const why = readPathRefusal(op.path, path);
-    if (why) {
-      fail(
-        why === "basket"
-          ? "the path arguments make a basket under checkout, which a read never sends; " +
-              "nothing was sent. Use the site's pages"
-          : "the path arguments make the path one of saved payment cards, which a read never " +
-              "sends; nothing was sent. Use the site's pages",
-      );
-    }
+  // A read's arguments may not make the path one a recording leaves out where the template was
+  // not (behaviour 65, decision 59): read as sent, and as a server that decodes it once or
+  // twice more reads it.
+  // Each depth a server may decode to (the once-decoded form is what a recording reads), each
+  // also as a server that folds case and drops invisible characters routes it (`OrDers`).
+  const fold = (/** @type {string} */ f) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
+  const whys = [0, 1, 2].flatMap((depth) =>
+    [false, true].map((folded) =>
+      readPathRefusal(
+        op.path,
+        segments.map((seg, i) => {
+          const forms = sent[i];
+          if (!forms) return seg;
+          const f = /** @type {string} */ (forms[Math.min(depth, forms.length - 1)]);
+          return folded ? fold(f) : f;
+        }),
+      ),
+    ),
+  );
+  // A basket's reason first: `checkout%2Fcart` reads as one only once decoded.
+  const why = whys.find((w) => w === "basket") ?? whys.find((w) => w !== null) ?? null;
+  if (why) {
+    fail(
+      why === "basket"
+        ? "the path arguments make a basket under checkout, which a read never sends; " +
+            "nothing was sent. Use the site's pages"
+        : why === "card"
+          ? "the path arguments make the path one of saved payment cards, which a read never " +
+            "sends; nothing was sent. Use the site's pages"
+          : "the path arguments make the path one of orders or payment, which a read never " +
+            "sends; nothing was sent. Use the site's pages",
+    );
   }
 }
 

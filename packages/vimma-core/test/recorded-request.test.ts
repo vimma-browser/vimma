@@ -678,14 +678,59 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     expect(build(search.id, { args: { p1: "delete" } }, {}, indexOf(search)).method).toBe("POST");
   });
 
-  test("a GET's path argument may hold one", () => {
-    for (const p1 of ["checkout", "order-771", "payment"]) {
-      expect(build("get-api-products-p1", { args: { p1 } }).url).toBe(
-        `https://shop.example/api/products/${p1}`,
+  // Decision 59: a read's path arguments are read for behaviour 8's words as the address they
+  // make, as a recording reads an address (behaviour 65's narrowing of `card` included).
+  test("a GET's path argument is refused when the path it makes holds an order or payment word", () => {
+    for (const p1 of [
+      "checkout",
+      "order-771",
+      "payment",
+      "orders",
+      "buy-now",
+      "%6Frders",
+      "maksa",
+    ]) {
+      expect(
+        refusal(() => build("get-api-products-p1", { args: { p1 } })),
+        p1,
+      ).toBe(
+        "the path arguments make the path one of orders or payment, which a read never sends; " +
+          "nothing was sent. Use the site's pages",
       );
     }
     const head = { ...PRODUCT, id: "head-api-products-p1", method: "HEAD" };
-    expect(build(head.id, { args: { p1: "order" } }, {}, indexOf(head)).method).toBe("HEAD");
+    expect(refusal(() => build(head.id, { args: { p1: "order" } }, {}, indexOf(head)))).toMatch(
+      /orders or payment.*nothing was sent/,
+    );
+    const me = { ...PRODUCT, id: "get-api-me-p1", path: "/api/me/{p1}" };
+    expect(refusal(() => build(me.id, { args: { p1: "orders" } }, {}, indexOf(me)))).toMatch(
+      /orders or payment/,
+    );
+    const any = { ...PRODUCT, id: "get-api-p1", path: "/api/{p1}" };
+    expect(refusal(() => build(any.id, { args: { p1: "saved-cards" } }, {}, indexOf(any)))).toMatch(
+      /saved payment cards.*nothing was sent/,
+    );
+    // Every form a server may read is checked, the once-decoded one a recording reads among
+    // them, and as a server that folds case and drops invisible characters routes it.
+    for (const p1 of [
+      "%6Frders%2562",
+      "OrDers",
+      "oRders",
+      "PaYment",
+      "or\u200bders",
+      "or\u00adders",
+    ]) {
+      expect(
+        refusal(() => build(me.id, { args: { p1 } }, {}, indexOf(me))),
+        p1,
+      ).toMatch(/orders or payment.*nothing was sent/);
+    }
+    // A product's name without such a word reads; `card` alone in a read's path is a tile.
+    for (const p1 of ["oat-drink", "771", "gift-card", "cardigan"]) {
+      expect(build("get-api-products-p1", { args: { p1 } }).url, p1).toBe(
+        `https://shop.example/api/products/${p1}`,
+      );
+    }
   });
 
   test("a basket under checkout checks its path argument as a write's, also by GET", () => {
@@ -815,7 +860,7 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     );
   });
 
-  test("property: a write's path argument holding a word of behaviour 8 is refused, a read's is not", () => {
+  test("property: a path argument holding a word of behaviour 8 is refused, a write's and a read's", () => {
     const words = [...EXCLUDE_WORDS, ...PAY_PHRASES.filter((p) => /^[a-z ]+$/.test(p))];
     fc.assert(
       fc.property(
@@ -829,7 +874,14 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
           expect(refusal(() => build(op.id, { args: { p1 } }, {}, indexOf(op)))).toMatch(
             /holds an order or payment word/,
           );
-          expect(build(PRODUCT.id, { args: { p1 } }).method).toBe("GET");
+          // Decision 59: a read's too, as the address it makes; `card` alone in a read's path
+          // is a product's tile (behaviour 65), whose cases the tests above hold.
+          if (word !== "card") {
+            expect(
+              refusal(() => build(PRODUCT.id, { args: { p1 } })),
+              p1,
+            ).toMatch(/orders or payment|saved payment cards/);
+          }
         },
       ),
     );

@@ -1466,7 +1466,10 @@ get-cart when left out)`);
     behaviour still leaves out (`/api/{p1}/cards` with `me`). A basket's `checkout` segment and
     the one after it **must** stay literal in the template (behaviour 9), and baskets are
     never merged into a parameter (behaviour 64), so that the template shows the basket; a
-    basket whose segments would not stay literal leaves no shape.
+    basket whose segments would not stay literal leaves no shape. (Since changed: a read's path
+    arguments are checked for the same words as its address: a read is refused, before
+    anything is asked or sent, when the path its arguments make holds a word or phrase of
+    behaviour 8 as this behaviour reads a read's path; decision 59.)
 
 66. Three kinds of write are left out as telemetry. They leave no shape and get no id, and the
     seen list counts them apart from behaviour 8's (`4 requests not recorded (telemetry)`):
@@ -3318,6 +3321,22 @@ Facts of other tools:
     third try is where it has learnt the most. Rejected for now: a longer second count (ten
     such 4xx in a row) that marks the operation, because the loop breaker already stops an
     agent that keeps failing, and the count would again punish an agent that is learning.
+59. **A recorded read's path arguments are checked for the same words as its address.** A
+    recording leaves out every request whose path holds a word or phrase of behaviour 8, read
+    as behaviour 65 reads a `GET`'s path, so no recorded read ever reached such an address in
+    the user's recording. A segment recorded as a parameter takes any value the agent passes,
+    and a read runs under a grant without a question, so the path a read's arguments make is
+    read as a recording reads an address, as sent and decoded once and twice, each also
+    in lower case without invisible characters as some servers route a path,
+    and a read whose path would be left out is refused before anything is asked or sent, with
+    the site's pages named. It is refused rather than asked, because that is how a write's and
+    a kept search's path arguments are already checked (behaviours 23 and 68), how a read's
+    basket and saved card's path already are (behaviour 65), and because a read has no
+    question to show the address in; on the pages the payment checkpoints of
+    mcp-checkpoints C6 apply. Cost: a product whose name in the path holds one of the words
+    (`order`, `buy`, a payment phrase) is read through the pages; `card` alone is still a
+    product's tile, as behaviour 65 says. Rejected: asking for such a read, because it would add
+    a question to reads that no other read has, for an address the recording itself left out.
 
 ## Security and privacy
 
@@ -4048,6 +4067,11 @@ End to end:
 
 - `recorded-api.e2e`: its fixture shop asks for the build header and the `storeId`, so the
   scenario passes only with kept values, and its search is a `POST` kept with `r`.
+
+Decision 59 (a read's path arguments): `recorded-request.test.ts` (a `GET`'s and a `HEAD`'s
+argument that makes the path hold an order or payment word refused, also encoded, `card` alone
+and a product's id built; the property for a write's and a read's argument), and
+`browser_vimma_api_record_call.js` (`a_reads_path_argument_that_names_orders_or_payment_is_refused`).
 
 Decision 53 (a JSON list body): `recorded-shape.test.ts` (a list of objects kept by its
 elements' fields and read back; a list of other values, of 101 elements or of names that read

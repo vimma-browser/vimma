@@ -325,11 +325,17 @@ to RA8 and RA12 hold as they are written.
   operation a read, and so **must** any call whose path argument equals, without regard to
   case, a literal segment that another operation of the description has at that place for the
   same method and host, each before anything is asked (behaviour 23, decision 6). A `GET` or
-  `HEAD` is not checked for RA7's words, which a product's name may hold.
+  `HEAD` **must** be refused, before anything is asked or sent, when the path its arguments
+  make holds a word or phrase of RA7 as a recording reads a `GET`'s path (RA18's narrowing of
+  `card` included), checked as sent and decoded once and twice, each also in lower case
+  without invisible characters, as some servers route a path, because a recorded read's path
+  arguments are checked for the same words as its address (decision 59). A product's name
+  that holds one of the words is then read through the site's pages.
   [`a POST whose path argument holds an order or payment word is refused, also when labelled a read`](../../packages/vimma-core/test/recorded-request.test.ts),
-  [`a GET's path argument may hold one`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a GET's path argument is refused when the path it makes holds an order or payment word`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a_reads_path_argument_that_names_orders_or_payment_is_refused`](../../tests/browser/browser_vimma_api_record_call.js),
   [`a path argument equal to another operation's literal at that place is refused, in any case of letters`](../../packages/vimma-core/test/recorded-request.test.ts),
-  [`property: a write's path argument holding a word of behaviour 8 is refused, a read's is not`](../../packages/vimma-core/test/recorded-request.test.ts)
+  [`property: a path argument holding a word of behaviour 8 is refused, a write's and a read's`](../../packages/vimma-core/test/recorded-request.test.ts)
   The host makes the call from that request alone, and checks it once more where it is sent
   (`ApiHost.call`): a session goes **only** with a request `buildRecordedRequest` made for a
   service whose file says `source = "recorded"`, to `https` with no port or user name on one of
@@ -933,8 +939,9 @@ to RA8 and RA12 hold as they are written.
     another word or phrase of RA7 leaves no shape, and RA9's refusal of a write's path
     argument that holds one of the words is unchanged; a basket under `checkout`, and any
     operation not called a read, is checked as a write there whatever its method. A read's
-    path arguments **must not** make the path a basket under `checkout` or turn the template's
-    `card` into a form that stays out (`/api/{p1}/cards` with `me`). A basket's two segments
+    path arguments **must not** make the path a basket under `checkout`, turn the template's
+    `card` into a form that stays out (`/api/{p1}/cards` with `me`), or make it hold any other
+    word or phrase of RA7 (RA9, decision 59). A basket's two segments
     stay literal in its template and are never merged into a parameter; one that would not
     stay literal leaves no shape.
     [`card alone in a GET's or a HEAD's path %s is recorded`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),

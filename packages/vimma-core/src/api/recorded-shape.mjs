@@ -303,14 +303,15 @@ function pathWords(segments, method, literal) {
 
 /**
  * Why a read's path, built from its template and the agent's path arguments, is one that a
- * recording would have left out where its template was not (behaviours 23 and 65), or null: an
- * argument that makes a basket under `checkout`, which is never a read, or one that turns the
- * template's own `card` into a saved card's (`/api/{p1}/cards` with `me`). recorded-request.mjs
- * calls it for a GET or HEAD, whose arguments are otherwise not read for behaviour 8's words,
- * since a product's name may hold one.
+ * recording would have left out where its template was not (behaviours 23 and 65, decision 59),
+ * or null: an argument that makes a basket under `checkout`, which is never a read; one that
+ * turns the template's own `card` into a saved card's (`/api/{p1}/cards` with `me`); or one that
+ * makes the path hold a word or phrase of behaviour 8 as a GET's path is read for it (a saved
+ * card's `card` beside `saved`, `orders`, a payment phrase). recorded-request.mjs calls it for a
+ * GET or HEAD.
  * @param {string} template  the operation's path template
  * @param {string[]} segments  the path as sent, decoded, a segment for each of the template's
- * @returns {"basket" | "card" | null}
+ * @returns {"basket" | "card" | "paying" | null}
  */
 export function readPathRefusal(template, segments) {
   // A server that decodes `%2F` routes one argument as several segments.
@@ -326,6 +327,10 @@ export function readPathRefusal(template, segments) {
   if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
     return "card";
   }
+  // Decision 59: the address the arguments make is read as a recording reads one, so a read
+  // never reaches a path a recording would have left out (`/api/me/{p1}` with `orders`).
+  if (payingWords(built.words))
+    return built.words.some((w) => isOne(w, ["card"])) ? "card" : "paying";
   return null;
 }
 
