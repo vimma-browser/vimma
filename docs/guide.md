@@ -4511,6 +4511,9 @@ never asks for your primary password or keyring.
 
 ##### The `:api` commands
 
+Type `:api ` and press `Tab` to see every subcommand with what it does, then the names of your
+services after the ones that take a name.
+
 | Command                       | What it does                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.        |
