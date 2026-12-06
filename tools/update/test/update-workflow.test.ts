@@ -517,6 +517,96 @@ describe("update-publish.yml", () => {
     );
   });
 
+  /**
+   * The step that waits for the package repositories, run against a stand-in for
+   * updates.vimma.dev: `stale` lists the paths whose first `n` requests reach the host's old
+   * version (curl's 404), as a deploy that is still rolling out answers.
+   */
+  function waitRepos(stale: Record<string, number>) {
+    const run = runOf(job("publish"), "Wait until the update host serves the package repositories");
+    const dir = tempDir("vimma-wait-repos-");
+    const bin = join(dir, "bin");
+    mkdirSync(join(dir, "repos/apt"), { recursive: true });
+    mkdirSync(bin);
+    writeFileSync(join(dir, "repos/apt/InRelease"), "pushed InRelease\n");
+    writeFileSync(join(dir, "key.asc"), "the key\n");
+    writeFileSync(join(dir, "repo-tags"), "v0.3.1\nv0.3.0\n");
+    const counts = join(dir, "counts");
+    mkdirSync(counts);
+    // curl as the step calls it: -o <file> for InRelease and the key, -w for each redirect. Bash
+    // builtins alone (the step makes up to 360 requests), with a count of requests per path.
+    const staleCases = Object.entries(stale)
+      .map(([p, n]) => `  ${JSON.stringify(p)}) stale=${n} ;;\n`)
+      .join("");
+    writeFileSync(
+      join(bin, "curl"),
+      `#!/bin/bash
+out=; fmt=
+while [ $# -gt 1 ]; do
+  case $1 in -o) out=$2; shift ;; -w) fmt=$2; shift ;; esac
+  shift
+done
+path=\${1#https://updates.vimma.dev/}
+printf '%s\\n' "$path" >> "${dir}/requests"
+count="${counts}/\${path//\\//_}"
+n=0; [ -f "$count" ] && read -r n < "$count"
+n=$((n + 1)); printf '%s' "$n" > "$count"
+stale=0
+case $path in
+${staleCases}esac
+if [ "$n" -le "$stale" ]; then
+  [ -n "$fmt" ] && { printf '404 '; exit 0; }
+  exit 22
+fi
+case $path in
+  apt/InRelease) printf 'pushed InRelease\\n' > "$out" ;;
+  vimma-packages.asc) printf 'the key\\n' > "$out" ;;
+  *) printf '302 https://github.com/vimma-browser/vimma/releases/download/v0.3.1/%s' "\${path##*/}" ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(join(bin, "sleep"), "#!/bin/sh\n", { mode: 0o755 });
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        CERT: "key.asc",
+        GITHUB_REPOSITORY: "vimma-browser/vimma",
+      },
+    });
+    return { result, requests: readFileSync(join(dir, "requests"), "utf8").trim().split("\n") };
+  }
+
+  it("publish waits through a deploy that still answers some paths from the old version", () => {
+    // Run 47666796718: InRelease and the .deb's redirect were the new ones, then the .rpm's path
+    // answered 404 from the old version a moment later.
+    const { result, requests } = waitRepos({ "rpm/packages/v0.3.1/vimma-0.3.1-1.x86_64.rpm": 1 });
+    expect(result.stderr + result.stdout).not.toContain("::error::");
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.stdout).toContain("updates.vimma.dev serves the package repositories for v0.3.1");
+    expect(requests.filter((p) => p === "apt/InRelease")).toHaveLength(2);
+  });
+
+  it("publish fails with the last answer when a path never redirects", () => {
+    const path = "arch/x86_64/vimma-bin-0.3.1-1-x86_64.pkg.tar.zst.sig";
+    const { result, requests } = waitRepos({ [path]: 1000 });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      `::error::pushed, but https://updates.vimma.dev/${path} answers '404 ', not a redirect to the release, after 10 minutes (Cloudflare Workers Builds)`,
+    );
+    expect(requests.filter((p) => p === path)).toHaveLength(60);
+  }, 30_000);
+
+  it("publish fails when the host never serves the pushed InRelease", () => {
+    const { result } = waitRepos({ "apt/InRelease": 1000 });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      "::error::pushed, but https://updates.vimma.dev/apt/InRelease is not the pushed one, after 10 minutes (Cloudflare Workers Builds)",
+    );
+  }, 30_000);
+
   /** The push step's repositories part, run against a host whose _headers is `hostHeaders`. */
   function pushRepos(hostHeaders: string, hostRedirects?: string) {
     const run = runOf(job("publish"), "Push to vimma-updates");

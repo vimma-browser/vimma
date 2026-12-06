@@ -970,7 +970,11 @@ jobs:
 
       # The same commit, so served by now or soon: InRelease as pushed, the key the committed
       # one, and each kind of package path (the newest .deb and .rpm, the pacman package and its
-      # .sig) redirected to its GitHub Release file.
+      # .sig) redirected to its GitHub Release file. Each round checks them all and the step
+      # passes on the first round where every one holds: while Workers Builds rolls a deploy out,
+      # one request can reach the new version and the next the old one (run 47666796718 saw the
+      # pushed InRelease and the .deb's redirect, then a 404 for the .rpm's path a moment later).
+      # A path that never redirects fails after 10 minutes with its last answer.
       - name: Wait until the update host serves the package repositories
         if: env.PACKAGE_REPOS == 'true' && env.UPDATES_DEPLOY_KEY_SET == 'true' && vars.UPDATES_ENABLED == 'true' && !inputs.dry_run
         shell: bash
@@ -978,26 +982,34 @@ jobs:
           CERT: configs/package-signing/vimma-packages.asc
         run: |
           host=https://updates.vimma.dev
+          tag=$(head -n 1 repo-tags)
+          v=${tag#v}
+          # Called in an `if`, so -e is off inside: each check returns by hand, with its answer.
+          served() {
+            curl -fsS --proto =https -o served-InRelease "$host/apt/InRelease" 2> /dev/null \
+              && cmp -s served-InRelease repos/apt/InRelease \
+              || { last="$host/apt/InRelease is not the pushed one"; return 1; }
+            curl -fsS --proto =https -o served-key.asc "$host/vimma-packages.asc" 2> /dev/null \
+              && cmp -s "$CERT" served-key.asc \
+              || { last="$host/vimma-packages.asc is not $CERT"; return 1; }
+            local path to
+            for path in "apt/pool/$tag/vimma_${v}_amd64.deb" "rpm/packages/$tag/vimma-$v-1.x86_64.rpm" \
+              "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst" "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst.sig"; do
+              to=$(curl -sS --proto =https -o /dev/null -w '%{http_code} %{redirect_url}' "$host/$path" 2> /dev/null) \
+                || to="no answer"
+              [ "$to" = "302 https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/${path##*/}" ] \
+                || { last="$host/$path answers '$to', not a redirect to the release"; return 1; }
+            done
+          }
+          last=
           for _ in $(seq 60); do
-            if curl -fsS --proto =https -o served-InRelease "$host/apt/InRelease" 2> /dev/null \
-              && cmp -s served-InRelease repos/apt/InRelease; then
-              curl -fsS --proto =https --retry 3 -o served-key.asc "$host/vimma-packages.asc"
-              cmp -s "$CERT" served-key.asc \
-                || { echo "::error::$host/vimma-packages.asc is not $CERT"; exit 1; }
-              tag=$(head -n 1 repo-tags)
-              v=${tag#v}
-              for path in "apt/pool/$tag/vimma_${v}_amd64.deb" "rpm/packages/$tag/vimma-$v-1.x86_64.rpm" \
-                "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst" "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst.sig"; do
-                to=$(curl -sS --proto =https -o /dev/null -w '%{http_code} %{redirect_url}' "$host/$path")
-                [ "$to" = "302 https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/${path##*/}" ] \
-                  || { echo "::error::$host/$path answers '$to', not a redirect to the release"; exit 1; }
-              done
+            if served; then
               echo "updates.vimma.dev serves the package repositories for ${tag}"
               exit 0
             fi
             sleep 10
           done
-          echo "::error::pushed, but $host/apt/InRelease is not the pushed one after 10 minutes (Cloudflare Workers Builds)"
+          echo "::error::pushed, but $last, after 10 minutes (Cloudflare Workers Builds)"
           exit 1
 
   # release.yml's and nightly.yml's call: sign the complete MAR. Only those two on main may call
