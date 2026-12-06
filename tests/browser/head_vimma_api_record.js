@@ -481,9 +481,15 @@ function shopListOperations({ unknown }) {
  * @param {string} [name] @param {ShopRecordedDescription} [description]
  * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
  *   more: number }} [constants]  the values the recording kept; none by default
+ * @param {{ stoppedAt?: number }} [options]  when it stopped; now by default
  */
-function seedShopSeen(name = "shop", description = shopDescription(), constants = undefined) {
-  ShopRecorder.setSeenForTests(name, description, constants);
+function seedShopSeen(
+  name = "shop",
+  description = shopDescription(),
+  constants = undefined,
+  options = {},
+) {
+  ShopRecorder.setSeenForTests(name, description, constants, options);
   shopLeftovers.seen.add(name);
 }
 

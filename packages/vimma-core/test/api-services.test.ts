@@ -1135,8 +1135,8 @@ describe("the recording's question and stop notices", () => {
     // Walk-through item 2: a recording waits in memory only, so its stop says so and names
     // the way to keep it.
     const keep =
-      " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when " +
-      "Vimma quits";
+      " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
+      "7 days";
     expect(recordStopText({ ...base, reason: "command" })).toBe(
       `recording shop stopped: 9 operations seen${keep}`,
     );

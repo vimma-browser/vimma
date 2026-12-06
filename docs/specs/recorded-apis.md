@@ -153,7 +153,8 @@ agent-apis to be in force.
    ends its notice by saying that they are not kept yet, how to keep them and that they are
    gone when Vimma quits, as behaviour 51's example shows, because the seen list waits in
    memory only and a user who reads "seen" takes the recording as saved; the stop at quit,
-   which no one reads, leaves it out.)
+   which no one reads, leaves it out. Since changed again: the last part says how long it
+   waits, `it waits 7 days`, since the seen list waits in the profile, decision 67.)
 5. Only the user starts, stops and approves a recording. No agent tool, page or control-socket
    command does: `vimma_api_propose` for a name that is not recorded, and any tool argument
    that asks for a recording, is a tool error that says the user starts one with
@@ -267,7 +268,10 @@ agent-apis to be in force.
     `recorded, not kept`, and its view shows every seen operation with its id, method, host,
     path template, `read` or `write`, and the number of times it was seen. (Since changed:
     the kept values stay in memory with the seen list, and the view shows them, the count of
-    telemetry writes and what the recording did not cover; behaviours 58, 66 and 69.)
+    telemetry writes and what the recording did not cover; behaviours 58, 66 and 69. Since
+    changed again: a seen list that no service file holds also waits in the profile and comes
+    back after a restart, for 7 days after its stop, and `:api remove <name>` asks before it
+    forgets one; decision 67.)
 
 ### The proposal
 
@@ -436,7 +440,7 @@ agent-apis to be in force.
     stale mark among them), says so to the user, with the site and the reason in a few words,
     never that it called:
     under a grant in the notice of the call, in a conversation in its line, and after M1's
-    question in a notice of its own (decision 65):
+    question in a notice of its own (decision 66):
 
     ```text
     claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
@@ -577,7 +581,7 @@ agent-apis to be in force.
     (Since changed: until a new recording sees it again; an operation a new recording does not
     see keeps its mark, decision 62.) The call whose reply marks the operation says so to the
     user once, in a notice that names the operation by its method and path and says what to do
-    next (decision 65):
+    next (decision 66):
 
     ```text
     shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
@@ -1047,8 +1051,8 @@ the agent containers of decision 36.
     notice with the reason, as behaviour 4 says:
 
     ```text
-    recording shop stopped, its agent stopped it: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
-    recording shop stopped, its agent's task ended: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · gone when Vimma quits
+    recording shop stopped, its agent stopped it: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
+    recording shop stopped, its agent's task ended: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
     recording shop stopped, its agent disconnected: no operation seen
     ```
 
@@ -1295,6 +1299,7 @@ value is kept.
     values of behaviour 27 are, and the raw traffic is discarded at the stop as before
     (behaviour 13). The values that passed stay in memory with the seen list for as long as
     behaviour 14 keeps it, and are dropped with it; `:api`'s view of a seen list shows them.
+    (Since changed: they wait with the seen list in its file in the profile too; decision 67.)
 
 59. A keep (behaviours 18 to 20) writes every kept value of the seen list to the service's
     own file, in two tables, through the writer of F1 as the rest of the file is written:
@@ -3656,7 +3661,7 @@ values`, in place of `2 values above`, which named where they were and not what 
     twice; and skipping the purpose prompt, because a user who wants to say what the service is
     for still has the one place to do so.
 
-65. **The user is told when a call was refused and when an operation went stale.** The notice of
+66. **The user is told when a call was refused and when an operation went stale.** The notice of
     a call under a grant is shown when the gate lets it through, before Vimma's own checks, so a
     call refused for a stale operation or a missing sign-in read as one that was made, with no
     site. A refused call's notice and its line in a conversation now say that it was not
@@ -3670,6 +3675,42 @@ values`, in place of `2 values above`, which named where they were and not what 
     against the site, and the id is a word Vimma made of them. Rejected: a notice for each
     refused call of a stale operation in place of the one at the mark, because an agent that
     retries would repeat it; each refused call's own notice already says why.
+
+67. **A recording that was not kept waits in the profile for 7 days.** Behaviour 14 kept the
+    seen list in memory only, so a quit lost it: a user who stops a recording reads "seen",
+    takes it as saved, and quits with `ctrl+q`, which asks nothing, after up to 30 minutes of
+    careful use of a real shop. The stop's notice said `gone when Vimma quits`, which states
+    the loss without preventing it. A stopped recording's seen list is now also written to
+    the profile, `vimma/api-recordings/<name>.json`, whenever no service file holds its name,
+    and the next start reads it back, so that `:api` lists it as `recorded, not kept` and
+    the picker and a proposal work on it as they did before the quit. The file holds what the
+    seen list holds and nothing else: the shapes (behaviour 13 still keeps raw traffic in
+    memory only) and the values the filter of behaviour 57 kept, because a keep after the
+    restart must write the values a keep before it would have, or the service's calls fail
+    for want of a value the site sends every time; those are the values a keep writes to
+    `apis/<name>.toml` with the same mode 0600, and the profile is the user's own. The file
+    is made 0600 before any text is in it, in a folder of mode 0700, outside `apis/`, where it
+    would read as a service. It is read back only when it holds to the format of a
+    description and to the caps of the values, and anything else is removed. A recording
+    waits 7 days after its stop, because a recording is made for a task the user means to set
+    up soon, and a week covers a weekend and a few days away while bounding how long values
+    that nobody kept stay on disk; an expired one is not listed, and its file is removed
+    within the hour, or at the next start. A start with the feature off removes the files,
+    since nothing could then show or forget them. At most 20 wait, the newest, so that the folder stays small. The file goes
+    with a keep, which wrote what is kept, with a new recording of the name, which replaces
+    it, and with `:api remove <name>`. Since a forget can no longer be told from a loss at
+    quit, and nothing brings a recording back, `:api remove <name>` and `d` in `:api` ask
+    first, as removing a kept service does:
+
+    ```text
+    forget the recording shop (3 operations, not kept)? it cannot be brought back y/N
+    ```
+
+    The stop's notice ends `it waits 7 days` in place of `gone when Vimma quits`. Rejected:
+    asking before a quit while a recording waits, because the quit question would come on
+    every quit for a week and be learnt as a key press; and keeping the shapes only, because
+    a keep after a restart would then write a service whose calls lack the values its
+    recording saw.
 
 ## Security and privacy
 
@@ -3708,7 +3749,8 @@ conversation too once the user allowed that for the service. Both are bounded as
 - **Nothing sensitive is stored.** Only shapes reach the files, the tools and the
   model; raw traffic lives in memory and is discarded at the stop (behaviours 10 and 13).
   (Since changed: a few constant values are kept too, under the filter of behaviour 57; see
-  the bullets on kept values below.)
+  the bullets on kept values below. Since changed again: a seen list not kept yet waits in a
+  file of the profile, mode 0600, for 7 days; decision 67.)
 - **Paying is out of reach** of a recorded service (decision 6), and a write asks (decision
   9).
 - **Writes are on only by the user's act.** `k` on a proposal turns on the writes its
@@ -3800,7 +3842,9 @@ conversation too once the user allowed that for the service. Both are bounded as
   types whose parts are held to the filter (a script-set `Accept`, a JSON body's
   `Content-Type`), and the values of script-set headers and of parameters that
   pass all four tests of behaviour 57. The values are in memory with the seen list and, after
-  a keep, in the service's own file of mode 0600; the description holds none. The question of
+  a keep, in the service's own file of mode 0600; the description holds none. (Since changed:
+  until a keep they also wait with the seen list in its file in the profile, mode 0600, for 7
+  days; decision 67.) The question of
   the keep shows them, `:api` lists them, and Vimma sends none to a model, in a tool
   result or in a conversation's record. A call sends them only to the site's own hosts,
   with an operation whose shape holds the name. The accepted threat: a credential or a
@@ -4415,6 +4459,14 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
 - `browser_vimma_api_record_memory.js`: after a stop no marker value of the traffic is in
   the profile folder, the log or the console, and after a keep the service's file holds
   only values that passed the filter.
+- `recorded-waiting.test.ts` (new module `api/recorded-waiting.mjs`) and
+  `browser_vimma_api_record_waiting.js` (decision 67): a waiting file reads back as it was
+  written, values included; an expired file, one stopped in the future and one outside the
+  format are refused; a restart, as the start reads the folder, brings back a recording not
+  kept with its shapes, values and stop time, in a file of mode 0600 in a folder of mode
+  0700; an expired or unreadable file is removed at the start and a file of another kind is
+  left alone; at most 20 wait; `:api remove` asks y/N and `n` keeps the recording and its
+  file; a forget and a keep remove the file.
 
 Tests that pin a rule these behaviours change are replaced by their counterparts above, not
 loosened: `a literal seen with three values at one place becomes a parameter (gap G1)`

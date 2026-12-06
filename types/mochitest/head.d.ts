@@ -477,6 +477,7 @@ declare function shopListOperations({ unknown }: { unknown: boolean }): ShopReco
  * @param {string} [name] @param {ShopRecordedDescription} [description]
  * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
  *   more: number }} [constants]  the values the recording kept; none by default
+ * @param {{ stoppedAt?: number }} [options]  when it stopped; now by default
  */
 declare function seedShopSeen(
   name?: string,
@@ -485,6 +486,9 @@ declare function seedShopSeen(
     headers: [string, string][];
     defaults: [string, string | number | boolean][];
     more: number;
+  },
+  options?: {
+    stoppedAt?: number;
   },
 ): void;
 /**
