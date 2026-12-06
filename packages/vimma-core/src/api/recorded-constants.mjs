@@ -545,7 +545,8 @@ export class ConstantsTracker {
         continue;
       }
       seen.refused ||= refused;
-      seen.body ||= body;
+      // A name the request also carried in its query counts as the query's (decision 66).
+      seen.body &&= body;
       const a = seen.value;
       if (!a || !value || a.text !== value.text) seen.two = true;
       else if (a.type !== null && value.type !== null && a.type !== value.type) seen.two = true;
@@ -598,10 +599,12 @@ export class ConstantsTracker {
     }
     /** @type {Map<string, { text: string, type: string | null } | null>} */
     const once = new Map();
-    /** The names a JSON body or variables carried. @type {Set<string>} */
+    /** The names a JSON body or variables carried, and a query. @type {Set<string>} */
     const inBody = new Set();
+    /** @type {Set<string>} */
+    const inQuery = new Set();
     for (const [name, value, from] of params) {
-      if (from === "json") inBody.add(name);
+      (from === "json" ? inBody : inQuery).add(name);
       const plain = plainOf(value, from) ?? null;
       const seen = once.get(name);
       if (seen === undefined) once.set(name, plain);
@@ -619,7 +622,8 @@ export class ConstantsTracker {
         forOp.set(name, f);
       }
       f.count++;
-      if (op !== undefined && inBody.has(name)) f.body.set(op, (f.body.get(op) ?? 0) + 1);
+      if (op !== undefined && inBody.has(name) && !inQuery.has(name))
+        f.body.set(op, (f.body.get(op) ?? 0) + 1);
       if (f.bad) continue;
       if (!value || (f.text !== null && f.text !== value.text)) f.bad = true;
       else if (value.type !== null && f.type !== null && f.type !== value.type) f.bad = true;

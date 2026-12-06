@@ -983,6 +983,18 @@ describe("a write's body and paging names are never kept (behaviour 57, decision
     expect(track([post, post, post], ["basket"]).defaults).toEqual([["storeId", "N106"]]);
   });
 
+  test("a name a write's request sent in its query and its body is the query's", () => {
+    const both: Req = {
+      op: "basket",
+      params: [
+        ["storeId", "N106", "query"],
+        ["storeId", "N106", "json"],
+      ],
+    };
+    expect(track([both, both, both], ["basket"]).defaults).toEqual([["storeId", "N106"]]);
+    expect(track([both], ["basket"]).scoped ?? []).toEqual([]);
+  });
+
   test("an operation that is no write keeps its body's values", () => {
     expect(track([add(1), add(2), add(3)]).defaults).toEqual([
       ["quantity", 1],

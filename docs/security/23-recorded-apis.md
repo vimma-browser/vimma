@@ -716,7 +716,8 @@ to RA8 and RA12 hold as they are written.
   `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 66),
   because a write's body is what the agent fills (`quantity 1` of three basket adds): at least
   one request that carried it **must** be a read's, a search's sent by `POST` (a path whose last
-  literal segment holds a search's word), or carry it in a query; a write's body still counts
+  literal segment, or the one before a last word that names no change or payment, holds a
+  search's word), or carry it in its query; a write's body still counts
   for test 1 and still refuses another value. A value kept with one operation is never a
   write's body's alone, and a write whose body sent the same value is named with it, so that a
   keep of both writes it.
@@ -752,6 +753,7 @@ to RA8 and RA12 hold as they are written.
   [`a write's body still counts towards a read's value, and still refuses another one`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a value kept with an operation is never a write's alone; a write that agrees keeps it`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`the paging name %s is never kept`](../../packages/vimma-core/test/recorded-constants.test.ts),
+  [`a name a write's request sent in its query and its body is the query's`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a write's body is not kept, a POST search's is; a paging name is never kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a_search_word_searched_three_times_is_never_kept_or_sent`](../../tests/browser/browser_vimma_api_record_send.js),
   [`no credential form planted in any position is ever returned (property)`](../../packages/vimma-core/test/recorded-constants.test.ts),
