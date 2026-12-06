@@ -12,6 +12,15 @@ entry) at a size that fits the repository.
 | `stripe.json`   | `openapi/spec3.json` of [stripe/openapi](https://github.com/stripe/openapi) at `a8f2a259`, 3.0.0                                                        | MIT ([LICENSE](https://github.com/stripe/openapi/blob/master/LICENSE))                               |
 | `petstore.json` | `https://petstore3.swagger.io/api/v3/openapi.json` (Swagger Petstore 1.0.27, 3.0.4), whole                                                              | Apache-2.0 (its `info.license`; [swagger-petstore](https://github.com/swagger-api/swagger-petstore)) |
 
+`oas-3.1-schema-2022-10-07.json` is the OpenAPI Initiative's JSON Schema of OpenAPI 3.1
+documents, without validation of the schemas inside them, byte-exact as
+`https://spec.openapis.org/oas/3.1/schema/2022-10-07` served it on 2026-12-06 (SHA-256
+`da01ba28852cac0de53893797cb8d1942bc3b05084f526dcc216717dec314ed0`, which
+`recorded-export.test.ts` checks), under Apache-2.0
+([OAI/OpenAPI-Specification](https://github.com/OAI/OpenAPI-Specification/blob/main/LICENSE)).
+The recorded export's tests validate every exported document against it
+(spec [recorded-api-export](../../../../../docs/specs/recorded-api-export.md), "Tests").
+
 How the two large files were cut, on 2026-11-28:
 
 - `github.json` keeps the paths `/repos/{owner}/{repo}/issues`,

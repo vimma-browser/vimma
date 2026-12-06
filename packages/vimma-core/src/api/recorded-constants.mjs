@@ -240,6 +240,13 @@ export class OriginValues {
   }
 }
 
+/**
+ * A bare media type as the recorder keeps a body's it does not send (`otherType` in
+ * recorded-shape.mjs), without parameters: one is a value of one request, such as a multipart
+ * `boundary`. The OpenAPI export holds a hand-edited description to the same rule.
+ */
+export const BARE_MEDIA_TYPE = /^[a-z0-9][\w.!#$&^+-]{0,63}\/[a-z0-9][\w.!#$&^+-]{0,63}$/;
+
 /** The longest media type kept (behaviour 56), and the most ranges of an `Accept`. */
 const MAX_MEDIA_CHARS = 128;
 const MAX_MEDIA_RANGES = 8;

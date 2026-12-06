@@ -375,6 +375,18 @@ describe("readDescription refuses", () => {
     expect(refusal(edited(from(GET)))).toBeNull();
   });
 
+  test("one header derived twice, in any case", () => {
+    const twice = (second: string) => (d: any) => {
+      op(d, POST).derived = [
+        { header: "X-CSRF-Token", from: { cookie: "one" } },
+        { header: second, from: { cookie: "two" } },
+      ];
+    };
+    expect(refusal(edited(twice("x-csrf-token")))).toMatch(/derived.*twice/);
+    expect(refusal(edited(twice("X-CSRF-Token")))).toMatch(/derived.*twice/);
+    expect(refusal(edited(twice("X-Other")))).toBeNull();
+  });
+
   test("a derived field path longer than three names", () => {
     const field = (f: string) => (d: any) => {
       op(d, POST).derived = [{ header: "X-CSRF-Token", from: { operation: GET, field: f } }];
