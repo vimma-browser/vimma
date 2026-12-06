@@ -29,7 +29,6 @@ const { parseFrameHintsReply } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/frame-hints.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const OTHER_ORIGIN = FRAME_PAGE.replace("https://example.com/", "https://example.org/");
 
 /** Vimma's j step, in CSS pixels. */
@@ -39,15 +38,9 @@ const STEP = 60;
  * Opens the fixture page with the add-on's frame in it, focused in normal mode, and runs `fn`.
  * @param {(browser: XULBrowserElement, frame: BrowsingContext, activated: () => Promise<string>)
  *   => Promise<void>} fn  `activated`: the id of the menu's next activated element
- * @param {boolean} [on] whether the feature pref is on
  */
-async function withFramedPage(fn, on = true) {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [PREF, on],
-      ["general.smoothScroll", false],
-    ],
-  });
+async function withFramedPage(fn) {
+  await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   const ext = await installFrameAddon();
   try {
     await BrowserTestUtils.withNewTab(FRAME_PAGE, async (browser) => {
@@ -298,16 +291,6 @@ add_task(async function a_page_cannot_claim_an_extension_frame() {
   });
 });
 
-add_task(async function with_the_feature_off_an_extension_frame_stays_normal() {
-  await withFramedPage(async (browser, frame, activated) => {
-    await clickInFrame("#pick", frame);
-    await activated();
-    await settle(browser);
-    Assert.equal(VimmaHost._browserMode(browser), "normal", "the frame is as before the feature");
-    Assert.equal(shownMode(), "NORMAL", "and the status bar says so");
-  }, false);
-});
-
 add_task(async function a_top_level_extension_page_is_unchanged() {
   await withFramedPage(async (_browser, frame) => {
     const url = /** @type {CanonicalBrowsingContext} */ (frame).currentURI?.spec ?? "";
@@ -555,14 +538,6 @@ add_task(async function an_agents_collection_holds_nothing_of_the_frame() {
       );
     }
   });
-});
-
-add_task(async function with_the_feature_off_f_labels_nothing_in_the_frame() {
-  await withFramedPage(async (browser, frame) => {
-    const targets = await VimmaActors.collectHints(browser, "hint.follow");
-    Assert.ok(targets.length > 0, "the page's own targets are labelled");
-    Assert.ok(!targets.some((t) => t.bc === frame), "the frame's are not");
-  }, false);
 });
 
 add_task(async function a_label_into_the_frame_after_esc_is_insert() {

@@ -4,6 +4,9 @@ import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
 import { LOAD_RATE, OPEN_RATE } from "../src/agent/agent.mjs";
 import { bindingsJson } from "../src/ui/help.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
+import { createDispatcher } from "../src/keys/dispatcher.mjs";
+import { parseKey } from "../src/keys/keys.mjs";
+import type { Mode } from "../src/keys/modes.mjs";
 
 test("defaults.toml matches the snapshot", () => {
   expect(formatDefaultsToml()).toMatchSnapshot();
@@ -34,4 +37,31 @@ test("[mcp]'s rate defaults are the agent gate's OPEN_RATE and LOAD_RATE", () =>
   // (vimma-mcp decision 46).
   expect(DEFAULT_CONFIG.mcp?.open_per_minute).toBe(OPEN_RATE.max);
   expect(DEFAULT_CONFIG.mcp?.load_per_minute).toBe(LOAD_RATE.max);
+});
+
+// docs/specs/keyboard-logins.md decision 14 (Delivery part 9): the login key's two defaults, so
+// that it works with the caret already in a login field, where gl types text.
+test("login_fill is gl in normal mode and prefix+s in every mode", () => {
+  expect(DEFAULT_CONFIG.keys?.login_fill).toEqual(["prefix+s"]);
+  expect(DEFAULT_CONFIG.modal?.normal).toMatchObject({ gl: "login.fill" });
+  const keymap = compileKeymap();
+  expect([...keymap.bindingsFor("login_fill")].sort()).toEqual(["gl", "prefix+s"]);
+  const d = createDispatcher(keymap);
+  const press = (mode: Mode, keys: string) =>
+    keys
+      .split(" ")
+      .map((k) => d.dispatch(mode, parseKey(k)))
+      .at(-1);
+  expect(press("normal", "g l")).toEqual({ kind: "action", action: { id: "login.fill" } });
+  for (const mode of ["normal", "insert", "visual", "hint"] as const) {
+    expect(press(mode, "ctrl+b s"), mode).toEqual({
+      kind: "action",
+      action: { id: "login.fill" },
+    });
+  }
+  // In insert mode gl is text for the field.
+  expect(press("insert", "g")).not.toEqual({ kind: "action", action: { id: "login.fill" } });
+  expect(press("insert", "l")).not.toEqual({ kind: "action", action: { id: "login.fill" } });
+  // addon_commands keeps no default key (behaviour 11).
+  expect(keymap.bindingsFor("addon_commands")).toEqual([]);
 });

@@ -29,7 +29,6 @@ const { Passwords, LAST_SAVE_PREF, LAST_FILL_PREF } = ChromeUtils.importESModule
   "chrome://browser/content/vimma/services/Passwords.sys.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const SAVE = "signon.rememberSignons";
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
 const PAGE = "https://example.com/";
@@ -78,12 +77,12 @@ function setManager(manager, fillCommand = "") {
 }
 
 /**
- * The login key, prefix+o here (bound in setup).
+ * The login key, ctrl+b s, its default.
  * @param {Window & typeof globalThis} [win]
  */
 function pressTheKey(win = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
-  EventUtils.synthesizeKey("o", {}, win);
+  EventUtils.synthesizeKey("s", {}, win);
 }
 
 /**
@@ -174,10 +173,7 @@ function countPopups(win = window) {
 
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
-    set: [
-      [PREF, true],
-      [SAVE, true],
-    ],
+    set: [[SAVE, true]],
   });
   const defaults = Services.prefs.getDefaultBranch("");
   signonDefaults = {
@@ -186,7 +182,8 @@ add_setup(async function () {
   };
   const lastSave = Services.prefs.prefHasUserValue(LAST_SAVE_PREF);
   const lastFill = Services.prefs.prefHasUserValue(LAST_FILL_PREF);
-  VimmaHost.configure({ keymap: compileKeymap({ keys: { login_fill: ["prefix+o"] } }, MAC) });
+  // Vimma's default keys: the login key is ctrl+b s (keyboard-logins decision 14).
+  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
   registerCleanupFunction(() => {
     setManager("auto");
     if (!lastSave) Services.prefs.clearUserPref(LAST_SAVE_PREF);
@@ -471,26 +468,6 @@ add_task(async function after_esc_the_key_runs_the_manager_and_its_field_takes_t
   await until(() => mode() === "insert", "the field the manager focused takes the keys");
   EventUtils.synthesizeKey("KEY_Escape");
   await until(() => mode() === "normal", "Esc leaves it");
-  BrowserTestUtils.removeTab(tab);
-  await removeAddon(bitwarden);
-});
-
-add_task(async function with_the_pref_off_the_key_runs_no_manager() {
-  setManager("auto");
-  const bitwarden = await install({ ...BITWARDEN, commands: ["autofill_login"] });
-  const tab = await openPage();
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, false]] });
-  const popups = countPopups();
-  pressTheKey();
-  await until(() => noticeText() === 'not a command: "login"', "the key is not a command");
-  await SpecialPowers.popPrefEnv();
-  hostState().notice.hide();
-  Assert.equal(
-    (await pressForRun(bitwarden, "autofill_login")).n,
-    1,
-    "the key with the pref off ran no command",
-  );
-  Assert.equal(popups(), 0, "and opened no popup");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(bitwarden);
 });

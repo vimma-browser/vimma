@@ -34,7 +34,6 @@ const { Passwords } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/Passwords.sys.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
 const ROOT = getRootDirectory(gTestPath).replace("chrome://mochitests/content", "");
 const PAGE = `https://example.com${ROOT}file_vimma_login_form.html`;
@@ -308,10 +307,10 @@ async function openFormInField(query = "") {
   return tab;
 }
 
-/** The login key, prefix+o here (bound in setup). */
+/** The login key, ctrl+b s, its default. */
 function pressTheKey() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
-  EventUtils.synthesizeKey("o");
+  EventUtils.synthesizeKey("s");
 }
 
 /** The labels drawn in chrome, as their text. */
@@ -341,8 +340,8 @@ async function pressForLabels() {
 }
 
 add_setup(async function () {
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
-  VimmaHost.configure({ keymap: compileKeymap({ keys: { login_fill: ["prefix+o"] } }, MAC) });
+  // Vimma's default keys: the login key is ctrl+b s (keyboard-logins decision 14).
+  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
   registerCleanupFunction(() => {
     setManager("auto");
     VimmaHost.configure({ keymap: compileKeymap({}, MAC) });

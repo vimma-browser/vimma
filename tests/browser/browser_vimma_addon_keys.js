@@ -5,8 +5,7 @@
 // Spec: docs/specs/keyboard-logins.md behaviour 12, decisions 10 and 18. `[addons.keys]` in
 // config.toml binds a key to an add-on's popup or one of its commands; ctrl+b ? lists the
 // bindings in the Add-ons group. A press runs the add-on through the extension layer
-// (runAddonTarget, decision 13). While vimma.feature.keyboard_logins is off a press runs nothing
-// and says so (gap G8 of the delivery plan).
+// (runAddonTarget, decision 13).
 
 "use strict";
 
@@ -22,7 +21,6 @@ const { compileKeymap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/keymap.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const PAGE = "https://example.com/";
 const NOTICE_ID = "vimma-notice";
 const HELP_ID = "vimma-help";
@@ -35,11 +33,6 @@ const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const noticeShown = () => !!document.getElementById(NOTICE_ID)?.matches(":popover-open");
 const help = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(HELP_ID));
 const helpShown = () => !!help()?.open && BrowserTestUtils.isVisible(help());
-
-/** @param {boolean} on */
-async function feature(on) {
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, on]] });
-}
 
 /**
  * The keymap of a config.toml with this `[addons.keys]` table.
@@ -65,22 +58,7 @@ registerCleanupFunction(() => {
   }
 });
 
-add_task(async function with_the_pref_off_a_binding_says_it_is_not_available() {
-  await feature(false);
-  bindAddonKeys({ [UBLOCK]: "ctrl+alt+9" });
-  const tab = await openPage();
-  EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
-  await TestUtils.waitForCondition(
-    () => noticeText() === "[addons.keys] is not available in this build",
-    "the key reaches addons.run, which says the table is not available",
-  );
-  Assert.equal(VimmaHost.status(window).mode, "normal", "the mode is as it was");
-  BrowserTestUtils.removeTab(tab);
-  await SpecialPowers.popPrefEnv();
-});
-
 add_task(async function ctrl_b_question_mark_lists_the_bindings_in_the_add_ons_group() {
-  await feature(true);
   bindAddonKeys({
     [UBLOCK]: ["prefix+shift+u"],
     [`${KEEPASS}/show_password_generator`]: ["prefix+shift+g"],
@@ -119,14 +97,12 @@ add_task(async function ctrl_b_question_mark_lists_the_bindings_in_the_add_ons_g
   EventUtils.synthesizeKey("KEY_Escape");
   await TestUtils.waitForCondition(() => !helpShown(), "Esc closes it");
   BrowserTestUtils.removeTab(tab);
-  await SpecialPowers.popPrefEnv();
 });
 
 const CMD = { id: "keys-commands@vimma.test", name: "Keys one" };
 const POPUP = { id: "keys-popup@vimma.test", name: "Keys two" };
 
 add_task(async function an_addons_keys_binding_runs_the_command() {
-  await feature(true);
   const addon = await installFixtureAddon({ ...CMD, commands: ["go"] });
   bindAddonKeys({ [`${CMD.id}/go`]: ["prefix+shift+g"] });
   const tab = await openPage();
@@ -138,11 +114,9 @@ add_task(async function an_addons_keys_binding_runs_the_command() {
   Assert.equal(run.tabUrl, PAGE, "on the selected tab, as its own shortcut would");
   Assert.ok(!noticeShown(), "and no notice");
   BrowserTestUtils.removeTab(tab);
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function an_addons_keys_binding_opens_the_popup() {
-  await feature(true);
   const addon = await installFixtureAddon({ ...POPUP, popup: true });
   bindAddonKeys({ [POPUP.id]: "ctrl+alt+9" });
   const tab = await openPage();
@@ -158,11 +132,9 @@ add_task(async function an_addons_keys_binding_opens_the_popup() {
     "Esc returns focus to the page",
   );
   BrowserTestUtils.removeTab(tab);
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_binding_for_an_add_on_not_installed_says_so() {
-  await feature(true);
   bindAddonKeys({ "missing@vimma.test/go": "ctrl+alt+9" });
   const tab = await openPage();
   EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
@@ -171,11 +143,9 @@ add_task(async function a_binding_for_an_add_on_not_installed_says_so() {
     "the key loads and says, when pressed, that the add-on is not installed",
   );
   BrowserTestUtils.removeTab(tab);
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_command_the_add_on_no_longer_declares_runs_nothing_and_says_so() {
-  await feature(true);
   bindAddonKeys({ [`${CMD.id}/gone`]: "ctrl+alt+9" });
   const tab = await openPage();
   EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
@@ -184,14 +154,12 @@ add_task(async function a_command_the_add_on_no_longer_declares_runs_nothing_and
     "behaviour 12: a command the add-on does not declare is refused by name",
   );
   BrowserTestUtils.removeTab(tab);
-  await SpecialPowers.popPrefEnv();
 });
 
 // An [addons.keys] key is a Vimma key, which the page never sees, so it would not end the hold
 // of an earlier Esc (insert-focus behaviour 6, K4): a menu the command then draws and focuses in
 // the page would stay in normal mode, and the user's next letters would run Vimma's actions.
 add_task(async function a_menu_the_command_focuses_after_esc_is_insert_mode() {
-  await feature(true);
   const MENU = "keys-menu@vimma.test";
   const ext = ExtensionTestUtils.loadExtension({
     useAddonManager: "permanent",
@@ -276,5 +244,4 @@ add_task(async function a_menu_the_command_focuses_after_esc_is_insert_mode() {
   BrowserTestUtils.removeTab(tab);
   await ext.unload();
   unloaded = true;
-  await SpecialPowers.popPrefEnv();
 });

@@ -132,7 +132,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | View the page's source in a new tab                     | `view_source`        | `gf`                                 |
 | Next suggestion in an open list                         | `suggestion_next`    | `ctrl+n [insert]`, `ctrl+j [insert]` |
 | Previous suggestion in an open list                     | `suggestion_prev`    | `ctrl+p [insert]`, `ctrl+k [insert]` |
-| Fill the login form from your password manager (:login) | `login_fill`         | —                                    |
+| Fill the login form from your password manager (:login) | `login_fill`         | `ctrl+b s`, `gl`                     |
 
 ## Browser
 
