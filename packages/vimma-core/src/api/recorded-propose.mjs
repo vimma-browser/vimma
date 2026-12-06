@@ -16,7 +16,14 @@
  */
 import { hasInvisible } from "../agent/agent-act.mjs";
 import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.mjs";
-import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
+import {
+  ACCOUNT_RAW,
+  ACCOUNT_WORDS,
+  METHOD_OVERRIDE,
+  holds,
+  searchSegment,
+  wordsOf,
+} from "./api-words.mjs";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import {
@@ -214,20 +221,6 @@ function idProblem(description, byId, id, verb) {
 }
 
 /**
- * The words that make a search (behaviour 68), matched whole in the last literal segment of a
- * path: `product-search` and `autocomplete` hold one; `filters`, `searches` and `suggestions`,
- * the usual names of a collection a POST adds to, and `research` do not.
- */
-const SEARCH_WORDS = Object.freeze([
-  "search",
-  "autocomplete",
-  "suggest",
-  "lookup",
-  "query",
-  "find",
-  "filter",
-]);
-/**
  * Field names that choose what a request does (`{ q, action: "delete" }`): a body with one is no
  * search, since the agent would choose the action by its value (behaviour 68).
  */
@@ -280,8 +273,7 @@ export function isPostSearch(op) {
   // The search word is the last literal segment's, whole: no literal after it names what else
   // the request does (`/search/history`, `/search/addtocart`), and a plural is a collection.
   const literals = op.path.split("/").filter((seg) => seg !== "" && !/[{}]/.test(seg));
-  const last = wordsOf(literals.at(-1) ?? "");
-  if (!SEARCH_WORDS.some((word) => last.includes(word))) return false;
+  if (!searchSegment(literals.at(-1) ?? "")) return false;
   for (const text of [op.id, op.path]) {
     if (readsAsPaying(text) || changeText(text)) return false;
   }

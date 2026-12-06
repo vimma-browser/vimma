@@ -2695,10 +2695,11 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
     expect(shapes.constants()).toEqual({
       headers: [["X-Shop-Build", "25104"]],
       // storeId K204 is a cookie's value, but under 8 characters it is not compared (test 2).
-      // Three requests each, so by name; a query's "1" and a body's 1 are one number.
+      // Three requests each, so by name; a query's "1" and a body's 1 are one number, and the
+      // write's body counts with the reads' queries. `source` only the list's POST sent, a
+      // write's body, which is the agent's to fill (decision 68).
       defaults: [
         ["companyId", 1],
-        ["source", "webshop"],
         ["storeId", "K204"],
       ],
       more: 0,
@@ -2720,6 +2721,36 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
       });
     const shapes = record(get("oat"), get("rye"), get("tea"));
     expect(shapes.constants()).toEqual({ headers: [], defaults: [["storeId", "N106"]], more: 0 });
+  });
+
+  // Decision 68: K-Ruoka's search is a POST whose body sends the store's id and an offset, and
+  // its basket a POST whose body sends a quantity of 1 at each add.
+  test("a write's body is not kept, a POST search's is; a paging name is never kept", () => {
+    const post = (path: string, body: object) =>
+      obs({
+        method: "POST",
+        url: `https://shop.example${path}`,
+        requestContentType: "application/json",
+        requestBody: JSON.stringify(body),
+      });
+    const search = (words: string) =>
+      post(`/kr-api/v2/product-search/${words}`, { storeId: "N106", offset: 0 });
+    const add = (product: number) => post("/api/basket/items", { product, quantity: 1 });
+    const shapes = record(search("oat"), search("rye"), search("tea"), add(1), add(2), add(3));
+    expect(shapes.constants()).toEqual({ headers: [], defaults: [["storeId", "N106"]], more: 0 });
+    // Fewer than three words keep the word literal in the path: still a search.
+    expect(record(search("oat"), search("oat"), search("oat")).constants().defaults).toEqual([
+      ["storeId", "N106"],
+    ]);
+    expect(record(search("oat"), search("oat"), search("rye")).constants().defaults).toEqual([
+      ["storeId", "N106"],
+    ]);
+    // A change after the search's word is a write's path.
+    const changes = () => post("/api/search/add-to-cart", { storeId: "N106" });
+    expect(record(changes(), changes(), changes()).constants().defaults).toEqual([]);
+    // A name in a write's query is kept from there, though its body sent it too.
+    const both = () => post("/api/basket/items?storeId=N106", { storeId: "N106", quantity: 1 });
+    expect(record(both(), both(), both()).constants().defaults).toEqual([["storeId", "N106"]]);
   });
 
   test("a request left out (order or payment) is not read, nor is a reply's value", () => {

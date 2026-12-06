@@ -126,6 +126,31 @@ export function holds(words, phrase) {
 }
 
 /**
+ * The words that make a search (recorded-apis behaviour 68), matched whole in the last literal
+ * segment of a path: `product-search` and `autocomplete` hold one; `filters`, `searches` and
+ * `suggestions`, the usual names of a collection a POST adds to, and `research` do not.
+ */
+const SEARCH_WORDS = Object.freeze([
+  "search",
+  "autocomplete",
+  "suggest",
+  "lookup",
+  "query",
+  "find",
+  "filter",
+]);
+
+/**
+ * Whether a path's last literal segment names a search (behaviour 68), as recorded-propose.mjs
+ * isPostSearch reads it.
+ * @param {string} literal  the last literal segment
+ */
+export function searchSegment(literal) {
+  const words = wordsOf(literal);
+  return SEARCH_WORDS.some((word) => words.includes(word));
+}
+
+/**
  * A name a recorded service's `[defaults]` may hold (recorded-apis behaviour 59), and so the only
  * parameter names the filter of behaviour 57 keeps: one a shape could hold as a query parameter,
  * a field or a variable, with up to three bracketed parts (`filter[q]`).
