@@ -23,7 +23,8 @@ of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behavi
 keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
 behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
-behaviour 63 (Delivery 7.4), and decision 53's JSON list bodies, implemented behind the same pref;
+behaviour 63 (Delivery 7.4), decision 53's JSON list bodies, and decision 57's 4xx to an
+agent's argument, implemented behind the same pref;
 the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -555,6 +556,15 @@ agent-apis to be in force.
     what reads as a token (16 or more letters, digits, `_` and `-` with a digit). These two mark nothing,
     JSON or not, and leave the count of three as it is; a reply of the recorded status class
     starts the count again.
+
+    (Since changed: a reply with a 4xx status to a call that carried a value the agent chose
+    (a path argument, a query parameter, a body field or a GraphQL variable, also one that
+    equals a kept default) counts towards no run of three and leaves the count as it is, JSON
+    or not; it still goes back to the agent as this behaviour says. A call whose every value
+    is the recording's own (none, a kept default Vimma filled in, a derived value Vimma
+    fetched) counts its 4xx as before, and a 5xx, a reply of the recorded class without a
+    field or of another kind, a page of the recorded class and an unknown persisted query
+    count or mark whatever the arguments; decision 57.)
 
 30. Recording a kept service again is the user's act: `:api record <name>` on the same site.
     At its stop Vimma shows a diff against the kept description (operations added, gone and
@@ -2046,7 +2056,8 @@ Facts of other tools:
     Recording again is the user's act and shows a diff (behaviour 30), because a new
     description changes what the approved ids mean, and the approval was given for the old one.
     Rejected: refreshing a description on its own from the agent's page traffic, because that
-    is a recording nobody started.
+    is a recording nobody started. (Since changed: a 4xx to a call with a value the agent chose
+    is not counted; decision 57.)
 15. **Local only, with a plain notice, at the pace of a person.** Vimma ships no recorded
     description and distributes none, because a description of a site's internal API
     is made from one user's use of it, and distributing them would make Vimma a tool for
@@ -3091,6 +3102,35 @@ Facts of other tools:
     element as one cut value, because the 40 columns a value gets would hide most of a line;
     a value nested inside an element is still cut at 40 columns, as an object body's is, and
     `:mcp request` shows the body whole.
+54. **A 4xx to an argument the agent chose is not drift.** On Verkkokauppa the agent's first
+    search left out a session id that the site's page keeps in its own storage, and the site
+    answered `400 Invalid user`; its second try did the same, and the third, with a made-up
+    id, marked the search stale, so it was refused until the user recorded the site again,
+    although the site had not changed. A 4xx is the site refusing the request as sent, and
+    when the agent chose a value of it, the agent's value is the first suspect: an agent
+    learning an operation's arguments, which is how it is meant to work from its signature,
+    must not wear out an operation the site still serves. So a 4xx reply to a call that
+    carried a value the agent chose counts towards no run of three and leaves the count as it
+    is, JSON or an error page alike; an operation recorded with a 4xx keeps the rules of its
+    own class, since its 4xx is the reply the recording saw. "A value the agent chose" is any path argument, query
+    parameter, body field or GraphQL variable the agent passed in the call, an empty `args` or
+    `body` being none; a value Vimma supplies (a kept default the agent left out, a derived
+    value it fetched, the persisted query's hash) is the recording's own, so a call made of
+    such values alone is fully determined by the recording, and its 4xx still counts as
+    decision 14 says, because nothing but a change of the site can make it fail. A change of
+    the site still marks an operation the agent calls with its own arguments: a 5xx run, three
+    replies of the recorded class without a field or of another kind, a page of the recorded
+    class and an unknown persisted query, since an argument causes none of these. The cost is
+    a site that changes an operation so that every call of it gets a 4xx: an operation that
+    always takes the agent's arguments (a search) is then never marked, and each call returns
+    the site's 4xx to the agent, which the agent instructions send to the pages after a
+    failure that is not about its arguments; the rates, the loop breaker and the day's cap
+    bound how often it tries, and a write is still asked (behaviour 26) and ends its standing
+    allowance on the 4xx (behaviour 39). Rejected: counting only a 4xx whose JSON names no
+    argument, because a site's error reply rarely names the parameter it refused (`Invalid
+user`), and reading the text would make the rule depend on each site's words. Rejected:
+    keeping decision 14 and leaving it to the agent to stop after two refusals, because the
+    agent cannot see the count, and the third try is where it has learnt the most.
 
 ## Security and privacy
 
@@ -3831,6 +3871,17 @@ fields on the question, more than 32 refused), `api-allowance.test.ts` (no `m`, 
 `control-v2.test.ts` and `api-batch.test.ts` (an object or a list of objects), `vimma-ctl`'s
 argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 (`a_list_body_is_callable_and_asks_every_time`).
+
+Decision 57 (a 4xx to an argument the agent chose): `recorded-drift.test.ts` (three 400s, 404s
+and 422s with the agent's arguments leave the count; a 5xx, a missing field, another kind, a
+page of the recorded class and an unknown persisted query count or mark as before; a 4xx
+without the agent's arguments counts), `recorded-request.test.ts` (`agentArgs` for a path
+argument, a query parameter, a body field and a variable, never for kept defaults, fetched values
+or an empty `args`), and `browser_vimma_api_record_stale.js`
+(`an_agents_wrong_arguments_leave_the_operation_fresh`,
+`a_changed_reply_still_marks_a_call_with_arguments_stale`; `three_replies_of_another_class_in_a_row_mark_it`
+and `an_html_error_page_counts_towards_the_three` count their 404s on the basket's read, which
+takes no argument, in place of a product the agent named).
 
 ## Docs and changelog
 

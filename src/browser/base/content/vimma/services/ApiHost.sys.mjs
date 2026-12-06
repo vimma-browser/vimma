@@ -2420,9 +2420,11 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
  * @param {{ secrets: import("../core/api-reply.mjs").Secrets | undefined,
  *   omit: readonly string[] }} keep  the values the call sent and the derived values' source
  *   fields, which reach no agent (RA12)
+ * @param {boolean} [agentArgs]  the request carried a value the agent chose: a 4xx to it then
+ *   counts towards no stale run (decision 57)
  * @returns {CallOutcome}
  */
-function recordedReply(outcome, net, asked, recorded, read, keep) {
+function recordedReply(outcome, net, asked, recorded, read, keep, agentArgs = false) {
   if (!net || (net.kind !== "reply" && net.kind !== "redirect")) return outcome;
   const { operation, description } = recorded;
   const shape =
@@ -2440,7 +2442,7 @@ function recordedReply(outcome, net, asked, recorded, read, keep) {
           ...(net.retryAfter ? { retryAfter: net.retryAfter } : {}),
         });
   const key = `${asked.name}\n${descriptionKey(description)}\n${operation.id}`;
-  const step = driftStep(staleRuns.get(key) ?? 0, drift, net.status, shape.status);
+  const step = driftStep(staleRuns.get(key) ?? 0, drift, net.status, shape.status, { agentArgs });
   if (step.run) staleRuns.set(key, step.run);
   else staleRuns.delete(key);
   const fits =
@@ -4442,10 +4444,15 @@ export const ApiHost = {
     const startedAt = Date.now();
     const first = await once(request, url);
     if (recorded) {
-      return recordedReply(first, lastNet, asked, recorded, request.read, {
-        secrets: shape.token,
-        omit: shape.omit ?? [],
-      });
+      return recordedReply(
+        first,
+        lastNet,
+        asked,
+        recorded,
+        request.read,
+        { secrets: shape.token, omit: shape.omit ?? [] },
+        request.recorded?.agentArgs === true,
+      );
     }
     if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
     return ApiHost.savePages(first, {

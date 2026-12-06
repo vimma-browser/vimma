@@ -381,7 +381,14 @@ to RA8 and RA12 hold as they are written.
   operation at once; replies of another status class or without a field the shape holds mark it
   at the third in a row, JSON or not, so that one wrong id or argument, one or two calls with an
   argument that selects fewer fields, or a single error page, costs no new recording; a covered
-  write's allowance ends on a missing field whatever the count. The stale error of a write says
+  write's allowance ends on a missing field whatever the count. A 4xx to a call that carried a
+  value the agent chose (a path argument, a query parameter, a body field or a variable) counts
+  towards no run and leaves the count as it is, so that an agent's wrong arguments never put an
+  operation out of use; a call whose every value is the recording's own (a kept default, a
+  fetched derived value) counts its 4xx, and a 5xx, a missing field, another kind, a page of the
+  recorded class and an unknown persisted query count or mark whatever the arguments (spec
+  decision 57). Which values are the agent's is set where the request is built, from the
+  agent's own `args` and `body` before Vimma fills in anything, and no agent argument names it. The stale error of a write says
   first what became of the change, so that the agent does not make it again through the pages:
   made after a 2xx JSON reply, may have been made (check the pages) after a redirect or a 2xx
   page, nothing after an unknown persisted query, which the site did not run. A reply that is
@@ -409,6 +416,12 @@ to RA8 and RA12 hold as they are written.
   [`one JSON 404 or 422 marks nothing; the third reply of another class in a row does`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a reply that is not JSON of another class counts towards the three in a row`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a 401, a 403 and a back-off mark nothing and leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`three 400s in a row, and 404s and 422s, leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a 5xx, a missing field and another kind still count towards the three`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`without an argument the agent chose, a 4xx counts as before`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a call made of the recording's own values carries none of the agent's`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`an_agents_wrong_arguments_leave_the_operation_fresh`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_changed_reply_still_marks_a_call_with_arguments_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`each_drift_signal_marks_the_operation_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`three_replies_of_another_class_in_a_row_mark_it`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`an_html_error_page_counts_towards_the_three`](../../tests/browser/browser_vimma_api_record_stale.js),
@@ -1139,6 +1152,9 @@ to RA8 and RA12 hold as they are written.
   writes it leaves unlabelled (RA19). A `k` given without
   reading the list leaves them on, each still asked before it is sent, until
   `:api set <name> write off`.
+- A site that changes an operation so that every call of it gets a 4xx never marks an
+  operation stale while the agent calls it with its own arguments (RA11): each call returns the
+  site's 4xx, within the rates and the day's cap, until the agent turns to the pages.
 - A conversation whose container opened the site without signing in holds a cookie, so its
   call is sent signed out and the sign-in question of M87 is not asked; a 401 or 403 then
   says to sign in, and a notice names the remedy.

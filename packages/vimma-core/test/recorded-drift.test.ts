@@ -343,6 +343,67 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
   });
 });
 
+// Decision 57: a 4xx reply to a call that carried a value the agent chose (a path argument, a
+// query parameter, a body field or a GraphQL variable) is the site refusing the agent's
+// argument, not a change of the site, so it counts towards no run; a 5xx, a reply without a
+// field or of another kind, a page of the recorded class and an unknown persisted query still
+// count or mark as before, and a 4xx to a call the recording's own values make still counts.
+describe("driftStep with an argument the agent chose (decision 57)", () => {
+  const AGENT = { agentArgs: true };
+  const json = (status: number) => reply(status, JSON.stringify({ error: "Invalid user" }));
+  const step = (run: number, r: ReturnType<typeof reply>, options = AGENT) =>
+    driftStep(run, driftOf(PRODUCT, r), r.status, PRODUCT.status, options);
+  const html = "<!doctype html><title>Not found</title>";
+
+  test("three 400s in a row, and 404s and 422s, leave the count as it is", () => {
+    let run = 0;
+    for (const status of [400, 400, 400, 404, 422, 410]) {
+      const next = step(run, json(status));
+      expect(next, `${status}`).toEqual({ stale: false, run });
+      run = next.run;
+    }
+    expect(step(2, json(400))).toEqual({ stale: false, run: 2 });
+    expect(step(2, reply(404, html, "text/html"))).toEqual({ stale: false, run: 2 });
+  });
+
+  test("a 5xx, a missing field and another kind still count towards the three", () => {
+    expect(step(0, json(500))).toEqual({ stale: false, run: 1 });
+    expect(step(1, reply(502, html, "text/html"))).toEqual({ stale: false, run: 2 });
+    expect(step(2, reply(200, JSON.stringify({ id: 1, name: "x" })))).toEqual({
+      stale: true,
+      run: 3,
+    });
+    expect(step(2, reply(200, "[1]"))).toEqual({ stale: true, run: 3 });
+  });
+
+  test("a page of the recorded class and an unknown persisted query mark at once", () => {
+    expect(step(0, reply(200, html, "text/html"))).toEqual({ stale: true, run: 0 });
+    const pq = reply(
+      400,
+      JSON.stringify({ errors: [{ extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } }] }),
+    );
+    expect(driftStep(0, driftOf(SEARCH, pq), 400, SEARCH.status, AGENT)).toEqual({
+      stale: true,
+      run: 0,
+    });
+  });
+
+  test("an operation recorded with a 4xx keeps the rules of its own class", () => {
+    const failed = { ...PRODUCT, status: 404 };
+    const page = reply(404, html, "text/html");
+    expect(driftStep(0, driftOf(failed, page), 404, 404, AGENT)).toEqual({ stale: true, run: 0 });
+  });
+
+  test("without an argument the agent chose, a 4xx counts as before", () => {
+    const r = json(400);
+    const drift = driftOf(PRODUCT, r);
+    for (const options of [{ agentArgs: false }, {}]) {
+      expect(driftStep(2, drift, 400, PRODUCT.status, options)).toEqual({ stale: true, run: 3 });
+    }
+    expect(driftStep(2, drift, 400, PRODUCT.status)).toEqual({ stale: true, run: 3 });
+  });
+});
+
 // Behaviour 39: a covered write ends its allowance when its reply does not fit the description:
 // a status of 400 or above, any drift signal (one reply of another status class included), and
 // for a GraphQL operation a reply whose top level holds `errors`, whatever its status.

@@ -108,7 +108,7 @@ export class ApiRequestError extends Error {
  *   graphql?: { name: string, type: string }, accept?: string, agentUrl?: string,
  *   filled?: readonly string[], params?: readonly DerivedParam[],
  *   fetched?: readonly (DerivedParam & { value: string })[],
- *   pending?: readonly DerivedParam[] }} [recorded]
+ *   pending?: readonly DerivedParam[], agentArgs?: true }} [recorded]
  *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
  *   agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
  *   name and type of a GraphQL operation, which its write's question shows (recorded-apis
@@ -119,7 +119,8 @@ export class ApiRequestError extends Error {
  *   of the parameters, fields and variables Vimma filled in, when there are any; `params`: the
  *   operation's derived parameters (recorded-apis behaviour 63), `fetched`: those Vimma fetched
  *   for this request, with their values, which reach no agent; `pending`: those left out and not
- *   fetched, which make a request that is never sent
+ *   fetched, which make a request that is never sent; `agentArgs`: the agent chose a path
+ *   argument, a query parameter, a body field or a variable of it (decision 57)
  */
 
 /**

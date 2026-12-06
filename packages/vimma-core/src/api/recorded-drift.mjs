@@ -149,15 +149,24 @@ export const STALE_RUN = 3;
  * proxies answer those with an HTML page; so does a reply without a field or of another kind,
  * since an argument that selects fewer fields (`include`, `sections`) leaves fields out; a reply
  * of the recorded class that fits starts the count again; a 401, a 403 and a back-off, for which
- * driftOf says nothing, leave the count as it is.
+ * driftOf says nothing, leave the count as it is. A 4xx to a call that carried a value the agent
+ * chose (`agentArgs`) leaves it as it is too, whatever its body (decision 57): the site refused
+ * that value, and an agent that tries arguments must not wear out an operation that the site
+ * still serves. An unknown persisted query still marks at once, since it names the recorded hash.
  * @param {number} run  replies of another status class in a row before this one
  * @param {{ signal: DriftSignal } | null} drift  driftOf's of this reply
  * @param {number} status  this reply's @param {number} recordedStatus  the operation's
+ * @param {{ agentArgs?: boolean }} [call]  `agentArgs`: the request carried a path argument, a
+ *   query parameter, a body field or a variable the agent chose (recorded-request.mjs)
  * @returns {{ stale: boolean, run: number }}
  */
-export function driftStep(run, drift, status, recordedStatus) {
+export function driftStep(run, drift, status, recordedStatus, call = {}) {
   const same = Math.floor(status / 100) === Math.floor(recordedStatus / 100);
   if (drift === null) return { stale: false, run: same ? 0 : run };
+  // Of another class than the recorded one: an operation recorded with a 4xx keeps the rules of
+  // its own class.
+  const refusedArgument = call?.agentArgs === true && !same && status >= 400 && status < 500;
+  if (refusedArgument && drift.signal !== "persisted-query") return { stale: false, run };
   const counted =
     drift.signal === "status" || drift.signal === "field" || (drift.signal === "not-json" && !same);
   if (!counted) return { stale: true, run };
