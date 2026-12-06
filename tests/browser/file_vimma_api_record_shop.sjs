@@ -85,6 +85,10 @@
 //                                    software puts its basket under `checkout`; 422 on a bad body
 //   POST   /api/metrics, POST /EGO9X1Mg0/t4k1/ZrW8nB   a metrics batch and an anti-bot sensor's
 //                                    post, as trackers send them (public)
+//   POST   /api/otlp/trace           an OpenTelemetry export, answered as a collector answers
+//                                    one: { partialSuccess: {} } (public)
+//   POST   /bulk                     a tracker's events, JSON sent as text/plain, answered with
+//                                    its results (public)
 //   GET    /api/notice               text/plain
 //   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
 //   GET    /api/stores               the shop's stores, JSON sent as application/javascript
@@ -491,6 +495,10 @@ function api(request, state, body) {
 
   if (path === "/api/metrics" && method === "POST") return reply(200, {});
   if (path === "/EGO9X1Mg0/t4k1/ZrW8nB" && method === "POST") return reply(201, { success: true });
+  if (path === "/api/otlp/trace" && method === "POST") return reply(200, { partialSuccess: {} });
+  if (path === "/bulk" && method === "POST") {
+    return reply(200, { success: true, results: [{ status: "ok", data: {} }] });
+  }
   if (path === "/api/products/card" && method === "GET") {
     const ids = params.getAll("products").map(Number);
     return reply(
@@ -918,6 +926,8 @@ function apiPaths() {
     "/checkout/cart/add",
     "/api/metrics",
     "/EGO9X1Mg0/t4k1/ZrW8nB",
+    "/api/otlp/trace",
+    "/bulk",
     "/api/notice",
     "/api/suggest",
     "/api/stores",
