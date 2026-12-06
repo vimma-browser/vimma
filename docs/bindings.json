@@ -2887,6 +2887,11 @@
           "name": "api_command",
           "description": "APIs for agents: list the services (:api), :api refresh <name>",
           "keys": []
+        },
+        {
+          "name": "api_record",
+          "description": "Record a site's own requests as an API for agents (:api record)",
+          "keys": []
         }
       ]
     },

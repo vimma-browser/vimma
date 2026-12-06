@@ -1799,6 +1799,13 @@ workspace first, or pass it` (in this conversation, for a conversation's call). 
       without a grant the call is refused as a wrong argument is, and Vimma sends the value to
       no model.
 
+72. The bindings overlay (`ctrl+b ?`) lists recording as its own row, `api_record`, "Record a
+    site's own requests as an API for agents (:api record)", with no default key, because a
+    user who filters the overlay for `record` or `api` looks there before the guide. The row
+    is left out while `vimma.feature.api_record` is off, because `:api record` then answers
+    only that recorded APIs are off. Bound to a key in `config.toml`, the action does what
+    `:api record` does.
+
 ## Research
 
 ### Vimma today

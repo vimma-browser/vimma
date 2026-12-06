@@ -197,6 +197,35 @@ add_task(async function a_filter_that_matches_nothing_says_so() {
   });
 });
 
+// docs/specs/recorded-apis.md: recording is found by filtering for "record", and its row is
+// listed only while vimma.feature.api_record is on, so the overlay never names a command that
+// says it is off (CONTRIBUTING.md, "Unfinished features").
+add_task(async function the_record_row_follows_the_recorded_apis_pref() {
+  await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
+    for (const on of [true, false]) {
+      await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", on]] });
+      browser.focus();
+      await openHelp();
+      EventUtils.synthesizeKey("/");
+      EventUtils.sendString("record");
+      Assert.equal(
+        visibleNames().includes("api_record"),
+        on,
+        `the record row is ${on ? "listed" : "left out"} with recorded APIs ${on ? "on" : "off"}`,
+      );
+      if (on) {
+        Assert.stringContains(
+          found(rowOf(shown(), "api_record").textContent),
+          ":api record",
+          "the row names the command",
+        );
+      }
+      await closeHelp();
+      await SpecialPowers.popPrefEnv();
+    }
+  });
+});
+
 /**
  * The text of a row's keys column.
  * @param {Element} dialog
