@@ -882,7 +882,7 @@ to RA8 and RA12 hold as they are written.
   [`a_check_that_fails_after_the_yes_sends_nothing`](../../tests/browser/browser_vimma_api_record_derived.js),
   [`a_batch_fetches_for_each_request_before_its_question`](../../tests/browser/browser_vimma_api_record_derived.js).
 - RA18. What a recording leaves out, merges and reads as a read changes in these places
-  (spec behaviours 64 to 67 and 70, decisions 42 to 45), and in no other:
+  (spec behaviours 64 to 67 and 70, decisions 42 to 45 and 54), and in no other:
   - `card` in the path of a `GET` or `HEAD` no longer leaves the request out by itself. It
     still **must** when the path also holds credit, debit, payment, bank or saved, when it
     is in the plural in a segment after one that holds account, profile, user, customer,
@@ -915,20 +915,37 @@ to RA8 and RA12 hold as they are written.
   - A write (never a `GET` or `HEAD`, and never GraphQL) is left out as telemetry, counted
     apart, when its path has more segments that are not literal than literal ones, or when
     its path or a label of its host left of the site holds otlp, trace, telemetry, metric, beacon, rum, sentry,
-    analytics, collect, pixel or impression, as a whole word alone or with a final `s`, and
-    its reply holds no named field. Such a request gets no id, so no proposal or call can
-    name an anti-bot sensor's post. A reply too long to read, or that does not parse, is not
-    judged empty. The count
+    analytics, collect, pixel or impression, as a whole word alone or with a final `s` that
+    leads its segment or label, in a path with no basket, cart, bag, list, wishlist,
+    favourite or favorite, and its reply holds no data (empty, a bare value, or objects
+    whose values are only booleans, `null` and empty objects or lists, four levels deep at
+    most), or when it is a `POST` whose body is JSON sent as `text/plain` to a host of the
+    site other than the page's with no header but those the browser sets (cookies included)
+    and `Content-Language`, and neither a top-level field of its body nor a literal segment
+    of its path is named for a search's words (decision 54). GraphQL by a bare id is never
+    telemetry, and an order or payment request in any of these forms is left out as one
+    (RA7), since that exclusion is read first. Such a request gets no id, so no
+    proposal or call can name an anti-bot sensor's post. A reply too long to read, or that
+    does not parse, is not judged empty. The count
     is in the seen list, the kept description, `:api`'s view, the stop's notice and the
     result of an agent's stop, which hold no path or value of such a request.
     [`a write with more segments that are not literal than literal ones %s`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a write to %s whose reply holds no named field`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a write to %s whose reply only acknowledges`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a reply with a value beside its acknowledgement keeps the write`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a tracker's text/plain JSON to another host, no script header %s`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`the site's own writes in the beacon's other forms are kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`the beacon's form is read only for a POST that is no search`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`an order or payment request in the beacon's form is left out as one`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a shop's write to %s is not telemetry by a product's name`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a shop's write %s is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`words are matched whole, alone or with a final s`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`a GET or HEAD is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`GraphQL is never telemetry`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`the description counts them, and says nothing when there were none`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`the stop's result gives the counts, a reason when it had ended, and the diff`](../../packages/vimma-core/test/record-ask.test.ts),
     [`telemetry_posts_leave_no_shape_and_are_counted`](../../tests/browser/browser_vimma_api_record_payment.js),
+    [`acknowledged_exports_and_tracker_beacons_are_telemetry`](../../tests/browser/browser_vimma_api_record_payment.js),
     [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js).
   - Literal segments seen with three values at one place (RA5) become a parameter only when
     the replies have the same top-level names, or, for replies that are lists, the same
