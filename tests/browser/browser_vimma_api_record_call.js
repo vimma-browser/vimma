@@ -382,7 +382,7 @@ addShopTask(async function a_service_recorded_without_a_cookie_is_called_without
         args: { q: "bread" },
       });
       Assert.equal(found.result?.status, 200, `the search is sent: ${JSON.stringify(found)}`);
-      Assert.stringContains(JSON.stringify(found.result), "Rye bread", "and answered");
+      Assert.stringContains(JSON.stringify(found.result ?? null), "Rye bread", "and answered");
       Assert.equal(AgentGate.waiting.length, 0, "without a question under a grant");
       const sent = (await shopLog()).slice(before);
       Assert.deepEqual(
@@ -390,6 +390,26 @@ addShopTask(async function a_service_recorded_without_a_cookie_is_called_without
         ["GET /api/search q=bread null 200"],
         "signed out, as the recording was",
       );
+      // A conversation whose container never opened the site is not asked behaviour 41's
+      // question: its call goes from its own container, signed out.
+      const one = conversation("cookieless");
+      try {
+        const own = await one.call({ operation: "get-api-search", args: { q: "oat" } });
+        Assert.equal(/** @type {{ status?: number }} */ (own).status, 200, "the conversation's");
+        Assert.equal(AgentGate.waiting.length, 0, "no sign-in question");
+        Assert.equal((await shopLog()).at(-1)?.user, null, "signed out");
+      } finally {
+        await one.close();
+      }
+      // A container that does hold the site's cookie still sends it.
+      await signInShop(shopAgentContainer(), "ann");
+      const signed = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-search",
+        args: { q: "tea" },
+      });
+      Assert.equal(signed.result?.status, 200);
+      Assert.equal((await shopLog()).at(-1)?.user, "ann", "with the container's session");
       c.close();
     } finally {
       AgentGate.revoke();

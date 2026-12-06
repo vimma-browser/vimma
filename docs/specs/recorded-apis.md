@@ -448,7 +448,8 @@ agent-apis to be in force.
 
     (Since changed: the no-cookie check of steps 3 and 5 applies only to a service whose
     recording sent a cookie. When no request of the recording to any of the site's own
-    hosts carried a `Cookie` header, its description says `"withoutCookie": true`, and a
+    hosts carried a `Cookie` header and no container it observed held a cookie for the
+    site, its description says `"withoutCookie": true`, and a
     call of it goes from a container that holds no cookie for the site, carrying none, as
     the recording's requests did; the question of behaviour 41 is then never asked, since
     no call of it is refused for no cookie. A description without the key, every one kept
@@ -1942,7 +1943,8 @@ Facts of other tools:
     workspace's shared container, so that one sign-in serves every caller, because that is
     an exception to M80 and gives a conversation a sign-in its pages do not have, which only
     the user can accept, and only for a service they name. A container that holds no
-    cookie for the site sends nothing (decision 21). The request is made by the parent, not
+    cookie for the site sends nothing (decision 21; since changed: unless the service was
+    recorded without one, decision 54). The request is made by the parent, not
     by a script in the page, so that the page's scripts cannot see or change it and the
     address rules are enforced where a page has no say. This holds only if phase 0
     shows that such a request carries the session (SameSite cookies, `Origin`, anti-forgery
@@ -3109,24 +3111,33 @@ Facts of other tools:
     request is not answered with a sign-in page that marks the operation stale. A recording
     whose requests carried no cookie shows that the site answered them without one, so the
     same request from a container without one gets the reply the recording saw, and the
-    check would only stop a call that works. So the recorder notes whether any request to
-    one of the site's own hosts carried a `Cookie` header: every request it observes counts,
-    also one that leaves no shape (a page, a left-out checkout, a redirect), and one whose
-    address cannot be read counts when it carried any cookie. Only when none did, the
-    description says `"withoutCookie": true`, and behaviour 24's check is skipped for every
-    call of it, read or write; a container that does hold a cookie for the site still sends
-    it, as decision 11 says. The flag is the description's, so a new recording replaces it
-    with the rest (behaviour 30), and the diff does not name it, since it adds no operation
-    and no reach: a call it lets through carries no sign-in at all, so it can do on the site
-    only what any visitor can, and a write is asked as any write is (behaviour 26). The cost is a site that
-    needs a sign-in only for some operations, recorded signed out: a call of such an
-    operation goes signed out, and its 401 or 403 marks nothing and says where to sign in
-    (decision 14), while a sign-in page marks it stale, which a recording made signed in does
-    not risk. Rejected: letting every read go without a cookie, because a read of a service
-    recorded signed in is the case decision 21 is for, and its sign-in page would mark the
-    operation stale for every caller. Rejected: keeping the refusal and stating the limit,
-    because a grocer that needs no sign-in to search would then never be callable unless
-    the user accepts its tracking cookies.
+    check would only stop a call that works. So the recorder notes whether the site's cookie
+    was in play: a script request to one of the site's own hosts that carried a `Cookie`
+    header, also one that left no shape (a reply that is HTML, a left-out checkout, a
+    redirect), one whose address cannot be read and carried any cookie, and any observed
+    request whose container held a cookie for the site when its reply ended, together with
+    the recording's container at its stop. The jar is read because a request that a service
+    worker answers shows no `Cookie` header to the recorder (Firefox's internal redirect to
+    the intercepted channel copies none, `HttpBaseChannel.cpp`,
+    `IsHeaderBlacklistedForRedirectCopy`), and a cookie set by a navigation or a page's
+    script means the site sets one. Only when none of these holds, the description says
+    `"withoutCookie": true`, and behaviour 24's check is skipped for every call of it, read
+    or write; a container that does hold a cookie for the site still sends it, as decision 11
+    says. The flag is the description's, so a new recording replaces it with the rest
+    (behaviour 30), and the diff names the change either way (`calls go without a cookie`,
+    `calls need a cookie for the site`), so that a `y` is given knowing it. The flag adds no
+    reach: a call it lets through carries no cookie, so it can do on the site only what any
+    visitor can with the kept values, and a write is asked as any write is (behaviour 26).
+    The cost is a recording made signed out of a site that needs a sign-in only for some
+    operations, or one that an agent drives from a container that never signed in, or whose
+    page sends its requests without credentials: a call of such an operation goes signed out,
+    its 401 or 403 marks nothing and says where to sign in (decision 14), while a sign-in page
+    marks it stale for every caller, and behaviour 41's question is not asked. Recording it
+    again signed in removes the flag. Rejected: letting every read go without a cookie,
+    because a read of a service recorded signed in is the case decision 21 is for, and its
+    sign-in page would mark the operation stale for every caller. Rejected: keeping the
+    refusal and stating the limit, because a grocer that needs no sign-in to search would
+    then never be callable unless the user accepts its tracking cookies.
 
 ## Security and privacy
 
@@ -3227,7 +3238,9 @@ conversation too once the user allowed that for the service. Both are bounded as
   41 (behaviour 24), so a caller that never opened the site
   cannot make a signed-out request whose reply marks an operation stale for every other
   caller; decision 21 says what this does not stop. The refusal tells the agent only that
-  the call's container holds no cookie for the site.
+  the call's container holds no cookie for the site. (Since changed: a service whose
+  recording sent no cookie and whose container held none is called without one, so such a
+  caller's signed-out reply can mark it stale, as decision 54 accepts.)
 - **The local network is out of reach, for the call and for the origin's pages.** A recorded
   call **must not** reach a loopback or local network address (behaviour 23). Its triggering
   principal is the site's origin in the call's container, and that origin holds a
@@ -3870,7 +3883,9 @@ argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 
 Decision 54 (a service recorded without a cookie): `recorded-shape.test.ts` (`withoutCookie`
 only when no request to an own host carried a cookie, one that left no shape included; another
-company's host's cookie does not count; an unreadable address with a cookie counts),
+company's host's cookie does not count; an unreadable address with a cookie counts; a container
+that held a cookie counts, header or not), `recorded-diff.test.ts` (the diff names a change of
+the flag either way),
 `recorded-description.test.ts` (the key only `true`, written only then; `needsCookie`), and
 `browser_vimma_api_record_call.js` (`a_service_recorded_without_a_cookie_is_called_without_one`
 from a container without a cookie, signed out; `a_service_recorded_with_a_cookie_still_needs_one`

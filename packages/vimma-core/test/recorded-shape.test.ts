@@ -1804,6 +1804,17 @@ describe("a recording that sent no cookie (decision 54)", () => {
     expect(bad.description(DAY).withoutCookie).toBeUndefined();
   });
 
+  // A fetch a service worker answers carries no Cookie header in the recorder's view (the
+  // internal redirect to the intercepted channel copies none), so the recorder also says when
+  // the request's container held a cookie for the site, and at the stop for the tab's.
+  test("a container that held a cookie for the site takes it away, header or not", () => {
+    expect(record(without({ jarCookie: true })).description(DAY).withoutCookie).toBeUndefined();
+    expect(record(without({ jarCookie: false })).description(DAY).withoutCookie).toBe(true);
+    const held = record(without());
+    held.heldCookie();
+    expect(held.description(DAY).withoutCookie).toBeUndefined();
+  });
+
   test("clear forgets the cookie a recording saw", () => {
     const shapes = record(obs());
     shapes.clear();

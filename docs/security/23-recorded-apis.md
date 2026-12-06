@@ -1083,18 +1083,23 @@ to RA8 and RA12 hold as they are written.
 - RA22. A call **must** be refused before anything is sent when its container holds no cookie
   for any of the site's own hosts (M87), unless the service's recording sent none: when no
   request that the recording observed to one of the site's own hosts carried a `Cookie` header,
-  also one that left no shape, the description says `"withoutCookie": true`, and its calls go
-  from a container without a cookie, carrying none (spec decision 54). A recording that sent
-  one, an observation whose address cannot be read but that carried one, and a description
-  without the key (every one kept before it) need a cookie, and a value of the key other than
-  `true` is refused when the file is read. The key adds no reach: a call it lets through carries
-  no sign-in, every other check of the call is made as before, a write is asked as any write is,
-  and a container that does hold a cookie for the site sends it as M87 says. The key is the
-  recording's, written by the recorder and replaced by a new recording with the description
-  (RA13); no agent tool or argument sets it:
+  also one that left no shape, no container it observed held a cookie for the site when a reply
+  ended, and the recording's container held none at its stop, the description says
+  `"withoutCookie": true`, and its calls go from a container without a cookie, carrying none
+  (spec decision 54). The jar is read as well as the headers because a request a service worker
+  answers shows the recorder no `Cookie` header. A recording that sent one, an observation whose
+  address cannot be read but that carried one, and a description without the key (every one kept
+  before it) need a cookie, and a value of the key other than `true` is refused when the file is
+  read. The key adds no reach: a call it lets through carries no cookie, every other check of
+  the call is made as before, a write is asked as any write is, and a container that does hold a
+  cookie for the site sends it as M87 says. The key is the recording's, written by the recorder
+  and replaced by a new recording with the description, whose diff names a change of it either
+  way (RA13); no agent tool or argument sets it:
   [`says so when no request to the site's own hosts carried one`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`one cookie on any request to an own host takes it away`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`an observation that cannot be read but carried a cookie takes it away`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a container that held a cookie for the site takes it away, header or not`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`is listed when the new recording sent no cookie and the kept one did, and back`](../../packages/vimma-core/test/recorded-diff.test.ts),
   [`any other value is refused`](../../packages/vimma-core/test/recorded-description.test.ts),
   [`needsCookie: every description but one that says withoutCookie`](../../packages/vimma-core/test/recorded-description.test.ts),
   [`a_service_recorded_without_a_cookie_is_called_without_one`](../../tests/browser/browser_vimma_api_record_call.js),
@@ -1162,10 +1167,13 @@ to RA8 and RA12 hold as they are written.
 - A conversation whose container opened the site without signing in holds a cookie, so its
   call is sent signed out and the sign-in question of M87 is not asked; a 401 or 403 then
   says to sign in, and a notice names the remedy.
-- A service recorded signed out on a site that sets no cookie (RA22) is called signed out
-  from every container, also when an operation of it needs a sign-in that the recording did
-  not have: a 401 or 403 then says to sign in, and a sign-in page marks the operation stale.
-  Recording it again signed in removes the key.
+- A service recorded without the site's cookie (RA22) is called signed out from every
+  container that holds none, also when an operation of it needs a sign-in that the recording
+  did not have: a 401 or 403 then says to sign in, a sign-in page marks the operation stale for
+  every caller, and the sign-in question of M87 is not asked. A recording gets the key this way
+  on a site that sets no cookie, and also when an agent drives it from a container that never
+  opened the site or the site's page sends its requests without credentials; the diff of a new
+  recording names the change. Recording it again signed in removes the key.
 - A page that steers an agent can make it ask for a recording, and a `y` given without reading
   starts one in the agent containers, with the mark showing, until the agent's task or
   connection ends, a cap is reached or you stop it. Such a recording also observes a page of
