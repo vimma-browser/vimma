@@ -12,7 +12,7 @@ import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
 import { inputIndex } from "../core/pageurl.mjs";
 import { suggestionListOpen } from "../core/suggestions.mjs";
 import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
-import { collectTargets, linkText, viewportSize } from "./hint-collect.mjs";
+import { collectTargets, linkText, parentOf, viewportSize } from "./hint-collect.mjs";
 import { describeAgentElements } from "./agent-fields.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
@@ -175,6 +175,28 @@ function deepActiveElement(doc) {
   while (el?.openOrClosedShadowRoot?.activeElement) el = el.openOrClosedShadowRoot.activeElement;
   return el;
 }
+
+/**
+ * The nearest dialog around `el`, across shadow roots, when it is an element with the role
+ * `dialog` or `alertdialog` that can take focus and is not editable; else null. A native
+ * `<dialog>` is left out: the
+ * browser's own cancel closes it on Esc wherever focus is in it.
+ * @param {Element} el
+ * @returns {Element | null}
+ */
+function dialogAround(el) {
+  for (let p = parentOf(el); p; p = parentOf(p)) {
+    if (p.localName === "dialog") return null;
+    if (!DIALOG_ROLES.has(roleOf(p))) continue;
+    // An editable dialog would put the tab back in insert on the next key the page gets.
+    if (isEditable(describe(p)).editable) return null;
+    return Services.focus.elementIsFocusable(p, 0) ? p : null;
+  }
+  return null;
+}
+
+/** The ARIA roles of a dialog. */
+const DIALOG_ROLES = new Set(["dialog", "alertdialog"]);
 
 /** @param {Element} el  its first ARIA role token, lower case, or "" */
 const roleOf = (el) => (el.getAttribute("role") ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
@@ -433,6 +455,12 @@ export class VimmaChild extends JSWindowActorChild {
   /** This actor is focusing an element (`i`, a hint): the focus is the user's, not the find's. */
   #focusing = false;
   /**
+   * The dialog Esc's blur is focusing (#blur): its own focusin is a recheck. Another element a
+   * page's handler focuses meanwhile is the page's focus, reported as a focusin.
+   * @type {Element | null}
+   */
+  #dialogFocusing = null;
+  /**
    * An agent's press is running (#press): the page's listeners for its trusted click() run as
    * "handling user input" (EventListenerManager::HandleEventInternal pushes it for every trusted
    * click), so a field they focus would read as the user's. It is the page's (issue #1325).
@@ -642,7 +670,7 @@ export class VimmaChild extends JSWindowActorChild {
             this.#userFields.add(el);
           }
         }
-        this.#report(el, "focusin");
+        this.#report(el, el && el === this.#dialogFocusing ? "recheck" : "focusin");
         return;
       }
       case "keydown": {
@@ -925,7 +953,25 @@ export class VimmaChild extends JSWindowActorChild {
       this.#report(el ?? this.document.body, "focusin");
       return;
     }
-    if (el && el !== this.document.body) /** @type {HTMLElement} */ (el).blur();
+    if (!el || el === this.document.body) return;
+    // In a dialog that can take focus, the dialog keeps it: a dialog that closes on Esc may
+    // listen on itself rather than on the document (Element's search), and the next Esc, which
+    // the page has first, must reach it (docs/specs/insert-focus.md, behaviour 14).
+    const dialog = dialogAround(el);
+    if (dialog) {
+      // Reported as a recheck, which can only leave insert and which the hold of Esc never sets
+      // aside: on a site whose every focus counts as a field (`insert = "always"`), a focusin
+      // would take the tab back to insert at the next key the page gets.
+      this.#dialogFocusing = dialog;
+      try {
+        /** @type {HTMLElement} */ (dialog).focus({ preventScroll: true });
+      } finally {
+        this.#dialogFocusing = null;
+      }
+    } else /** @type {HTMLElement} */ (el).blur();
+    // The page's focus handlers ran: one may have removed this frame, and its actor with it.
+    if (this.#gone) return;
+    if (deepActiveElement(this.document) === el) /** @type {HTMLElement} */ (el).blur();
   }
 
   /**
