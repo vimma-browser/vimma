@@ -118,7 +118,7 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  *   whose reply has yet to come, never observed: only the reply's media type is read
  * @property {InstanceType<typeof lazy.NetworkObserver>} observer
  * @property {Set<PendingRequest>} pending
- * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string } | null>} decided
+ * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string, pageUrl: string } | null>} decided
  *   whether each channel seen is observed, as first decided
  * @property {WeakMap<MozBrowser, { check: Promise<boolean>, at: number }>} cards  a tab's
  *   latest card-field check in flight, and when it started
@@ -286,7 +286,7 @@ function nameTaken(name, site) {
  * that every later one agrees; and turned away while MAX_PENDING requests are open, and once an
  * agent's stop waits for the requests it observed already.
  * @param {Recording} r @param {nsIChannel} channel
- * @returns {{ browser: MozBrowser, pageHost: string } | null}
+ * @returns {{ browser: MozBrowser, pageHost: string, pageUrl: string } | null}
  */
 function observedBy(r, channel) {
   if (r.decided.has(channel)) return r.decided.get(channel) ?? null;
@@ -351,7 +351,7 @@ function decide(r, channel) {
     r.others.set(channel, host);
     return null;
   }
-  return { browser, pageHost };
+  return { browser, pageHost, pageUrl: page.spec };
 }
 
 /**
@@ -364,14 +364,16 @@ class PendingRequest {
 
   /**
    * @param {Recording} r @param {nsIHttpChannel} channel @param {string} pageHost
+   * @param {string} pageUrl  the top page's address, which only the merge of literals reads
    * @param {Promise<boolean>} payment  whether the page showed a card field at the request
    * @param {Promise<[string, string, string][]>} storage  the top page's storage values as the
    *   request went (behaviour 71)
    */
-  constructor(r, channel, pageHost, payment, storage) {
+  constructor(r, channel, pageHost, pageUrl, payment, storage) {
     this.recording = r;
     this.channel = channel;
     this.pageHost = pageHost;
+    this.pageUrl = pageUrl;
     this.payment = payment;
     this.storage = storage;
   }
@@ -519,6 +521,7 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut, storage) {
     method: channel.requestMethod,
     url: channel.URI.spec,
     pageHost: p.pageHost,
+    pageUrl: p.pageUrl,
     requestHeaders,
     requestContentType,
     requestBody,
@@ -862,6 +865,7 @@ function begin(tab, name, site, by) {
         r,
         channel.QueryInterface(Ci.nsIHttpChannel),
         by?.pageHost ?? "",
+        by?.pageUrl ?? "",
         by ? cardsOf(r, by.browser) : Promise.resolve(true),
         by ? storageOf(r, by.browser, by.pageHost) : Promise.resolve([]),
       );

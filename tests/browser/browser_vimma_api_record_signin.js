@@ -45,6 +45,9 @@ const { questionLine } = ChromeUtils.importESModule(
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
+const { apiCompletions } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/api-ops.mjs",
+);
 
 const READ = "get-api-basket";
 const NOT_SIGNED_IN = "sign in on the site's page in this conversation first";
@@ -437,5 +440,54 @@ addShopTask(async function api_set_shared_sign_in_with_its_notices() {
       () => shopNoticeText().includes("shared_sign_in is for a service recorded"),
       "refused for a published service",
     );
+  });
+});
+
+// agent-apis decision 62 with recorded-apis behaviour 42: `:api ` lists every subcommand first,
+// each once, `record` and `export` after `add`, so that they are found before any service exists
+// and in the list's first rows; then the names, `shared_sign_in` for a recorded service among
+// them. Nothing of recording is offered while recorded APIs are off.
+addShopTask(async function api_completes_every_subcommand_and_the_recorded_keys() {
+  await withSignInShop({}, async () => {
+    const verbs = [
+      "list",
+      "add ",
+      "record ",
+      "export ",
+      "refresh",
+      "token ",
+      "set ",
+      "rename ",
+      "log ",
+      "confirm ",
+      "keep ",
+      "drop ",
+      "remove ",
+      "restore ",
+    ];
+    const words = apiCompletions();
+    Assert.deepEqual(words.slice(0, verbs.length), verbs, "every subcommand first");
+    for (const w of [
+      "export shop",
+      "set shop shared_sign_in on",
+      "set shop shared_sign_in off",
+      "set shop write_allowance off",
+      "set shop write on",
+      "token shop --forget",
+    ]) {
+      Assert.ok(words.includes(w), w);
+    }
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+    try {
+      const off = apiCompletions();
+      Assert.deepEqual(
+        off.filter((w) => /^(?:record|export) /.test(w) || w.includes(" shared_sign_in ")),
+        [],
+        "nothing of recording while recorded APIs are off",
+      );
+      Assert.ok(off.includes("set shop write_allowance off"), "the other keys stay");
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
   });
 });
