@@ -342,13 +342,14 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Agents
 
-| Action                                                         | Config name       | Bindings         |
-| -------------------------------------------------------------- | ----------------- | ---------------- |
-| Built-in agent: open its chat window (:agent)                  | `agent_chat`      | `ctrl+b i`       |
-| Agents (MCP): :mcp on, off or forget                           | `mcp_command`     | —                |
-| Answer the waiting agent request (none: revoke grants)         | `agent_prompt`    | `ctrl+b shift+a` |
-| Full control for a while: :control on <minutes>, off           | `control_command` | —                |
-| APIs for agents: list the services (:api), :api refresh <name> | `api_command`     | —                |
+| Action                                                          | Config name       | Bindings         |
+| --------------------------------------------------------------- | ----------------- | ---------------- |
+| Built-in agent: open its chat window (:agent)                   | `agent_chat`      | `ctrl+b i`       |
+| Agents (MCP): :mcp on, off or forget                            | `mcp_command`     | —                |
+| Answer the waiting agent request (none: revoke grants)          | `agent_prompt`    | `ctrl+b shift+a` |
+| Full control for a while: :control on <minutes>, off            | `control_command` | —                |
+| APIs for agents: list the services (:api), :api refresh <name>  | `api_command`     | —                |
+| Record a site's own requests as an API for agents (:api record) | `api_record`      | —                |
 
 ## Add-ons
 

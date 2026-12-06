@@ -5124,6 +5124,7 @@ question waits in its conversation for as long as the task runs:
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
+`ctrl+b ?` filtered with `record` lists it, and `api_record` in `[keys]` gives it a key.
 
 To keep a recording yourself, stop it, open it in `:api` (`Enter`) and press `p`. In the
 picker, `j` and `k` move, `space` marks an operation, and `Enter` keeps the marked ones. The
