@@ -15,6 +15,13 @@
 //   says "Decisions". Its text must contain a reason word (REASON below). Implemented specs are
 //   frozen history and are not checked. Decisions written before this check are listed in
 //   decisions-baseline.json; an entry that is no longer needed fails, so the list only shrinks.
+// - In every spec, implemented ones included, no number is used twice in one list of decisions
+//   or of behaviours, because specs, security pages and code comments cite them by number
+//   ("decision 65") and parallel pull requests can each take the next free one. A behaviour is a
+//   numbered item at the start of a line in the Behaviour section (or a sub-section headed
+//   Behaviour). A new `## ` section, or a heading that names decisions, starts a new list.
+// - A security rule identifier (`- M62.` at the start of a line in docs/security/) is defined
+//   once across every page, because README.md's index and every citation find a rule by it alone.
 //
 //   node tools/spec-lint/spec-lint.ts
 
@@ -127,12 +134,17 @@ export function hasReason(text: string) {
  * The decisions of a spec: numbered items with a bold title at the start of a line, in the
  * Design section (and its sub-sections) or a section whose heading names decisions.
  */
-export function findDecisions(
-  md: string,
-): { number: number; title: string; line: number; text: string }[] {
-  const found: { number: number; title: string; line: number; text: string }[] = [];
+type Decision = { number: number; title: string; line: number; text: string; list: number };
+
+/**
+ * @returns each decision with `list`, the list it belongs to: a new `## ` section or a heading that
+ *   names decisions starts a new one, since such a section numbers its own decisions from 1.
+ */
+export function findDecisions(md: string): Decision[] {
+  const found: Decision[] = [];
   let inSection = false;
-  let current: { number: number; title: string; line: number; text: string } | null = null;
+  let list = 0;
+  let current: Decision | null = null;
   let blank = false;
   const lines = md.split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -141,14 +153,21 @@ export function findDecisions(
     if (heading) {
       current = null;
       const [, hashes, text] = heading;
+      if (hashes === "##" || /\bdecisions\b/i.test(text ?? "")) list++;
       if (hashes === "##") inSection = /^(?:[A-Z]\.\s*)?design\b|\bdecisions\b/i.test(text ?? "");
       else if (/\bdecisions\b/i.test(text ?? "")) inSection = true;
       continue;
     }
     if (!inSection) continue;
-    const item = /^(\d+)\.\s+\*\*(.+?)\*\*/.exec(line);
+    // Prettier wraps a long bold title onto the next line, so the title may close there.
+    const item =
+      /^(\d+)\.\s+\*\*(.+?)\*\*/.exec(line) ??
+      /^(\d+)\.\s+\*\*((?:(?!\*\*).)+\n\s+(?:(?!\*\*).)+?)\*\*/.exec(
+        `${line}\n${lines[i + 1] ?? ""}`,
+      );
     if (item) {
-      current = { number: Number(item[1]), title: item[2] ?? "", line: i + 1, text: line };
+      const title = (item[2] ?? "").replace(/\s+/g, " ");
+      current = { number: Number(item[1]), title, line: i + 1, text: line, list };
       found.push(current);
       blank = false;
       continue;
@@ -167,6 +186,90 @@ export function findDecisions(
     blank = false;
   }
   return found;
+}
+
+/**
+ * The behaviours of a spec: numbered items at the start of a line in a section headed Behaviour,
+ * sub-sections included. Each such heading starts a new list.
+ */
+export function findBehaviours(md: string): { number: number; line: number; list: number }[] {
+  const found: { number: number; line: number; list: number }[] = [];
+  let level = 0; // the level of the heading that opened the current Behaviour section, or 0
+  let list = 0;
+  const lines = md.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const heading = /^(#{2,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      const depth = heading[1]?.length ?? 2;
+      if (/^behaviou?rs?\b/i.test(heading[2] ?? "")) {
+        level = depth;
+        list++;
+      } else if (depth <= level) level = 0;
+      continue;
+    }
+    const item = level ? /^(\d+)\.\s/.exec(line) : null;
+    if (item) found.push({ number: Number(item[1]), line: i + 1, list });
+  }
+  return found;
+}
+
+/**
+ * Items of one list that share a number.
+ * @param kind  what an item is called, for the message
+ */
+function repeats(
+  file: string,
+  kind: string,
+  items: readonly { number: number; line: number; list: number }[],
+): string[] {
+  const first = new Map<string, number>();
+  const errors: string[] = [];
+  for (const { number, line, list } of items) {
+    const key = `${list}:${number}`;
+    const at = first.get(key);
+    if (at === undefined) first.set(key, line);
+    else
+      errors.push(
+        `${file}:${line}: ${kind} ${number} is numbered twice: lines ${at} and ${line}. ` +
+          `Renumber the later one and every reference to it`,
+      );
+  }
+  return errors;
+}
+
+/**
+ * The unique-number rule for one spec, whatever its status.
+ * @param file  for the messages
+ */
+export function duplicateNumbers(file: string, md: string): string[] {
+  return [
+    ...repeats(file, "decision", findDecisions(md)),
+    ...repeats(file, "behaviour", findBehaviours(md)),
+  ];
+}
+
+/**
+ * The unique-identifier rule for the security pages: a rule (`- M62. ...` at the start of a line)
+ * is defined once across all of them.
+ */
+export function duplicateRuleIds(pages: readonly { file: string; md: string }[]): string[] {
+  const first = new Map<string, string>();
+  const errors: string[] = [];
+  for (const { file, md } of pages)
+    md.split("\n").forEach((line, i) => {
+      const id = /^- ([A-Z]{1,3}\d+)\.\s/.exec(line)?.[1];
+      if (!id) return;
+      const here = `${file}:${i + 1}`;
+      const at = first.get(id);
+      if (at === undefined) first.set(id, here);
+      else
+        errors.push(
+          `${here}: rule ${id} is defined twice: ${at} and ${here}. Give the later one the next ` +
+            `free number and update every reference to it`,
+        );
+    });
+  return errors;
 }
 
 /**
@@ -230,11 +333,17 @@ function main() {
   for (const file of markdown("docs/specs")) {
     const md = readFileSync(join(ROOT, "docs/specs", file), "utf8");
     for (const e of specErrors(md)) errors.push(`docs/specs/${file}: ${e}`);
+    errors.push(...duplicateNumbers(`docs/specs/${file}`, md));
     const r = decisionErrors(`docs/specs/${file}`, md, baseline[file] ?? []);
     errors.push(...r.errors);
     if (r.used.length) used[file] = r.used;
   }
   for (const e of staleBaseline(baseline, used)) errors.push(`docs/specs/${e}`);
+  const security = markdown("docs/security").map((file) => ({
+    file: `docs/security/${file}`,
+    md: readFileSync(join(ROOT, "docs/security", file), "utf8"),
+  }));
+  errors.push(...duplicateRuleIds(security));
   for (const file of markdown("docs/adr")) {
     const md = readFileSync(join(ROOT, "docs/adr", file), "utf8");
     for (const e of adrStatusErrors(md)) errors.push(`docs/adr/${file}: ${e}`);
@@ -244,7 +353,10 @@ function main() {
     console.error(`\nSpec lint: ${errors.length} problem(s). The rules: docs/specs/README.md.`);
     process.exit(1);
   }
-  console.log("Spec lint: statuses, issues and decision reasons are in order.");
+  console.log(
+    "Spec lint: statuses, issues, decision reasons, and decision, behaviour and rule numbers are " +
+      "in order.",
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
