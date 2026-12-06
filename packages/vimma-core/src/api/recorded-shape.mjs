@@ -481,6 +481,27 @@ function limit(shape) {
   return out;
 }
 
+/**
+ * The names every element of a list holds, kept by the rules of field names (behaviour 9), or
+ * null when the value is not a list or holds no element. An element that is not a map, or whose
+ * names are not kept, holds none.
+ * @param {unknown} value @returns {string[] | null}
+ */
+function itemNamesOf(value) {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  /** @type {string[] | null} */
+  let names = null;
+  for (const item of value.slice(0, MAX_ARRAY_ELEMENTS)) {
+    const shape = shapeOf(item, 1);
+    const own = isRecord(shape) ? Object.keys(shape) : [];
+    names = names === null ? own : names.filter((n) => own.includes(n));
+  }
+  return names;
+}
+
+/** The names both lists hold; null says nothing. @param {string[] | null} a @param {string[] | null} b */
+const commonNames = (a, b) => (a && b ? a.filter((n) => b.includes(n)) : (a ?? b));
+
 /** A top-level map's shape, or null when it is not one. @param {unknown} value */
 function fieldsOf(value) {
   if (!isRecord(value)) return null;
@@ -975,6 +996,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {"object" | "array" | "other"} replyTop
  * @property {Record<string, FieldShape>} reply
  * @property {string[]} replyAlways
+ * @property {string[] | null} replyItem  the names every element of every list reply held,
+ *   which the merge of literals compares (behaviour 64); null when no list reply held an element
  * @property {number} seen
  * @property {boolean} uncallable
  * @property {boolean} write  a write whatever its method (GraphQL without a name or by a bare
@@ -1158,6 +1181,7 @@ function heldOf(r) {
     replyTop: replyFields ? "object" : Array.isArray(reply) ? "array" : "other",
     reply: replyFields ?? {},
     replyAlways: replyFields ? Object.keys(replyFields) : [],
+    replyItem: itemNamesOf(reply),
     seen: 1,
     uncallable,
     write,
@@ -1311,11 +1335,18 @@ function combine(a, b) {
   // The reply's state comes from 2xx replies once one was seen: an error's body says nothing of
   // the fields the drift rule should expect.
   const replyFrom = a.ok === b.ok ? null : a.ok ? a : b;
-  /** @type {Pick<Held, "ok" | "status" | "replyTop" | "reply" | "replyAlways">} */
+  /** @type {Pick<Held, "ok" | "status" | "replyTop" | "reply" | "replyAlways" | "replyItem">} */
   let reply;
   if (replyFrom) reply = replyFrom;
   else if (a.replyTop !== b.replyTop) {
-    reply = { ok: b.ok, status: b.status, replyTop: "other", reply: {}, replyAlways: [] };
+    reply = {
+      ok: b.ok,
+      status: b.status,
+      replyTop: "other",
+      reply: {},
+      replyAlways: [],
+      replyItem: null,
+    };
   } else {
     const fields = mergeFields(a.reply, b.reply);
     reply = {
@@ -1324,6 +1355,7 @@ function combine(a, b) {
       replyTop: a.replyTop,
       reply: fields ?? {},
       replyAlways: fields ? a.replyAlways.filter((n) => b.replyAlways.includes(n)) : [],
+      replyItem: commonNames(a.replyItem, b.replyItem),
     };
   }
   /** @type {Map<string, string>} */
@@ -1348,6 +1380,7 @@ function combine(a, b) {
     replyTop: reply.replyTop,
     reply: reply.reply,
     replyAlways: reply.replyAlways,
+    replyItem: reply.replyItem,
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
@@ -1357,8 +1390,20 @@ function combine(a, b) {
 }
 
 /**
+ * The names the merge of literals compares (behaviour 64): an object reply's top-level names, or
+ * the names every element of a list held; null for a list that never held an element.
+ * @param {Held} h @returns {string | null}
+ */
+function replyNames(h) {
+  if (h.replyTop !== "array") return `${h.replyTop} ${Object.keys(h.reply).sort().join(",")}`;
+  // The names every element held, not any element's: a field a site leaves out when it has no
+  // value (an image on some posts) must not keep three user names literal (decision 42).
+  return h.replyItem === null ? null : `array ${[...h.replyItem].sort().join(",")}`;
+}
+
+/**
  * Gap G1: three or more literals at one place, in REST operations that otherwise share method,
- * host, every other segment and the reply's top-level names, become a parameter there.
+ * host, every other segment and the reply's names (behaviour 64), become a parameter there.
  * @param {Held[]} held  in the order first seen
  */
 function mergeLiterals(held) {
@@ -1366,8 +1411,10 @@ function mergeLiterals(held) {
   for (;;) {
     let merged = false;
     for (let at = 0; !merged; at++) {
-      /** @type {Map<string, Held[]>} */
-      const groups = new Map();
+      /** @typedef {{ byNames: Map<string, Held[]>, empty: Held[] }} Place */
+      /** The operations alike but for the literal at `at`, by the names their replies hold. */
+      /** @type {Map<string, Place>} */
+      const places = new Map();
       let any = false;
       for (const h of ops) {
         const s = h.segments[at];
@@ -1376,12 +1423,25 @@ function mergeLiterals(held) {
         // A basket's `checkout` and basket segments must stay in its template (behaviour 65).
         if (h.kind !== "rest" || h.basket || s === null || s === "") continue;
         const others = h.segments.map((x, i) => (i === at ? "*" : x === null ? "{}" : x));
-        const replyKey = `${h.replyTop} ${Object.keys(h.reply).sort().join(",")}`;
-        const key = `${h.method} ${h.host} ${others.join("/")} ${replyKey}`;
-        groups.set(key, [...(groups.get(key) ?? []), h]);
+        const key = `${h.method} ${h.host} ${others.join("/")}`;
+        const place = places.get(key) ?? /** @type {Place} */ ({ byNames: new Map(), empty: [] });
+        places.set(key, place);
+        const names = replyNames(h);
+        if (names === null) place.empty.push(h);
+        else place.byNames.set(names, [...(place.byNames.get(names) ?? []), h]);
       }
       if (!any) break;
-      for (const group of groups.values()) {
+      /** @type {Held[][]} */
+      const groups = [];
+      for (const { byNames, empty } of places.values()) {
+        groups.push(...byNames.values());
+        // An empty list says nothing of a shape: it joins its list siblings when they agree, and
+        // stays apart when they do not, so that it never decides which of two shapes is merged.
+        const lists = [...byNames.keys()].filter((k) => k.startsWith("array "));
+        if (lists.length === 1) byNames.get(/** @type {string} */ (lists[0]))?.push(...empty);
+        else if (lists.length === 0 && empty.length > 0) groups.push(empty);
+      }
+      for (const group of groups) {
         if (new Set(group.map((h) => h.segments[at])).size < MERGE_LITERALS) continue;
         const one = group
           .map((h) => ({ ...h, segments: h.segments.map((s, i) => (i === at ? null : s)) }))
