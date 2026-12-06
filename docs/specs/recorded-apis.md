@@ -153,7 +153,7 @@ agent-apis to be in force.
    gone when Vimma quits, as behaviour 51's example shows, because the seen list waits in
    memory only and a user who reads "seen" takes the recording as saved; the stop at quit,
    which no one reads, leaves it out. Since changed again: the last part says how long it
-   waits, `it waits 7 days`, since the seen list waits in the profile, decision 64.)
+   waits, `it waits 7 days`, since the seen list waits in the profile, decision 65.)
 5. Only the user starts, stops and approves a recording. No agent tool, page or control-socket
    command does: `vimma_api_propose` for a name that is not recorded, and any tool argument
    that asks for a recording, is a tool error that says the user starts one with
@@ -270,7 +270,7 @@ agent-apis to be in force.
     telemetry writes and what the recording did not cover; behaviours 58, 66 and 69. Since
     changed again: a seen list that no service file holds also waits in the profile and comes
     back after a restart, for 7 days after its stop, and `:api remove <name>` asks before it
-    forgets one; decision 64.)
+    forgets one; decision 65.)
 
 ### The proposal
 
@@ -1274,7 +1274,7 @@ value is kept.
     values of behaviour 27 are, and the raw traffic is discarded at the stop as before
     (behaviour 13). The values that passed stay in memory with the seen list for as long as
     behaviour 14 keeps it, and are dropped with it; `:api`'s view of a seen list shows them.
-    (Since changed: they wait with the seen list in its file in the profile too; decision 64.)
+    (Since changed: they wait with the seen list in its file in the profile too; decision 65.)
 
 59. A keep (behaviours 18 to 20) writes every kept value of the seen list to the service's
     own file, in two tables, through the writer of F1 as the rest of the file is written:
@@ -3605,7 +3605,7 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     more deeply (a JSON:API element's `type`), because that is a value, which the merge never reads,
     and it holds only for one protocol.
 
-64. **A recording that was not kept waits in the profile for 7 days.** Behaviour 14 kept the
+65. **A recording that was not kept waits in the profile for 7 days.** Behaviour 14 kept the
     seen list in memory only, so a quit lost it: a user who stops a recording reads "seen",
     takes it as saved, and quits with `ctrl+q`, which asks nothing, after up to 30 minutes of
     careful use of a real shop. The stop's notice said `gone when Vimma quits`, which states
@@ -3623,8 +3623,9 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
     description and to the caps of the values, and anything else is removed. A recording
     waits 7 days after its stop, because a recording is made for a task the user means to set
     up soon, and a week covers a weekend and a few days away while bounding how long values
-    that nobody kept stay on disk; an expired one is not listed and its file is removed at
-    the next start. At most 20 wait, the newest, so that the folder stays small. The file goes
+    that nobody kept stay on disk; an expired one is not listed, and its file is removed
+    within the hour, or at the next start. A start with the feature off removes the files,
+    since nothing could then show or forget them. At most 20 wait, the newest, so that the folder stays small. The file goes
     with a keep, which wrote what is kept, with a new recording of the name, which replaces
     it, and with `:api remove <name>`. Since a forget can no longer be told from a loss at
     quit, and nothing brings a recording back, `:api remove <name>` and `d` in `:api` ask
@@ -3678,7 +3679,7 @@ conversation too once the user allowed that for the service. Both are bounded as
   model; raw traffic lives in memory and is discarded at the stop (behaviours 10 and 13).
   (Since changed: a few constant values are kept too, under the filter of behaviour 57; see
   the bullets on kept values below. Since changed again: a seen list not kept yet waits in a
-  file of the profile, mode 0600, for 7 days; decision 64.)
+  file of the profile, mode 0600, for 7 days; decision 65.)
 - **Paying is out of reach** of a recorded service (decision 6), and a write asks (decision
   9).
 - **Writes are on only by the user's act.** `k` on a proposal turns on the writes its
@@ -3772,7 +3773,7 @@ conversation too once the user allowed that for the service. Both are bounded as
   pass all four tests of behaviour 57. The values are in memory with the seen list and, after
   a keep, in the service's own file of mode 0600; the description holds none. (Since changed:
   until a keep they also wait with the seen list in its file in the profile, mode 0600, for 7
-  days; decision 64.) The question of
+  days; decision 65.) The question of
   the keep shows them, `:api` lists them, and Vimma sends none to a model, in a tool
   result or in a conversation's record. A call sends them only to the site's own hosts,
   with an operation whose shape holds the name. The accepted threat: a credential or a
@@ -4386,7 +4387,7 @@ Mochitests (`tests/browser/`), with a fixture shop of their own where they can
   the profile folder, the log or the console, and after a keep the service's file holds
   only values that passed the filter.
 - `recorded-waiting.test.ts` (new module `api/recorded-waiting.mjs`) and
-  `browser_vimma_api_record_waiting.js` (decision 64): a waiting file reads back as it was
+  `browser_vimma_api_record_waiting.js` (decision 65): a waiting file reads back as it was
   written, values included; an expired file, one stopped in the future and one outside the
   format are refused; a restart, as the start reads the folder, brings back a recording not
   kept with its shapes, values and stop time, in a file of mode 0600 in a folder of mode

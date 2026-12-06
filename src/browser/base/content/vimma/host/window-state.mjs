@@ -567,7 +567,7 @@ export function newWindowState(host, win, keymap, env) {
           });
           return;
         }
-        // docs/specs/recorded-apis.md behaviour 14, decision 64: a recording that was not kept
+        // docs/specs/recorded-apis.md behaviour 14, decision 65: a recording that was not kept
         // has no file to move aside; `d` asks before it forgets it, as `:api remove` does.
         if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
           const name = id.slice(SEEN_ID.length);

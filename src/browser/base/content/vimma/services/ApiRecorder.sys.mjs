@@ -20,7 +20,7 @@
 // already observed (behaviour 52, decision 52). A stopped recording's shapes stay as its seen
 // list until a keep, `:api remove <name>`, a new recording of the name or 7 days after its stop
 // (behaviour 14): in memory, and while no service file has its name, also in the profile's
-// vimma/api-recordings/<name>.json, mode 0600, which the next start reads back (decision 64).
+// vimma/api-recordings/<name>.json, mode 0600, which the next start reads back (decision 65).
 // Two kinds of script request it does not record are counted (behaviour 69, core
 // recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
 // another company's host with a JSON reply, by host, of which only the reply's media type is read.
@@ -47,9 +47,10 @@ import {
 /** @import { NotCovered } from "../core/recorded-uncovered.mjs" */
 
 const lazy =
-  /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "AsyncShutdown" | "setTimeout" | "clearTimeout">} */ ({});
+  /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "AsyncShutdown" | "setInterval" | "setTimeout" | "clearTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+  setInterval: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -185,7 +186,7 @@ const STORAGE_SHARE_MS = 100;
 /** @type {RecorderDeps | null} */
 let deps = null;
 /**
- * Where the recordings that were not kept wait (decision 64): a file a name, the profile's own,
+ * Where the recordings that were not kept wait (decision 65): a file a name, the profile's own,
  * so that one profile's recordings never show in another's.
  */
 const waitingDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings");
@@ -246,13 +247,22 @@ const expired = (list) => Date.now() - list.stoppedAt > WAIT_MS;
 
 /**
  * Holds `list` as its name's seen list and writes its waiting file; an expired list goes, and
- * past MAX_WAITING the lists that stopped first go with their files (decision 64).
+ * past MAX_WAITING the lists that stopped first go with their files (decision 65).
  * @param {SeenRecording} list
  */
 function hold(list) {
   seenLists.set(list.name, list);
   persist(list.name);
-  const old = [...seenLists.values()].filter((l) => l !== list && expired(l));
+  trim(list);
+}
+
+/**
+ * Drops the expired lists and, past MAX_WAITING, those that stopped first, with their files;
+ * `keep` stays whatever its age, since it was just held.
+ * @param {SeenRecording | null} [keep]
+ */
+function trim(keep = null) {
+  const old = [...seenLists.values()].filter((l) => l !== keep && expired(l));
   const rest = [...seenLists.values()]
     .filter((l) => !old.includes(l))
     .sort((a, b) => b.stoppedAt - a.stoppedAt || (a.name < b.name ? -1 : 1));
@@ -262,6 +272,17 @@ function hold(list) {
     changed(l.name);
   }
 }
+
+/** How often a running Vimma removes the recordings that expired, with their files. */
+const SWEEP_MS = 60 * 60 * 1000;
+
+/**
+ * The lists read back from the profile: one whose name a service file holds by now (a keep
+ * whose removal of the file a crash cut short, or a file the user added) is a stale copy, never
+ * the recording that behaviour 30 compares with the kept description.
+ * @type {WeakSet<SeenRecording>}
+ */
+const restored = new WeakSet();
 
 /**
  * Whether a service file holds `name`: its seen list then only waits for the diff of behaviour
@@ -323,7 +344,7 @@ async function writeWaiting(path, text) {
 }
 
 /**
- * The start's read of the waiting files (decision 64): each one that reads back and is not
+ * The start's read of the waiting files (decision 65): each one that reads back and is not
  * expired becomes its name's seen list, unless a recording of this session already left one;
  * an expired or unreadable file and a write cut short are removed, and past MAX_WAITING the
  * oldest. A file of another name is left alone, since the folder is in the user's profile.
@@ -337,12 +358,15 @@ async function loadWaiting() {
   } catch {
     return; // no folder: nothing waits
   }
+  // With the feature off nothing can list, keep or forget a recording, so its values do not
+  // stay on disk unseen: a start with the feature off removes the waiting files.
+  const off = !featureOn();
   const now = Date.now();
   /** @type {{ path: string, list: SeenRecording }[]} */
   const found = [];
   for (const path of paths) {
     const file = PathUtils.filename(path);
-    if (PARTIAL.test(file)) {
+    if (PARTIAL.test(file) || (off && /^[a-z][a-z0-9-]*\.json$/.test(file))) {
       await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
       continue;
     }
@@ -383,9 +407,12 @@ async function loadWaiting() {
   }
   for (const { list } of found.slice(0, MAX_WAITING)) {
     if (seenLists.has(list.name)) continue;
-    seenLists.set(list.name, deepFreeze(list));
+    const frozen = deepFreeze(list);
+    restored.add(frozen);
+    seenLists.set(list.name, frozen);
     changed(list.name);
   }
+  trim();
 }
 
 /** Today as "YYYY-MM-DD", in local time, as a kept service's age is counted. */
@@ -1089,6 +1116,8 @@ export const ApiRecorder = {
     if (waitingStarted) return;
     waitingStarted = true;
     saving = saving.then(loadWaiting);
+    // A Vimma left running removes an expired recording's values within the hour too.
+    lazy.setInterval(trim, SWEEP_MS);
     try {
       // A stop at quit writes its file after quit-application-granted; the profile must still
       // be there for it.
@@ -1425,7 +1454,13 @@ export const ApiRecorder = {
    */
   seen(name) {
     const list = featureOn() ? seenLists.get(name) : undefined;
-    return list && !expired(list) ? list : null;
+    if (!list || expired(list)) return null;
+    if (restored.has(list) && filed(name)) {
+      seenLists.delete(name);
+      persist(name);
+      return null;
+    }
+    return list;
   },
 
   /** The names of the seen lists, sorted; none while the feature is off. */
@@ -1449,7 +1484,7 @@ export const ApiRecorder = {
   },
 
   /**
-   * Writes or removes the waiting file of `name` as things are now (decision 64): the file goes
+   * Writes or removes the waiting file of `name` as things are now (decision 65): the file goes
    * once a service file holds the name, so a keep leaves no copy of the seen list behind.
    * @param {string} name
    */

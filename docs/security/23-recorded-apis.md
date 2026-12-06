@@ -1285,7 +1285,7 @@ to RA8 and RA12 hold as they are written.
   [`without_the_sites_page_open_nothing_is_sent`](../../tests/browser/browser_vimma_api_record_storage.js).
 
 - RA24. A stopped recording that was not kept **may** wait in the profile, so that a quit does
-  not lose it (spec behaviour 14, decision 64). Its seen list, the shapes of RA5 and the values
+  not lose it (spec behaviour 14, decision 65). Its seen list, the shapes of RA5 and the values
   RA15's filter kept, is written to `vimma/api-recordings/<name>.json` in the profile, the
   profile's own so that another profile never shows it, in a file made empty with mode 0600
   before any text is in it and moved into place, in a folder of mode 0700 (a wider folder is
@@ -1295,13 +1295,22 @@ to RA8 and RA12 hold as they are written.
   keep would write to `apis/<name>.toml` with the same mode, and still go to no model (RA16).
   The file goes when you forget the recording (`:api remove <name>`, or `d` in `:api`, which
   now ask y/N, since nothing brings it back), when a keep writes the service's files, when a
-  new recording of the name replaces it, 7 days after the stop, and when 20 others stopped
-  later. A file is read back only at the start, and only when it holds to the format: a
-  service's name that is its file's name, one of the stop reasons, a stop time no later than a
-  day ahead and within 7 days, a description that `readDescription` accepts whose site is the
-  file's, and values within RA15's caps and types (8 headers, 16 parameters, 4,096 characters
-  each), with no other field; anything else, an expired file and a write cut short are
-  removed, and a file of another name is left alone. A file read back gives nothing an agent
+  new recording of the name replaces it, within an hour after its 7 days (or at the next start
+  when Vimma was not running), when 20 others stopped later, and at a start with the feature
+  off, when nothing could show or forget it. A list read back whose name a service file holds
+  by then (a keep whose removal a crash cut short) is a stale copy: it is dropped with its file
+  and never compared with the kept description. A file is read back only at the start, and
+  only when it holds to the format: a service's name that is its file's name, one of the stop
+  reasons, a stop time no later than a day ahead and within 7 days, a description that
+  `readDescription` accepts whose site is the file's, and values within RA15's caps and types
+  (8 headers, 16 parameters, 4,096 characters each, a header's at most 256), with no control
+  or direction character, a header name that is a token the browser does not set, and no name
+  that RA15's test 3 refuses, with no other field; anything else, an expired file and a write
+  cut short are removed, and a file of another name is left alone. Firefox's "Clear recent
+  history" and `privacy.clearOnShutdown` do not remove these files, as they do not remove
+  `apis/`; `:api remove` does. An agent under a grant sees the recording in
+  `vimma_api_find`'s list of seen lists (gap G4) for as long as it waits, as it did until a
+  quit before, and never as a recording it asked for itself (RA14). A file read back gives nothing an agent
   could not already use: a proposal still asks and names each operation, and a keep still
   shows every value before it writes it (RA8, RA16). A stop at quit is written before the
   profile closes. The accepted threat is RA16's: a value the filter does not recognise as a
@@ -1315,6 +1324,8 @@ to RA8 and RA12 hold as they are written.
   [`an_expired_or_unreadable_file_is_removed_at_the_start`](../../tests/browser/browser_vimma_api_record_waiting.js),
   [`at_most_twenty_wait_and_a_newer_stop_drops_the_oldest`](../../tests/browser/browser_vimma_api_record_waiting.js),
   [`api_remove_asks_before_it_forgets_a_recording`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`a_start_with_the_feature_off_removes_the_waiting_files`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`a value the filter would never keep is refused, whatever the file says`](../../packages/vimma-core/test/recorded-waiting.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js),
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
 

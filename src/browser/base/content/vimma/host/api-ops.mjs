@@ -390,7 +390,7 @@ export function askRemove(fileName, say, ask, after = () => {}) {
 
 /**
  * `:api remove <name>` and `d` on a recording that was not kept (docs/specs/recorded-apis.md
- * behaviour 14, decision 64): asks y/N, since a forget cannot be undone as a removed file's move
+ * behaviour 14, decision 65): asks y/N, since a forget cannot be undone as a removed file's move
  * aside can, and forgets it on `y` unless a new recording of the name replaced it meanwhile.
  * @param {string} name
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
@@ -413,9 +413,10 @@ export function askForgetRecording(name, say, ask, after = () => {}) {
           error: true,
           ms: OUTCOME_MS,
         });
-      } else {
-        ApiHost.forgetSeen(name);
+      } else if (ApiHost.forgetSeen(name)) {
         say(`${name}: recording forgotten`, { ms: OUTCOME_MS });
+      } else {
+        say(`${name}: kept or gone meanwhile; nothing was forgotten`, { ms: OUTCOME_MS });
       }
       after();
     },
@@ -1012,7 +1013,7 @@ export function runApi(win, text, say, ui = {}) {
       const said = ApiHost.drop(name);
       return { text: said.text, error: said.error, ms: OUTCOME_MS };
     }
-    // docs/specs/recorded-apis.md behaviour 14, decision 64: a recording that was not kept is
+    // docs/specs/recorded-apis.md behaviour 14, decision 65: a recording that was not kept is
     // asked about, since nothing brings it back.
     if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.hasSeen(name)) {
       return askForgetRecording(name, say, ask);

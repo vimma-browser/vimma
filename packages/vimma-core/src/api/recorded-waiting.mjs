@@ -4,15 +4,20 @@
 
 /**
  * A stopped recording that was not kept, as it waits in the profile (docs/specs/recorded-apis.md
- * behaviour 14, decision 64): its seen list's shapes and the values the filter of behaviour 57
+ * behaviour 14, decision 65): its seen list's shapes and the values the filter of behaviour 57
  * kept, for 7 days after its stop, so that a quit does not lose what the user recorded. The
  * file is read back only when the description holds to readDescription's rules, the values to
  * the caps a recording keeps them under, and nothing else is in it: a file in the profile is
  * not trusted to hold what Vimma wrote.
  */
 
-import { isServiceName } from "../config/apis-file.mjs";
-import { MAX_KEPT_DEFAULTS, MAX_KEPT_HEADERS } from "./recorded-constants.mjs";
+import {
+  MAX_HEADER_VALUE,
+  browserSetsHeader,
+  isHeaderName,
+  isServiceName,
+} from "../config/apis-file.mjs";
+import { MAX_KEPT_DEFAULTS, MAX_KEPT_HEADERS, nameRefused } from "./recorded-constants.mjs";
 import { MAX_DESCRIPTION_CHARS, readDescription } from "./recorded-description.mjs";
 
 /** @import { RecordedDescription } from "./recorded-description.mjs" */
@@ -70,11 +75,39 @@ function exactly(v, keys, optional = []) {
   return o;
 }
 
+/**
+ * Control and direction characters: no value a recording keeps holds one, and in a header or a
+ * question line they would split or reorder what the user reads.
+ */
+const DIRECTION = /[\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+/** @param {string} v */
+const control = (v) =>
+  DIRECTION.test(v) ||
+  [...v].some((c) => {
+    const n = c.charCodeAt(0);
+    return n < 0x20 || (n >= 0x7f && n <= 0x9f);
+  });
+
 /** @param {unknown} v */
 const text = (v) =>
-  typeof v === "string" && v.length > 0 && v.length <= MAX_VALUE_CHARS
+  typeof v === "string" && v.length > 0 && v.length <= MAX_VALUE_CHARS && !control(v)
     ? v
     : refuse("a value is not text within its cap");
+
+/**
+ * A kept name as RA15's filter leaves it: never one that reads as a credential's, an account's
+ * or a person's (test 3), which a hand-written file could otherwise carry into the keep question.
+ * @param {unknown} v
+ */
+const keptName = (v) => (nameRefused(text(v)) ? refuse("a name the filter refuses") : text(v));
+
+/** @param {unknown} v */
+const headerName = (v) =>
+  isHeaderName(v) && !browserSetsHeader(v) ? keptName(v) : refuse("not a header a recording keeps");
+
+/** @param {unknown} v */
+const headerValue = (v) =>
+  text(v).length <= MAX_HEADER_VALUE ? text(v) : refuse("a header's value is too long");
 
 /** @param {unknown} v */
 const scalar = (v) =>
@@ -110,11 +143,11 @@ function readValues(v) {
   const values = {
     headers: list(o.headers, MAX_KEPT_HEADERS).map((p) => {
       const [name, value] = pair(p, 2);
-      return /** @type {[string, string]} */ ([text(name), text(value)]);
+      return /** @type {[string, string]} */ ([headerName(name), headerValue(value)]);
     }),
     defaults: list(o.defaults, MAX_KEPT_DEFAULTS).map((p) => {
       const [name, value] = pair(p, 2);
-      return /** @type {[string, string | number | boolean]} */ ([text(name), scalar(value)]);
+      return /** @type {[string, string | number | boolean]} */ ([keptName(name), scalar(value)]);
     }),
     more:
       Number.isSafeInteger(o.more) && /** @type {number} */ (o.more) >= 0
@@ -125,7 +158,7 @@ function readValues(v) {
     values.scoped = list(o.scoped, MAX_KEPT_DEFAULTS).map((p) => {
       const [name, value, of] = pair(p, 3);
       return /** @type {[string, string | number | boolean, string[]]} */ ([
-        text(name),
+        keptName(name),
         scalar(value),
         ids(of),
       ]);
@@ -134,7 +167,7 @@ function readValues(v) {
   if (Object.hasOwn(o, "carried")) {
     values.carried = list(o.carried, MAX_KEPT_DEFAULTS).map((p) => {
       const [name, of] = pair(p, 2);
-      return /** @type {[string, string[]]} */ ([text(name), ids(of)]);
+      return /** @type {[string, string[]]} */ ([keptName(name), ids(of)]);
     });
   }
   return values;

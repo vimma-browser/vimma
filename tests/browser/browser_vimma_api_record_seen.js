@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 13 and 14, decision 64 and Delivery. The
+// Spec: docs/specs/recorded-apis.md, behaviours 13 and 14, decision 65 and Delivery. The
 // recorder's seen lists: a stopped recording's shapes stay in the parent's memory until a keep,
 // `:api remove` or a new recording of the name; they are listed only while
 // vimma.feature.api_record is on, and of the profile folder and the folder of config.toml only

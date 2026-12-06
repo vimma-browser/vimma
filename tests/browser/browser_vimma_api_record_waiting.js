@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md behaviour 14 and decision 64, docs/security/
+// Spec: docs/specs/recorded-apis.md behaviour 14 and decision 65, docs/security/
 // 23-recorded-apis.md RA24. A stopped recording that was not kept waits in the profile
 // (vimma/api-recordings/<name>.json, mode 0600 in a folder of mode 0700) for 7 days: a restart
 // reads it back as the startup does, with its shapes and the values the recording kept; an
-// expired or unreadable file is removed instead; at most 20 wait; `:api remove <name>` asks
+// expired or unreadable file is removed instead, and every file at a start with the feature
+// off; at most 20 wait; `:api remove <name>` asks
 // before it forgets one, and the forget removes its file.
 
 "use strict";
@@ -160,5 +161,21 @@ addShopTask(async function api_remove_asks_before_it_forgets_a_recording() {
     Assert.strictEqual(ApiRecorder.seen("shop"), null, "y forgets it");
     await ApiRecorder.saved();
     Assert.ok(!(await IOUtils.exists(fileOf("shop"))), "and removes its file");
+  });
+});
+
+addShopTask(async function a_start_with_the_feature_off_removes_the_waiting_files() {
+  await withShopRecording("", async () => {
+    seedShopSeen("shop");
+    await ApiRecorder.saved();
+    Assert.ok(await IOUtils.exists(fileOf("shop")), "it waits");
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+    try {
+      await ApiRecorder.reloadForTests();
+      Assert.ok(!(await IOUtils.exists(fileOf("shop"))), "nothing can show it, so its file goes");
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
+    Assert.deepEqual(ApiRecorder.seenNames, [], "and it does not come back with the feature");
   });
 });

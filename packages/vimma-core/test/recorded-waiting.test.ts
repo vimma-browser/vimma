@@ -1,4 +1,4 @@
-// docs/specs/recorded-apis.md behaviour 14 and decision 64, docs/security/23-recorded-apis.md
+// docs/specs/recorded-apis.md behaviour 14 and decision 65, docs/security/23-recorded-apis.md
 // RA24: a stopped recording that was not kept waits in the profile for 7 days. Its file holds
 // the seen list's shapes and the values the filter of behaviour 57 kept, read back only when it
 // holds to the description's rules and to the caps of the values, and not once it is expired.
@@ -48,7 +48,7 @@ const waiting = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-describe("a recording that waits (behaviour 14, decision 64)", () => {
+describe("a recording that waits (behaviour 14, decision 65)", () => {
   test("waits 7 days", () => {
     expect(WAIT_DAYS).toBe(7);
     expect(WAIT_MS).toBe(7 * DAY);
@@ -127,13 +127,30 @@ describe("a recording that waits (behaviour 14, decision 64)", () => {
     bad(" ".repeat(MAX_WAITING_CHARS + 1));
   });
 
+  test("a value the filter would never keep is refused, whatever the file says", () => {
+    const bad = (c: Record<string, unknown>) =>
+      expect(
+        readWaiting(waitingText(waiting({ constants: { ...constants, ...c } })), NOW),
+      ).toHaveProperty("error");
+    bad({ headers: [["Cookie", "a=b"]] });
+    bad({ headers: [["Authorization", "Bearer x"]] });
+    bad({ headers: [["X-Auth-Token", "abc"]] });
+    bad({ headers: [["Sec-Fetch-Mode", "cors"]] });
+    bad({ headers: [["X-Bad\r\nName", "v"]] });
+    bad({ headers: [["X-Edition", "web\r\nX-Other: 1"]] });
+    bad({ headers: [["X-Edition", "v".repeat(257)]] });
+    bad({ defaults: [["sessionId", "abc"]] });
+    bad({ defaults: [["store", "a\u202eb"]] });
+    bad({ defaults: [["sto\u0000re", 1]] });
+  });
+
   test("a stray field is refused, so that nothing else is carried in the file", () => {
     const text = JSON.stringify({ ...JSON.parse(waitingText(waiting())), traffic: "x" });
     expect(readWaiting(text, NOW)).toHaveProperty("error");
   });
 });
 
-describe("forgetting one (behaviour 14, decision 64)", () => {
+describe("forgetting one (behaviour 14, decision 65)", () => {
   test("the question names it, counts its operations and says it cannot come back", () => {
     expect(forgetRecordingQuestion("shop", 3)).toBe(
       "forget the recording shop (3 operations, not kept)? it cannot be brought back y/N",

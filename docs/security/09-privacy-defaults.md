@@ -151,7 +151,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   raw traffic is held in the parent process's memory and dropped at the stop (RA6). The seen
   list, shapes only (RA5), is held in memory until Vimma quits, `:api remove` or a new
   recording of that name. (Since changed: a seen list not kept yet also waits in the profile
-  for 7 days, mode 0600, with the values RA15 kept, and comes back after a restart; RA24.) Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
+  for 7 days, mode 0600, with the values RA15 kept, and comes back after a restart; Firefox's
+  history clearing does not remove it, `:api remove` does; RA24.) Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
   hold shapes, the approved ids, the purpose and the date of the recording. Besides those, the daily caps (RA10) keep the times of a recorded service's calls across restarts, never a value.
   What a recording reads and holds:
   [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
