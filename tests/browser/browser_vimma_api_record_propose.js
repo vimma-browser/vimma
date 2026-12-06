@@ -286,13 +286,11 @@ add_task(async function the_question_names_every_operation_and_a_no_keeps_nothin
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
-      "▲ shop-agent proposes shop (recorded) on example.com · 3 of 9 operations: " +
-        `${READ}, ${READ2} (reads); ${WRITE} (writes, asked) · the agent says "${PURPOSE}"`,
+      `▲ shop-agent asks to use example.com as shop for "${PURPOSE}": 2 reads (GET ` +
+        "/api/basket, GET /api/products/{p1}) · 1 change, asked each time (POST " +
+        "/api/basket/items) · 3 of the 9 requests recorded",
     );
-    Assert.equal(
-      lineOf(q).hint,
-      "t try until this agent quits, reads only · k keep, writes on · n no",
-    );
+    Assert.equal(lineOf(q).hint, "k keep · t try, reads only, until this agent quits · n no");
     AgentGate.answer(q.id, { kind: "deny" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "denied");
@@ -455,7 +453,8 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
     const q = await question();
     Assert.equal(
       lineOf(q).hint,
-      "t try until this agent quits, reads only · n no · :api keep shop then keeps it, writes on",
+      "t try, reads only, until this agent quits · n no · :api keep shop then keeps it, " +
+        "changes asked each time",
     );
     Assert.equal(AgentGate.answer(q.id, { kind: "once", choice: "keep" }), null, "no k");
     AgentGate.answer(q.id, { kind: "once", choice: "try" });
@@ -527,7 +526,7 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
     );
     Assert.equal(lines[0], "state | recorded, not kept");
     Assert.ok(
-      lines.includes(`operation | ${WRITE} · POST example.com/api/basket/items · write · seen 2`),
+      lines.includes(`operation | POST /api/basket/items · write · seen 2 times · id ${WRITE}`),
       lines.join("\n"),
     );
     await runCommand("api remove shop");

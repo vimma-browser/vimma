@@ -202,13 +202,13 @@ to RA8 and RA12 hold as they are written.
   [`without spec and base, only is required: 1 to 20 ids of the recording's characters`](../../packages/vimma-core/test/control-api.test.ts).
   `k` keeps the service without a `proposed` line and turns on the writes the question
   lists: the file says `write = true` when a kept operation is a write, the question names
-  each such operation by id under `(writes, asked)` and its hint then says
-  `k keep, writes on`, so that no `:api confirm` and no `:api set <name> write on` follows
-  (behaviours 17 to 19 and 21, decision 27). `:api keep <name>` after a try keeps in the
+  each such operation by its method and path under `changes, asked each time`, and its hint
+  offers `k keep` beside `t try, reads only`, so that no `:api confirm` and no
+  `:api set <name> write on` follows (behaviours 17 to 19 and 21, decision 27). `:api keep <name>` after a try keeps in the
   same way. A keep **never** turns on a write the question did not list: a kept widening
   sets `write = true` only when it adds a write to an `only` that held none, and its hint
-  names `:api keep` with `writes on` whenever it adds a write and `write` is `true` after
-  the keep. A try **never** writes, nor does an operation a tried widening adds until you keep
+  names `:api keep` with `changes asked each time` whenever it adds a write and `write` is
+  `true` after the keep. A try **never** writes, nor does an operation a tried widening adds until you keep
   it, also when the kept file has writes on: its write is a tool error, never a write's
   question (behaviour 19). Each write still asks (M89).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
@@ -237,7 +237,8 @@ to RA8 and RA12 hold as they are written.
   [`an operation Vimma cannot send is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a recording that still runs is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the proposal names the site, the purpose and every operation, reads first`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`the hint says k keep, writes on when the proposal lists a write`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the hint offers the keep first, and says that a try reads only`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the proposal leads with the purpose and names each request by method and path`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a widening's hint names :api keep with writes on when the keep gives writes`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a keep of a proposal with a write says write = true and has no proposed line`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a relabelled write alone leaves write = false`](../../packages/vimma-core/test/recorded-propose.test.ts),

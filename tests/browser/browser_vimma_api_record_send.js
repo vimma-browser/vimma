@@ -156,7 +156,7 @@ addShopTask(async function a_kept_header_and_default_are_sent_and_never_told_to_
     try {
       Assert.stringContains(
         await proposeSearch(c, "k"),
-        "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
+        "always sends storeId K204, X-Shop-Build 25104, as the site did",
         "the question showed both values",
       );
       const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
@@ -223,7 +223,11 @@ addShopTask(async function a_try_sends_the_values_its_question_showed() {
     await recordStoreSearches();
     const c = await grantedAgent();
     try {
-      Assert.stringContains(await proposeSearch(c, "t"), "keeps 2 values", "the try's question");
+      Assert.stringContains(
+        await proposeSearch(c, "t"),
+        "always sends storeId",
+        "the try's question",
+      );
       const found = await c.call("agent-api-find", { service: "shop", operation: SEARCH });
       Assert.stringContains(
         JSON.stringify(found.result),
@@ -352,7 +356,7 @@ addShopTask(async function a_search_word_searched_three_times_is_never_kept_or_s
       const question = await proposeSearch(c, "k");
       Assert.stringContains(
         question,
-        "keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104",
+        "always sends storeId K204, X-Shop-Build 25104, as the site did",
         "the question lists the two values",
       );
       Assert.ok(!question.includes("q oat"), "and not the search's word");
@@ -422,7 +426,7 @@ addShopTask(async function a_store_id_the_replies_name_back_is_kept_and_sent() {
     try {
       Assert.stringContains(
         await proposeSearch(c, "k", [PRODUCTS_OP]),
-        "keeps 1 value the site sent every time: storeId 513971200",
+        "always sends storeId 513971200, as the site did",
         "the question showed the store",
       );
       const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));
@@ -481,7 +485,7 @@ addShopTask(async function a_search_sent_once_keeps_its_editions_values() {
     try {
       Assert.stringContains(
         await proposeSearch(c, "k", [EDITION]),
-        "keeps 3 values the site sent every time: assortment FI, version 2.1.0, locale fi_FI",
+        "always sends assortment FI, version 2.1.0, locale fi_FI, as the site did",
         "the question showed the search's values",
       );
       const text = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.toml"));

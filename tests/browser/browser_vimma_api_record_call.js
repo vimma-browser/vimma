@@ -649,7 +649,7 @@ addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_
         );
         Assert.equal(
           questionLine(q, { grantMinutes: 0 }).hint,
-          "y send it · m this and 50 more post-api-list-items · n stop · :mcp request shows it whole",
+          "y send it · m this and 50 more like it · n stop · :mcp request shows it whole",
         );
         AgentGate.answer(q.id, { kind: "once" });
         Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);
@@ -923,7 +923,11 @@ addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks()
         only: ["get-api-products-card", "post-checkout-cart-add"],
       });
       const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
-      Assert.stringContains(textOf(q), "post-checkout-cart-add", "the question names the write");
+      Assert.stringContains(
+        textOf(q),
+        "1 change, asked each time (POST /checkout/cart/add)",
+        "the question names the write",
+      );
       AgentGate.answer(q.id, { kind: "once", choice: "keep" });
       Assert.equal((await c.response(id)).result?.added, "shop", "kept");
       const before = (await shopLog()).length;
@@ -1009,7 +1013,11 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         only: ["graphql-AddToList", "graphql-Category", "graphql-SearchProducts"],
       });
       const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
-      Assert.stringContains(textOf(q), "graphql-AddToList", "the question names the write");
+      Assert.stringContains(
+        textOf(q),
+        "1 change, asked each time (POST /graphql AddToList)",
+        "the question names the write",
+      );
       AgentGate.answer(q.id, { kind: "once", choice: "keep" });
       Assert.equal((await c.response(id)).result?.added, "shop", "kept");
       const before = (await shopLog()).length;

@@ -1376,7 +1376,7 @@ describe("a recorded service", () => {
         },
       ).hint,
     ).toBe(
-      "y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · " +
+      "y send it · m this and 50 more like it, any id in its path · n stop · " +
         ":mcp request shows it whole",
     );
   });
@@ -1956,5 +1956,36 @@ describe("a published write's body (recorded-apis decision 56)", () => {
   test("an object body still offers m, as a form body does (above)", () => {
     expect(offerFor(labels(31))).not.toBeNull();
     expect(offerFor(sent('{"labels":["triage"]}'))).not.toBeNull();
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 42: a covered write's notice says what it sends, so that
+// the user sees each write an allowance lets through without opening the site.
+describe("a covered write's notice names its fields", () => {
+  const request = {
+    service: "shop",
+    method: "POST",
+    url: "https://shop.example/api/basket/items",
+  };
+  test("each field shown, the rest counted", () => {
+    expect(
+      allowanceNotice(request, 2, 50, {
+        fields: [
+          { name: "product", value: "3" },
+          { name: "quantity", value: "1" },
+        ],
+        more: 0,
+      }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 2, 50, { fields: [{ name: "product", value: "3" }], more: 2 }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, + 2 more (allowed, 2 of 50)",
+    );
+    expect(allowanceNotice(request, 1, 50, { fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
   });
 });

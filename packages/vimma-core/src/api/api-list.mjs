@@ -21,7 +21,7 @@ import {
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
 import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
-import { MAX_ONLY_IDS, isOwnHost } from "./recorded-description.mjs";
+import { MAX_ONLY_IDS, isOwnHost, routeOf } from "./recorded-description.mjs";
 import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
 import { keptFor } from "./recorded-constants.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
@@ -896,22 +896,25 @@ function recordedHead(rec, line) {
 }
 
 /**
- * One line for each seen operation (recorded-apis behaviour 14): its id, method, host and path
- * template, read or write, and how often it was seen; one outside a kept `only` says it is not
- * kept, and one with a kept `Accept` or `Content-Type` names it (behaviour 56). Each escaped: a page's requests
+ * One line for each seen operation (recorded-apis behaviour 14): its method and path (routeOf),
+ * which a person can check against the address bar, read or write, and how often it was seen;
+ * one outside a kept `only` says it is not kept, and one with a kept `Accept` or `Content-Type`
+ * names it (behaviour 56); last its id, which agents name it by. Each escaped: a page's requests
  * made them.
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedOperations(rec, line) {
   for (const op of rec.operations) {
+    const [method, where, name] = routeOf(op, rec.site);
     line(
       "operation",
       shownName(
-        `${op.id} · ${op.method} ${op.host}${op.path} · ${op.read ? "read" : "write"} · ` +
-          `seen ${op.seen}${op.approved ? "" : " · not kept"}` +
+        `${method} ${where}${name ? ` ${name}` : ""} · ${op.read ? "read" : "write"} · ` +
+          `seen ${op.seen} time${op.seen === 1 ? "" : "s"}${op.approved ? "" : " · not kept"}` +
           // Behaviour 56: the media type a call of it sends, which came from the site's traffic.
           `${typeof op.accept === "string" ? ` · sends Accept ${op.accept}` : ""}` +
-          `${typeof op.contentType === "string" ? ` · sends Content-Type ${op.contentType}` : ""}`,
+          `${typeof op.contentType === "string" ? ` · sends Content-Type ${op.contentType}` : ""}` +
+          ` · id ${op.id}`,
       ),
     );
   }

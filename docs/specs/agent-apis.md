@@ -515,6 +515,11 @@ left`, and `:mcp` lists each allowance in force with its count. The transcript l
     its `:mcp log` row says `allowed, and 10 more of its operation`, because a plain yes would
     hide that the writes after it run without a question.
 
+    (Since changed: the notice and the transcript line name the body's fields after the
+    address, as the write's question shows them, `github POST
+https://api.github.com/repos/o/r/issues/32/labels labels ["triage"] (allowed, 3 of 10)`,
+    because after `m` that line is the only place the user sees what each covered write sent.)
+
 ### Commands in place of file edits
 
 43. `:api confirm <name>` confirms a kept service that carries `proposed = true` (decision 38).
