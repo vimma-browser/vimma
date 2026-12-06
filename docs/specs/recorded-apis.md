@@ -422,9 +422,12 @@ agent-apis to be in force.
 
     A call refused before anything is sent, by any check of this behaviour or of behaviour 29,
     says so to the user, with the site and the reason in a few words, never that it called:
-    under a grant in the notice of the call (`claude-code did not call the shop API at
-shop.example: not signed in on shop.example in the agent workspace`) and in a
-    conversation's line, after M1's question by a notice of its own (decision 61).
+    under a grant in the notice of the call, in a conversation in its line, and after M1's
+    question in a notice of its own (decision 61):
+
+    ```text
+    claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
+    ```
 
     A container holds a cookie for the site when its jar has an unexpired cookie set for one
     of the site's own hosts that is not partitioned under another site (one the site set
@@ -552,11 +555,14 @@ shop.example: not signed in on shop.example in the agent workspace`) and in a
     service as `stale` with the number of stale operations. `vimma_api_find` ends a stale
     operation's line, and the first line of its signature, with
     `stale: use the site's pages until the user records <name> again`, because an agent that
-    sees the operation unmarked calls it, is refused, and only then turns to the pages. The call
-    whose reply marks the operation says so to the user once, in a notice that names the
-    operation by its method and path and says what to do next: `shop: GET /api/search no longer
-matches shop.example, so agents use the site's pages for it. Record it again: :api record
-shop` (decision 61).
+    sees the operation unmarked calls it, is refused, and only then turns to the pages; with no
+    arguments it counts them on the service's row (`1 operation is stale`), for the same reason.
+    The call whose reply marks the operation says so to the user once, in a notice that names
+    the operation by its method and path and says what to do next (decision 61):
+
+    ```text
+    shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record it again: :api record shop
+    ```
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
@@ -3434,11 +3440,12 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
 
 61. **The user is told when a call was refused and when an operation went stale.** The notice of
     a call under a grant is shown when the gate lets it through, before Vimma's own checks, so a
-    call refused for a stale operation or a missing sign-in read `called the shop API at
-(grant)`, the words of a call that was made, with no site. A refused call's notice and its
-    line in a conversation now say that it was not called, where, and why, because the user
-    learnt that the site changed or that the agent workspace is signed out only if the model
-    chose to say so, and signing in is something only the user can do. The reason is Vimma's
+    call refused for a stale operation or a missing sign-in read as one that was made, with no
+    site. A refused call's notice and its line in a conversation now say that it was not
+    called, where, and why, because the user learnt that the site changed or that the agent
+    workspace is signed out only if the model chose to say so, and signing in is something only
+    the user can do. The service's row in `vimma_api_find` counts its stale operations for the
+    same reason on the agent's side. The reason is Vimma's
     own text, never the agent's, so an agent cannot write the user's notice. The call whose
     reply marks an operation stale has a notice of its own, once, naming the operation by its
     method and path rather than its id, because the method and path are what a person can match

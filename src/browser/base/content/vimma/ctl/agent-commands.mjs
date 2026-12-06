@@ -1054,6 +1054,18 @@ async function askSignIn(conn, state, rid, service, request, rev) {
   }
 }
 
+/**
+ * How many of a recorded service's operations in force for `conn` are marked stale (recorded-apis
+ * behaviour 29); 0 when its description cannot be read, which its calls say themselves.
+ * @param {string} name @param {ConnId} conn
+ */
+async function staleInForce(name, conn) {
+  const found = await ApiHost.recordedFind(name, conn);
+  if (!found || "error" in found) return 0;
+  const only = found.only;
+  return found.stale.filter((id) => !only || only.includes(id)).length;
+}
+
 /** Why a recorded call was refused, in a few words of its notice (behaviour 24). */
 const OFF_WHY = "the user turned it off (:api)";
 const UNREAD_WHY = "its recording could not be read";
@@ -2845,11 +2857,15 @@ const COMMANDS = {
           // recorded-apis behaviours 15 and 44: a recorded service's row names no token and
           // says whose sign-in this caller's calls use.
           if (s.source === "recorded") {
-            return recordedRow({ name: s.name, site: s.site ?? "" }, counts?.kept ?? null, {
+            const row = recordedRow({ name: s.name, site: s.site ?? "" }, counts?.kept ?? null, {
               signIn: signInWord(s, { conversation }),
               tried,
               proposed: s.proposed,
             });
+            // Behaviour 29: the row counts the operations in force that are stale, so that an
+            // agent knows before it calls one that it must use the site's pages for them.
+            const stale = await staleInForce(s.name, conn);
+            return stale ? { ...row, stale } : row;
           }
           return serviceRow(
             s,

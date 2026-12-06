@@ -256,6 +256,12 @@ addShopTask(async function a_find_marks_a_stale_operation() {
     const sig = await c.call("agent-api-find", { service: "shop", operation: PRODUCT });
     const signature = String(/** @type {{ signature?: string }} */ (sig.result ?? {}).signature);
     Assert.stringContains(signature, mark, "its signature too");
+    // The list of services counts the stale operations on the service's row.
+    const list = await c.call("agent-api-find", {});
+    const rows = /** @type {{ services?: { name: string, stale?: number }[] }} */ (
+      list.result ?? {}
+    ).services;
+    Assert.equal(rows?.find((r) => r.name === "shop")?.stale, 1, "the row counts it");
   });
 });
 
