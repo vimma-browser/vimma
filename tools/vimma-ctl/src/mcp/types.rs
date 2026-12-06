@@ -148,7 +148,7 @@ pub enum ToolCall {
         service: String,
         operation: String,
         args: Option<JsonObject>,
-        body: Option<JsonObject>,
+        body: Option<JsonBody>,
         fields: Option<Vec<String>>,
         max_chars: Option<u64>,
         save_as: Option<String>,
@@ -188,17 +188,38 @@ pub enum RecordAction {
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsonObject(pub BTreeMap<String, Value>);
 
+/// An API call's body as it came: a JSON object, or a list of JSON objects for an operation whose
+/// page sends a list (recorded-apis decision 53). The browser checks it against the operation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum JsonBody {
+    Object(JsonObject),
+    List(Vec<JsonObject>),
+}
+
+impl JsonBody {
+    /// The body as the agent command carries it.
+    pub fn value(&self) -> Value {
+        match self {
+            JsonBody::Object(o) => Value::Object(o.0.clone()),
+            JsonBody::List(items) => {
+                Value::Array(items.iter().map(|o| Value::Object(o.0.clone())).collect())
+            }
+        }
+    }
+}
+
 /// One write of a batch (agent-apis behaviour 38): an operation, its path and query arguments by
 /// name, and its body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiItem {
     pub operation: String,
     pub args: Option<JsonObject>,
-    pub body: Option<JsonObject>,
+    pub body: Option<JsonBody>,
 }
 
 // Parsed JSON holds no NaN, so equality is total.
 impl Eq for JsonObject {}
+impl Eq for JsonBody {}
 
 /// An element list's filters (builtin-agent B2, agent-speed Behaviour 4): words its lines must
 /// hold, and the kinds they must be; vimma-core's `checkListFilters`. With them, whether its

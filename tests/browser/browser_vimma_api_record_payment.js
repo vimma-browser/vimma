@@ -67,7 +67,8 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
       () =>
         shopNoticeText() ===
         "recording shop stopped: 3 operations seen, 6 requests not recorded (order or " +
-          "payment) (:api lists them)",
+          "payment) · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · " +
+          "it waits 7 days",
       "the stop gives their number",
     );
     Assert.deepEqual(
@@ -118,8 +119,9 @@ addShopTask(async function telemetry_posts_leave_no_shape_and_are_counted() {
     await until(
       () =>
         shopNoticeText() ===
-        "recording shop stopped: 1 operation seen, 2 requests not recorded (telemetry) " +
-          "(:api lists them)",
+        "recording shop stopped: 1 operation seen, 2 requests not recorded (telemetry) · " +
+          "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
+          "7 days",
       "the stop gives their number",
     );
     Assert.deepEqual(
@@ -130,6 +132,44 @@ addShopTask(async function telemetry_posts_leave_no_shape_and_are_counted() {
     Assert.equal(seen.description.telemetry, 2, "the seen list counts them");
     const text = JSON.stringify(seen);
     for (const word of ["metrics", "EGO9X1Mg0", "sensor"]) {
+      Assert.ok(!text.includes(word), `the seen list does not hold "${word}"`);
+    }
+  });
+});
+
+// Behaviour 66, decision 54, RA18: an OpenTelemetry export whose reply only acknowledges, and a
+// tracker's JSON sent as text/plain to another host of the site with no header of its script, are
+// telemetry too; the shop's basket write and its own text/plain write are kept.
+addShopTask(async function acknowledged_exports_and_tracker_beacons_are_telemetry() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    Assert.equal((await shopCall(shop, "addToBasket", [1, 2])).status, 200, "a basket write");
+    Assert.equal((await shopCall(shop, "note", [3])).status, 200, "a text/plain write of its own");
+    Assert.equal((await shopCall(shop, "otlpTrace")).status, 200, "the export answered");
+    Assert.equal((await shopCall(shop, "trackerEvents")).status, 200, "the tracker answered");
+    await until(() => ApiRecorder.status()?.count === 2, "the shop's two writes seen");
+    await until(() => ApiRecorder.running?.telemetry === 2, "two requests left out as telemetry");
+
+    await typeShopCommand("api record stop");
+    const seen = await untilShopStopped();
+    await until(
+      () =>
+        shopNoticeText() ===
+        "recording shop stopped: 2 operations seen, 2 requests not recorded (telemetry) · " +
+          "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
+          "7 days",
+      "the stop gives their number",
+    );
+    Assert.deepEqual(
+      seen.description.operations.map((op) => op.id).sort(),
+      ["post-api-basket-items", "post-api-list-note"],
+      "the shop's writes are kept, and no shape of the export or the tracker's events",
+    );
+    const text = JSON.stringify(seen);
+    for (const word of ["otlp", "bulk", "test1", "commands"]) {
       Assert.ok(!text.includes(word), `the seen list does not hold "${word}"`);
     }
   });

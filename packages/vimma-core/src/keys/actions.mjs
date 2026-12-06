@@ -202,8 +202,7 @@ group("Page", [
   // docs/specs/page-suggestions.md: ArrowDown and ArrowUp in an open suggestion list.
   ["suggestion_next", "page.suggestion_next", "Next suggestion in an open list"],
   ["suggestion_prev", "page.suggestion_prev", "Previous suggestion in an open list"],
-  // docs/specs/keyboard-logins.md behaviour 1: no default key until the feature is on; hidden
-  // while vimma.feature.keyboard_logins is off (host/addon-ops.mjs).
+  // docs/specs/keyboard-logins.md behaviour 1 and decision 14: gl and prefix+s (defaults.mjs).
   ["login_fill", "login.fill", "Fill the login form from your password manager (:login)"],
 ]);
 
@@ -458,12 +457,15 @@ group("Agents", [
   ["control_command", "control.command", "Full control for a while: :control on <minutes>, off"],
   // docs/specs/agent-apis.md behaviour 26: no default key; `:api`, behind its feature pref.
   ["api_command", "api.command", "APIs for agents: list the services (:api), :api refresh <name>"],
+  // docs/specs/recorded-apis.md: no default key; `:api record`. Its own row, so a help filter for
+  // "record" finds it, and the overlay leaves it out while vimma.feature.api_record is off.
+  ["api_record", "api.record", "Record a site's own requests as an API for agents (:api record)"],
 ]);
 
 group("Add-ons", [
   ["addon_picker", "addons.picker", "Add-on picker: popup, options, on/off, remove, update"],
   ["addon_popup", "addons.popup", "Open an add-on's popup by name (:addon name)"],
-  // docs/specs/keyboard-logins.md behaviour 11: no default key; hidden as login_fill is.
+  // docs/specs/keyboard-logins.md behaviour 11: no default key.
   ["addon_commands", "addons.commands", "Picker of every add-on's commands (:addoncommands)"],
 ]);
 

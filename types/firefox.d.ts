@@ -154,6 +154,8 @@ interface nsIFocusManager {
   readonly focusedContentBrowsingContext: CanonicalBrowsingContext | null;
   readonly activeWindow: Window | null;
   clearFocus(window: Window): void;
+  /** Whether `element` (or a descendant it delegates to) can take focus; flushes frames. */
+  elementIsFocusable(element: Element, flags: number): boolean;
 }
 
 // engine/widget/nsIClipboard.idl
@@ -1776,7 +1778,6 @@ interface nsIHelperAppLauncher {
 // The modules ctl/AgentDownloads.sys.mjs reads lazily, named here and not there:
 // tools/security/test/chrome-source.test.ts pins every mention of the process module in it.
 type AgentDownloadsLazy = Lazy<
-  | "DownloadHistory"
   | "DownloadPaths"
   | "Downloads"
   | "FileUtils"

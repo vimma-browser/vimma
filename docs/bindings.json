@@ -1234,7 +1234,16 @@
         {
           "name": "login_fill",
           "description": "Fill the login form from your password manager (:login)",
-          "keys": []
+          "keys": [
+            {
+              "keys": "ctrl+b s",
+              "chords": ["ctrl+b", "s"]
+            },
+            {
+              "keys": "gl",
+              "chords": ["gl"]
+            }
+          ]
         }
       ]
     },
@@ -2877,6 +2886,11 @@
         {
           "name": "api_command",
           "description": "APIs for agents: list the services (:api), :api refresh <name>",
+          "keys": []
+        },
+        {
+          "name": "api_record",
+          "description": "Record a site's own requests as an API for agents (:api record)",
           "keys": []
         }
       ]

@@ -45,6 +45,9 @@ const { questionLine } = ChromeUtils.importESModule(
 const { descriptionText } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
+const { apiCompletions } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/api-ops.mjs",
+);
 
 const READ = "get-api-basket";
 const NOT_SIGNED_IN = "sign in on the site's page in this conversation first";
@@ -119,6 +122,8 @@ function conversation(name) {
     /** @param {string} [operation] */
     read: (operation = READ) =>
       runAgentCommand(conn, state, "agent-api-call", { service: "shop", operation }),
+    /** @param {Record<string, unknown>} args */
+    call: (args) => runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
     async close() {
       AgentGate.task(conn, false);
       AgentGate.disconnect(conn);
@@ -174,13 +179,13 @@ addShopTask(async function y_lets_every_conversation_use_the_agent_workspaces_si
       const text = textOf(q);
       Assert.stringContains(
         text,
-        "wants to call shop with the agent workspace's sign-in on example.com: this " +
-          "conversation has none of its own",
+        "wants to use your sign-in on example.com for shop in every chat: it is the agent " +
+          "workspace's, and this chat's own tabs are not signed in",
       );
       Assert.stringContains(text, "GET");
       Assert.stringContains(
         questionLine(q, { grantMinutes: 0 }).hint,
-        "y allow · n no, each conversation signs in itself",
+        "y yes, in every chat · n no, sign in in this chat's own tab",
       );
       // `a` and a count are no answer to it (behaviour 41); `y` is one yes and makes no grant.
       const grantsBefore = AgentGate.grants().length;
@@ -230,6 +235,52 @@ addShopTask(async function n_keeps_each_conversation_to_its_own_sign_in() {
     } finally {
       await one.close();
       await two.close();
+    }
+  });
+});
+
+// Behaviour 41 and M89: a write whose question could not show every field of its body is
+// refused before the sign-in question, which would otherwise be asked (and could write the line)
+// for a call that is never sent; here a list body of 17 lines of 2 fields (decision 53).
+addShopTask(async function a_write_too_wide_to_show_is_refused_before_the_sign_in_question() {
+  await withSignInShop({}, async ({ toml, dir }) => {
+    const description = shopDescription({ list: true });
+    const lines = /** @type {ShopRecordedOperation} */ (
+      description.operations.find(
+        (/** @type {{ id: string }} */ o) => o.id === "post-api-list-items",
+      )
+    );
+    description.operations.push({
+      ...lines,
+      id: "patch-api-list-lines",
+      method: "PATCH",
+      path: "/api/list/lines",
+      body: { type: "json", list: true, fields: { product: "number", quantity: "number" } },
+    });
+    await IOUtils.writeUTF8(
+      PathUtils.join(apisFolder(dir), "shop.recorded.json"),
+      descriptionText(description),
+    );
+    await IOUtils.writeUTF8(
+      toml,
+      `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
+        `only = ["${READ}", "patch-api-list-lines"]\nwrite = true\n`,
+    );
+    await ConfigHost.reload();
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("wide");
+    try {
+      const body = Array.from({ length: 17 }, () => ({ product: 1, quantity: 1 }));
+      const error = await errorOf(one.call({ operation: "patch-api-list-lines", body }));
+      Assert.stringContains(String(error?.message), "this body has 34, more than 32");
+      Assert.ok(
+        !AgentGate.waiting.some((q) => q.what?.shareSignIn === true),
+        "no sign-in question",
+      );
+      Assert.ok(!(await fileText(toml)).includes("shared_sign_in"), "no line written");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+    } finally {
+      await one.close();
     }
   });
 });
@@ -333,7 +384,16 @@ addShopTask(async function one_question_for_two_calls_and_a_change_while_it_wait
       const third = one.read();
       const q3 = await signInQuestion();
       await typeShopCommand("api set shop shared_sign_in off");
-      await until(() => ApiHost.service("shop")?.sharedSignIn === false, "the command wrote it");
+      // The command says its notice once the file is read again, after the service already
+      // reads `false`: answered before that notice, the answer's would be replaced by it.
+      await until(
+        () =>
+          shopNoticeText() ===
+          "shop: each conversation's calls use its own sign-in on example.com " +
+            "(:api set shop shared_sign_in on changes it)",
+        "the command's notice",
+      );
+      Assert.equal(ApiHost.service("shop")?.sharedSignIn, false, "the command wrote it");
       AgentGate.answer(q3.id, { kind: "once" });
       const e = await errorOf(third);
       Assert.ok(/changed/.test(String(e?.message)), `denied as changed: ${e?.message}`);
@@ -380,5 +440,54 @@ addShopTask(async function api_set_shared_sign_in_with_its_notices() {
       () => shopNoticeText().includes("shared_sign_in is for a service recorded"),
       "refused for a published service",
     );
+  });
+});
+
+// agent-apis decision 62 with recorded-apis behaviour 42: `:api ` lists every subcommand first,
+// each once, `record` and `export` after `add`, so that they are found before any service exists
+// and in the list's first rows; then the names, `shared_sign_in` for a recorded service among
+// them. Nothing of recording is offered while recorded APIs are off.
+addShopTask(async function api_completes_every_subcommand_and_the_recorded_keys() {
+  await withSignInShop({}, async () => {
+    const verbs = [
+      "list",
+      "add ",
+      "record ",
+      "export ",
+      "refresh",
+      "token ",
+      "set ",
+      "rename ",
+      "log ",
+      "confirm ",
+      "keep ",
+      "drop ",
+      "remove ",
+      "restore ",
+    ];
+    const words = apiCompletions();
+    Assert.deepEqual(words.slice(0, verbs.length), verbs, "every subcommand first");
+    for (const w of [
+      "export shop",
+      "set shop shared_sign_in on",
+      "set shop shared_sign_in off",
+      "set shop write_allowance off",
+      "set shop write on",
+      "token shop --forget",
+    ]) {
+      Assert.ok(words.includes(w), w);
+    }
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+    try {
+      const off = apiCompletions();
+      Assert.deepEqual(
+        off.filter((w) => /^(?:record|export) /.test(w) || w.includes(" shared_sign_in ")),
+        [],
+        "nothing of recording while recorded APIs are off",
+      );
+      Assert.ok(off.includes("set shop write_allowance off"), "the other keys stay");
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
   });
 });

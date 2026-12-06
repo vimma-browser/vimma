@@ -108,7 +108,7 @@ Page
   view_source               gf                                                   View the page's source in a new tab
   suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
   suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
-  login_fill                (unbound)                                            Fill the login form from your password manager (:login)
+  login_fill                ctrl+b s, gl                                         Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -292,6 +292,7 @@ Agents
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
   api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
+  api_record                (unbound)                                            Record a site's own requests as an API for agents (:api record)
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
@@ -453,7 +454,7 @@ Page
   view_source               gf                                                   View the page's source in a new tab
   suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
   suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
-  login_fill                (unbound)                                            Fill the login form from your password manager (:login)
+  login_fill                ctrl+b s, gl                                         Fill the login form from your password manager (:login)
 
 Browser
   new_window                ctrl+b shift+c                                       New window
@@ -637,6 +638,7 @@ Agents
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
   api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
+  api_record                (unbound)                                            Record a site's own requests as an API for agents (:api record)
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update

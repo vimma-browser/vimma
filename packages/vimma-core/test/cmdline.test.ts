@@ -1171,10 +1171,56 @@ describe(":api completion", () => {
       "api restore old",
     );
   });
+
+  // Each candidate says what its subcommand does, not only that it is one.
+  test("each subcommand says what it does", () => {
+    const words = [
+      "list",
+      "add ",
+      "refresh",
+      "token ",
+      "token github --forget",
+      "set github write off",
+      "rename github ",
+      "log github",
+      "confirm github",
+      "keep github",
+      "drop github",
+      "remove github",
+      "restore old",
+      "record ",
+      "record stop",
+      "export shop",
+    ];
+    const said = Object.fromEntries(
+      completeCommandLine("api ", { args: { api: words } }).candidates.map((c) => [
+        c.label,
+        c.description,
+      ]),
+    );
+    expect(said).toEqual({
+      list: "list the services",
+      "add ": "add a service from its OpenAPI address",
+      refresh: "download every description again",
+      "token ": "enter a service's token",
+      "token github --forget": "remove a service's token",
+      "set github write off": "change a service's setting",
+      "rename github ": "rename a service",
+      "log github": "show the agents' calls to a service",
+      "confirm github": "confirm a service an agent proposed",
+      "keep github": "keep a tried service",
+      "drop github": "end a try",
+      "remove github": "remove a service, or end a try",
+      "restore old": "bring back a removed service",
+      "record ": "record the current site's own requests",
+      "record stop": "end the recording",
+      "export shop": "save a recorded service as an OpenAPI file",
+    });
+  });
 });
 
-// docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, hidden by
-// their action ids while vimma.feature.keyboard_logins is off (host/addon-ops.mjs).
+// docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, and the
+// command line's `hidden` option, which hides an unfinished feature's commands by their ids.
 describe("parseCommandLine: keyboard logins' commands", () => {
   test(":login runs login.fill and :addoncommands runs addons.commands", () => {
     expect(parseCommandLine(":login")).toStrictEqual(run("login", "login.fill"));

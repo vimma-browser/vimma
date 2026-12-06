@@ -22,6 +22,9 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
 - **Vim on the page:** `j`/`k` to scroll, `f` for link hints, `/` to find, `:` for commands, and
   `Esc` to get back to normal mode, from the address bar too. Copy a paragraph, list item or
   code block in three keys: `F`, its label, then `y` (or `v` to adjust it first).
+- **Logins from the keyboard:** `gl`, or `ctrl+b s` with the caret already in the field, fills
+  the page's login from Firefox's saved logins or from your password manager add-on (Bitwarden,
+  KeePassXC-Browser, 1Password, Proton Pass and others).
 - **PDFs with the same keys:** Vimma's keys work in PDFs too, plus `J`/`K` and `12G` by page,
   zoom and fit, the outline on `Tab`, marks and presentation mode in Firefox's own PDF viewer,
   with the page count in the status bar.
@@ -40,8 +43,8 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   card field), sees a page as a screenshot, reads its errors, and shows you a page when it wants
   you to look. Paying and sending a form with text or personal details are checkpoints, asked
   under any grant: the question shows what the form sends, or the button, the site and the total
-  the page states. A form button you answer with `a always here` sends without asking until the
-  grant ends.
+  the page states. A form button you answer with `a always here` sends up to 50 more times
+  without asking, until the grant ends.
 - **An agent of its own:** `ctrl+b i` opens a chat window where you write a task and watch every
   step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one by API key, or the
   Claude Code, Codex or Gemini CLI you already have, on its own login and plan. It works only in

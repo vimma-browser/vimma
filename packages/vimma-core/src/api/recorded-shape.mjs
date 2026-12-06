@@ -29,10 +29,14 @@
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
-import { holds, wordsOf } from "./api-allowance.mjs";
+import { changeText, holds, wordsOf } from "./api-allowance.mjs";
+import { searchName, searchSegment } from "./api-words.mjs";
 import {
+  BARE_MEDIA_TYPE,
   ConstantsTracker,
+  OWN_BODY_TYPES,
   OriginValues,
+  keptBodyType,
   keptMediaType,
   nameRefused,
 } from "./recorded-constants.mjs";
@@ -45,6 +49,7 @@ import {
   MAX_RECORDED_OPERATIONS,
   MAX_SHAPE_FIELDS,
   SHAPE_LEVELS,
+  bodyFormat,
   descriptionText,
   isOwnHost,
   isBatch,
@@ -61,6 +66,8 @@ import {
  * @property {string} method
  * @property {string} url  the whole address with its query
  * @property {string} pageHost  the host of the top-level page of the tab that made it
+ * @property {string} [pageUrl]  that page's address, which only the merge of literals reads
+ *   (decision 64)
  * @property {[string, string][]} requestHeaders  every header as sent, Cookie included
  * @property {string} requestContentType  "" when none
  * @property {string | null} requestBody  the upload as text; null when none or over the limit
@@ -70,7 +77,24 @@ import {
  * @property {boolean} paymentSignal  the tab's page showed a payment signal of M33 at the time
  * @property {string[]} [replyCookies]  the values of the cookies the reply's `Set-Cookie` set,
  *   which test 2 of behaviour 57 alone reads
+ * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
+ *   reply ended (decision 57): a fetch a service worker answered shows no Cookie header
+ * @property {[string, string, string][]} [storage]  the values of the page storage of the
+ *   top-level page (`https://<pageHost>`) as the request went, as recorded-derive.mjs's
+ *   storageStrings gives them, which only the derived parameters of behaviour 71 read
  */
+
+/**
+ * An observation's page storage values as the tracker takes them: only well-formed entries, so
+ * that what a content process sent cannot reach it in another form.
+ * @param {unknown} storage @returns {[string, string, string][]}
+ */
+function storageOf(storage) {
+  if (!Array.isArray(storage)) return [];
+  return storage.filter(
+    (e) => Array.isArray(e) && e.length === 3 && e.every((x) => typeof x === "string"),
+  );
+}
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
 export const EXCLUDE_WORDS = Object.freeze([
@@ -117,6 +141,20 @@ const TELEMETRY_WORDS = Object.freeze([
   "collect",
   "pixel",
   "impression",
+]);
+
+/**
+ * Behaviour 66: a path that holds one of these, whole or with a final `s`, is a basket's or a
+ * list's, whose write a telemetry word in a product's name does not make telemetry.
+ */
+const SHOP_LIST_WORDS = Object.freeze([
+  "basket",
+  "cart",
+  "bag",
+  "list",
+  "wishlist",
+  "favourite",
+  "favorite",
 ]);
 
 /** The methods a recorded operation may have; a request of any other is ignored. */
@@ -195,12 +233,16 @@ const MAX_SHAPE_NAMES = 512;
 const MAX_ARRAY_ELEMENTS = 100;
 /** Gap G1: the different literals at one place that make it a parameter. */
 const MERGE_LITERALS = 3;
+/** The longest page address whose words the merge of literals reads (decision 64). */
+const MAX_ADDRESS_CHARS = 8192;
 /** The longest path observed, and its most segments: a longer one is ignored (G1's merge reads
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
 /** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
 const MAX_REPLY_STRINGS = 16_384;
+/** The characters of a reply that is not JSON read for decision 61's handed-out values. */
+const MAX_HANDED_TEXT = 262_144;
 const MAX_REPLY_NODES = 20_000;
 const MAX_REPLY_DEPTH = 16;
 /** The query and header names one operation keeps. */
@@ -282,14 +324,15 @@ function pathWords(segments, method, literal) {
 
 /**
  * Why a read's path, built from its template and the agent's path arguments, is one that a
- * recording would have left out where its template was not (behaviours 23 and 65), or null: an
- * argument that makes a basket under `checkout`, which is never a read, or one that turns the
- * template's own `card` into a saved card's (`/api/{p1}/cards` with `me`). recorded-request.mjs
- * calls it for a GET or HEAD, whose arguments are otherwise not read for behaviour 8's words,
- * since a product's name may hold one.
+ * recording would have left out where its template was not (behaviours 23 and 65, decision 59),
+ * or null: an argument that makes a basket under `checkout`, which is never a read; one that
+ * turns the template's own `card` into a saved card's (`/api/{p1}/cards` with `me`); or one that
+ * makes the path hold a word or phrase of behaviour 8 as a GET's path is read for it (a saved
+ * card's `card` beside `saved`, `orders`, a payment phrase). recorded-request.mjs calls it for a
+ * GET or HEAD.
  * @param {string} template  the operation's path template
  * @param {string[]} segments  the path as sent, decoded, a segment for each of the template's
- * @returns {"basket" | "card" | null}
+ * @returns {"basket" | "card" | "paying" | null}
  */
 export function readPathRefusal(template, segments) {
   // A server that decodes `%2F` routes one argument as several segments.
@@ -305,6 +348,10 @@ export function readPathRefusal(template, segments) {
   if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
     return "card";
   }
+  // Decision 59: the address the arguments make is read as a recording reads one, so a read
+  // never reaches a path a recording would have left out (`/api/me/{p1}` with `orders`).
+  if (payingWords(built.words))
+    return built.words.some((w) => isOne(w, ["card"])) ? "card" : "paying";
   return null;
 }
 
@@ -479,6 +526,27 @@ function limit(shape) {
   while (levels > 0 && nameCount(out) > MAX_SHAPE_NAMES) out = cut(shape, --levels);
   return out;
 }
+
+/**
+ * The names every element of a list holds, kept by the rules of field names (behaviour 9), or
+ * null when the value is not a list or holds no element. An element that is not a map, or whose
+ * names are not kept, holds none.
+ * @param {unknown} value @returns {string[] | null}
+ */
+function itemNamesOf(value) {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  /** @type {string[] | null} */
+  let names = null;
+  for (const item of value.slice(0, MAX_ARRAY_ELEMENTS)) {
+    const shape = shapeOf(item, 1);
+    const own = isRecord(shape) ? Object.keys(shape) : [];
+    names = names === null ? own : names.filter((n) => own.includes(n));
+  }
+  return names;
+}
+
+/** The names both lists hold; null says nothing. @param {string[] | null} a @param {string[] | null} b */
+const commonNames = (a, b) => (a && b ? a.filter((n) => b.includes(n)) : (a ?? b));
 
 /** A top-level map's shape, or null when it is not one. @param {unknown} value */
 function fieldsOf(value) {
@@ -786,6 +854,7 @@ function readObservation(observation, site) {
     raw.map(isLiteral),
   );
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
+  const pageWords = addressWords(o.pageUrl);
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";
   const bodyText = typeof o.requestBody === "string" ? o.requestBody : null;
   const jsonBody = bodyText !== null && isJsonType(contentType) ? parseJson(bodyText) : undefined;
@@ -795,7 +864,10 @@ function readObservation(observation, site) {
   // (`fetch` sends a string as text/plain), each request of a batch, and an application/graphql
   // document, because leaving out too much is the safe direction.
   const anyJson = bodyText === null ? undefined : (jsonBody ?? parseJson(bodyText));
-  const sent = Array.isArray(anyJson) ? anyJson.slice(0, MAX_ARRAY_ELEMENTS) : [anyJson];
+  // Every element of a list, not the first MAX_ARRAY_ELEMENTS a shape merges: a list body can be
+  // called (decision 53), so a word or a bare id in its last element is as sent as in its first.
+  // The recorder's body limit (512 KiB) bounds the reading.
+  const sent = Array.isArray(anyJson) ? anyJson : [anyJson];
   // A form's fields as an object: GraphQL can be posted as one (`query=…&variables=…`), and
   // Facebook's form posts carry a bare id as `doc_id` beside `variables`.
   const form =
@@ -830,6 +902,7 @@ function readObservation(observation, site) {
     path,
     method,
     pageHost,
+    pageWords,
     contentType,
     bodyText,
     jsonBody,
@@ -842,33 +915,102 @@ function readObservation(observation, site) {
   };
 }
 
+/** Behaviour 66: how deep an acknowledgement is read; a deeper reply holds data. */
+const MAX_ACK_DEPTH = 4;
+
+/**
+ * Whether an object of a telemetry write's reply holds data: a string, a number, a list with an
+ * element, or an object that holds data. `true`, `false`, `null`, `{}` and `[]` only acknowledge
+ * (OpenTelemetry's `{"partialSuccess":{}}`, `{"ok":true}`).
+ * @param {unknown} v @param {number} depth @returns {boolean}
+ */
+function holdsData(v, depth) {
+  if (v === null || typeof v === "boolean") return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (!isRecord(v)) return true;
+  if (depth >= MAX_ACK_DEPTH) return true;
+  return Object.values(/** @type {object} */ (v)).some((x) => holdsData(x, depth + 1));
+}
+
+/**
+ * Behaviour 66's third kind: JSON sent as text/plain, to a host of the site other than the page's,
+ * with no header but those the browser sets and the CORS-safelisted `Content-Language`: a request
+ * made so that it needs no CORS preflight, as `navigator.sendBeacon` sends a string and a tracker's
+ * script on a host of the site (Bloomreach's `br-api`) sends its events. Such a request carries the
+ * site's cookies all the same, so they do not tell it apart; a site's own API on another host sends
+ * a header of its script (an anti-forgery token, an Authorization), and needs a preflight anyway.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ */
+function isBeacon(r) {
+  // From another origin a PUT, PATCH or DELETE needs a preflight whatever its type.
+  if (r.method !== "POST") return false;
+  if (mediaType(r.contentType) !== "text/plain" || r.url.hostname === r.pageHost) return false;
+  const body = r.bodyText === null ? undefined : parseJson(r.bodyText);
+  if (!isRecord(body) && !Array.isArray(body)) return false;
+  // A search sent this way is a read the agent needs: its words in a top-level field (decision
+  // 51's names), or a search's word in a literal segment of its path.
+  const items = Array.isArray(body) ? body.slice(0, MAX_ARRAY_ELEMENTS) : [body];
+  if (items.some((b) => isRecord(b) && Object.keys(/** @type {object} */ (b)).some(searchName))) {
+    return false;
+  }
+  const segments = r.url.pathname.split("/").filter((seg) => seg !== "" && isLiteral(seg));
+  if (segments.some(searchName)) return false;
+  const headers = Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : [];
+  return headers.every((pair) => {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string") return true;
+    const lower = pair[0].toLowerCase();
+    return (
+      BROWSER_HEADERS.has(lower) || /^(?:sec|proxy)-/.test(lower) || lower === "content-language"
+    );
+  });
+}
+
 /**
  * Whether behaviour 66 leaves a request out as telemetry: a write, not read as GraphQL, whose
  * path has more segments that are not literal than literal ones (an anti-bot sensor's
- * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), or whose path or host label left of the site holds a telemetry word
- * and whose reply holds no named field. A reply that was too long to read, or that does not
- * parse, is not judged empty.
+ * `/Qx7Lm2Pa9/t4k1/ZrW8nB`), that is sent as a beacon (isBeacon), or whose path or host label left
+ * of the site holds a telemetry word and whose reply holds no data. A reply that was too long to
+ * read, or that does not parse, is not judged empty; an empty one is.
  * @param {NonNullable<ReturnType<typeof readObservation>>} r
  */
 function isTelemetry(r) {
-  if (r.method === "GET" || r.method === "HEAD" || r.graphql || r.sentGraphql.length > 0) {
+  // GraphQL by a bare id (behaviour 70) is GraphQL too.
+  if (
+    r.method === "GET" ||
+    r.method === "HEAD" ||
+    r.graphql ||
+    r.sentGraphql.length > 0 ||
+    r.bareId
+  ) {
     return false;
   }
   const segments = r.url.pathname.split("/").filter((seg) => seg !== "");
   const literal = segments.filter(isLiteral).length;
   if (segments.length - literal > literal) return true;
-  const words = [
-    ...wordsOf(r.sub(r.url.hostname)),
-    ...segments.flatMap((seg) => wordsOf(decodeSegment(decodeSegment(seg)))),
+  if (isBeacon(r)) return true;
+  const segmentWords = segments.map((seg) => wordsOf(decodeSegment(decodeSegment(seg))));
+  const isWord = (/** @type {string} */ w, /** @type {readonly string[]} */ list) =>
+    list.some((t) => w === t || w === `${t}s`);
+  // A basket's or a list's write is the shop's, whatever its product is called.
+  if (segmentWords.flat().some((w) => isWord(w, SHOP_LIST_WORDS))) return false;
+  // A telemetry word leads its host label or path segment (`metrics`, `Metric-Batch`, `otlp`), so
+  // that a product's name with one inside (`google-pixel`, `dark-rum`) does not count.
+  const leading = [
+    ...r
+      .sub(r.url.hostname)
+      .split(".")
+      .map((label) => wordsOf(label)[0]),
+    ...segmentWords.map((words) => words[0]),
   ];
-  if (!words.some((w) => TELEMETRY_WORDS.some((t) => w === t || w === `${t}s`))) return false;
+  if (!leading.some((w) => w !== undefined && isWord(w, TELEMETRY_WORDS))) return false;
   if (typeof r.o.replyBody !== "string") return false;
+  if (r.o.replyBody.trim() === "") return true;
   const reply = parseJson(r.o.replyBody);
   // A reply that does not parse is not judged empty either: the classes stay narrow (decision 44).
   if (reply === undefined) return false;
-  const named = (/** @type {unknown} */ v) =>
-    isRecord(v) && Object.keys(/** @type {object} */ (v)).length > 0;
-  return !(named(reply) || (Array.isArray(reply) && reply.some(isRecord)));
+  // A bare value, or a list whose objects hold no data, at the top.
+  if (Array.isArray(reply)) return !reply.some((x) => isRecord(x) && holdsData(x, 1));
+  return !(isRecord(reply) && holdsData(reply, 0));
 }
 
 /** @param {NonNullable<ReturnType<typeof readObservation>>} r */
@@ -962,6 +1104,9 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string | null | undefined} accept  the `Accept` every request that a script set one
  *   for carried, as keptMediaType keeps it; undefined: none was set; null: one broke the rule, or
  *   two differed
+ * @property {string | null | undefined} contentType  the `Content-Type` every request that sent
+ *   a body a call sends again carried, as keptBodyType keeps it (behaviour 56); undefined: no
+ *   such body; null: one broke the rule, or two differed
  * @property {import("./recorded-description.mjs").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
@@ -974,6 +1119,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {"object" | "array" | "other"} replyTop
  * @property {Record<string, FieldShape>} reply
  * @property {string[]} replyAlways
+ * @property {string[] | null} replyItem  the names every element of every list reply held,
+ *   which the merge of literals compares (behaviour 64); null when no list reply held an element
  * @property {number} seen
  * @property {boolean} uncallable
  * @property {boolean} write  a write whatever its method (GraphQL without a name or by a bare
@@ -981,6 +1128,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
+ * @property {boolean[]} shown  for each segment, whether a page that sent it showed its literal
+ *   in its address (showsIn), which only the merge of literals reads
  */
 
 /** @param {(string | null)[]} segments */
@@ -999,9 +1148,7 @@ function keyOf(h) {
 /** @param {unknown} contentType */
 function otherType(contentType) {
   const type = typeof contentType === "string" ? mediaType(contentType) : "";
-  return /^[a-z0-9][\w.!#$&^+-]{0,63}\/[a-z0-9][\w.!#$&^+-]{0,63}$/.test(type)
-    ? type
-    : "application/octet-stream";
+  return BARE_MEDIA_TYPE.test(type) ? type : "application/octet-stream";
 }
 
 const FORM_TYPE = "application/x-www-form-urlencoded";
@@ -1033,6 +1180,20 @@ function bodyOf(r) {
       fields,
     };
   }
+  // Decision 53: a list of objects (K-Ruoka's basket lines) is kept by its elements' fields. A
+  // GraphQL batch, or a list whose elements a shape would not all read, is not sent again.
+  if (Array.isArray(json) && r.sentGraphql.length === 0) {
+    const fields = listFields(json);
+    return {
+      body: {
+        type: "json",
+        list: true,
+        fields: fields ?? {},
+        ...(plain ? { contentType: "text/plain" } : {}),
+      },
+      fields,
+    };
+  }
   // A form that sends GraphQL stays a body Vimma does not send, as a JSON one does (gap G3).
   if (r.bodyText !== null && type === FORM_TYPE && r.sentGraphql.length === 0) {
     const fields = formFields(r.bodyText);
@@ -1056,6 +1217,28 @@ function bodyFields(value) {
     Object.fromEntries(names.map((n) => [n, shapeAt(record[n], SHAPE_LEVELS - 1)])),
   );
   return isRecord(shape) ? /** @type {Record<string, FieldShape>} */ (shape) : null;
+}
+
+/**
+ * A JSON list body's fields: those of its elements, merged, when it holds 1 to
+ * MAX_ARRAY_ELEMENTS elements and each is an object whose names are plain field names (no batch
+ * index); null otherwise, since a list cut short or of other values is not one shape to send.
+ * @param {unknown[]} list
+ */
+function listFields(list) {
+  if (list.length === 0 || list.length > MAX_ARRAY_ELEMENTS) return null;
+  /** @type {Record<string, FieldShape> | null} */
+  let fields = null;
+  for (const element of list) {
+    if (!isRecord(element)) return null;
+    const names = Object.keys(/** @type {object} */ (element));
+    if (!names.every(isFieldName)) return null;
+    const own = bodyFields(/** @type {object} */ (element));
+    if (!own) return null;
+    fields = fields === null ? own : mergeFields(fields, own);
+    if (!fields) return null;
+  }
+  return fields;
 }
 
 /** A form body's names, each once and a plain field name. @param {string} text */
@@ -1150,6 +1333,7 @@ function heldOf(r) {
     query,
     headers,
     accept: acceptOf(o.requestHeaders),
+    contentType: bodyTypeOf(r, body, gql),
     body,
     graphql: gql,
     ok: status >= 200 && status <= 299,
@@ -1159,11 +1343,14 @@ function heldOf(r) {
     replyTop: replyFields ? "object" : Array.isArray(reply) ? "array" : "other",
     reply: replyFields ?? {},
     replyAlways: replyFields ? Object.keys(replyFields) : [],
+    replyItem: itemNamesOf(reply),
     seen: 1,
     uncallable,
     write,
     basket: r.path.basket,
     keys: new Set(),
+    // Only whether each literal shows in the page's address is held, never the address.
+    shown: segments.map((s) => typeof s === "string" && s !== "" && showsIn(s, r.pageWords)),
   };
 }
 
@@ -1179,6 +1366,24 @@ function acceptOf(requestHeaders) {
     .map((pair) => pair[1]);
   if (values.length === 0 || (values.length === 1 && values[0] === "*/*")) return undefined;
   return values.length === 1 ? keptMediaType(values[0], { list: true }) : null;
+}
+
+/**
+ * The `Content-Type` of a request's body as Held keeps it (behaviour 56): of a body a call sends
+ * again, a JSON object, JSON sent as text, a form or GraphQL by POST, held to the format it was
+ * read as; undefined for no such body.
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r
+ * @param {Held["body"]} body @param {Held["graphql"]} gql
+ * @returns {Held["contentType"]}
+ */
+function bodyTypeOf(r, body, gql) {
+  if (r.bodyText === null) return undefined;
+  const format = bodyFormat({
+    kind: gql ? "graphql" : "rest",
+    body: gql ? null : body,
+    graphql: gql ? { transport: gql.transport } : undefined,
+  });
+  return format === null ? undefined : keptBodyType(r.contentType, format);
 }
 
 /**
@@ -1242,6 +1447,66 @@ function paramsOf(r, h) {
   return out;
 }
 
+/**
+ * The values of one request that behaviour 63 may derive, as DerivedTracker takes them: each
+ * path segment by its index, decoded, each query parameter the shape holds, and each top-level
+ * string field of a JSON or form body the shape holds. None of a GraphQL request, whose variables
+ * are below the body's top level (decision 41).
+ * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
+ * @returns {["path" | "query" | "body", string, string][]}
+ */
+function derivableParams(r, h) {
+  /** @type {["path" | "query" | "body", string, string][]} */
+  const out = [];
+  if (h.graphql || r.graphql || h.kind !== "rest") return out;
+  // Every value a request carried is handed on, also one that cannot match (a short segment, a
+  // number), since behaviour 63 asks that each request carrying the parameter matched. A name
+  // repeated in one request is one value, or none that matches when the repeats differ, so that
+  // one request never counts as several.
+  /** @param {"path" | "query" | "body"} place @param {[string, unknown][]} entries */
+  const add = (place, entries) => {
+    /** @type {Map<string, string>} */
+    const seen = new Map();
+    for (const [name, value] of entries) {
+      const text = typeof value === "string" ? value : "";
+      seen.set(name, seen.has(name) && seen.get(name) !== text ? "" : text);
+    }
+    for (const [name, value] of seen) out.push([place, name, value]);
+  };
+  add(
+    "path",
+    r.url.pathname
+      .split("/")
+      .slice(1)
+      .map((segment, i) => {
+        try {
+          return [String(i), decodeURIComponent(segment)];
+        } catch {
+          // A segment that does not decode is no value a call could send again.
+          return [String(i), ""];
+        }
+      }),
+  );
+  add(
+    "query",
+    [...r.url.searchParams].filter(([name]) => h.query.has(name)).slice(0, MAX_NAMES * 2),
+  );
+  /** @param {[string, unknown][]} entries @param {readonly string[]} names */
+  const fields = (entries, names) => {
+    const held = new Set(names);
+    add("body", entries.filter(([name]) => held.has(name)).slice(0, MAX_NAMES));
+  };
+  if (h.body?.type === "json") {
+    const json =
+      r.jsonBody === undefined && r.bodyText !== null ? parseJson(r.bodyText) : r.jsonBody;
+    if (isRecord(json))
+      fields(Object.entries(/** @type {object} */ (json)), Object.keys(h.body.fields));
+  } else if (h.body?.type === "form" && r.bodyText !== null) {
+    fields([...new URLSearchParams(r.bodyText)], Object.keys(h.body.fields));
+  }
+  return out;
+}
+
 /** One operation's Accept from two of its parts. @param {Held["accept"]} a @param {Held["accept"]} b */
 const joinAccept = (a, b) => (a === undefined ? b : b === undefined || a === b ? a : null);
 
@@ -1252,13 +1517,14 @@ function mergeFields(a, b) {
 }
 
 /**
- * Whether two JSON or form bodies are sent alike: with the same type.
+ * Whether two JSON or form bodies are sent alike: with the same type, both a list or neither.
  * @param {import("./recorded-description.mjs").RecordedBody} a
  * @param {import("./recorded-description.mjs").RecordedBody} b
  */
 function sameSending(a, b) {
   if (a.type !== "json" || b.type !== "json") return true;
-  return a.contentType === b.contentType;
+  // A list and an object are not one body to send (decision 53).
+  return a.contentType === b.contentType && a.list === b.list;
 }
 
 /**
@@ -1312,11 +1578,18 @@ function combine(a, b) {
   // The reply's state comes from 2xx replies once one was seen: an error's body says nothing of
   // the fields the drift rule should expect.
   const replyFrom = a.ok === b.ok ? null : a.ok ? a : b;
-  /** @type {Pick<Held, "ok" | "status" | "replyTop" | "reply" | "replyAlways">} */
+  /** @type {Pick<Held, "ok" | "status" | "replyTop" | "reply" | "replyAlways" | "replyItem">} */
   let reply;
   if (replyFrom) reply = replyFrom;
   else if (a.replyTop !== b.replyTop) {
-    reply = { ok: b.ok, status: b.status, replyTop: "other", reply: {}, replyAlways: [] };
+    reply = {
+      ok: b.ok,
+      status: b.status,
+      replyTop: "other",
+      reply: {},
+      replyAlways: [],
+      replyItem: null,
+    };
   } else {
     const fields = mergeFields(a.reply, b.reply);
     reply = {
@@ -1325,6 +1598,7 @@ function combine(a, b) {
       replyTop: a.replyTop,
       reply: fields ?? {},
       replyAlways: fields ? a.replyAlways.filter((n) => b.replyAlways.includes(n)) : [],
+      replyItem: commonNames(a.replyItem, b.replyItem),
     };
   }
   /** @type {Map<string, string>} */
@@ -1340,6 +1614,7 @@ function combine(a, b) {
     query: new Set([...a.query, ...b.query].slice(0, MAX_NAMES)),
     headers,
     accept: joinAccept(a.accept, b.accept),
+    contentType: joinAccept(a.contentType, b.contentType),
     body,
     graphql,
     ok: reply.ok,
@@ -1349,17 +1624,90 @@ function combine(a, b) {
     replyTop: reply.replyTop,
     reply: reply.reply,
     replyAlways: reply.replyAlways,
+    replyItem: reply.replyItem,
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
+    shown: a.segments.map((_, i) => Boolean(a.shown[i] || b.shown[i])),
   };
 }
 
 /**
+ * The names the merge of literals compares (behaviour 64): an object reply's top-level names, or
+ * the names every element of a list held; null for a list that never held an element.
+ * @param {Held} h @returns {string | null}
+ */
+function replyNames(h) {
+  if (h.replyTop !== "array") return `${h.replyTop} ${Object.keys(h.reply).sort().join(",")}`;
+  // The names every element held, not any element's: a field a site leaves out when it has no
+  // value (an image on some posts) must not keep three user names literal (decision 42).
+  return h.replyItem === null ? null : `array ${[...h.replyItem].sort().join(",")}`;
+}
+
+/**
+ * The words of a page's address, in lower case: the runs of letters and digits of its path, its
+ * query and its fragment (a hash route), each decoded. A literal made of them is data the page
+ * shows, such as a search's words or a user's name (decision 64).
+ * @param {unknown} pageUrl @returns {Set<string>}
+ */
+function addressWords(pageUrl) {
+  /** @type {Set<string>} */
+  const words = new Set();
+  if (typeof pageUrl !== "string" || pageUrl.length > MAX_ADDRESS_CHARS) return words;
+  let url;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return words;
+  }
+  for (const part of [url.pathname, url.search, url.hash]) {
+    const text = decodeSegment(decodeSegment(part.replace(/\+/g, " "))).toLowerCase();
+    for (const w of text.split(/[^\p{L}\p{N}]+/u)) if (w) words.add(w);
+  }
+  return words;
+}
+
+/**
+ * Whether a literal segment shows in a page's address: each of its words, split at `-` and
+ * `_`, is a word of the address.
+ * @param {string} literal @param {Set<string>} words
+ */
+function showsIn(literal, words) {
+  const own = literal.toLowerCase().split(/[-_]+/).filter(Boolean);
+  return own.length > 0 && own.every((w) => words.has(w));
+}
+
+/**
+ * Whether the segment after `before` names one of the API's resources (behaviour 64, decision
+ * 64): right after an API version or `api`, a segment is a word of the site's program, such as
+ * Verkkokauppa's `product-search` beside `autocomplete`, whose JSON:API replies share their
+ * top-level names, and as a parameter an agent would have to guess it.
+ * @param {string | null | undefined} before
+ */
+const namesResource = (before) =>
+  typeof before === "string" && (VERSION_SEGMENT.test(before) || before.toLowerCase() === "api");
+
+/**
+ * Decision 64: siblings right after an API version or `api` stay apart when they are the API's
+ * own resources: each one's requests carry a set of query names of its own, and none of them
+ * shows in the address of a page that sent it. Words that are data (a search's, a user's name)
+ * share their query names, or show in the page's address, and still become a parameter.
+ * @param {Held[]} group @param {number} at
+ */
+function staysApart(group, at) {
+  if (!namesResource(group[0]?.segments[at - 1])) return false;
+  // Each literal its own set of query names: one search paged or sorted once differs from its
+  // siblings in a name only, and must not keep their words.
+  const forms = new Set(group.map((h) => [...h.query].sort().join("&")));
+  if (forms.size < group.length) return false;
+  return !group.some((h) => h.shown[at]);
+}
+
+/**
  * Gap G1: three or more literals at one place, in REST operations that otherwise share method,
- * host, every other segment and the reply's top-level names, become a parameter there.
+ * host, every other segment and the reply's names (behaviour 64), become a parameter there.
  * @param {Held[]} held  in the order first seen
  */
 function mergeLiterals(held) {
@@ -1367,8 +1715,10 @@ function mergeLiterals(held) {
   for (;;) {
     let merged = false;
     for (let at = 0; !merged; at++) {
-      /** @type {Map<string, Held[]>} */
-      const groups = new Map();
+      /** @typedef {{ byNames: Map<string, Held[]>, empty: Held[] }} Place */
+      /** The operations alike but for the literal at `at`, by the names their replies hold. */
+      /** @type {Map<string, Place>} */
+      const places = new Map();
       let any = false;
       for (const h of ops) {
         const s = h.segments[at];
@@ -1377,13 +1727,27 @@ function mergeLiterals(held) {
         // A basket's `checkout` and basket segments must stay in its template (behaviour 65).
         if (h.kind !== "rest" || h.basket || s === null || s === "") continue;
         const others = h.segments.map((x, i) => (i === at ? "*" : x === null ? "{}" : x));
-        const replyKey = `${h.replyTop} ${Object.keys(h.reply).sort().join(",")}`;
-        const key = `${h.method} ${h.host} ${others.join("/")} ${replyKey}`;
-        groups.set(key, [...(groups.get(key) ?? []), h]);
+        const key = `${h.method} ${h.host} ${others.join("/")}`;
+        const place = places.get(key) ?? /** @type {Place} */ ({ byNames: new Map(), empty: [] });
+        places.set(key, place);
+        const names = replyNames(h);
+        if (names === null) place.empty.push(h);
+        else place.byNames.set(names, [...(place.byNames.get(names) ?? []), h]);
       }
       if (!any) break;
-      for (const group of groups.values()) {
+      /** @type {Held[][]} */
+      const groups = [];
+      for (const { byNames, empty } of places.values()) {
+        groups.push(...byNames.values());
+        // An empty list says nothing of a shape: it joins its list siblings when they agree, and
+        // stays apart when they do not, so that it never decides which of two shapes is merged.
+        const lists = [...byNames.keys()].filter((k) => k.startsWith("array "));
+        if (lists.length === 1) byNames.get(/** @type {string} */ (lists[0]))?.push(...empty);
+        else if (lists.length === 0 && empty.length > 0) groups.push(empty);
+      }
+      for (const group of groups) {
         if (new Set(group.map((h) => h.segments[at])).size < MERGE_LITERALS) continue;
+        if (staysApart(group, at)) continue;
         const one = group
           .map((h) => ({ ...h, segments: h.segments.map((s, i) => (i === at ? null : s)) }))
           .reduce(combine);
@@ -1419,6 +1783,24 @@ function heldRead(h, notByGet) {
 }
 
 /**
+ * An operation's kept `Content-Type` (behaviour 56), left out when it is the type a call sends its
+ * body with anyway, so that the description of a site that sends Vimma's own types is unchanged.
+ * @param {Held} h @returns {{ contentType?: string }}
+ */
+function ownContentType(h) {
+  if (typeof h.contentType !== "string") return {};
+  const format = bodyFormat({
+    kind: h.kind,
+    body: h.graphql ? null : h.body,
+    graphql: h.graphql ? { transport: h.graphql.transport } : undefined,
+  });
+  if (format === null || keptBodyType(h.contentType, format) !== h.contentType) return {};
+  return h.contentType.toLowerCase() === OWN_BODY_TYPES[format].toLowerCase()
+    ? {}
+    : { contentType: h.contentType };
+}
+
+/**
  * @param {Held} h @param {string} id @param {ReadonlySet<string>} notByGet  as heldRead's
  * @returns {RecordedOperation}
  */
@@ -1437,6 +1819,7 @@ function operationOf(h, id, notByGet) {
     query: [...h.query].sort(),
     headers: [...h.headers.values()].sort(),
     ...(typeof h.accept === "string" ? { accept: h.accept } : {}),
+    ...ownContentType(h),
     body: g ? null : h.body,
     ...(g && {
       graphql: {
@@ -1479,6 +1862,8 @@ export class RecordingShapes {
   #excluded = 0;
   #telemetry = 0;
   #observed = 0;
+  /** A request to one of the site's own hosts carried a cookie (decision 57). */
+  #cookie = false;
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
   #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
@@ -1492,6 +1877,20 @@ export class RecordingShapes {
    */
   #replyStrings = new Set();
   #replyFull = false;
+  /**
+   * Strings of 8 to 32 characters that a request carried before any read's reply held them
+   * (decision 61): a later reply that names one back echoes the page's value, so it is not
+   * refused for that. Past the bound none is added, and such a value is refused as before.
+   * @type {Set<string>}
+   */
+  #sentFirst = new Set();
+  /**
+   * Strings of any own-host reply (#noteHandedOut): a value among them is never added to
+   * #sentFirst. Past the bound, no value is.
+   * @type {Set<string>}
+   */
+  #handedOut = new Set();
+  #handedFull = false;
   /** Behaviours 57 and 58: the values that may be kept beside shapes. */
   #constants = new ConstantsTracker({ origin: this.#origin });
 
@@ -1509,8 +1908,11 @@ export class RecordingShapes {
    * @param {Observation} observation @returns {"seen" | "excluded" | "telemetry" | "ignored"}
    */
   observe(observation) {
+    if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
+    /** @type {ReturnType<typeof readObservation>} */
+    let r = null;
     try {
-      const r = readObservation(observation, this.#site);
+      r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
       if (!r) return "ignored";
       // Behaviour 67: a name sent in a body, also one left out or in a batch, was not only ever
@@ -1560,7 +1962,82 @@ export class RecordingShapes {
       return "seen";
     } catch {
       return "ignored";
+    } finally {
+      // After this request's own values were judged: a reply hands its values out to later ones.
+      if (r) this.#noteHandedOut(r);
     }
+  }
+
+  /**
+   * Remembers the strings of 8 to 32 characters of any reply of one of the site's own hosts,
+   * a write's, one past the cap or one that is not JSON included (decision 61), so that a value
+   * the site handed out through such a reply is never excused as one the page sent first. A
+   * reply that is not JSON gives its runs between quotes, spaces and markup.
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r
+   */
+  #noteHandedOut(r) {
+    if (this.#handedFull || !isOwnHost(this.#site, r.url.hostname)) return;
+    const text = typeof r.o.replyBody === "string" ? r.o.replyBody : "";
+    if (!text) return;
+    /** @param {string} v */
+    const add = (v) => {
+      if (v.length < 8 || v.length > 32 || this.#handedOut.has(v)) return;
+      if (this.#handedOut.size >= MAX_REPLY_STRINGS) this.#handedFull = true;
+      else this.#handedOut.add(v);
+    };
+    const parsed = parseJson(text);
+    if (parsed !== undefined) {
+      let nodes = 0;
+      /** @param {unknown} v @param {number} depth */
+      const walk = (v, depth) => {
+        if (this.#handedFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
+        if (typeof v === "string") add(v);
+        else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
+        else if (isRecord(v))
+          for (const x of Object.values(/** @type {object} */ (v))) walk(x, depth + 1);
+      };
+      walk(parsed, 0);
+    } else {
+      for (const part of text.slice(0, MAX_HANDED_TEXT).split(/[\s"'<>=&,;(){}[\]`]+/)) add(part);
+    }
+  }
+
+  /**
+   * Whether `observation` carried a cookie to one of the site's own hosts (decision 57): every
+   * request the recorder hands over counts, also one that leaves no shape (a page, a left-out
+   * checkout, a redirect). One whose address cannot be read counts when it carried any cookie,
+   * and so does one whose container held a cookie for the site (`jarCookie`), the safe
+   * direction: a call of a recording that sent one needs one.
+   * @param {Observation} observation
+   */
+  #sentCookie(observation) {
+    try {
+      if (observation?.jarCookie === true) return true;
+      const headers = /** @type {unknown} */ (observation?.requestHeaders);
+      if (!Array.isArray(headers)) return false;
+      const cookie = headers.some(
+        (pair) =>
+          Array.isArray(pair) &&
+          typeof pair[0] === "string" &&
+          pair[0].toLowerCase() === "cookie" &&
+          typeof pair[1] === "string" &&
+          pair[1].trim() !== "",
+      );
+      if (!cookie) return false;
+      const at = typeof observation.url === "string" ? observation.url : "";
+      if (!URL.canParse(at)) return true;
+      return isOwnHost(this.#site, new URL(at).hostname.toLowerCase());
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * The recording's container held a cookie for the site at its stop (decision 57): its calls
+   * then need one, whatever the observed requests' headers showed.
+   */
+  heldCookie() {
+    this.#cookie = true;
   }
 
   /**
@@ -1609,7 +2086,7 @@ export class RecordingShapes {
     const read = h.ok && heldRead(h, this.#notByGet);
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
     // This request's own values are judged against earlier replies only.
-    this.#constantsOf(r, h, true);
+    this.#constantsOf(r, h, true, key);
     if (read) this.#rememberReply(reply);
     const matched = this.#derive.request({
       op: key,
@@ -1617,26 +2094,49 @@ export class RecordingShapes {
       headers,
       cookie: cookies.join("; "),
       reply,
+      params: derivableParams(r, h),
+      pageHost: typeof r.o.pageHost === "string" ? r.o.pageHost : "",
+      storage: storageOf(r.o.storage),
     });
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
-    // every value that matched a source here counts, which is the stricter side.
-    for (const value of matched) this.#origin.add(value);
+    // every value that matched a source here counts, which is the stricter side, except one the
+    // page sent before a reply held it (decision 61): no operation derives that one from a reply
+    // in every request, and a cookie's value is test 2's by #originOf.
+    for (const value of matched) if (!this.#sentFirst.has(value)) this.#origin.add(value);
   }
 
   /**
    * Hands one request's headers and parameters to the filter. A parameter's value that an earlier
    * reply of a read held is test 2's, as a derived header's is (behaviour 63 derives such values;
    * until then they are refused, never kept).
+   * A value the page sent before any reply held it is the page's own, and a reply that names it
+   * later echoes it (a store's id the reply's store carries), so it is not refused for that
+   * (decision 61).
    * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h
-   * @param {boolean} counts
+   * @param {boolean} counts @param {string} [op]  the key of the operation it was merged into
    */
-  #constantsOf(r, h, counts) {
+  #constantsOf(r, h, counts, op) {
     const params = paramsOf(r, h);
     for (const [, value] of params) {
       if (typeof value !== "string" || value.length < 8) continue;
-      if (this.#replyFull || this.#replyStrings.has(value)) this.#origin.add(value);
+      if (this.#replyFull || this.#replyStrings.has(value)) {
+        if (!this.#sentFirst.has(value)) this.#origin.add(value);
+      } else if (
+        value.length <= 32 &&
+        !this.#handedFull &&
+        !this.#handedOut.has(value) &&
+        this.#sentFirst.size < MAX_REPLY_STRINGS
+      ) {
+        this.#sentFirst.add(value);
+      }
     }
-    this.#constants.request({ host: h.host, headers: scriptHeaders(r, h), params, counts });
+    this.#constants.request({
+      host: h.host,
+      headers: scriptHeaders(r, h),
+      params,
+      counts,
+      ...(counts && op !== undefined ? { op } : {}),
+    });
   }
 
   /** Remembers a read's reply's strings for #constantsOf. @param {unknown} reply */
@@ -1674,7 +2174,29 @@ export class RecordingShapes {
    * @returns {ReturnType<ConstantsTracker["kept"]>}
    */
   constants() {
-    return this.#constants.kept();
+    const { held, idOf } = this.#named();
+    // Decision 68: a write's body is the agent's to fill, so a value only writes' bodies sent is
+    // not kept. A POST whose path ends in a search's word, or in one word after it (a search's
+    // words below MERGE_LITERALS distinct ones stay literal: `product-search/oat`), is read as a
+    // search here, whether or not the question offers it as one (isPostSearch's further checks),
+    // since its body carries what the shop needs with every search (K-Ruoka's store id).
+    /** @type {Set<string>} */
+    const writes = new Set();
+    for (const [h] of held) {
+      if (heldRead(h, this.#notByGet)) continue;
+      const segs = h.segments.filter((seg) => seg !== "");
+      const [before, last] = [segs.at(-2), segs.at(-1)];
+      const search =
+        !h.write &&
+        h.kind === "rest" &&
+        h.method === "POST" &&
+        ((typeof last === "string" && searchSegment(last)) ||
+          (typeof before === "string" &&
+            searchSegment(before) &&
+            (typeof last !== "string" || (!changeText(last) && !readsAsPaying(last)))));
+      if (!search) for (const key of h.keys) writes.add(key);
+    }
+    return this.#constants.kept(idOf, writes);
   }
 
   /**
@@ -1725,6 +2247,31 @@ export class RecordingShapes {
     return this.#merged;
   }
 
+  /**
+   * Each operation with its id, in the order of their keys, and the id of each key merged into
+   * one: the description's ids, which the kept values of decision 61 are named by too.
+   * @returns {{ held: [Held, string][], idOf: Map<string, string> }}
+   */
+  #named() {
+    const sorted = [...this.#ops()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
+    /** @type {Set<string>} */
+    const ids = new Set();
+    /** @type {Map<string, string>} */
+    const idOf = new Map();
+    const held = sorted.map((h) => {
+      const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
+      const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
+      let id = base;
+      for (let n = 0; ids.has(id); n++) {
+        id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
+      }
+      ids.add(id);
+      for (const key of h.keys) idOf.set(key, id);
+      return /** @type {[Held, string]} */ ([h, id]);
+    });
+    return { held, idOf };
+  }
+
   /** Seen operations so far (the status bar's number). */
   get operations() {
     return this.#ops().length;
@@ -1750,29 +2297,25 @@ export class RecordingShapes {
    * @param {string} day  "YYYY-MM-DD" @returns {RecordedDescription}
    */
   description(day) {
-    const held = [...this.#ops()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
-    /** @type {Set<string>} */
-    const ids = new Set();
-    /** @type {Map<string, string>} */
-    const idOf = new Map();
+    const { held, idOf } = this.#named();
     /** @type {RecordedOperation[]} */
-    let operations = held.map((h) => {
-      const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
-      const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
-      let id = base;
-      for (let n = 0; ids.has(id); n++) {
-        id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
-      }
-      ids.add(id);
-      for (const key of h.keys) idOf.set(key, id);
-      return operationOf(h, id, this.#notByGet);
-    });
+    let operations = held.map(([h, id]) => operationOf(h, id, this.#notByGet));
     const derived = this.#derive.sources(operations, idOf);
+    const params = this.#derive.params(operations, idOf);
     operations = operations.map((op) => {
-      const { accept, ...rest } = op;
+      const { accept, contentType, ...rest } = op;
       // Test 2 for a kept media type, against every value the recording saw (behaviour 56).
-      const kept = accept !== undefined && !this.#origin.taints(accept) ? { accept } : {};
-      return { ...rest, ...kept, derived: derived.get(op.id) ?? [] };
+      const kept = {
+        ...(accept !== undefined && !this.#origin.taints(accept) ? { accept } : {}),
+        ...(contentType !== undefined && !this.#origin.taints(contentType) ? { contentType } : {}),
+      };
+      const derivedParams = params.get(op.id);
+      return {
+        ...rest,
+        ...kept,
+        derived: derived.get(op.id) ?? [],
+        ...(derivedParams ? { derivedParams } : {}),
+      };
     });
     operations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     let dropped = this.#dropped.size;
@@ -1783,6 +2326,7 @@ export class RecordingShapes {
       recorded: day,
       excluded: this.#excluded,
       ...(this.#telemetry > 0 && { telemetry: this.#telemetry }),
+      ...(!this.#cookie && { withoutCookie: /** @type {true} */ (true) }),
       dropped,
       operations: list,
     });
@@ -1815,10 +2359,17 @@ export class RecordingShapes {
     }
     // A derived value whose source read was left out above cannot be fetched.
     const kept = new Set(operations.map((op) => op.id));
-    operations = operations.map((op) => ({
-      ...op,
-      derived: op.derived.filter((d) => !("operation" in d.from) || kept.has(d.from.operation)),
-    }));
+    /** @param {{ from: import("./recorded-description.mjs").DerivedParam["from"] }} d */
+    const fetchable = (d) => !("operation" in d.from) || kept.has(d.from.operation);
+    operations = operations.map((op) => {
+      const { derivedParams, ...rest } = op;
+      const still = (derivedParams ?? []).filter(fetchable);
+      return {
+        ...rest,
+        derived: op.derived.filter(fetchable),
+        ...(still.length ? { derivedParams: still } : {}),
+      };
+    });
     return make(operations);
   }
 
@@ -1833,8 +2384,12 @@ export class RecordingShapes {
     this.#constants.clear();
     this.#replyStrings.clear();
     this.#replyFull = false;
+    this.#sentFirst.clear();
+    this.#handedOut.clear();
+    this.#handedFull = false;
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;
+    this.#cookie = false;
   }
 }

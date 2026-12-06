@@ -1604,10 +1604,9 @@ addTidyTask(async function test_form_owners_follow_reference_targets() {
 });
 
 // docs/specs/keyboard-logins.md, behaviour 14; security.md M92: an agent's list and its `f` hold
-// nothing of an extension's frame in the page, such as a password manager's menu, with the
-// feature on and the user's own `f` labelling that frame.
+// nothing of an extension's frame in the page, such as a password manager's menu, while the
+// user's own `f` labels that frame.
 addTidyTask(async function test_an_agents_list_has_nothing_from_an_extension_frame() {
-  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.keyboard_logins", true]] });
   const ext = await installFrameAddon();
   try {
     await mcp(true);
@@ -1637,6 +1636,5 @@ addTidyTask(async function test_an_agents_list_has_nothing_from_an_extension_fra
     }
   } finally {
     await ext.unload();
-    await SpecialPowers.popPrefEnv();
   }
 });

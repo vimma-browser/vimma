@@ -42,6 +42,8 @@ import {
   apiView,
   askForgetUnused,
   askKeepPicked,
+  keepRepicked,
+  askForgetRecording,
   askRemove,
   runApiRowKey,
 } from "./api-ops.mjs";
@@ -57,6 +59,7 @@ import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { tabAsleep } from "../services/TabSleep.sys.mjs";
+import { API_RECORD_PREF } from "../services/ApiRecorder.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { DownloadRows, DownloadWatch, downloadPickerKey } from "./download-ops.mjs";
 import { HostServices } from "./host-services.mjs";
@@ -105,12 +108,9 @@ import {
 import { AgentUi } from "./agent-ui.mjs";
 import { UpdateUi } from "./update-ui.mjs";
 import {
-  KEYBOARD_LOGINS_IDS,
-  KEYBOARD_LOGINS_NAMES,
   addonNames,
   addonOp,
   addonPickerItems,
-  keyboardLoginsOn,
   openAddonById,
   runCommandRow,
   sayAddon,
@@ -289,14 +289,13 @@ export function newWindowState(host, win, keymap, env) {
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    // docs/specs/keyboard-logins.md: no row of the login key or the command picker while their
-    // feature is off.
     help: new HelpOverlay(
       win,
       keymap,
       env.runnable,
       () => state.firefoxKeys?.status().on ?? [],
-      () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_NAMES),
+      // The recording row names a command that refuses while recorded APIs are off.
+      () => (Services.prefs.getBoolPref(API_RECORD_PREF, false) ? [] : ["api_record"]),
     ),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
@@ -313,8 +312,6 @@ export function newWindowState(host, win, keymap, env) {
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
       }),
-      // docs/specs/keyboard-logins.md: no `:login` or `:addoncommands` while their feature is off.
-      hidden: () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_IDS),
     }),
     tabStrip: null,
     toolbar: null,
@@ -326,12 +323,15 @@ export function newWindowState(host, win, keymap, env) {
     onMouseDown: (e) => {
       // A press the tab line takes leaves the labels and the focused block as they are
       // (docs/specs/tab-line-mouse.md behaviours 10 and 11).
+      // A click ends the guard after an automatic follow (hint-text-filter decision 10).
+      state.hintGuardUntil = 0;
       if (state.tabLine?.takes(e)) return;
       host._cancelHints(state);
       state.element.leave();
     },
     onWheel: (e) => host._hintsScrolled(state, e),
     hint: null,
+    hintGuardUntil: 0,
     element: new ElementFocus({
       overlay: hintOverlay,
       notify: (text) => state.notice.show(text),
@@ -405,8 +405,8 @@ export function newWindowState(host, win, keymap, env) {
       load: addonPickerItems,
       select: (id) => void sayAddon(state, openAddonById(win, id)),
       addon: (op, id) => addonOp(state, op, id),
-      // `c` opens the command picker only while keyboard logins are on (keyboard-logins 11).
-      hint: () => (keyboardLoginsOn() ? ADDON_COMMANDS_HINT : null),
+      // `c` opens the command picker (keyboard-logins behaviour 11).
+      hint: () => ADDON_COMMANDS_HINT,
     }),
     commandPicker: new CommandPicker(win, {
       select: (id) => void sayAddon(state, runCommandRow(win, id)),
@@ -494,10 +494,20 @@ export function newWindowState(host, win, keymap, env) {
       load: apiListRows,
       view: apiView,
       // docs/specs/recorded-apis.md behaviour 20: `p` in a seen list's view picks its
-      // operations; `k` there closes the list for the purpose prompt, and Esc on the prompt
+      // operations; Enter there closes the list for the purpose prompt, and Esc on the prompt
       // shows the picker again as it was.
       pick: apiPick,
       keep: (id, keep, pick) => {
+        // Decision 61: a kept service's marks are kept at once, and its view shows again.
+        if (pick.kept) {
+          keepRepicked(keep, pick, {
+            say: (text, options) => state.notice.show(text, options),
+            done: () => {
+              state.apiList.reread().catch((e) => console.error("vimma: api view", e));
+            },
+          });
+          return;
+        }
         state.apiList.close();
         askKeepPicked(keep, pick, {
           say: (text, options) => state.notice.show(text, options),
@@ -565,12 +575,18 @@ export function newWindowState(host, win, keymap, env) {
           });
           return;
         }
-        // docs/specs/recorded-apis.md behaviour 14: a seen list has no file to move aside.
+        // docs/specs/recorded-apis.md behaviour 14, decision 67: a recording that was not kept
+        // has no file to move aside; `d` asks before it forgets it, as `:api remove` does.
         if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
           const name = id.slice(SEEN_ID.length);
-          state.notice.show(`${name} is recorded, not kept: :api remove ${name} forgets it`, {
-            error: true,
-          });
+          state.apiList.close();
+          const said = askForgetRecording(
+            name,
+            (text, options) => state.notice.show(text, options),
+            (question, yes, no) => state.rename.ask(question, yes, no),
+            () => state.apiList.open(),
+          );
+          if (said) state.notice.show(said.text, { error: said.error, ms: said.ms });
           return;
         }
         state.apiList.close();

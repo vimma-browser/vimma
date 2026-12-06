@@ -140,11 +140,13 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/recorded-description.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-description.mjs");
   "chrome://browser/content/vimma/core/recorded-diff.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-diff.mjs");
   "chrome://browser/content/vimma/core/recorded-drift.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-drift.mjs");
+  "chrome://browser/content/vimma/core/recorded-export.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-export.mjs");
   "chrome://browser/content/vimma/core/recorded-index.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-index.mjs");
   "chrome://browser/content/vimma/core/recorded-propose.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-propose.mjs");
   "chrome://browser/content/vimma/core/recorded-request.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-request.mjs");
   "chrome://browser/content/vimma/core/recorded-shape.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-shape.mjs");
   "chrome://browser/content/vimma/core/recorded-uncovered.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-uncovered.mjs");
+  "chrome://browser/content/vimma/core/recorded-waiting.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-waiting.mjs");
   "chrome://browser/content/vimma/core/report.mjs": typeof import("../src/browser/base/content/vimma/core/report.mjs");
   "chrome://browser/content/vimma/core/restart.mjs": typeof import("../src/browser/base/content/vimma/core/restart.mjs");
   "chrome://browser/content/vimma/core/routes-file.mjs": typeof import("../src/browser/base/content/vimma/core/routes-file.mjs");
@@ -259,6 +261,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/services/AppLauncher.sys.mjs": typeof import("../src/browser/base/content/vimma/services/AppLauncher.sys.mjs");
   "chrome://browser/content/vimma/services/MozillaServices.sys.mjs": typeof import("../src/browser/base/content/vimma/services/MozillaServices.sys.mjs");
   "chrome://browser/content/vimma/services/Passwords.sys.mjs": typeof import("../src/browser/base/content/vimma/services/Passwords.sys.mjs");
+  "chrome://browser/content/vimma/services/SavedFile.sys.mjs": typeof import("../src/browser/base/content/vimma/services/SavedFile.sys.mjs");
   "chrome://browser/content/vimma/services/TabSleep.sys.mjs": typeof import("../src/browser/base/content/vimma/services/TabSleep.sys.mjs");
   "chrome://browser/content/vimma/services/ViewedDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ViewedDownloads.sys.mjs");
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mjs");

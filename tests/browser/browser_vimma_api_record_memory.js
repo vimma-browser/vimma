@@ -6,7 +6,7 @@
 // 23-recorded-apis.md RA5 and RA6, 09-privacy-defaults.md P13. A recording keeps no value: after
 // a stop, no value the traffic carried (a cookie, a query, a body, a header, a reply) is in the
 // seen list, the browser console or `:mcp log`, and no value of a script's request is in the
-// profile folder or the folder of config.toml.
+// profile folder, its waiting file included, or the folder of config.toml.
 
 "use strict";
 
@@ -69,6 +69,9 @@ addShopTask(async function no_value_of_the_traffic_is_kept() {
     const lang = "rawlang-b7f03";
     await shopCall(shop, "search", [query]);
     await shopCall(shop, "product", [7, lang]);
+    // A second language for the same read, so that lang is no value the site sends every time:
+    // decision 61 keeps an edition's value, such as a language, from a single request.
+    await shopCall(shop, "product", [8, "fi"]);
     // The session's one-use token goes out again as a header value.
     Assert.equal((await shopCall(shop, "favourite", [3])).status, 200, "a favourite");
     await shopCall(shop, "basket");
@@ -95,6 +98,14 @@ addShopTask(async function no_value_of_the_traffic_is_kept() {
       "moz-src:///browser/components/sessionstore/SessionSaver.sys.mjs",
     );
     await SessionSaver.run();
+    // The seen list's waiting file (decision 67) is in the walk too.
+    await ApiRecorder.saved();
+    Assert.ok(
+      await IOUtils.exists(
+        PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings", "shop.json"),
+      ),
+      "the seen list waits in the profile",
+    );
     const profile = PathUtils.profileDir;
     const control = PathUtils.join(profile, "record-memory-control.txt");
     await IOUtils.writeUTF8(control, "controlmarker_4c1e");

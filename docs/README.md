@@ -5,22 +5,22 @@ Where to read about what. Users start with the guide; contributors with
 
 ## To understand …, read …
 
-| To understand                                          | Read                                                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| What Vimma does and how to use it                      | [guide.md](guide.md), and [bindings.md](bindings.md) for every key (generated)                |
-| What Vimma does not do yet, or cannot                  | [limits.md](limits.md)                                                                        |
-| How the code is organised, and what talks to what      | [ARCHITECTURE.md](../ARCHITECTURE.md)                                                         |
-| How one flow runs through the code, step by step       | [architecture/](architecture/): keys, workspaces, config, tests, agents, releases, bumps      |
-| How to build, test and contribute                      | [CONTRIBUTING.md](../CONTRIBUTING.md)                                                         |
-| Where the project stands and what comes next           | [roadmap.md](roadmap.md)                                                                      |
-| Why a past decision was made                           | [adr/](adr/), the decision records below                                                      |
-| How a feature behaves, in detail                       | [specs/](specs/), grouped below; [specs/README.md](specs/README.md) for how a spec is written |
-| What each risky component may and must never do        | [security/](security/README.md); reporting a vulnerability: [SECURITY.md](../SECURITY.md)     |
-| Builds, CI, lanes, releases, signing keys and recovery | [runbook/](runbook/README.md)                                                                 |
-| Moving Vimma to a new Firefox release                  | [rebase.md](rebase.md)                                                                        |
-| What a pull request needs before it merges             | [review-checklist.md](review-checklist.md)                                                    |
-| How the built-in agent's models compare                | [agent-bench.md](agent-bench.md)                                                              |
-| How the Omarchy theme is read                          | [notes/omarchy-theming.md](notes/omarchy-theming.md)                                          |
+| To understand                                          | Read                                                                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| What Vimma does and how to use it                      | [guide.md](guide.md), [bindings.md](bindings.md) for every key and [config.md](config.md) for every setting (generated) |
+| What Vimma does not do yet, or cannot                  | [limits.md](limits.md)                                                                                                  |
+| How the code is organised, and what talks to what      | [ARCHITECTURE.md](../ARCHITECTURE.md)                                                                                   |
+| How one flow runs through the code, step by step       | [architecture/](architecture/): keys, workspaces, config, tests, agents, releases, bumps                                |
+| How to build, test and contribute                      | [CONTRIBUTING.md](../CONTRIBUTING.md)                                                                                   |
+| Where the project stands and what comes next           | [roadmap.md](roadmap.md)                                                                                                |
+| Why a past decision was made                           | [adr/](adr/), the decision records below                                                                                |
+| How a feature behaves, in detail                       | [specs/](specs/), grouped below; [specs/README.md](specs/README.md) for how a spec is written                           |
+| What each risky component may and must never do        | [security/](security/README.md); reporting a vulnerability: [SECURITY.md](../SECURITY.md)                               |
+| Builds, CI, lanes, releases, signing keys and recovery | [runbook/](runbook/README.md)                                                                                           |
+| Moving Vimma to a new Firefox release                  | [rebase.md](rebase.md)                                                                                                  |
+| What a pull request needs before it merges             | [review-checklist.md](review-checklist.md)                                                                              |
+| How the built-in agent's models compare                | [agent-bench.md](agent-bench.md)                                                                                        |
+| How the Omarchy theme is read                          | [notes/omarchy-theming.md](notes/omarchy-theming.md)                                                                    |
 
 ## Decision records
 
@@ -112,7 +112,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [ship-vimma-ctl](specs/ship-vimma-ctl.md).
 - **Agents and MCP:** [vimma-mcp](specs/vimma-mcp.md), [mcp-grants](specs/mcp-grants.md),
   [mcp-session-grants](specs/mcp-session-grants.md), [mcp-checkpoints](specs/mcp-checkpoints.md),
-  [mcp-consequence](specs/mcp-consequence.md), [mcp-drive](specs/mcp-drive.md),
+  [mcp-consequence](specs/mcp-consequence.md), [mcp-form-count](specs/mcp-form-count.md),
+  [mcp-drive](specs/mcp-drive.md),
   [mcp-forms](specs/mcp-forms.md), [builtin-agent](specs/builtin-agent.md),
   [builtin-agent-cli](specs/builtin-agent-cli.md), [agent-speed](specs/agent-speed.md),
   [agent-modules](specs/agent-modules.md), [agent-apis](specs/agent-apis.md),

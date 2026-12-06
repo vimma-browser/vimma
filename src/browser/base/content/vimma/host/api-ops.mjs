@@ -23,6 +23,8 @@ import {
   checkBasic,
   checkExpiry,
   checkToken,
+  exportPlan,
+  exportedNotice,
   parseApiCommand,
   recordQuestion,
   recordStopText,
@@ -37,18 +39,23 @@ import {
   baseQuestion,
   confirmQuestion,
   forgetTokenQuestion,
+  pickDefaultPurpose,
   pickKeepLabel,
+  pickKeptValues,
   pickState,
   removeQuestion,
   serviceView,
   shownName,
   tokenItems,
 } from "../core/api-list.mjs";
+import { isPostSearch } from "../core/recorded-propose.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
-import { replaceQuestion } from "../core/recorded-diff.mjs";
+import { keptAgainNotice, replaceQuestion } from "../core/recorded-diff.mjs";
+import { forgetRecordingQuestion } from "../core/recorded-waiting.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { saveToDownloads } from "../services/SavedFile.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { openUrl } from "./tab-ops.mjs";
 
@@ -164,14 +171,30 @@ export async function apiView(id) {
 
 /**
  * The picker of the seen list whose row is `id` (docs/specs/recorded-apis.md behaviour 20),
- * nothing marked, or why it does not open: only a stopped recording's seen list that no file has
- * is picked from.
+ * nothing marked, or of the kept recorded service whose row it is (decision 63), its operations
+ * marked; or why it does not open: only a stopped recording's seen list that no file has, and a
+ * kept recorded service, are picked from.
  * @param {string} id  the list's row id
  * @returns {Promise<{ state: PickState } | { error: string }>}
  */
 export async function apiPick(id) {
+  const stem = id.startsWith(SEEN_ID) ? null : serviceStem(id);
+  if (stem && id === serviceFileName(stem)) {
+    const kept = await ApiHost.keptPick(stem);
+    if ("error" in kept) return kept;
+    const { service, description } = kept;
+    return {
+      state: pickState(
+        stem,
+        description,
+        null,
+        { only: service.only, readOps: service.readOps },
+        isPostSearch,
+      ),
+    };
+  }
   if (!id.startsWith(SEEN_ID) || id.endsWith(".toml")) {
-    return { error: "only a seen list's operations are picked" };
+    return { error: "only a seen list's or a recorded service's operations are picked" };
   }
   const name = id.slice(SEEN_ID.length);
   const seen = ApiRecorder.seen(name);
@@ -181,32 +204,58 @@ export async function apiPick(id) {
   if (ApiRecorder.running?.name === name) {
     return { error: `the recording of ${name} still runs: :api record stop ends it` };
   }
-  return { state: pickState(name, seen.description, seen.constants) };
+  return { state: pickState(name, seen.description, seen.constants, null, isPostSearch) };
 }
 
 /**
- * `k` in the picker (recorded-apis behaviour 20, decision 8): the purpose prompt, then the keep
- * with no question, since marking the operations was the choice. A purpose the keep refuses is
- * asked for again with the text typed; Esc goes back to the picker with its marks.
+ * Enter in the picker of a kept recorded service (recorded-apis decisions 63 and 65): the marks kept at
+ * once, with no purpose prompt and no question, then `done`, which shows the service's view again.
+ * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
+ * @param {PickState} pick  the picker as it was, opened on a kept service
+ * @param {{ say: Say, done: () => void }} ui
+ * @returns {Promise<void>}
+ */
+export async function keepRepicked(keep, pick, ui) {
+  if (!pick.kept) return;
+  try {
+    const r = await ApiHost.keepRepicked(keep, pick.description, pick.kept);
+    if ("error" in r) ui.say(r.error, { error: true, ms: OUTCOME_MS });
+    else ui.say(r.notice || `kept ${keep.name}`, { ms: OUTCOME_MS });
+  } catch (e) {
+    console.error("vimma: api keep repicked", e);
+    ui.say(`${keep.name} could not be kept; nothing was written`, { error: true });
+  }
+  ui.done();
+}
+
+/**
+ * Enter in the picker (recorded-apis behaviour 20, decisions 8 and 65): the purpose prompt, then
+ * the keep with no question, since marking the operations was the choice. An empty purpose keeps
+ * with the site and the day it was recorded, which the placeholder names. A purpose the keep
+ * refuses is asked for again with the text typed; Esc goes back to the picker with its marks.
  * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
  * @param {PickState} pick  the picker as it was
  * @param {{ say: Say, prompt: (options: { label: string, value?: string,
  *   placeholder?: string, submit: (text: string) => void, escape?: () => void,
- *   dropHeld?: boolean }) => boolean,
+ *   dropHeld?: boolean, above?: string }) => boolean,
  *   back: () => void }} ui  `back`: the picker again, as it was
  * @param {string} [value]  the purpose typed before, when it is asked for again
  */
 export function askKeepPicked(keep, pick, ui, value = "") {
+  const fallback = pickDefaultPurpose(pick);
   ui.prompt({
     label: pickKeepLabel(pick),
+    // Behaviour 60: no question follows, so the values the keep writes are listed here.
+    above: pickKeptValues(pick),
     value,
-    placeholder: "what agents may use it for",
-    submit: (purpose) => {
+    placeholder: `what agents may use it for (Enter alone: ${fallback})`,
+    submit: (typed) => {
+      const purpose = typed.trim() === "" ? fallback : typed;
       ApiHost.keepPicked({ ...keep, purpose }, pick.description).then(
         (r) => {
           if ("error" in r) {
             ui.say(r.error, { error: true, ms: OUTCOME_MS });
-            if (r.purpose) askKeepPicked(keep, pick, ui, purpose);
+            if (r.purpose) askKeepPicked(keep, pick, ui, typed);
             return;
           }
           ui.say(r.notice || `kept ${keep.name}`, { ms: OUTCOME_MS });
@@ -220,17 +269,21 @@ export function askKeepPicked(keep, pick, ui, value = "") {
     // Esc alone goes back to the picker: a close for any other reason (a tab switch, another
     // question on the line) must not bring the modal list back over it (security review).
     escape: ui.back,
-    // `k` held in the picker would otherwise type the purpose.
+    // Enter held in the picker would otherwise keep with the default purpose at once.
     dropHeld: true,
   });
 }
 
 /**
- * The words `:api ` completes to (decision 62): its subcommands, with each service's name after
- * those that take one, and the removed ones after `restore`.
+ * The words `:api ` completes to (decision 62): every subcommand first, once each, so that a
+ * blank `:api ` lists them all within the command line's 20 candidates before any service
+ * exists; then each service's name after those that take one, and the removed ones after `restore`.
+ * Recording and export only while recorded APIs are on; `record` also with MCP off, since its
+ * refusal names `:mcp on`.
  * @returns {string[]}
  */
 export function apiCompletions() {
+  const recordedOn = Services.prefs.getBoolPref(API_RECORD_PREF, false);
   const names = ApiHost.rows.flatMap((r) => {
     const stem = serviceStem(r.fileName);
     return stem && /^[a-z][a-z0-9-]{0,31}$/.test(stem) ? [stem] : [];
@@ -238,7 +291,16 @@ export function apiCompletions() {
   return [
     "list",
     "add ",
+    // recorded-apis behaviours 1 and 4: one recording at a time. Beside `add`, the other way a
+    // service comes, so that both show in the list's first rows.
+    ...(recordedOn ? [ApiRecorder.running ? "record stop" : "record ", "export "] : []),
+    // Alone, `refresh` refreshes every kept service that is on (behaviour 65).
+    "refresh",
+    ...["token", "set", "rename", "log", "confirm", "keep", "drop", "remove", "restore"].map(
+      (verb) => `${verb} `,
+    ),
     ...["refresh", "token", "remove"].flatMap((verb) => names.map((n) => `${verb} ${n}`)),
+    ...names.map((n) => `token ${n} --forget`),
     // Behaviour 62: a try's calls are in the log as a kept service's are.
     ...[...new Set([...names, ...ApiHost.triedNames])].map((n) => `log ${n}`),
     // A kept service's name alone: a file with an error is refused.
@@ -250,13 +312,31 @@ export function apiCompletions() {
       `set ${s.name} ${s.enabled ? "off" : "on"}`,
       ...(s.proposed ? [] : [`set ${s.name} write on`]),
       `set ${s.name} write off`,
+      `set ${s.name} write_allowance ${s.writeAllowance ? "off" : "on"}`,
+      // recorded-apis behaviour 42: a recorded service's only; both while the file names none.
+      ...(recordedOn && s.source === "recorded"
+        ? (s.sharedSignIn ?? null) === null
+          ? [`set ${s.name} shared_sign_in on`, `set ${s.name} shared_sign_in off`]
+          : [`set ${s.name} shared_sign_in ${s.sharedSignIn ? "off" : "on"}`]
+        : []),
       ...["purpose ", "sites ", "max_chars ", "only +", "only -", "base "].map(
         (key) => `set ${s.name} ${key}`,
       ),
     ]),
     ...ApiHost.removedNames.map((n) => `restore ${n}`),
-    // recorded-apis behaviours 1 and 4: one recording at a time.
-    ...(ApiRecorder.enabled ? [ApiRecorder.running ? "record stop" : "record "] : []),
+    // recorded-api-export behaviour 1: the recorded services, kept or seen, but the one that
+    // still records, while the feature is on (the export refuses otherwise); MCP plays no part.
+    ...(recordedOn
+      ? [
+          ...new Set([
+            ...ApiHost.services.filter((s) => s.source === "recorded").map((s) => s.name),
+            ...ApiRecorder.seenNames,
+          ]),
+        ]
+          .filter((n) => n !== ApiRecorder.running?.name)
+          .sort()
+          .map((n) => `export ${n}`)
+      : []),
     // Behaviour 59: `remove` ends a try as `drop` does.
     ...["keep", "drop", "remove"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
   ];
@@ -316,6 +396,55 @@ export function askRemove(fileName, say, ask, after = () => {}) {
           },
         );
     });
+  return null;
+}
+
+/**
+ * `:api remove <name>` and `d` on a recording that was not kept (docs/specs/recorded-apis.md
+ * behaviour 14, decision 67): asks y/N, since a forget cannot be undone as a removed file's move
+ * aside can, and forgets it on `y` unless a new recording of the name replaced it meanwhile.
+ * @param {string} name
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiUi["ask"]} ask
+ * @param {() => void} [after]  runs once the question is answered or refused, either way
+ * @returns {{ text: string, error: boolean, ms: number } | null}
+ */
+export function askForgetRecording(name, say, ask, after = () => {}) {
+  const seen = ApiRecorder.seen(name);
+  if (!seen || !ApiHost.hasSeen(name)) {
+    return { text: `${name}: no recording waits under that name`, error: true, ms: OUTCOME_MS };
+  }
+  if (!ask)
+    return { text: `${name}: no question line in this window`, error: true, ms: OUTCOME_MS };
+  const asked = ask(
+    forgetRecordingQuestion(name, seen.description.operations.length),
+    () => {
+      if (ApiRecorder.seen(name) !== seen) {
+        say(`${name}: a new recording replaced it meanwhile; nothing was forgotten`, {
+          error: true,
+          ms: OUTCOME_MS,
+        });
+      } else if (ApiHost.forgetSeen(name)) {
+        say(`${name}: recording forgotten`, { ms: OUTCOME_MS });
+      } else {
+        say(`${name}: kept or gone meanwhile; nothing was forgotten`, { ms: OUTCOME_MS });
+      }
+      after();
+    },
+    () => {
+      say(`${name}: nothing forgotten`, { ms: OUTCOME_MS });
+      after();
+    },
+  );
+  // The question line does not show over a page in DOM fullscreen.
+  if (!asked) {
+    after();
+    return {
+      text: `${name}: cannot ask now (another question is open, or full screen); nothing was done`,
+      error: true,
+      ms: OUTCOME_MS,
+    };
+  }
   return null;
 }
 
@@ -606,7 +735,8 @@ function askPlan(plan, say, choose) {
     answered = true;
     fn();
   };
-  const keep = once(() => tell(`${name}: the kept description stays`, false));
+  // Decision 60: `n` names what is still stale, since the user recorded again to clear it.
+  const keep = once(() => tell(keptAgainNotice(name, plan.stale), false));
   const asked = choose(
     replaceQuestion({
       name,
@@ -776,6 +906,16 @@ export function runApi(win, text, say, ui = {}) {
   }
   if (command.kind === "record") return askRecord(win, command.name, say, choose);
   if (command.kind === "record-stop") return stopRecording(say, choose);
+  if (command.kind === "export") {
+    exportApi(command.name).then(
+      (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
+      (e) => {
+        console.error("vimma: :api export failed", e);
+        say(`api export: ${command.name} could not be exported`, { error: true, ms: OUTCOME_MS });
+      },
+    );
+    return null;
+  }
   if (command.kind === "refresh" && command.name === null) return refreshAll(say);
   // Every kind left names its service: only `refresh` may name none, and that returned above.
   const name = /** @type {string} */ (command.name);
@@ -884,9 +1024,10 @@ export function runApi(win, text, say, ui = {}) {
       const said = ApiHost.drop(name);
       return { text: said.text, error: said.error, ms: OUTCOME_MS };
     }
-    // docs/specs/recorded-apis.md behaviour 14: a seen list is in memory only; it goes at once.
-    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.forgetSeen(name)) {
-      return { text: `${name}: seen list forgotten`, error: false, ms: OUTCOME_MS };
+    // docs/specs/recorded-apis.md behaviour 14, decision 67: a recording that was not kept is
+    // asked about, since nothing brings it back.
+    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.hasSeen(name)) {
+      return askForgetRecording(name, say, ask);
     }
     if (!ApiHost.rows.some((r) => r.fileName === fileName)) {
       const names = ApiHost.rows.map((r) => serviceStem(r.fileName) ?? r.fileName);
@@ -974,6 +1115,38 @@ function refreshOne(name, say) {
       });
     },
   );
+}
+
+/**
+ * `:api export <name>` (docs/specs/recorded-api-export.md behaviours 1 to 5): the recorded
+ * service's description as an OpenAPI document in the download folder, a new file each time,
+ * listed as the user's own download. Nothing is asked, since the user typed it, and nothing
+ * reaches the agent gate, `:mcp log` or a model: no agent command or tool leads here.
+ * @param {string} name
+ * @returns {Promise<{ text: string, error: boolean }>} the notice
+ */
+async function exportApi(name) {
+  const source = await ApiHost.exportSource(name);
+  if ("error" in source) return { text: `api export: ${source.error}`, error: true };
+  const plan = exportPlan(name, source.description);
+  if ("refused" in plan) return { text: `api export: ${plan.refused}`, error: true };
+  try {
+    const { file, dir, listed } = await saveToDownloads(
+      plan.fileName,
+      plan.text,
+      "application/json",
+    );
+    const text = exportedNotice(name, plan, file, dir);
+    return listed
+      ? { text, error: false }
+      : { text: `${text} · it could not be listed in the downloads`, error: true };
+  } catch (e) {
+    console.error("vimma: :api export could not write its file", e);
+    return {
+      text: `api export: the file could not be written: ${/** @type {Thrown} */ (e)?.message ?? e}`,
+      error: true,
+    };
+  }
 }
 
 /**

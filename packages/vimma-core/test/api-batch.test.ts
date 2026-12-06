@@ -124,7 +124,16 @@ describe("a batch's arguments (behaviour 38)", () => {
     ]);
     expect(
       errorsOf({ service: "github", calls: [label(1), { ...label(2), args: [1], body: "x" }] }),
-    ).toEqual(["calls[1].args must be an object of parameters", "calls[1].body must be an object"]);
+    ).toEqual([
+      "calls[1].args must be an object of parameters",
+      "calls[1].body must be an object, or a list of objects",
+    ]);
+    expect(
+      errorsOf({ service: "github", calls: [label(1), { ...label(2), body: [{ a: 1 }] }] }),
+    ).toEqual([]);
+    expect(
+      errorsOf({ service: "github", calls: [label(1), { ...label(2), body: [{ a: 1 }, 2] }] }),
+    ).toEqual(["calls[1].body must be an object, or a list of objects"]);
     expect(
       errorsOf({ service: "github", calls: [label(1), { ...label(2), method: "DELETE" }] }),
     ).toEqual(['unknown field "args.calls[1].method"']);

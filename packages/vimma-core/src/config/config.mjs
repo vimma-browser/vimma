@@ -38,7 +38,7 @@ import {
   isHexColor,
   normalizeHex,
 } from "./theme.mjs";
-import { resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
+import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
 import {
   formatPath,
   locateKeys,
@@ -63,7 +63,7 @@ import {
   quarantineProblem,
   resolveDownloadDir,
 } from "../agent/agent-downloads.mjs";
-import { resolveSearch, validateSearch } from "./search.mjs";
+import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.mjs";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
@@ -73,6 +73,7 @@ import {
   modelProblem,
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
+import { hasUnsafeTargetChar } from "../ui/addon-run.mjs";
 import { API_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
@@ -126,6 +127,8 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  *   (0.6), docs/specs/tiling-layouts.md; `maxSplits` is `max_splits`,
  *   docs/specs/multiple-splits.md; `newTab` is `new_tab`, docs/specs/new-tab-in-split.md
  * @property {string} hintChars                          `[modal] hint_chars`
+ * @property {"label" | "text"} hintFilter               `[modal] hint_filter`
+ *   (docs/specs/hint-text-filter.md)
  * @property {SiteRule[]} sites                          `[sites."<host>"]` in file order
  * @property {Route[]} routes                            `[[routes]]` in file order
  * @property {{ defaultWorkspace: string | null }} routing  `[routing]`, app-routes
@@ -246,7 +249,8 @@ export const CONTAINER_ICONS = [
   "circle",
   "fence",
 ];
-const TOP_KEYS = [
+/** config.toml's top-level tables. */
+export const TOP_KEYS = [
   "keys",
   "modal",
   "unbind",
@@ -311,14 +315,12 @@ const PASSWORDS_KEYS = ["save", "fill_on_load", "manager", "fill_command"];
  */
 const MAX_LOGIN_SETTING = 128;
 
+const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "hint_filter", "insert_editing"];
 /**
- * The defaults of `[passwords] manager` and `fill_command` (docs/specs/keyboard-logins.md
- * behaviours 2 and 7). Kept here rather than in DEFAULT_CONFIG while
- * `vimma.feature.keyboard_logins` is unfinished, so defaults.toml and the `:config` template do
- * not list keys that change nothing yet (CONTRIBUTING.md, "Unfinished features").
+ * `[modal] hint_filter` (docs/specs/hint-text-filter.md, behaviour 1): what typing in hint mode
+ * narrows by, the labels or the targets' text.
  */
-export const LOGIN_DEFAULTS = Object.freeze({ manager: "auto", fillCommand: "" });
-const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "insert_editing"];
+export const HINT_FILTER_MODES = Object.freeze(["label", "text"]);
 const FIREFOX_KEYS = ["disable", "enable"];
 const FIREFOX_DISABLE = 'must be "all" or a list of keys like "ctrl+w"';
 /** The top-level key older files carry: accepted with any value and ignored (#1379). */
@@ -458,6 +460,36 @@ const AGENT_PROVIDER_KEYS = [
 ];
 /** An agent CLI provider's keys (docs/specs/builtin-agent-cli.md, Behaviour 2). */
 const AGENT_CLI_KEYS = ["name", "kind", "cli", "model", "max_minutes"];
+
+/**
+ * Every setting the parser takes, by table, from the same lists it checks against. docs/config.md
+ * must have a row for each (tools/config-reference). Tables whose keys you choose, such as
+ * `[keys]`, `[modal.<mode>]`, `[unbind]`, `[addons.keys]` and `[search.aliases]`, are not here.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const CONFIG_SETTINGS = Object.freeze({
+  modal: MODAL_KEYS,
+  firefox: FIREFOX_KEYS,
+  "workspaces.<name>": WORKSPACE_KEYS,
+  theme: THEME_KEYS.filter((k) => k !== "colors"),
+  panes: PANES_KEYS,
+  "sites.<host>": SITE_KEYS,
+  routes: ROUTE_KEYS,
+  routing: ROUTING_KEYS,
+  bookmarks: BOOKMARKS_KEYS,
+  private: PRIVATE_KEYS,
+  mcp: MCP_KEYS,
+  ui: UI_KEYS,
+  search: SEARCH_KEYS.filter((k) => k !== "aliases"),
+  updates: UPDATES_KEYS,
+  agent: AGENT_KEYS.filter((k) => k !== "providers"),
+  "agent.providers": [...new Set([...AGENT_PROVIDER_KEYS, ...AGENT_CLI_KEYS])],
+  panel: PANEL_KEYS,
+  scroll: SCROLL_KEYS,
+  statusbar: STATUSBAR_KEYS,
+  tabs: TABS_KEYS,
+  passwords: PASSWORDS_KEYS,
+});
 /**
  * Keys that would make config.toml name a program, its arguments or its environment: a file
  * users copy from others must never run a command (security.md F3; builtin-agent-cli C4).
@@ -631,6 +663,11 @@ function validate(raw, warnings = []) {
         if (typeof v !== "string") typeError(path, v, "a string");
         else if (!isHintCharset(v)) {
           fail(path, "must be at least 2 distinct characters, none uppercase or whitespace");
+        }
+      } else if (key === "hint_filter") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!HINT_FILTER_MODES.includes(v)) {
+          fail(path, 'must be "label" or "text"', closest(v, HINT_FILTER_MODES));
         }
       } else if (key === "insert_editing") {
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -958,6 +995,9 @@ function validate(raw, warnings = []) {
         else if ([...v].length < min || [...v].length > MAX_LOGIN_SETTING) {
           fail(path, `must be ${min} to ${MAX_LOGIN_SETTING} characters`);
         } else if (hasControl(v)) fail(path, "must not contain control characters");
+        else if (hasUnsafeTargetChar(v)) {
+          fail(path, "must not contain a control or invisible character");
+        }
       } else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1502,6 +1542,9 @@ function resolveFirefox(firefox) {
 export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
   const theme = user.theme ?? {};
   const defTheme = /** @type {Required<NonNullable<UserConfig["theme"]>>} */ (DEFAULT_CONFIG.theme);
+  const defPasswords = /** @type {Required<NonNullable<UserConfig["passwords"]>>} */ (
+    DEFAULT_CONFIG.passwords
+  );
   /** @type {Record<string, string>} */
   const colors = {};
   for (const [k, v] of Object.entries(theme.colors ?? {}))
@@ -1541,6 +1584,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       newTab: user.panes?.new_tab ?? "alone",
     },
     hintChars: /** @type {string | undefined} */ (user.modal?.hint_chars) ?? DEFAULT_HINT_CHARS,
+    hintFilter: /** @type {"label" | "text" | undefined} */ (user.modal?.hint_filter) ?? "label",
     sites: (siteOrder ?? Object.keys(user.sites ?? {})).map((match) => ({
       match,
       insert: /** @type {NonNullable<UserConfig["sites"]>} */ (user.sites)[match]?.insert ?? "auto",
@@ -1579,8 +1623,8 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
     passwords: {
       save: user.passwords?.save ?? true,
       fillOnLoad: user.passwords?.fill_on_load ?? true,
-      manager: user.passwords?.manager ?? LOGIN_DEFAULTS.manager,
-      fillCommand: user.passwords?.fill_command ?? LOGIN_DEFAULTS.fillCommand,
+      manager: user.passwords?.manager ?? defPasswords.manager,
+      fillCommand: user.passwords?.fill_command ?? defPasswords.fill_command,
     },
     search: resolveSearch(user.search),
     updates: { check: user.updates?.check ?? true },

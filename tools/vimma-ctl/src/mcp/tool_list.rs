@@ -905,9 +905,20 @@ fn api_call_tool() -> Value {
                     "args",
                     object_property("Path and query parameters by name."),
                 ),
+                // recorded-apis decision 53: some sites' pages send a list of objects.
                 (
                     "body",
-                    object_property("The request body, for an operation that takes one."),
+                    object([
+                        ("type", Value::Array(vec![text("object"), text("array")])),
+                        ("items", object([("type", text("object"))])),
+                        (
+                            "description",
+                            text(
+                                "The request body, for an operation that takes one: an object, \
+                                 or a list of objects where vimma_api_find shows an array.",
+                            ),
+                        ),
+                    ]),
                 ),
                 ("calls", calls),
                 ("fields", fields),
@@ -1125,6 +1136,34 @@ mod tests {
                 panic!("{name}: no properties")
             };
             assert!(props.keys().all(|k| !k.contains("record")), "{name}");
+        }
+    }
+
+    /// docs/specs/recorded-api-export.md behaviour 5: only the user's `:api export` writes an
+    /// export, so no tool is named for one and no tool takes an argument that asks for one.
+    #[test]
+    fn no_tool_takes_an_argument_that_asks_for_an_export() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        for tool in &list {
+            let name = match tool.get("name") {
+                Some(Value::String(n)) => n.clone(),
+                _ => panic!("{tool}"),
+            };
+            assert!(
+                !name.contains("export") && !name.contains("openapi"),
+                "{name}"
+            );
+            let Value::Object(props) = at(tool, &["inputSchema", "properties"]) else {
+                panic!("{name}: no properties")
+            };
+            assert!(
+                props
+                    .keys()
+                    .all(|k| !k.contains("export") && !k.contains("openapi")),
+                "{name}"
+            );
         }
     }
 

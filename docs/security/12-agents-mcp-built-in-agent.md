@@ -68,8 +68,10 @@ a form sent under a grant without a question, or under an `a` allowance, has no 
 page text, tool result, element list, screenshot or step line, and not the text that comes with
 the model's tool calls, which most often restates the page. A final reply may still quote what a
 page said, an injection included: a reopened or cleared conversation sends it to the model again
-as the agent's own earlier words, so a page that steered one task can steer a later one through
-its reply. The hosts are a partial history of the agent workspace. They are not in Sync, the
+as a note of Vimma's that names it an earlier reply which may quote web pages, never as the
+model's own words (agent-chat-v2 V33), so a later task reads it as page text; a model that
+follows such text anyway can still be steered by it. The hosts are a partial history of the
+agent workspace. They are not in Sync, the
 session store or `about:logins`. With a desktop keyring a copied profile does not reveal them;
 without one, or while it does not answer, they are as safe as saved passwords. A deleted file is
 removed, not overwritten. A reopened or cleared conversation sends its provider the stored text
@@ -475,7 +477,12 @@ for the user.
   read back **must** be checked
   (version, a UUID id, known entry kinds, a provider of a known kind with an http or https
   endpoint) and fields it does not know dropped. A reopened conversation, and one whose context
-  is cleared, **must** send the model only those entries, with no grant until a task is sent.
+  is cleared, **must** send the model only those entries, with no grant until a task is sent,
+  and each stored reply as a note of Vimma's, never as the model's own message. An agent CLI's
+  task text **must** label each stored reply and summary `Vimma:`, never `User:`, and an
+  entry's text **must** lose the line that opens the user's new message and have its later
+  lines indented, so that a reply quoting a page can neither pose as that message nor start a
+  turn of its own.
   [`test_stored_file_is_encrypted_and_holds_no_tool_output`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_nothing_written_in_clear_when_it_cannot_be_encrypted`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_without_a_keyring_it_is_stored_with_the_saved_passwords_key`](../../tests/browser/browser_vimma_agent_store_keyring.js),
@@ -483,6 +490,9 @@ for the user.
   [`test_a_keyring_file_waits_for_its_keyring`](../../tests/browser/browser_vimma_agent_store_keyring.js),
   [`test_reopened_conversation_starts_with_a_clean_context`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_clear_context`](../../tests/browser/browser_vimma_agent_store.js),
+  [`a reopened conversation sends messages, replies and summaries, each reply as a note`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`a stored conversation's replies and summaries are labelled as Vimma's notes`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`a stored reply cannot stand in for the user's message or a turn`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_only_the_final_reply_is_stored_and_temp_files_go`](../../tests/browser/browser_vimma_agent_store.js),
   [`a long conversation keeps its newest entries within MAX_RECORD_BYTES`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a single entry over MAX_RECORD_BYTES is cut`](../../packages/vimma-core/test/agent-store.test.ts),
@@ -513,8 +523,15 @@ for the user.
   download answered late does. A stopped task's lines stay in the file while it finishes. A
   write's line is stored when its call ends, so a crash while it is out leaves none. It
   **must not** hold page text, the page's total, a button's text, a field's name or value, a
-  download's or a save's name, a request body or text the model wrote. A task keeps at most 50
-  lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
+  download's or a save's name, a request body or text the model wrote. The writes a standing
+  allowance covered in a running task **must** be one line for that allowance, rewritten with
+  their count and statuses as each ends
+  (`POST shop.example/api/basket/lines: 43 writes under m, all → 200`; the operation's path
+  template from the host, a published service's base path first, cut at 80 characters between
+  characters, every character but letters, digits, `._~%/{}-` percent-encoded as its UTF-8
+  bytes; a host Vimma does not show is said as `POST to a host not shown`), so that they never
+  push a checkpoint's line out of the 50 (agent-chat-v2 V32). A task keeps at most 50 lines,
+  then `and N more`; a line is stored when the user answers, so it survives a crash,
   goes to the task the question was asked in even when answered after it ended, and a reopened
   conversation shows it under the task's summary and sends it to the model in the summary's
   note.
@@ -524,6 +541,9 @@ for the user.
   [`an API write's path cannot close Vimma's note or carry spaces`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a line answered after its task ended joins that task's record, within the cap`](../../packages/vimma-core/test/agent-store.test.ts),
   [`at most 50 lines a task, then one that counts the rest`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`the covered writes of one allowance are one line with their count and statuses`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`a payment after 60 covered writes is kept in the task's 50 lines`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`test_covered_writes_are_one_line_and_leave_room_for_a_checkpoint`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js),
   [`a reply's status, also a redirect's and one whose body the result refused`](../../packages/vimma-core/test/api-agent.test.ts),

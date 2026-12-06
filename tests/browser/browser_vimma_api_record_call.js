@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 22 to 28, 31, 33, 65 and 67, decisions 9, 11, 21,
-// 26, 43 and 45.
+// Spec: docs/specs/recorded-apis.md, behaviours 22 to 28, 31, 33, 64, 65 and 67, decisions 9,
+// 11, 21, 26, 42, 43 and 45.
 // A read of a kept recorded service of the fixture shop (head_vimma_api_record.js) is sent from
 // the parent with the cookies of the call's container: the agent workspace's own for an MCP
 // agent, a conversation's own for a conversation, and no other. Under a grant no read asks, the
@@ -51,7 +51,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 );
 const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
   ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
-const { questionLine } = ChromeUtils.importESModule(
+const { questionLine, ranNotice } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 const { descriptionText } = ChromeUtils.importESModule(
@@ -292,10 +292,23 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
     const c = await agentClient();
     await grant(c);
     const asked = AgentGate.waiting.length;
+    // The user's notice says the call was not made, where, and why (behaviour 24).
+    /** @type {string[]} */
+    const ran = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "ran") ran.push(ranNotice(e, Infinity, 0));
+    };
+    AgentGate.addListener(onGate);
     const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
+    AgentGate.removeListener(onGate);
     Assert.equal(r.error?.code, "failed");
     Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
     Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
+    Assert.deepEqual(ran, [
+      "shop-agent did not call the shop API at example.com: not signed in on example.com in the " +
+        "agent workspace",
+    ]);
     const one = conversation("lone");
     try {
       await Assert.rejects(
@@ -315,6 +328,36 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
   });
 });
 
+// Behaviour 24, M1: without a grant a refusal is said after the question; after a yes,
+// a notice of its own tells them the call was not made, where and why.
+addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
+  await withKeptShop({}, async () => {
+    const c = await agentClient();
+    /** @type {string[]} */
+    const told = [];
+    /** @param {GateEvent | undefined} e */
+    const onGate = (e) => {
+      if (e?.kind === "notice") told.push(e.text);
+    };
+    AgentGate.addListener(onGate);
+    try {
+      const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
+      await until(() => AgentGate.waiting.length > 0, "M1's question");
+      Assert.deepEqual(told, [], "nothing said before the answer");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.deepEqual(told, [
+        "the shop API at example.com was not called: not signed in on example.com in the agent " +
+          "workspace",
+      ]);
+    } finally {
+      AgentGate.removeListener(onGate);
+      c.close();
+    }
+  });
+});
+
 // Behaviour 24, step 5: the cookie check is made again after the question's yes, since the
 // cookies can go while it waits.
 addShopTask(async function cookies_gone_while_the_question_waited_send_nothing() {
@@ -329,6 +372,126 @@ addShopTask(async function cookies_gone_while_the_question_waited_send_nothing()
     Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
     Assert.deepEqual(await usersSeen(), [], "nothing was sent");
     c.close();
+  });
+});
+
+/**
+ * Records the shop's search and a product in the agent workspace as it stands (signed in or
+ * not), stops, and keeps both reads by an agent's proposal under a grant: what `k` writes.
+ * Returns the agent's connection and the stopped recording's description.
+ */
+async function recordAndKeepReads() {
+  const tab = await openShop();
+  await startShopRecording(tab);
+  Assert.equal((await shopCall(tab, "search", ["oat"])).status, 200, "a search");
+  Assert.equal((await shopCall(tab, "product", [1])).status, 200, "a product");
+  await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+  await typeShopCommand("api record stop");
+  const seen = await untilShopStopped();
+  const c = await agentClient();
+  await grant(c);
+  const id = c.request("agent-api-propose", {
+    name: "shop",
+    purpose: "weekly groceries",
+    only: ["get-api-search", "get-api-products-p1"],
+  });
+  const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+  AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+  Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+  return { c, description: seen.description };
+}
+
+/** The cookies the container `userContextId` holds for the shop's site. @param {number} id */
+const shopCookies = (id) =>
+  Services.cookies.getCookiesFromHost("example.com", { userContextId: id }).length;
+
+// Decision 57: a site that sets no cookie (S-kaupat with only the necessary ones) is recorded
+// without one, and its kept service is called from a container that holds none, signed out as
+// the recording was, without the refusal of behaviour 24 and without a question under a grant.
+addShopTask(async function a_service_recorded_without_a_cookie_is_called_without_one() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      signOutShop(shopAgentContainer());
+      const { c, description } = await recordAndKeepReads();
+      Assert.equal(description.withoutCookie, true, "the recording sent no cookie");
+      Assert.equal(shopCookies(shopAgentContainer()), 0, "the container holds none");
+      const before = (await shopLog()).length;
+      const found = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-search",
+        args: { q: "bread" },
+      });
+      Assert.equal(found.result?.status, 200, `the search is sent: ${JSON.stringify(found)}`);
+      Assert.stringContains(JSON.stringify(found.result ?? null), "Rye bread", "and answered");
+      Assert.equal(AgentGate.waiting.length, 0, "without a question under a grant");
+      const sent = (await shopLog()).slice(before);
+      Assert.deepEqual(
+        sent.map((r) => `${r.method} ${r.path} ${r.query} ${r.user} ${r.status}`),
+        ["GET /api/search q=bread null 200"],
+        "signed out, as the recording was",
+      );
+      // A conversation whose container never opened the site is not asked behaviour 41's
+      // question: its call goes from its own container, signed out.
+      const one = conversation("cookieless");
+      try {
+        const own = await one.call({ operation: "get-api-search", args: { q: "oat" } });
+        Assert.equal(/** @type {{ status?: number }} */ (own).status, 200, "the conversation's");
+        Assert.equal(AgentGate.waiting.length, 0, "no sign-in question");
+        Assert.equal((await shopLog()).at(-1)?.user, null, "signed out");
+      } finally {
+        await one.close();
+      }
+      // A container that does hold the site's cookie still sends it.
+      await signInShop(shopAgentContainer(), "ann");
+      const signed = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-search",
+        args: { q: "tea" },
+      });
+      Assert.equal(signed.result?.status, 200);
+      Assert.equal((await shopLog()).at(-1)?.user, "ann", "with the container's session");
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      ApiHost.forgetTriesForTests();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+});
+
+// Decision 57: a recording whose requests carried the site's cookie keeps behaviour 24's rule:
+// its kept service is refused, with nothing sent, from a container that holds none.
+addShopTask(async function a_service_recorded_with_a_cookie_still_needs_one() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const { c, description } = await recordAndKeepReads();
+      Assert.equal(description.withoutCookie, undefined, "the recording sent a cookie");
+      signOutShop(shopAgentContainer());
+      const before = (await shopLog()).length;
+      const r = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-search",
+        args: { q: "bread" },
+      });
+      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.equal((await shopLog()).length, before, "nothing was sent");
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      ApiHost.forgetTriesForTests();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
   });
 });
 
@@ -486,7 +649,7 @@ addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_
         );
         Assert.equal(
           questionLine(q, { grantMinutes: 0 }).hint,
-          "y send it · m this and 50 more post-api-list-items · n stop · :mcp request shows it whole",
+          "y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole",
         );
         AgentGate.answer(q.id, { kind: "once" });
         Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);
@@ -640,6 +803,87 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
   });
 });
 
+// Behaviour 19, agent-apis behaviour 55: a widening tried on a kept file with writes on reads
+// only until it is kept: a write it adds is refused alone and in a batch, before anything is
+// asked or sent, while the kept file's own write still asks and is sent after a yes.
+addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
+  await withKeptShop(
+    { keep: { only: [...READS, LIST_WRITE], write: true, list: true } },
+    async () => {
+      await signInShop(shopAgentContainer(), "ann");
+      const c = await agentClient();
+      await grant(c);
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: "weekly groceries",
+        only: [LIST_PATCH],
+      });
+      const q = await proposalQuestion(c, id);
+      Assert.ok(q, "the widening is asked");
+      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      Assert.equal((await c.response(id)).result?.widened, "shop");
+      const patch = { operation: LIST_PATCH, args: { p1: "1" }, body: { quantity: 2 } };
+      // Requested, not awaited: a write that were asked would wait for an answer, and the task
+      // would time out instead of failing here.
+      const refused = async (/** @type {Record<string, unknown>} */ call) => {
+        const rid = c.request("agent-api-call", { service: "shop", ...call });
+        /** @type {{ r: { error?: { code?: string, message?: string } } | null }} */
+        const got = { r: null };
+        c.response(rid).then((x) => (got.r = x));
+        await until(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
+        Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
+        return got.r ?? {};
+      };
+      const one = await refused(patch);
+      Assert.equal(one.error?.code, "invalid-args");
+      Assert.stringContains(one.error?.message ?? "", "reads only");
+      Assert.stringContains(one.error?.message ?? "", ":api keep shop");
+      const batch = await refused({ calls: [listWrite(1), patch] });
+      Assert.equal(batch.error?.code, "invalid-args");
+      Assert.stringContains(batch.error?.message ?? "", "calls[1]: ");
+      Assert.stringContains(batch.error?.message ?? "", "reads only");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+      // The kept file's own write is as it was: asked, and sent after the yes.
+      const kept = c.request("agent-api-call", { service: "shop", ...listWrite(1) });
+      await until(() => AgentGate.waiting.length > 0, "the kept write asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      Assert.equal((await c.response(kept)).result?.status, 200);
+      Assert.deepEqual(await usersSeen(), ["ann"], "the kept write was sent");
+      c.close();
+    },
+  );
+});
+
+// Behaviour 65, decision 59, RA9: a read's path arguments are read for behaviour 8's words as
+// the address they make, as a recording reads an address: one that a recording would leave out
+// is refused before anything is asked or sent, under a grant too; a product's id still reads.
+addShopTask(async function a_reads_path_argument_that_names_orders_or_payment_is_refused() {
+  await withKeptShop({}, async () => {
+    await signInShop(shopAgentContainer(), "ann");
+    const c = await agentClient();
+    await grant(c);
+    const product = await c.call("agent-api-call", {
+      service: "shop",
+      operation: "get-api-products-p1",
+      args: { p1: "1" },
+    });
+    Assert.equal(product.result?.status, 200, "a product's id still reads");
+    const before = (await shopLog()).length;
+    for (const p1 of ["orders", "saved-cards", "payment-methods", "%6Frders"]) {
+      const r = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-products-p1",
+        args: { p1 },
+      });
+      Assert.equal(r.error?.code, "invalid-args", `${p1} is refused`);
+      Assert.stringContains(String(r.error?.message), "nothing was sent", p1);
+      Assert.equal(AgentGate.waiting.length, 0, `${p1}: nothing was asked`);
+    }
+    Assert.equal((await shopLog()).length, before, "the shop saw nothing");
+    c.close();
+  });
+});
+
 // Behaviour 65, decision 43, RA18: a shop's product tiles under `/products/card` are recorded as
 // a read, which runs under a grant without a question, and a basket under `checkout` as a write,
 // which asks; a checkout of any other path still leaves no shape.
@@ -679,7 +923,11 @@ addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks()
         only: ["get-api-products-card", "post-checkout-cart-add"],
       });
       const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
-      Assert.stringContains(textOf(q), "post-checkout-cart-add", "the question names the write");
+      Assert.stringContains(
+        textOf(q),
+        "1 change, asked each time (POST /checkout/cart/add)",
+        "the question names the write",
+      );
       AgentGate.answer(q.id, { kind: "once", choice: "keep" });
       Assert.equal((await c.response(id)).result?.added, "shop", "kept");
       const before = (await shopLog()).length;
@@ -765,7 +1013,11 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         only: ["graphql-AddToList", "graphql-Category", "graphql-SearchProducts"],
       });
       const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
-      Assert.stringContains(textOf(q), "graphql-AddToList", "the question names the write");
+      Assert.stringContains(
+        textOf(q),
+        "1 change, asked each time (POST /graphql AddToList)",
+        "the question names the write",
+      );
       AgentGate.answer(q.id, { kind: "once", choice: "keep" });
       Assert.equal((await c.response(id)).result?.added, "shop", "kept");
       const before = (await shopLog()).length;
@@ -803,6 +1055,73 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         ["GET /graphql ann 200", "GET /graphql ann 200", "POST /graphql ann 200"],
       );
       Assert.ok(!sent[0]?.query.includes("query="), "a search sends its hash, no document");
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+});
+
+// Behaviour 64, decision 42, RA18: three endpoints under one path whose list replies hold other
+// names (prices, stock and tags of products) are three operations with their literal names, each
+// of which an agent can call, not one operation whose parameter no agent can fill.
+addShopTask(async function sibling_endpoints_with_list_replies_are_separate_operations() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const tab = await openShop();
+      await startShopRecording(tab);
+      for (const [name, ids] of /** @type {const} */ ([
+        ["prices", [1, 2]],
+        ["stock", [1]],
+        ["tags", [3]],
+        ["prices", [4]],
+      ])) {
+        Assert.equal((await shopCall(tab, "productSibling", [name, ...ids])).status, 200, name);
+      }
+      await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+      await typeShopCommand("api record stop");
+      const seen = await untilShopStopped();
+      Assert.deepEqual(
+        seen.description.operations.map((op) => [op.id, op.path, op.read, op.seen]),
+        [
+          ["get-api-products-prices", "/api/products/prices", true, 2],
+          ["get-api-products-stock", "/api/products/stock", true, 1],
+          ["get-api-products-tags", "/api/products/tags", true, 1],
+        ],
+        "each sibling is an operation of its own, under its literal name",
+      );
+
+      const c = await agentClient();
+      await grant(c);
+      const only = ["get-api-products-prices", "get-api-products-stock"];
+      const id = c.request("agent-api-propose", { name: "shop", purpose: "prices", only });
+      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+      Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+      const before = (await shopLog()).length;
+      const prices = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-products-prices",
+        args: { products: "5" },
+      });
+      Assert.equal(prices.result?.status, 200, "the prices are read");
+      Assert.deepEqual(
+        // The reply comes between the delimiters of untrusted content.
+        JSON.parse(String(prices.result?.body).split("\n")[1] ?? ""),
+        [{ productId: 5, amount: 2.79, currency: "EUR" }],
+        "from the prices' own endpoint",
+      );
+      Assert.deepEqual(
+        (await shopLog()).slice(before).map((r) => `${r.method} ${r.path} ${r.query}`),
+        ["GET /api/products/prices products=5"],
+      );
       c.close();
     } finally {
       AgentGate.revoke();

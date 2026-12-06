@@ -3,7 +3,8 @@
 Whether a key is Vimma's or the page's depends on the tab's mode, which the content actor's focus
 reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md),
 [insert-focus](../specs/insert-focus.md), [keyboard-logins](../specs/keyboard-logins.md) (an
-extension's frame in a page).
+extension's frame in a page), [hint-text-filter](../specs/hint-text-filter.md) (the
+text of hint targets).
 
 **Reach:** pages, through focus changes in their own frames and in the extension frames they
 embed.
@@ -32,14 +33,25 @@ embed.
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
   it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, the login
   key when it focuses a login field or runs a manager, a run of an extension's command or button
-  through `runAddonTarget`) or another top document ends this. A key the user pressed after `Esc`, that a page in a content process handled before the blur
+  through `runAddonTarget`) or another top document ends this. When a key the page gets (not
+  `Esc`) ends it after the hold set aside a focus report, the parent asks the focused frame for
+  its focus again, and that report decides the mode as any focus report does, so a field the
+  page focused meanwhile takes the keys after that key. Esc's blur may leave focus on a role dialog around
+  the focused element instead of the body (insert-focus behaviour 14), only one that can take
+  focus and is not editable, and that focus is reported as a recheck, which can only leave
+  insert and which the hold never sets aside. A key the user pressed after `Esc`, that a page in a content process handled before the blur
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
   generation and do not undo normal mode. `Esc` in normal mode, which the page has first, also
   ends an insert that a key pressed before it (`gi`) entered before the page's reply, and leaves
-  only the insert and focus of `i` or `gi` pressed after it; both are decided from the parent's
-  own key order. This holds for an uncompromised content process: a report's `user` and
+  only the insert and focus of `i`, `gi` or the login key pressed after it; both are decided from
+  the parent's own key order. The login key is ordered the same way: after an `Esc` pressed after
+  it, its late answer enters no insert, and takes back the focus it gave its login field, unless
+  `i`, `gi` or another login key came after that `Esc` (insert-focus decision 38). Accepted, as
+  for `gi`: a key asking for insert pressed after `Esc` and before the page's reply skips that
+  `Esc`'s blur and hold, also when it then focuses nothing (`gi` on a page with no field, a login
+  key that refuses), so a page's own focus after it can enter insert, as on a page where no `Esc` was pressed. This holds for an uncompromised content process: a report's `user` and
   `gen` fields and `Vimma:Click` come from the content process, so a compromised one can do what
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
@@ -54,7 +66,16 @@ embed.
   [`keys_right_before_esc_on_a_busy_page_reach_the_field`](../../tests/browser/browser_vimma_insert_focus.js),
   [`gi_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_i_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill.js),
+  [`the_key_and_esc_sent_together_from_insert_end_in_normal`](../../tests/browser/browser_vimma_login_fill.js),
+  [`esc_and_the_key_sent_together_end_in_insert`](../../tests/browser/browser_vimma_login_fill.js),
+  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_esc_closes_a_dialog_that_listens_on_itself`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_in_an_editable_dialog_leaves_no_editable_focus`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_in_a_dialog_on_an_always_site_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`a_field_the_dialog_hands_focus_to_takes_the_keys_after_a_page_key`](../../tests/browser/browser_vimma_insert_focus.js)
 - K5. Vim's text-field keys ([key-handling-batch](../specs/key-handling-batch.md) § 2) **must**
   act only on a key the user pressed, in insert mode or in a focused chrome field, and in a page
   only after the page left the key alone. `ctrl+j` and `ctrl+m` press a trusted `Enter` from the
@@ -262,8 +283,7 @@ embed.
   [`focus_leaving_the_frame_by_script_shows_normal`](../../tests/browser/browser_vimma_extension_frames.js),
   [`after_esc_a_script_focusing_the_frame_stays_in_normal`](../../tests/browser/browser_vimma_extension_frames.js),
   [`a_frame_the_page_focused_does_not_hold_an_agent_back`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`with_the_feature_off_an_extension_frame_stays_normal`](../../tests/browser/browser_vimma_extension_frames.js)
+  [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js)
 - K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
   frame, **must** answer nothing in a top-level document, and the parent **must** ask it only in
   a frame that `isEmbeddedExtensionFrame` names from its own principal and its top's (a frame of
@@ -299,7 +319,6 @@ embed.
   [`the_reply_carries_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
   [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
   [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
   [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
@@ -329,3 +348,33 @@ embed.
   [`a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`](../../tests/browser/browser_vimma_login_guard.js),
   [`esc_in_an_extensions_frame_reaches_the_frame_first`](../../tests/browser/browser_vimma_login_guard.js),
   [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js)
+- K20. With `[modal] hint_filter = "text"` ([hint-text-filter](../specs/hint-text-filter.md),
+  decision 6) the user's hint collection asks each frame for what its targets say: the content
+  actor sends up to 128 code units per target (`Vimma:CollectHints` with `filterTexts`), read
+  only for that flag, which the parent sets only for the user's own hint keys, never for an
+  agent's collection. The value of a text field, text area, list box or editable region **must
+  not** be read: a field gives its placeholder or its labels, and the walk over a text block or
+  a target that wraps an editable region skips that region's text. The parent **must** check
+  the reply with `parseHintReply` (a string within the bound on each target, or the whole reply
+  is dropped) and **must** use the text only to compare with the filter: it is not drawn, logged,
+  kept in about:vimma's last keys or a `:bug` report, or exposed on the control socket. The filter
+  is matched in the parent, so the keys typed in hint mode reach no content process, and only
+  a key press picks a target, so a page that removes targets under the hints cannot make one
+  followed. A page does choose what its targets match, `aria-label`, `title` and hidden text
+  included, so a filter key may leave one target whose matching text is not drawn and follow
+  it; that is a pick of a target on the page the user is on, as a click on it would be, and the
+  guard below limits what the next keys do. A filter key is kept in the last keys as `·` (decision 18). An extension's frame
+  (K18) still sends no text: its targets match only the empty filter. After a filter key
+  follows the last target, the keys typed on within `vimma.hints.textFollowGuardMs` (300 ms) are
+  dropped before the dispatcher and the page (decision 10), so the rest of the word neither runs
+  as commands on the next page nor goes into the field the pick focused; `Esc`, a chord with a
+  modifier and a click end that at once.
+  [`a_fields_value_is_not_in_the_reply_and_its_placeholder_is`](../../tests/browser/browser_vimma_hints_text.js),
+  [`no_field_or_editable_text_is_in_the_reply`](../../tests/browser/browser_vimma_hints_text.js),
+  [`the_page_sees_no_key_and_no_mutation`](../../tests/browser/browser_vimma_hints_text.js),
+  [`a_unique_match_is_followed_and_the_guard_swallows_the_rest_of_the_word`](../../tests/browser/browser_vimma_hints_text.js),
+  [`a_unique_field_is_focused_and_the_guarded_keys_are_not_typed_into_it`](../../tests/browser/browser_vimma_hints_text.js),
+  [`esc_and_ctrl_b_end_the_guard`](../../tests/browser/browser_vimma_hints_text.js),
+  [`filter_keys_are_dots_in_the_last_keys_and_digits_are_named`](../../tests/browser/browser_vimma_hints_text.js),
+  [`with_text_filtering_the_frames_targets_get_numbers_and_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`an_agents_f_still_gets_letter_labels_with_text_filtering`](../../tests/browser/browser_vimma_mcp_follow.js)

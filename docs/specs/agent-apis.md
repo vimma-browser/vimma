@@ -195,7 +195,11 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `user.login`, applied to every element of an array. The agent sets no header. (Since
     changed: `save_as`, a `.csv` or `.json` file name, saves a read's whole reply to the agent
     download folder after a question, in place of returning it, as
-    [agent-export](agent-export.md) behaviours 13 to 18 describe; issue #1722.)
+    [agent-export](agent-export.md) behaviours 13 to 18 describe; issue #1722.) (Since
+    changed: `body` may also be a list of objects, for a recorded operation whose page sends
+    its body as a JSON list, such as a basket's lines; any other operation refuses it, because
+    a site's server reads only the shape its own pages send;
+    [recorded-apis](recorded-apis.md) decision 53.)
 12. The result is a header line and the reply inside the untrusted-content delimiters (M7):
 
     ```text
@@ -419,7 +423,8 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`, the entries of `only` cut
     at 80 columns; without `only` it shows the count alone. A kept file records `purpose` and
     `only`. `purpose` is shown to the user, in the question and in `:api`, and never in a tool
-    result.
+    result. (Since changed: shown as `the agent says "…"` in place of `purpose "…"` and
+    `for "…"` wherever it is the agent's words; decision 64.)
 37. A proposal that names a service in force, with the same `spec` and `base`, and an `only`
     that adds operations to the ones in force, widens it: the question shows the new purpose
     and `adds 24 operations (pulls) to the 87 in force`. `t` widens it for the proposing agent
@@ -505,10 +510,16 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`, and in
     Vimma's chat a transcript line of the same text. While an allowance is in force, the status
     bar's agent segment shows it with the writes it has left, `▲ github issues/add-labels 7
-left`, and `:mcp` lists each allowance in force with its count. The transcript line of the
+left` (since changed: `▲ github 7 more writes`, recorded-apis decision 69), and `:mcp`
+    lists each allowance in force with its count. The transcript line of the
     question answered with `m` ends `→ you allowed this and 10 more of issues/add-labels`, as
     its `:mcp log` row says `allowed, and 10 more of its operation`, because a plain yes would
     hide that the writes after it run without a question.
+
+    (Since changed: the notice and the transcript line name the body's fields after the
+    address, as the write's question shows them, `github POST
+https://api.github.com/repos/o/r/issues/32/labels labels ["triage"] (allowed, 3 of 10)`,
+    because after `m` that line is the only place the user sees what each covered write sent.)
 
 ### Commands in place of file edits
 
@@ -613,7 +624,12 @@ left`, and `:mcp` lists each allowance in force with its count. The transcript l
     than twice the body that was asked, or 2,000 characters when that is more. A write that
     does not fit is asked as any write is, and the allowance stays for those that do. Covered
     writes count towards the write rate of behaviour 47, and a `busy` refusal sends nothing
-    and leaves the allowance as it was.
+    and leaves the allowance as it was. (Since changed: a covered write also keeps the kind
+    of each value the write asked had, its booleans, small numbers within a bound, lists and
+    objects, and a payment question names the writes that ran under `m`; recorded-apis
+    decisions 49 and 50. A body not read as an object's fields, such as a JSON list, offers no
+    `m` and is never covered, and a form's bracketed names are read as the lists and objects
+    they were made from; recorded-apis decision 56.)
 
 ### A batch as it is sent
 
@@ -2377,6 +2393,22 @@ What the runs show:
     all alternatives' fields, which loses which fields go together; leaving the pair to the
     agent as a required parameter, which it can omit or change. The index gains each body's
     alternatives and each operation's fixed pairs, so `INDEX_VERSION` is 7.
+64. **An agent's purpose is labelled as its words.** The proposal's question, a recorded
+    proposal's question and its `:mcp log` row show the purpose as `the agent says "…"`, and so
+    do `:api confirm`'s question, a row of `:api` and a service's view while the service is an
+    agent's proposal: tried by an agent (Vimma's own record of who tried it, never the agent's
+    name), or kept with `proposed = true`. A service the user added, confirmed or kept with a
+    step of their own that writes no `proposed` line (`k` on a recorded proposal, `:api keep` of
+    a recorded try or of a widening) shows it as before (`for "…"`, `purpose | "…"`), because the user
+    has then made the text theirs. A purpose the user sets with `:api set` on a file that still
+    says `proposed = true` is labelled as the agent's too until `:api confirm`; that errs on the
+    side of the label. Behaviour 36 already put
+    the purpose last, in quotes, after Vimma's own facts; a bare `purpose "…"` or `for "…"`
+    still read as part of the service's description, and the label says whose words they are
+    without a question or a key more. Rejected: flagging a purpose that seems not to match the
+    operations, because Vimma cannot tell what a sentence claims, and a match on words would
+    flag honest proposals and miss others, while the `(writes, asked)` list and the words
+    `reads only, no token` already say what the service may do in Vimma's words.
 
 ### A service entry made by an agent
 

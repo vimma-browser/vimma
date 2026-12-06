@@ -10,7 +10,10 @@ import {
   MAX_DERIVED_CHARS,
   MIN_DERIVED_CHARS,
   derivedHeaders,
+  derivedParamText,
+  derivedParamValues,
   derivedReads,
+  derivedSourceFields,
   derivedText,
   sentCookies,
   type JarCookie,
@@ -18,6 +21,7 @@ import {
 import {
   descriptionText,
   readDescription,
+  type DerivedParam,
   type DerivedValue,
   type RecordedOperation,
 } from "../src/api/recorded-description.mjs";
@@ -350,14 +354,22 @@ describe("RecordingShapes finds where a derived value comes from", () => {
 });
 
 describe("DerivedTracker stays bounded whatever a page sends", () => {
-  test("candidates per header, headers per operation and indexed values", () => {
+  test("candidates per header, headers and parameters per operation and indexed values", () => {
     const tracker = new DerivedTracker({ cookieName: () => true });
     const cookie = Array.from({ length: 200 }, (_, i) => `c${"x".repeat(60)}${i}=${TOKEN}`).join(
       "; ",
     );
     const headers = Array.from({ length: 300 }, (_, i): [string, string] => [`X-H${i}`, TOKEN]);
+    const params = Array.from(
+      { length: 600 },
+      (_, i): ["path" | "query" | "body", string, string] => [
+        (["path", "query", "body"] as const)[i % 3] as "path" | "query" | "body",
+        `n${i}`,
+        TOKEN,
+      ],
+    );
     for (let i = 0; i < 50; i++) {
-      tracker.request({ op: "write", read: false, headers, cookie, reply: undefined });
+      tracker.request({ op: "write", read: false, headers, cookie, reply: undefined, params });
       tracker.request({
         op: `read${i}`,
         read: true,
@@ -371,10 +383,17 @@ describe("DerivedTracker stays bounded whatever a page sends", () => {
     const size = tracker.size;
     expect(size.operations).toBe(1);
     expect(size.headers).toBeLessThanOrEqual(64);
-    expect(size.candidates).toBeLessThanOrEqual(64 * 8);
+    expect(size.params).toBeLessThanOrEqual(160);
+    expect(size.candidates).toBeLessThanOrEqual((64 + 160) * 8);
     expect(size.values).toBeLessThanOrEqual(1024);
     tracker.clear();
-    expect(tracker.size).toEqual({ operations: 0, headers: 0, candidates: 0, values: 0 });
+    expect(tracker.size).toEqual({
+      operations: 0,
+      headers: 0,
+      params: 0,
+      candidates: 0,
+      values: 0,
+    });
   });
 });
 
@@ -518,5 +537,336 @@ describe("sentCookies: the cookies a jar sends to an address (RA12)", () => {
   test("an address that is not https sends none", () => {
     expect(sentCookies([jar({})], "http://shop.example/api/basket/items")).toEqual(new Map());
     expect(sentCookies([jar({})], "not an address")).toEqual(new Map());
+  });
+});
+
+// Behaviour 63, decision 41: a query parameter, a path parameter, a top-level body field and a
+// form's field may be derived as a header is, from three matching requests.
+describe("RecordingShapes finds where a derived parameter comes from", () => {
+  const CARTS = [
+    "3f2a9c1e-7b4d-4e8a-9c0d-1a2b3c4d5e6f",
+    "8b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+    "c0ffee00-1111-4222-8333-444455556666",
+  ];
+  const STORE = "store-k204-helsinki";
+  const FORM = "Fk7Qz2mXv9LpA1bC";
+
+  /** The basket's read: its reply holds the basket's id at `cartId`. */
+  const cart = (id: string, path = "/api/cart"): Observation => ({
+    ...session(),
+    url: `https://shop.example${path}`,
+    replyBody: JSON.stringify({ cartId: id, lines: [] }),
+  });
+
+  /** A line added to the basket `id`, with the store's cookie in the query, the form key in the body. */
+  const line = (
+    id: string,
+    product: number,
+    {
+      store = STORE,
+      form = FORM,
+      cookie = `shop_store=${store}; shop_form=${form}`,
+    }: { store?: string; form?: string; cookie?: string } = {},
+  ): Observation => ({
+    method: "POST",
+    url: `https://shop.example/api/carts/${id}/lines?store=${store}`,
+    pageHost: "shop.example",
+    requestHeaders: [["Cookie", cookie]],
+    requestContentType: "application/json",
+    requestBody: JSON.stringify({ product, quantity: 1, form_key: form }),
+    status: 200,
+    replyContentType: "application/json",
+    replyBody: JSON.stringify({ count: product }),
+    paymentSignal: false,
+  });
+
+  const three = (over: (i: number) => Observation[] = (i) => [cart(CARTS[i] as string)]) =>
+    [0, 1, 2].flatMap((i) => [...over(i), line(CARTS[i] as string, i + 1)]);
+
+  const LINES = "post-api-carts-p1-lines";
+  const paramsOf = (shapes: RecordingShapes, id = LINES) => op(shapes, id).derivedParams ?? [];
+
+  test("a path parameter from a read's field, a query parameter and a body field from cookies", () => {
+    const shapes = record(...three());
+    expect(op(shapes, LINES).path).toBe("/api/carts/{p1}/lines");
+    expect(paramsOf(shapes)).toEqual([
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+      { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+    ]);
+    // The headers' list is as it was: a parameter is never named there.
+    expect(op(shapes, LINES).derived).toEqual([]);
+  });
+
+  test("a form's field is derived as a JSON body's top-level field is", () => {
+    const form = (id: string, product: number): Observation => ({
+      ...line(id, product),
+      url: `https://shop.example/api/carts/${id}/add`,
+      requestContentType: "application/x-www-form-urlencoded",
+      requestBody: `product=${product}&qty=1&form_key=${FORM}`,
+    });
+    const shapes = record(
+      ...[0, 1, 2].flatMap((i) => [cart(CARTS[i] as string), form(CARTS[i] as string, i + 1)]),
+    );
+    expect(paramsOf(shapes, "post-api-carts-p1-add")).toEqual([
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+    ]);
+  });
+
+  test("seen in two requests, a parameter is not derived", () => {
+    const shapes = record(
+      cart(CARTS[0] as string),
+      line(CARTS[0] as string, 1),
+      cart(CARTS[1] as string),
+      line(CARTS[1] as string, 2),
+    );
+    expect(paramsOf(shapes)).toEqual([]);
+  });
+
+  test("a parameter that matched twice and not a third time is not derived", () => {
+    const shapes = record(
+      cart(CARTS[0] as string),
+      line(CARTS[0] as string, 1),
+      cart(CARTS[1] as string),
+      line(CARTS[1] as string, 2),
+      cart(CARTS[2] as string),
+      // A basket id no reply held, and a form key that is not the cookie's.
+      line("deadbeef-0000-4000-8000-000000000000", 3, {
+        form: "Zz9Yy8Xx7Ww6Vv5U",
+        cookie: `shop_store=${STORE}; shop_form=${FORM}`,
+      }),
+    );
+    expect(paramsOf(shapes)).toEqual([
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+    ]);
+  });
+
+  test("a request whose value matched nothing counts against it, whatever its form", () => {
+    // Three lines whose path held the basket's id, then two with a short id and a body whose
+    // form key was a number: each carried the parameter, so each must have matched.
+    const short = (n: number): Observation => ({
+      ...line("ab12", n),
+      requestBody: JSON.stringify({ product: n, quantity: 1, form_key: 12345678 }),
+    });
+    const shapes = record(...three(), short(4), short(5));
+    expect(paramsOf(shapes).map((d) => `${d.in} ${d.name}`)).toEqual(["query store"]);
+  });
+
+  test("a name repeated in one request counts once, and twice with two values matches none", () => {
+    const repeated = (id: string, n: number, store = STORE) => ({
+      ...line(id, n),
+      url: `https://shop.example/api/carts/${id}/lines?store=${STORE}&store=${store}`,
+    });
+    // One request that repeats the store three times is still one request.
+    expect(paramsOf(record(cart(CARTS[0] as string), repeated(CARTS[0] as string, 1)))).toEqual([]);
+    const twice = record(
+      ...[0, 1, 2].flatMap((i) => [
+        cart(CARTS[i] as string),
+        repeated(CARTS[i] as string, i + 1, i === 2 ? "store-elsewhere" : STORE),
+      ]),
+    );
+    expect(paramsOf(twice).map((d) => `${d.in} ${d.name}`)).toEqual(["path p1", "body form_key"]);
+  });
+
+  test("a read that needs an argument is no source", () => {
+    const shapes = record(
+      ...three((i) => [cart(CARTS[i] as string, `/api/users/${CARTS[2 - i]}/cart`)]),
+    );
+    expect(paramsOf(shapes).filter((d) => d.in === "path")).toEqual([]);
+  });
+
+  test("a GraphQL variable is not derived", () => {
+    const mutation = (id: string, n: number): Observation => ({
+      ...line(id, n),
+      url: "https://shop.example/graphql",
+      requestBody: JSON.stringify({
+        operationName: "AddLine",
+        query: "mutation AddLine($cart: String!, $n: Int!) { addLine(cart: $cart, n: $n) { id } }",
+        variables: { cart: id, n },
+      }),
+    });
+    const shapes = record(
+      ...[0, 1, 2].flatMap((i) => [cart(CARTS[i] as string), mutation(CARTS[i] as string, i)]),
+    );
+    const gql = shapes.description(DAY).operations.find((o) => o.kind === "graphql");
+    expect(gql?.derivedParams ?? []).toEqual([]);
+  });
+
+  test("a derived parameter is never also a kept value", () => {
+    const shapes = record(...three());
+    const kept = JSON.stringify(shapes.constants());
+    for (const value of [STORE, FORM, ...CARTS]) expect(kept).not.toContain(value);
+  });
+
+  test("the description reads back with its derived parameters and holds no value", () => {
+    const description = record(...three()).description(DAY);
+    const text = descriptionText(description);
+    for (const value of [STORE, FORM, ...CARTS]) expect(text).not.toContain(value);
+    const back = readDescription(text);
+    expect("description" in back && back.description).toEqual(description);
+  });
+
+  test("an operation that derives no parameter has no derivedParams in its text", () => {
+    const shapes = record(session(), add([["X-CSRF-Token", TOKEN]]));
+    expect(descriptionText(shapes.description(DAY))).not.toContain("derivedParams");
+  });
+});
+
+describe("readDescription holds derivedParams to the operation's own places", () => {
+  const LINES = {
+    id: "post-api-carts-p1-lines",
+    kind: "rest",
+    read: false,
+    callable: true,
+    method: "POST",
+    host: "shop.example",
+    from: "shop.example",
+    path: "/api/carts/{p1}/lines",
+    query: ["store"],
+    headers: [],
+    body: { type: "json", fields: { form_key: "string", product: "number" } },
+    status: 200,
+    replyTop: "object",
+    reply: {},
+    replyAlways: [],
+    seen: 3,
+    derived: [],
+  };
+  const CART = {
+    ...LINES,
+    id: "get-api-cart",
+    read: true,
+    method: "GET",
+    path: "/api/cart",
+    query: [],
+    body: null,
+    reply: { cartId: "string" },
+  };
+  const text = (derivedParams: unknown) =>
+    JSON.stringify({
+      format: 1,
+      site: "shop.example",
+      recorded: DAY,
+      excluded: 0,
+      dropped: 0,
+      operations: [CART, { ...LINES, derivedParams }],
+    });
+  const from = { operation: "get-api-cart", field: "cartId" };
+
+  test("a path, a query and a body parameter of the operation", () => {
+    const got = readDescription(
+      text([
+        { in: "path", name: "p1", from },
+        { in: "query", name: "store", from: { cookie: "shop_store" } },
+        { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+      ]),
+    );
+    expect("error" in got ? got.error : "").toBe("");
+  });
+
+  test.each([
+    [[{ in: "path", name: "p2", from }], 'derivedParams names "p2"'],
+    [[{ in: "query", name: "lang", from }], 'derivedParams names "lang"'],
+    [[{ in: "body", name: "quantity", from }], 'derivedParams names "quantity"'],
+    [[{ in: "header", name: "X-Token", from }], "derivedParams in is not path, query or body"],
+    [
+      [
+        { in: "path", name: "p1", from },
+        { in: "path", name: "p1", from: { cookie: "c" } },
+      ],
+      'derivedParams names "p1" twice',
+    ],
+    [
+      [{ in: "path", name: "p1", from: { operation: "post-api-carts-p1-lines", field: "id" } }],
+      "which is not a read",
+    ],
+    [[{ in: "path", name: "p1", from: { operation: "get-api-gone", field: "id" } }], "not hold"],
+    [[{ in: "path", name: "p1", from: { cookie: "a b" } }], "derivedParams from names no cookie"],
+  ])("refuses %j", (list, error) => {
+    const got = readDescription(text(list));
+    expect("error" in got ? got.error : "").toContain(error);
+  });
+});
+
+describe("a list body has no derived parameter (decision 53)", () => {
+  test("the reader refuses one among its elements' fields", () => {
+    const list = {
+      id: "patch-api-lines",
+      kind: "rest",
+      read: false,
+      callable: true,
+      method: "PATCH",
+      host: "shop.example",
+      from: "shop.example",
+      path: "/api/lines",
+      query: [],
+      headers: [],
+      body: { type: "json", list: true, fields: { form_key: "string", product: "number" } },
+      status: 200,
+      replyTop: "object",
+      reply: {},
+      replyAlways: [],
+      seen: 3,
+      derived: [],
+      derivedParams: [{ in: "body", name: "form_key", from: { cookie: "shop_form" } }],
+    };
+    const got = readDescription(
+      JSON.stringify({
+        format: 1,
+        site: "shop.example",
+        recorded: DAY,
+        excluded: 0,
+        dropped: 0,
+        operations: [list],
+      }),
+    );
+    expect("error" in got ? got.error : "").toContain('derivedParams names "form_key"');
+  });
+});
+
+describe("derivedParamValues", () => {
+  const params: DerivedParam[] = [
+    { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+    { in: "query", name: "store", from: { cookie: "shop_store" } },
+  ];
+  const cookies = new Map([["shop_store", "store-k204-helsinki"]]);
+
+  test("each parameter with its value fetched fresh, keyed by its place", () => {
+    const replies = new Map([["get-api-cart", { cartId: "3f2a9c1e-7b4d-4e8a" }]]);
+    expect(derivedParamValues(params, { cookies, replies })).toEqual(
+      new Map([
+        ["path p1", "3f2a9c1e-7b4d-4e8a"],
+        ["query store", "store-k204-helsinki"],
+      ]),
+    );
+  });
+
+  test("a value that cannot be sent as it is, is missing, named by its source", () => {
+    for (const cartId of ["short", "has a space in it", 12345678901, "x".repeat(4097)]) {
+      const replies = new Map([["get-api-cart", { cartId }]]);
+      expect(derivedParamValues(params, { cookies, replies })).toEqual({
+        missing: "p1 (field cartId of get-api-cart)",
+      });
+    }
+  });
+
+  test("derivedParamText names the parameter and its source", () => {
+    expect(params.map(derivedParamText)).toEqual([
+      "p1: field cartId of get-api-cart",
+      "store: cookie shop_store",
+    ]);
+  });
+
+  test("derivedSourceFields counts a parameter's source as a header's", () => {
+    expect(
+      derivedSourceFields(
+        [
+          { derived: [], derivedParams: params },
+          { derived: [{ header: "X-T", from: { operation: "get-api-cart", field: "token" } }] },
+        ],
+        "get-api-cart",
+      ),
+    ).toEqual(["cartId", "token"]);
   });
 });

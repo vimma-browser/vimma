@@ -4,9 +4,13 @@
 
 // Spec: docs/specs/recorded-apis.md, behaviour 20, decisions 8 and 20. Without an agent, the user
 // opens a seen list's view in `:api`, `p` there opens a picker of its operations, `space` marks
-// one, `r` labels a seen write a read (and `r` again takes the label off), and `k` keeps the
+// one, `r` labels a seen write a read (and `r` again takes the label off), and Enter keeps the
 // marked ones with a purpose the user types, writing `read_ops` for the labels; no question
-// follows. A kept relabelled operation then runs as a read. No key renames an id.
+// follows. A kept relabelled operation then runs as a read. No key renames an id. Decision 61:
+// `p` in a kept recorded service's view opens the same picker with its operations marked, and
+// Enter there keeps the marks at once. Decision 64: `j` and `k` move, `r` says what the label
+// does and asks for a second `r` on a write that does not read as a search, and an empty purpose
+// keeps with the site and the day it was recorded.
 
 "use strict";
 
@@ -14,7 +18,8 @@
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, shopDescription,
-   seedShopSeen, withShopRecording, addShopTask -- from head_vimma_api_record.js */
+   seedShopSeen, withShopRecording, addShopTask, openShop, shopCall, startShopRecording,
+   untilShopStopped -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -37,6 +42,7 @@ const { AgentGate } = ChromeUtils.importESModule(
 );
 
 const PURPOSE = "weekly groceries";
+const LABELLED = "no question (your choice) · POST";
 /** A search the shop's page sends as a POST: a write until the user labels it a read. */
 const SEARCH = "post-api-search";
 const BASKET = "post-api-basket-items";
@@ -60,6 +66,10 @@ registerCleanupFunction(clearDenies);
 /** @param {() => unknown} cond @param {string} msg */
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
+const setNotice = (/** @type {string} */ text) => {
+  const el = document.getElementById("vimma-notice");
+  if (el) el.textContent = text;
+};
 /** The prompt line's text while it is shown, else "". */
 const promptText = () => {
   const el = document.getElementById("vimma-rename");
@@ -124,8 +134,11 @@ async function runCommand(line) {
   EventUtils.synthesizeKey("KEY_Enter");
 }
 
-/** `:api`, the shop's row, Enter for its view, then `p` for the picker. */
-async function openPicker() {
+/**
+ * `:api`, the shop's row, Enter for its view, then `p` for the picker.
+ * @param {{ kept?: boolean }} [options]  `kept`: the shop is a kept service (decision 63)
+ */
+async function openPicker({ kept = false } = {}) {
   await runCommand("api");
   await until(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
   const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
@@ -137,7 +150,9 @@ async function openPicker() {
   EventUtils.synthesizeKey("KEY_Enter");
   await until(() => shown(view()), "Enter shows the seen list's view");
   const lines = [...(view()?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
-  Assert.stringContains(String(lines.at(-1)), "or p picks them here", "the view says how");
+  if (!kept) {
+    Assert.stringContains(String(lines.at(-1)), "or p picks them here", "the view says how");
+  }
   Assert.stringContains(hint(), "p pick");
   EventUtils.synthesizeKey("p");
   await until(() => shown(pickList()), "p opens the picker");
@@ -205,7 +220,10 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
   await withSeenShop(async () => {
     await openPicker();
     Assert.equal(heading(), "Pick from shop on example.com · 0 of 10 marked");
-    Assert.stringContains(hint(), "space mark");
+    Assert.equal(
+      hint(),
+      "j/k move · space mark · r no question for a search · Enter keep · Esc back",
+    );
     Assert.deepEqual(
       pickRows().map((r) => r.id),
       seenShop().operations.map((o) => o.id),
@@ -215,12 +233,57 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
     Assert.equal(pickRow(SEARCH)?.kind, "write");
     Assert.equal(pickRow(SEARCH)?.detail, "POST example.com/api/search · body first, q");
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(SEARCH)?.kind === "read, your label (POST)", "r labels it a read");
+    await until(() => pickRow(SEARCH)?.kind === LABELLED, "r labels it a read");
+    Assert.equal(
+      noticeText(),
+      `${SEARCH} will run without a question: only for a request that reads, such as a search. ` +
+        "r again undoes it",
+    );
     Assert.ok(pickRow(SEARCH)?.marked, "and marks it");
     Assert.equal(heading(), "Pick from shop on example.com · 1 of 10 marked");
     EventUtils.synthesizeKey("r");
     await until(() => pickRow(SEARCH)?.kind === "write", "r again takes the label off");
+    Assert.equal(noticeText(), `${SEARCH} asks before each call again`);
     Assert.ok(pickRow(SEARCH)?.marked, "the mark stays");
+
+    // A write that does not read as a search takes a second r: the first says what it risks.
+    // A held r is one press, so it never stands in for the second.
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey("r", { repeat: 5 });
+    await until(() => noticeText().includes("does not look like a search"), "r on the basket");
+    for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r));
+    Assert.equal(
+      noticeText(),
+      `${BASKET} does not look like a search: if it changes something, such as a basket, ` +
+        "it would change it without a question. r again to label it anyway",
+    );
+    Assert.equal(pickRow(BASKET)?.kind, "write", "a held r labels nothing");
+    Assert.ok(!pickRow(BASKET)?.marked, "nor marks");
+    // Enter, then Esc on the purpose prompt, drops the pending r: the next r warns again.
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey("r");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => shown(pickList()), "Esc goes back to the picker");
+    setNotice("");
+    EventUtils.synthesizeKey("r");
+    await until(() => noticeText().includes("does not look like a search"), "r warns again");
+    Assert.equal(pickRow(BASKET)?.kind, "write", "the r before the prompt does not count");
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(BASKET)?.kind === LABELLED, "r again labels it");
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(BASKET)?.kind === "write", "and r once more takes it off");
+
+    // j and k move, as in the list and the view.
+    const at = pickRows().findIndex((r) => r.selected);
+    EventUtils.synthesizeKey("j");
+    await until(() => pickRows()[at + 1]?.selected, "j moves down");
+    EventUtils.synthesizeKey("k");
+    await until(() => pickRows()[at]?.selected, "k moves up");
+    Assert.equal(promptText(), "", "k does not keep");
 
     await selectPick(DELETE);
     EventUtils.synthesizeKey("r");
@@ -245,11 +308,11 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
   });
 });
 
-// Behaviour 20, decision 8: `k` keeps the marked ones with the purpose the user types, and asks
+// Behaviour 20, decision 8: Enter keeps the marked ones with the purpose the user types, and asks
 // nothing more; the files say `read_ops` for the label and `write = false` when every kept write
 // is labelled a read, with no `proposed` line. The relabelled search then runs as a read: under a
 // grant no question, although `write` is off.
-addShopTask(async function k_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read() {
+addShopTask(async function enter_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read() {
   await withSeenShop(async ({ toml, json }) => {
     await openPicker();
     await selectPick(READ);
@@ -258,26 +321,20 @@ addShopTask(async function k_keeps_the_marked_and_a_relabelled_operation_runs_as
     EventUtils.synthesizeKey("r");
     await until(() => pickRow(SEARCH)?.marked, "the search is marked");
     const asked = AgentGate.waiting.length;
-    EventUtils.synthesizeKey("k");
-    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
     Assert.ok(!list()?.open, "the picker made way for the prompt");
     Assert.stringContains(promptText(), "keep shop (2 reads) for:");
     // Esc on the prompt goes back to the picker, with its marks.
     EventUtils.synthesizeKey("KEY_Escape");
     await until(() => shown(pickList()), "Esc goes back to the picker");
     Assert.ok(pickRow(READ)?.marked && pickRow(SEARCH)?.marked, "with its marks");
-    Assert.equal(pickRow(SEARCH)?.kind, "read, your label (POST)");
-    EventUtils.synthesizeKey("k");
-    await until(() => promptText().includes("keep shop"), "k asks for the purpose again");
-    // A purpose of nothing but spaces is asked for again.
-    EventUtils.sendString("   ");
+    Assert.equal(pickRow(SEARCH)?.kind, LABELLED);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("purpose must be"), "a blank purpose is refused");
-    await until(() => promptText().includes("keep shop"), "and asked for again");
-    /** @type {HTMLInputElement} */ (promptInput()).value = "";
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose again");
     EventUtils.sendString(PURPOSE);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("kept shop"), "k keeps");
+    await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
     Assert.equal(noticeText(), "kept shop: 2 reads");
     Assert.equal(AgentGate.waiting.length, asked, "no question follows");
 
@@ -317,19 +374,111 @@ addShopTask(async function k_keeps_the_marked_and_a_relabelled_operation_runs_as
   });
 });
 
+// Decision 61: `p` in a kept recorded service's view opens the picker with its operations marked;
+// `k` keeps the marks at once, with no purpose prompt and no question, and with the first keep's
+// rule for `write`: a write marked anew turns writes on, and dropping every write turns them off.
+// The purpose and every other line stay.
+addShopTask(async function p_on_a_kept_service_adds_and_drops_operations() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(READ)?.marked, "marked");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    EventUtils.sendString(PURPOSE);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText() === "kept shop: 1 read", "the first keep");
+    const head = `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n`;
+
+    await openPicker({ kept: true });
+    Assert.equal(heading(), "Pick from shop on example.com · 1 of 10 kept");
+    Assert.ok(pickRow(READ)?.marked, "the kept operation is marked");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().startsWith("nothing changed"), "Enter with nothing changed");
+    Assert.ok(shown(pickList()), "the picker stays");
+
+    const asked = AgentGate.waiting.length;
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(BASKET)?.marked, "the basket write is marked");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().startsWith("kept shop: 1 read, 1 write"), "Enter keeps at once");
+    Assert.equal(promptText(), "", "no purpose prompt");
+    Assert.equal(AgentGate.waiting.length, asked, "no question follows");
+    Assert.equal(
+      await IOUtils.readUTF8(toml),
+      `${head}only = ["${READ}", "${BASKET}"]\nwrite = true\n`,
+      "only gains the write, which turns writes on; the purpose stays",
+    );
+    await until(() => shown(view()), "the view shows again");
+    const lines = [...(view()?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
+    Assert.ok(
+      lines.some((l) => l.includes(BASKET) && !l.includes("not kept")),
+      "the view lists the write as kept",
+    );
+
+    EventUtils.synthesizeKey("p");
+    await until(() => shown(pickList()), "p opens the picker again");
+    await selectPick(BASKET);
+    EventUtils.synthesizeKey(" ");
+    await until(() => !pickRow(BASKET)?.marked, "the write is unmarked");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText() === "kept shop: 1 read", "Enter keeps the read alone");
+    Assert.equal(
+      await IOUtils.readUTF8(toml),
+      `${head}only = ["${READ}"]\nwrite = false\n`,
+      "no write is kept, so writes are off",
+    );
+    Assert.deepEqual(ApiHost.service("shop")?.only, [READ]);
+  });
+});
+
+// Decision 61, security review: taking a read label off in a kept service's picker marks no
+// write anew, so `write` stays off; the label leaves read_ops and the operation asks as a write.
+addShopTask(async function taking_a_label_off_leaves_writes_off() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await selectPick(SEARCH);
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.marked, "the search is labelled");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    EventUtils.sendString(PURPOSE);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText() === "kept shop: 2 reads", "the first keep");
+
+    await openPicker({ kept: true });
+    Assert.equal(pickRow(SEARCH)?.kind, LABELLED);
+    await selectPick(SEARCH);
+    EventUtils.synthesizeKey("r");
+    await until(() => pickRow(SEARCH)?.kind === "write", "r takes the label off");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().startsWith("kept shop: 1 read, 1 write"), "Enter keeps at once");
+    const now = await IOUtils.readUTF8(toml);
+    Assert.stringContains(now, "write = false", "writes stay off");
+    Assert.stringContains(now, "read_ops = []", "the label is gone");
+    Assert.equal(ApiHost.service("shop")?.write, false);
+  });
+});
+
 // Security review: only Esc on the purpose prompt brings the picker back. A close for any other
 // reason, such as the user going to another tab, leaves the modal list closed, so that it never
-// stands over that tab or over a question that took the line. And `k` held in the picker types
-// nothing into the prompt it opened.
+// stands over that tab or over a question that took the line. And Enter held in the picker
+// neither keeps with the default purpose nor types into the prompt it opened.
 addShopTask(async function only_esc_on_the_purpose_brings_the_picker_back() {
   await withSeenShop(async ({ toml }) => {
     await openPicker();
     await selectPick(READ);
     EventUtils.synthesizeKey(" ");
     await until(() => pickRow(READ)?.marked, "marked");
-    EventUtils.synthesizeKey("k", { repeat: 5 });
-    await until(() => promptText().includes("keep shop"), "k asks for the purpose");
-    Assert.equal(promptInput()?.value, "", "the held k typed nothing");
+    EventUtils.synthesizeKey("KEY_Enter", { repeat: 5 });
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r));
+    Assert.ok(promptText().includes("keep shop"), "the held Enter kept nothing");
+    Assert.equal(promptInput()?.value, "", "and typed nothing");
     EventUtils.sendString("x");
     Assert.equal(promptInput()?.value, "x", "a key pressed afresh types");
 
@@ -343,6 +492,30 @@ addShopTask(async function only_esc_on_the_purpose_brings_the_picker_back() {
   });
 });
 
+// Decision 64: Enter on an empty purpose keeps with the site and the day it was recorded, which
+// the prompt's placeholder names; a purpose of nothing but spaces counts as empty.
+addShopTask(async function an_empty_purpose_keeps_with_the_site_and_the_day() {
+  await withSeenShop(async ({ toml }) => {
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(READ)?.marked, "marked");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    const day = seenShop().recorded;
+    const purpose = `example.com, recorded ${day}`;
+    Assert.equal(
+      promptInput()?.placeholder,
+      `what agents may use it for (Enter alone: ${purpose})`,
+    );
+    EventUtils.sendString("  ");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
+    Assert.equal(noticeText(), "kept shop: 1 read");
+    Assert.stringContains(await IOUtils.readUTF8(toml), `purpose = "${purpose}"\n`);
+  });
+});
+
 // Behaviour 20: a keep with a write left unlabelled turns writes on, as `k` on a proposal does.
 addShopTask(async function a_kept_unlabelled_write_turns_writes_on() {
   await withSeenShop(async ({ toml }) => {
@@ -350,11 +523,14 @@ addShopTask(async function a_kept_unlabelled_write_turns_writes_on() {
     await selectPick(BASKET);
     EventUtils.synthesizeKey(" ");
     await until(() => pickRow(BASKET)?.marked, "the basket's write is marked");
-    EventUtils.synthesizeKey("k");
-    await until(() => promptText().includes("keep shop (1 write) for:"), "k asks for the purpose");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(
+      () => promptText().includes("keep shop (1 write) for:"),
+      "Enter asks for the purpose",
+    );
     EventUtils.sendString(PURPOSE);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("kept shop"), "k keeps");
+    await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
     Assert.stringContains(noticeText(), "kept shop: 1 write · each write asks");
     const text = await IOUtils.readUTF8(toml);
     Assert.stringContains(text, "write = true\n");
@@ -363,17 +539,17 @@ addShopTask(async function a_kept_unlabelled_write_turns_writes_on() {
 });
 
 // Behaviour 20: an operation's id cannot be renamed. No key in the picker changes a row's id or
-// opens anything that takes text other than `k`'s purpose; the keep writes the ids as recorded.
+// opens anything that takes text other than Enter's purpose; the keep writes the ids as recorded.
 addShopTask(async function no_key_renames_an_id() {
   await withSeenShop(async () => {
     await openPicker();
     await selectPick(SEARCH);
     const ids = pickRows().map((r) => r.id);
-    for (const key of "abcdefghijlmnostuvwxyz".split("")) {
+    for (const key of "abcdefghijklmnostuvwxyz".split("")) {
       if (key === "q") continue;
       EventUtils.synthesizeKey(key);
     }
-    for (const key of ["KEY_Enter", "KEY_Tab", "KEY_F2", "KEY_Backspace"]) {
+    for (const key of ["KEY_Tab", "KEY_F2", "KEY_Backspace"]) {
       EventUtils.synthesizeKey(key);
     }
     EventUtils.synthesizeKey("R", { shiftKey: true });
@@ -385,6 +561,133 @@ addShopTask(async function no_key_renames_an_id() {
       ids,
       "every id as it was recorded",
     );
+  });
+});
+
+// Behaviours 59 and 60: no question follows the picker's `k`, so the values the site sent every
+// time are listed above its purpose prompt, whose own line keeps its room for the purpose; the
+// keep writes them as the file's [defaults], and its notice counts them. A real recording, so
+// that the value is the filter's own.
+addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async ({ dir }) => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    for (const q of ["oat", "rye", "tea"]) {
+      Assert.equal((await shopCall(shop, "refSearch", [q])).status, 200, `the page's ${q}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(seen.constants.defaults, [["source", "webshop"]], "one value kept");
+    const toml = PathUtils.join(apisFolder(dir), "shop.toml");
+    try {
+      await openPicker();
+      await selectPick("get-api-search");
+      EventUtils.synthesizeKey(" ");
+      await until(() => pickRow("get-api-search")?.marked, "the search is marked");
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+      const above = document.querySelector("#vimma-rename .vimma-cmdline-above");
+      Assert.equal(
+        above?.textContent,
+        "keeps 1 value the site sent every time: source webshop",
+        "the value is listed above the prompt",
+      );
+      Assert.ok(shown(above), "and shown");
+      const input = /** @type {HTMLInputElement} */ (promptInput());
+      Assert.equal(
+        input.getAttribute("aria-describedby"),
+        above?.id ?? null,
+        "a screen reader says it with the prompt",
+      );
+      Assert.ok(
+        /** @type {Element} */ (above).getBoundingClientRect().bottom <=
+          input.getBoundingClientRect().top + 1,
+        "above the purpose's field",
+      );
+      Assert.equal(
+        document.querySelector("#vimma-rename .vimma-cmdline-prompt")?.textContent,
+        "keep shop (1 read · sends 1 fixed value) for: ",
+        "the prompt's own line counts it and keeps its room for the purpose",
+      );
+      EventUtils.sendString(PURPOSE);
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
+      Assert.equal(noticeText(), "kept shop: 1 read · 1 value (:api shows them)");
+      const text = await IOUtils.readUTF8(toml);
+      Assert.stringContains(text, '\n[defaults]\n"source" = "webshop"\n', "the value is written");
+      Assert.ok(!text.includes("proposed"), "with no proposed line");
+      // The line above is the keep's alone: the next prompt on the line has none.
+      await focusContent(gBrowser.selectedBrowser);
+      EventUtils.synthesizeKey("b", { ctrlKey: true });
+      EventUtils.synthesizeKey("T", { shiftKey: true });
+      await until(() => promptText().startsWith("rename tab"), "the tab's rename prompt opens");
+      Assert.ok(
+        !shown(document.querySelector("#vimma-rename .vimma-cmdline-above")),
+        "with no line above it",
+      );
+      Assert.equal(promptInput()?.getAttribute("aria-describedby"), null);
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !promptText(), "Esc closes it");
+      const json = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.recorded.json"));
+      Assert.ok(!json.includes("webshop"), "and not in the description");
+      Assert.deepEqual(ApiHost.service("shop")?.defaults, [["source", "webshop"]]);
+    } finally {
+      for (let i = 0; i < 3 && list()?.open; i++) {
+        EventUtils.synthesizeKey("KEY_Escape");
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      await ApiHost.forgetRecordedForTests();
+    }
+  });
+});
+
+// Security review: the most a recording keeps, 8 headers and 16 defaults with names cut at 48
+// characters, stays on screen above the purpose prompt: the line scrolls within half the window,
+// its first line and the field below it in view, and the label counts the values, which the seen
+// list's view lists too. A close takes the site's text off the line.
+addShopTask(async function the_most_values_a_keep_writes_stay_on_screen_above_the_prompt() {
+  const name = (/** @type {string} */ kind, /** @type {number} */ i) =>
+    `${kind}${String(i).padStart(2, "0")}${"n".repeat(60)}`;
+  const value = (/** @type {number} */ i) => `${i}~${"v".repeat(29)}`;
+  await withSeenShop(async ({ toml }) => {
+    seedShopSeen("shop", seenShop(), {
+      headers: Array.from({ length: 8 }, (_, i) => [name("X-H", i), value(i)]),
+      defaults: Array.from({ length: 16 }, (_, i) => [name("d", i), value(i)]),
+      more: 0,
+    });
+    await openPicker();
+    await selectPick(READ);
+    EventUtils.synthesizeKey(" ");
+    await until(() => pickRow(READ)?.marked, "marked");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    Assert.equal(
+      document.querySelector("#vimma-rename .vimma-cmdline-prompt")?.textContent,
+      "keep shop (1 read · sends 24 fixed values) for: ",
+    );
+    const above = /** @type {HTMLElement} */ (
+      document.querySelector("#vimma-rename .vimma-cmdline-above")
+    );
+    Assert.stringContains(String(above.textContent), "keeps 24 values the site sent every time: ");
+    Assert.stringContains(String(above.textContent), value(15), "every one is listed");
+    const box = above.getBoundingClientRect();
+    const input = /** @type {HTMLInputElement} */ (promptInput()).getBoundingClientRect();
+    Assert.greaterOrEqual(box.top, 0, "the line's start is in the window");
+    Assert.lessOrEqual(box.height, window.innerHeight / 2 + 1, "within half the window");
+    // In a smaller window than the harness's, the line stops at half its height and scrolls.
+    const style = getComputedStyle(above);
+    Assert.lessOrEqual(parseFloat(style.maxHeight), window.innerHeight / 2 + 1, "at most half");
+    Assert.equal(style.overflowY, "auto", "and the rest scrolls");
+    Assert.lessOrEqual(input.bottom, window.innerHeight, "the field is in the window");
+    Assert.greater(input.width, 100, "with room to type");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => shown(pickList()), "Esc goes back to the picker");
+    Assert.equal(above.textContent, "", "the closed line holds none of the site's text");
+    Assert.equal(promptInput()?.getAttribute("aria-describedby"), null);
+    Assert.equal(await IOUtils.readUTF8(toml).catch(() => null), null, "nothing was kept");
   });
 });
 

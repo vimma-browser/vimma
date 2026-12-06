@@ -94,6 +94,37 @@ describe("doorhangerKey", () => {
     expect(doorhangerKey("y", { ...base, secondary: false })).toEqual({ kind: "allow" });
   });
 
+  // Issue #2106: Firefox gives the post-install notice no Esc of its own (its panel never takes
+  // focus), so Esc presses its OK, once armed. In a page Vimma does not reach (an add-on's own
+  // welcome page, which stays in insert), Esc is the only key that can: Vimma's Esc leaves no
+  // field there, and y and p are the field's.
+  test("Esc closes a notice without an Esc of its own, once armed", () => {
+    const notice = { ...base, secondary: false, toggle: true, escCloses: true };
+    expect(doorhangerKey("esc", notice)).toEqual({ kind: "close" });
+    expect(doorhangerKey("esc", { ...notice, inField: true, inPrompt: true })).toEqual({
+      kind: "close",
+    });
+    expect(doorhangerKey("esc", { ...notice, armed: false })).toEqual({ kind: "pass" });
+    expect(doorhangerKey("esc", { ...notice, repeat: true })).toEqual({ kind: "pass" });
+    expect(doorhangerKey("esc", { ...notice, pending: true })).toEqual({ kind: "pass" });
+    expect(doorhangerKey("esc", { ...notice, listOpen: true })).toEqual({ kind: "pass" });
+    // In a field Vimma reaches, Esc leaves the field first; the notice stays open.
+    expect(doorhangerKey("esc", { ...notice, inField: true })).toEqual({ kind: "pass" });
+    // In a page Vimma does not reach, Esc closes the notice; y and p stay the field's.
+    const unreached = { ...notice, inField: true, unreached: true };
+    expect(doorhangerKey("esc", unreached)).toEqual({ kind: "close" });
+    // An input method's Esc cancels its composition.
+    expect(doorhangerKey("esc", { ...unreached, composing: true })).toEqual({ kind: "pass" });
+    expect(doorhangerKey("esc", { ...unreached, armed: false })).toEqual({ kind: "pass" });
+    for (const key of ["y", "p", "tab"]) {
+      expect(doorhangerKey(key, unreached)).toEqual({ kind: "pass" });
+    }
+    // A prompt Firefox answers on Esc itself keeps it.
+    expect(doorhangerKey("esc", { ...base, unreached: true, inField: true })).toEqual({
+      kind: "pass",
+    });
+  });
+
   test("no prompt open, or a key sequence under way: every key passes", () => {
     for (const key of ["y", "n", "tab"]) {
       expect(doorhangerKey(key, { ...base, open: false })).toEqual({ kind: "pass" });
@@ -123,6 +154,25 @@ describe("doorhangerHint", () => {
     expect(
       doorhangerHint({ main: "OK", secondary: "", toggle: "Pin to toolbar", inField: true }),
     ).toBe("Esc, then y ok · p pin to toolbar");
+  });
+
+  test("in a page Vimma does not reach, a notice that Esc closes offers Esc alone", () => {
+    expect(
+      doorhangerHint({
+        main: "OK",
+        secondary: "",
+        toggle: "Pin extension to toolbar",
+        inField: true,
+        escCloses: true,
+        unreached: true,
+      }),
+    ).toBe("Esc ok");
+    expect(
+      doorhangerHint({ main: "OK", secondary: "", toggle: "Pin", inField: true, escCloses: true }),
+    ).toBe("Esc, then y ok · p pin");
+    expect(doorhangerHint({ main: "OK", secondary: "", escCloses: true, unreached: false })).toBe(
+      "y ok · Tab buttons",
+    );
   });
 
   test("with focus in a field outside the prompt, it says to leave the field first", () => {

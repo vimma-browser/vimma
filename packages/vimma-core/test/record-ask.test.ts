@@ -178,10 +178,12 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
   test("a stop's notice says that its agent stopped it, its task ended or it disconnected", () => {
     const base = { name: "shop", operations: 9, excluded: 0, minutes: 30, requests: 1000 };
     expect(recordStopText({ ...base, reason: "agent" })).toBe(
-      "recording shop stopped, its agent stopped it: 9 operations seen (:api lists them)",
+      "recording shop stopped, its agent stopped it: 9 operations seen · not kept yet: " +
+        "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
     );
     expect(recordStopText({ ...base, reason: "task-ended" })).toBe(
-      "recording shop stopped, its agent's task ended: 9 operations seen (:api lists them)",
+      "recording shop stopped, its agent's task ended: 9 operations seen · not kept yet: " +
+        "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
     );
     expect(recordStopText({ ...base, operations: 0, reason: "agent-gone" })).toBe(
       "recording shop stopped, its agent disconnected: no operation seen",

@@ -12,7 +12,7 @@ import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
 import { inputIndex } from "../core/pageurl.mjs";
 import { suggestionListOpen } from "../core/suggestions.mjs";
 import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
-import { collectTargets, linkText, viewportSize } from "./hint-collect.mjs";
+import { collectTargets, linkText, parentOf, targetText, viewportSize } from "./hint-collect.mjs";
 import { describeAgentElements } from "./agent-fields.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
@@ -53,7 +53,8 @@ import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mj
  *   | { name: "Vimma:GrepPreview", data: Parameters<GrepPage["preview"]>[0] }
  *   | { name: "Vimma:GrepJump", data: Parameters<GrepPage["jump"]>[0] }
  *   | { name: "Vimma:CollectHints", data: { gen: number, linksOnly: boolean, blocks?: boolean,
- *       texts?: boolean, elements?: boolean, hover?: boolean, hoverToo?: boolean } }
+ *       texts?: boolean, elements?: boolean, hover?: boolean, hoverToo?: boolean,
+ *       filterTexts?: boolean } }
  *   | { name: "Vimma:HintsMoved", data: { gen?: unknown, x?: unknown, y?: unknown,
  *       dx?: unknown, dy?: unknown, shift?: unknown, other?: unknown } | undefined }
  *   | { name: "Vimma:ActivateHint", data: { gen: number, id: number } }
@@ -62,6 +63,7 @@ import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mj
  *   | { name: "Vimma:AgentElement", data: Parameters<AgentPage["element"]>[0] }
  *   | { name: "Vimma:AgentQuiet", data: Parameters<AgentPage["quiet"]>[0] }
  *   | { name: "Vimma:AgentConsole", data: Parameters<AgentPage["consoleEntries"]>[0] }
+ *   | { name: "Vimma:AgentStorage", data: Parameters<AgentPage["pageStorage"]>[0] }
  *   | { name: "Vimma:Caret", data: unknown }
  *   | { name: "Vimma:LinkUrls", data: { from?: unknown } | null | undefined }
  *   | { name: "Vimma:Block", data: BlockMessage }
@@ -71,7 +73,7 @@ import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mj
  *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards" | "Vimma:AgentSecretFields"
  *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
  *       | "Vimma:AgentText" | "Vimma:Painted" | "Vimma:LoginField" | "Vimma:LoginOpen"
- *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
+ *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear" | "Vimma:ReportFocus", data?: unknown }}
  *   ChildMessage
  */
 /** @import { BlockMessage } from "./block.mjs" */
@@ -175,6 +177,28 @@ function deepActiveElement(doc) {
   while (el?.openOrClosedShadowRoot?.activeElement) el = el.openOrClosedShadowRoot.activeElement;
   return el;
 }
+
+/**
+ * The nearest dialog around `el`, across shadow roots, when it is an element with the role
+ * `dialog` or `alertdialog` that can take focus and is not editable; else null. A native
+ * `<dialog>` is left out: the
+ * browser's own cancel closes it on Esc wherever focus is in it.
+ * @param {Element} el
+ * @returns {Element | null}
+ */
+function dialogAround(el) {
+  for (let p = parentOf(el); p; p = parentOf(p)) {
+    if (p.localName === "dialog") return null;
+    if (!DIALOG_ROLES.has(roleOf(p))) continue;
+    // An editable dialog would put the tab back in insert on the next key the page gets.
+    if (isEditable(describe(p)).editable) return null;
+    return Services.focus.elementIsFocusable(p, 0) ? p : null;
+  }
+  return null;
+}
+
+/** The ARIA roles of a dialog. */
+const DIALOG_ROLES = new Set(["dialog", "alertdialog"]);
 
 /** @param {Element} el  its first ARIA role token, lower case, or "" */
 const roleOf = (el) => (el.getAttribute("role") ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
@@ -433,6 +457,12 @@ export class VimmaChild extends JSWindowActorChild {
   /** This actor is focusing an element (`i`, a hint): the focus is the user's, not the find's. */
   #focusing = false;
   /**
+   * The dialog Esc's blur is focusing (#blur): its own focusin is a recheck. Another element a
+   * page's handler focuses meanwhile is the page's focus, reported as a focusin.
+   * @type {Element | null}
+   */
+  #dialogFocusing = null;
+  /**
    * An agent's press is running (#press): the page's listeners for its trusted click() run as
    * "handling user input" (EventListenerManager::HandleEventInternal pushes it for every trusted
    * click), so a field they focus would read as the user's. It is the page's (issue #1325).
@@ -642,7 +672,7 @@ export class VimmaChild extends JSWindowActorChild {
             this.#userFields.add(el);
           }
         }
-        this.#report(el, "focusin");
+        this.#report(el, el && el === this.#dialogFocusing ? "recheck" : "focusin");
         return;
       }
       case "keydown": {
@@ -693,12 +723,9 @@ export class VimmaChild extends JSWindowActorChild {
       case "blur":
         // The window lost focus, perhaps to a frame of its own: an extension's frame has no
         // actor of Vimma's to report its focus, so the parent looks at the focused frame itself
-        // (docs/specs/keyboard-logins.md decision 8). The message carries nothing to trust. The
-        // pref by its name: actors/ cannot import host/.
+        // (docs/specs/keyboard-logins.md decision 8). The message carries nothing to trust.
         if (event.originalTarget !== this.contentWindow) return;
-        if (Services.prefs.getBoolPref("vimma.feature.keyboard_logins", false)) {
-          this.sendAsyncMessage("Vimma:FrameFocus");
-        }
+        this.sendAsyncMessage("Vimma:FrameFocus");
         return;
       case "mousedown": {
         this.#dragging = false;
@@ -925,7 +952,25 @@ export class VimmaChild extends JSWindowActorChild {
       this.#report(el ?? this.document.body, "focusin");
       return;
     }
-    if (el && el !== this.document.body) /** @type {HTMLElement} */ (el).blur();
+    if (!el || el === this.document.body) return;
+    // In a dialog that can take focus, the dialog keeps it: a dialog that closes on Esc may
+    // listen on itself rather than on the document (Element's search), and the next Esc, which
+    // the page has first, must reach it (docs/specs/insert-focus.md, behaviour 14).
+    const dialog = dialogAround(el);
+    if (dialog) {
+      // Reported as a recheck, which can only leave insert and which the hold of Esc never sets
+      // aside: on a site whose every focus counts as a field (`insert = "always"`), a focusin
+      // would take the tab back to insert at the next key the page gets.
+      this.#dialogFocusing = dialog;
+      try {
+        /** @type {HTMLElement} */ (dialog).focus({ preventScroll: true });
+      } finally {
+        this.#dialogFocusing = null;
+      }
+    } else /** @type {HTMLElement} */ (el).blur();
+    // The page's focus handlers ran: one may have removed this frame, and its actor with it.
+    if (this.#gone) return;
+    if (deepActiveElement(this.document) === el) /** @type {HTMLElement} */ (el).blur();
   }
 
   /**
@@ -1162,6 +1207,14 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#focusInput(msg.data?.count);
       case "Vimma:FocusLast":
         return this.#focusLast();
+      case "Vimma:ReportFocus": {
+        // The parent set aside this document's report of a focus its script made after Esc, and
+        // a key the user pressed into the page has ended that hold: the focus as it is now
+        // decides the mode (docs/specs/insert-focus.md, behaviour 13). Carries no data.
+        const doc = this.document;
+        if (doc.hasFocus()) this.#report(deepActiveElement(doc) ?? doc.body, "focusin");
+        return undefined;
+      }
       case "Vimma:SuggestionsOpen":
         return this.#suggestionsOpen();
       case "Vimma:LoginField":
@@ -1235,6 +1288,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.cards();
       case "Vimma:AgentSecretFields":
         return this.#agent.secretFields();
+      case "Vimma:AgentStorage":
+        return this.#agent.pageStorage(msg.data);
       case "Vimma:AgentTotal":
         return this.#agent.total();
       case "Vimma:AgentOutline":
@@ -1362,9 +1417,11 @@ export class VimmaChild extends JSWindowActorChild {
    * A smooth scroll this frame started is finished first; one taken over since is waited for
    * (m1-hints, issues #1308 and #1337).
    * @param {{ gen: number, linksOnly: boolean, blocks?: boolean, texts?: boolean,
-   *   elements?: boolean, hover?: boolean, hoverToo?: boolean }} data  `hoverToo`: an agent's
-   *   list asked with the kind hover also lists what only hovering does something with
-   *   (docs/specs/hover.md decision 10)
+   *   elements?: boolean, hover?: boolean, hoverToo?: boolean, filterTexts?: boolean }} data
+   *   `hoverToo`: an agent's list asked with the kind hover also lists what only hovering does
+   *   something with (docs/specs/hover.md decision 10); `filterTexts`: the user's collection
+   *   with `hint_filter = "text"` gets each target's text for the filter, never a field's value
+   *   (docs/specs/hint-text-filter.md decision 6)
    */
   async #collectHints(data) {
     const gen = data?.gen;
@@ -1372,6 +1429,7 @@ export class VimmaChild extends JSWindowActorChild {
     if (!isIndex(gen) || !win) return null;
     const elements = data.elements === true;
     const texts = data.texts === true && !elements;
+    const filterTexts = data.filterTexts === true && !elements && !texts;
     // A wheel before these labels answers for none of them (PageScroll.wheelSeen).
     if (!elements && !texts) this.#scroll.forgetWheels();
     // Collections that wait can end out of order. Generations only grow, so a stored newer
@@ -1426,7 +1484,11 @@ export class VimmaChild extends JSWindowActorChild {
         rect: t.rect,
         kind: t.kind,
         href: t.href,
-        text: texts ? linkText(t.el) : undefined,
+        text: texts
+          ? linkText(t.el)
+          : filterTexts
+            ? targetText(t.el, t.kind, t.hoverKind)
+            : undefined,
         blockKind: t.blockKind,
         box: t.box,
         hoverKind: t.hoverKind,
@@ -1805,7 +1867,9 @@ export class VimmaChild extends JSWindowActorChild {
 
   /**
    * Focuses the visible text field a count picks (`i`, `gi`: the first; `3gi`: the third,
-   * clamped to the last), in document order.
+   * clamped to the last), in document order, among those that can take focus: a
+   * `role=searchbox` that is not a field (`contenteditable="false"`, no `tabindex`) cannot, and
+   * insert with nothing focused would give every key to the page's shortcuts (#2020).
    * @param {number} [count]
    * @returns {boolean} whether one took focus
    */
@@ -1814,13 +1878,13 @@ export class VimmaChild extends JSWindowActorChild {
       (el) =>
         el.localName !== "select" &&
         isEditable(describe(el)).editable &&
-        el.checkVisibility({ visibilityProperty: true }),
+        el.checkVisibility({ visibilityProperty: true }) &&
+        Services.focus.elementIsFocusable(el, 0),
     );
     const el = /** @type {HTMLElement | undefined} */ (
       fields[inputIndex(Number(count) || undefined, fields.length)]
     );
-    if (el) this.#focusAtEnd(el);
-    return !!el;
+    return !!el && this.#focusAtEnd(el);
   }
 
   /**

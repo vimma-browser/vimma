@@ -321,6 +321,10 @@ type ShopLogEntry = {
    * the Accept header
    */
   accept: string;
+  /**
+   * the X-Shop-Build header
+   */
+  build: string;
   contentType: string;
   /**
    * the request body's text, cut at 2,000 characters
@@ -346,6 +350,7 @@ type ShopLogEntry = {
  * @property {string} fetchSite  Sec-Fetch-Site
  * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
  * @property {string} accept  the Accept header
+ * @property {string} build  the X-Shop-Build header
  * @property {string} contentType
  * @property {string} body  the request body's text, cut at 2,000 characters
  * @property {number} status  what the shop answered
@@ -376,6 +381,12 @@ declare function setShopDrift(
     said?: string;
   },
 ): Promise<void>;
+/**
+ * Holds the shop's replies to `path` from now on, as a slow server's: each request is logged as
+ * it comes in, and its reply waits until holdShopReplies("") lets every held one go.
+ * @param {string} path
+ */
+declare function holdShopReplies(path: string): Promise<void>;
 /**
  * The agent workspace's container, which every test of this folder has.
  * @returns {number}
@@ -464,8 +475,22 @@ declare function shopListOperations({ unknown }: { unknown: boolean }): ShopReco
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.
  * @param {string} [name] @param {ShopRecordedDescription} [description]
+ * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} [constants]  the values the recording kept; none by default
+ * @param {{ stoppedAt?: number }} [options]  when it stopped; now by default
  */
-declare function seedShopSeen(name?: string, description?: ShopRecordedDescription): void;
+declare function seedShopSeen(
+  name?: string,
+  description?: ShopRecordedDescription,
+  constants?: {
+    headers: [string, string][];
+    defaults: [string, string | number | boolean][];
+    more: number;
+  },
+  options?: {
+    stoppedAt?: number;
+  },
+): void;
 /**
  * Closes the shop tabs openShop opened, signs out the containers signInShop signed in and
  * forgets the lists seedShopSeen seeded, so that the next task starts without them: a later

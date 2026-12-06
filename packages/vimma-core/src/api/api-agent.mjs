@@ -26,6 +26,7 @@ import {
   shownKeys,
 } from "./api-reply.mjs";
 import { nextTarget } from "./api-pages.mjs";
+import { addressForAgent } from "./api-request.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
@@ -174,6 +175,13 @@ export function findResult(service, index, { query, operation }) {
 const NOT_APPROVED_MARK = "  not approved";
 
 /**
+ * The words that end the line of a stale operation (recorded-apis behaviour 29): what the agent
+ * does now, and what ends the mark, which only the user can do.
+ * @param {string} name
+ */
+const staleMark = (name) => `  stale: use the site's pages until the user records ${name} again`;
+
+/**
  * Whose sign-in a recorded service's calls use for this caller, as `vimma_api_find`'s row and a
  * proposal's result say it (docs/specs/recorded-apis.md behaviour 44): `workspace`, the agent
  * workspace's, which is an MCP agent's own; `conversation`, a conversation's own; `shared`, the
@@ -226,10 +234,13 @@ export function recordedRow({ name, site }, operations, options) {
  * The operation lines' head is what the recording did not cover (behaviour 69), inside the
  * delimiters too, since it names hosts a page chose; a host name holds no space, so it cannot
  * forge an operation's line.
+ * A stale operation's line ends in `stale:` and the next step (behaviour 29), after any `not
+ * approved`, so that an agent uses the site's pages at once instead of a call Vimma refuses.
  * @param {string} name @param {ApiIndex} index  the description's whole index (recordedIndex)
  * @param {{ query?: string, operation?: string }} find
  * @param {{ only: readonly string[] | null, readOps?: readonly string[],
- *   notCovered?: NotCovered | null }} scope  `notCovered`: the description's
+ *   notCovered?: NotCovered | null, stale?: readonly string[] }} scope  `notCovered`: the
+ *   description's; `stale`: the ids marked stale under it
  * @returns {FindOutcome}
  * @throws {ApiAgentError}
  */
@@ -237,12 +248,14 @@ export function recordedFindResult(
   name,
   index,
   { query, operation },
-  { only, readOps = [], notCovered = null },
+  { only, readOps = [], notCovered = null, stale = [] },
 ) {
   const approved = only === null ? null : new Set(only);
+  const staleIds = new Set(stale);
   const marked = (/** @type {string} */ line) => {
     const id = line.slice(0, line.indexOf("  "));
-    return approved && !approved.has(id) ? `${line}${NOT_APPROVED_MARK}` : line;
+    const notApproved = approved && !approved.has(id) ? NOT_APPROVED_MARK : "";
+    return `${line}${notApproved}${staleIds.has(id) ? staleMark(name) : ""}`;
   };
   const seen = only === null ? { approved: /** @type {const} */ (false) } : {};
   if (operation !== undefined) {
@@ -294,6 +307,15 @@ export function tokenFromText(ids) {
 }
 
 /**
+ * How a write's question names the reads its fetched parameters came from (recorded-apis
+ * behaviour 63): `with p1 from get-cart`, or `with p1 from get-cart, storeId from get-store`.
+ * @param {readonly (readonly [string, string])[]} pairs  each parameter's name and read's id
+ */
+export function fetchedFromText(pairs) {
+  return `with ${pairs.map(([name, id]) => `${name} from ${id}`).join(", ")}`;
+}
+
+/**
  * What `:mcp log` shows of the read Vimma makes for a derived value (recorded-apis behaviour 27,
  * decision 12): Vimma's own, for the write `forId`, which the agent neither chose nor sees.
  * @param {Readonly<ApiRequest>} request  the source read's @param {string} forId
@@ -337,6 +359,9 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     ...(session === undefined
       ? {}
       : { session, signIn: signIn ?? "workspace", ...(age ? { age } : {}) }),
+    // recorded-apis behaviours 61 and 63: the address as an agent is told it, which a line of a
+    // conversation's record is written from, since a model reads those lines later.
+    ...(request.recorded?.agentUrl ? { agentUrl: request.recorded.agentUrl } : {}),
   };
   // The log row says so too: the marker is what the user checks the entry by.
   const named = proposed === undefined ? request.service : `${request.service} (proposed)`;
@@ -351,9 +376,13 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     const write = variables ? entryFields(Object.entries(variables)) : writeFields(request);
     // Every field is shown, so that none goes out unseen behind a count (Delivery 6's review).
     if (write.more) {
+      const n = write.fields.length + write.more;
       throw new ApiAgentError(
-        `a write's question shows every top-level field of its body, and this body has ` +
-          `${write.fields.length + write.more} top-level fields, more than ${WRITE_FIELDS}: ` +
+        (!variables && listOf(parsedBody(request.body))
+          ? "a write's question shows every field of each element of a list body, and this " +
+            `body has ${n}, more than ${WRITE_FIELDS}: `
+          : `a write's question shows every top-level field of its body, and this body has ` +
+            `${n} top-level fields, more than ${WRITE_FIELDS}: `) +
           "send fewer, or use the service's pages",
       );
     }
@@ -368,8 +397,18 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     // recorded-apis behaviour 27: the reads Vimma makes after the yes for the values it derives,
     // so that the question says everything the yes sends.
     const reads = derivedReads(request.recorded?.derived ?? []);
-    const derived = reads.length ? { derived: reads } : {};
-    const fromReads = reads.length ? ` · ${tokenFromText(reads)}` : "";
+    // Behaviour 63: the reads its fetched parameters came from, which the yes made already; a
+    // value from a cookie is shown in its place and needs no read.
+    const pairs = (request.recorded?.fetched ?? []).flatMap((f) =>
+      "operation" in f.from ? [/** @type {[string, string]} */ ([f.name, f.from.operation])] : [],
+    );
+    const derived = {
+      ...(reads.length ? { derived: reads } : {}),
+      ...(pairs.length ? { fetched: pairs } : {}),
+    };
+    const fromReads =
+      (pairs.length ? ` · ${fetchedFromText(pairs)}` : "") +
+      (reads.length ? ` · ${tokenFromText(reads)}` : "");
     if (graphql) {
       const unknown = graphql.type === "unknown";
       return {
@@ -669,8 +708,10 @@ export function shownName(name) {
 /**
  * A write's body as its question shows it (behaviour 17): each top-level field's name as
  * shownName makes it, and its value as shownValue makes it, at most WRITE_FIELDS with the rest
- * counted (callWhat refuses a body with more). A JSON body that is not an object is one field
- * named `body`.
+ * counted (callWhat refuses a body with more). A JSON list of objects shows each field of
+ * every element, named by its place (`[0].productId`), and an element with none as `[1]`
+ * (recorded-apis decision 53); any other JSON body that is not an object is one field named
+ * `body`.
  * @param {Readonly<ApiRequest>} request
  * @returns {{ fields: { name: string, value: string }[], more: number }}
  */
@@ -741,9 +782,45 @@ function bodyEntries(contentType, body) {
     } catch {
       v = body;
     }
-    entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [["body", v]];
+    const list = listOf(v);
+    entries = list
+      ? list.flatMap((element, i) => {
+          const own = Object.entries(element);
+          // An element with no field is shown too, so that the count of lines is what is sent.
+          if (!own.length) return [/** @type {[string, unknown]} */ ([`[${i}]`, element])];
+          return own.map(
+            ([name, value]) => /** @type {[string, unknown]} */ ([`[${i}].${name}`, value]),
+          );
+        })
+      : v && typeof v === "object" && !Array.isArray(v)
+        ? Object.entries(v)
+        : [["body", v]];
   }
   return entries;
+}
+
+/**
+ * A parsed JSON body that is a list of objects, as a recorded operation sends one
+ * (recorded-apis decision 53); null for any other value.
+ * @param {unknown} v
+ * @returns {Record<string, unknown>[] | null}
+ */
+function listOf(v) {
+  return Array.isArray(v) &&
+    v.length > 0 &&
+    v.every((e) => e !== null && typeof e === "object" && !Array.isArray(e))
+    ? v
+    : null;
+}
+
+/** A request body's JSON, or undefined when it is none or not JSON. @param {string | null} body */
+function parsedBody(body) {
+  if (body === null) return undefined;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -757,9 +834,11 @@ function entryFields(entries) {
     name: shownName(name),
     value: shownValue(value),
   }));
-  // Two names that are the same once cut are shown whole, so that neither passes for the other.
+  // Two names that are the same once cut are shown whole, so that neither passes for the other;
+  // the cut names are counted before any is rewritten, so a third one is found too.
+  const cut = fields.map((f) => f.name);
   for (const [i, f] of fields.entries()) {
-    if (fields.some((g, j) => j !== i && g.name === f.name)) {
+    if (cut.some((name, j) => j !== i && name === cut[i])) {
       const name = /** @type {[string, unknown]} */ (entries[i])[0];
       f.name = PLAIN_NAME.test(name) ? name : escaped(name);
     }
@@ -774,8 +853,8 @@ function entryFields(entries) {
  * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
  * that does not parse as one escaped JSON string. The headers Vimma sends for the user come
  * first, one `name: value` a line (behaviour 52); the index and the file hold both to printable
- * ASCII. A recorded call's kept `Accept` comes before them, and its derived headers follow, each
- * by its source, never a value.
+ * ASCII. A recorded call's kept `Accept` and `Content-Type` come before them, and its derived
+ * headers follow, each by its source, never a value.
  * @param {Readonly<ApiRequest>} request
  */
 export function requestText(request) {
@@ -783,6 +862,8 @@ export function requestText(request) {
   // recorded-apis behaviour 56: a kept media type goes with the call in place of Vimma's own,
   // so the user's view of the request shows it; keptMediaType held it to tokens.
   const accept = request.recorded?.accept;
+  const contentType = request.recorded?.contentType;
+  if (typeof contentType === "string") headers.unshift(`Content-Type: ${contentType}`);
   if (typeof accept === "string") headers.unshift(`Accept: ${accept}`);
   // recorded-apis behaviour 27: a derived header by its name and source, since its value is
   // fetched after the yes and shown to nobody.
@@ -936,6 +1017,9 @@ export function callResult(
   { fields, maxChars, serviceMax, cap, token, omit, recorded = false },
 ) {
   const host = new URL(request.url).host;
+  // recorded-apis behaviour 61: a value Vimma filled in from `[defaults]` is never told to an
+  // agent, so its address names such a parameter without it.
+  const address = addressForAgent(request);
   if (net.kind === "timeout") {
     const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
     if (request.read) throw new ApiAgentError(late);
@@ -967,7 +1051,7 @@ export function callResult(
   if (net.kind === "redirect") {
     return {
       header: scrubToken(
-        `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+        `${request.method} ${address} → ${net.status ?? 0}, a redirect, not followed`,
         token,
       ),
       body: wrapUntrusted(
@@ -1022,7 +1106,7 @@ export function callResult(
       );
     }
     return {
-      header: `${request.method} ${request.url} → ${net.status}, its body not shown`,
+      header: `${request.method} ${address} → ${net.status}, its body not shown`,
       body: wrapUntrusted(`(withheld: ${trimmed.withheld})`),
       status: net.status,
       ...(retryAfter ? { retryAfter } : {}),
@@ -1035,7 +1119,7 @@ export function callResult(
   try {
     shaped = shapeReply({
       method: request.method,
-      url: request.url,
+      url: address,
       status: net.status,
       contentType: net.contentType,
       text,
@@ -1176,7 +1260,9 @@ export function writeRecord(request, outcome) {
   const sent = outcome?.sent === true;
   return {
     method: request.method,
-    url: request.url,
+    // recorded-apis behaviours 61 and 63: a model reads the record later, so it holds no value
+    // Vimma filled in or fetched.
+    url: addressForAgent(request),
     status: sent ? (outcome?.status ?? null) : null,
     sent,
   };

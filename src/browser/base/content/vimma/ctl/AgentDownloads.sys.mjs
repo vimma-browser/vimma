@@ -53,6 +53,7 @@ import { McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { endProcess } from "../services/end-process.mjs";
+import { keepInHistory } from "../services/SavedFile.sys.mjs";
 
 /** @import { Refusal, Danger } from "../core/agent-downloads.mjs" */
 /** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
@@ -61,7 +62,6 @@ import { endProcess } from "../services/end-process.mjs";
 // pins every mention of the process module in this file.
 const lazy = /** @type {AgentDownloadsLazy} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
-  DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
@@ -1075,27 +1075,6 @@ function wrapDialog() {
     },
   };
   registrar.registerFactory(DIALOG_CID, "Vimma: agent downloads", DIALOG_CONTRACT, factory);
-}
-
-/**
- * Adds a download Vimma listed already finished to Places history, so that it outlives the
- * session as a page's download does: a restart keeps no finished download in the session's list
- * (DownloadIntegration.sys.mjs, shouldPersistDownload), and the downloads picker and the Library
- * then list history (docs/specs/downloads.md, decision 3). A page's download is added by its saver
- * (DownloadCore.sys.mjs, addToHistory) and given its end by DownloadsCommon's view
- * (updateMetaData); one listed finished has neither. History keys an entry by its source URL, so
- * each such download needs a source of its own that Places stores (BaseHistory::CanStore, not
- * `about:`). A failure leaves it listed for this session, as the file is written all the same.
- * @param {FirefoxDownload} download  listed in the public list, finished
- */
-export async function keepInHistory(download) {
-  try {
-    download.endTime = Date.now();
-    await lazy.DownloadHistory.addDownloadToHistory(download);
-    await lazy.DownloadHistory.updateMetaData(download);
-  } catch (e) {
-    console.error("vimma: a saved file is listed for this session only", e);
-  }
 }
 
 /**

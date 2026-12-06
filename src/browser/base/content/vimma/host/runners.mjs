@@ -24,13 +24,7 @@ import { findWorkspace } from "../core/workspaces.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { TabLine } from "../ui/tabline.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
-import {
-  keyboardLoginsOn,
-  openAddonByName,
-  openAddonCommands,
-  runAddonKey,
-  sayAddon,
-} from "./addon-ops.mjs";
+import { openAddonByName, openAddonCommands, runAddonKey, sayAddon } from "./addon-ops.mjs";
 import { LoginGuard } from "./login-guard.mjs";
 import { fillLogin } from "./login-ops.mjs";
 import { runAgentCommand } from "./agent-chat-ops.mjs";
@@ -101,6 +95,7 @@ import {
 /** @import { Action } from "../core/dispatcher.mjs" */
 /** @import { ElementFocus } from "./element-focus.mjs" */
 /** @import { Find } from "./find.mjs" */
+/** @import { LoginInsert } from "./login-ops.mjs" */
 /** @import { OutlineHost } from "./outline-ops.mjs" */
 /** @import { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs" */
 
@@ -114,11 +109,12 @@ import {
  * @property {(browser: MozBrowser) => PageMode | undefined} browserMode  absent: normal
  * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
  * @property {(browser: MozBrowser) => void} blurPage  Esc: focus out of the page, held in normal
- * @property {(browser: MozBrowser) => void} enterExplicitInsert  the login key (docs/specs/insert-focus.md)
  * @property {(browser: MozBrowser) => void} insertByKey  `i`: explicit insert, ordered against a
  *   normal-mode Esc pressed before it (insert-focus behaviour 11)
  * @property {(browser: MozBrowser) => () => void} explicitInsertLater  `gi`: enters it once a field
  *   took focus, unless Esc came first
+ * @property {(browser: MozBrowser) => LoginInsert} loginInsertLater  the login key's: the same,
+ *   and an Esc after the key takes the field's focus away again (insert-focus decision 38)
  * @property {(browser: MozBrowser) => { frame: CanonicalBrowsingContext, windowId: number } | undefined} lastFieldFrame
  *   the frame whose text field last took focus
  * @property {(browser: MozBrowser) => ElementFocus | null} elementOf  while in ELEMENT mode
@@ -126,6 +122,24 @@ import {
  * @property {(browser: MozBrowser, text: string) => void} noticeFor  the owning window's notice
  * @property {OutlineHost} outline  what the PDF outline needs from the host
  */
+
+/**
+ * `:api <text>` in this window, its outcome on the notice line (docs/specs/agent-apis.md).
+ * @param {WindowState} s
+ * @param {string} text
+ */
+function api(s, text) {
+  s.notice.hide();
+  const said = runApi(s.win, text, (line, options) => s.notice.show(line, options), {
+    field: s.apiToken,
+    openList: () => s.apiList.open(),
+    openLog: (service) => s.mcpLog.openWith({ service }),
+    ask: (question, yes, no) => s.rename.ask(question, yes, no),
+    choose: (question, choices, options) => s.rename.choose(question, choices, options),
+    clear: () => s.notice.hide(),
+  });
+  if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
+}
 
 /** Told by `:source` (config.reload); ConfigHost observes it, so the host never imports it. */
 export const CONFIG_RELOAD_TOPIC = "vimma-config-reload";
@@ -746,19 +760,19 @@ export function hostRunners(host, page) {
       else sayAddon(s, openAddonByName(s.win, text));
     },
     // docs/specs/keyboard-logins.md: the login key, the command picker and the keys of
-    // [addons.keys]. While vimma.feature.keyboard_logins is off each says it is not available.
+    // [addons.keys].
     "login.fill": (/** @type {WindowState} */ s) => {
       s.notice.hide();
       // From the key on, whichever store fills, the tab's agent commands wait (behaviour 16): the
       // user's key alone arms it, before a manager can draw its list in the page.
       const browser = s.win.gBrowser.selectedBrowser;
-      if (keyboardLoginsOn() && browser) {
-        LoginGuard.arm(browser, page.browserMode(browser) === "insert");
-      }
+      if (browser) LoginGuard.arm(browser, page.browserMode(browser) === "insert");
       sayAddon(
         s,
         fillLogin(s, {
-          enterInsert: page.enterExplicitInsert,
+          // At the key, so that an Esc pressed after it is ordered against the insert its late
+          // answer enters (insert-focus decision 38).
+          insert: browser ? page.loginInsertLater(browser) : null,
           // The manager's list under the field (keyboard-logins decision 24): its entries alone.
           labelList: (b, frames) =>
             new Promise((settled) => {
@@ -810,18 +824,12 @@ export function hostRunners(host, page) {
     // log <name>]`
     // (docs/specs/agent-apis.md behaviours 5, 26, 32 to 34, 75 and 77, decisions 59 and 60), behind
     // its feature pref.
-    "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
-      s.notice.hide();
-      const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options), {
-        field: s.apiToken,
-        openList: () => s.apiList.open(),
-        openLog: (service) => s.mcpLog.openWith({ service }),
-        ask: (question, yes, no) => s.rename.ask(question, yes, no),
-        choose: (question, choices, options) => s.rename.choose(question, choices, options),
-        clear: () => s.notice.hide(),
-      });
-      if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
-    },
+    "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) =>
+      api(s, t ?? ""),
+    // The api_record action (docs/specs/recorded-apis.md), for a key bound in config.toml: what
+    // `:api record` does.
+    "api.record": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) =>
+      api(s, `record ${t ?? ""}`.trim()),
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
     // agent's window, in the side panel's slot, one panel at a time.
     "agent.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {

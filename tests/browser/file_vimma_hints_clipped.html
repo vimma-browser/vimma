@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_hints.js: controls clipped by `clip-path` or `mask`, their own or
+   - an ancestor's, as chat apps draw rounded buttons, pills and cards (#2020). Everything sits in
+   - the top left corner, away from the viewport's centre, which is the point Gecko's area hit
+   - test checks a clip at. Each control counts its clicks in `data-clicks`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma hints clipped</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 8px;
+        font: 16px/1.5 sans-serif;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 8px;
+        width: 600px;
+      }
+      #card {
+        clip-path: inset(0 round 8px);
+        background: #eef;
+        padding: 6px;
+      }
+      #outer {
+        clip-path: inset(0 round 6px);
+        padding: 4px;
+        background: #efe;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="row">
+      <button id="own-clip" style="clip-path: inset(-1px)">copy link</button>
+      <a id="round-link" href="#round" style="clip-path: inset(0 round 4px)">round link</a>
+      <button id="masked" style="mask-image: linear-gradient(black, black)">masked</button>
+      <button id="plain">plain</button>
+    </div>
+    <div class="row">
+      <div id="card"><a id="in-card" href="#card">in a card</a></div>
+      <div id="outer">
+        <button id="nested" style="clip-path: inset(0 round 4px)">nested</button>
+      </div>
+    </div>
+    <div class="row" id="half" style="clip-path: inset(0 0 0 45%); width: 400px">
+      <button id="hidden-half" style="width: 150px">hidden by the clip</button>
+      <button id="shown-half" style="width: 150px; margin-left: 80px">shown</button>
+    </div>
+    <div class="row" style="clip-path: inset(0 0 0 45%); width: 400px">
+      <iframe
+        id="hidden-frame"
+        style="width: 150px; height: 40px; border: 0"
+        srcdoc="<a href='#framed'>framed link</a>"
+      ></iframe>
+    </div>
+    <script>
+      // `?many`: thousands of boxes over the whole viewport, each clipped to leave out its own
+      // centre, so that no hit test ever finds them.
+      // `?wide`: one container on screen with 200,000 children that are not displayed, which the
+      // walk reads past the viewport's hit test.
+      if (location.search.includes("wide")) {
+        const wide = document.createElement("div");
+        wide.style = "height: 10px";
+        wide.innerHTML = '<p style="display: none"></p>'.repeat(200000);
+        document.body.prepend(wide);
+      }
+      if (location.search.includes("many")) {
+        for (let i = 0; i < 3000; i++) {
+          const d = document.createElement("div");
+          d.style = "position: fixed; inset: 0; clip-path: inset(0 0 0 51%); pointer-events: auto";
+          document.body.append(d);
+        }
+      }
+      for (const b of document.querySelectorAll("button")) {
+        b.dataset.clicks = "0";
+        b.addEventListener(
+          "click",
+          () => (b.dataset.clicks = String(Number(b.dataset.clicks) + 1)),
+        );
+      }
+    </script>
+  </body>
+</html>

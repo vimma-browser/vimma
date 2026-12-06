@@ -1,9 +1,10 @@
 # Spec: recorded-api-export
 
-Status: accepted · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded
-description in, an OpenAPI document and the operations left out of it, out; `api-services.mjs`
-for `:api export <name>`); `src/browser/base/content/vimma/` (`host/api-ops.mjs` for the verb
-and its notice; the file writer of `agent/AgentExport.sys.mjs`, shared with it);
+Status: implemented · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a
+recorded description in, an OpenAPI document and the operations left out of it, out;
+`api-services.mjs` for `:api export <name>`); `src/browser/base/content/vimma/`
+(`host/api-ops.mjs` for the verb and its notice; the file writer that
+`agent/AgentExport.sys.mjs` used, moved to `services/SavedFile.sys.mjs` and shared);
 `docs/guide.md`; `docs/security/23-recorded-apis.md` and
 `11-out-of-scope-and-trust-boundaries.md` · Upstream patches: none · ADR: none new
 ([026](../adr/026-module-layering.md) applies)
@@ -55,7 +56,7 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
 
 1. `:api export <name>` writes one OpenAPI document of the recorded service `<name>`: of a kept
    service, read from `apis/<name>.recorded.json`, and of a seen list that `:api` shows as
-   `recorded, not kept` (decision 11). `:api ` completes `export` and, after it, the names
+   `recorded, not kept` (decision 11), or the one a try of it holds. `:api ` completes `export` and, after it, the names
    of the recorded services.
 2. The command is refused, with the reason and with nothing written, when `<name>` is no
    service; when it is a published service; when a recording of that name still runs; when
@@ -107,7 +108,9 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
    - `info.description` says in fixed words that Vimma recorded the document from requests
      the site's own pages made, that the site does not publish it and may change these
      requests without notice, that the site may not allow automated use, and that the
-     requests were made with the site's session cookie, which the document does not describe;
+     requests were made with the site's session cookie, which the document does not describe
+     (Since changed: `when it set one`, since a site recorded without a cookie is called
+     without one; recorded-apis decision 57);
    - `servers` holds one address, `https://` and the host that most exported operations are
      on, the first by name among equals.
 9. Every REST operation of the description is exported, in `only` or not (decision 2). It
@@ -118,9 +121,18 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
    - a header parameter for each header name the page's script set: not required, a string
      (behaviours 11 and 12 give the exceptions);
    - `requestBody` for a recorded body: `application/json` with the schema of its fields, or,
-     for a body that was not JSON, its media type with no schema;
-   - one entry of `responses`, under the status last seen, with the schema of the reply's
-     fields. The names every seen reply held (`replyAlways`) are the schema's `required`.
+     for a body that was not JSON, its media type with no schema. (Since changed: a JSON list
+     body, recorded-apis decision 53, is an array whose items have that schema, because the
+     site's page sends a list.) A form body is
+     `application/x-www-form-urlencoded` with the schema of its names, each a string, since
+     the description holds them as it holds a JSON body's fields. A media type is written
+     without its parameters, as the recorder keeps it, because a parameter such as a
+     multipart `boundary` is a value of one request; one that is not a bare media type is
+     `application/octet-stream`;
+   - one entry of `responses`, under the status last seen, with the fixed description
+     `The reply the site gave when last seen.` (OpenAPI requires one, §4.8.17.1) and, for a
+     JSON reply, the schema of its fields. The names every seen reply held (`replyAlways`)
+     are the schema's `required`.
 10. A shape becomes a schema by a fixed mapping, to the three levels a shape has:
 
     | Recorded shape                              | Schema                                        |
@@ -152,7 +164,12 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
     ```
 
     A value that comes from a cookie reads `The value of the cookie XSRF-TOKEN.` and carries
-    `{ "cookie": "XSRF-TOKEN" }`.
+    `{ "cookie": "XSRF-TOKEN" }`. The source operation may be one the document leaves out (a
+    GraphQL read, behaviour 14); its id still names it. A description names one source for a
+    header: its reader refuses a header derived twice, in any case, since the source a call
+    and an export take would otherwise follow the order of the list. A derived
+    `Authorization` requires the security scheme of behaviour 12, also when the page's
+    script-set names do not list it.
 
 12. A header named `Accept`, `Content-Type` or `Authorization` is never written as a
     parameter. An operation for which the page's script set `Authorization` requires the
@@ -167,7 +184,11 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
     - a GraphQL operation (`graphql`; decision 12);
     - an operation whose method is not one of OpenAPI's eight (`method`);
     - an operation whose method and path template another exported operation has on another
-      host: the first by id is exported (`same path on another host`).
+      host: the first by id is exported (`same path on another host`); on the same host, which
+      only a description edited by hand holds, the reason is `same path`.
+
+    The list is written also when it is empty, so that a reader sees that nothing was left
+    out.
 
     ```json
     "x-vimma-left-out": [{ "id": "query-SearchProducts", "reason": "graphql" }]
@@ -265,7 +286,10 @@ conversation export uses.
    file and where a keyboard-only user finds one (agent-export decisions 1 and 2). The file
    is never replaced and has mode 0600, because the description it is made from is 0600 and
    names the requests of a site the user is signed in to. Rejected: a file dialog, because it
-   is a native window in front of a keyboard-only one.
+   is a native window in front of a keyboard-only one. The writer of the conversation export
+   moves from `agent/AgentExport.sys.mjs` to `services/SavedFile.sys.mjs`, which both use,
+   because `host/` may not import `agent/` ([ADR-026](../adr/026-module-layering.md)) and one
+   writer keeps both from ever replacing a file in the same way.
 2. **Every REST operation of the description is exported, not only those of `only`.**
    This is because `only` says which operations an agent may call in Vimma, which says
    nothing of another tool, and with every operation in it the document is made from the
@@ -430,6 +454,8 @@ Written first and seen to fail.
     property test over generated descriptions);
   - `no schema holds a keyword that states a value`;
   - `the document indexes: buildIndex gives the same ids, methods and paths`;
+  - `the document is OpenAPI 3.1, and each schema in it is JSON Schema 2020-12` (a property
+    test against the OpenAPI Initiative's schema of 3.1 documents, kept as a fixture);
   - `any description readDescription accepts exports without throwing` (a fuzz test).
 - `api-services.test.ts`: `:api export <name>` parses; `:api export` without a name, and with
   more than a name, is refused.

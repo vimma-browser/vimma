@@ -12,11 +12,15 @@
 //   drift);
 // - `signin&user=<u>`: a page that signs `u` in: the session cookie `shop_session` (HttpOnly,
 //   SameSite=Lax) and the anti-forgery cookie `shop_csrf` (`<u>-csrf`, readable by the page's
-//   script, SameSite=Strict), both for every host of example.com;
+//   script, SameSite=Strict), both for every host of example.com; and, readable by the page's
+//   script, the store the page shows, `shop_store` (`<u>-store-k204`), and the form key its
+//   basket's form sends, `shop_form` (`<u>-form-key-7Q`), as Magento's pages copy theirs;
 // - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
 // - `drift&drift=status|field|fewer|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`:
 //   how the API answers from now on, as a site that changed does (spec behaviour 29), or as one
-//   that sends fewer fields than its pages got (`fewer`).
+//   that sends fewer fields than its pages got (`fewer`);
+// - `hold&path=<path>`: the replies to `path` wait, each logged as it comes in, until
+//   `hold&path=` (or `install`) lets them go, as a slow server's do.
 //
 // The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
 // `X-CSRF-Token` equal to the `shop_csrf` cookie, an Origin of an https host of example.com and
@@ -25,8 +29,15 @@
 //                                    (401 signed out)
 //   GET    /api/products/{1..20}     a product (public; 404 past 9); `lang` is accepted
 //   GET    /api/search?q=&first=     products whose name holds q
+//   GET    /api/visitor/search?q=&sessionId=   the search with a visitor's session id that the
+//                                    page keeps in its own storage (`sessions.grs`, a JSON entry
+//                                    whose `id` is `vs-` and 16 hex digits): 400 "Invalid user"
+//                                    without one, as Verkkokauppa's search answers
 //   GET    /api/v2/search?filter[q]=&page[size]=   the same search as JSON:API names it, with an
 //                                    ETag and `no-cache`, so that the browser revalidates it
+//   GET    /api/v2/autocomplete?filter[q]=   and  GET /api/v2/popular-search-terms   its
+//                                    siblings, whose JSON:API replies have the same top-level
+//                                    names, as Verkkokauppa's do
 //   GET    /api/catalog/search?q=    the search in the shop's own media type, as a site that
 //                                    answers only its own type: 401 naming the type unless
 //                                    Accept is application/x.shop.search+json;version=2
@@ -34,10 +45,33 @@
 //   POST   /api/product-search/{words}   { storeId, limit }: products whose name holds the
 //                                    words, a search sent by POST with its words in the path,
 //                                    as some shops send theirs (public); one of SEARCH_WORDS
+//   GET    /api/store/search?q=&storeId=   a store's search, as a shop's page sends it with its
+//                                    script's build number and the store it shows: 409 "Client
+//                                    version is too old" unless `X-Shop-Build` is 25104, 400
+//                                    unless storeId is one of STORES, and for `q=moved` a 302 to
+//                                    example.org, another site; the reply never holds the store
+//   GET    /api/store/products?q=&storeId=   a store's products, as S-kaupat's reads: 400
+//                                    unless storeId is SHOP_STORE_ID, and a reply whose store
+//                                    names that id back
+//   GET    /api/edition/search?q=&assortment=&locale=&version=&offset=   a search as Lidl's
+//                                    page sends it once, on a filter's click: 400 "Assortment
+//                                    'null' is not supported" unless assortment is FI, and 400
+//                                    unless locale is fi_FI and version is 2.1.0
+//   GET    /api/disclaimer?locale=   a text the page loads with its own spelling, fi-FI
+//   GET    /api/store/token?storeId=  { storeToken }, the store's token for its favourites, with
+//                                    the same checks as the store's search
+//   POST   /api/store/favourites     { product }, needs `X-Shop-Build` and `X-Store-Token` equal
+//                                    to the store's token
 //   POST   /api/ref                  { ref }, a reference the shop also sets as the cookie
 //                                    `shop_ref` on a path no page has, so that only the
 //                                    reply's Set-Cookie carries it to the browser
 //   GET    /api/basket               the session's basket (401 signed out)
+//   GET    /api/cart                 { cartId, count }: the id of the session's basket, a UUID
+//                                    (CARTS), as a shop that keeps its basket at its own address
+//   POST   /api/carts/{cartId}/lines?store=   { product, quantity, form_key } into that basket:
+//                                    404 for another basket, 400 unless `store` is the
+//                                    `shop_store` cookie, 403 unless `form_key` is the
+//                                    `shop_form` cookie; its reply echoes the basket's id
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
 //   DELETE /api/basket/items/{id}    guarded
@@ -52,15 +86,26 @@
 //                                    { product }, which it marks on the list
 //   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
 //                                    a list of results
-//                                    These three answer 415 to a body of another type, as a
+//   POST   /api/list/pin             { product } in the shop's own JSON type, LIST_TYPE, which it
+//                                    pins on the list
+//   PATCH  /api/list/lines           a JSON list of { product, quantity }, each line set to its
+//                                    quantity (added when new), as K-Ruoka's basket is sent;
+//                                    422 when an element is not such a line
+//                                    These five answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
 //                                    them (public)
+//   GET    /api/products/{prices,stock,tags}?products=   lists of other names under one path,
+//                                    as one shop answers prices and stock (public)
 //   POST   /checkout/cart/add        { product, qty } into the session's basket, as some shop
 //                                    software puts its basket under `checkout`; 422 on a bad body
 //   POST   /api/metrics, POST /EGO9X1Mg0/t4k1/ZrW8nB   a metrics batch and an anti-bot sensor's
 //                                    post, as trackers send them (public)
+//   POST   /api/otlp/trace           an OpenTelemetry export, answered as a collector answers
+//                                    one: { partialSuccess: {} } (public)
+//   POST   /bulk                     a tracker's events, JSON sent as text/plain, answered with
+//                                    its results (public)
 //   GET    /api/notice               text/plain
 //   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
 //   GET    /api/stores               the shop's stores, JSON sent as application/javascript
@@ -77,8 +122,20 @@
 /** The reference `/api/ref` hands out and sets as a cookie: letters only, as an opaque id is. */
 const SHOP_REF = "kqwnxzpltrab";
 
+/** The build number `/api/store/search` wants in `X-Shop-Build`, as a shop's script sends it. */
+const SHOP_BUILD = "25104";
+/** The one store `/api/store/products` knows, a long number as S-kaupat's are. */
+const SHOP_STORE_ID = "513971200";
+
+/** The stores `/api/store/search` knows. */
+const STORES = ["K204", "N106"];
+/** A store's token for its favourites, as `/api/store/token` hands it out. @param {string} store */
+const storeToken = (store) => `stk-${store.toLowerCase()}-7q3mwx`;
+
 /** The only type `/api/catalog/search` answers, as a site's own search API does. */
 const SEARCH_TYPE = "application/x.shop.search+json;version=2";
+/** The only body type `/api/list/pin` takes (spaces aside), as a JSON:API-style server does. */
+const LIST_TYPE = "application/vnd.shop.list+json;version=1";
 
 /** The shop's products by id. */
 const PRODUCTS = [
@@ -92,8 +149,22 @@ const PRODUCTS = [
   { id: 8, name: "Pasta", price: { amount: 1.3, currency: "EUR" }, tags: [] },
   { id: 9, name: "Tomatoes", price: { amount: 2.1, currency: "EUR" }, tags: ["vegetable"] },
 ];
+/**
+ * Siblings under one path whose list replies hold other names, as one shop's prices and stock.
+ * @type {Record<string, (p: (typeof PRODUCTS)[number]) => object>}
+ */
+const SIBLINGS = {
+  "/api/products/prices": (p) => ({ productId: p.id, ...p.price }),
+  "/api/products/stock": (p) => ({ productId: p.id, inStock: p.id % 2 === 1 }),
+  "/api/products/tags": (p) => ({ productId: p.id, tags: p.tags }),
+};
 /** Product and basket line ids with a registered path: past the last product, a JSON 404. */
 const IDS = 20;
+/** Each user's basket id, as GET /api/cart gives it; another user has none. */
+const CARTS = /** @type {Record<string, string>} */ ({
+  ann: "c0ffee00-a11e-4a11-8a11-0000000a11a1",
+  bob: "c0ffee00-b0b0-4b0b-8b0b-0000000b0b0b",
+});
 /** The words `/api/product-search/` answers: a path handler is registered for each. */
 const SEARCH_WORDS = ["oat", "rye", "bread", "tea", "drink", "maksa"];
 
@@ -147,6 +218,7 @@ const REASONS = {
  * @property {Record<string, { id: string, lines: number }[]>} orders  by user
  * @property {number} placed  orders made so far
  * @property {{ mode: string, code: number, retry: number, path: string, said?: string }} drift
+ * @property {string} hold  the path whose replies wait, or ""
  */
 
 /** @returns {ShopState} */
@@ -161,6 +233,7 @@ function emptyState() {
     orders: {},
     placed: 0,
     drift: { mode: "off", code: 404, retry: 0, path: "" },
+    hold: "",
   };
 }
 
@@ -169,6 +242,36 @@ function emptyState() {
 const load = () => JSON.parse(getSharedState("vimma-record-shop") || "null") ?? emptyState();
 /** @param {ShopState} state */
 const save = (state) => setSharedState("vimma-record-shop", JSON.stringify(state));
+
+/** The timers of held replies, kept from the garbage collector until they fire. */
+const timers = new Set();
+/** How often a held reply looks whether it may go. */
+const HOLD_POLL_MS = 20;
+
+/**
+ * Calls `send` once the hold of `path` is let go: at once when it is not held.
+ * @param {nsIHttpResponse} response @param {string} path @param {() => void} send
+ */
+function whenLetGo(response, path, send) {
+  if ((load().hold ?? "") !== path) {
+    send();
+    return;
+  }
+  response.processAsync();
+  const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+  timers.add(timer);
+  timer.init(
+    () => {
+      if ((load().hold ?? "") === path) return;
+      timer.cancel();
+      timers.delete(timer);
+      send();
+      response.finish();
+    },
+    HOLD_POLL_MS,
+    Ci.nsITimer.TYPE_REPEATING_SLACK,
+  );
+}
 
 /** @param {nsIHttpRequest} request @param {string} name */
 const header = (request, name) => (request.hasHeader(name) ? request.getHeader(name) : "");
@@ -223,7 +326,8 @@ function text(response, type, text) {
 
 /**
  * A reply an API handler answers with: its status and JSON, or a text of another type.
- * @typedef {{ status: number, json?: unknown, type?: string, text?: string, cookie?: string }} Reply
+ * @typedef {{ status: number, json?: unknown, type?: string, text?: string, cookie?: string,
+ *   location?: string }} Reply
  */
 
 /** @param {number} status @param {unknown} value @returns {Reply} */
@@ -413,12 +517,21 @@ function api(request, state, body) {
 
   if (path === "/api/metrics" && method === "POST") return reply(200, {});
   if (path === "/EGO9X1Mg0/t4k1/ZrW8nB" && method === "POST") return reply(201, { success: true });
+  if (path === "/api/otlp/trace" && method === "POST") return reply(200, { partialSuccess: {} });
+  if (path === "/bulk" && method === "POST") {
+    return reply(200, { success: true, results: [{ status: "ok", data: {} }] });
+  }
   if (path === "/api/products/card" && method === "GET") {
     const ids = params.getAll("products").map(Number);
     return reply(
       200,
       PRODUCTS.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name })),
     );
+  }
+  const sibling = SIBLINGS[path];
+  if (sibling && method === "GET") {
+    const ids = params.getAll("products").map(Number);
+    return reply(200, PRODUCTS.filter((p) => ids.includes(p.id)).map(sibling));
   }
   const product = /^\/api\/products\/(\d+)$/.exec(path);
   if (product && method === "GET") {
@@ -435,6 +548,15 @@ function api(request, state, body) {
       items: hits.slice(0, first),
     });
   }
+  if (path === "/api/visitor/search" && method === "GET") {
+    // A visitor's session id from the page's own storage, as Verkkokauppa's search wants it.
+    if (!/^vs-[0-9a-f]{16}$/.test(params.get("sessionId") ?? "")) {
+      return reply(400, { error: "Invalid user" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, { total: hits.length, items: hits.slice(0, 10) });
+  }
   if (path === "/api/v2/search" && method === "GET") {
     const q = (params.get("filter[q]") ?? "").toLowerCase();
     const size = Number(params.get("page[size]")) || 10;
@@ -443,6 +565,17 @@ function api(request, state, body) {
       data: hits.slice(0, size).map((p) => ({ type: "product", id: String(p.id), name: p.name })),
       meta: { total: hits.length },
     });
+  }
+  if (path === "/api/v2/autocomplete" && method === "GET") {
+    const q = (params.get("filter[q]") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().startsWith(q));
+    return reply(200, {
+      data: hits.slice(0, 3).map((p) => ({ type: "suggestion", id: String(p.id), name: p.name })),
+      meta: { total: hits.length },
+    });
+  }
+  if (path === "/api/v2/popular-search-terms" && method === "GET") {
+    return reply(200, { data: [{ type: "term", id: "1", name: "oat" }], meta: { total: 1 } });
   }
   const searched = /^\/api\/product-search\/([^/]+)$/.exec(path);
   if (searched && method === "POST") {
@@ -453,6 +586,71 @@ function api(request, state, body) {
       total: hits.length,
       items: hits.slice(0, Number(sent?.limit) || 10).map((p) => ({ id: p.id, name: p.name })),
     });
+  }
+  if (path === "/api/store/search" && method === "GET") {
+    if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
+      return reply(409, { error: "Client version is too old" });
+    }
+    if (!STORES.includes(params.get("storeId") ?? "")) {
+      return reply(400, { error: "a store is required" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    if (q === "moved") {
+      return {
+        ...reply(302, { moved: true }),
+        location: "https://example.org/api/ads?slot=moved",
+      };
+    }
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, { total: hits.length, items: hits.map((p) => ({ id: p.id, name: p.name })) });
+  }
+  if (path === "/api/store/products" && method === "GET") {
+    if (params.get("storeId") !== SHOP_STORE_ID) {
+      return reply(400, { error: "a store is required" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      store: { id: SHOP_STORE_ID, products: hits.map((p) => ({ id: p.id, name: p.name })) },
+    });
+  }
+  if (path === "/api/edition/search" && method === "GET") {
+    if (params.get("assortment") !== "FI") {
+      return reply(400, {
+        error: `Assortment '${params.get("assortment") ?? "null"}' is not supported`,
+      });
+    }
+    if (params.get("locale") !== "fi_FI" || params.get("version") !== "2.1.0") {
+      return reply(400, { error: "Locale or version is not supported" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      numFound: hits.length,
+      items: hits.map((p) => ({ code: String(p.id), title: p.name, price: p.price.amount })),
+    });
+  }
+  if (path === "/api/disclaimer" && method === "GET") {
+    return reply(200, { locale: params.get("locale") ?? "", text: "Prices include VAT" });
+  }
+  if (path === "/api/store/token" && method === "GET") {
+    if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
+      return reply(409, { error: "Client version is too old" });
+    }
+    const store = params.get("storeId") ?? "";
+    if (!STORES.includes(store)) return reply(400, { error: "a store is required" });
+    return reply(200, { storeToken: storeToken(store) });
+  }
+  if (path === "/api/store/favourites" && method === "POST") {
+    if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
+      return reply(409, { error: "Client version is too old" });
+    }
+    const token = header(request, "X-Store-Token");
+    if (!STORES.some((s) => storeToken(s) === token)) {
+      return reply(403, { error: "no store token" });
+    }
+    const sent = parsed(body);
+    return reply(200, { favourite: Number(sent?.product) || 0 });
   }
   if (path === "/api/ref" && method === "POST") {
     return {
@@ -502,6 +700,27 @@ function api(request, state, body) {
     return reply(200, { user: { name: user }, csrfToken: token });
   }
   if (path === "/api/basket" && method === "GET") return reply(200, basketOf(state, user).view());
+  if (path === "/api/cart" && method === "GET") {
+    const cartId = CARTS[user];
+    if (!cartId) return reply(404, { error: "no basket" });
+    return reply(200, { cartId, count: basketOf(state, user).view().count });
+  }
+  const cartLine = /^\/api\/carts\/([0-9a-f-]+)\/lines$/.exec(path);
+  if (cartLine && method === "POST") {
+    if (cartLine[1] !== CARTS[user]) return reply(404, { error: "no such basket" });
+    const store = params.get("store");
+    if (!store || store !== cookie(request, "shop_store")) return reply(400, { error: "store" });
+    const sent = parsed(body);
+    if (!sent?.form_key || sent.form_key !== cookie(request, "shop_form")) {
+      return reply(403, { error: "form key" });
+    }
+    if (!PRODUCTS.some((p) => p.id === sent.product) || !positive(sent.quantity)) {
+      return reply(422, { error: "invalid", fields: ["product", "quantity"] });
+    }
+    const basket = basketOf(state, user);
+    addLine(basket.lines, sent.product, sent.quantity);
+    return reply(200, { cart: cartLine[1], count: basket.view().count });
+  }
   if (path === "/api/orders" && method === "GET")
     return reply(200, { orders: state.orders[user] ?? [] });
   if (path === "/api/favourites" && method === "POST") {
@@ -615,6 +834,29 @@ function shapedList(request, state, user, body) {
     if (!known(product)) return reply(422, { error: "invalid" });
     return reply(200, { product, noted: true });
   }
+  if (key === "POST /api/list/pin") {
+    // The whole type, parameters and all: no other JSON type will do.
+    if (header(request, "Content-Type").replace(/ /g, "") !== LIST_TYPE || !parsed(body)) {
+      return reply(415, { error: "unsupported media type", expected: LIST_TYPE });
+    }
+    const product = /** @type {{ product?: unknown }} */ (sent).product;
+    if (!known(product)) return reply(422, { error: "invalid" });
+    return reply(200, { pinned: product, at: list.view().count });
+  }
+  if (key === "PATCH /api/list/lines") {
+    if (type !== "application/json" || !Array.isArray(sent)) return reply(415, { error: "a list" });
+    const lines = /** @type {{ product?: unknown, quantity?: unknown }[]} */ (sent);
+    if (!lines.every((l) => l && known(l.product) && positive(l.quantity))) {
+      return reply(422, { error: "invalid" });
+    }
+    for (const l of lines) {
+      const at = list.lines.find((x) => x.product === l.product);
+      if (at) at.quantity = /** @type {number} */ (l.quantity);
+      else
+        addLine(list.lines, /** @type {number} */ (l.product), /** @type {number} */ (l.quantity));
+    }
+    return reply(200, list.view());
+  }
   if (key === "POST /api/trpc/list.add") {
     const call = /** @type {{ "0"?: { json?: { product?: unknown, quantity?: unknown } } }} */ (
       parsed(body) ?? {}
@@ -714,22 +956,26 @@ function handleApi(request, response) {
     fetchSite: header(request, "Sec-Fetch-Site"),
     ifNoneMatch: header(request, "If-None-Match"),
     accept: header(request, "Accept"),
+    build: header(request, "X-Shop-Build"),
     contentType: header(request, "Content-Type"),
     body: body.slice(0, 2000),
     status: r.status,
   });
   state.log.splice(0, Math.max(0, state.log.length - MAX_LOG));
   save(state);
-  if (r.status === 429 && state.drift.retry) {
-    response.setHeader("Retry-After", String(state.drift.retry), false);
-  }
-  if (r.cookie) response.setHeader("Set-Cookie", r.cookie, true);
-  if (r.json !== undefined) json(response, r.status, r.json);
-  else {
-    statusLine(response, r.status);
-    response.setHeader("Content-Type", r.type ?? "text/plain", false);
-    response.write(r.text ?? "");
-  }
+  whenLetGo(response, request.path, () => {
+    if (r.status === 429 && state.drift.retry) {
+      response.setHeader("Retry-After", String(state.drift.retry), false);
+    }
+    if (r.cookie) response.setHeader("Set-Cookie", r.cookie, true);
+    if (r.location) response.setHeader("Location", r.location, false);
+    if (r.json !== undefined) json(response, r.status, r.json);
+    else {
+      statusLine(response, r.status);
+      response.setHeader("Content-Type", r.type ?? "text/plain", false);
+      response.write(r.text ?? "");
+    }
+  });
 }
 
 /** Every path of the API. */
@@ -738,21 +984,37 @@ function apiPaths() {
     "/api/session",
     "/api/search",
     "/api/v2/search",
+    "/api/v2/autocomplete",
+    "/api/v2/popular-search-terms",
+    "/api/visitor/search",
     "/api/catalog/search",
+    "/api/store/search",
+    "/api/store/products",
+    "/api/edition/search",
+    "/api/disclaimer",
+    "/api/store/token",
+    "/api/store/favourites",
     "/api/ref",
     "/api/basket",
     "/api/basket/items",
+    "/api/cart",
+    ...Object.values(CARTS).map((id) => `/api/carts/${id}/lines`),
     "/api/favourites",
     "/api/list/items",
     "/api/list/form",
     "/api/list/note",
+    "/api/list/pin",
+    "/api/list/lines",
     "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",
     "/api/products/card",
+    ...Object.keys(SIBLINGS),
     "/checkout/cart/add",
     "/api/metrics",
     "/EGO9X1Mg0/t4k1/ZrW8nB",
+    "/api/otlp/trace",
+    "/bulk",
     "/api/notice",
     "/api/suggest",
     "/api/stores",
@@ -784,6 +1046,8 @@ function handleRequest(request, response) {
     for (const [name, value, rest] of [
       ["shop_session", user, "HttpOnly; SameSite=Lax"],
       ["shop_csrf", `${user}-csrf`, "SameSite=Strict"],
+      ["shop_store", `${user}-store-k204`, "SameSite=Lax"],
+      ["shop_form", `${user}-form-key-7Q`, "SameSite=Lax"],
     ]) {
       response.setHeader(
         "Set-Cookie",
@@ -815,6 +1079,14 @@ function handleRequest(request, response) {
     };
     save(state);
     json(response, 200, { drift: state.drift });
+    return;
+  }
+
+  if (kind === "hold") {
+    const state = load();
+    state.hold = params.get("path") ?? "";
+    save(state);
+    json(response, 200, { hold: state.hold });
     return;
   }
 

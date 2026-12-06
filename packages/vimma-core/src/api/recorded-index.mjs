@@ -26,9 +26,12 @@ import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.m
 import { FORM_TYPE, PLAIN_JSON } from "./api-request.mjs";
 import { callShape } from "./recorded-diff.mjs";
 import { hashByGet } from "./recorded-description.mjs";
+import { searchName } from "./api-words.mjs";
+import { derivedParamText } from "./recorded-derive.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
-/** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
+/** @import { FieldShape, GraphqlShape } from "./recorded-description.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
 /**
@@ -44,7 +47,12 @@ import { hashByGet } from "./recorded-description.mjs";
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
  * @property {string} [accept]  the `Accept` a call sends in place of Vimma's own (behaviour 56)
+ * @property {string} [contentType]  the `Content-Type` a call sends its body under in place of
+ *   Vimma's own (behaviour 56)
+ * @property {string[]} headers  the names of the headers the page's script set, with which a
+ *   kept `[headers]` value of the same name is sent (behaviour 61)
  * @property {readonly DerivedValue[]} derived
+ * @property {readonly DerivedParam[]} [derivedParams]  behaviour 63; absent when none
  * @property {string} shape  the operation as the diff of behaviour 30 compares it (callShape),
  *   with the same of each read its derived values come from: a standing allowance keeps it, and
  *   covers a later write only while the operation in force has the same (decision 23)
@@ -237,11 +245,13 @@ function typeText(shape) {
  * Appends a shape's fields as indented lines, SCHEMA_LEVELS deep, as the converter's signature
  * shows a schema's properties: an object's under it, a list of objects' under the list.
  * @param {Record<string, FieldShape>} fields @param {number} level @param {string[]} lines
+ * @param {(name: string) => string} [note]  what ends the line of each of these fields, not of
+ *   the fields below them
  */
-function renderFields(fields, level, lines) {
+function renderFields(fields, level, lines, note = () => "") {
   if (level > SCHEMA_LEVELS) return;
   for (const [name, shape] of Object.entries(fields)) {
-    lines.push(`${"  ".repeat(level)}${name} ${typeText(shape)}`);
+    lines.push(`${"  ".repeat(level)}${name} ${typeText(shape)}${note(name)}`);
     const inner = Array.isArray(shape) ? shape[0] : shape;
     if (inner !== undefined && typeof inner === "object" && !Array.isArray(inner)) {
       renderFields(inner, level + 1, lines);
@@ -250,11 +260,36 @@ function renderFields(fields, level, lines) {
 }
 
 /**
+ * What the signature says of a parameter, a JSON body's top-level field or a variable that a
+ * kept default fills in when the agent leaves it out (behaviour 61): that Vimma sends a value,
+ * never which one.
+ */
+const DEFAULT_NOTE = " (Vimma sends the recorded value when left out)";
+
+/**
+ * What the signature says of a derived parameter (behaviour 63): that Vimma fetches it when the
+ * agent leaves it out, and from where, never its value.
+ * @param {DerivedParam} d
+ */
+const derivedNote = (d) =>
+  ` (Vimma fetches it from ${derivedParamText(d).slice(d.name.length + 2)} when left out)`;
+
+/**
  * The signature's detail (behaviour 10 of agent-apis): parameters, the body or a GraphQL
  * operation's variables, and the reply with its status and fields, at most SIGNATURE_CHARS.
  * @param {RecordedOperation} op @param {Param[]} params
+ * @param {ReadonlySet<string>} defaults  the names of the service's `[defaults]`
  */
-function signatureOf(op, params) {
+function signatureOf(op, params, defaults) {
+  const derived = op.kind === "rest" ? (op.derivedParams ?? []) : [];
+  /** @param {DerivedParam["in"]} place @param {string} name */
+  const fetched = (place, name) => {
+    const d = derived.find((x) => x.in === place && x.name === name);
+    return d ? derivedNote(d) : null;
+  };
+  // A derived parameter takes no default (behaviour 63), so its own note wins.
+  /** @param {string} name */
+  const note = (name) => fetched("body", name) ?? (defaults.has(name) ? DEFAULT_NOTE : "");
   /** @type {string[]} */
   const lines = [];
   for (const [place, title] of /** @type {const} */ ([
@@ -264,21 +299,31 @@ function signatureOf(op, params) {
     const list = params.filter((p) => p.in === place);
     if (list.length === 0) continue;
     lines.push(title);
-    for (const p of list) lines.push(`  ${p.name}${p.required ? "*" : ""} ${p.type}`);
+    // A path parameter takes no default (behaviour 58 keeps no path segment's value).
+    for (const p of list) {
+      const filled =
+        fetched(place, p.name) ?? (place === "query" && defaults.has(p.name) ? DEFAULT_NOTE : "");
+      const required = p.required && fetched(place, p.name) === null;
+      lines.push(`  ${p.name}${required ? "*" : ""} ${p.type}${filled}`);
+    }
   }
   if (op.kind === "graphql" && op.graphql) {
     lines.push(`GraphQL ${op.graphql.type} ${op.graphql.name}`);
     const variables = Object.entries(op.graphql.variables);
     if (variables.length > 0) {
       lines.push("Variables (the body):");
-      for (const [name, type] of variables) lines.push(`  ${name} ${type}`);
+      for (const [name, type] of variables) lines.push(`  ${name} ${type}${note(name)}`);
     }
   } else if (op.body?.type === "json") {
-    lines.push(`Body (${op.body.contentType ? "JSON sent as text/plain" : "application/json"}):`);
-    renderFields(op.body.fields, 1, lines);
+    const type = op.body.contentType ? "JSON sent as text/plain" : "application/json";
+    // Decision 53: the fields below are each element's, which the agent sends as a list.
+    lines.push(`Body (${type}${op.body.list ? ", an array of objects with these fields" : ""}):`);
+    // A list body takes no default (decision 53), so its elements' fields are never marked.
+    renderFields(op.body.fields, 1, lines, op.body.list ? undefined : note);
   } else if (op.body?.type === "form") {
     lines.push("Body (a form, each value a string, a number or a boolean):");
-    renderFields(op.body.fields, 1, lines);
+    // A form's field takes no default (behaviour 61), and may be derived (behaviour 63).
+    renderFields(op.body.fields, 1, lines, (name) => fetched("body", name) ?? "");
   } else if (op.body) {
     lines.push(`Body: ${shown(op.body.contentType, MAX_CONTENT_TYPE)}, not supported`);
   }
@@ -297,24 +342,26 @@ function signatureOf(op, params) {
  */
 function bodyOf(op) {
   /**
-   * @param {string[]} names @param {"json" | "form"} [media] @param {string} [contentType]
+   * @param {string[]} names @param {"json" | "form"} [media] @param {string} [contentType] @param {boolean} [list]
    * @returns {{ body: Body, bodyFields: string[] }}
    */
-  const json = (names, media = "json", contentType = "application/json") => ({
+  const json = (names, media = "json", contentType = "application/json", list = false) => ({
     body: {
       media,
       contentType,
       required: false,
       fields: names.map((name) => ({ name, required: false })),
       moreFields: 0,
+      ...(list ? { list: /** @type {const} */ (true) } : {}),
     },
     bodyFields: names,
   });
   if (op.kind === "graphql" && op.graphql) return json(Object.keys(op.graphql.variables));
-  // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string.
+  // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string, and a
+  // list of objects as a list, whose elements' names are `bodyFields` (decision 53).
   if (op.body?.type === "json") {
     const type = op.body.contentType ? PLAIN_JSON : "application/json";
-    return json(Object.keys(op.body.fields), "json", type);
+    return json(Object.keys(op.body.fields), "json", type, op.body.list === true);
   }
   if (op.body?.type === "form") return json(Object.keys(op.body.fields), "form", FORM_TYPE);
   if (op.body) {
@@ -341,7 +388,10 @@ function bodyOf(op) {
 function shapeOf(op, byId) {
   /** @type {Set<string>} */
   const sources = new Set();
-  for (const d of Array.isArray(op.derived) ? op.derived : []) {
+  for (const d of [
+    ...(Array.isArray(op.derived) ? op.derived : []),
+    ...(Array.isArray(op.derivedParams) ? op.derivedParams : []),
+  ]) {
     const from = /** @type {{ operation?: unknown }} */ (d?.from ?? {});
     if (typeof from.operation === "string") sources.add(from.operation);
   }
@@ -356,9 +406,13 @@ function shapeOf(op, byId) {
  * One recorded operation as an index entry, with nothing shared with the description.
  * @param {RecordedOperation} op @param {readonly string[]} readOps
  * @param {ReadonlyMap<string, RecordedOperation>} byId  the description's operations
+ * @param {ReadonlySet<string>} defaults  the names of the service's `[defaults]`
  * @returns {Operation}
  */
-function entryOf(op, readOps, byId) {
+function entryOf(op, readOps, byId, defaults) {
+  // A path parameter stays required in the entry, as buildRequest holds every path parameter:
+  // a derived one left out is filled with its fetched value before the request is built
+  // (recorded-request.mjs), and its signature line says it may be left out (behaviour 63).
   /** @type {Param[]} */
   const params = [
     ...pathNames(op.path).map((name) => ({
@@ -392,7 +446,12 @@ function entryOf(op, readOps, byId) {
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
       : {}),
     ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
+    ...(typeof op.contentType === "string" ? { contentType: op.contentType } : {}),
+    headers: [...op.headers],
     derived: structuredClone(op.derived),
+    ...(op.kind === "rest" && op.derivedParams?.length
+      ? { derivedParams: structuredClone(op.derivedParams) }
+      : {}),
     shape: shapeOf(op, byId),
   };
   return {
@@ -404,7 +463,7 @@ function entryOf(op, readOps, byId) {
     tags: [op.id],
     params,
     body,
-    signature: signatureOf(op, params),
+    signature: signatureOf(op, params, defaults),
     servers: [{ url: `https://${op.host}`, variables: {} }],
     recorded,
   };
@@ -413,12 +472,16 @@ function entryOf(op, readOps, byId) {
 /**
  * The operation index of agent-apis for a recorded description (behaviour 22).
  * @param {RecordedDescription} description
- * @param {{ readOps?: readonly string[] }} [options]  the file's `read_ops`: the writes the user
- *   relabelled as reads (behaviour 20). It never relabels DELETE, PUT, PATCH, or a GraphQL
- *   mutation, subscription or operation of unknown type (gap G10).
+ * @param {{ readOps?: readonly string[], defaults?: readonly string[] }} [options]  `readOps`:
+ *   the file's `read_ops`, the writes the user relabelled as reads (behaviour 20). It never
+ *   relabels DELETE, PUT, PATCH, or a GraphQL mutation, subscription or operation of unknown
+ *   type (gap G10). `defaults`: the names of the service's `[defaults]`, which the signatures
+ *   mark without their values (behaviour 61), except those of a search's words (decision 51)
  * @returns {ApiIndex}
  */
-export function recordedIndex(description, { readOps = [] } = {}) {
+export function recordedIndex(description, { readOps = [], defaults = [] } = {}) {
+  // Decision 51: a call never fills in a search's words, so no signature says it does.
+  const kept = new Set(defaults.filter((name) => !searchName(name)));
   /** @type {Map<string, RecordedOperation>} */
   const byId = new Map();
   for (const op of description.operations) if (!byId.has(op.id)) byId.set(op.id, op);
@@ -429,7 +492,7 @@ export function recordedIndex(description, { readOps = [] } = {}) {
     servers: [`https://${description.site}`],
     templates: [],
     schemes: [],
-    operations: description.operations.map((op) => entryOf(op, readOps, byId)),
+    operations: description.operations.map((op) => entryOf(op, readOps, byId, kept)),
     dropped: description.dropped,
     truncated: false,
   };
@@ -446,7 +509,8 @@ export function takesValue(description, name, header) {
     header
       ? op.headers.some((h) => h.toLowerCase() === name.toLowerCase())
       : op.query.includes(name) ||
-        (op.body?.type === "json" && Object.hasOwn(op.body.fields, name)) ||
+        // A list body has no top-level field to hold a default (decision 53).
+        (op.body?.type === "json" && !op.body.list && Object.hasOwn(op.body.fields, name)) ||
         (!!op.graphql && Object.hasOwn(op.graphql.variables, name)),
   );
 }

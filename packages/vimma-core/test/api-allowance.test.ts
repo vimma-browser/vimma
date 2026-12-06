@@ -18,6 +18,7 @@ import {
   allowanceNotice,
   allowanceOffer,
   allowanceOutcome,
+  allowancePath,
   allowanceStatus,
   fitsAllowance,
   readsAsLasting,
@@ -258,6 +259,120 @@ describe("what a covered write must be (behaviour 50, decision 42)", () => {
     expect(fitsAllowance(offer, writeShape(opOf("issues/add-labels"), there, other))).toBe(false);
   });
 
+  // recorded-apis decision 49 (security.md M86): a published service's covered write keeps the
+  // booleans and the small numbers of the one asked; its text stays free.
+  test("a covered write keeps the booleans and small numbers of the one asked", () => {
+    const create = (body: Record<string, unknown>) =>
+      buildRequest(gh, index, "issues/create", { args: { owner: "o", repo: "r" }, body });
+    const asked = { title: "t", locked: false, milestone: null, weight: 3, id: 123456 };
+    const made = offerFor(create(asked));
+    if (!made) throw new Error("no offer");
+    const fits = (over: Record<string, unknown>) => {
+      const r = create({ ...asked, ...over });
+      return fitsAllowance(made, writeShape(opOf(r.operation), r, gh));
+    };
+    expect(fits({ title: "a title of several words", weight: 6, id: 99 })).toBe(true);
+    expect(fits({ locked: true })).toBe(false);
+    expect(fits({ milestone: 4 })).toBe(false);
+    expect(fits({ milestone: true })).toBe(false);
+    // A longer number stays a value, and never becomes a yes/no or null the user did not see.
+    expect(fits({ id: true })).toBe(false);
+    expect(fits({ id: null })).toBe(false);
+    expect(fits({ weight: 11 })).toBe(false);
+    // A held value never becomes a list or an object, empty or not.
+    for (const v of [[], {}, [true], { v: false }])
+      expect(fits({ locked: v }), String(v)).toBe(false);
+    for (const v of [[999999], { v: 999999 }]) expect(fits({ weight: v })).toBe(false);
+    // A body past the leaves Vimma reads offers no m and is never covered.
+    const many = Array.from({ length: 2001 }, () => 0);
+    expect(fits({ title: many })).toBe(false);
+    expect(offerFor(create({ ...asked, title: many }))).toBeNull();
+  });
+
+  // recorded-apis decision 49: a list stays a list and an object an object, a list holds at
+  // most 10 elements or twice the most asked, and the small numbers of one field path add up to
+  // at most 10 or twice their sum asked.
+  test("a covered write keeps its lists and objects, their lengths and its numbers' sums", () => {
+    const create = (body: Record<string, unknown>, draft = "1") =>
+      buildRequest(gh, index, "issues/create", { args: { owner: "o", repo: "r", draft }, body });
+    const asked = {
+      flags: [false],
+      items: [{ sku: "a", qty: 1 }],
+      order: { qty: 1 },
+      lines: [],
+      qty: "1",
+      gift: "false",
+    };
+    const made = offerFor(create(asked));
+    if (!made) throw new Error("no offer");
+    const fits = (over: Record<string, unknown>, draft = "1") => {
+      const r = create({ ...asked, ...over }, draft);
+      return fitsAllowance(made, writeShape(opOf(r.operation), r, gh));
+    };
+    expect(fits({})).toBe(true);
+    for (const v of [true, "do something else", 5000, {}]) expect(fits({ flags: v })).toBe(false);
+    expect(fits({ items: 5000 })).toBe(false);
+    expect(fits({ items: ["text here"] })).toBe(false);
+    expect(fits({ order: [{ qty: 1 }] })).toBe(false);
+    // No number of any size where the write asked had none; text there stays free.
+    expect(fits({ order: { qty: 1, tip: 5000 } })).toBe(false);
+    expect(fits({ order: { qty: 1, discount: -1 } })).toBe(false);
+    expect(fits({ order: { qty: 1, extra: 1000.5 } })).toBe(false);
+    expect(fits({ order: { qty: 1, extra: "5000" } })).toBe(false);
+    expect(fits({ order: { qty: 1, note: "leave it at the door" } })).toBe(true);
+    const line = (qty: number) => ({ sku: "a", qty });
+    expect(fits({ items: Array.from({ length: 10 }, () => line(1)) })).toBe(true);
+    expect(fits({ items: Array.from({ length: 11 }, () => line(0)) })).toBe(false);
+    expect(fits({ items: [line(4), line(4), line(2)] })).toBe(true);
+    expect(fits({ items: [line(4), line(4), line(4)] })).toBe(false);
+    // No boolean, null or small number where the write asked had none.
+    expect(fits({ order: { qty: 1, express: true } })).toBe(false);
+    expect(fits({ lines: [{ qty: 900 }] })).toBe(false);
+    expect(fits({ lines: [{ note: "text of the line" }] })).toBe(true);
+    for (const n of ["1e3", "1,5", "0x10"]) expect(fits({ lines: [{ note: n }] }), n).toBe(false);
+    // A number or a yes/no sent as text binds as the value would.
+    expect(fits({ qty: "2" })).toBe(true);
+    expect(fits({ qty: "900" })).toBe(false);
+    expect(fits({ qty: 2 })).toBe(false);
+    expect(fits({ gift: "true" })).toBe(false);
+    // A query value of up to three digits binds as a number.
+    expect(fits({}, "2")).toBe(true);
+    expect(fits({}, "900")).toBe(false);
+  });
+
+  test("a body whose field path mixes numbers or yes/no values with other kinds offers no m", () => {
+    const create = (body: Record<string, unknown>) =>
+      buildRequest(gh, index, "issues/create", { args: { owner: "o", repo: "r" }, body });
+    expect(offerFor(create({ lines: [{ qty: 1 }, { qty: "x1" }] }))).toBeNull();
+    expect(offerFor(create({ lines: [{ v: true }, { v: "text" }] }))).toBeNull();
+    expect(offerFor(create({ lines: [{ v: [] }, { v: {} }] }))).toBeNull();
+    // Text and ids together, and null beside text, stay free.
+    expect(offerFor(create({ labels: ["bug", "help wanted"] }))).not.toBeNull();
+    expect(offerFor(create({ lines: [{ note: null }, { note: "at the door" }] }))).not.toBeNull();
+  });
+
+  // agent-chat-v2 V32: the record line of an allowance's writes names the operation's path from
+  // the host, as the line of each write asked names it, its base's path included.
+  test("an allowance's path in its record line starts at the host, under the service's base", () => {
+    const under = (base: string) => {
+      const s = parseServiceFile(
+        "ghe.toml",
+        `spec = "https://example.com/gh.json"\nbase = "${base}"\n`,
+      ).service;
+      if (!s) throw new Error("the fixture service file did not parse");
+      return allowancePath(s, opOf("issues/add-labels"));
+    };
+    expect(allowancePath(gh, opOf("issues/add-labels"))).toBe(
+      "/repos/{owner}/{repo}/issues/{issue_number}/labels",
+    );
+    expect(under("https://ghe.example/api/v3")).toBe(
+      "/api/v3/repos/{owner}/{repo}/issues/{issue_number}/labels",
+    );
+    expect(under("https://ghe.example/api/v3/")).toBe(
+      "/api/v3/repos/{owner}/{repo}/issues/{issue_number}/labels",
+    );
+  });
+
   test("a covered write's body is at most twice the one asked, or 2,000 characters", () => {
     expect(ALLOWANCE_MIN_BODY).toBe(2000);
     const small = offerFor(labels(31));
@@ -492,13 +607,26 @@ describe("what each covered write shows (behaviour 42)", () => {
     );
     expect(
       allowanceStatus([{ left: 7, data: { service: "github", op: "issues/add-labels" } }]),
-    ).toBe("▲ github issues/add-labels 7 left");
+    ).toBe("▲ github 7 more writes");
+    // One left is one write; the operation is not named, since its id is not the user's word
+    // and the question that made the allowance named its address.
+    expect(
+      allowanceStatus([{ left: 1, data: { service: "shop", op: "post-api-basket-items" } }]),
+    ).toBe("▲ shop 1 more write");
     expect(
       allowanceStatus([
         { left: 7, data: { service: "github", op: "issues/add-labels" } },
         { left: 2, data: { service: "github", op: "issues/create" } },
       ]),
-    ).toBe("▲ github issues/create 2 left +1");
+    ).toBe("▲ github 2 more writes +1 allowance");
+    // The others are counted as allowances, so that `+2` is not read as two more writes.
+    expect(
+      allowanceStatus([
+        { left: 7, data: { service: "github", op: "issues/add-labels" } },
+        { left: 2, data: { service: "github", op: "issues/create" } },
+        { left: 9, data: { service: "shop", op: "post-api-basket-items" } },
+      ]),
+    ).toBe("▲ github 2 more writes +2 allowances");
     expect(allowanceStatus([])).toBeNull();
     const row = logCells({
       at: 0,
@@ -532,9 +660,9 @@ describe("what each covered write shows (behaviour 42)", () => {
     // The status bar's agent segment shows it while it is in force.
     const bar = statusSegments({
       mode: "normal",
-      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github issues/add-labels 7 left" },
+      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github 7 more writes" },
     });
-    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github issues/add-labels 7 left");
+    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github 7 more writes");
   });
 });
 
@@ -1038,6 +1166,33 @@ describe("a recorded service", () => {
     expect(offered).toEqual([false, true]);
   });
 
+  test("a list body offers no m and fits no allowance: each such write asks (decision 48)", () => {
+    const list = {
+      ...LINES,
+      body: {
+        type: "json",
+        list: true,
+        fields: LINES.body?.type === "json" ? LINES.body.fields : {},
+      },
+    } as RecordedOperation;
+    const index = recordedIndex(describing([list]));
+    const req = send(list.id, { body: [{ productId: "771", quantity: 1 }] }, index);
+    expect(req.body).toBe('[{"productId":"771","quantity":1}]');
+    expect(offer(req, {}, SHOP, index)).toBeNull();
+    expect(writeShape(entry(list.id, index), req, SHOP).matched).toBe(false);
+    // Whatever the request's body reads as, an entry with a list body offers no m.
+    const object = send(LINES.id, { body: { productId: "771", quantity: 1 } });
+    expect(offer(object)).not.toBeNull();
+    expect(
+      allowanceOffer(SHOP, entry(list.id, index), object, {
+        granted: true,
+        tried: false,
+        batch: false,
+        container: CONTAINER,
+      } as never),
+    ).toBeNull();
+  });
+
   test("an address that is not https on the recorded host, with no user name, fits nothing", () => {
     const req = lines("771");
     const op = entry(LINES.id);
@@ -1234,7 +1389,7 @@ describe("a recorded service", () => {
         },
       ).hint,
     ).toBe(
-      "y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · " +
+      "y send it · m this and 50 more to this address with any last id, any values · n stop · " +
         ":mcp request shows it whole",
     );
   });
@@ -1543,6 +1698,134 @@ describe("a recorded service", () => {
     );
   });
 
+  // recorded-apis decision 49 (security.md M86): a covered write keeps the kind of each value
+  // of the one asked. A boolean or null keeps its value, a value of one token stays one token, a
+  // number from 0 to 999 stays within 10 or twice the one asked; longer numbers and free text
+  // stay free.
+  test("a covered write keeps the kind of each value of the one asked", () => {
+    const KINDS = rest({
+      id: "post-api-basket-kinds",
+      path: "/api/basket/kinds",
+      body: {
+        type: "json",
+        fields: {
+          productId: "string",
+          quantity: "number",
+          express: "boolean",
+          coupon: "string",
+          note: "string",
+          storeId: "number",
+          weight: "string",
+          lines: [{ sku: "string", count: "number" }],
+        },
+      },
+    });
+    const own = recordedIndex(describing([KINDS]));
+    const body = {
+      productId: "p-1001",
+      quantity: 2,
+      express: false,
+      coupon: null,
+      note: "leave it at the door",
+      storeId: 40213,
+      weight: "0.5",
+      lines: [{ sku: "a1", count: 1 }],
+    };
+    const asked = send(KINDS.id, { body }, own);
+    const o = offer(asked, {}, SHOP, own);
+    expect(o).not.toBeNull();
+    const held = { ...o, rev: 1 };
+    const with_ = (over: Record<string, unknown>) =>
+      covers(held, send(KINDS.id, { body: { ...body, ...over } }, own), { index: own });
+    // Other ids, quantities within the bound, other free text and other long numbers: covered.
+    expect(
+      with_({ productId: "p-2002", quantity: 10, note: "ring twice, then wait", storeId: 7 }),
+    ).toBe(true);
+    expect(
+      with_({
+        lines: [
+          { sku: "b2", count: 3 },
+          { sku: "c3", count: 7 },
+        ],
+      }),
+    ).toBe(true);
+    // The counts of the lines add up to at most 10 here, twice the one asked when that is more.
+    expect(
+      with_({
+        lines: [
+          { sku: "b2", count: 3 },
+          { sku: "c3", count: 8 },
+        ],
+      }),
+    ).toBe(false);
+    // A boolean or null keeps its value.
+    expect(with_({ express: true })).toBe(false);
+    expect(with_({ coupon: "SAVE10" })).toBe(false);
+    // A value of one token stays one token: no sentence in a field that showed an id.
+    expect(with_({ productId: "see the note below" })).toBe(false);
+    expect(with_({ productId: "x".repeat(129) })).toBe(false);
+    // An id of letters, digits and punctuation stays one, no longer than 32 or twice its own.
+    expect(with_({ productId: "これは贈り物です。カードに必ず書いてください。" })).toBe(false);
+    expect(with_({ productId: "please\u200bsend\u200bthe\u200bgift" })).toBe(false);
+    expect(with_({ productId: "Ship_to_42_Other_Street,_Springfield" })).toBe(false);
+    // Only the punctuation the ids asked had: no words joined by another mark.
+    expect(with_({ productId: "PLEASE_ADD_10_MORE_OF_EACH_ITEM" })).toBe(false);
+    expect(with_({ productId: "p.2002" })).toBe(false);
+    // A base64 id's padding is no word joined by another mark.
+    expect(with_({ productId: "p-2002==" })).toBe(true);
+    // Free text never becomes a yes/no sent as text.
+    expect(with_({ note: "true" })).toBe(false);
+    // An id of digits alone is still an id, short or long.
+    expect(with_({ productId: "77" })).toBe(true);
+    // A decimal sent as text is a small number.
+    expect(with_({ weight: "0.8" })).toBe(true);
+    expect(with_({ weight: "999.0" })).toBe(false);
+    expect(with_({ weight: "99999" })).toBe(false);
+    expect(with_({ productId: `p-${"1".repeat(31)}` })).toBe(false);
+    expect(with_({ productId: `p-${"1".repeat(30)}` })).toBe(true);
+    // A list stays a list: no sentence or large number in its place.
+    expect(with_({ lines: "a sentence with spaces" })).toBe(false);
+    expect(with_({ lines: 5000 })).toBe(false);
+    expect(with_({ lines: [{ sku: "two words", count: 1 }] })).toBe(false);
+    // A number from 0 to 999 stays a number from 0 to 10, or to twice the one asked.
+    expect(with_({ quantity: 11 })).toBe(false);
+    expect(with_({ quantity: -1 })).toBe(false);
+    expect(with_({ quantity: "3" })).toBe(false);
+    expect(with_({ lines: [{ sku: "a1", count: 11 }] })).toBe(false);
+    // A held value never becomes a list or an object.
+    expect(with_({ express: [] })).toBe(false);
+    expect(with_({ express: {} })).toBe(false);
+    expect(with_({ quantity: [999999] })).toBe(false);
+    // An empty value asked is a token: a sentence does not take its place.
+    const blank = {
+      ...offer(send(KINDS.id, { body: { ...body, coupon: "" } }, own), {}, SHOP, own),
+      rev: 1,
+    };
+    expect(
+      covers(blank, send(KINDS.id, { body: { ...body, coupon: "free gift please" } }, own), {
+        index: own,
+      }),
+    ).toBe(false);
+    expect(
+      covers(blank, send(KINDS.id, { body: { ...body, coupon: "SAVE10" } }, own), { index: own }),
+    ).toBe(true);
+    // Twice a larger quantity asked is within the bound.
+    const six = {
+      ...offer(send(KINDS.id, { body: { ...body, quantity: 6 } }, own), {}, SHOP, own),
+      rev: 1,
+    };
+    expect(
+      covers(six, send(KINDS.id, { body: { ...body, quantity: 12 } }, own), { index: own }),
+    ).toBe(true);
+    expect(
+      covers(six, send(KINDS.id, { body: { ...body, quantity: 13 } }, own), { index: own }),
+    ).toBe(false);
+    // Held data without the kinds covers nothing.
+    const without: Record<string, unknown> = { ...held };
+    delete without.kinds;
+    expect(covers(without, send(KINDS.id, { body }, own), { index: own })).toBe(false);
+  });
+
   test("the weekly shop: 40 adds ask once, 50 are covered after it, and the next asks again", () => {
     const q = granted();
     let questions = 0;
@@ -1589,5 +1872,144 @@ describe("a recorded service", () => {
     expect(offer(send(CUSTOMER.id, { body: { customer: { phoneNumber: "1" } } }))).toBeNull();
     // A checkout in a path argument is refused before anything is asked.
     expect(() => send(CART.id, { args: { p1: "checkout" } })).toThrow(/order or payment word/);
+  });
+});
+
+describe("a published write's body (recorded-apis decision 56)", () => {
+  // buildRequest sends a published operation's body as a JSON object or a form; a request held
+  // by the gate is checked as it is, whatever made it.
+  const sent = (body: string) => ({ ...labels(31), body });
+
+  test("a published write whose JSON body is not an object offers no m and fits nothing", () => {
+    for (const body of ['[{"amount":5}]', "[]", '"triage"', "5", "true", "null"]) {
+      expect(offerFor(sent(body)), body).toBeNull();
+      expect(writeShape(opOf("issues/add-labels"), sent(body), gh).matched, body).toBe(false);
+    }
+  });
+
+  test("an allowance held for a list body covers no later list of other values", () => {
+    const op = opOf("issues/add-labels");
+    // As an allowance kept before the rule would hold it.
+    const held = {
+      ...writeShape(op, sent('[{"amount":5}]'), gh),
+      fixed: [
+        { name: "owner", value: "o" },
+        { name: "repo", value: "r" },
+      ],
+      free: "issue_number",
+      maxChars: ALLOWANCE_MIN_BODY,
+      kinds: [],
+      rev: 1,
+    };
+    const later = sent('[{"amount":99999}]');
+    expect(fitsAllowance(held, writeShape(op, later, gh))).toBe(false);
+    expect(coveredBy(held, gh, op, later, 1)).toBe(false);
+  });
+
+  const form = (body: string) => ({
+    ...labels(31),
+    contentType: "application/x-www-form-urlencoded",
+    body,
+  });
+  const fitsAfter = (asked: ReturnType<typeof sent>, later: ReturnType<typeof sent>) => {
+    const offer = offerFor(asked);
+    if (!offer) throw new Error("no offer for the write asked");
+    return fitsAllowance(offer, writeShape(opOf("issues/add-labels"), later, gh));
+  };
+
+  test("a form's numbered fields are held to a list's bound, as a JSON body's lines are", () => {
+    const lines = (n: number) =>
+      form(Array.from({ length: n }, (_, i) => `items[${i}][price]=p_${i}`).join("&"));
+    expect(fitsAfter(lines(1), lines(10))).toBe(true);
+    expect(fitsAfter(lines(1), lines(11))).toBe(false);
+    expect(fitsAfter(lines(1), lines(67))).toBe(false);
+    // A quantity in each line adds up as a JSON body's does.
+    expect(fitsAfter(form("items[0][qty]=2"), form("items[0][qty]=2&items[1][qty]=2"))).toBe(true);
+    expect(fitsAfter(form("items[0][qty]=2"), form("items[0][qty]=9&items[1][qty]=9"))).toBe(false);
+    // An object's fields in brackets are compared as a JSON object's are.
+    expect(fitsAfter(form("metadata[key]=a"), form("metadata[key]=b"))).toBe(true);
+    expect(fitsAfter(form("metadata[key]=a"), form("metadata[key]=true"))).toBe(false);
+    // Names that are a value in one field and hold fields in another make no object: no m.
+    expect(offerFor(form("a=1&a[b]=2"))).toBeNull();
+    expect(offerFor(form("a[0]=1&a[b]=2"))).toBeNull();
+  });
+
+  test("a form's lines under other keys, and names a server reads otherwise, are not covered", () => {
+    const keyed = (keys: string[]) => form(keys.map((k) => `items[${k}][p]=a`).join("&"));
+    // Keys that some servers read as list elements: a covered form has the names asked.
+    expect(offerFor(keyed(["00"]))).toBeNull();
+    expect(fitsAfter(keyed(["0"]), keyed(["0", "00", "01"]))).toBe(false);
+    expect(fitsAfter(keyed(["a"]), keyed(["a", "b", "c"]))).toBe(false);
+    expect(fitsAfter(keyed(["a"]), keyed(["a"]))).toBe(true);
+    expect(offerFor(keyed(["10000"]))).toBeNull();
+    // A name with a bracket that does not read as fields offers no m.
+    expect(offerFor(form("a[b]=5&a[b]x=abc"))).toBeNull();
+    expect(offerFor(form("a[b=5"))).toBeNull();
+    expect(offerFor(form("[a]=1"))).toBeNull();
+    expect(fitsAfter(form("a[b]=5"), form("a[b]=5&a[b]x=abc"))).toBe(false);
+  });
+
+  test("a form field named __proto__ is compared as any field is", () => {
+    const asked = form("__proto__=5&note=abc");
+    expect(fitsAfter(asked, form("__proto__=6&note=abc"))).toBe(true);
+    expect(fitsAfter(asked, form("__proto__=true&note=abc"))).toBe(false);
+    expect(fitsAfter(asked, form("__proto__=99999&note=abc"))).toBe(false);
+  });
+
+  test("a body is read by the type it is sent with, as JSON exactly as Vimma writes it", () => {
+    // A byte order mark, a name sent twice or spacing reads otherwise on some servers.
+    expect(offerFor(sent('\uFEFF[{"amount":5}]'))).toBeNull();
+    expect(offerFor(sent('{"labels":["a"],"labels":["b"]}'))).toBeNull();
+    expect(offerFor(sent('{ "labels": ["a"] }'))).toBeNull();
+    // A body of another type offers no m.
+    expect(offerFor({ ...sent('{"labels":["a"]}'), contentType: "text/plain" })).toBeNull();
+    expect(offerFor({ ...sent('{"labels":["a"]}'), contentType: null })).toBeNull();
+  });
+
+  test("an object body still offers m, as a form body does (above)", () => {
+    expect(offerFor(labels(31))).not.toBeNull();
+    expect(offerFor(sent('{"labels":["triage"]}'))).not.toBeNull();
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 42: a covered write's notice says what it sends, so that
+// the user sees each write an allowance lets through without opening the site.
+describe("a covered write's notice names its fields", () => {
+  const request = {
+    service: "shop",
+    method: "POST",
+    url: "https://shop.example/api/basket/items",
+  };
+  test("each field shown, the rest counted", () => {
+    expect(
+      allowanceNotice(request, 2, 50, {
+        fields: [
+          { name: "product", value: "3" },
+          { name: "quantity", value: "1" },
+        ],
+        more: 0,
+      }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 2, 50, { fields: [{ name: "product", value: "3" }], more: 2 }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, + 2 more (allowed, 2 of 50)",
+    );
+    expect(allowanceNotice(request, 1, 50, { fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    // A GraphQL write names its operation, then its variables, as its question does.
+    expect(allowanceNotice(request, 1, 50, { graphql: "AddToList", fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items AddToList no variables (allowed, 1 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 1, 50, {
+        graphql: "AddToList",
+        fields: [{ name: "id", value: "7" }],
+        more: 0,
+      }),
+    ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
   });
 });

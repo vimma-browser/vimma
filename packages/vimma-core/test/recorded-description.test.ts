@@ -14,6 +14,7 @@ import {
   RECORDED_SUFFIX,
   describedAge,
   descriptionText,
+  needsCookie,
   isOwnHost,
   readDescription,
   siteProblem,
@@ -318,16 +319,22 @@ describe("readDescription refuses", () => {
     expect(refusal(edited((d) => (op(d, GET).query = ["a=b"])))).toMatch(/query/);
   });
 
-  test("the bodies a page's scripts send: JSON as text/plain, a form, batch indexes", () => {
+  test("the bodies a page's scripts send: JSON as text/plain, a form, batch indexes, a list", () => {
     const body = (b: unknown) => (d: any) => (op(d, POST).body = b);
     const ok = [
       { type: "json", contentType: "text/plain", fields: { sku: "string" } },
       { type: "form", fields: { product: "string", qty: "string" } },
       { type: "json", fields: { "0": { json: "object" }, "1": "number" } },
+      { type: "json", list: true, fields: { productId: "string", amount: "number" } },
+      { type: "json", list: true, contentType: "text/plain", fields: { sku: "string" } },
     ];
     for (const b of ok) expect(refusal(edited(body(b))), JSON.stringify(b)).toBeNull();
     const bad = [
-      { type: "json", list: true, fields: {} },
+      { type: "json", list: false, fields: {} },
+      { type: "json", list: "true", fields: {} },
+      { type: "json", list: true, fields: { "0": { json: "object" } } },
+      { type: "form", list: true, fields: { qty: "string" } },
+      { type: "other", list: true, contentType: "application/json" },
       { type: "json", contentType: "application/xml", fields: {} },
       { type: "form", fields: { qty: "number" } },
       { type: "form", fields: { "0": "string" } },
@@ -343,10 +350,12 @@ describe("readDescription refuses", () => {
       refusal(edited((d) => (op(d, GET).body = { type: "form", fields: { a: "string" } }))),
     ).toMatch(/GET with a body/);
     // Kept in the description's text as read.
-    const read = readDescription(descriptionText(edited(body(ok[0]))));
-    expect(
-      "description" in read && read.description.operations.find((o) => o.id === POST)?.body,
-    ).toEqual(ok[0]);
+    for (const b of [ok[0], ok[3], ok[4]]) {
+      const read = readDescription(descriptionText(edited(body(b))));
+      expect(
+        "description" in read && read.description.operations.find((o) => o.id === POST)?.body,
+      ).toEqual(b);
+    }
   });
 
   test("a refusal stays short whatever the file holds", () => {
@@ -373,6 +382,18 @@ describe("readDescription refuses", () => {
     expect(refusal(edited(from("get-session")))).toMatch(/get-session/);
     expect(refusal(edited(from(POST)))).toMatch(/read/);
     expect(refusal(edited(from(GET)))).toBeNull();
+  });
+
+  test("one header derived twice, in any case", () => {
+    const twice = (second: string) => (d: any) => {
+      op(d, POST).derived = [
+        { header: "X-CSRF-Token", from: { cookie: "one" } },
+        { header: second, from: { cookie: "two" } },
+      ];
+    };
+    expect(refusal(edited(twice("x-csrf-token")))).toMatch(/derived.*twice/);
+    expect(refusal(edited(twice("X-CSRF-Token")))).toMatch(/derived.*twice/);
+    expect(refusal(edited(twice("X-Other")))).toBeNull();
   });
 
   test("a derived field path longer than three names", () => {
@@ -517,5 +538,34 @@ describe("what a recording did not cover", () => {
     ]) {
       expect(refusal({ ...shop(), notCovered: bad }), JSON.stringify(bad)).toMatch(/notCovered/);
     }
+  });
+});
+
+// Decision 57: a description whose recording sent no cookie to the site's own hosts says
+// `withoutCookie`, and only then is a call of it made from a container without one. A file kept
+// before the key, or one that holds any other value, needs a cookie, the safe direction.
+describe("a recording that sent no cookie", () => {
+  test("is written only when true, and reads back as written", () => {
+    expect(descriptionText(shop())).not.toContain("withoutCookie");
+    const text = descriptionText({ ...shop(), withoutCookie: true });
+    expect(text).toContain('"withoutCookie": true');
+    const read = readDescription(text);
+    expect("error" in read ? read.error : read.description.withoutCookie).toBe(true);
+    expect(descriptionText((read as { description: never }).description)).toBe(text);
+  });
+
+  test("any other value is refused", () => {
+    for (const bad of [false, "true", 1, null, {}]) {
+      expect(refusal({ ...shop(), withoutCookie: bad }), JSON.stringify(bad)).toMatch(
+        /withoutCookie/,
+      );
+    }
+  });
+
+  test("needsCookie: every description but one that says withoutCookie", () => {
+    expect(needsCookie(shop())).toBe(true);
+    expect(needsCookie({ ...shop(), withoutCookie: true })).toBe(false);
+    expect(needsCookie({ ...shop(), withoutCookie: false } as any)).toBe(true);
+    expect(needsCookie({ ...shop(), withoutCookie: "true" } as any)).toBe(true);
   });
 });

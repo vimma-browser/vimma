@@ -8,6 +8,8 @@
      Each function hands back the status, the reply's media type and its text, for tests to call
      (head_vimma_api_record.js shopCall); the buttons call the same functions for a person or an
      agent's page tools. `?api=<host>` sends the API calls to another host of example.com;
+     `?store=1` makes the search form search the store (storeSearch); `?q=<words>` searches for
+     them as the page loads, as a shop's results page does;
      `?pay=1` shows a card field from the start; `?frame=plain|pay` adds this page from
      example.org (another site, so another process) as a frame, with its card field for `pay`. -->
 <html lang="en">
@@ -68,7 +70,8 @@
       async function send(method, path, body, headers = {}, options = {}) {
         const init = { ...options, method, headers: { ...headers }, credentials: "include" };
         if (body !== undefined) {
-          init.headers["Content-Type"] = "application/json";
+          // A shop's own JSON type, when its script names one (pin).
+          init.headers["Content-Type"] ??= "application/json";
           init.body = JSON.stringify(body);
         }
         return result(await fetch(`${API}${path}`, init));
@@ -86,6 +89,33 @@
         const query = new URLSearchParams({ q });
         if (first) query.set("first", String(first));
         return send("GET", `/api/search?${query}`);
+      }
+      /**
+       * The visitor's session id, as a shop's script keeps it in its page storage (a JSON entry
+       * of store2's namespace, as Verkkokauppa's) and sends with its search: made on first use.
+       */
+      function visitorSession() {
+        let session = null;
+        try {
+          session = JSON.parse(localStorage.getItem("sessions.grs") ?? "null");
+        } catch {
+          session = null;
+        }
+        if (typeof session?.id !== "string") {
+          const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+            b.toString(16).padStart(2, "0"),
+          ).join("");
+          session = { id: `vs-${id}`, expires: Date.now() + 7200000 };
+          localStorage.setItem("sessions.grs", JSON.stringify(session));
+        }
+        return session.id;
+      }
+      /** The search that wants the visitor's session id, as /api/visitor/search does. */
+      function visitorSearch(q) {
+        return send(
+          "GET",
+          `/api/visitor/search?${new URLSearchParams({ q, sessionId: visitorSession() })}`,
+        );
       }
       /** The search with XMLHttpRequest, as an older shop script makes it. */
       function searchXhr(q) {
@@ -124,6 +154,21 @@
         const init = { method: "POST", body: JSON.stringify({ product: productId }) };
         return result(await fetch(`${API}/api/list/note`, { ...init, credentials: "include" }));
       }
+      /** JSON in the shop's own type, as a JSON:API-style shop's script sends it. */
+      function pin(productId) {
+        return send(
+          "POST",
+          "/api/list/pin",
+          { product: productId },
+          {
+            "Content-Type": "application/vnd.shop.list+json; version=1",
+          },
+        );
+      }
+      /** The list's lines set at once, a JSON list as K-Ruoka's basket sends them. */
+      function linesPatch(lines) {
+        return send("PATCH", "/api/list/lines", lines);
+      }
       /** A tRPC batch of one call. */
       function trpcAdd(productId, quantity) {
         return send("POST", "/api/trpc/list.add?batch=1", {
@@ -141,11 +186,58 @@
       function searchV2(q, size) {
         return send("GET", `/api/v2/search?filter[q]=${encodeURIComponent(q)}&page[size]=${size}`);
       }
+      /** The search's siblings on a JSON:API shop: suggestions as one types, popular terms. */
+      function autocompleteV2(q) {
+        return send("GET", `/api/v2/autocomplete?filter[q]=${encodeURIComponent(q)}`);
+      }
+      function popularV2() {
+        return send("GET", "/api/v2/popular-search-terms");
+      }
       /** The search in the shop's own media type, which its script asks for by Accept. */
       function searchMedia(q) {
         return send("GET", `/api/catalog/search?${new URLSearchParams({ q })}`, undefined, {
           Accept: "application/x.shop.search+json; version=2",
         });
+      }
+      /** A store's search, with the script's build number and the store the page shows. */
+      function storeSearch(q) {
+        return send(
+          "GET",
+          `/api/store/search?${new URLSearchParams({ q, storeId: "K204" })}`,
+          undefined,
+          {
+            "X-Shop-Build": "25104",
+          },
+        );
+      }
+      /** A store's products by the store's long id, which the reply names back (S-kaupat). */
+      function storeProducts(q) {
+        return send(
+          "GET",
+          `/api/store/products?${new URLSearchParams({ q, storeId: "513971200" })}`,
+        );
+      }
+      /** A search with the page's own setup, as Lidl's page sends it on a filter's click. */
+      function editionSearch(q) {
+        const setup = { assortment: "FI", locale: "fi_FI", version: "2.1.0", offset: "0" };
+        return send("GET", `/api/edition/search?${new URLSearchParams({ q, ...setup })}`);
+      }
+      /** A text the page loads with its locale spelt otherwise than its search spells it. */
+      function disclaimer() {
+        return send("GET", `/api/disclaimer?${new URLSearchParams({ locale: "fi-FI" })}`);
+      }
+      /** A store's favourite, with the token the store hands out to its page. */
+      async function storeFavourite(productId) {
+        const build = { "X-Shop-Build": "25104" };
+        const query = new URLSearchParams({ storeId: "K204" });
+        const t = await send("GET", `/api/store/token?${query}`, undefined, build);
+        if (t.status !== 200) return t;
+        return send(
+          "POST",
+          "/api/store/favourites",
+          { product: productId },
+          { ...build, "X-Store-Token": JSON.parse(t.text).storeToken },
+        );
       }
       /**
        * A search that carries the reference `/api/ref` gave, a pick the page's script keeps as a
@@ -192,8 +284,27 @@
           { "X-Session-Token": token },
         );
       }
+      /**
+       * A line added to the basket at its own address, as a shop whose basket id a read gives
+       * sends it: the store and the form key from the page's cookies.
+       */
+      async function addCartLine(productId, quantity) {
+        const c = await send("GET", "/api/cart");
+        if (c.status !== 200) return c;
+        const { cartId } = JSON.parse(c.text);
+        const cookies = Object.fromEntries(document.cookie.split("; ").map((p) => p.split("=")));
+        const query = new URLSearchParams({ store: cookies.shop_store });
+        return send("POST", `/api/carts/${cartId}/lines?${query}`, {
+          product: productId,
+          quantity,
+          form_key: cookies.shop_form,
+        });
+      }
       function productCards(...ids) {
         return send("GET", `/api/products/card?${ids.map((id) => `products=${id}`).join("&")}`);
+      }
+      function productSibling(name, ...ids) {
+        return send("GET", `/api/products/${name}?${ids.map((id) => `products=${id}`).join("&")}`);
       }
       function addToCheckoutCart(productId, qty) {
         return send("POST", "/checkout/cart/add", { product: productId, qty });
@@ -203,6 +314,19 @@
       }
       function sensor() {
         return send("POST", "/EGO9X1Mg0/t4k1/ZrW8nB", { sensor_data: "2;0;x" });
+      }
+      /** An OpenTelemetry export, which the shop answers as a collector does. */
+      function otlpTrace() {
+        return send("POST", "/api/otlp/trace", { resourceSpans: [{ scopeSpans: [] }] });
+      }
+      /**
+       * A tracker's events: JSON as text/plain to another host of the shop, with its cookies and
+       * no header of the script's, as a tracker's script on a host of the site sends them.
+       */
+      async function trackerEvents() {
+        const events = { commands: [{ name: "event", data: { type: "view" } }], sdk: "js" };
+        const init = { method: "POST", body: JSON.stringify(events), credentials: "include" };
+        return result(await fetch("https://test1.example.com/bulk", init));
       }
       function orders() {
         return send("GET", "/api/orders");
@@ -308,17 +432,26 @@
           f.src = `https://example.org${location.pathname}${frame === "pay" ? "?pay=1" : ""}`;
           document.body.append(f);
         }
-        document.getElementById("search").addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const r = await search(document.getElementById("q").value);
+        /** Searches for `q` and shows the hits, as the form does. */
+        const run = async (q) => {
+          const r = QUERY.has("store") ? await storeSearch(q) : await search(q);
           const out = document.getElementById("results");
           out.textContent = "";
           for (const p of r.status === 200 ? JSON.parse(r.text).items : []) {
             const li = document.createElement("li");
-            li.textContent = `${p.name}, ${p.price.amount} ${p.price.currency}`;
+            li.textContent = p.price ? `${p.name}, ${p.price.amount} ${p.price.currency}` : p.name;
             out.append(li);
           }
+        };
+        document.getElementById("search").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const q = document.getElementById("q").value;
+          await run(q);
+          // The store's form starts empty again, as its next search is typed anew.
+          if (QUERY.has("store")) document.getElementById("q").value = "";
         });
+        // A results page's address: the page searches as it loads, as a shop's does.
+        if (QUERY.get("q")) run(QUERY.get("q"));
       });
     </script>
   </head>

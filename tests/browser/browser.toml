@@ -40,6 +40,8 @@ support-files = [
   "file_vimma_insert_autofocus.html",
   "file_vimma_insert_tab_frame.html",
   "file_vimma_insert_trap.html",
+  "file_vimma_insert_chat.html",
+  "file_vimma_insert_dialog.html",
   "file_vimma_frame.html",
 ]
 
@@ -50,6 +52,8 @@ support-files = [
   "file_vimma_hints_many.html",
   "file_vimma_hints_menu.html",
   "file_vimma_hints_overlink.html",
+  "file_vimma_hints_clipped.html",
+  "file_vimma_hints_delegated.html",
   "file_vimma_consent.html",
 ]
 
@@ -58,6 +62,14 @@ support-files = ["file_vimma_hints.html"]
 
 ["browser_vimma_hints_activation.js"]
 support-files = ["file_vimma_agent_press.html", "file_vimma_hints_activation.html"]
+
+["browser_vimma_hints_text.js"]
+support-files = [
+  "file_vimma_hints_text.html",
+  "file_vimma_hints_text_fields.html",
+  "file_vimma_hints_frame.html",
+  "file_vimma_hints_many.html",
+]
 
 ["browser_vimma_hints_scroll.js"]
 support-files = ["file_vimma_hints_many.html", "file_vimma_hints_scroll.html"]
@@ -865,7 +877,7 @@ support-files = ["file_vimma_login.html", "file_vimma_plain.html"]
 ["browser_vimma_passwords.js"]
 support-files = ["file_vimma_login.html"]
 
-["browser_vimma_login_fill_off.js"]
+["browser_vimma_login_keys.js"]
 
 ["browser_vimma_login_fill.js"]
 support-files = ["file_vimma_login_form.html"]
@@ -1092,6 +1104,24 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_api_record_storage.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_export.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_api_record_keep.js"]
 support-files = [
   "file_vimma_api_record_shop.html",
@@ -1186,6 +1216,15 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_api_record_send.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_api_record_shop.js"]
 support-files = [
   "file_vimma_api_record_shop.html",
@@ -1201,4 +1240,11 @@ support-files = [
   "file_vimma_api_record_uncovered.sjs",
   "head_vimma_api_record.js",
   "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_waiting.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
 ]

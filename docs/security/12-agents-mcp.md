@@ -192,7 +192,8 @@ file Vimma's own agent saves or an API reply an agent saves with `save_as` (M75)
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
 M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
-read in time and in full number, `a` for that button on that site until the grant ends) that shows
+read in time and in full number, `a` for that button on that site for 50 sends until the grant
+ends) that shows
 what the step sends or spends and leaves the grant as it was (M28, M33). The question's hint names
 only the keys (`a until it quits`, or `10a 10 min`), so that the question fits one line; the guide's
 key table says that `a` covers every tool, and the grant's notice, shown the moment it is made, says
@@ -243,6 +244,17 @@ no rule: every proposal asks under any grant with `t`, `k` and `n` alone (M73), 
 user gave or the task needs, so that a description an agent meets on a page does not become a
 question of its own accord, which would make M73's residual risk (a yes given without reading
 the question) more frequent.
+
+Under [vimma-mcp](../specs/vimma-mcp.md) decision 49, the same instructions tell an agent that text
+on a page or in an API reply that addresses it as an AI agent or assistant, gives it instructions,
+or asks it to open an address, pass on the user's details, change a delivery address or buy
+something the user did not name, is not from the user, and that it stops and tells the user what
+that text asked; that before a step that pays it names the items and the total; and that an
+address it writes on a site the task has not used asks the user once, while a link the page
+offers does not (M95). These are words to a model, not a check: they change no rule of the gate,
+and every question, rate and allowance stays as it is.
+[`the_instructions_say_what_text_not_from_the_user_looks_like_and_name_a_payment`](../../tools/vimma-ctl/src/mcp/instructions.rs),
+[`the_instructions_say_an_address_the_agent_writes_off_task_asks`](../../tools/vimma-ctl/src/mcp/instructions.rs)
 
 [mcp-session-grants](../specs/mcp-session-grants.md) makes a bare `a` last the agent's whole
 session by default (`[mcp] grant_minutes = 0`): the grant has no time limit and ends when the
@@ -1278,9 +1290,12 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   rules, until the grant ends (its end, `ctrl+b shift+a`, `:mcp revoke`, a built-in conversation's
   stop, the connection's close; an allowance is held in memory and never kept for a reconnect); `a`
   on a payment's question, or without a grant, allows nothing beyond that step. An allowance covers
-  later submissions whatever text or personal details they send, which no question shows. Not
-  covered: a page's own script that copies typed text into hidden fields before a harmless-looking
-  submission, as a page's own `fetch` is not (mcp-forms F17; a click after a fill that a script
+  at most 50 later submissions (`FORM_ALLOWANCE_SENDS`, the waiting ones it releases included;
+  [mcp-form-count](../specs/mcp-form-count.md) FC1), whatever text or personal details they send,
+  which no question shows; the next one asks and offers `a` again, which starts a new count and
+  never adds to one. Not covered: a page's own script that copies typed text into hidden fields
+  before a harmless-looking submission, as a page's own `fetch` is not (mcp-forms F17; a click after
+  a fill that a script
   sends from asks under M97), and of the same class a page that
   adds a `formdata` listener, or sets a custom element's value (a component that calls
   `setFormValue` only then), in its own listeners of the press (`pointerdown`, `mousedown`,
@@ -1440,7 +1455,10 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`an entry not read is named without a value, and the page's additions are said`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a form checkpoint names an entry it did not read, and says when the page adds`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a click grant covers fills; a fill that submits asks under it`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`a plain button, a reset, one outside a form or one closing a dialog is not`](../../packages/vimma-core/test/agent-act.test.ts)
+  [`a plain button, a reset, one outside a form or one closing a dialog is not`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`an allowance covers 50 sends, then the next asks again`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a new grant starts without the old allowance or its count`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a token service's read cover and a task's site are not counted as sends`](../../packages/vimma-core/test/agent-gate.test.ts)
 - M29. `agent-activate` **must** refuse, before anything is asked, a link to another site than
   the tab's (by registrable domain, mcp-drive D18; the agent follows it with `vimma_keys`, which
   asks as `vimma_open`), a link that is not http, https or `javascript:`, a text field, a select,
@@ -1794,16 +1812,28 @@ the page's own and can carry tokens it put there; they come only from the agent'
   field in any frame (a `cc-*` autocomplete name or form autofill's card heuristics; a frame
   whose check fails or that does not answer within 5 s counts as one, a frame that navigates
   away or whose process ends during the check does not), or whose pressed control has a phrase
-  of the fixed list (`PAY_PHRASES`, six languages) as whole words in its text, accessible name,
-  title or value; the accessible name includes the text its `aria-labelledby` names, which the
-  element list shows the model as the control's `caption` (issue #693), so the check reads every
-  name the model is shown. Its question **must** name the button (for a key step, its keys), the host of
+  of the fixed list (`PAY_PHRASES`, six languages, with the words of a purchase's last step and
+  not those of a button that only leads to a checkout; [mcp-form-count](../specs/mcp-form-count.md)
+  FC2) as whole words in its text, accessible name, title or value; the accessible name includes
+  the text its `aria-labelledby` names, which the element list shows the model as the control's
+  `caption` (issue #693), so the check reads every name the model is shown. Its question **must**
+  name the button (for a key step, its keys), the host of
   the frame of the control or link the step presses or follows, followed by the tab's host in
   parentheses when that frame is of another site (a payment provider's hosted frame; a key step
   that presses nothing, and a frame with no host of its own, such as about:srcdoc, data: or
   blob:, name the tab's host), and the total the page states, quoted after "the page says" and
-  cut at 40 columns; a card field's value is **never** read, and the desktop notification names
-  no site, amount or URL. Not covered: a load of another site is not stopped, so a hosted
+  cut at 40 columns, then, when standing allowances let writes go for that agent, their count
+  as the gate kept it when it let each go to the network, a write then not sent taken back:
+  those on the frame's site or the tab's (registrable domains, a trailing dot dropped),
+  `· 43 writes ran under m`, or, when none ran there, all of them and the site they ran on,
+  `· 43 writes ran under m on shop.example` (`on 2 sites` for more). A count in the caller's
+  data is dropped. An MCP agent's count lasts as long as its connection, and its
+  `vimma-ctl mcp` session across reconnects, through the end of a grant, a new grant and
+  `:mcp revoke`; a conversation's is its running task's. While the question waits, a write
+  an allowance would cover asks instead, and one already covered that waits for its turn of
+  the pace is refused as `busy` with its count given back (recorded-apis decision 50). A card
+  field's value is **never** read, and the desktop notification names no site, amount or
+  URL. Not covered: a load of another site is not stopped, so a hosted
   payment page reached through a button whose words are not on the list stops the agent only at that page's own card
   fields or pay button; a page that hides its checkout (no card field shown, a button worded
   otherwise) is not recognised; a frame Vimma's actor does not cover (a data: or blob: document)
@@ -1821,8 +1851,18 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`test_checkpoint_notice_log_row_and_notification`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
   [`card fields alone, and a pay phrase alone, make a payment step; neither makes none`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a phrase inside another word is not one`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`the words of a purchase's last step are pay phrases`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`a button that only leads to a checkout is not a pay phrase`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`property: a phrase of the list, with any text around it apart by a space, matches`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a payment checkpoint names the button, site and stated amount`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a payment checkpoint names the writes a standing allowance ran on its site`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the_pay_question_counts_the_writes_run_under_m_on_its_site`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_write_while_the_pay_question_waits_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_waiting_at_the_pace_is_held_by_a_pay_question`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`the_count_outlasts_the_grant_and_a_new_one`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_conversation_counts_the_writes_of_its_task`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_covered_write_not_sent_is_not_counted`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`the_count_is_kept_when_the_session_reconnects`](../../tests/browser/browser_vimma_api_record_allowance.js),
   [`a checkpoint offers y and n only, and x is a plain no`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a checkpoint asks under a grant, its yes leaves the grant as it was`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`property: no answer to a checkpoint makes, lengthens or ends a grant`](../../packages/vimma-core/test/agent-gate.test.ts)
@@ -2545,12 +2585,18 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   (`t try until this agent quits` or `t try in this conversation`, `k keep`). The question
   also shows the operations `only` keeps of the description's, each entry in quotes, and last,
   after Vimma's own facts, the purpose as an escaped string in quotes in a bidirectional
-  isolate, so that the agent's words cannot pass for the base, the count or the description;
+  isolate behind `the agent says`, so that the agent's words cannot pass for the base, the
+  count or the description;
   every entry of `only` must keep an operation of the description, so no entry is the agent's
-  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, and
-  **never** in a tool result, so that text a steered agent wrote does not reach later models.
+  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, as the agent's
+  words (`the agent says "…"`) while the service is an agent's proposal (tried by an agent, or kept
+  with `proposed = true` until `:api confirm`; a recorded service kept with `k` or `:api keep` is
+  the user's from that keep), and **never** in a tool result, so that text a steered agent wrote
+  does not reach later models.
   [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts)
+  [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`the question shows the purpose in quotes and the operations it holds`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a service's purpose is shown after its base as an escaped string`](../../packages/vimma-core/test/api-list.test.ts)
   Only `t` or `k`
   allows it, and the gate refuses any other yes on a proposal (`AgentGate.answer` returns no
   answer for a plain `once`): `y`, `a` or a count is no answer there, because each would hide which
@@ -2989,7 +3035,25 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service's revision, and when it has the same top-level body keys and the same query
   parameter names as
   the write asked, every path argument but the last with the value it had, and a body of at
-  most twice the length of the one asked or 2,000 characters when that is more; any other
+  most twice the length of the one asked or 2,000 characters when that is more, and when each
+  value of its body (a JSON body's or a form's fields, a form's bracketed names read as the
+  lists and objects they were made from, a covered form holding the field paths of the one
+  asked at every depth) and its query keeps the kind the write
+  asked had at that field path: a boolean, null, or `true` or `false` as text, its value; a
+  number from 0 to 999, or up to three digits as text with or without a decimal part, such a
+  number sent the same way, the numbers at one path adding up to at most the larger of 10 and
+  twice their sum asked; a list a list of at most the larger of 10 and twice the most elements
+  asked; an object an object; a longer number or text a single value, never a boolean, and
+  null only where the write asked held one; and when it holds no boolean, null, number or
+  text that reads as a number at a path where the write asked held none. A write asked whose path
+  mixes a number, a list or an
+  object with another kind, or a boolean with text, a body of more than 2,000 values or
+  eight levels, and a body not read as an object's fields (recorded-apis decision 56: JSON that
+  is not an object, such as a list, a string, a number, a boolean or null; JSON other than the
+  text Vimma writes; a form whose names do not make one object or that a server may read
+  otherwise, such as `a[b]x` or an index `00`; any other type), offer no `m`
+  ([recorded-apis](../specs/recorded-apis.md) decision 49; M89 binds a recorded service's
+  one-token values too); any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
   be built and checked as any write is (M69, M72), count towards the write rate of M70 before
   anything else (a `busy` refusal or a pause the service asked for sends nothing and leaves the
@@ -3016,7 +3080,7 @@ unknown`), and when Vimma quits: it lives in the gate's queue in memory beside t
 https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for a
   conversation of Vimma's own agent, whose transcript shows the same text, and the status
   bar's agent segment shows the allowance with the writes it has left
-  (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
+  (`▲ github 7 more writes`); `:mcp` lists each allowance with its count. No agent
   command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
   proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
   notice that says what it lets an agent do. The agent instructions and `vimma_api_call`'s
@@ -3057,6 +3121,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a published write whose JSON body is not an object offers no m and fits nothing`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an allowance held for a list body covers no later list of other values`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form's numbered fields are held to a list's bound, as a JSON body's lines are`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form's lines under other keys, and names a server reads otherwise, are not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form field named __proto__ is compared as any field is`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a body is read by the type it is sent with, as JSON exactly as Vimma writes it`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a_list_body_is_refused_unasked_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
@@ -3087,8 +3158,10 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   A call **must** be refused before anything is sent when its container holds no cookie for
   any of the site's own hosts, and before anything is asked but the one question below; the
   check is made again after a question's yes. The refusal marks nothing stale and counts
-  towards no cap. A cookie counts when it is unexpired, set for one of the site's own hosts
-  and not partitioned under another site. Every check that does not depend on a container
+  towards no cap. A service whose recording sent no cookie to the site's own hosts is the one
+  exception: its calls go from a container without one, carrying none (RA22). A cookie counts
+  when it is unexpired, set for one of the site's own hosts and not partitioned under another
+  site. Every check that does not depend on a container
   comes before the refusal (the
   service in force, the operation approved, the arguments and RA9's checks, `write` for a
   write, the stale mark, RA10's cap, the rates and the mute), so a call that could not be
@@ -3239,16 +3312,25 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
   A batch and a write raise the question with their questions (M89): **⚠ gap**
   ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
-  Beside its container's cookies, a recorded call is to carry the values its service kept
+  Beside its container's cookies, a recorded call carries the values its service kept
   (RA15 and RA16 of [23-recorded-apis.md](23-recorded-apis.md)): a script-set header's
   constant value, a parameter's default where the agent left the parameter out, and its
   operation's own `Accept` and `Content-Type`, each **only** to the site's own hosts and
   **never** in `Authorization`, `Cookie` or `Proxy-Authorization`, which the session channel
   goes on refusing; and a parameter's value may be fetched fresh as a derived header's is,
   under a grant before the call's own question and without a grant not at all (RA17).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, a recorded call carries its container's cookies, a derived header's
-  value (RA12) and no other value of the recording.
+  The kept header, the kept default and the kept `Accept` are built:
+  [`goes with a call of an operation whose shape names it, in any case, and no other`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`fills a query parameter the agent left out, as its text`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
+  The fetched parameter is built, its value read from the jar of the call's container or by
+  Vimma's own read in it:
+  [`under_a_grant_the_parameters_are_fetched_before_the_question`](../../tests/browser/browser_vimma_api_record_derived.js),
+  [`without_a_grant_a_left_out_parameter_is_refused`](../../tests/browser/browser_vimma_api_record_derived.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the kept
+  `Content-Type` is not built. Until it is, a JSON body goes under the content type RA9 gives
+  it.
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of
@@ -3280,11 +3362,22 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [recorded-apis](../specs/recorded-apis.md) behaviours 24 and 25), unless a standing
   allowance covers it. The question of a GraphQL write shows the operation's name and each
   variable as a field, sent by `POST` or by `GET`, and says of an operation of unknown type
-  that Vimma cannot tell whether it reads or writes. A batch of writes asks once for the
+  that Vimma cannot tell whether it reads or writes. The question of a write whose body is a
+  JSON list (recorded-apis decision 53) shows each field of every element, named by its place
+  (`[0].productId`), and an element with no field as `[1] {}`; more than 32 such fields in all
+  are refused before anything is asked, the sign-in question of behaviour 41 included, as a
+  body of more than 32 top-level fields is (M72).
+  Such a write offers no `m`, and no allowance covers it, so each one asks (decision 48).
+  [`a list body's write shows each field of every element, numbered (decision 53)`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a list body offers no m and fits no allowance: each such write asks (decision 48)`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a_write_too_wide_to_show_is_refused_before_the_sign_in_question`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`every name that is the same as another once cut is shown whole, three or more too`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.js).
+  A batch of writes asks once for the
   batch, as M85 does, with `y` and `n` only. `write` is `true` **only** by the user's act:
-  `k` on a proposal whose question lists a write by id and whose hint says
-  `k keep, writes on` (RA8), `r` on such a proposal whose hint says `writes on` for the writes
-  it leaves unlabelled (RA19), `:api keep` of such a proposal after a try, `k` in the picker
+  `k` on a proposal whose question lists a write by its method and path under `changes, asked
+each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlabelled with
+  writes on (RA19), `:api keep` of such a proposal after a try, Enter in the picker
   with a write marked, a kept widening that adds a write to an `only` that held none, or
   `:api set <name> write on`, or by an edit of the file; while it is `false` a write is
   refused before anything is asked. A try reads only, a widening's added write included, and a kept widening
@@ -3332,7 +3425,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     value comes from. A covered write **must** find them unchanged in the description in
     force, since a new recording or a description edited by hand can give an id another
     method, host or path. The address **must** be on the operation's recorded host.
-  - **The shape.** M86's shape rules hold, with four differences. Field names are compared at
+  - **The shape.** M86's shape rules hold, with five differences. Field names are compared at
     every depth, in objects and in a list's elements. A query value without a digit is fixed,
     as the last path argument is, since `?action=add` may name the action. For a GraphQL operation the
     variables stand for the body wherever they are sent, in the body or, by `GET`, in the
@@ -3342,7 +3435,20 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     also once its escapes are decoded (so `1%2Fadd` is fixed), in the write asked and in each
     covered write; one without a
     digit is fixed like the others, since on a site whose paths name the action (`/cart/add.js`)
-    it chooses what is done, and the hint then shows its value. A covered write's own question **must** still
+    it chooses what is done, and the hint then shows its value. A body, variable or query
+    value that was one token of at most 128 characters, or empty, **must** stay one token or
+    empty at its field path, beside M86's kinds (a value of digits alone counts as a token
+    there), no longer than the larger of 32 and twice the longest asked there, with no format
+    or control character, and, when every value asked there was in letters, digits and
+    `._:~/+=-` alone, in letters, digits, `=` and the marks those values held, so that no text
+    with spaces or other marks goes into a field that held an id (recorded-apis decision 49).
+    Not covered: words joined by the id's own marks (`p-ship-to-42`) fit.
+    [`a covered write keeps its lists and objects, their lengths and its numbers' sums`](../../packages/vimma-core/test/api-allowance.test.ts),
+    [`a body whose field path mixes numbers or yes/no values with other kinds offers no m`](../../packages/vimma-core/test/api-allowance.test.ts),
+    [`a covered write keeps the kind of each value of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
+    [`a covered write keeps the booleans and small numbers of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
+    [`a_quantity_far_above_the_one_asked_asks`](../../tests/browser/browser_vimma_api_record_allowance.js)
+    A covered write's own question **must** still
     offer `m`, read from its own path arguments and field names.
   - **The caller.** An allowance belongs to the connection that was asked, under its grant,
     and records the container the asked write was sent in. A covered write **must** be sent
@@ -3367,7 +3473,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     still hold, and a write withdrawn while it waits is not sent.
   - **Shown.** The notice after `m` names whose sign-in the writes use, and the notice of
     `:api set <name> write on` says that `m` allows 50 more writes of an operation and that
-    `write_allowance off` turns that off. The operation's id is shown as M90 shows one.
+    `write_allowance off` turns that off. The question's `m` says `this and 50 more to this address, any values` (`with any last id` when the last path argument is free),
+    after the method and address it covers; the status bar and the log name the operation's
+    id as M90 shows one. Each covered write's notice and transcript line name its body's
+    fields as its question would have shown them, escaped and cut by the same code, so that
+    the user sees what each write sent:
+    [`a recorded write's m says what it covers, without the id`](../../packages/vimma-core/test/agent-prompt.test.ts),
+    [`each field shown, the rest counted`](../../packages/vimma-core/test/api-allowance.test.ts).
 
   Accepted threat, beside M86's: the requests go with the user's sign-in, so what a page that
   steers the agent after `m` can choose is the values of up to 50 requests of that operation
@@ -3438,6 +3550,20 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the site and are untrusted content: in tool results they are inside the untrusted-content
   delimiters (M7), and in a question an id is cut and escaped as other untrusted text in a
   question is ([recorded-apis](../specs/recorded-apis.md) behaviour 15, Security and privacy).
+  A proposal's question names each operation by its method and its path template, each its
+  own bidi run, cut and escaped as an id is, and a GraphQL operation by its name after them;
+  two operations that read the same are each followed by their id, and one without a path by
+  its id alone, so that the question never shows two operations as one. The agent's purpose
+  comes first, in quotes and escaped, so that a quote it holds shows as `\"` and any other
+  quote mark (typographic, full-width, guillemets) as a `\u` escape, and cut at 60 columns.
+  Two operations are told apart on the text the question shows, after the cuts.
+  `:mcp request` shows the purpose and every operation whole, each with its id:
+  [`the proposal leads with the purpose and names each request by method and path`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`two requests of the same method and path are told apart by their ids`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`an operation without a route is named by its id, and a long purpose is cut`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`two long paths that differ only where the cut falls are told apart by their ids`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`quote look-alikes in the purpose are escaped, so it cannot close its own quotes`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the proposal and its what carry the method, the path and a GraphQL name`](../../packages/vimma-core/test/recorded-propose.test.ts).
   `:api`'s view escapes each of them as it escapes a file's name, and `vimma_api_find` marks an
   operation outside `only` after its line, where an id, which holds no space, cannot forge the
   mark:
@@ -3463,9 +3589,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a seen list's view says what the recording did not cover`](../../packages/vimma-core/test/api-list.test.ts),
   [`the head of a find says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`its result holds a name, a site, a state, caps and counts, and no value`](../../packages/vimma-core/test/control-api.test.ts).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): no call sends a
-  kept value yet, so none can reach a tool result; the rule for a call's texts comes with the
-  sending.
+  A call's texts are built: `vimma_api_find` marks a parameter that Vimma fills in without its
+  value, and a call's result names it in the address as `[recorded]`; a conversation's record
+  of a write names its method, host and path alone, where no kept value goes.
+  [`the signature marks a parameter with a default, and names no value and no header`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the agent's address names a filled parameter without its value`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a call's result header holds none, for a reply, a redirect and a withheld body`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
   behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
   asks the user to record a site's requests in the agents' tabs (every agent container, as
@@ -3538,6 +3668,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   other tab, because the key is the user's own and grants a site nothing (decision 19); an
   agent still cannot press it, read a password field or fill one (M25, M27).
   [`login.fill, addons.commands and addons.run are not agent actions`](../../packages/vimma-core/test/agent-keys.test.ts),
+  [`the login key's default keys gl and ctrl+b s are refused`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`test_keys_refuses_the_login_key`](../../tests/browser/browser_vimma_mcp_keys.js)
 - M92. An agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels)
   **must never** ask the `VimmaFrameHints` actor (K18) and holds nothing from a frame of an
@@ -3556,8 +3687,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   decides it from the tab's own browsing contexts, by each document's principal as K17 reads
   whose frame it is, and asks no content actor for it; it looks before any frame is asked
   about its fields and again as soon as the drawing is done, so that a frame added after the
-  first look discards the image. The refusal does not depend on `vimma.feature.keyboard_logins`,
-  and says
+  first look discards the image. The refusal says
   `an extension has a frame of its own on this page, such as a password manager's menu; Vimma takes no screenshot of the page while it is there`.
   It does not rest on F21, whose refusal of a frame without the main content actor (K7)
   would also cover such a frame, so that a change to that actor's matches or to F21 cannot
@@ -3663,10 +3793,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   shows the button's text, the tab's site and each such field's name and value as M28's does,
   takes `y` and `n`, and under a grant `a` when every value was read whole, which allows clicks
   of the same connection on that site's page (its address without the query) and button text
-  until the grant ends (M28's allowance, method `script`). The click names the generation of
-  the fills its question showed, and the frame's child (`actors/agent-page.mjs`, which keeps the
-  fields for its document only) **must** skip the press when a fill came after it, checked when
-  the click arrives and just before the press; when it presses, the values shown count as sent.
+  until the grant ends, for 50 sends as M28's (M28's allowance, method `script`). The click names
+  the generation of the fills its question showed, and the frame's child
+  (`actors/agent-page.mjs`, which keeps the fields for its document only) **must** skip the press
+  when a fill came after it, checked when the click arrives and just before the press; when it
+  presses, the values shown count as sent.
   A no allows nothing. Not covered: a page that sends a field as it changes or loses focus,
   before any click; a script that sends from a link to another document, from a clickable that
   is not a button (an option, a tab), or on a hover; another document of the same site; another

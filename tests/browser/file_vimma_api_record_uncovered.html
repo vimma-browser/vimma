@@ -62,6 +62,10 @@
           xhr.send();
         });
       }
+      /** JSON from another company's `host` that is no search, as a chat or a video sends it. */
+      async function widget(host) {
+        return result(await fetch(at(host, "item")));
+      }
       /** A reply from another host that is not JSON. */
       async function plain(host) {
         return result(await fetch(at(host, "plain")));

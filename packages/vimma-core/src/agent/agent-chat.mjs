@@ -15,7 +15,13 @@ import { AGENT_GLYPH } from "./agent.mjs";
 import { budgetLimitText } from "./agent-budget.mjs";
 import { endHint } from "./agent-end.mjs";
 import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.mjs";
-import { checkpointText, isCheckpoint, moreAnswerText, stepText } from "./agent-prompt.mjs";
+import {
+  checkpointText,
+  isCheckpoint,
+  moreAnswerText,
+  refusedCall,
+  stepText,
+} from "./agent-prompt.mjs";
 import { LOCAL_SERVERS } from "./agent-setup.mjs";
 import { formatConfigError } from "../config/config.mjs";
 
@@ -258,7 +264,14 @@ export class Transcript {
     // followed after its payment question, mcp-drive D14) leaves the answered checkpoint's line:
     // it is the one that says what the user allowed.
     if (e.kind === "ran" && step.kind === "checkpoint") return;
-    const asked = { tool: e.tool, label: null, what: e.what ?? {} };
+    // docs/specs/recorded-apis.md behaviour 24: while M1's question waits, a call Vimma will
+    // refuse reads as the call asked for; its reason shows once the user answered.
+    const { refused, ...unrefused } = e.what ?? {};
+    const asked = {
+      tool: e.tool,
+      label: null,
+      what: e.kind === "asked" && refused !== undefined ? unrefused : (e.what ?? {}),
+    };
     // docs/specs/agent-apis.md behaviour 42: a write a standing allowance covered ran without a
     // question; its line says so in its notice's words.
     if (e.kind === "allowed") {
@@ -291,11 +304,15 @@ export class Transcript {
       step.outcome =
         e.kind === "asked"
           ? "asking you"
-          : e.kind === "ran"
-            ? "ran under grant"
-            : e.kind === "timeout"
-              ? "denied (no answer)"
-              : answerText(e.answer);
+          : // docs/specs/recorded-apis.md behaviour 24: a call refused before anything was sent
+            // ran nothing; its text says why.
+            e.kind === "ran" && refusedCall(asked)
+            ? ""
+            : e.kind === "ran"
+              ? "ran under grant"
+              : e.kind === "timeout"
+                ? "denied (no answer)"
+                : answerText(e.answer);
     }
     this.version++;
   }

@@ -286,13 +286,11 @@ add_task(async function the_question_names_every_operation_and_a_no_keeps_nothin
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
-      "▲ shop-agent proposes shop (recorded) on example.com · 3 of 9 operations: " +
-        `${READ}, ${READ2} (reads); ${WRITE} (writes, asked) · for "${PURPOSE}"`,
+      `▲ shop-agent asks to use example.com as shop for "${PURPOSE}": 2 reads (GET ` +
+        "/api/basket, GET /api/products/{p1}) · 1 change, asked each time (POST " +
+        "/api/basket/items) · 3 of the 9 requests recorded",
     );
-    Assert.equal(
-      lineOf(q).hint,
-      "t try until this agent quits, reads only · k keep, writes on · n no",
-    );
+    Assert.equal(lineOf(q).hint, "k keep · t try, reads only, until this agent quits · n no");
     AgentGate.answer(q.id, { kind: "deny" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "denied");
@@ -455,7 +453,8 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
     const q = await question();
     Assert.equal(
       lineOf(q).hint,
-      "t try until this agent quits, reads only · n no · :api keep shop then keeps it, writes on",
+      "t try, reads only, until this agent quits · n no · :api keep shop then keeps it, " +
+        "changes asked each time",
     );
     Assert.equal(AgentGate.answer(q.id, { kind: "once", choice: "keep" }), null, "no k");
     AgentGate.answer(q.id, { kind: "once", choice: "try" });
@@ -488,7 +487,8 @@ add_task(async function api_commands_on_a_recorded_service() {
     await until(() => promptText().includes("confirm API shop"), "the question");
     Assert.stringContains(
       promptText(),
-      `confirm API shop (recorded) on example.com? for "${PURPOSE}" · 2 operations (of 9; only): ` +
+      `confirm API shop (recorded) on example.com? the agent says "${PURPOSE}" · ` +
+        `2 operations (of 9; only): ` +
         `${READ} (reads); ${WRITE} (writes, asked)`,
     );
     EventUtils.synthesizeKey("n", {});
@@ -516,7 +516,7 @@ add_task(async function a_site_that_is_a_public_suffix_is_out_of_force() {
 });
 
 // Behaviour 14: `:api` lists the seen list as `recorded, not kept` and its view shows every seen
-// operation; `:api remove` forgets it, and moves a kept service's two files aside, which
+// operation; `:api remove` asks, then forgets it, and moves a kept service's two files aside, which
 // `:api restore` brings back.
 add_task(async function the_seen_list_in_api_and_remove_and_restore() {
   await withRecorded({}, async (paths) => {
@@ -526,11 +526,14 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
     );
     Assert.equal(lines[0], "state | recorded, not kept");
     Assert.ok(
-      lines.includes(`operation | ${WRITE} · POST example.com/api/basket/items · write · seen 2`),
+      lines.includes(`operation | POST /api/basket/items · write · seen 2 times · id ${WRITE}`),
       lines.join("\n"),
     );
+    // Decision 64: a recording that was not kept is asked about, since nothing brings it back.
     await runCommand("api remove shop");
-    await until(() => noticeText().includes("shop:"), "the remove's notice");
+    await until(() => promptText().includes("forget the recording shop"), "the question");
+    EventUtils.synthesizeKey("y", {});
+    await until(() => noticeText().includes("shop: recording forgotten"), "the remove's notice");
     Assert.equal(ApiRecorder.seen("shop"), null, "the seen list is forgotten");
 
     seedShopSeen();

@@ -27,9 +27,11 @@ import {
   problemText,
   signInWhat,
   siteServices,
+  writeFields,
   writeRecord,
 } from "../src/api/api-agent.mjs";
 import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
+import { recordLine } from "../src/agent/agent-store.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
@@ -688,6 +690,22 @@ describe("a write's whole request (Delivery 8)", () => {
     expect(requestText(sent)).toBe("Accept: application/x.a+json;v=2\n\n{}");
   });
 
+  test("a recorded call's kept Content-Type is shown after its Accept, as it is sent", () => {
+    const sent = Object.freeze({
+      ...writer("application/vnd.a+json", "{}"),
+      recorded: {
+        site: "x",
+        from: "x",
+        derived: [],
+        accept: "application/x.a+json;v=2",
+        contentType: "application/vnd.a+json",
+      },
+    });
+    expect(requestText(sent)).toBe(
+      "Accept: application/x.a+json;v=2\nContent-Type: application/vnd.a+json\n\n{}",
+    );
+  });
+
   test("a JSON body is indented, nested values whole, invisible characters escaped", () => {
     const body = JSON.stringify({
       name: "Rex\u200b",
@@ -923,6 +941,69 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     // No variables: the name alone.
     const bare = callWhat(sendOf(mutation("post"), undefined), { session: "shop.example" });
     expect(bare.detail).toMatch(/ {2}AddToCart {2}no variables$/);
+  });
+
+  test("a list body's write shows each field of every element, numbered (decision 53)", () => {
+    const BASKET = SHOP.operations.find(
+      (o) => o.id === "post-api-basket-items",
+    ) as RecordedOperation;
+    const op: RecordedOperation = {
+      ...BASKET,
+      id: "patch-api-basket-p1",
+      method: "PATCH",
+      path: "/api/basket/{p1}",
+      derived: [],
+      headers: [],
+      body: { type: "json", list: true, fields: { productId: "string", amount: "number" } },
+    };
+    const send = (body: unknown) =>
+      buildRecordedRequest(
+        { name: "shop", site: "shop.example", only: [op.id], write: true },
+        recordedIndex({ ...SHOP, operations: [op] }),
+        op.id,
+        { args: { p1: "b-1" }, body },
+      );
+    const what = callWhat(send([{ productId: "6410405082657", amount: 2 }, {}]), {
+      session: "shop.example",
+    }) as { write: Record<string, unknown>; detail: string };
+    expect(what.write).toMatchObject({
+      fields: [
+        { name: "[0].productId", value: '"6410405082657"' },
+        { name: "[0].amount", value: "2" },
+        { name: "[1]", value: "{}" },
+      ],
+      more: 0,
+    });
+    expect(what.detail).toBe(
+      'shop PATCH https://shop.example/api/basket/b-1  [0].productId "6410405082657", ' +
+        "[0].amount 2, [1] {}",
+    );
+    // Every field of every element is shown, or the call is refused before it asks.
+    const many = Array.from({ length: 17 }, (_, i) => ({ productId: String(i), amount: 1 }));
+    expect(() => callWhat(send(many), { session: "shop.example" })).toThrow(
+      "a write's question shows every field of each element of a list body, and this body has " +
+        "34, more than 32: send fewer, or use the service's pages",
+    );
+    expect(() => callWhat(send(many.slice(1)), { session: "shop.example" })).not.toThrow();
+  });
+
+  test("every name that is the same as another once cut is shown whole, three or more too", () => {
+    const long = (end: string) => `${"a".repeat(50)}${end}`;
+    const shown = (body: unknown) =>
+      writeFields({
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      } as never).fields.map((f) => f.name);
+    expect(shown({ [long("X")]: 1, [long("Y")]: 2, [long("Z")]: 3 })).toEqual([
+      long("X"),
+      long("Y"),
+      long("Z"),
+    ]);
+    // A list's place prefix cuts its names sooner (decision 53); `[0]`'s, unlike the others
+    // once cut, stays cut.
+    const names = shown([{ [long("X")]: "v" }, { [long("Y")]: "w", [long("X")]: "z" }]);
+    expect(names.slice(1)).toEqual([`[1].${long("Y")}`, `[1].${long("X")}`]);
+    expect(names[0]).toMatch(/^\[0\]\.a+…$/);
   });
 
   test("a GraphQL write's long variables are said, and variables that cannot be read are none", () => {
@@ -1363,7 +1444,11 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     const TYPE = "application/x.shop+json;version=2";
     const kept = recordedIndex({
       ...SHOP,
-      operations: SHOP.operations.map((op) => ({ ...op, accept: TYPE })),
+      operations: SHOP.operations.map((op) => ({
+        ...op,
+        accept: TYPE,
+        ...(op.body?.type === "json" ? { contentType: "application/x.shop+json" } : {}),
+      })),
     });
     for (const op of SHOP.operations) {
       const one = JSON.stringify(
@@ -1371,6 +1456,7 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
       );
       expect(one).not.toContain("x.shop");
       expect(one).not.toContain("Accept");
+      expect(one).not.toContain("Content-Type");
     }
     const listed = JSON.stringify(
       recordedFindResult("shop", kept, { query: "products" }, { only: null }),
@@ -1487,6 +1573,29 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     expect(sig.signature.split("\n")[1]).toMatch(/ {2}write {2}not approved$/);
     const own = find("shop", index, { operation: "get-api-products-p1" }, { only });
     expect(own.signature).not.toContain("not approved");
+  });
+
+  // Behaviour 29: a stale operation's line says so with the next step, so that an agent uses the
+  // pages at once instead of a call that is refused.
+  test("a stale operation's line ends in stale and the next step; the others do not", () => {
+    const STALE = "  stale: use the site's pages until the user records shop again";
+    const only = ["get-api-products-p1", "post-api-basket-items"];
+    const stale = ["get-api-products-p1", "api:query-SearchProducts"];
+    const r = find("shop", index, { query: "products basket search" }, { only, stale });
+    const lines = r.operations.split("\n");
+    const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
+    expect(line("get-api-products-p1").endsWith(STALE)).toBe(true);
+    expect(line("get-api-products-p1")).toMatch(/\S {2}stale: /);
+    expect(line("post-api-basket-items")).not.toContain("stale");
+    expect(line("api:query-SearchProducts")).toMatch(/\S {2}not approved {2}stale: /);
+    expect(line("api:query-SearchProducts").endsWith(STALE)).toBe(true);
+    const sig = find("shop", index, { operation: "get-api-products-p1" }, { only, stale });
+    expect((sig.signature.split("\n")[1] ?? "").endsWith(STALE)).toBe(true);
+    const fresh = find("shop", index, { operation: "post-api-basket-items" }, { only, stale });
+    expect(fresh.signature).not.toContain("stale");
+    // None stale, the text is as before.
+    const before = find("shop", index, { query: "products" }, { only });
+    expect(find("shop", index, { query: "products" }, { only, stale: [] })).toEqual(before);
   });
 
   test("an id or words the recording does not hold are the agent's error", () => {
@@ -1622,5 +1731,93 @@ describe("the problem of a 4xx reply (behaviour 14)", () => {
         `the service refused the call (${status}): its reply says why`,
       );
     }
+  });
+});
+
+// recorded-apis behaviour 63: a write whose parameter Vimma fetched shows the request whole and
+// names the read it came from; no text a model is sent holds the value.
+describe("a write with a fetched parameter (recorded-apis behaviour 63)", () => {
+  const SHOP: RecordedDescription = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const CART_ID = "3f2a9c1e-7b4d-4e8a-9c0d-1a2b3c4d5e6f";
+  const product = SHOP.operations.find((o) => o.id === "get-api-products-p1") as RecordedOperation;
+  const cart: RecordedOperation = {
+    ...product,
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: [],
+    reply: { cartId: "string" },
+  };
+  const lines: RecordedOperation = {
+    ...product,
+    id: "post-api-carts-p1-lines",
+    read: false,
+    method: "POST",
+    path: "/api/carts/{p1}/lines",
+    query: ["store"],
+    body: { type: "json", fields: { product: "number" } },
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+    ],
+  };
+  const request = buildRecordedRequest(
+    { name: "shop", site: "shop.example", only: [lines.id], write: true },
+    recordedIndex({ ...SHOP, operations: [cart, lines] }),
+    lines.id,
+    {
+      body: { product: 1 },
+      fetched: new Map([
+        ["path p1", CART_ID],
+        ["query store", "store-k204-helsinki"],
+      ]),
+    },
+  );
+
+  test("the question shows the address whole and names the read a value came from", () => {
+    const what = callWhat(request, { session: "shop.example" }) as {
+      write: Record<string, unknown>;
+      detail: string;
+    };
+    expect(what.write.fetched).toEqual([["p1", "get-api-cart"]]);
+    expect(what.detail).toBe(
+      `shop POST https://shop.example/api/carts/${CART_ID}/lines?store=store-k204-helsinki  ` +
+        "product 1 · with p1 from get-api-cart",
+    );
+    expect(
+      questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      ).label,
+    ).toBe(
+      "▲ claude-code wants to send a request with the agent workspace's sign-in on " +
+        `shop.example: shop → POST https://shop.example/api/carts/${CART_ID}/lines?` +
+        "store=store-k204-helsinki  product 1 · with p1 from get-api-cart",
+    );
+  });
+
+  test("the record of the write and of a no to it hold no fetched value", () => {
+    const record = writeRecord(request, { net: "reply", status: 200, sent: true });
+    expect(record?.url).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+    const what = callWhat(request, { session: "shop.example" }) as Record<string, unknown>;
+    expect(what.agentUrl).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+    const line = recordLine({ kind: "answered", tool: "vimma_api_call", what, answer: "deny" });
+    expect(line).not.toContain(CART_ID);
+    expect(line).toContain("POST shop.example/api/carts/%7Bp1%7D/lines: no");
+  });
+
+  test("the call's result holds neither value, also when the reply echoes them", () => {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ cart: CART_ID, store: "store-k204-helsinki", count: 1 }),
+    );
+    const result = callResult(
+      request,
+      { kind: "reply", status: 200, contentType: "application/json", bytes },
+      { recorded: true, token: request.recorded?.fetched?.map((f) => f.value) ?? [] },
+    );
+    const text = JSON.stringify(result);
+    expect(text).not.toContain(CART_ID);
+    expect(text).not.toContain("store-k204-helsinki");
   });
 });

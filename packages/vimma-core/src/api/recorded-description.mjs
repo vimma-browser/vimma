@@ -13,7 +13,7 @@
  */
 
 import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
-import { keptMediaType } from "./recorded-constants.mjs";
+import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
 import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.mjs";
 
 export const DESCRIPTION_FORMAT = 1;
@@ -70,6 +70,19 @@ export const AGE_WARNING_DAYS = 30;
  *   of the read `operation` of the same description
  */
 /**
+ * @typedef {{ storage: string, host: string, field?: string }} StorageSource  behaviour 71: an
+ *   entry of the page storage (localStorage) of `https://<host>`, one of the site's own hosts,
+ *   by its key; `field`, a dotted path of at most three names in the entry's JSON object, or none
+ *   when the entry's whole value is the value
+ */
+/**
+ * @typedef {{ in: "path" | "query" | "body", name: string,
+ *   from: DerivedValue["from"] | StorageSource }}
+ *   DerivedParam  behaviour 63: a path parameter (`p1`), a query parameter or a top-level field
+ *   of a JSON or form body of the same operation, whose value comes from `from` as a derived
+ *   header's does, or from the site's page storage (behaviour 71)
+ */
+/**
  * @typedef {object} GraphqlShape
  * @property {string} name  the operation's name, /^[A-Za-z_]\w{0,63}$/
  * @property {"query" | "mutation" | "subscription" | "unknown"} type
@@ -79,11 +92,13 @@ export const AGE_WARNING_DAYS = 30;
  * @property {"post" | "get"} transport  a JSON body, or the query string
  */
 /**
- * @typedef {{ type: "json", fields: Record<string, FieldShape>, contentType?: "text/plain" }
+ * @typedef {{ type: "json", fields: Record<string, FieldShape>, contentType?: "text/plain",
+ *     list?: true }
  *   | { type: "form", fields: Record<string, FieldShape> }
  *   | { type: "other", contentType: string }} RecordedBody
  *   `json`: a JSON object sent as application/json, or as text/plain with `contentType`; its
- *   top-level names may be a batch's indexes (BODY_NAME); `form`:
+ *   top-level names may be a batch's indexes (BODY_NAME); with `list`, a JSON list of objects
+ *   whose fields, merged, are `fields`, never a batch's indexes (decision 53); `form`:
  *   application/x-www-form-urlencoded, every field "string"
  */
 /**
@@ -102,6 +117,9 @@ export const AGE_WARNING_DAYS = 30;
  * @property {string[]} headers  names of the request headers the page's script set, sorted
  * @property {string} [accept]  the `Accept` the page's script set, as keptMediaType keeps it
  *   (behaviour 56): a call sends it in place of Vimma's own; absent when none was kept
+ * @property {string} [contentType]  the `Content-Type` of the body the page's script sent, as
+ *   keptBodyType keeps it for the operation's bodyFormat (behaviour 56): a call sends its body
+ *   under it; absent when none was kept, or when it is the type a call sends anyway
  * @property {RecordedBody | null} body  null: no body was sent
  * @property {GraphqlShape} [graphql]  with kind "graphql" only
  * @property {number} status  the status last seen; drift compares its class
@@ -115,6 +133,8 @@ export const AGE_WARNING_DAYS = 30;
  *   drift rule calls missing
  * @property {number} seen  how many requests made this operation
  * @property {DerivedValue[]} derived  [] until phase 4; never a value
+ * @property {DerivedParam[]} [derivedParams]  behaviour 63, sorted path, query, body, then by
+ *   name; absent when none, so that a description kept before the key reads as it did
  */
 /**
  * @typedef {object} RecordedDescription
@@ -125,6 +145,9 @@ export const AGE_WARNING_DAYS = 30;
  * @property {number} [telemetry]  writes left out as telemetry, behaviour 66; absent for none
  * @property {import("./recorded-uncovered.mjs").NotCovered} [notCovered]  what the recording did
  *   not cover, behaviour 69: counts and at most NAMED_HOSTS host names; absent for nothing
+ * @property {true} [withoutCookie]  no request of the recording to the site's own hosts carried a
+ *   cookie (decision 57): a call of it is then made from a container that holds none; absent
+ *   when one did, and in every description kept before the key, which then needs a cookie
  * @property {number} dropped  operations past MAX_RECORDED_OPERATIONS
  * @property {RecordedOperation[]} operations  sorted by id
  */
@@ -143,6 +166,7 @@ const OPERATION_KEYS = [
   "query",
   "headers",
   "accept",
+  "contentType",
   "body",
   "graphql",
   "status",
@@ -153,6 +177,7 @@ const OPERATION_KEYS = [
   "replyAlways",
   "seen",
   "derived",
+  "derivedParams",
 ];
 const GRAPHQL_KEYS = ["name", "type", "variables", "hash", "document", "transport"];
 const GRAPHQL_NAME = /^[A-Za-z_]\w{0,63}$/;
@@ -173,6 +198,13 @@ const CONTENT_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,199}$/;
 /** A cookie's name, an RFC 6265 token. */
 const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{1,128}$/;
 const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
+/**
+ * A page storage entry's key a description may name (behaviour 71): a name's characters, as a
+ * cookie's, and the dots, colons and slashes stores put in their namespaced keys.
+ */
+export const STORAGE_KEY = /^[A-Za-z0-9_$@.:/-]{1,128}$/;
+/** The page storage entries of one page a call may read (behaviour 71). */
+export const MAX_STORAGE_KEYS_READ = 16;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const MAX_PATH = 2048;
 const MAX_DOCUMENT = 64 * 1024;
@@ -231,6 +263,26 @@ function sortedMap(map) {
   );
 }
 
+/**
+ * A derived value's source, its keys in order.
+ * @param {DerivedParam["from"]} from
+ */
+const sourceOut = (from) =>
+  "cookie" in from
+    ? ordered([["cookie", from.cookie]])
+    : "storage" in from
+      ? ordered([
+          ["storage", from.storage],
+          ["host", from.host],
+          ...(from.field === undefined
+            ? []
+            : [/** @type {[string, unknown]} */ (["field", from.field])]),
+        ])
+      : ordered([
+          ["operation", from.operation],
+          ["field", from.field],
+        ]);
+
 /** @param {RecordedOperation} op */
 function operationOut(op) {
   /** @type {[string, unknown][]} */
@@ -246,6 +298,9 @@ function operationOut(op) {
     ["query", [...op.query].sort(byCode)],
     ["headers", [...op.headers].sort(byCode)],
     ...(op.accept === undefined ? [] : [/** @type {[string, unknown]} */ (["accept", op.accept])]),
+    ...(op.contentType === undefined
+      ? []
+      : [/** @type {[string, unknown]} */ (["contentType", op.contentType])]),
     [
       "body",
       op.body === null
@@ -257,6 +312,7 @@ function operationOut(op) {
               ...(op.body.contentType
                 ? [/** @type {[string, unknown]} */ (["contentType", op.body.contentType])]
                 : []),
+              ...(op.body.list ? [/** @type {[string, unknown]} */ (["list", true])] : []),
             ])
           : op.body.type === "form"
             ? ordered([
@@ -296,18 +352,24 @@ function operationOut(op) {
       op.derived.map((d) =>
         ordered([
           ["header", d.header],
-          [
-            "from",
-            "cookie" in d.from
-              ? ordered([["cookie", d.from.cookie]])
-              : ordered([
-                  ["operation", d.from.operation],
-                  ["field", d.from.field],
-                ]),
-          ],
+          ["from", sourceOut(d.from)],
         ]),
       ),
     ],
+    ...(op.derivedParams?.length
+      ? [
+          /** @type {[string, unknown]} */ ([
+            "derivedParams",
+            op.derivedParams.map((d) =>
+              ordered([
+                ["in", d.in],
+                ["name", d.name],
+                ["from", sourceOut(d.from)],
+              ]),
+            ),
+          ]),
+        ]
+      : []),
   );
   return ordered(out);
 }
@@ -344,10 +406,24 @@ export function descriptionText(description) {
           ]),
         ]
       : []),
+    // Written only when true, so that a description kept before the key reads as it did.
+    ...(description.withoutCookie === true
+      ? [/** @type {[string, unknown]} */ (["withoutCookie", true])]
+      : []),
     ["dropped", description.dropped],
     ["operations", operations],
   ]);
   return `${JSON.stringify(out, null, 2)}\n`;
+}
+
+/**
+ * Whether a call of the service `description` describes needs a cookie for the site in the call's
+ * container (behaviour 24, decision 21): always, but when its recording sent none to the site's
+ * own hosts (decision 57). Anything but `true` needs one, the safe direction.
+ * @param {RecordedDescription} description
+ */
+export function needsCookie(description) {
+  return description.withoutCookie !== true;
 }
 
 /** A refusal while reading; caught at the top, so a check reads as one line. */
@@ -540,6 +616,21 @@ export function isOwnHost(site, host) {
 }
 
 /**
+ * An operation as a person reads it (recorded-apis behaviour 17): its method, its path template,
+ * with its host in front only when that is not the site or its `www.` (a site's API host, such as
+ * `api.shop.example`), and a GraphQL operation's name or "". A question names an operation this
+ * way, since a person can check a method and a path against the address bar, and an id is a
+ * slug Vimma made of them.
+ * @param {Pick<RecordedOperation, "method" | "host" | "path" | "graphql">} op
+ * @param {string} site
+ * @returns {[string, string, string]}  method, where, GraphQL name
+ */
+export function routeOf(op, site) {
+  const where = op.host === site || op.host === `www.${site}` ? op.path : `${op.host}${op.path}`;
+  return [op.method, where, op.graphql?.name ?? ""];
+}
+
+/**
  * The days since 1970 of a "YYYY-MM-DD" that names a real day, or null.
  * @param {unknown} day
  */
@@ -596,6 +687,22 @@ function checkPath(path, where) {
 }
 
 /**
+ * The format of the body a call of `op` sends (behaviour 56), which its kept `Content-Type` must
+ * name: a JSON object, or GraphQL by POST, is `json`; JSON the page sent as text/plain is `text`;
+ * a form is `form`. Null when a call sends no body: none, one Vimma does not send, or GraphQL by
+ * GET.
+ * @param {{ kind: string, body: RecordedBody | null, graphql?: { transport: string } }} op
+ * @returns {import("./recorded-constants.mjs").BodyFormat | null}
+ */
+export function bodyFormat(op) {
+  const body = op?.body;
+  if (body?.type === "json") return body.contentType === "text/plain" ? "text" : "json";
+  if (body?.type === "form") return "form";
+  if (body === null && op.kind === "graphql" && op.graphql?.transport === "post") return "json";
+  return null;
+}
+
+/**
  * @param {unknown} value
  * @param {string} where
  */
@@ -603,10 +710,14 @@ function checkBody(value, where) {
   if (value === null) return;
   const type = /** @type {Record<string, unknown>} */ (value)?.type;
   if (type === "json") {
-    const body = record(value, `${where} body`, ["type", "fields"], ["contentType"]);
+    const body = record(value, `${where} body`, ["type", "fields"], ["contentType", "list"]);
+    if (Object.hasOwn(body, "list") && body.list !== true) {
+      refuse(`${where} body has a list that is not true`);
+    }
     const top =
       typeof body.fields === "object" && body.fields !== null ? Object.keys(body.fields) : [];
-    fields(body.fields, `${where} body`, 1, isBatch(top) ? /^\d+$/ : FIELD_NAME);
+    // A list's elements are kept by their names alone: a batch's indexes are an object's.
+    fields(body.fields, `${where} body`, 1, isBatch(top) && !body.list ? /^\d+$/ : FIELD_NAME);
     if (Object.hasOwn(body, "contentType") && body.contentType !== "text/plain") {
       refuse(`${where} body has a contentType a JSON body is not sent with`);
     }
@@ -690,29 +801,127 @@ function checkGraphql(value, where) {
  */
 function checkDerived(value, where) {
   if (!Array.isArray(value)) refuse(`${where} derived is not a list`);
+  // One source for a header, as header names go in any case: two would leave which value a call
+  // sends, and which source an export names, to the order of the list.
+  const seen = new Set();
   return value.map((d) => {
     const entry = record(d, `${where} derived`, ["header", "from"]);
     if (tokenHeaderProblem(entry.header) !== null) {
       refuse(`${where} derived header is not a header name a page may set`);
     }
-    const src = /** @type {Record<string, unknown>} */ (entry.from);
-    if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
-      const from = record(src, `${where} derived from`, ["cookie"]);
-      if (typeof from.cookie !== "string" || !COOKIE_NAME.test(from.cookie)) {
-        refuse(`${where} derived from names no cookie`);
-      }
-    } else {
-      const from = record(src, `${where} derived from`, ["operation", "field"]);
-      if (typeof from.operation !== "string" || !RECORDED_ID.test(from.operation)) {
-        refuse(`${where} derived from names no operation`);
-      }
-      const parts = typeof from.field === "string" ? from.field.split(".") : [];
-      if (parts.length < 1 || parts.length > 3 || !parts.every((p) => PATH_PART.test(p))) {
-        refuse(`${where} derived field is not a path of one to three names`);
-      }
-    }
+    const key = /** @type {string} */ (entry.header).toLowerCase();
+    if (seen.has(key)) refuse(`${where} derived names ${quote(entry.header)} twice`);
+    seen.add(key);
+    checkSource(entry.from, `${where} derived`);
     return /** @type {{ header: string, from: Record<string, unknown> }} */ (entry);
   });
+}
+
+/** A field path of one to three names. @param {unknown} field */
+const isFieldPath = (field) => {
+  const parts = typeof field === "string" ? field.split(".") : [];
+  return parts.length >= 1 && parts.length <= 3 && parts.every((p) => PATH_PART.test(p));
+};
+
+/**
+ * A derived value's source: a cookie's name, or an operation's id and a field path of one to
+ * three names; for a parameter (`site` given) also an entry of the page storage of one of the
+ * site's own hosts, by its key and an optional field path (behaviour 71). A header never takes
+ * a storage source: a header from page storage is often a bearer credential.
+ * @param {unknown} src @param {string} where @param {string} [site]  for a parameter's source
+ */
+function checkSource(src, where, site) {
+  if (
+    site !== undefined &&
+    typeof src === "object" &&
+    src !== null &&
+    Object.hasOwn(src, "storage")
+  ) {
+    const from = record(src, `${where} from`, ["storage", "host"], ["field"]);
+    if (typeof from.storage !== "string" || !STORAGE_KEY.test(from.storage)) {
+      refuse(`${where} from names no storage key`);
+    }
+    if (
+      typeof from.host !== "string" ||
+      hostProblem(from.host) !== null ||
+      !isOwnHost(site, from.host)
+    ) {
+      refuse(`${where} from host ${quote(from.host)} is not one of ${site}'s own hosts`);
+    }
+    if (Object.hasOwn(from, "field") && !isFieldPath(from.field)) {
+      refuse(`${where} field is not a path of one to three names`);
+    }
+  } else if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
+    const from = record(src, `${where} from`, ["cookie"]);
+    if (typeof from.cookie !== "string" || !COOKIE_NAME.test(from.cookie)) {
+      refuse(`${where} from names no cookie`);
+    }
+  } else {
+    const from = record(src, `${where} from`, ["operation", "field"]);
+    if (typeof from.operation !== "string" || !RECORDED_ID.test(from.operation)) {
+      refuse(`${where} from names no operation`);
+    }
+    if (!isFieldPath(from.field)) refuse(`${where} field is not a path of one to three names`);
+  }
+}
+
+/** The places of a derived parameter, in the order a description lists them. */
+const PARAM_PLACES = ["path", "query", "body"];
+
+/**
+ * An operation's derived parameters (behaviour 63): each a parameter of its own path, query or
+ * JSON or form body's top level, named once in its place, with a source as a header's or an
+ * entry of the site's page storage (behaviour 71).
+ * @param {unknown} value @param {Record<string, unknown>} op  checked already
+ * @param {string} where @param {string} site
+ * @returns {{ from: Record<string, unknown> }[]}
+ */
+function checkDerivedParams(value, op, where, site) {
+  if (!Array.isArray(value)) refuse(`${where} derivedParams is not a list`);
+  const body = /** @type {RecordedBody | null} */ (op.body);
+  // A list body has no top-level field to derive (decision 53): its fields are its elements'.
+  const fields =
+    body && body.type !== "other" && !(body.type === "json" && body.list) ? body.fields : {};
+  /** @type {Record<string, (name: string) => boolean>} */
+  const holds = {
+    path: (name) => /^p\d{1,3}$/.test(name) && String(op.path).includes(`{${name}}`),
+    query: (name) => /** @type {string[]} */ (op.query).includes(name),
+    // A GraphQL operation's body is Vimma's wrapping: its variables are never derived.
+    body: (name) => op.kind === "rest" && Object.hasOwn(fields, name),
+  };
+  const seen = new Set();
+  const checked = value.map((d) => {
+    const entry = record(d, `${where} derivedParams`, ["in", "name", "from"]);
+    const place = entry.in;
+    if (typeof place !== "string" || !PARAM_PLACES.includes(place)) {
+      refuse(`${where} derivedParams in is not path, query or body`);
+    }
+    const name = entry.name;
+    if (typeof name !== "string" || !holds[/** @type {string} */ (place)]?.(name)) {
+      refuse(
+        `${where} derivedParams names ${typeof name === "string" ? quote(name) : "no name"}, ` +
+          `which is not a ${place} parameter of it`,
+      );
+    }
+    const key = `${place} ${name}`;
+    if (seen.has(key)) refuse(`${where} derivedParams names ${quote(name)} twice`);
+    seen.add(key);
+    checkSource(entry.from, `${where} derivedParams`, site);
+    return /** @type {{ from: Record<string, unknown> }} */ (entry);
+  });
+  // A call reads at most this many entries of one page (recorded-derive.mjs MAX_STORAGE_KEYS).
+  /** @type {Map<unknown, Set<unknown>>} */
+  const keysByHost = new Map();
+  for (const { from } of checked) {
+    if (!Object.hasOwn(from, "storage")) continue;
+    const keys = keysByHost.get(from.host) ?? new Set();
+    keys.add(from.storage);
+    keysByHost.set(from.host, keys);
+    if (keys.size > MAX_STORAGE_KEYS_READ) {
+      refuse(`${where} derivedParams reads more than ${MAX_STORAGE_KEYS_READ} entries of one page`);
+    }
+  }
+  return checked;
 }
 
 /**
@@ -726,9 +935,15 @@ function checkOperation(value, site, index) {
     value,
     `operation ${index + 1}`,
     OPERATION_KEYS.filter(
-      (k) => k !== "graphql" && k !== "accept" && k !== "failed" && k !== "created",
+      (k) =>
+        k !== "graphql" &&
+        k !== "accept" &&
+        k !== "contentType" &&
+        k !== "failed" &&
+        k !== "created" &&
+        k !== "derivedParams",
     ),
-    ["graphql", "accept", "failed", "created"],
+    ["graphql", "accept", "contentType", "failed", "created", "derivedParams"],
   );
   if (typeof op.id !== "string" || !RECORDED_ID.test(op.id)) {
     refuse(`operation ${index + 1} has an id that is not 1 to 100 of A-Z a-z 0-9 _ . / : -`);
@@ -761,6 +976,20 @@ function checkOperation(value, site, index) {
     refuse(`${where} accept is not a media type Vimma keeps`);
   }
   checkBody(op.body, where);
+  // Behaviour 56 again: a type only for a body a call sends, and of the format it was read as.
+  if (Object.hasOwn(op, "contentType")) {
+    const format = bodyFormat(/** @type {RecordedOperation} */ (/** @type {unknown} */ (op)));
+    if (format === null) refuse(`${where} has a contentType but sends no body`);
+    if (
+      typeof op.contentType !== "string" ||
+      keptBodyType(
+        op.contentType,
+        /** @type {import("./recorded-constants.mjs").BodyFormat} */ (format),
+      ) !== op.contentType
+    ) {
+      refuse(`${where} contentType is not a media type Vimma keeps for its body`);
+    }
+  }
   // A GET or HEAD sends no body: one in the file would be sent as a read, unasked.
   if (op.body !== null && (op.method === "GET" || op.method === "HEAD")) {
     refuse(`${where} is a ${op.method} with a body`);
@@ -795,7 +1024,16 @@ function checkOperation(value, site, index) {
   }
   names(op.replyAlways, `${where} replyAlways`, (s) => FIELD_NAME.test(s));
   count(op.seen, `${where} seen`);
-  return { id: op.id, read: op.read, derived: checkDerived(op.derived, where) };
+  return {
+    id: op.id,
+    read: op.read,
+    derived: [
+      ...checkDerived(op.derived, where),
+      ...(Object.hasOwn(op, "derivedParams")
+        ? checkDerivedParams(op.derivedParams, op, where, site)
+        : []),
+    ],
+  };
 }
 
 /**
@@ -819,7 +1057,11 @@ export function readDescription(text) {
     } catch {
       refuse("the description is not JSON");
     }
-    const d = record(value, "the description", TOP_KEYS, ["telemetry", "notCovered"]);
+    const d = record(value, "the description", TOP_KEYS, [
+      "telemetry",
+      "notCovered",
+      "withoutCookie",
+    ]);
     if (d.format !== DESCRIPTION_FORMAT) refuse(`format is not ${DESCRIPTION_FORMAT}`);
     const problem = siteProblem(d.site);
     if (problem !== null) refuse(problem);
@@ -828,6 +1070,9 @@ export function readDescription(text) {
     count(d.excluded, "excluded");
     if (Object.hasOwn(d, "telemetry")) count(d.telemetry, "telemetry");
     if (Object.hasOwn(d, "notCovered")) checkNotCovered(d.notCovered);
+    if (Object.hasOwn(d, "withoutCookie") && d.withoutCookie !== true) {
+      refuse("withoutCookie is not true");
+    }
     count(d.dropped, "dropped");
     if (!Array.isArray(d.operations)) refuse("operations is not a list");
     if (d.operations.length > MAX_RECORDED_OPERATIONS) {

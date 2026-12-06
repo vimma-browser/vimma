@@ -29,7 +29,6 @@ const { parseFrameHintsReply } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/frame-hints.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const OTHER_ORIGIN = FRAME_PAGE.replace("https://example.com/", "https://example.org/");
 
 /** Vimma's j step, in CSS pixels. */
@@ -39,15 +38,9 @@ const STEP = 60;
  * Opens the fixture page with the add-on's frame in it, focused in normal mode, and runs `fn`.
  * @param {(browser: XULBrowserElement, frame: BrowsingContext, activated: () => Promise<string>)
  *   => Promise<void>} fn  `activated`: the id of the menu's next activated element
- * @param {boolean} [on] whether the feature pref is on
  */
-async function withFramedPage(fn, on = true) {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [PREF, on],
-      ["general.smoothScroll", false],
-    ],
-  });
+async function withFramedPage(fn) {
+  await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   const ext = await installFrameAddon();
   try {
     await BrowserTestUtils.withNewTab(FRAME_PAGE, async (browser) => {
@@ -296,16 +289,6 @@ add_task(async function a_page_cannot_claim_an_extension_frame() {
       Assert.equal(shownMode(), "NORMAL", "and the status bar says so");
     }
   });
-});
-
-add_task(async function with_the_feature_off_an_extension_frame_stays_normal() {
-  await withFramedPage(async (browser, frame, activated) => {
-    await clickInFrame("#pick", frame);
-    await activated();
-    await settle(browser);
-    Assert.equal(VimmaHost._browserMode(browser), "normal", "the frame is as before the feature");
-    Assert.equal(shownMode(), "NORMAL", "and the status bar says so");
-  }, false);
 });
 
 add_task(async function a_top_level_extension_page_is_unchanged() {
@@ -557,14 +540,6 @@ add_task(async function an_agents_collection_holds_nothing_of_the_frame() {
   });
 });
 
-add_task(async function with_the_feature_off_f_labels_nothing_in_the_frame() {
-  await withFramedPage(async (browser, frame) => {
-    const targets = await VimmaActors.collectHints(browser, "hint.follow");
-    Assert.ok(targets.length > 0, "the page's own targets are labelled");
-    Assert.ok(!targets.some((t) => t.bc === frame), "the frame's are not");
-  }, false);
-});
-
 add_task(async function a_label_into_the_frame_after_esc_is_insert() {
   await withFramedPage(async (browser, frame) => {
     // Esc first holds the tab in normal against the page's own focus (K4); the user's label is
@@ -583,4 +558,27 @@ add_task(async function a_label_into_the_frame_after_esc_is_insert() {
     await waitForShownMode("insert");
     Assert.ok(VimmaHost.inUse(browser), "the menu is the user's (D13)");
   });
+});
+
+// docs/specs/hint-text-filter.md decision 17: with `hint_filter = "text"` the frame's targets get
+// numbers, carry no text, so match only the empty filter, and a number presses one.
+add_task(async function with_text_filtering_the_frames_targets_get_numbers_and_no_text() {
+  VimmaHost.configure({ hintFilter: "text" });
+  try {
+    await withFramedPage(async (browser, frame, activated) => {
+      const hints = await startHints(["f"]);
+      const inFrame = hints.hints.filter((h) => h.target.bc === frame);
+      Assert.equal(inFrame.length, MENU_TARGETS.length, "a number on each of the menu's targets");
+      for (const h of inFrame) {
+        Assert.ok(/^[0-9]+$/.test(h.label), `${h.label} is a number`);
+        Assert.equal(h.target.text, undefined, "no text of the frame reached the parent");
+      }
+      const centres = await centresInFrame(browser, frame, ["pick"]);
+      const pick = /** @type {{ label: string }} */ (hintAt(hints, frame, centres.pick));
+      for (const c of pick.label) EventUtils.synthesizeKey(c);
+      Assert.equal(await activated(), "pick", "the number pressed the menu's button");
+    });
+  } finally {
+    VimmaHost.configure({ hintFilter: "label" });
+  }
 });

@@ -161,6 +161,71 @@ add_task(async function slash_filters_the_rows() {
   });
 });
 
+add_task(async function a_filter_that_matches_nothing_says_so() {
+  await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
+    browser.focus();
+    await openHelp();
+    /** The line the overlay shows when no row is left; null while it has none. */
+    const emptyLine = () =>
+      /** @type {HTMLElement | null} */ (shown().querySelector(".vimma-help-empty"));
+    Assert.ok(
+      !emptyLine() || !BrowserTestUtils.isVisible(emptyLine()),
+      "no empty-match line while every row shows",
+    );
+
+    EventUtils.synthesizeKey("/");
+    EventUtils.sendString("zqxw");
+    Assert.deepEqual(visibleNames(), [], "sanity: nothing matches zqxw");
+    const line = found(emptyLine());
+    Assert.ok(BrowserTestUtils.isVisible(line), "a filter that matches nothing shows a line");
+    Assert.equal(
+      line.textContent,
+      'No binding matches "zqxw" · commands: Esc, then : and Tab',
+      "it names the filter and where commands are listed",
+    );
+    Assert.equal(line.getAttribute("role"), "status", "screen readers hear it");
+
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.synthesizeKey("KEY_Backspace");
+    EventUtils.sendString("rename");
+    Assert.ok(visibleNames().length > 0, "sanity: rename matches rows");
+    Assert.ok(!BrowserTestUtils.isVisible(line), "the line goes once a row matches again");
+
+    await closeHelp();
+  });
+});
+
+// docs/specs/recorded-apis.md: recording is found by filtering for "record", and its row is
+// listed only while vimma.feature.api_record is on, so the overlay never names a command that
+// says it is off (CONTRIBUTING.md, "Unfinished features").
+add_task(async function the_record_row_follows_the_recorded_apis_pref() {
+  await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
+    for (const on of [true, false]) {
+      await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", on]] });
+      browser.focus();
+      await openHelp();
+      EventUtils.synthesizeKey("/");
+      EventUtils.sendString("record");
+      Assert.equal(
+        visibleNames().includes("api_record"),
+        on,
+        `the record row is ${on ? "listed" : "left out"} with recorded APIs ${on ? "on" : "off"}`,
+      );
+      if (on) {
+        Assert.stringContains(
+          found(rowOf(shown(), "api_record").textContent),
+          ":api record",
+          "the row names the command",
+        );
+      }
+      await closeHelp();
+      await SpecialPowers.popPrefEnv();
+    }
+  });
+});
+
 /**
  * The text of a row's keys column.
  * @param {Element} dialog

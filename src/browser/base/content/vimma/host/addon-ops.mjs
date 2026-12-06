@@ -56,22 +56,6 @@ const privateBrowsingPerms = () => ({ permissions: [PRIVATE_BROWSING_PERM], orig
 export const ADDON_GONE = "that add-on is gone";
 
 /**
- * Keyboard logins and the extension layer (docs/specs/keyboard-logins.md, Delivery) stay hidden
- * until the pull request that finishes them removes this pref (CONTRIBUTING.md, "Unfinished
- * features").
- */
-export const KEYBOARD_LOGINS_PREF = "vimma.feature.keyboard_logins";
-
-/** Whether keyboard logins are on, read at each call so that a change of the pref applies. */
-export function keyboardLoginsOn() {
-  return Services.prefs.getBoolPref(KEYBOARD_LOGINS_PREF, false);
-}
-
-/** Hidden while the pref is off: ids for the command line, names for ctrl+b ? and about:vimma. */
-export const KEYBOARD_LOGINS_IDS = Object.freeze(["login.fill", "addons.commands"]);
-export const KEYBOARD_LOGINS_NAMES = Object.freeze(["login_fill", "addon_commands"]);
-
-/**
  * `addons.run`, the action of an `[addons.keys]` binding (docs/specs/keyboard-logins.md
  * behaviour 12). Resolves to the notice's text, or null for an action without a target.
  * @param {WindowState} s
@@ -79,9 +63,6 @@ export const KEYBOARD_LOGINS_NAMES = Object.freeze(["login_fill", "addon_command
  * @returns {Promise<string | null>}
  */
 export async function runAddonKey(s, target) {
-  // The keymap is compiled without Firefox, so a table written while the pref is off still binds
-  // its keys; a press says so instead of running anything.
-  if (!keyboardLoginsOn()) return "[addons.keys] is not available in this build";
   if (!target) return null;
   return runAddonTarget(s.win, target);
 }
@@ -97,8 +78,6 @@ export async function runAddonKey(s, target) {
  * @returns {Promise<string | null>}
  */
 export async function openAddonCommands(s, addonId = null) {
-  // A key bound to addon_commands, or a `:addoncommands` binding, reaches here while it is hidden.
-  if (!keyboardLoginsOn()) return 'not a command: "addoncommands"';
   const items = await addonCommandItems(addonId, s.keymap);
   if (addonId === null) {
     s.commandPicker.openWith(items);
@@ -741,7 +720,7 @@ export function addonOp(s, op, id) {
       sayAddon(s, checkAddonUpdate(id)).then(refresh);
       return;
     case "commands":
-      // docs/specs/keyboard-logins.md behaviour 11; nothing while the feature is off.
-      if (keyboardLoginsOn()) sayAddon(s, openAddonCommands(s, id));
+      // docs/specs/keyboard-logins.md behaviour 11.
+      sayAddon(s, openAddonCommands(s, id));
   }
 }

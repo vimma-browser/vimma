@@ -69,7 +69,7 @@ const styled = new WeakSet();
  *   hover?: import("../core/statusbar.mjs").HoverStatus | null, scrollArea?: boolean,
  *   pdf?: import("../core/pdf.mjs").PdfState | null,
  *   downloads?: import("../core/downloads.mjs").DownloadSegment | null,
- *   recording?: { name: string, count: number } | null }} status
+ *   recording?: { name: string, count: number } | null, unkept?: readonly string[] }} status
  * @property {(fn: () => void) => () => void} subscribe  host state changes; returns unsubscribe
  * @property {(tab: Element) => string | null} [labelFor]  a user's tab rename (tab rename spec)
  */
@@ -319,8 +319,10 @@ export class StatusBar {
       popups: status.popups ?? null,
       pdf: status.pdf ?? null,
       downloads: status.downloads ?? null,
-      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9` while a recording runs.
+      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9 seen` while a recording runs.
       recording: status.recording ?? null,
+      // Behaviour 3: `○ shop not kept` while a stopped recording waits to be kept.
+      unkept: status.unkept ?? [],
     };
     // docs/specs/toolbar-toggle.md decision 12: the hidden toolbar's cues; shown, none.
     const root = this.win.document.documentElement;

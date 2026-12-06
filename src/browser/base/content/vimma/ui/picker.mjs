@@ -30,8 +30,9 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 /** @import { SplitItem } from "../core/splits.mjs" */
 /** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
 /**
- * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], pick?: true }}
- *   ApiView  `pick`: a seen list's, from which PICK_KEY opens the picker of its operations
+ * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], pick?: true,
+ *   kept?: true }} ApiView  `pick`: a seen list's or a kept recorded service's, from which
+ *   PICK_KEY opens the picker of its operations; `kept`: the kept service's
  */
 /** @import { PickState } from "../core/api-list.mjs" */
 
@@ -949,6 +950,15 @@ export const API_VIEW_HINT =
   "j/k scroll · t token · w write · c confirm · r refresh · l log · o file · y name · Y path · " +
   "Esc or q back to the list";
 
+/**
+ * The hint of a kept recorded service's view: `p` opens the picker of its operations
+ * (docs/specs/recorded-apis.md decision 63), and the keys of a service apply.
+ */
+export const KEPT_RECORDED_VIEW_HINT = API_VIEW_HINT.replace(
+  "j/k scroll · ",
+  "j/k scroll · p pick operations · ",
+);
+
 /** How far `j` and `k` scroll a service's view, in CSS pixels: about one line. */
 const VIEW_STEP_PX = 24;
 
@@ -968,7 +978,7 @@ export class ApiListPicker extends AddonPicker {
    *   keep?: (id: string, keep: { name: string, only: string[], readOps: string[] },
    *     state: PickState) => void }} host  view: the row's view, read when it is opened, null
    *   when its service is gone; pick: the picker of a seen list's row, nothing marked; keep:
-   *   `k` in the picker, with what is marked and the picker as it was
+   *   Enter in the picker, with what is marked and the picker as it was
    */
   constructor(win, host) {
     super(win, host, APIS);
@@ -981,6 +991,13 @@ export class ApiListPicker extends AddonPicker {
     this.picking = null;
     /** @type {ApiRecordPick | null} */
     this.pick = null;
+    /**
+     * The picker's last key while it is held down: VimmaHost passes the key without its
+     * event, so a key up says that the next press is a fresh one (decision 65).
+     * @type {string | null}
+     */
+    this.heldKey = null;
+    win.addEventListener("keyup", () => (this.heldKey = null), true);
     /** @type {string | null} the row whose view is shown in place of the list */
     this.viewing = null;
     /** Bumped by each view asked for and by close, so that a view read late is not shown. */
@@ -1011,7 +1028,9 @@ export class ApiListPicker extends AddonPicker {
   /** @param {string} key */
   key(key) {
     if (this.picking !== null && this.viewing !== null) {
-      this.pickKey(this.viewing, this.picking, key);
+      const repeat = this.heldKey === key;
+      this.heldKey = key;
+      this.pickKey(this.viewing, this.picking, key, repeat);
       return;
     }
     if (this.viewing !== null) {
@@ -1033,13 +1052,14 @@ export class ApiListPicker extends AddonPicker {
 
   /**
    * One key in the picker of a seen list (core pickKey): a move, a mark or a label is drawn, a
-   * refusal is said, `k` hands the marks to the host for the purpose prompt, and Esc or `q`
+   * notice is said, Enter hands the marks to the host for the purpose prompt, and Esc or `q`
    * shows the view again.
    * @private
    * @param {string} id @param {PickState} state @param {string} key
+   * @param {boolean} repeat  the key is held, not pressed afresh
    */
-  pickKey(id, state, key) {
-    const r = pickKey(state, key);
+  pickKey(id, state, key, repeat) {
+    const r = pickKey(state, key, { repeat });
     if (!r) return;
     if ("back" in r) {
       this.hidePick();
@@ -1073,7 +1093,7 @@ export class ApiListPicker extends AddonPicker {
   }
 
   /**
-   * Opens the list with the picker `state` of row `id` shown, as it was before `k` closed it for
+   * Opens the list with the picker `state` of row `id` shown, as it was before Enter closed it for
    * the purpose prompt; nothing marked when a new recording replaced its seen list meanwhile.
    * @param {string} id @param {PickState} state
    */
@@ -1091,7 +1111,10 @@ export class ApiListPicker extends AddonPicker {
     }
     const same = r.state.description === state.description;
     if (!same) this.notice("a new recording replaced the seen list; nothing is marked");
-    this.showPick(id, same ? state : r.state);
+    // A pending second `r` does not outlast the prompt (decision 65): Enter came in between.
+    const kept = { ...state };
+    delete kept.confirm;
+    this.showPick(id, same ? kept : r.state);
   }
 
   /**
@@ -1198,7 +1221,10 @@ export class ApiListPicker extends AddonPicker {
     );
     this.viewing = id;
     this.viewPick = !!view.pick;
-    this.heading(view.title, view.pick ? SEEN_VIEW_HINT : API_VIEW_HINT);
+    this.heading(
+      view.title,
+      view.kept ? KEPT_RECORDED_VIEW_HINT : view.pick ? SEEN_VIEW_HINT : API_VIEW_HINT,
+    );
     // A search's query line is the list's, and hides the hint while it shows.
     const query = /** @type {HTMLElement} */ (this.query);
     query.hidden = true;

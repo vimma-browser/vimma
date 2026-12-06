@@ -127,7 +127,8 @@ after that, and always while MCP is off, its commands reach the host on the toke
 
 The keymap is vimma-core's defaults (`defaults.mjs`) merged with the user's `config.toml`; every
 key, the prefix and the leader can be remapped. `npm run gen-docs` writes
-[docs/bindings.md](docs/bindings.md) from the same tables. Which keys Vimma takes from Firefox and
+[docs/bindings.md](docs/bindings.md) from the same tables, and the config.toml reference
+[docs/config.md](docs/config.md) from the defaults' annotated lines. Which keys Vimma takes from Firefox and
 from pages: [docs/specs/firefox-keys.md](docs/specs/firefox-keys.md) and
 [ADR-024](docs/adr/024-keymap-contexts.md). Step by step, with the code that carries a key:
 [The life of a keypress](docs/architecture/keypress.md).
@@ -241,7 +242,7 @@ they test.
 | `tools/deps/`               | Which npm packages the release build runs, so their updates wait for a person.                              |
 | `tools/commitlint/`         | The commitlint rule that a feature or fix commit has a body.                                                |
 | `tools/ci/`                 | CI helpers: docs-only pull requests, trees a pull request already passed, the release-key guard.            |
-| `tools/config-reference/`   | The config.toml reference in docs/guide.md, written by gen-docs from the lines of defaults.toml.            |
+| `tools/config-reference/`   | The config.toml reference, docs/config.md, written by gen-docs from the lines of defaults.toml.             |
 | `tools/test/`               | Tests of the workflows, the build scripts and repository-wide rules.                                        |
 | `tools/omarchy/`            | Tests of the Omarchy theme-set hook script.                                                                 |
 | `tools/stats/`              | Daily release download counts.                                                                              |

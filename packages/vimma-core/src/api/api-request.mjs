@@ -52,7 +52,7 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
-/** @import { DerivedValue } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
 
 /** The longest address built: what common servers and proxies accept in a request line. */
 export const MAX_URL_CHARS = 8192;
@@ -105,12 +105,44 @@ export class ApiRequestError extends Error {
  *   content type, the token and Vimma's own: a required header's fixed value from the index, and
  *   the service's `[headers]` (behaviour 52); left out when there are none
  * @property {{ site: string, from: string, derived: readonly DerivedValue[],
- *   graphql?: { name: string, type: string }, accept?: string }} [recorded]
+ *   graphql?: { name: string, type: string }, accept?: string, contentType?: string,
+ *   agentUrl?: string, filled?: readonly string[], params?: readonly DerivedParam[],
+ *   fetched?: readonly (DerivedParam & { value: string })[],
+ *   pending?: readonly DerivedParam[], agentArgs?: true }} [recorded]
  *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
  *   agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
  *   name and type of a GraphQL operation, which its write's question shows (recorded-apis
- *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own (behaviour 56)
+ *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own, and `contentType` the
+ *   body's type, which is also the request's own `contentType` (behaviour 56);
+ *   `agentUrl`: the address as an agent is told it, each value Vimma filled in from the
+ *   service's `[defaults]` read `[recorded]` (behaviour 61), when one is in the address (a
+ *   GraphQL variable's too, as the string `[recorded]` whatever its type); `filled`: the names
+ *   of the parameters, fields and variables Vimma filled in, when there are any; `params`: the
+ *   operation's derived parameters (recorded-apis behaviour 63), `fetched`: those Vimma fetched
+ *   for this request, with their values, which reach no agent; `pending`: those left out and not
+ *   fetched, which make a request that is never sent; `agentArgs`: the agent chose a path
+ *   argument, a query parameter, a body field or a variable of it (decision 58)
  */
+
+/**
+ * The address of `request` as a text Vimma gives an agent names it (a call's result): the
+ * request's own, but a recorded call's with each kept value Vimma filled in named without it,
+ * since no kept value is ever sent to a model (docs/specs/recorded-apis.md behaviour 61, RA16).
+ * The user's surfaces (a question, `:mcp request`, `:mcp log`, a notice) show `request.url`.
+ * @param {Pick<ApiRequest, "url" | "recorded">} request
+ */
+export const addressForAgent = (request) => request.recorded?.agentUrl ?? request.url;
+
+/**
+ * What the agent-apis rule against the same read again (behaviour 49) compares of `request`: its
+ * method, address and body, with each value Vimma filled in from `[defaults]` marked as such, so
+ * that an agent that passes a value of its own never learns from a refusal that it equals the one
+ * Vimma sends (recorded-apis behaviour 61).
+ * @param {Pick<ApiRequest, "method" | "url" | "body" | "recorded">} request
+ */
+export const readKey = (request) =>
+  `${request.method} ${addressForAgent(request)}\n${request.body ?? ""}` +
+  (request.recorded?.filled?.length ? `\nfilled ${request.recorded.filled.join(",")}` : "");
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -269,6 +301,10 @@ function checkOperation(op, service) {
       if (body.contentType !== PLAIN_JSON || !op.recorded) unusable();
     } else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
     else if (body.media !== "json" && body.media !== "form" && body.media !== "other") unusable();
+    // A list body is a recorded JSON one only (recorded-apis decision 53).
+    if (isObj(body) && Object.hasOwn(body, "list")) {
+      if (body.list !== true || body.media !== "json" || !op.recorded) unusable();
+    }
   }
 }
 
@@ -539,10 +575,17 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   } else if (!hasBody) {
     if (op.body.required) fail(`${op.id} needs a body`);
   } else {
-    if (!isObj(body)) return fail("body is an object");
+    // A recorded list body (recorded-apis decision 53) is a list of objects, sent as JSON; only
+    // recorded-request.mjs makes such an entry, and it holds the elements to the recorded names.
+    const list = op.body.list === true;
+    if (list ? !Array.isArray(body) || !body.every(isObj) : !isObj(body)) {
+      return fail(list ? "body is a list of objects" : "body is an object");
+    }
     // Some frameworks (PHP's $_REQUEST, Rails' params) read a body field as a query parameter
     // of the same name, which would let the agent choose the credential the service takes.
-    const named = Object.keys(body).find(isTokenName);
+    const named = (Array.isArray(body) ? body : [body])
+      .flatMap((element) => Object.keys(element))
+      .find(isTokenName);
     if (named !== undefined) {
       const who = SHOWN.test(named) ? `body.${named}` : "a body field";
       return fail(

@@ -17,7 +17,9 @@ import { truncate } from "../ui/statusbar.mjs";
  * Words on a button that may pay (C6), in English, Finnish, Swedish, German, French and Spanish,
  * matched as whole words, case-insensitively, after NFKC. A fixed list, so the rule is the same
  * in every install: a phrase a checkout uses that is missing here is added for everyone. A phrase
- * that only leads to a checkout ("Buy now" on a product page) asks too; that costs one key.
+ * that only leads to a checkout ("Buy now" on a product page) asks too; that costs one key. A
+ * shop's way to its checkout ("Checkout", "Zur Kasse") is not a phrase, because every shop has
+ * one and the step that pays asks (docs/specs/mcp-form-count.md FC2).
  */
 export const PAY_PHRASES = Object.freeze([
   // English
@@ -34,6 +36,9 @@ export const PAY_PHRASES = Object.freeze([
   "confirm purchase",
   "complete payment",
   "submit payment",
+  "place my order",
+  "purchase now",
+  "complete checkout",
   // Finnish
   "maksa",
   "osta",
@@ -42,14 +47,23 @@ export const PAY_PHRASES = Object.freeze([
   "vahvista maksu",
   "tee tilaus",
   "lähetä tilaus",
+  "vahvista ostos",
   // Swedish
   "betala",
   "köp",
   "slutför köp",
   "slutför köpet",
   "bekräfta köp",
+  "bekräfta köpet",
   "bekräfta beställning",
+  "bekräfta beställningen",
   "beställ",
+  "slutför beställning",
+  "slutför beställningen",
+  "lägg beställning",
+  "lägg beställningen",
+  "skicka beställning",
+  "skicka beställningen",
   // German
   "kaufen",
   "jetzt kaufen",
@@ -59,18 +73,27 @@ export const PAY_PHRASES = Object.freeze([
   "zahlen",
   "bezahlen",
   "kauf abschließen",
+  "bestellung abschicken",
+  "bestellung absenden",
+  "kauf bestätigen",
+  "zahlung bestätigen",
   // French
   "payer",
   "acheter",
   "commander",
   "valider la commande",
   "confirmer la commande",
+  "confirmer le paiement",
+  "obligation de paiement",
   // Spanish
   "pagar",
   "comprar",
   "realizar pedido",
   "confirmar pedido",
   "finalizar compra",
+  "confirmar compra",
+  "confirmar pago",
+  "obligación de pago",
 ]);
 
 /** Words that name a total (C7), in the same languages, matched as the phrases are. */
@@ -363,8 +386,8 @@ export function isConsequential({ pay, sent }) {
 }
 
 /**
- * Whether a form checkpoint may offer `a`, which allows its button on its site for the rest of
- * the grant (docs/specs/mcp-consequence.md K5): never for a payment, a secret or a file, nor
+ * Whether a form checkpoint may offer `a`, which allows its button on its site for its next 50
+ * sends in the grant (docs/specs/mcp-consequence.md K5, mcp-form-count FC1): never for a payment, a secret or a file, nor
  * when what it sends is not known whole (`sent` null, fields past the cap, a value cut or not
  * read, the page's script adding to it), since an allowance must not rest on a form Vimma did
  * not read whole.

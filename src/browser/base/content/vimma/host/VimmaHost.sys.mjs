@@ -33,6 +33,7 @@ import {
   hintKey,
   hintLabelCase,
   hintStatus,
+  refilterHints,
   startHints,
 } from "../core/hints.mjs";
 import { chordFromEvent, formatKey, parseKey } from "../core/keys.mjs";
@@ -50,7 +51,8 @@ import { Toolbar } from "../ui/toolbar.mjs";
 import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookmark-ops.mjs";
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
-import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectTab, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { PINNED_TEXT } from "../core/sidepanel.mjs";
@@ -76,7 +78,7 @@ import { UrlbarQueries } from "./urlbar-queries.mjs";
 import { newWindowState } from "./window-state.mjs";
 import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
 import { KeyLog } from "./key-log.mjs";
-import { addonNames, keyboardLoginsOn } from "./addon-ops.mjs";
+import { addonNames } from "./addon-ops.mjs";
 import { LoginGuard } from "./login-guard.mjs";
 import { forgetSitePermissions } from "./permission-ops.mjs";
 import { popupStatus } from "./popup-ops.mjs";
@@ -146,6 +148,8 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
  * @property {ReadonlyMap<number, WindowGlobalParent>} [frames]  the login key's labels on a
  *   password manager's list (docs/specs/keyboard-logins.md, decision 24): the extension frames,
  *   by browsing context id with the document checked, whose targets alone are labelled
+ * @property {boolean} text  numbers and a filter by the targets' text
+ *   (docs/specs/hint-text-filter.md), as `hint_filter` was when the session started
  */
 
 /**
@@ -160,6 +164,13 @@ export const NO_BLOCKS = "no text blocks on screen";
 export const NO_BLOCKS_PDF = "no text blocks here (PDF: use v)";
 
 const DEBUG_PREF = "vimma.debug.keys";
+/**
+ * How long after a filter key picked the last target the keys that go on typing are swallowed,
+ * counted again from each one (docs/specs/hint-text-filter.md decision 10). A pref, as
+ * `vimma.hints.frameTimeoutMs`, so that tests set it and nobody needs a config key for it.
+ */
+const TEXT_FOLLOW_GUARD_PREF = "vimma.hints.textFollowGuardMs";
+const TEXT_FOLLOW_GUARD_MS = 300;
 const MAX_RECORDED = 50;
 const MODIFIERS = /** @type {const} */ (["ctrl", "alt", "shift", "meta"]);
 const MAC = /** @type {{ OS?: string }} */ (Services.appinfo).OS === "Darwin";
@@ -237,6 +248,8 @@ const isRemoteBrowserTarget = (target) =>
  *   end, except for a press the tab line takes
  * @property {(e: WheelEvent) => void} onWheel  a wheel over the page: the labels follow it
  * @property {HintSession | null} hint
+ * @property {number} hintGuardUntil  until when (ChromeUtils.now) plain keys are swallowed after
+ *   a filter key followed the last target (docs/specs/hint-text-filter.md decision 10); 0: none
  * @property {ElementFocus} element  the focused text block (docs/specs/element-focus.md)
  * @property {HintOverlay} hintOverlay
  * @property {Set<() => void>} listeners  told after mode or pending keys may have changed
@@ -384,7 +397,7 @@ const browserModes = new WeakMap();
  */
 function setBrowserMode(browser, mode) {
   if (mode !== "insert") explicitInsert.delete(browser);
-  else escapeHold.delete(browser);
+  else endHold(browser);
   pageInsert.delete(browser);
   if ((browserModes.get(browser) ?? "normal") === mode) return;
   if (mode === "insert") insertEntries.set(browser, (insertEntries.get(browser) ?? 0) + 1);
@@ -410,6 +423,23 @@ const explicitInsert = new WeakMap();
 const escapeHold = new WeakMap();
 
 /**
+ * Tabs whose page focused something while the hold of Esc stood, a focus report the hold set
+ * aside: a key the page gets ends the hold and asks for the focus again (insert-focus
+ * behaviour 13).
+ * @type {WeakSet<MozBrowser>}
+ */
+const heldFocus = new WeakSet();
+
+/**
+ * Ends the hold of Esc in `browser`'s tab, with the focus it set aside.
+ * @param {MozBrowser} browser
+ */
+function endHold(browser) {
+  escapeHold.delete(browser);
+  heldFocus.delete(browser);
+}
+
+/**
  * How many times the user pressed Esc in each tab (countEscape): a key that enters insert
  * only once the page answers (`gi`) does not enter it after an Esc that came before the answer.
  * @type {WeakMap<MozBrowser, number>}
@@ -422,14 +452,22 @@ const escapes = new WeakMap();
  */
 function countEscape(browser) {
   escapes.set(browser, (escapes.get(browser) ?? 0) + 1);
+  insertKeysAtEscape.set(browser, insertKeys.get(browser) ?? 0);
 }
 
 /**
- * How many times the user pressed `i` or `gi` in each tab, counted at the key: Esc pressed in
+ * How many times the user pressed `i`, `gi` or the login key in each tab, counted at the key: Esc pressed in
  * normal mode leaves alone the insert of such a key pressed after it (`_blurAfterPage`).
  * @type {WeakMap<MozBrowser, number>}
  */
 const insertKeys = new WeakMap();
+
+/**
+ * `insertKeys` at the user's last Esc in each tab (countEscape): a key asking for insert pressed
+ * after that Esc keeps its own insert and focus against the login key's late answer.
+ * @type {WeakMap<MozBrowser, number>}
+ */
+const insertKeysAtEscape = new WeakMap();
 
 /** @param {MozBrowser} browser */
 function countInsertKey(browser) {
@@ -449,6 +487,7 @@ const normalEscape = new WeakMap();
  */
 function holdAfterEscape(browser) {
   escapeHold.set(browser, topWindowId(browser));
+  heldFocus.delete(browser);
   countEscape(browser);
 }
 
@@ -499,6 +538,39 @@ function explicitInsertLater(browser) {
 }
 
 /**
+ * The login key's insert, counted at the key as `gi`'s is (insert-focus decision 38): the key
+ * focuses its field only once the page and the logins answered, so an Esc pressed after the key
+ * comes before that. `escaped` says whether one did. `enter`, once the field has focus, enters
+ * explicit insert, or, after such an Esc, leaves the tab in normal and blurs the page as that Esc
+ * would have, since its blur may have reached the page before the key's focus; a key asking for
+ * insert after the last Esc (`i`, `gi`, another login key) keeps its own insert and focus. Either
+ * way a field took focus after the key, so the login wait no longer ends by its time (a manager
+ * may have drawn its list there on that focus). Returns whether it entered.
+ * @param {MozBrowser} browser
+ * @returns {{ escaped: () => boolean, enter: () => boolean }}
+ */
+function loginInsertLater(browser) {
+  const enter = explicitInsertLater(browser);
+  const before = escapes.get(browser) ?? 0;
+  const escaped = () => (escapes.get(browser) ?? 0) !== before;
+  return {
+    escaped,
+    enter: () => {
+      if (!escaped()) {
+        enter();
+        return true;
+      }
+      LoginGuard.fieldFocused(browser);
+      if ((insertKeys.get(browser) ?? 0) === insertKeysAtEscape.get(browser)) {
+        if (browserModes.get(browser) === "insert") setBrowserModeByUser(browser, "normal");
+        blurPage(browser);
+      }
+      return false;
+    },
+  };
+}
+
+/**
  * How long after the user's key or click a focus the page makes counts as theirs: a page that
  * opens its dialog once its server answers the click focuses the field outside any input
  * handler. The same 5 s as Firefox's transient user activation
@@ -516,7 +588,7 @@ const TEXT_KEYS = new Set(["Process", "Dead", "Unidentified"]);
 function noteUserInput(browser) {
   lastUserInput.set(browser, ChromeUtils.now());
   pageInsert.delete(browser);
-  if (keyboardLoginsOn()) markUserFrame(browser);
+  markUserFrame(browser);
   if (browserModes.get(browser) === "insert") userInsertDoc.set(browser, topWindowId(browser));
 }
 
@@ -538,7 +610,7 @@ function setBrowserModeByUser(browser, mode) {
  * @param {MozBrowser} browser
  */
 function inExtensionFrame(browser) {
-  if (!keyboardLoginsOn() || escapeHold.get(browser) === topWindowId(browser)) return false;
+  if (escapeHold.get(browser) === topWindowId(browser)) return false;
   return !!focusedExtensionFrame(browser);
 }
 
@@ -550,7 +622,7 @@ function inExtensionFrame(browser) {
  */
 function onPagePress(e) {
   const target = /** @type {Element | null} */ (e.target);
-  if (e.isTrusted && keyboardLoginsOn() && target && isBrowser(target)) {
+  if (e.isTrusted && target && isBrowser(target)) {
     leavingAt.set(target, ChromeUtils.now());
     VimmaHost.onUserClick(target);
     // Focus may already be in the frame, where the press moves none: the mode shown is read again.
@@ -683,7 +755,7 @@ function blurPage(browser) {
   userInsertDoc.delete(browser);
   holdAfterEscape(browser);
   // Out of an extension's frame, which has no actor of Vimma's: from the page around it.
-  const frame = keyboardLoginsOn() ? focusedExtensionFrame(browser) : null;
+  const frame = focusedExtensionFrame(browser);
   if (frame) leaveExtensionFrame(frame);
   const blur = frame ? null : VimmaActors.blur(browser);
   if (blur) lastBlur.set(browser, blur);
@@ -709,9 +781,9 @@ const HOST_STATE = {
   // The runners run the user's keys: a mode they leave is left by the user.
   setBrowserMode: setBrowserModeByUser,
   blurPage,
-  enterExplicitInsert,
   insertByKey,
   explicitInsertLater,
+  loginInsertLater,
   lastFieldFrame: (browser) => lastFieldFrame.get(browser),
   elementOf,
   findOf,
@@ -761,7 +833,9 @@ function stateOfBrowser(browser) {
  * text fields (docs/specs/key-handling-batch.md).
  * `baseKeymap` is config.toml's, and `keymap` it with `:siteunbind`'s keys until restart
  * (docs/specs/site-unbind-command.md decision 4).
+ * `hintFilter`: what typing in a page's hint mode narrows by (docs/specs/hint-text-filter.md).
  * @type {{ keymap: Keymap | null, baseKeymap: Keymap | null, hintChars: string | undefined,
+ *   hintFilter: "label" | "text",
  *   sites: readonly InsertSiteRule[], configErrors: readonly ConfigError[], configFile: string,
  *   firefox: FirefoxKeySetting, insertEditing: boolean }}
  */
@@ -769,6 +843,7 @@ const settings = {
   keymap: null,
   baseKeymap: null,
   hintChars: undefined,
+  hintFilter: "label",
   sites: [],
   configErrors: [],
   configFile: "config.toml",
@@ -1061,6 +1136,12 @@ export const VimmaHost = {
         otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || UpdateUi.isOpen(win),
         pending: () => state.dispatcher.pending().length > 0,
         modeKeys: () => KEY_KEEPING_MODES.has(this._mode(state)),
+        unreached: () => {
+          const browser = this._focusedBrowser(win);
+          return (
+            !!browser && !!win.gBrowser?.getTabForBrowser(browser) && !VimmaActors.has(browser)
+          );
+        },
         changed: () => this._emit(state),
       });
       promptKeys.init();
@@ -1263,7 +1344,7 @@ export const VimmaHost = {
    *   hover?: import("../core/statusbar.mjs").HoverStatus | null, scrollArea?: boolean,
    *   pdf?: import("../core/pdf.mjs").PdfState | null,
    *   downloads?: import("../core/downloads.mjs").DownloadSegment | null,
-   *   recording?: { name: string, count: number } | null }}
+   *   recording?: { name: string, count: number } | null, unkept?: string[] }}
    */
   status(win) {
     const state = states.get(win);
@@ -1305,8 +1386,10 @@ export const VimmaHost = {
       popups: popupStatus(win, state.promptKeys?.popupHint() ?? null),
       // docs/specs/downloads.md decision 9: `↓ 42%`, `↓ 3 · 42%`, `↓ paused`.
       downloads: state.downloads.segment(),
-      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9` in every window.
+      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9 seen` in every window.
       recording: ApiRecorder.status(),
+      // Behaviour 3: `○ shop not kept` while a stopped recording waits; a kept one has its file.
+      unkept: ApiRecorder.seenNames.filter((name) => ApiHost.hasSeen(name)),
     };
   },
 
@@ -1511,7 +1594,8 @@ export const VimmaHost = {
    * What config.toml sets (m5-config-load), for every window now and every later one. Each
    * field is optional: absent keeps the current value. A new keymap drops a pending sequence
    * and closes the bindings overlay, which is rebuilt from it.
-   * @param {{ keymap?: Keymap, hintChars?: string, sites?: readonly InsertSiteRule[],
+   * @param {{ keymap?: Keymap, hintChars?: string, hintFilter?: "label" | "text",
+   *   sites?: readonly InsertSiteRule[],
    *   configErrors?: readonly ConfigError[], configFile?: string,
    *   firefox?: FirefoxKeySetting, insertEditing?: boolean,
    *   bookmarksRoot?: BookmarksRoot, bookmarklets?: BookmarkletsSetting,
@@ -1524,6 +1608,7 @@ export const VimmaHost = {
     const rootChanged = !!next.bookmarksRoot && next.bookmarksRoot !== bookmarksRoot();
     if (next.bookmarksRoot) setBookmarksRoot(next.bookmarksRoot);
     if (next.hintChars !== undefined) settings.hintChars = next.hintChars;
+    if (next.hintFilter !== undefined) settings.hintFilter = next.hintFilter;
     if (next.insertEditing !== undefined) settings.insertEditing = next.insertEditing;
     if (next.firefox) settings.firefox = next.firefox;
     if (next.sites) settings.sites = next.sites;
@@ -1634,8 +1719,11 @@ export const VimmaHost = {
     // blur) does not undo it; the user's next focus does.
     const hold = escapeHold.get(browser);
     if (hold !== undefined) {
-      if (user || hold !== topWindowId(browser)) escapeHold.delete(browser);
-      else if (trigger === "focusin") return;
+      if (user || hold !== topWindowId(browser)) endHold(browser);
+      else if (trigger === "focusin") {
+        heldFocus.add(browser);
+        return;
+      }
     }
     // A page moving focus about (a file finder focusing its result list) does not end the
     // explicit insert of `i` or `gi`; a report from a newer top document than its own does.
@@ -1668,7 +1756,7 @@ export const VimmaHost = {
    * @param {MozBrowser} browser
    */
   onUserClick(browser) {
-    escapeHold.delete(browser);
+    endHold(browser);
     noteUserInput(browser);
   },
 
@@ -1689,7 +1777,7 @@ export const VimmaHost = {
    */
   onFrameFocus(browser) {
     const state = stateOfBrowser(browser);
-    if (!state || !keyboardLoginsOn()) return;
+    if (!state) return;
     afterFrameFocus(browser, () => {
       // Focus went into the frame on the user's press or key: the frame is theirs (D13).
       if (recentUserInput(browser)) markUserFrame(browser);
@@ -1864,6 +1952,7 @@ export const VimmaHost = {
     }
     // An open menu takes every key, the prefix too, as Firefox's own keys wait for it (#1862).
     if (state.menus.takesKeys()) return;
+    if (this._hintGuard(state, e)) return;
     // A notice shown until the next key goes on any key but a bare modifier, before the key's
     // own action can show another (docs/specs/multiple-splits.md, decision 4).
     if (chordFromEvent(e)) state.notice.keyPressed();
@@ -1980,7 +2069,15 @@ export const VimmaHost = {
     if (!e.defaultPrevented && !escapeSent.has(e)) {
       const browser = this._focusedBrowser(win);
       if (browser && e.key === "Tab" && e.isTrusted) leavingAt.set(browser, ChromeUtils.now());
-      if (browser) escapeHold.delete(browser);
+      // A field the page focused while the hold stood was set aside (onFocusReport): a key the
+      // page gets makes that focus the user's, so the frame reports it again and its field takes
+      // the keys after it (insert-focus behaviour 13). Not Esc, which leaves insert and drops the
+      // set-aside focus; a modifier alone never comes this far (chordFromEvent).
+      if (browser) {
+        const ask = e.key !== "Escape" && heldFocus.has(browser);
+        endHold(browser);
+        if (ask) VimmaActors.reportFocus(browser);
+      }
       if (browser) noteUserInput(browser);
     }
     this._emit(state);
@@ -2001,7 +2098,9 @@ export const VimmaHost = {
     const site = pageSite(state.keymap, this._focusedBrowser(win));
     const result = state.dispatcher.dispatch(mode, chord, context, site);
     // about:vimma's last keys; never a private window's (private-workspace decision 8b).
-    if (!("replay" in result) && !state.private) KeyLog.record(mode, chord, result);
+    if (!("replay" in result) && !state.private) {
+      KeyLog.record(mode, chord, result, { filtering: !!state.hint?.text });
+    }
     // The overlay is modal: in help mode every key is ours, handled or not, so nothing reaches
     // the browser underneath (ctrl+w would close the tab behind it). Hint mode too: every key
     // is a label key or ignored, never the page's. Resize mode too (ADR-014), and the side panel.
@@ -2700,7 +2799,22 @@ export const VimmaHost = {
   _hints(win) {
     const hint = states.get(win)?.hint;
     if (!hint) return null;
-    return { action: hint.action, typed: hint.hs?.typed ?? "", hints: hint.hs?.hints ?? [] };
+    return {
+      action: hint.action,
+      typed: hint.hs?.typed ?? "",
+      hints: hint.hs?.hints ?? [],
+      text: hint.text,
+      filter: hint.hs?.filter ?? "",
+    };
+  },
+
+  /**
+   * Test-only: whether keys typed now would be swallowed after an automatic follow.
+   * @param {BrowserWindow} win
+   */
+  _hintGuarded(win) {
+    const state = states.get(win);
+    return !!state && state.hintGuardUntil > ChromeUtils.now();
   },
 
   /**
@@ -2776,15 +2890,18 @@ export const VimmaHost = {
    * @param {Pick<Action, "id">} action
    * @param {{ restart?: boolean, buffered?: Chord[],
    *   frames?: ReadonlyMap<number, WindowGlobalParent>,
-   *   settled?: (labelled: boolean) => void }} [options]  `restart`: a wheel moved the targets
+   *   settled?: (labelled: boolean) => void, previous?: HintState<HintTarget> }} [options]
+   *   `restart`: a wheel moved the targets
    *   under the labels, which are collected again; `buffered`: keys for the new labels;
    *   `frames`: label only these extension frames (the login key's list, keyboard-logins
    *   decision 24); `settled`: told false when no label was drawn (nothing to label, or the
    *   collection failed), which then says nothing, so the caller does what it would without a
    *   list; and true once the labels are up or the user left hint mode first. Keys typed while
    *   collecting are for the labels, and are dropped with them when there are none.
+   *   `previous`: on a restart, the session before the wheel, whose text filter carries over
+   *   (docs/specs/hint-text-filter.md decision 13).
    */
-  _startHints(browser, action, { restart = false, buffered = [], frames, settled } = {}) {
+  _startHints(browser, action, { restart = false, buffered = [], frames, settled, previous } = {}) {
     const state = stateOfBrowser(browser);
     if (!state) {
       settled?.(false);
@@ -2800,18 +2917,36 @@ export const VimmaHost = {
       settled?.(false);
       return;
     }
+    // A restart keeps the way its session started; a new session follows the setting now.
+    const text = previous ? !!previous.text : settings.hintFilter === "text";
     /** @type {HintSession} */
-    const session = { browser, action: id, hs: null, buffered, ...(frames ? { frames } : {}) };
+    const session = {
+      browser,
+      action: id,
+      hs: null,
+      buffered,
+      text,
+      ...(frames ? { frames } : {}),
+    };
     state.hint = session;
     this._emit(state);
-    VimmaActors.collectHints(browser, id, frames ? { extensionFrames: frames } : undefined)
+    VimmaActors.collectHints(browser, id, {
+      ...(frames ? { extensionFrames: frames } : {}),
+      ...(text ? { filterTexts: true } : {}),
+    })
       .then((targets) => {
         if (state.hint !== session) {
           settled?.(true);
           return;
         }
         try {
-          session.hs = startHints(targets, { action: id, chars: settings.hintChars });
+          session.hs = previous?.text
+            ? refilterHints(previous, targets)
+            : startHints(targets, {
+                action: id,
+                chars: settings.hintChars,
+                filter: text ? "text" : "label",
+              });
         } catch (e) {
           if (!(e instanceof HintError && e.code === "no-targets")) throw e;
           state.hint = null;
@@ -2831,7 +2966,7 @@ export const VimmaHost = {
           this._wheelCheck(state, session, session.wheelAt);
           return;
         }
-        state.hintOverlay.show(browser, session.hs.hints, hintLabelCase(id));
+        this._drawHints(state, session);
         for (const chord of session.buffered.splice(0)) {
           if (state.hint !== session) break;
           this._hintKey(state, chord);
@@ -2906,12 +3041,16 @@ export const VimmaHost = {
         if (moved) {
           const buffered = session.buffered.filter((c) => c.key === "esc");
           const { frames } = session;
-          this._startHints(browser, { id: session.action }, { restart: true, buffered, frames });
+          this._startHints(
+            browser,
+            { id: session.action },
+            { restart: true, buffered, frames, ...(hs.text ? { previous: hs } : {}) },
+          );
           return;
         }
         // Keys are buffered while `wheel`, so `hs` is still the session's.
         session.wheel = false;
-        state.hintOverlay.show(browser, hs.hints, hintLabelCase(session.action));
+        this._drawHints(state, session);
         state.hintOverlay.filter(hs.typed);
         for (const chord of session.buffered.splice(0)) {
           if (state.hint !== session) break;
@@ -2922,6 +3061,53 @@ export const VimmaHost = {
         console.error("vimma: hints after a wheel failed", err);
         if (state.hint === session) this._cancelHints(state);
       });
+  },
+
+  /**
+   * Draws the session's hints: labels on its targets, or, with text filtering, a box on every
+   * target and numbers on those its filter leaves.
+   * @param {WindowState} state
+   * @param {HintSession} session  with its hints collected
+   */
+  _drawHints(state, session) {
+    const hs = /** @type {HintState<HintTarget>} */ (session.hs);
+    if (hs.text) {
+      const all = (hs.all ?? []).map((e) => e.target);
+      state.hintOverlay.showText(session.browser, all, hs.hints);
+    } else {
+      state.hintOverlay.show(session.browser, hs.hints, hintLabelCase(session.action));
+    }
+  },
+
+  /**
+   * The keys typed on after a filter key followed the last target (docs/specs/hint-text-filter.md
+   * decision 10): every key without ctrl, alt or meta within the guard's time of the follow, or
+   * of the last key swallowed, is dropped before anything else sees it, the dispatcher and the
+   * page included. Esc and a chord with a modifier end the guard and go on as usual, so the
+   * user is never locked out; a bare modifier (shift for a capital) changes nothing.
+   * @param {WindowState} state
+   * @param {KeyboardEvent} e
+   * @returns {boolean} whether the key was swallowed
+   */
+  _hintGuard(state, e) {
+    if (!state.hintGuardUntil) return false;
+    const chord = chordFromEvent(e);
+    if (!chord) return false;
+    const now = ChromeUtils.now();
+    if (
+      now >= state.hintGuardUntil ||
+      chord.ctrl ||
+      chord.alt ||
+      chord.meta ||
+      chord.key === "esc"
+    ) {
+      state.hintGuardUntil = 0;
+      return false;
+    }
+    consume(e);
+    state.hintGuardUntil =
+      now + Services.prefs.getIntPref(TEXT_FOLLOW_GUARD_PREF, TEXT_FOLLOW_GUARD_MS);
+    return true;
   },
 
   /**
@@ -2946,8 +3132,19 @@ export const VimmaHost = {
         state.hintOverlay.filter(next.typed);
         this._emit(state); // the hint segment names the first label left
         return;
+      case "renumber":
+        // The filter changed: the targets left are numbered again (hint-text-filter decision 8).
+        state.hintOverlay.relabel(next.hints);
+        this._emit(state);
+        return;
       case "select":
         this._cancelHints(state);
+        // A filter key picked the last target: the rest of the word must not act on the page
+        // it leads to, nor be typed into the field it focuses (hint-text-filter decision 10).
+        if (result.byFilter) {
+          const ms = Services.prefs.getIntPref(TEXT_FOLLOW_GUARD_PREF, TEXT_FOLLOW_GUARD_MS);
+          state.hintGuardUntil = ChromeUtils.now() + ms;
+        }
         if (result.action === "hint.element") {
           // Never followed: the block is focused in its frame and outlined in chrome, where
           // the page sees nothing (element-focus decision 5).
@@ -3162,11 +3359,17 @@ VimmaUpdates.addListener(() => {
   }
 });
 
-// A recording's start, stop and new operations redraw every status bar's mark
+// A recording's start, stop, new operations and forget redraw every status bar's marks, and so
+// does a read of the services folder, where a keep's file ends `○ not kept`
 // (docs/specs/recorded-apis.md behaviour 3).
-ApiRecorder.onChanged(() => {
+const redrawRecordingMarks = () => {
   for (const win of windows) {
     const state = states.get(win);
     if (state) VimmaHost._emit(state);
   }
-});
+};
+ApiRecorder.onChanged(redrawRecordingMarks);
+// Turned off, the feature holds no recording in view: `○ not kept` goes at once, and comes back
+// with the feature.
+Services.prefs.addObserver(API_RECORD_PREF, redrawRecordingMarks);
+ApiHost.onRead(redrawRecordingMarks);
