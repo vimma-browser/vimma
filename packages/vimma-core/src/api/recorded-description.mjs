@@ -616,6 +616,21 @@ export function isOwnHost(site, host) {
 }
 
 /**
+ * An operation as a person reads it (recorded-apis behaviour 17): its method, its path template,
+ * with its host in front only when that is not the site or its `www.` (a site's API host, such as
+ * `api.shop.example`), and a GraphQL operation's name or "". A question names an operation this
+ * way, since a person can check a method and a path against the address bar, and an id is a
+ * slug Vimma made of them.
+ * @param {Pick<RecordedOperation, "method" | "host" | "path" | "graphql">} op
+ * @param {string} site
+ * @returns {[string, string, string]}  method, where, GraphQL name
+ */
+export function routeOf(op, site) {
+  const where = op.host === site || op.host === `www.${site}` ? op.path : `${op.host}${op.path}`;
+  return [op.method, where, op.graphql?.name ?? ""];
+}
+
+/**
  * The days since 1970 of a "YYYY-MM-DD" that names a real day, or null.
  * @param {unknown} day
  */

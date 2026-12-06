@@ -306,8 +306,8 @@ add_task(async function each_covered_write_is_a_log_row_a_notice_and_a_status_ba
     await unasked(c, write(3));
     const url = `${BASE}/${FOLDER}/${SCRIPT}?n=3`;
     await until(
-      () => noticeText() === `fixture POST ${url} (allowed, 2 of 10)`,
-      "each covered write is a notice with its number",
+      () => noticeText() === `fixture POST ${url} labels ["triage"] (allowed, 2 of 10)`,
+      "each covered write is a notice with its fields and its number",
     );
     const rows = AgentGate.log.filter(
       (/** @type {GateLogRow} */ e) =>

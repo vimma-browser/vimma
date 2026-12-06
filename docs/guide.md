@@ -4818,7 +4818,8 @@ other labels on other issues of that repository.
 
 **Where you see them:**
 
-- in a notice, `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`;
+- in a notice with what it sent,
+  `github POST https://api.github.com/repos/o/r/issues/32/labels labels ["triage"] (allowed, 3 of 10)`;
 - in a `:mcp log` row and a line of Vimma's chat;
 - in the status bar, which shows the writes left (`▲ github issues/add-labels 7 left`);
 - in `:mcp`, which lists each allowance;
@@ -5041,11 +5042,23 @@ question waits in its conversation for as long as the task runs:
   `:mcp revoke`. When the agent stops it, the recording first waits a few seconds at most for
   the replies to requests its pages already sent, such as the search a results page makes as
   it loads, and records nothing sent after the stop.
-- The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
-  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
-  own agent is given the API tools from the step after its recording starts, and in the
-  conversation's later tasks while that recording waits to be proposed, so "propose what you
-  recorded" in a new message works too.
+- The agent then proposes the operations its task needs, and you keep them with `k` (or try
+  them with `t`) as for any [proposal](#services-an-agent-proposes): the recording's `y` keeps
+  nothing. The question leads with the agent's purpose and names each request by its method
+  and path, which you can check against the address bar; changes are asked each time:
+
+  ```text
+  ▲ claude-code asks to use shop.example as shop for "weekly groceries": 2 reads (GET /api/basket, GET /api/search) · 1 change, asked each time (POST /api/basket/items) · 3 of the 3 requests recorded   k keep · t try, reads only, until this agent quits · n no
+  ```
+
+  Under a grant a change's question offers `m this and 50 more to this address, any values`; each change that `m`
+  then lets through is a notice with what it sent, such as
+  `shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)`.
+
+- Vimma's own agent is given the API tools from the step after its recording starts, and in
+  the conversation's later tasks while that recording waits to be proposed, so "propose what
+  you recorded" in a new message works too.
+
 - **Until you keep it, a recording waits for 7 days**, also across a restart, so quitting
   Vimma does not lose it. Its stop says so and names the two ways to keep it:
 
@@ -5074,8 +5087,8 @@ question waits in its conversation for as long as the task runs:
   always the agent's to fill, and a line of one already in the file is not sent. Neither is
   kept what only a basket's or another write's body sent, such as `quantity 1`, nor a page's
   number, size or offset (`offset`, `pageSize`): the agent fills those for each call. The
-  proposal's question lists each one before the agent's purpose
-  (`keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104`); `t`
+  proposal's question lists each one
+  (`always sends storeId K204, X-Shop-Build 25104, as the site did`); `t`
   holds them for the try, and `k` writes them to the service's file as `[headers]` and
   `[defaults]`, where `:api` shows them and you can correct one by hand, such as a build
   number that went stale. A call then sends them: a header with the operations whose page
@@ -5101,7 +5114,7 @@ question waits in its conversation for as long as the task runs:
   only successful replies that created nothing), the question names it apart with its method and path and offers `r`:
 
   ```text
-  ▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read) · the agent says "weekly groceries"   t try until this agent quits, reads only · r keep, the search as a read, writes on · k keep, writes on · n no
+  ▲ claude-code asks to use shop.example as shop for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · 1 search sent by POST, asked each time unless r keeps it as a read (POST /api/product-search/{p1}) · 3 of the 9 requests recorded   k keep · r keep, the search as a read · t try, reads only, until this agent quits · n no
   ```
 
   `r` keeps the service as `k` does and labels those searches reads, so the agent searches

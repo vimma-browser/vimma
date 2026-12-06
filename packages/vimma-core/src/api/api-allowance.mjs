@@ -1005,13 +1005,39 @@ export function coveredBy(held, service, op, request, rev, container) {
 export const allowanceOutcome = (op, n, of = ALLOWANCE_WRITES) => `writes of ${op}, ${n} of ${of}`;
 
 /**
- * A covered write's notice and transcript line (behaviour 42): the service, the method and the
- * whole address, with its number.
+ * A covered write's notice and transcript line (behaviour 42): the service, the method, the
+ * whole address and the body's fields as its question would show them, with its number, so that
+ * the user sees what each write the allowance lets through sends without opening the site.
  * @param {Pick<ApiRequest, "service" | "method" | "url">} request @param {number} n
  * @param {number} [of]  the allowance's count (takeWrite's `of`)
+ * @param {unknown} [write]  the call's `what.write`: `fields`, each name and value as
+ *   api-agent.mjs escaped and cut them, and `more`, how many it left out
  */
-export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES) =>
-  `${request.service} ${request.method} ${request.url} (allowed, ${n} of ${of})`;
+export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES, write = undefined) =>
+  `${request.service} ${request.method} ${request.url}${fieldsText(write)} (allowed, ${n} of ${of})`;
+
+/**
+ * A write's fields as a covered write's notice names them: ` product 3, quantity 1`, the rest
+ * counted, ` no body` without any; "" when the caller passed none.
+ * @param {unknown} write
+ */
+function fieldsText(write) {
+  if (!write || typeof write !== "object") return "";
+  const w = /** @type {{ fields?: unknown, more?: unknown, graphql?: unknown }} */ (write);
+  // A GraphQL write names its operation, then its variables, as its question does.
+  const gql = typeof w.graphql === "string" ? ` ${w.graphql}` : "";
+  const fields = Array.isArray(w.fields)
+    ? w.fields.filter(
+        (f) =>
+          f && typeof f === "object" && typeof f.name === "string" && typeof f.value === "string",
+      )
+    : [];
+  const more = Number(w.more) || 0;
+  const shown = fields.map((f) => `${f.name} ${f.value}`);
+  if (more) shown.push(`+ ${more} more`);
+  if (!shown.length) return `${gql} ${gql ? "no variables" : "no body"}`;
+  return `${gql} ${shown.join(", ")}`;
+}
 
 /**
  * The status bar's agent segment while allowances are in force (behaviour 42): the one with the

@@ -273,6 +273,11 @@ agent-apis to be in force.
     back after a restart, for 7 days after its stop, and `:api remove <name>` asks before it
     forgets one; decision 67.)
 
+    (Since changed: a row of the view leads with the method and the path, as behaviour 17's
+    question names an operation, and ends with the id, `operation  GET /api/basket · read ·
+seen 4 times · id get-api-basket`, because the method and the path are what the user can
+    check and the id is what an agent names.)
+
 ### The proposal
 
 15. `vimma_api_find(service)` on a recorded name returns the seen operations as agent-apis
@@ -306,6 +311,30 @@ agent-apis to be in force.
     (`try until this agent quits` for an MCP agent). The full seen list stays in the
     service's view. (Since changed: the question also lists the values a keep writes, and
     offers `r` for searches sent by `POST`; behaviours 60 and 68.)
+
+    (Since changed: the question names each operation by its method and path, not its id, and
+    leads with the agent's purpose, because this is the one question that decides what an
+    agent may do on the user's account, and an id such as `post-api-basket-items` is a slug
+    Vimma made that the user cannot check, while a method and a path can be checked against
+    the address bar.)
+
+    ```text
+    ▲ agent asks to use shop.example as shop for "weekly groceries": 3 reads (GET /api/search, GET /api/products/{p1}, GET /api/basket) · 2 changes, asked each time (POST /api/basket/items, PUT /api/basket/items/{p1}) · always sends storeId K204, as the site did · 5 of the 9 requests recorded   k keep · t try, reads only, in this conversation · n no
+    ```
+
+    (Since changed, with it: the path is shown without the host when the host is the site or its `www.`, and with it
+    otherwise (`POST api.shop.example/graphql SearchProducts`, a GraphQL operation followed by
+    its name). Two operations that read the same in the question, after its cuts, are each followed by their id, so
+    that no two read alike, and an operation is named by its id when the question holds no
+    path for it. The purpose stays in quotes and escaped, so that it cannot pass for Vimma's
+    words: a quote it holds shows as `\"` and any other quote mark as a `\u` escape, and it is cut at 60 columns, so that it leaves room
+    for the facts after it, with `:mcp request` showing it whole. Writes read
+    `changes, asked each time`, and the kept values `always sends … as the site did`, which
+    say plainly what each does. `k` comes first in the hint, since the user who recorded the site
+    means to keep it, and `t` says that a try reads only, so `k` no longer adds `writes on`:
+    the list says that each change is asked. `:mcp request` lists each operation by its
+    method and path with its id after it. The ids stay in what the agent reads, which names
+    operations by them.)
 
 18. `t` puts the proposed operations in force in memory, for the proposing agent, as a tried
     service is (agent-apis behaviour 31); a tried recorded service reads only. `k` writes the
@@ -346,7 +375,11 @@ agent-apis to be in force.
     calls from that caller use (behaviour 24). When that is the agent workspace's own for a
     conversation (behaviour 43), the widening's question says so after the operations,
     `· its calls use the agent workspace's sign-in`, because a `t` then lets that
-    conversation read through the added operations with that sign-in.
+    conversation read through the added operations with that sign-in. (Since changed: a
+    widening's question reads `▲ agent asks to add to shop on shop.example for "weekly
+groceries": 1 change, asked each time (PUT /api/basket/items/{p1}) · adds 1 of the 9
+requests recorded`, and its hint ends `:api keep shop then keeps it, changes asked each
+time`, in the words of behaviour 17's.)
 
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
@@ -682,7 +715,12 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     every path argument that is fixed and the name of the last when it is free (behaviour
     38). A recorded path's arguments are named `p1`, `p2` by their place (behaviour 9), which
     is also where the id shows them. The id is shown as M90 shows one, in the hint, the
-    notices, the status bar and the log.
+    notices, the status bar and the log. (Since changed: the hint reads `m this and 50 more
+to this address, any values`, and `to this address with any last id, any values` when the
+    last path argument is free; the notice after `m` and the chat's line after it say the
+    same. The id is a word Vimma made, the question shows the address just before the hint,
+    and the words say what may differ in the writes it allows: the body's values and, when it
+    is free, the last path argument.)
 
 37. `m` is offered only when all of these hold:
     - the body is a JSON object (GraphQL: its variables), or there is none (behaviour 23);
@@ -789,7 +827,11 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 50)`, the same text as a transcript line in Vimma's chat, the status bar's
     `▲ shop post-api-basket-lines 47 left`, and a line in `:mcp`. (Since changed: a line
     that is stored with the conversation names a parameter that Vimma filled in or fetched
-    without its value; behaviours 61 and 63.) The notice after `m` says
+    without its value; behaviours 61 and 63.) (Since changed: the notice and the transcript
+    line name the body's fields as the write's question shows them, `shop POST
+https://shop.example/api/basket/lines productId "772", quantity 1 (allowed, 3 of 50)`,
+    because after `m` that line is the only place the user sees what each covered write
+    sent.) The notice after `m` says
     whose sign-in the writes use, in the words of behaviour 25:
 
     ```text
@@ -828,6 +870,14 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 
     ```text
     ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET https://shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
+    ```
+
+    (Since changed: the question is said from the user's side, since a user who recorded the
+    site signed in expects the chat to use that sign-in, and the setting's name moves to the
+    notice after the answer, which already names it.)
+
+    ```text
+    ▲ agent wants to use your sign-in on shop.example for shop in every chat: it is the agent workspace's, and this chat's own tabs are not signed in · first call GET shop.example/api/products?q=oat+drink   y yes, in every chat · n no, sign in in this chat's own tab
     ```
 
     `y` writes `shared_sign_in = true` to the service's file, and the call that raised the

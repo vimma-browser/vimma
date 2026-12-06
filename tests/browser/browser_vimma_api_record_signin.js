@@ -179,13 +179,13 @@ addShopTask(async function y_lets_every_conversation_use_the_agent_workspaces_si
       const text = textOf(q);
       Assert.stringContains(
         text,
-        "wants to call shop with the agent workspace's sign-in on example.com: this " +
-          "conversation has none of its own",
+        "wants to use your sign-in on example.com for shop in every chat: it is the agent " +
+          "workspace's, and this chat's own tabs are not signed in",
       );
       Assert.stringContains(text, "GET");
       Assert.stringContains(
         questionLine(q, { grantMinutes: 0 }).hint,
-        "y allow · n no, each conversation signs in itself",
+        "y yes, in every chat · n no, sign in in this chat's own tab",
       );
       // `a` and a count are no answer to it (behaviour 41); `y` is one yes and makes no grant.
       const grantsBefore = AgentGate.grants().length;
