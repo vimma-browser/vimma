@@ -12,6 +12,7 @@
 import {
   APIS_DIR,
   MAX_SERVICES,
+  isPurpose,
   isServiceName,
   serviceFileName,
   serviceFiles,
@@ -963,9 +964,11 @@ export const PICK_KEY = "p";
  * @property {string} id
  * @property {boolean} read  a read without a label (behaviour 12, as the index reads it)
  * @property {string | null} relabel  why `r` cannot label it a read, or null when it can
+ * @property {boolean} search  Vimma reads it as a search sent by `POST` (pickState's `isSearch`),
+ *   so `r` labels it at once; any other write takes a second `r` (decision 65)
  * @property {string | null} unpickable  why it cannot be kept (Vimma cannot send it, or it is
  *   off the site's own hosts), or null
- * @property {string} method  the method shown after a label (`read, your label (POST)`)
+ * @property {string} method  the method shown after a label (`no question (your choice) · POST`)
  * @property {string} detail  its method, host and path template, and its field names
  */
 
@@ -979,7 +982,9 @@ export const PICK_KEY = "p";
  *   reads: readonly string[], values?: readonly string[],
  *   scoped?: readonly [string, string, string[]][],
  *   carried?: readonly [string, string[]][],
- *   kept?: { only: readonly string[], readOps: readonly string[] } }} PickState  `values`: the
+ *   kept?: { only: readonly string[], readOps: readonly string[] },
+ *   confirm?: string }} PickState  `confirm`: the id whose label waits for a second `r`
+ *   (decision 65), dropped by any other key; `values`: the
  *   kept values its keep writes, each as `name value`, shown in the purpose prompt (behaviour
  *   60); `scoped`: the values kept per operation, name and value as shown, with their
  *   operations (decision 61); `kept`: a kept recorded service's picker (decision 63), with the
@@ -1030,9 +1035,12 @@ function pickDetail(op) {
  *   list's kept values, which its keep writes (behaviour 60); none for a kept service
  * @param {{ only: readonly string[], readOps: readonly string[] } | null} [kept]  the kept
  *   service's `only` and `read_ops`
+ * @param {(op: RecordedOperation) => boolean} [isSearch]  whether Vimma reads `op` as a search
+ *   sent by `POST` (recorded-propose.mjs isPostSearch, passed in because that module's imports
+ *   reach back to this one); by default none is, so every label takes a second `r`
  * @returns {PickState}
  */
-export function pickState(name, description, values = null, kept = null) {
+export function pickState(name, description, values = null, kept = null, isSearch = () => false) {
   // Decision 61: the values kept per operation are listed by the marks, as keptFor writes them.
   const scoped = values?.scoped ?? [];
   const rows = description.operations.map((op) => {
@@ -1047,6 +1055,7 @@ export function pickState(name, description, values = null, kept = null) {
       id: op.id,
       read: recordedRead(op),
       relabel,
+      search: relabel === null && isSearch(op),
       unpickable,
       method: shownName(op.method),
       detail: pickDetail(op),
@@ -1106,15 +1115,32 @@ function pickValues(state) {
 const inOrder = (state, ids) => state.rows.filter((r) => ids.has(r.id)).map((r) => r.id);
 
 /**
- * One key in the picker (recorded-apis behaviour 20, decision 20): the moves, `space` to mark
- * or unmark the selected row, `r` to label a seen write a read or take the label off (labelling
- * marks the row, unmarking takes its label off), `k` to keep the marked ones, Esc or `q` back
- * to the view. `k` and `j` do not move, because `k` keeps: the moves are the arrows and the
- * chords every picker takes.
+ * The keys a held key does not repeat in the picker (decision 65): `r`, so that the second `r`
+ * that labels a write Vimma does not read as a search is a press of its own, and Enter, so that
+ * one keep is asked for at a time.
+ */
+const NO_REPEAT = ["r", "enter"];
+
+/**
+ * One key in the picker (recorded-apis behaviour 20, decisions 20 and 65): the moves, `space` to
+ * mark or unmark the selected row, `r` to label a seen write a read or take the label off
+ * (labelling marks the row, unmarking takes its label off), Enter to keep the marked ones, Esc
+ * or `q` back to the view. `j` and `k` move, as in the list and the view, with the arrows and
+ * the chords every picker takes. `r` on a write that Vimma does not read as a search labels it
+ * only at a second `r` in a row, after a notice of what the label risks.
  * @param {PickState} state @param {string} key  as formatKey writes it
+ * @param {{ repeat?: boolean }} [options]  `repeat`: the key is held, not pressed afresh
  * @returns {PickResult}
  */
-export function pickKey(state, key) {
+export function pickKey(state, key, { repeat = false } = {}) {
+  if (repeat && NO_REPEAT.includes(key)) return { state };
+  // A second `r` confirms only when it follows the first at once (decision 65).
+  if (state.confirm !== undefined && key !== "r") {
+    const rest = { ...state };
+    delete rest.confirm;
+    // A key the picker does not take still drops it, so that the state comes back.
+    return pickKey(rest, key) ?? { state: rest };
+  }
   const last = state.rows.length - 1;
   /** @param {number} at */
   const select = (at) => {
@@ -1124,10 +1150,12 @@ export function pickKey(state, key) {
   const row = state.rows[state.selected];
   const shown = row ? shownName(row.id) : "";
   switch (key) {
+    case "j":
     case "down":
     case "ctrl+j":
     case "ctrl+n":
       return select(state.selected + 1);
+    case "k":
     case "up":
     case "ctrl+k":
     case "ctrl+p":
@@ -1150,15 +1178,35 @@ export function pickKey(state, key) {
       if (row.unpickable)
         return { state, say: `${shown}: ${row.unpickable}, so it cannot be kept` };
       if (row.relabel) return { state, say: `${shown}: ${row.relabel}` };
+      const { confirm, ...rest } = state;
       const marked = new Set(state.marked);
       const reads = new Set(state.reads);
-      if (!reads.delete(row.id)) {
-        reads.add(row.id);
-        marked.add(row.id);
+      if (reads.delete(row.id)) {
+        return {
+          state: { ...rest, reads: inOrder(state, reads) },
+          say: `${shown} asks before each call again`,
+        };
       }
-      return { state: { ...state, marked: inOrder(state, marked), reads: inOrder(state, reads) } };
+      // Decision 64: the label takes every question away, so a write that does not read as a
+      // search (a basket, an order) is labelled only at a second `r`, after saying so.
+      if (!row.search && confirm !== row.id) {
+        return {
+          state: { ...rest, confirm: row.id },
+          say:
+            `${shown} does not look like a search: if it changes something, such as a basket, ` +
+            "it would change it without a question. r again to label it anyway",
+        };
+      }
+      reads.add(row.id);
+      marked.add(row.id);
+      return {
+        state: { ...rest, marked: inOrder(state, marked), reads: inOrder(state, reads) },
+        say:
+          `${shown} will run without a question: only for a request that reads, such as a ` +
+          "search. r again undoes it",
+      };
     }
-    case "k": {
+    case "enter": {
       if (state.kept && !state.marked.length) {
         return {
           state,
@@ -1172,13 +1220,13 @@ export function pickKey(state, key) {
       ) {
         return {
           state,
-          say: "nothing changed: space marks or unmarks an operation, r labels a write a read",
+          say: "nothing changed: space marks or unmarks an operation, r lets a search run without a question",
         };
       }
       if (!state.marked.length) {
         return {
           state,
-          say: "mark the operations to keep with space first (r marks a write and labels it a read)",
+          say: "mark the operations to keep with space first (r marks a search and lets it run without a question)",
         };
       }
       if (state.marked.length > MAX_ONLY_IDS) {
@@ -1197,7 +1245,7 @@ export function pickKey(state, key) {
 const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
 
 /**
- * The label of `k`'s purpose prompt (recorded-apis behaviour 20): the service and what the keep
+ * The label of Enter's purpose prompt (recorded-apis behaviour 20): the service and what the keep
  * holds, a write the user labelled counted as a read, as the keep's notice counts it. The values
  * the keep writes go on the line above it (pickKeptValues), so that this line keeps its room for
  * the purpose however many there are; it counts them, so that the count shows however far that
@@ -1215,12 +1263,12 @@ export function pickKeepLabel(state) {
     ...(nWrites ? [counted(nWrites, "write")] : []),
   ].join(", ");
   const values = pickValues(state).length;
-  const above = values ? ` · ${counted(values, "value")} above` : "";
+  const above = values ? ` · sends ${counted(values, "fixed value")}` : "";
   return `keep ${shownName(state.name)} (${what}${above}) for: `;
 }
 
 /**
- * The line above `k`'s purpose prompt (recorded-apis behaviour 60): every value the keep writes,
+ * The line above Enter's purpose prompt (recorded-apis behaviour 60): every value the keep writes,
  * each escaped as a question shows it, or "" when the seen list kept none. Every one, where a
  * question lists six and counts the rest, because no question follows the picker's keep and
  * `:mcp request` shows a proposal's whole, not a picker's.
@@ -1234,9 +1282,20 @@ export function pickKeptValues(state) {
 }
 
 /**
+ * The purpose an empty answer to the purpose prompt keeps (recorded-apis decision 65): the site
+ * and the day it was recorded, or the service's name in place of a site too long for a purpose.
+ * @param {PickState} state
+ */
+export function pickDefaultPurpose(state) {
+  const day = state.description.recorded;
+  const site = `${state.site}, recorded ${day}`;
+  return isPurpose(site) ? site : `${state.name}, recorded ${day}`;
+}
+
+/**
  * What the picker draws (recorded-apis behaviour 20): its title with the count marked, and one
- * line a row: whether it is marked, its id, whether it reads or writes (`read, your label` for
- * one `r` labelled), and for the selected row its method, path template and field names.
+ * line a row: whether it is marked, its id, whether it reads or writes (`no question (your
+ * choice)` for one `r` labelled), and for the selected row its method, path template and field names.
  * @param {PickState} state
  * @returns {{ title: string, rows: { id: string, marked: boolean, selected: boolean,
  *   problem: boolean, text: string, kind: string, detail: string | null }[] }}
@@ -1260,7 +1319,7 @@ export function pickLines(state) {
           ? "cannot be sent"
           : "off the site"
         : reads.has(r.id)
-          ? `read, your label (${r.method})`
+          ? `no question (your choice) · ${r.method}`
           : r.read
             ? "read"
             : "write",

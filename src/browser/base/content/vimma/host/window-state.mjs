@@ -486,7 +486,7 @@ export function newWindowState(host, win, keymap, env) {
       load: apiListRows,
       view: apiView,
       // docs/specs/recorded-apis.md behaviour 20: `p` in a seen list's view picks its
-      // operations; `k` there closes the list for the purpose prompt, and Esc on the prompt
+      // operations; Enter there closes the list for the purpose prompt, and Esc on the prompt
       // shows the picker again as it was.
       pick: apiPick,
       keep: (id, keep, pick) => {

@@ -3377,7 +3377,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   batch, as M85 does, with `y` and `n` only. `write` is `true` **only** by the user's act:
   `k` on a proposal whose question lists a write by id and whose hint says
   `k keep, writes on` (RA8), `r` on such a proposal whose hint says `writes on` for the writes
-  it leaves unlabelled (RA19), `:api keep` of such a proposal after a try, `k` in the picker
+  it leaves unlabelled (RA19), `:api keep` of such a proposal after a try, Enter in the picker
   with a write marked, a kept widening that adds a write to an `only` that held none, or
   `:api set <name> write on`, or by an edit of the file; while it is `false` a write is
   refused before anything is asked. A try reads only, a widening's added write included, and a kept widening

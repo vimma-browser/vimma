@@ -109,8 +109,12 @@ import {
   clientName,
   fillFits,
   notSignedInNotice,
+  notSignedInWhy,
+  refusedNotice,
   sharedSignInNotice,
   shownNotice,
+  staleNotice,
+  staleWhy,
 } from "../core/agent-prompt.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import {
@@ -1051,6 +1055,76 @@ async function askSignIn(conn, state, rid, service, request, rev) {
 }
 
 /**
+ * How many of a recorded service's operations in force are marked stale (recorded-apis behaviour
+ * 29); 0 when its description cannot be read, which its calls say themselves. Read through
+ * ApiHost.recordedCall, which loads the marks kept in the profile, so that the first find after
+ * a restart counts them too.
+ * @param {ApiService} service @param {ConnId} conn
+ */
+async function staleInForce(service, conn) {
+  const rc = await ApiHost.recordedCall(service.name, conn);
+  if ("error" in rc) return 0;
+  return (service.only ?? []).filter((id) => ApiHost.isStale(service.name, rc.description, id))
+    .length;
+}
+
+/** Why a recorded call was refused, in a few words of its notice (behaviour 24). */
+const OFF_WHY = "you turned it off (:api)";
+const UNREAD_WHY = "its recording could not be read";
+const ARGS_WHY = "the agent's arguments do not fit the operation";
+const PENDING_WHY = "it needs a value Vimma reads from the site only under a grant";
+/** @param {string} name */
+const readsOnlyWhy = (name) => `it reads only until you keep it (:api keep ${name})`;
+
+/**
+ * The operations whose stale mark the user was told of, by the description they were marked
+ * under (behaviour 29): two calls sent before either reply marked the operation each come back
+ * stale, and the mark is said once. A new recording is a new description, so its marks are said
+ * again.
+ * @type {WeakMap<object, Set<string>>}
+ */
+const staleTold = new WeakMap();
+
+/**
+ * The notice of an operation's stale mark, once for its description.
+ * @param {ApiService} service @param {object} description
+ * @param {{ id: string, method: string, path: string }} op
+ */
+function tellStale(service, description, op) {
+  const told = staleTold.get(description) ?? new Set();
+  staleTold.set(description, told);
+  if (told.has(op.id)) return;
+  told.add(op.id);
+  AgentGate.notify(staleNotice(service.name, service.site ?? "", op.method, op.path));
+}
+
+/**
+ * The refusal of a recorded call or batch before anything is sent (recorded-apis behaviour 24):
+ * M1's question first for an agent without a grant (RA8), so that it learns nothing of the
+ * recording before the user answers; then the tool error. The user is told the call was not
+ * made, where, and `why`: under a grant by the gate's notice of the call, which reads the
+ * reason in its `what`; after an answer by a notice of its own, since no notice of the gate
+ * follows a yes, and in a conversation by its transcript's line.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {ApiService} service
+ * @returns {(code: string, message: string, why: string) => Promise<never>}
+ */
+function recordedRefusal(conn, state, rid, service) {
+  return async (code, message, why) => {
+    const what = {
+      service: service.name,
+      detail: service.name,
+      host: service.site ?? "",
+      refused: why,
+    };
+    const outcome = await ask(conn, "agent-api-call", what, state, rid);
+    // A conversation's transcript has the line already (docs/specs/builtin-agent.md Behaviour 12).
+    if (outcome.answered && !isBuiltinConn(conn)) AgentGate.notify(refusedNotice(what));
+    throw new AgentError(code, message);
+  };
+}
+
+/**
  * A call of a recorded service, a read or a single write (docs/specs/recorded-apis.md behaviours
  * 22 to 29, 31, 33 and 36 to 40, decisions 9, 11, 14, 21 to 24 and 26; security RA9 to RA11, M87
  * to M89). Every check that does not depend on a container comes first (behaviour 24, step 1):
@@ -1077,21 +1151,17 @@ async function askSignIn(conn, state, rid, service, request, rev) {
  */
 async function recordedCall(conn, state, args, rid, { service, rev, busy, rated }) {
   const name = service.name;
-  /** A refusal, after M1's question for an agent without a grant (RA8). */
-  const refuse = async (/** @type {string} */ code, /** @type {string} */ message) => {
-    await ask(conn, "agent-api-call", { service: name, detail: name }, state, rid);
-    throw new AgentError(code, message);
-  };
+  const refuse = recordedRefusal(conn, state, rid, service);
   const tried = ApiHost.isTried(name, conn);
   const rc = await ApiHost.recordedCall(name, conn);
-  if (ApiHost.isOff(name)) return refuse("failed", offApi(name));
-  if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`);
+  if (ApiHost.isOff(name)) return refuse("failed", offApi(name), OFF_WHY);
+  if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`, UNREAD_WHY);
   let maxChars;
   try {
     parseFields(args.fields);
     maxChars = replyCap(service.maxChars, args.max_chars);
   } catch (e) {
-    if (e instanceof ApiReplyError) return refuse("invalid-args", e.message);
+    if (e instanceof ApiReplyError) return refuse("invalid-args", e.message, ARGS_WHY);
     throw e;
   }
   if (args.save_as !== undefined) {
@@ -1099,6 +1169,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
       "invalid-args",
       `save_as saves a published API's reply; ${name} was recorded from its site: call it ` +
         "without save_as, with fields to keep the reply small",
+      ARGS_WHY,
     );
   }
   const op = (service.only ?? []).includes(args.operation)
@@ -1106,9 +1177,11 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
     : undefined;
   // agent-apis behaviour 31: a try reads only; behaviour 19: so does an operation that only a
   // widening this agent tries adds, until the user keeps it.
-  if (op && !isRead(op) && tried) return refuse("invalid-args", triedReadsOnly(name, op.id));
+  if (op && !isRead(op) && tried) {
+    return refuse("invalid-args", triedReadsOnly(name, op.id), readsOnlyWhy(name));
+  }
   if (op && !isRead(op) && ApiHost.outsideKept(name, op.id)) {
-    return refuse("invalid-args", widenedReadsOnly(name, op.id));
+    return refuse("invalid-args", widenedReadsOnly(name, op.id), readsOnlyWhy(name));
   }
   /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
   let request;
@@ -1119,7 +1192,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
     if (!request.read) callWhat(request);
   } catch (e) {
     if (e instanceof ApiRequestError || e instanceof ApiAgentError) {
-      return refuse("invalid-args", e.message);
+      return refuse("invalid-args", e.message, ARGS_WHY);
     }
     throw e;
   }
@@ -1127,7 +1200,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   // the read would come before any question; without one the call is refused as a wrong
   // argument is, after M1's question (RA8).
   if (request.recorded?.pending?.length && !granted(conn)) {
-    return refuse("invalid-args", pendingRefusal(request));
+    return refuse("invalid-args", pendingRefusal(request), PENDING_WHY);
   }
   const entry = /** @type {import("../core/openapi-index.mjs").Operation} */ (op);
   // agent-apis behaviour 47: a write has its own count.
@@ -1136,7 +1209,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   // standing allowance for it ends (behaviour 39), whoever's call marked it.
   if (ApiHost.isStale(name, rc.description, entry.id)) {
     if (!request.read) AgentGate.endWrite(conn, writeKey(service, entry.id));
-    return refuse("failed", staleError(name, entry.id));
+    return refuse("failed", staleError(name, entry.id), staleWhy(name, entry.method, entry.path));
   }
   // Behaviour 33, RA10: over the day's cap of the call's kind, `busy` with the time it frees.
   // The cap in force is read again at each check, so that a lowered one denies a call that
@@ -1270,7 +1343,7 @@ async function withFetched(conn, service, rc, call, request, how) {
  * @param {{ service: ApiService, rev: number, tried: boolean,
  *   request: Readonly<import("../core/api-request.mjs").ApiRequest>, key: string | null,
  *   description: import("../core/recorded-description.mjs").RecordedDescription,
- *   refuse: (code: string, message: string) => Promise<never> }} call  `request`: the one the
+ *   refuse: (code: string, message: string, why: string) => Promise<never> }} call  `request`: the one the
  *   question would show (a batch's first)
  * @returns {Promise<ReturnType<typeof recordedContainer> | "again">}  "again": the user's yes
  *   wrote the line, and the call starts again at step 1
@@ -1287,7 +1360,7 @@ async function recordedSignIn(
   try {
     container = recordedContainer(conn, service);
   } catch (e) {
-    if (e instanceof AgentError) return refuse(e.code, e.message);
+    if (e instanceof AgentError) return refuse(e.code, e.message, e.message);
     throw e;
   }
   const { signIn } = container;
@@ -1301,7 +1374,7 @@ async function recordedSignIn(
   // `shared_sign_in` line may ask whether the service may use the agent workspace's sign-in,
   // when that container holds a cookie for the site, once a service.
   if (!conversation || tried || service.sharedSignIn !== null) {
-    return refuse("failed", noSiteCookie(signIn));
+    return refuse("failed", noSiteCookie(signIn), notSignedInWhy(signIn, site));
   }
   const shared = WorkspaceStore.agent?.userContextId ?? 0;
   // This task's marks, taken before the question waits, so that an unanswered end marks the
@@ -1317,7 +1390,7 @@ async function recordedSignIn(
     });
   if (!due) {
     tellNotSignedIn(conn, service);
-    return refuse("failed", noSiteCookie(signIn));
+    return refuse("failed", noSiteCookie(signIn), notSignedInWhy(signIn, site));
   }
   const answer = await askSignIn(conn, state, rid, service, request, rev);
   if (answer === "yes") return "again";
@@ -1349,7 +1422,7 @@ async function recordedSignIn(
  *   rc: { description: import("../core/recorded-description.mjs").RecordedDescription,
  *     index: import("../core/openapi-index.mjs").ApiIndex, age: string | null },
  *   cap: () => number, maxChars: number, tried: boolean,
- *   refuse: (code: string, message: string) => Promise<never>,
+ *   refuse: (code: string, message: string, why: string) => Promise<never>,
  *   same: { release: () => void } | null, rated: Rated }} call
  * @returns {Promise<import("../services/ApiHost.sys.mjs").CallResult>}
  */
@@ -1403,7 +1476,7 @@ async function recordedSend(conn, state, args, rid, call) {
     if (!request.read) what = { ...what, whole: requestText(request) };
   } catch (e) {
     // A write whose question could not show every field of its body (agent-apis behaviour 17).
-    if (e instanceof ApiAgentError) return refuse("invalid-args", e.message);
+    if (e instanceof ApiAgentError) return refuse("invalid-args", e.message, ARGS_WHY);
     throw e;
   }
   const here = !!proposedHere.get(conn)?.has(`${name} ${service.origin}`);
@@ -1605,6 +1678,9 @@ async function recordedSend(conn, state, args, rid, call) {
     "stopped",
     sent.net === "stale" ? "stale" : sent.status ? String(sent.status) : stopWhy(sent.net),
   );
+  // Behaviour 29: this reply marked the operation stale. Said once, here: the calls after it
+  // are refused before anything is sent, each with its own notice.
+  if (sent.net === "stale") tellStale(service, rc.description, entry);
   // Behaviour 44: a 401 or 403 in a conversation's own container, for a file with no line.
   if (
     sent.net === "sign-in" &&
@@ -2404,23 +2480,21 @@ async function sendAsked(conn, state, rid, { fields, ...batch }) {
  */
 async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated }) {
   const name = service.name;
-  /** A refusal, after M1's question for an agent without a grant (RA8). */
-  const refuse = async (/** @type {string} */ code, /** @type {string} */ message) => {
-    await ask(conn, "agent-api-call", { service: name, detail: name }, state, rid);
-    throw new AgentError(code, message);
-  };
+  const refuse = recordedRefusal(conn, state, rid, service);
   const tried = ApiHost.isTried(name, conn);
   const rc = await ApiHost.recordedCall(name, conn);
-  if (ApiHost.isOff(name)) return refuse("failed", offApi(name));
-  if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`);
+  if (ApiHost.isOff(name)) return refuse("failed", offApi(name), OFF_WHY);
+  if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`, UNREAD_WHY);
   // agent-apis behaviour 31: a batch holds writes only, and a try reads only.
-  if (tried) return refuse("invalid-args", triedReadsOnly(name, "a batch of writes"));
+  if (tried) {
+    return refuse("invalid-args", triedReadsOnly(name, "a batch of writes"), readsOnlyWhy(name));
+  }
   let maxChars;
   try {
     parseFields(args.fields);
     maxChars = replyCap(service.maxChars, args.max_chars);
   } catch (e) {
-    if (e instanceof ApiReplyError) return refuse("invalid-args", e.message);
+    if (e instanceof ApiReplyError) return refuse("invalid-args", e.message, ARGS_WHY);
     throw e;
   }
   /** @type {readonly Readonly<import("../core/api-request.mjs").ApiRequest>[]} */
@@ -2439,14 +2513,18 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
       args.calls,
     );
   } catch (e) {
-    if (e instanceof ApiAgentError) return refuse("invalid-args", e.message);
+    if (e instanceof ApiAgentError) return refuse("invalid-args", e.message, ARGS_WHY);
     throw e;
   }
   // Behaviour 19: a batch holds writes only, and a widening's own operations read only until kept.
   const widened = requests.findIndex((r) => ApiHost.outsideKept(name, r.operation));
   if (widened >= 0) {
     const id = /** @type {(typeof requests)[number]} */ (requests[widened]).operation;
-    return refuse("invalid-args", `calls[${widened}]: ${widenedReadsOnly(name, id)}`);
+    return refuse(
+      "invalid-args",
+      `calls[${widened}]: ${widenedReadsOnly(name, id)}`,
+      readsOnlyWhy(name),
+    );
   }
   const entries = requests.map(
     (r) =>
@@ -2457,10 +2535,14 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
   // Behaviour 63: as a single call's, a batch's left-out derived parameter is fetched only under
   // a grant.
   const pendingOne = requests.find((r) => r.recorded?.pending?.length);
-  if (pendingOne && !granted(conn)) return refuse("invalid-args", pendingRefusal(pendingOne));
+  if (pendingOne && !granted(conn)) {
+    return refuse("invalid-args", pendingRefusal(pendingOne), PENDING_WHY);
+  }
   const rate = rateAsWrite(conn, service, rated, requests.length, busy);
   const stale = entries.find((e) => ApiHost.isStale(name, rc.description, e.id));
-  if (stale) return refuse("failed", staleError(name, stale.id));
+  if (stale) {
+    return refuse("failed", staleError(name, stale.id), staleWhy(name, stale.method, stale.path));
+  }
   // Behaviour 33, RA10: the batch's writes together, before anything is asked.
   const cap = recordedWritesPerDay;
   const over =
@@ -2667,6 +2749,11 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
       if (wrote) AgentGate.wrote(conn, wrote);
       if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
       if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+      // Behaviour 29, as for a single call: the write whose reply marked its operation stale.
+      const marked = recorded?.entries[i];
+      if (sent.net === "stale" && recorded && marked) {
+        tellStale(service, recorded.description, marked);
+      }
       // Behaviour 63, as for a single call: a write of the batch whose 401 marked the token.
       if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
       // Behaviour 51, decision 44: a 429, or a 403 with Retry-After, that names a wait of a
@@ -2793,11 +2880,15 @@ const COMMANDS = {
           // recorded-apis behaviours 15 and 44: a recorded service's row names no token and
           // says whose sign-in this caller's calls use.
           if (s.source === "recorded") {
-            return recordedRow({ name: s.name, site: s.site ?? "" }, counts?.kept ?? null, {
+            const row = recordedRow({ name: s.name, site: s.site ?? "" }, counts?.kept ?? null, {
               signIn: signInWord(s, { conversation }),
               tried,
               proposed: s.proposed,
             });
+            // Behaviour 29: the row counts the operations in force that are stale, so that an
+            // agent knows before it calls one that it must use the site's pages for them.
+            const stale = await staleInForce(s, conn);
+            return stale ? { ...row, stale } : row;
           }
           return serviceRow(
             s,

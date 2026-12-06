@@ -5123,6 +5123,15 @@ An agent asks at most 3 times a minute and 10 times on one connection (or in one
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
 
+To keep a recording yourself, stop it, open it in `:api` (`Enter`) and press `p`. In the
+picker, `j` and `k` move, `space` marks an operation, and `Enter` keeps the marked ones. The
+purpose prompt that follows is optional: `Enter` alone keeps the service with the site and the
+day you recorded it, such as `shop.example, recorded 2026-12-06`. A search the site sends as
+a `POST` counts as a write and asks before each call; `r` on it lets it run without a question
+and says so, and `r` again undoes it. On a `POST` that does not look like a search, such as a
+basket's, the first `r` warns you and only a second `r` labels it, since a write labelled that
+way would change things without asking.
+
 ##### When the site changes
 
 When a site changes a request, Vimma marks that operation stale and agents use the site's
@@ -5140,8 +5149,24 @@ keeps everything as it was. Writes still ask, and every value a `y` writes is li
 
 To add or drop kept operations without recording again, open the service in `:api` (`Enter`)
 and press `p`: the picker shows every recorded operation with the kept ones marked. `space`
-marks or unmarks one, `r` labels a write a read, and `k` keeps the marks at once. Marking a
-write turns writes on for the service, and keeping none turns them off.
+marks or unmarks one, `r` lets a search run without a question, and `Enter` keeps the marks at
+once. Marking a write turns writes on for the service, and keeping none turns them off.
+
+You see when a recorded request cannot be used. A call that Vimma refuses before anything is
+sent says so in its notice, with the site and the reason, so that you can fix what only you can,
+such as signing in on the site's page in the agent workspace:
+
+```text
+claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
+```
+
+When the site changes, the call whose reply no longer matches the recording says so once,
+naming the request by its method and path; agents then use the site's pages for it until you
+record the site again:
+
+```text
+shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
+```
 
 ##### Exporting a recorded API as OpenAPI
 

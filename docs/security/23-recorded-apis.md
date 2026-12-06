@@ -257,18 +257,24 @@ to RA8 and RA12 hold as they are written.
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   A recording that still runs is refused in core alone until the recorder runs one.
   The picker is yours alone: `p` in a seen list's view in `:api` opens it, and no agent command
-  reaches it, within what `:control on` grants (S13). Its `k` keeps the operations you marked with the purpose you type and asks nothing
+  reaches it, within what `:control on` grants (S13). Its Enter keeps the operations you marked with the purpose you type (empty: the site and the day of the recording) and asks nothing
   more, since marking them is the choice (decision 8); it checks what a proposal's keep checks
   (ids the seen list holds, on the site's own hosts, that Vimma can send, at most 100, a
   service file's cap), writes
   the same two files, and refuses a seen list that a new recording replaced while you picked.
   `r` there labels a seen write a read, written as `read_ops`, and only where `read_ops` would
-  make it one, so the picker never shows a label the index drops; a write you leave unlabelled
+  make it one, so the picker never shows a label the index drops. It says that the operation
+  will run without a question, and on a write that Vimma does not read as a search sent by
+  `POST` (RA19's reading) the first `r` only warns and a second press of `r` at once labels it
+  (a held `r` is one press, and a key between them, the purpose prompt included, drops it), so that a
+  basket's `POST` is not labelled by one key (decision 65):
+  [`r on a write that does not read as a search asks for r again first (decision 65)`](../../packages/vimma-core/test/api-record-pick.test.ts). A write you leave unlabelled
   turns writes on as `k` on a proposal does. Only Esc on the purpose prompt shows the picker
   again: a close for any other reason leaves `:api` closed, so that it never stands over the tab
-  you went to or a question that took the line, and a held `k` types nothing into the prompt.
+  you went to or a question that took the line, and a held Enter neither types into the prompt
+  nor keeps with the default purpose.
   `p` in a kept recorded service's view opens the same picker on its kept description, with
-  `only` marked and `read_ops` labelled (decision 63); its `k` writes the marks and labels at
+  `only` marked and `read_ops` labelled (decision 63); its Enter writes the marks and labels at
   once, with the same checks and the same rule for `write` (a write that `only` did not hold, marked anew, turns writes
   on, none left turns them off), keeps the purpose, asks nothing, and refuses a file, `only`,
   `read_ops` or description that changed after it opened, a running recording of the name and
@@ -282,7 +288,7 @@ to RA8 and RA12 hold as they are written.
   [`a label the index would not apply is refused, as is one outside only`](../../packages/vimma-core/test/api-record-pick.test.ts),
   [`no key renames an id: every other key leaves the rows as they were`](../../packages/vimma-core/test/api-record-pick.test.ts),
   [`r_labels_a_seen_write_a_read_and_r_again_takes_it_off`](../../tests/browser/browser_vimma_api_record_picker.js),
-  [`k_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
+  [`enter_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`no_key_renames_an_id`](../../tests/browser/browser_vimma_api_record_picker.js),
   [`only_esc_on_the_purpose_brings_the_picker_back`](../../tests/browser/browser_vimma_api_record_picker.js),
@@ -403,6 +409,11 @@ to RA8 and RA12 hold as they are written.
   imitates it inside the untrusted delimiters can only send an agent to the pages, and the
   refusal is what holds. A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
+  The user is told of the mark once, by the call that made it, and of each refusal in the
+  call's own notice (spec decision 65). Both texts are Vimma's: the reason a refused call gives
+  is chosen by the check that refused it, never taken from the agent's arguments or error, and
+  the operation is named by the method and path of the recording, cleaned of control and bidi
+  characters and cut to one line as any recorded name is.
   A reply of the recorded status class that is not JSON and an unknown persisted query mark the
   operation at once; replies of another status class or without a field the shape holds mark it
   at the third in a row, JSON or not, so that one wrong id or argument, one or two calls with an
@@ -537,7 +548,7 @@ to RA8 and RA12 hold as they are written.
   (`no longer labelled reads`), because your label was given for the operation you saw and a
   changed one may no longer be a read (decision 20); this edit of `read_ops` never adds an id,
   and the line editor of service files refuses any edit of `read_ops` that adds an id or
-  touches a published service's file (agent-apis decision 50), but for your `k` in the picker
+  touches a published service's file (agent-apis decision 50), but for your Enter in the picker
   of a kept recorded service (RA8), which may label only an id of the `only` it writes; a
   list written over several lines is rewritten on one line, without the comments inside it. `write`, the site and every other line stay as you wrote them, but for the lines of
   `[headers]` and `[defaults]` that the question listed (RA16); when the new
@@ -1063,7 +1074,7 @@ to RA8 and RA12 hold as they are written.
     element held stay literal in the description, as one or two such values always did (decision
     42). Literals right after an API version or the segment `api` stay apart when each one's
     requests carry a set of query names of its own and none of them shows in the address of a page
-    that sent it (decision 64), because there they name the API's resources; a search's words, user
+    that sent it (decision 65), because there they name the API's resources; a search's words, user
     names and slugs there usually share their query names or show in the page's address, and then
     still merge. Only whether each literal showed in the address is held, and the address is never
     kept. This is a heuristic: words of data at that place that were each sent with query names of
