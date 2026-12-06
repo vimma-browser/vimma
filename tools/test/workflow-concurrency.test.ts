@@ -11,17 +11,26 @@ const workflows = readdirSync(dir)
   .filter((f) => /\.ya?ml$/.test(f))
   .map((name) => ({ name, text: readFileSync(new URL(name, dir), "utf8") }));
 
-/** Workflows that let a superseded pull request run finish, each with its reason. */
-const KEEPS_RUNS: Record<string, string> = {
+/**
+ * Workflows that let a superseded pull request run finish, each with its reason: "ordered" keeps
+ * a group with cancel-in-progress: false, "no-group" has no group at all.
+ */
+const KEEPS_RUNS: Record<string, { keeps: "ordered" | "no-group"; reason: string }> = {
   // Its jobs take seconds and turn auto-merge on or leave a comment for the head they ran on, so
   // cancelling one saves nothing; its runs keep their order instead.
-  "dependabot-automerge.yml": "seconds-long runs that act on the pull request's merge state",
+  "dependabot-automerge.yml": {
+    keeps: "ordered",
+    reason: "seconds-long runs that act on the pull request's merge state",
+  },
   // A required check whose runs take seconds. Opening a pull request with labels fires opened and
-  // labeled within a second, and a group cancelled whichever run GitHub queued last, often the
-  // newest-created; the ruleset then left the check unreported until someone re-ran it. A group
-  // with cancel-in-progress: false still cancels a pending run that a newer one replaces, so it
-  // has no group at all.
-  "key-guard.yml": "a seconds-long required check, judged by every run's own labels",
+  // labeled within a second; a group kept whichever run reached it last, which was not always the
+  // newest-created, and cancelled the rest, and the ruleset then left the check unreported until
+  // someone re-ran the cancelled run. A group with cancel-in-progress: false still cancels a
+  // pending run that a newer one replaces, so it has no group at all.
+  "key-guard.yml": {
+    keeps: "no-group",
+    reason: "a seconds-long required check, judged by the labels of each run's own event",
+  },
 };
 
 /**
@@ -116,19 +125,24 @@ describe("pull request concurrency: the rule", () => {
       "  pull_request:\n",
       "concurrency:\n  group: t-${{ github.ref }}\n  cancel-in-progress: false\n",
     );
-    expect(prConcurrencyProblem(keep, { keepsRuns: true })).toBeNull();
+    expect(prConcurrencyProblem(keep, { keepsRuns: "ordered" })).toBeNull();
     expect(prConcurrencyProblem(keep)).toMatch(/not cancelled/);
+    expect(prConcurrencyProblem(keep, { keepsRuns: "no-group" })).toMatch(/no concurrency group/);
   });
 
-  it("an allowlisted workflow may have no group, so that not even a pending run is replaced", () => {
+  it("only a no-group workflow may have no group, so that not even a pending run is replaced", () => {
     const none = synthetic("  pull_request:\n", "");
-    expect(prConcurrencyProblem(none, { keepsRuns: true })).toBeNull();
+    expect(prConcurrencyProblem(none, { keepsRuns: "no-group" })).toBeNull();
+    expect(prConcurrencyProblem(none, { keepsRuns: "ordered" })).toMatch(/no workflow-level/);
     expect(prConcurrencyProblem(none)).toMatch(/no workflow-level/);
     const cancels = synthetic(
       "  pull_request:\n",
       "concurrency:\n  group: t-${{ github.ref }}\n  cancel-in-progress: true\n",
     );
-    expect(prConcurrencyProblem(cancels, { keepsRuns: true })).toMatch(/must keep its runs/);
+    expect(prConcurrencyProblem(cancels, { keepsRuns: "ordered" })).toMatch(/must keep its runs/);
+    expect(prConcurrencyProblem(cancels, { keepsRuns: "no-group" })).toMatch(
+      /no concurrency group/,
+    );
   });
 });
 
@@ -144,7 +158,7 @@ describe("pull request concurrency: this repository's workflows", () => {
   it.each(prWorkflows.map((w) => [w.name, w.text]))(
     "%s cancels superseded pull request runs, and only those",
     (name, text) => {
-      expect(prConcurrencyProblem(text, { keepsRuns: name in KEEPS_RUNS })).toBeNull();
+      expect(prConcurrencyProblem(text, { keepsRuns: KEEPS_RUNS[name]?.keeps })).toBeNull();
     },
   );
 

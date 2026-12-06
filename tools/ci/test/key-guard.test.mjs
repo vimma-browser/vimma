@@ -387,9 +387,9 @@ describe("workflow wiring", () => {
   });
 
   it("lets every run finish: no concurrency group cancels one", () => {
-    // Opening a pull request with labels fires opened and labeled within a second. A group
-    // cancelled whichever run GitHub queued last, often the newest, and the ruleset then left the
-    // required check unreported until someone re-ran it.
+    // Opening a pull request with labels fires opened and labeled within a second. A group kept
+    // whichever run reached it last, which was not always the newest-created, and cancelled the
+    // rest; the ruleset then left the required check unreported until someone re-ran it.
     expect(text).not.toMatch(/^\s*concurrency:/m);
     expect(text).not.toMatch(/cancel-in-progress/);
   });

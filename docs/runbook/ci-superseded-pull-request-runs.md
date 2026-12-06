@@ -14,8 +14,8 @@ Two workflows are exceptions, listed with their reasons in that test. `dependabo
 runs take seconds and act on the pull request's merge state, so they keep their order.
 `key-guard.yml`, the required check "Mozilla release key unchanged or approved", has no group at
 all: opening a pull request with labels fires `opened` and `labeled` within a second, and a group
-cancelled whichever run GitHub queued last, which was often the newest; the ruleset then showed the
-check as expected until someone re-ran that run. A group with `cancel-in-progress: false` would
+kept whichever run reached it last, which was not always the newest-created, and cancelled the
+rest; the ruleset then showed the check as expected until someone re-ran the cancelled run. A group with `cancel-in-progress: false` would
 still cancel a pending run that a newer one replaces. Its runs take seconds, and each judges the
 labels of its own event.
 
