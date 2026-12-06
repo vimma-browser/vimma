@@ -26,8 +26,10 @@ export class HintOverlay {
     this.win = win;
     /** @type {HTMLElement | null} */
     this.layer = null;
-    /** @type {Map<string, HTMLElement>} label → its element */
+    /** @type {Map<string, HTMLElement>} label → its element, of the hints shown */
     this.labels = new Map();
+    /** @type {Map<HintTarget, HTMLElement>} target → its element, of every one drawn */
+    this.byTarget = new Map();
     /** @type {HTMLElement | null} the element-focus outline's layer */
     this.ring = null;
     /** @type {HTMLElement | null} the scroll area outline's layer, while it shows */
@@ -134,6 +136,50 @@ export class HintOverlay {
    * @param {"lower" | "upper"} [labelCase]  the case the labels are drawn in (core hintLabelCase)
    */
   show(browser, hints, labelCase = "upper") {
+    this.#draw(
+      browser,
+      hints.map((h) => h.target),
+      labelCase,
+    );
+    this.relabel(hints);
+  }
+
+  /**
+   * Text filtering (docs/specs/hint-text-filter.md): a box on every target of the session, so
+   * that a filter can show any of them again, with numbers on those `hints` holds.
+   * @param {MozBrowser} browser
+   * @param {readonly HintTarget[]} all  every target, in reading order
+   * @param {readonly Hint<HintTarget>[]} hints  the targets the filter leaves, numbered
+   */
+  showText(browser, all, hints) {
+    this.#draw(browser, all, "upper");
+    this.relabel(hints);
+  }
+
+  /**
+   * Shows `hints` with their labels and hides every other box: after a filter key the targets
+   * left are numbered again (decision 8). The boxes stay where they were drawn.
+   * @param {readonly Hint<HintTarget>[]} hints  targets drawn by `show` or `showText`
+   */
+  relabel(hints) {
+    for (const el of this.byTarget.values()) el.hidden = true;
+    this.labels.clear();
+    for (const { label, target } of hints) {
+      const el = this.byTarget.get(target);
+      if (!el) continue;
+      el.dataset.label = label;
+      el.textContent = label; // the typed part gets its own span only once there is one
+      el.hidden = false;
+      this.labels.set(label, el);
+    }
+  }
+
+  /**
+   * @param {MozBrowser} browser
+   * @param {readonly HintTarget[]} targets
+   * @param {"lower" | "upper"} labelCase
+   */
+  #draw(browser, targets, labelCase) {
     this.hide();
     const doc = this.win.document;
     this.#style();
@@ -147,15 +193,14 @@ export class HintOverlay {
     // from content.
     const zoom = Number(browser.fullZoom) || 1;
     const fragment = doc.createDocumentFragment();
-    for (const { label, target } of hints) {
+    for (const target of targets) {
       const el = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "span"));
       el.className = "vimma-hint";
-      el.dataset.label = label;
       el.style.left = `${Math.round(target.rect.x * zoom)}px`;
       el.style.top = `${Math.round(target.rect.y * zoom)}px`;
-      el.textContent = label; // the typed part gets its own span only once there is one
+      el.hidden = true;
       fragment.append(el);
-      this.labels.set(label, el);
+      this.byTarget.set(target, el);
     }
     layer.append(fragment);
     // The selected tab's <browser>, so in the document: a tab switch cancels the hints first.
@@ -184,6 +229,7 @@ export class HintOverlay {
     this.layer?.remove();
     this.layer = null;
     this.labels.clear();
+    this.byTarget.clear();
   }
 
   /**

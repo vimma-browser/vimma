@@ -52,7 +52,9 @@ const START_PAGE_MATCH = "chrome://browser/content/vimma/start/start.html";
  * @property {Rect} rect  in the top frame's CSS pixels
  * @property {"link" | "input" | "click" | "block" | "hover"} kind
  * @property {string} [href]  links only
- * @property {string} [text]  an agent's links only: what the link says (mcp-drive D12)
+ * @property {string} [text]  an agent's links: what the link says (mcp-drive D12); the user's
+ *   targets with `hint_filter = "text"`: what the target says, for the filter
+ *   (docs/specs/hint-text-filter.md decision 6), never drawn, logged or sent on
  * @property {import("../core/blocks.mjs").BlockKind} [blockKind]  text blocks only
  * @property {Rect} [box]  text blocks only: the border box, for the outline
  * @property {import("../core/agent-element.mjs").AgentElementInfo} [info]  an agent's
@@ -617,7 +619,10 @@ export const VimmaActors = {
    *   (links only) or "hint.element"
    *   (text blocks, docs/specs/element-focus.md)
    * @param {{ agent?: boolean, elements?: boolean, hoverToo?: boolean,
-   *   extensionFrames?: ReadonlyMap<number, WindowGlobalParent> }} [options]  `agent`: an
+   *   extensionFrames?: ReadonlyMap<number, WindowGlobalParent>, filterTexts?: boolean }}
+   *   [options]  `filterTexts`: the user's hint session with text filtering
+   *   (docs/specs/hint-text-filter.md decision 6): each target with its text, but those of an
+   *   extension's frame (decision 17); `agent`: an
    *   agent's `f` in its tab (docs/specs/mcp-drive.md D12): links only, each with its text, live
    *   per tab, not per window; `hint.hover` collects what can be hovered (docs/specs/hover.md);
    *   with `elements`, an agent's `vimma_elements`
@@ -632,7 +637,13 @@ export const VimmaActors = {
   async collectHints(
     browser,
     action,
-    { agent = false, elements = false, hoverToo = false, extensionFrames } = {},
+    {
+      agent = false,
+      elements = false,
+      hoverToo = false,
+      extensionFrames,
+      filterTexts = false,
+    } = {},
   ) {
     const gen = ++hintGen;
     // A <browser>'s document has no view only once its window has closed, where liveGen.set
@@ -658,6 +669,8 @@ export const VimmaActors = {
     const blocks = !agent && action === "hint.element";
     const hover = !agent && action === "hint.hover";
     const texts = agent && !elements;
+    // The user's own collection only: an agent's hints keep their labels (decision 3).
+    const filter = filterTexts && !agent;
     // An extension's frame in the page is asked only for the user's own `f`: never for an
     // agent's collection (M92), nor for an action that needs an address or a text, which never
     // leave that frame (keyboard-logins I9, G9).
@@ -738,6 +751,7 @@ export const VimmaActors = {
           elements: agent && elements,
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
+          ...(filter ? { filterTexts: true } : {}),
         });
         raw = await Promise.race([query, late]);
       } catch {
@@ -747,7 +761,13 @@ export const VimmaActors = {
         clearTimeout(timer);
       }
       // From a content process, which may be compromised: a fresh, checked copy or nothing.
-      const reply = parseHintReply(raw, { blocks, texts, elements: agent && elements, hover });
+      const reply = parseHintReply(raw, {
+        blocks,
+        texts,
+        elements: agent && elements,
+        hover,
+        filterTexts: filter,
+      });
       if (depth === 0) {
         lastReasons.set(browser, hintCollectReason({ queried, raw, reply, live: live() }));
       }
@@ -761,7 +781,7 @@ export const VimmaActors = {
         if (!rect) continue;
         /** @type {HintTarget} */
         const target = { gen, bc, wg, id: t.id, kind: t.kind, href: t.href, rect };
-        if (texts) target.text = t.text ?? "";
+        if (texts || filter) target.text = t.text ?? "";
         if (t.agent) {
           target.info = t.agent;
           const form = t.agent.form === undefined ? undefined : reply.forms?.[t.agent.form];

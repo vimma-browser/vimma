@@ -1,6 +1,6 @@
 # Spec: hint-text-filter
 
-Status: accepted (Delivery 1, the core, implemented) · Area: core
+Status: implemented · Area: core
 (`packages/vimma-core/src/page/hints.mjs`,
 `packages/vimma-core/src/config/config.mjs`, `packages/vimma-core/src/config/defaults.mjs`,
 `packages/vimma-core/src/keys/keymap.mjs`, `packages/vimma-core/src/ui/statusbar.mjs`), actors

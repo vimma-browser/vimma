@@ -559,3 +559,26 @@ add_task(async function a_label_into_the_frame_after_esc_is_insert() {
     Assert.ok(VimmaHost.inUse(browser), "the menu is the user's (D13)");
   });
 });
+
+// docs/specs/hint-text-filter.md decision 17: with `hint_filter = "text"` the frame's targets get
+// numbers, carry no text, so match only the empty filter, and a number presses one.
+add_task(async function with_text_filtering_the_frames_targets_get_numbers_and_no_text() {
+  VimmaHost.configure({ hintFilter: "text" });
+  try {
+    await withFramedPage(async (browser, frame, activated) => {
+      const hints = await startHints(["f"]);
+      const inFrame = hints.hints.filter((h) => h.target.bc === frame);
+      Assert.equal(inFrame.length, MENU_TARGETS.length, "a number on each of the menu's targets");
+      for (const h of inFrame) {
+        Assert.ok(/^[0-9]+$/.test(h.label), `${h.label} is a number`);
+        Assert.equal(h.target.text, undefined, "no text of the frame reached the parent");
+      }
+      const centres = await centresInFrame(browser, frame, ["pick"]);
+      const pick = /** @type {{ label: string }} */ (hintAt(hints, frame, centres.pick));
+      for (const c of pick.label) EventUtils.synthesizeKey(c);
+      Assert.equal(await activated(), "pick", "the number pressed the menu's button");
+    });
+  } finally {
+    VimmaHost.configure({ hintFilter: "label" });
+  }
+});

@@ -6,9 +6,12 @@
 // it dispatches, with what the dispatcher made of it; about:vimma reads them. One per app.
 // Text typed in insert mode or on the command line is not kept: a plain key there is recorded
 // as "·", so a password or a URL typed into a field never reaches the page or a `:bug` report.
+// So is a key that types into a hint filter (docs/specs/hint-text-filter.md decision 18): the
+// filter is words of the page the user is reading.
 
 import { describeOutcome } from "../core/report.mjs";
 import { formatKey } from "../core/keys.mjs";
+import { isFilterKey } from "../core/hints.mjs";
 
 /** @import { Chord } from "../core/keys.mjs" */
 /** @import { DispatchResult } from "../core/dispatcher.mjs" */
@@ -25,14 +28,17 @@ export const KeyLog = {
    * @param {string} mode  the mode the key was dispatched in
    * @param {Chord} chord
    * @param {DispatchResult} result
+   * @param {{ filtering?: boolean }} [options]  `filtering`: a hint session with text filtering,
+   *   whose filter keys are kept as "·"
    */
-  record(mode, chord, result) {
+  record(mode, chord, result, { filtering = false } = {}) {
     const typed =
-      (mode === "insert" || mode === "command") &&
-      !chord.ctrl &&
-      !chord.alt &&
-      !chord.meta &&
-      [...chord.key].length === 1;
+      ((mode === "insert" || mode === "command") &&
+        !chord.ctrl &&
+        !chord.alt &&
+        !chord.meta &&
+        [...chord.key].length === 1) ||
+      (filtering && mode === "hint" && isFilterKey(chord));
     events.push({ key: typed ? "·" : formatKey(chord), mode, outcome: describeOutcome(result) });
     if (events.length > KEY_LOG_SIZE) events.shift();
   },

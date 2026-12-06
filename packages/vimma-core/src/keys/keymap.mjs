@@ -364,7 +364,9 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
 
   // [modal.<mode>] layer: user entries are merged over default entries per sequence.
   for (const key of Object.keys(userModal)) {
-    if (["leader", "timeout_ms", "hint_chars", "insert_editing"].includes(key)) continue;
+    if (["leader", "timeout_ms", "hint_chars", "hint_filter", "insert_editing"].includes(key)) {
+      continue;
+    }
     if (!isKeymapTable(key)) {
       throw new KeymapError(
         `unknown mode "${key}"`,

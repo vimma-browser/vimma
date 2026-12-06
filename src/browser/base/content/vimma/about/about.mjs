@@ -225,7 +225,11 @@ function render(d) {
     d.keys.length
       ? el("ol", {}, ...d.keys.map((k) => el("li", { title: k.mode }, `${k.key} → ${k.outcome}`)))
       : el("p", { class: "muted" }, "No keys yet."),
-    el("p", { class: "muted" }, "Plain keys typed in insert or command mode show as ·."),
+    el(
+      "p",
+      { class: "muted" },
+      "Plain keys typed in insert or command mode, or into a hint filter, show as ·.",
+    ),
   );
 
   const c = d.config;
