@@ -714,7 +714,6 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     // them, and as a server that folds case and drops invisible characters routes it.
     for (const p1 of [
       "%6Frders%2562",
-
       "OrDers",
       "oRders",
       "PaYment",
