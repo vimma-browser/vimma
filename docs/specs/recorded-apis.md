@@ -145,7 +145,8 @@ agent-apis to be in force.
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
-   request is observed.
+   request is observed. (Since changed: the mark reads `● rec shop 9 seen`, and a stopped
+   recording that is not kept yet has a quiet mark of its own, `○ shop not kept`; decision 65.)
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
    at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
@@ -762,7 +763,8 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     `allowed (writes of post-api-basket-lines, 3 of 50)`, a notice with the method, the whole
     address and its number, `shop POST https://shop.example/api/basket/lines (allowed, 3 of
 50)`, the same text as a transcript line in Vimma's chat, the status bar's
-    `▲ shop post-api-basket-lines 47 left`, and a line in `:mcp`. (Since changed: a line
+    `▲ shop post-api-basket-lines 47 left` (since changed: `▲ shop 47 more writes`, decision
+    65), and a line in `:mcp`. (Since changed: a line
     that is stored with the conversation names a parameter that Vimma filled in or fetched
     without its value; behaviours 61 and 63.) The notice after `m` says
     whose sign-in the writes use, in the words of behaviour 25:
@@ -3634,6 +3636,23 @@ values`, in place of `2 values above`, which named where they were and not what 
     question after every `r`, because a search, the case the label exists for, would then ask
     twice; and skipping the purpose prompt, because a user who wants to say what the service is
     for still has the one place to do so.
+
+65. **The status bar's marks say what they count and what waits.** A running recording's mark
+    reads `● rec shop 3 seen`, because a bare number beside a name was read as a step, a tab
+    or a time. A stopped recording that is not kept yet shows `○ shop not kept` in every
+    window until it is kept or forgotten, with `+1`, `+2` and so on for the others, because
+    the stop's notice goes after a few seconds and the recording is lost at quit without a
+    question. The hollow dot and the dim colour keep it quiet beside the running mark's red;
+    it gives way before the running mark, the cues and the agent segment, and outlasts the
+    page title, as the pop-up cue does. A kept recording's file ends the mark at the next read
+    of the folder, and `:api remove` ends it with the recording. A new recording of a kept
+    service has no such mark, since a file of its name is kept and decision 62 says what its
+    stop does with it. A standing allowance reads `▲ shop 49 more writes` (`+1 allowance` when
+    there are others), not `▲ shop post-api-basket-items 49 left`, because the
+    operation's id is Vimma's word, not the user's, and the question that made the allowance
+    showed its address; `:mcp` still lists each allowance with its operation. Rejected:
+    listing every unkept name, because names of up to 32 characters would push the page out
+    of a 1280-pixel bar.
 
 ## Security and privacy
 

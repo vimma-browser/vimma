@@ -1015,13 +1015,18 @@ export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES) =>
 
 /**
  * The status bar's agent segment while allowances are in force (behaviour 42): the one with the
- * fewest writes left, and how many more there are; null with none.
+ * fewest writes left, and how many more allowances there are; null with none. It names the
+ * service and the writes, not the operation: an id such as `post-api-basket-items` is Vimma's
+ * word, not the user's, and the question that made the allowance showed its address.
  * @param {readonly { left: number, data: unknown }[]} allowances
  */
 export function allowanceStatus(allowances) {
-  if (!allowances.length) return null;
   const first = [...allowances].sort((a, b) => a.left - b.left)[0];
-  const d = /** @type {{ service?: unknown, op?: unknown }} */ (first?.data ?? {});
-  const more = allowances.length > 1 ? ` +${allowances.length - 1}` : "";
-  return `▲ ${String(d.service)} ${String(d.op)} ${first?.left} left${more}`;
+  if (!first) return null;
+  const d = /** @type {{ service?: unknown }} */ (first.data ?? {});
+  // The others are counted as allowances, so that `+1` is not read as one more write.
+  const others = allowances.length - 1;
+  const more = others ? ` +${others} ${others === 1 ? "allowance" : "allowances"}` : "";
+  const writes = first.left === 1 ? "write" : "writes";
+  return `▲ ${String(d.service)} ${first.left} more ${writes}${more}`;
 }
