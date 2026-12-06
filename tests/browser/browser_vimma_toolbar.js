@@ -1227,6 +1227,111 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
   gBrowser.removeTab(tab);
 });
 
+// 5e: Esc closes the notice after an install (issue #2106). Firefox handles no Esc for the app
+// menu's notices, whose panel never takes focus. An add-on that opens its own page on install
+// with a field focused (a password manager's welcome page) leaves the tab in insert mode, as
+// Vimma does not reach extension pages: Esc is then the one key that can close the notice.
+add_task(async function esc_closes_the_addon_installed_notice() {
+  const DELAY = 500;
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["security.notification_enable_delay", DELAY],
+      ["xpinstall.signatures.required", false],
+    ],
+  });
+  const { ExtensionTestCommon } = ChromeUtils.importESModule(
+    "resource://testing-common/ExtensionTestCommon.sys.mjs",
+  );
+  const { ExtensionsUI } = ChromeUtils.importESModule("resource:///modules/ExtensionsUI.sys.mjs");
+  const { AddonManager } = ChromeUtils.importESModule(
+    "resource://gre/modules/AddonManager.sys.mjs",
+  );
+  const ID = "welcome@vimma.test";
+  const xpi = ExtensionTestCommon.generateXPI({
+    manifest: {
+      name: "Vimma Welcome Add-on",
+      version: "1.0",
+      browser_specific_settings: { gecko: { id: ID } },
+      permissions: ["storage"],
+      browser_action: {},
+      background: { scripts: ["background.js"] },
+    },
+    files: {
+      "background.js":
+        "browser.runtime.onInstalled.addListener(() => browser.tabs.create({ url: 'welcome.html' }));",
+      "welcome.html": "<!doctype html><meta charset=utf-8><input id=email autofocus><p>Welcome",
+    },
+  });
+  const notice = () =>
+    /** @type {MozPopupNotification} */ (
+      /** @type {Element | null} */ ($("appMenu-addon-installed-notification"))
+    );
+  const installTab = await openPage();
+
+  // Installed as a user does: the file opened in a tab, its prompt answered with y.
+  const asked = BrowserTestUtils.waitForEvent(PopupNotifications.panel, "popupshown");
+  BrowserTestUtils.startLoadingURIString(installTab.linkedBrowser, PathUtils.toFileURI(xpi.path));
+  await asked;
+  await until(() => shows(hintOf(promptEl())), "the install prompt is armed");
+  const shown = BrowserTestUtils.waitForEvent(PanelUI.notificationPanel, "popupshown");
+  EventUtils.synthesizeKey("y");
+  await shown;
+  await until(
+    () => gBrowser.selectedBrowser.currentURI.spec.startsWith("moz-extension:"),
+    "the add-on opens its welcome page",
+  );
+  await until(() => VimmaHost.status(window).mode === "insert", "its field has focus");
+  await until(() => shows(hintOf(notice())), "the notice is armed");
+  Assert.equal(found(hintOf(notice())).textContent, "Esc ok", "the hint offers Esc");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => !PanelUI.isNotificationPanelOpen, "Esc closes the notice");
+  Assert.ok(await AddonManager.getAddonByID(ID), "and the add-on stays installed");
+  BrowserTestUtils.removeTab(gBrowser.selectedTab);
+  // The install left the tab on the add-on's file; the rest runs on a page of its own.
+  gBrowser.removeTab(installTab);
+  const tab = await openPage();
+
+  // In normal mode Esc closes it too, once armed, as y does.
+  await focusContent(tab.linkedBrowser);
+  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  const addon = /** @type {TestAddon} */ (await AddonManager.getAddonByID(ID));
+  let open = BrowserTestUtils.waitForEvent(PanelUI.notificationPanel, "popupshown");
+  let done = ExtensionsUI.showInstallNotification(tab.linkedBrowser, addon);
+  await open;
+  EventUtils.synthesizeKey("KEY_Escape");
+  await wait(DELAY / 4);
+  Assert.ok(PanelUI.isNotificationPanelOpen, "Esc before the notice is armed closes nothing");
+  await until(() => shows(hintOf(notice())), "armed");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await done;
+  await until(() => !PanelUI.isNotificationPanelOpen, "Esc closes the notice in normal mode");
+
+  // From a field of a page Vimma reaches, Esc leaves the field first and the notice stays. The
+  // user clicks the field: a field the page focuses by itself keeps normal mode.
+  open = BrowserTestUtils.waitForEvent(PanelUI.notificationPanel, "popupshown");
+  done = ExtensionsUI.showInstallNotification(tab.linkedBrowser, addon);
+  await open;
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const input = content.document.createElement("input");
+    input.id = "field";
+    content.document.body.prepend(input);
+  });
+  await BrowserTestUtils.synthesizeMouseAtCenter("#field", {}, tab.linkedBrowser);
+  await until(() => VimmaHost.status(window).mode === "insert", "insert mode");
+  await until(() => shows(hintOf(notice())), "armed");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => VimmaHost.status(window).mode === "normal", "Esc leaves the field");
+  Assert.ok(PanelUI.isNotificationPanelOpen, "and leaves the notice open");
+  await until(() => shows(hintOf(notice())), "armed again");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await done;
+  await until(() => !PanelUI.isNotificationPanelOpen, "the next Esc closes it");
+
+  await addon.uninstall();
+  await SpecialPowers.popPrefEnv();
+  gBrowser.removeTab(tab);
+});
+
 // 6: the site's identity panel (Firefox's trust panel, or the identity panel where that is
 // off) opens with a click on the site's identity in the prompt bar, hangs from it and keeps the
 // prompt bar up while open. The minimal bar has no identity to click; the full toolbar has.

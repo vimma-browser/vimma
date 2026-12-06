@@ -1593,8 +1593,11 @@ other prompts in that panel, such as "Save password?" (`y` saves, `n` is Not now
 After the install, the "<name> was added" notice takes `y` for OK, and `p` pins the add-on's
 button to the toolbar, or unpins it, as its "Pin extension to toolbar" checkbox does; its line
 reads `y ok · p pin extension to toolbar · Tab buttons`. `Tab` moves focus onto that checkbox,
-where `Space` toggles it. The same half-second wait applies. `n` keeps its usual meaning while
-the notice is open, since the notice has nothing to decline.
+where `Space` toggles it. `Esc` closes the notice too, as OK does. The same half-second wait
+applies. `n` keeps its usual meaning while the notice is open, since the notice has nothing to
+decline. When the add-on opens its own page, as password managers do with their welcome page,
+that page keeps your keys (Vimma does not reach extension pages): the line then reads `Esc ok`,
+and `Esc` closes the notice.
 Firefox's pop-up blocked bar takes `y`, `n` and `Esc` with the same rules
 ([Blocked pop-ups](#blocked-pop-ups)), and its other bars over a page take `Tab` and `Esc`
 ([Other notification bars](#other-notification-bars)).
