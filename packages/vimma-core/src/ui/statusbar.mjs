@@ -114,6 +114,8 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  * @property {{ name: string, count: number } | null} [recording]  a recording of a site's
  *   requests runs: its name and the operations seen so far (docs/specs/recorded-apis.md
  *   behaviour 3)
+ * @property {readonly string[]} [unkept]  the names of stopped recordings that are not kept yet,
+ *   sorted (docs/specs/recorded-apis.md behaviour 3)
  */
 /**
  * A hint session (docs/specs/follow-link-switch.md decision 8): its action, and the first label
@@ -391,6 +393,8 @@ function seg(s) {
 
 /** The recording mark's glyph: a record button's dot, with the word `rec` beside it (m7-a11y). */
 const RECORDING_GLYPH = "●";
+/** A stopped recording not kept yet: the record button's dot, hollow, as nothing runs. */
+const UNKEPT_GLYPH = "○";
 
 /**
  * Every segment the input calls for, untruncated, in on-screen order (left side, then right).
@@ -426,6 +430,7 @@ export function statusSegments(input) {
     downloads = null,
     tabLineHasTab = false,
     recording = null,
+    unkept = [],
   } = input;
   /** @type {Segment[]} */
   const left = [];
@@ -616,7 +621,8 @@ export function statusSegments(input) {
     right.push(
       seg({
         id: "recording",
-        text: `${RECORDING_GLYPH} rec ${name} ${count}`,
+        // `seen`, so that the count is not read as a step, a tab or a time.
+        text: `${RECORDING_GLYPH} rec ${name} ${count} seen`,
         label: `recording ${name}, ${count} ${count === 1 ? "operation" : "operations"} seen`,
         fg: "--vimma-text-red",
         side: "right",
@@ -629,6 +635,29 @@ export function statusSegments(input) {
         min: textWidth(`${RECORDING_GLYPH} rec${ELLIPSIS}`),
         cut: "end",
         keep: true,
+      }),
+    );
+  }
+  // A stopped recording waits in memory until it is kept, and Vimma's quit loses it: the mark
+  // says so quietly, without the colour of a running one. The name recording again has the
+  // running mark.
+  const waiting = unkept.filter((n) => n !== recording?.name);
+  if (waiting.length) {
+    const [first] = waiting;
+    const more = waiting.length > 1 ? ` +${waiting.length - 1}` : "";
+    right.push(
+      seg({
+        id: "unkept",
+        text: `${UNKEPT_GLYPH} ${first} not kept${more}`,
+        label:
+          waiting.length > 1
+            ? `recordings ${waiting.slice(0, -1).join(", ")} and ${waiting.at(-1)} not kept: ` +
+              ":api lists them"
+            : `recording ${first} not kept: :api lists it`,
+        fg: "--vimma-fg-dim",
+        side: "right",
+        // Outlasts the title (5), as the pop-up cue does: what it warns of cannot be undone.
+        priority: 4.6,
       }),
     );
   }

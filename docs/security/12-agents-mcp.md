@@ -3080,7 +3080,7 @@ unknown`), and when Vimma quits: it lives in the gate's queue in memory beside t
 https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for a
   conversation of Vimma's own agent, whose transcript shows the same text, and the status
   bar's agent segment shows the allowance with the writes it has left
-  (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
+  (`▲ github 7 more writes`); `:mcp` lists each allowance with its count. No agent
   command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
   proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
   notice that says what it lets an agent do. The agent instructions and `vimma_api_call`'s
