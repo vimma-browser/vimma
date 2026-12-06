@@ -208,8 +208,9 @@ to RA8 and RA12 hold as they are written.
   same way. A keep **never** turns on a write the question did not list: a kept widening
   sets `write = true` only when it adds a write to an `only` that held none, and its hint
   names `:api keep` with `writes on` whenever it adds a write and `write` is `true` after
-  the keep. A try **never** writes, and each write still asks
-  (M89).
+  the keep. A try **never** writes, nor does an operation a tried widening adds until you keep
+  it, also when the kept file has writes on: its write is a tool error, never a write's
+  question (behaviour 19). Each write still asks (M89).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
   to read, so nobody can see what it does): each stays a write and asks as a write does (M89),
@@ -249,6 +250,7 @@ to RA8 and RA12 hold as they are written.
   [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a_tried_widening_refuses_the_write_it_adds`](../../tests/browser/browser_vimma_api_record_call.js),
   [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
   A recording that still runs is refused in core alone until the recorder runs one.

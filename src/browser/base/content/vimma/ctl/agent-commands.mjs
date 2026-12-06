@@ -1104,8 +1104,12 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   const op = (service.only ?? []).includes(args.operation)
     ? rc.index.operations.find((o) => o.id === args.operation)
     : undefined;
-  // agent-apis behaviour 31: a try reads only.
+  // agent-apis behaviour 31: a try reads only; behaviour 19: so does an operation that only a
+  // widening this agent tries adds, until the user keeps it.
   if (op && !isRead(op) && tried) return refuse("invalid-args", triedReadsOnly(name, op.id));
+  if (op && !isRead(op) && ApiHost.isWidenedOnly(name, conn, op.id)) {
+    return refuse("invalid-args", widenedReadsOnly(name, op.id));
+  }
   /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
   let request;
   try {
@@ -2106,6 +2110,15 @@ const triedReadsOnly = (name, /** @type {string} */ what) =>
   `:api keep ${name} and turn on its writes, if they want this`;
 
 /**
+ * A write that only a widening the agent tries adds (recorded-apis behaviour 19), with what the
+ * user does to give it writes: the keep turns them on or names `:api set` (behaviour 18).
+ * @param {string} name @param {string} id
+ */
+const widenedReadsOnly = (name, id) =>
+  `${id} is in ${name} only through a widening the user is trying, which reads only: it ` +
+  `changes something. Tell the user to keep the widening with :api keep ${name}, if they want this`;
+
+/**
  * Counts one save of `conn` against SAVE_RATE and SAVES_PER_CONNECTION (agent-export behaviour
  * 12), before anything is checked, asked or sent, whether then answered yes or no; a `save_as`
  * counts as a vimma_save does, so that a granted agent cannot raise save questions, each holding
@@ -2428,6 +2441,9 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
     if (e instanceof ApiAgentError) return refuse("invalid-args", e.message);
     throw e;
   }
+  // Behaviour 19: a batch holds writes only, and a widening's own operations read only until kept.
+  const widened = requests.find((r) => ApiHost.isWidenedOnly(name, conn, r.operation));
+  if (widened) return refuse("invalid-args", widenedReadsOnly(name, widened.operation));
   const entries = requests.map(
     (r) =>
       /** @type {import("../core/openapi-index.mjs").Operation} */ (

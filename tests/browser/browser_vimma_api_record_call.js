@@ -760,6 +760,49 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
   });
 });
 
+// Behaviour 19, agent-apis behaviour 55: a widening tried on a kept file with writes on reads
+// only until it is kept: a write it adds is refused alone and in a batch, before anything is
+// asked or sent, while the kept file's own write still asks and is sent after a yes.
+addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
+  await withKeptShop(
+    { keep: { only: [...READS, LIST_WRITE], write: true, list: true } },
+    async () => {
+      await signInShop(shopAgentContainer(), "ann");
+      const c = await agentClient();
+      await grant(c);
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: "weekly groceries",
+        only: [LIST_PATCH],
+      });
+      const q = await proposalQuestion(c, id);
+      Assert.ok(q, "the widening is asked");
+      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      Assert.equal((await c.response(id)).result?.widened, "shop");
+      const patch = { operation: LIST_PATCH, args: { p1: "1" }, body: { quantity: 2 } };
+      const one = await c.call("agent-api-call", { service: "shop", ...patch });
+      Assert.equal(one.error?.code, "invalid-args");
+      Assert.stringContains(one.error?.message ?? "", "reads only");
+      Assert.stringContains(one.error?.message ?? "", ":api keep shop");
+      const batch = await c.call("agent-api-call", {
+        service: "shop",
+        calls: [listWrite(1), patch],
+      });
+      Assert.equal(batch.error?.code, "invalid-args");
+      Assert.stringContains(batch.error?.message ?? "", "reads only");
+      Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+      // The kept file's own write is as it was: asked, and sent after the yes.
+      const kept = c.request("agent-api-call", { service: "shop", ...listWrite(1) });
+      await until(() => AgentGate.waiting.length > 0, "the kept write asks");
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      Assert.equal((await c.response(kept)).result?.status, 200);
+      Assert.deepEqual(await usersSeen(), ["ann"], "the kept write was sent");
+      c.close();
+    },
+  );
+});
+
 // Behaviour 65, decision 59, RA9: a read's path arguments are read for behaviour 8's words as
 // the address they make, as a recording reads an address: one that a recording would leave out
 // is refused before anything is asked or sent, under a grant too; a product's id still reads.
