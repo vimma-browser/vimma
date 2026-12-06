@@ -904,6 +904,23 @@ describe("fitTabLine, widths and labels: exact edges", () => {
     expect([fit.before, shown(fit), fit.after]).toEqual([2, [3, 4], 0]);
   });
 
+  test("a hold that fits only without its hidden counts' marks is dropped", () => {
+    // The run t2 to t4 with ‹1 and 8› takes 60 columns (above); at 59 it cannot be kept, and the
+    // line fits around the current tab as it would without a hold.
+    const hold = { first: "t2", last: "t4" };
+    const fit = fitTabLine(pages(12, 4), { width: 59, nameWidth: 14, hold });
+    expect(lineWidth(fit)).toBeLessThanOrEqual(59);
+    expect(fit).toEqual(fitTabLine(pages(12, 4), { width: 59, nameWidth: 14 }));
+  });
+
+  test("while labels show, an entry takes columns for the letters still to type, not the typed ones", () => {
+    const item = { number: 7, name: "", pane: false, playing: false };
+    // " s 7 ": the label "as" after typing "a".
+    expect(itemWidth({ ...item, label: "as", rest: "s" })).toBe(5);
+    expect(itemWidth({ ...item, label: "as", rest: "as" })).toBe(6);
+    expect(itemWidth({ ...item, label: null })).toBe(3);
+  });
+
   test("the run grows by its right neighbour's width, not its left one's", () => {
     const entries = tabLineEntries(
       [row(1, "a"), row(2, "b", { active: true }), row(3, "a much longer page name")],
@@ -936,6 +953,15 @@ describe("gb labels: exact edges", () => {
     const one = tabLabelKey(s, key("a"));
     expect(one.result).toEqual({ kind: "narrow" });
     expect(tabLabelKey(one.state, key("b")).result).toEqual({ kind: "select", tabId: "t1" });
+  });
+
+  test("a key whose name spells a label cancels: the up arrow never selects the tab labelled up", () => {
+    const s = startTabLabels(["t1", "t2", "t3", "t4"], "up");
+    expect(s.labels.map((l) => l.label)).toContain("up");
+    expect(tabLabelKey(s, key("up"))).toEqual({ state: s, result: { kind: "cancel" } });
+    // Typed one letter at a time, the same label selects its tab.
+    const one = tabLabelKey(s, key("u"));
+    expect(tabLabelKey(one.state, key("p")).result).toEqual({ kind: "select", tabId: "t2" });
   });
 
   test("no tab 0, and gb's labels are drawn upper case, as link hints' are", () => {
