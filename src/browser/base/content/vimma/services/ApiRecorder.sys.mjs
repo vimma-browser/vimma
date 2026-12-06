@@ -627,7 +627,8 @@ function storageOf(r, browser, pageHost) {
 /**
  * The text of the page storage entries `keys` of a top-level page of `https://<host>` in the
  * container `userContextId` (behaviour 71), read from the first tab that shows one, for a call's
- * derived parameter: null when no tab shows such a page, else the entries it holds by key. Read in
+ * derived parameter: null when no tab shows such a page, else the entries it holds by key (none
+ * when it did not answer in STORAGE_MS). Read in
  * the page's own process, since the parent cannot open a page's storage without a document of it.
  * @param {number} userContextId @param {string} host @param {string[]} keys
  * @returns {Promise<Map<string, string> | null>}
@@ -642,8 +643,10 @@ async function pageStorage(userContextId, host, keys) {
       if (tab.userContextId !== userContextId) continue;
       const wg = tab.linkedBrowser?.browsingContext?.currentWindowGlobal;
       if (!ownTopPage(wg, host, userContextId)) continue;
+      // The first such page only: one that does not answer gives no entry, and the call ends
+      // as a missing value, rather than waiting on page after page.
       const got = await reader(/** @type {WindowGlobalParent} */ (wg), keys, STORAGE_MS);
-      if (got instanceof Map) return got;
+      return got instanceof Map ? got : new Map();
     }
   }
   return null;

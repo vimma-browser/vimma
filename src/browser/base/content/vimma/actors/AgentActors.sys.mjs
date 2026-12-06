@@ -14,7 +14,7 @@ import {
   MAX_STORAGE_ENTRIES,
   MAX_STORAGE_ITEM_CHARS,
   MAX_STORAGE_KEYS,
-  storageStrings,
+  storageEntryOk,
 } from "../core/recorded-derive.mjs";
 import { NAME, actorFor } from "./actor-for.mjs";
 import {
@@ -611,8 +611,8 @@ export const AgentActors = {
   /**
    * The page storage of the top-level document `wg` (docs/specs/recorded-apis.md behaviour 71;
    * security RA23), checked like any reply from a content process. Without `keys`, the values a
-   * recording compares (recorded-derive.mjs storageStrings, read again here so that a page's
-   * process cannot hand in more or other entries); with `keys`, the text of each of those entries
+   * recording compares (recorded-derive.mjs storageStrings, each held here to storageEntryOk so
+   * that a page's process cannot hand in more or other entries); with `keys`, the text of each of those entries
    * or null. Null when the page did not answer within `ms`, navigated, or answered malformed.
    * @param {WindowGlobalParent} wg @param {string[] | undefined} keys @param {number} ms
    * @returns {Promise<[string, string, string][] | Map<string, string> | null>}
@@ -632,21 +632,16 @@ export const AgentActors = {
       ]);
       if (raw === "late" || raw === null || typeof raw !== "object") return null;
       if (keys === undefined) {
-        if (!Array.isArray(raw)) return null;
-        /** @type {[string, string][]} */
-        const whole = [];
+        // Each entry checked as the tracker would take it, so that a page's process cannot make
+        // the parent hold more, or longer, strings than a derived value can be.
+        if (!Array.isArray(raw) || raw.length > MAX_STORAGE_ENTRIES) return null;
         /** @type {[string, string, string][]} */
         const out = [];
         for (const e of raw) {
-          if (!Array.isArray(e) || e.length !== 3 || !e.every((x) => typeof x === "string")) {
-            return null;
-          }
-          const [key, field, value] = /** @type {[string, string, string]} */ (e);
-          if (field === "") whole.push([key, value]);
-          else out.push([key, field, value]);
+          if (!Array.isArray(e) || e.length !== 3 || !storageEntryOk(e[0], e[1], e[2])) return null;
+          out.push(/** @type {[string, string, string]} */ ([e[0], e[1], e[2]]));
         }
-        // A whole value is checked as the page's own text again; a field's, by the tracker.
-        return [...storageStrings(whole), ...out].slice(0, MAX_STORAGE_ENTRIES);
+        return out;
       }
       /** @type {Map<string, string>} */
       const out = new Map();

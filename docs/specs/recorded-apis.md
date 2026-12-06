@@ -1665,18 +1665,22 @@ out)`. And:
       what it reads lives where behaviour 63's compared values live, in the parent process
       during the recording only (behaviour 13). A key is named only when its characters are
       a name's (letters, digits and `_ $ @ . : / -`, at most 128) and none of its parts
-      separated by `.`, `:` or `/` reads as data, by the rule of a cookie's name (gap G6);
+      separated by `.`, `:` or `/`, nor any name of its field, reads as data, by the rule of
+      a cookie's name (gap G6); the parent holds each entry a page's process hands over to
+      these rules, and takes at most 256 of them;
     - a header is never described as coming from page storage, because a header a page
       copies from its storage is often a bearer credential, which agent-apis keeps out of
       every agent call;
     - the reader refuses a description whose page storage source names a host that is not
-      one of the site's own, a key outside those characters or a field of more than three
-      names, as it refuses any other malformed source;
+      one of the site's own, a key outside those characters, a field of more than three
+      names, or more than 16 entries of one page, as it refuses any other malformed source;
     - when the agent leaves the parameter out and the caller has a grant, Vimma reads the
       entry where behaviour 63 fetches a value, after step 3 of behaviour 24 and before the
       call's own question, from the first tab of the call's container that shows a
       top-level page of `https://<host>`, in that page's process, and sends it only in that
-      call's request, to the operation's own host. Without such a tab nothing is read or
+      call's request, to the operation's own host. A page that does not answer within 2
+      seconds gives no entry, and the call ends as a missing value without trying another
+      tab. Without such a tab nothing is read or
       sent, and the tool error says where to open the site: `open https://<host> in the agent
 workspace first, or pass it` (in this conversation, for a conversation's call). An
       entry that is gone, is not JSON where a field is named, or holds no value that can be

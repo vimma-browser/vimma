@@ -9,6 +9,7 @@ import {
   derivedParamText,
   derivedParamValues,
   derivedStorage,
+  storageEntryOk,
   storageStrings,
 } from "../src/api/recorded-derive.mjs";
 import {
@@ -136,6 +137,13 @@ describe("RecordingShapes derives a parameter from the page's storage", () => {
     expect(op(shapes).derivedParams).toBeUndefined();
   });
 
+  test("a field whose name reads as data is never named", () => {
+    const item = JSON.stringify({ acct_9f3k2b7d4e1a: { sid: SESSION } });
+    const keyed = (q: string) => search(q, { storage: storageStrings([["accounts", item]]) });
+    const shapes = record(keyed("milk"), keyed("bread"), keyed("eggs"));
+    expect(op(shapes).derivedParams).toBeUndefined();
+  });
+
   test("a cookie of the same value is preferred: it needs no page", () => {
     const cookie: [string, string][] = [["Cookie", `visitor=${SESSION}`]];
     const shapes = record(
@@ -217,6 +225,21 @@ describe("readDescription holds a storage source to a parameter of the site's ow
     expect("error" in got ? got.error : "").toContain(error);
   });
 
+  test("a call reads at most 16 entries of one page", () => {
+    const distinct = Array.from({ length: 17 }, (_, i) => `n${i}`);
+    const wide = readDescription(
+      text({
+        query: distinct,
+        derivedParams: distinct.map((name, i) => ({
+          in: "query",
+          name,
+          from: { storage: `key${i}`, host: "www.shop.example" },
+        })),
+      }),
+    );
+    expect("error" in wide ? wide.error : "").toContain("more than 16 entries of one page");
+  });
+
   test("a header is never derived from page storage", () => {
     const got = readDescription(text({ derived: [{ header: "X-Session-Id", from: FROM }] }));
     expect("error" in got ? got.error : "").toContain(`derived from has an unknown key "storage"`);
@@ -261,6 +284,29 @@ describe("a call's value from the page's storage", () => {
         missing: "sessionId (field id of page storage sessions.grs on www.shop.example)",
       });
     }
+  });
+
+  test("a whole entry that has become a JSON object is missing", () => {
+    const whole: DerivedParam[] = [
+      { in: "query", name: "v", from: { storage: "visitor", host: "www.shop.example" } },
+    ];
+    const storage = new Map([["www.shop.example\u0000visitor", '{"id":"v-0a1b2c3d4e5f"}']]);
+    expect(derivedParamValues(whole, { ...none, storage })).toHaveProperty("missing");
+    storage.set("www.shop.example\u0000visitor", "v-0a1b2c3d4e5f");
+    expect(derivedParamValues(whole, { ...none, storage })).toEqual(
+      new Map([["query v", "v-0a1b2c3d4e5f"]]),
+    );
+  });
+
+  test("storageEntryOk holds a content process's entry to what the tracker takes", () => {
+    expect(storageEntryOk("sessions.grs", "id", SESSION)).toBe(true);
+    expect(storageEntryOk("visitor", "", "v-0a1b2c3d4e5f")).toBe(true);
+    expect(storageEntryOk("sessions.grs", "id", "x".repeat(5000))).toBe(false);
+    expect(storageEntryOk("sessions.grs", "id", "short")).toBe(false);
+    expect(storageEntryOk("a key", "id", SESSION)).toBe(false);
+    expect(storageEntryOk("k", "a.b.c.d", SESSION)).toBe(false);
+    expect(storageEntryOk("k", "a b", SESSION)).toBe(false);
+    expect(storageEntryOk("k", 1, SESSION)).toBe(false);
   });
 
   test("another host's entry of the same key is never read", () => {

@@ -203,6 +203,8 @@ const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
  * cookie's, and the dots, colons and slashes stores put in their namespaced keys.
  */
 export const STORAGE_KEY = /^[A-Za-z0-9_$@.:/-]{1,128}$/;
+/** The page storage entries of one page a call may read (behaviour 71). */
+export const MAX_STORAGE_KEYS_READ = 16;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const MAX_PATH = 2048;
 const MAX_DOCUMENT = 64 * 1024;
@@ -873,7 +875,7 @@ function checkDerivedParams(value, op, where, site) {
     body: (name) => op.kind === "rest" && Object.hasOwn(fields, name),
   };
   const seen = new Set();
-  return value.map((d) => {
+  const checked = value.map((d) => {
     const entry = record(d, `${where} derivedParams`, ["in", "name", "from"]);
     const place = entry.in;
     if (typeof place !== "string" || !PARAM_PLACES.includes(place)) {
@@ -892,6 +894,19 @@ function checkDerivedParams(value, op, where, site) {
     checkSource(entry.from, `${where} derivedParams`, site);
     return /** @type {{ from: Record<string, unknown> }} */ (entry);
   });
+  // A call reads at most this many entries of one page (recorded-derive.mjs MAX_STORAGE_KEYS).
+  /** @type {Map<unknown, Set<unknown>>} */
+  const keysByHost = new Map();
+  for (const { from } of checked) {
+    if (!Object.hasOwn(from, "storage")) continue;
+    const keys = keysByHost.get(from.host) ?? new Set();
+    keys.add(from.storage);
+    keysByHost.set(from.host, keys);
+    if (keys.size > MAX_STORAGE_KEYS_READ) {
+      refuse(`${where} derivedParams reads more than ${MAX_STORAGE_KEYS_READ} entries of one page`);
+    }
+  }
+  return checked;
 }
 
 /**

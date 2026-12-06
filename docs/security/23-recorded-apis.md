@@ -1186,13 +1186,16 @@ to RA8 and RA12 hold as they are written.
   sent it. The recorder reads only that page's `localStorage`, an `https` page on one of the
   site's own hosts in the request's agent container, in the page's own process through
   Vimma's actor, and holds only the values that can be a derived value, bounded per page, in
-  the parent's memory until the stop, as RA12's compared values are; a content process's reply
-  is checked again in the parent. A key is named only when it has a name's characters and no
-  part of it reads as data. A header is **never** described as coming from page storage. The
+  the parent's memory until the stop, as RA12's compared values are; each entry of a content
+  process's reply **must** be checked again in the parent against the rules of a derived value,
+  at most 256 per read, and a reply that breaks them gives none. A key is named only when it
+  has a name's characters and no part of it, nor any name of its field, reads as data; a
+  description reads at most 16 entries of one page. A header is **never** described as coming from page storage. The
   reader **must** refuse a source on a host that is not one of the site's own. At call time,
   under a grant and only for a parameter the agent left out, Vimma reads the entry from a
   top-level page of `https://<host>` (the default port, outside private browsing, not
-  partitioned) open in the call's container, and from no other container, frame or origin;
+  partitioned) open in the call's container, the first such tab only, and from no other
+  container, frame or origin;
   the value goes only into that call's request to the operation's own host, is checked as
   RA17 checks a fetched value, is withheld from the agent as RA17 says, and is never stored.
   Without such a page nothing is read or sent, and the tool error says to open the site.

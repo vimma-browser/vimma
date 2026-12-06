@@ -23,7 +23,7 @@
  * Pure: RecordingShapes (recorded-shape.mjs) feeds it each observed request.
  */
 import { tokenHeaderProblem } from "../config/apis-file.mjs";
-import { STORAGE_KEY } from "./recorded-description.mjs";
+import { MAX_STORAGE_KEYS_READ, STORAGE_KEY } from "./recorded-description.mjs";
 
 /** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.mjs" */
 /** @import { FieldShape, RecordedOperation } from "./recorded-description.mjs" */
@@ -78,7 +78,7 @@ const SEP = "\u0000";
 /** The page storage entries one page's snapshot reads (behaviour 71). */
 export const MAX_STORAGE_ENTRIES = 256;
 /** The entries a call reads of one page (behaviour 71): its derived parameters', at most. */
-export const MAX_STORAGE_KEYS = 16;
+export const MAX_STORAGE_KEYS = MAX_STORAGE_KEYS_READ;
 /** The longest entry read as JSON; a page's larger entries are its data, not a session's id. */
 export const MAX_STORAGE_ITEM_CHARS = 64 * 1024;
 
@@ -130,6 +130,22 @@ function stringsOf(reply) {
   };
   walk(reply, []);
   return out;
+}
+
+/**
+ * Whether one `[key, field, value]` of a page's storage may be compared (behaviour 71): a key
+ * STORAGE_KEY allows, a field of at most PATH_LEVELS names or "" for the whole entry, and a value
+ * that can be a derived value. The parent holds a content process's reply to it.
+ * @param {unknown} key @param {unknown} field @param {unknown} value
+ */
+export function storageEntryOk(key, field, value) {
+  if (typeof key !== "string" || typeof field !== "string" || typeof value !== "string") {
+    return false;
+  }
+  if (!STORAGE_KEY.test(key) || !VALUE.test(value)) return false;
+  if (field === "") return true;
+  const parts = field.split(".");
+  return parts.length <= PATH_LEVELS && parts.every((p) => PATH_PART.test(p));
 }
 
 /**
@@ -316,7 +332,13 @@ export class DerivedTracker {
         const parts = key.split(/[.:/]/);
         if (!STORAGE_KEY.test(key) || !VALUE.test(value)) continue;
         if (!parts.every((part) => part !== "" && this.#nameable(part))) continue;
-        if (field !== "" && !field.split(".").every((p) => PATH_PART.test(p))) continue;
+        // A field's names are judged as a key's are: a store keyed by an account's id names none.
+        if (
+          field !== "" &&
+          !field.split(".").every((p) => PATH_PART.test(p) && this.#nameable(p))
+        ) {
+          continue;
+        }
         const list = stored.get(value) ?? [];
         if (list.length < MAX_SOURCES) list.push(`s${SEP}${pageHost}${SEP}${key}${SEP}${field}`);
         stored.set(value, list);
@@ -663,7 +685,17 @@ function valueOf(from, { cookies, replies, storage }) {
   if ("storage" in from) {
     const text = storage?.get(storageKey(from.host, from.storage));
     if (typeof text !== "string" || text.length > MAX_STORAGE_ITEM_CHARS) return undefined;
-    if (from.field === undefined) return text;
+    if (from.field === undefined) {
+      // An entry that has become a JSON object is not the whole value the recording saw.
+      if (text.startsWith("{")) {
+        try {
+          if (isRecord(JSON.parse(text))) return undefined;
+        } catch {
+          // not JSON: the text is the value
+        }
+      }
+      return text;
+    }
     try {
       return fieldOf(JSON.parse(text), from.field);
     } catch {
