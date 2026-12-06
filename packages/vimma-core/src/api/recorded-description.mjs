@@ -697,11 +697,17 @@ function checkGraphql(value, where) {
  */
 function checkDerived(value, where) {
   if (!Array.isArray(value)) refuse(`${where} derived is not a list`);
+  // One source for a header, as header names go in any case: two would leave which value a call
+  // sends, and which source an export names, to the order of the list.
+  const seen = new Set();
   return value.map((d) => {
     const entry = record(d, `${where} derived`, ["header", "from"]);
     if (tokenHeaderProblem(entry.header) !== null) {
       refuse(`${where} derived header is not a header name a page may set`);
     }
+    const key = /** @type {string} */ (entry.header).toLowerCase();
+    if (seen.has(key)) refuse(`${where} derived names ${quote(entry.header)} twice`);
+    seen.add(key);
     const src = /** @type {Record<string, unknown>} */ (entry.from);
     if (typeof src === "object" && src !== null && Object.hasOwn(src, "cookie")) {
       const from = record(src, `${where} derived from`, ["cookie"]);

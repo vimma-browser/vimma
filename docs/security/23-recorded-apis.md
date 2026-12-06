@@ -21,7 +21,7 @@ runs. An agent connected over MCP, and a conversation of the built-in agent, rea
 recorded service only through `vimma_api_find` and `vimma_api_call`, under the agent gate. Your
 `k` on a proposal turns on the writes its question lists (RA8), `r` also labels the searches
 sent by `POST` that Vimma picked as reads (RA19), and your answer to one question
-for a service decides whether conversations use the agent workspace's sign-in for it (M87).
+for a service decides whether conversations use the agent workspace's sign-in for it (M87). Only your `:api export` writes a recorded description to a file (RA21).
 
 **Groundwork.** A rule below that carries a gap mark is not yet met by code, and the pull request
 that builds it replaces the mark with its tests; RA1 to RA7 are met by the recorder and the
@@ -33,9 +33,9 @@ container's origin attributes carries that container's cookies and no other's (M
 [`each_container_sends_only_its_own`](../../tests/browser/browser_vimma_api_record_probe_cookies.js)
 
 **Built in part.** RA15 to RA20 are the rules for the values a recording keeps, the parameters
-it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70). Of
-them, RA15, RA16 and RA18 are built but for what their gap marks name, RA19 and RA20 are
-built, and RA17 is not. Until the pull request that builds a part replaces its mark with its
+it fetches, what it leaves out and what it says it did not cover (spec behaviours 56 to 70).
+Of them, RA18, RA19 and RA20 are built, RA15 and RA16 are built but for what their gap marks
+name, and RA17 is not. Until the pull request that builds a part replaces its mark with its
 tests, RA5 to RA8 and RA12 hold as they are written.
 
 - RA1. Only you start and approve a recording. `:api record <name>` and `:api record stop` are
@@ -108,15 +108,15 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   persisted-query hash, and the query document only when it holds no string literal. A path
   segment stays literal only when it is 1 to 32 characters of letters, `-` and `_`, or an API
   version (`v2`, `v1.3`: `v` or `V`, one to three digits, up to two dotted parts), and was seen with
-  one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
-  or reply value, a cookie, or the value of any header, but the values RA15 keeps (a script-set
-  `Accept` as a media type, and the values that pass its filter, beside the shapes and never in
-  the description); of the headers a page's script set it keeps the names (behaviours 9 and
-  10, decision 5). A literal seen with three or more values
-  at one place becomes a parameter. A field, query or variable name that reads as data (a dot,
-  digits at two places or more than two, a run of hex with a digit, a mixed case no program
-  name has, or more than 64 names in one object) is not kept: the object is the plain `object`
-  and the query name is dropped. A query name may carry up to three bracketed parts
+  one value in its operation; every other segment becomes a parameter. Vimma **never** keeps a
+  query, body or reply value, a cookie, or the value of any header, but the values RA15 keeps (a
+  script-set `Accept` as a media type, and the values that pass its filter, beside the shapes and
+  never in the description); of the headers a page's script set it keeps the names (behaviours 9 and
+  10, decision 5). A literal seen with three or more values at one place becomes a parameter when
+  their replies hold the same names (RA18). A field, query or variable name that reads as data (a
+  dot, digits at two places or more than two, a run of hex with a digit, a mixed case no program
+  name has, or more than 64 names in one object) is not kept: the object is the plain `object` and
+  the query name is dropped. A query name may carry up to three bracketed parts
   (`filter[q]`) within 64 characters, each part and the whole name held to the same rule, so
   that a part that reads as an id (`sort[<id>]`), or digits spread over parts, are dropped too.
   Of the headers a page's script set, those a call never sends (`browserSetsHeader`: `Range`,
@@ -817,8 +817,19 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js).
   - Literal segments seen with three values at one place (RA5) become a parameter only when
     the replies have the same top-level names, or, for replies that are lists, the same
-    names in their elements; an operation whose lists were always empty joins siblings that
-    agree.
+    names that every element of every request held, kept by RA5's rules for field names
+    (elements with none in common compare as alike); an operation whose lists were always
+    empty joins its list siblings when they agree, and stays apart when they do not. The
+    names must be the same, not alike. The merge reads only names, never a value, and its
+    element names stay in the recording: the description gains no key. Three values of data
+    at one place whose replies differ in a name every element held stay literal in the
+    description, as one or two such values always did (decision 42).
+    [`siblings whose list replies hold other names stay apart with their literal segments`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`siblings whose list replies hold the same names merge into a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`an operation whose lists were empty joins siblings that agree, and only those`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a list and an object at one place stay apart, as replies of other types did`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`sibling_endpoints_with_list_replies_are_separate_operations`](../../tests/browser/browser_vimma_api_record_call.js).
   - A GraphQL operation of unknown type (RA8) is a read when no request of it carried a
     document, each carried a persisted-query hash and every one was a `GET`, and is then
     called by `GET` alone; any other stays a write that cannot be labelled. A request that
@@ -854,9 +865,6 @@ tests, RA5 to RA8 and RA12 hold as they are written.
     [`a list body is read whole: the name past its hundredth element keeps it a write`](../../packages/vimma-core/test/recorded-shape.test.ts).
     A form that posts a GraphQL document is a body Vimma does not send, as a JSON one is:
     [`a form that sends a GraphQL document is a body Vimma does not send (gap G3)`](../../packages/vimma-core/test/recorded-shape.test.ts).
-
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the fourth bullet,
-  on literal segments, is not built. Until it is, RA5 holds as it is written.
 
 - RA19. Only you label a write as a read (RA8). The question of a proposal **may** offer the
   key `r`, which keeps as `k` does and writes to `read_ops` the ids of the proposed searches
@@ -917,12 +925,61 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`the head of a find says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the stop says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/agent-results.test.ts).
 
+- RA21. Only you export a recorded description, and the file holds its shapes and nothing else
+  (spec [recorded-api-export](../specs/recorded-api-export.md), behaviours 1 to 6 and 15,
+  decisions 1, 8, 10 and 15). `:api export <name>` is a command of the command line, which agent
+  keys do not have; it asks nothing, because you typed it. No control-socket command of any role
+  and no MCP tool names an export or takes an argument that asks for one, and an export is no
+  row of `:mcp log` and is told no model. Full control (`:control on`, S13) can type the
+  command as it can any key. The export follows these rules:
+  - **Its only input is the description.** A kept service's `apis/<name>.recorded.json`, read
+    and checked as a call reads it (F11: a link is not followed, a file outside the format is
+    refused with the reader's reason), or the seen list of a stopped recording, or the one a
+    try of it holds. Never the
+    service's file: its `purpose`, `only`, `read_ops`, switches and the values it keeps in
+    `[headers]` and `[defaults]` (RA15, RA16) **must not** reach the document. A list that is
+    still recording, a published service and a file with errors are refused, and nothing is
+    written.
+  - **Names and types only.** The description holds no value (RA5, RA6), and the document
+    writes its ids, hosts, path templates, query, header and field names, JSON types, statuses
+    and the day of the recording by a fixed mapping that infers no format, enum or example. A
+    derived value is its header's name and its source's name (a cookie's, or an operation's id
+    and a field path), never a value (RA12). A body's media type is written without its
+    parameters, which can hold a value of one request (a multipart `boundary`).
+  - **What describes your use stays out.** The host of the page a request came from, a kept
+    `Accept` or `Content-Type`, a GraphQL operation's name, hash, document and variables, the
+    counts of requests seen, excluded and dropped, and what a recording did not cover
+    (behaviour 15).
+  - **A file of yours, written once.** It goes to Firefox's download folder with mode 0600
+    under a new name (` (1)`, ` (2)` …), never replacing a file, and is listed as your own
+    download, without the agent mark; Vimma sends it nowhere. No command reads an OpenAPI
+    document back as a recorded service: the file returns to Vimma only as a published service,
+    whose requests carry no cookie (agent-apis decision 5).
+    [`no command of any role or version names an export`](../../packages/vimma-core/test/control-api.test.ts),
+    [`no API command takes an argument that asks for an export`](../../packages/vimma-core/test/control-api.test.ts),
+    [`no_tool_takes_an_argument_that_asks_for_an_export`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+    [`every string of the document is a fixed word or a string of the description`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`no schema holds a keyword that states a value`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`a media type is written without its parameters, which can hold a value`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`the service's settings and the recording's counts stay out`](../../packages/vimma-core/test/recorded-export.test.ts),
+    [`a_recording_exports_its_shapes_and_none_of_its_values`](../../tests/browser/browser_vimma_api_record_export.js),
+    [`a_kept_service_exports_without_its_kept_values_and_refusals_write_nothing`](../../tests/browser/browser_vimma_api_record_export.js),
+    [`a_list_of_graphql_alone_and_a_feature_off_export_nothing`](../../tests/browser/browser_vimma_api_record_export.js).
+
 **Limits.** These rules do not cover:
 
 - A value inside a short, letter-only path segment, such as a user name in a path, is kept as a
   literal when the recording saw it with one value only (RA5). So is a short letter-only name
   that is data (a map keyed by user names such as `john_doe`), and a bare enum value written
   into a GraphQL document (`user(name: johnsmith)`).
+- An export (RA21) carries what a shape can still hold: a user name kept as a literal path
+  segment and a map keyed by short letter-only data are names of the document like any other,
+  since no rule tells them from names the site's program chose. A file kept in your folder
+  shows them to no one; read an exported file before you pass it on.
+- Every name in an export (paths, field, header and query names) is text the site chose, and
+  pages an agent drove may have chosen it. JSON escaping keeps the file's own structure, but a
+  tool that reads the export (a client generator, documentation, another agent) reads those
+  names as untrusted text, as Vimma treats page text, and must handle them as such.
 - A `GET` that changes state, on a site that misuses the method, runs as a read and is not asked
   each time. That holds for the read Vimma makes for a derived value too (RA12), which may be one
   outside `only`; a write's question names that read by its id, not by its address.

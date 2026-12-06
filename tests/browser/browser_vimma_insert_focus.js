@@ -25,9 +25,14 @@ const LOGIN = ROOT + "file_vimma_insert_autofocus.html";
 const TRAP = ROOT + "file_vimma_insert_trap.html";
 const TAB_FRAME = ROOT + "file_vimma_insert_tab_frame.html";
 const CARET = ROOT + "file_vimma_insert_caret.html";
+const CHAT = ROOT + "file_vimma_insert_chat.html";
+const DIALOG = ROOT + "file_vimma_insert_dialog.html";
 
 /** Vimma's j step, in CSS pixels. */
 const STEP = 60;
+
+/** A bare key with no binding in normal mode: it reaches the page. */
+const UNBOUND = "z";
 
 /**
  * Opens `url` in a new tab with content focus and records the page's keydowns, then runs `fn`.
@@ -1241,4 +1246,142 @@ add_task(async function gi_scrolls_the_caret_at_the_end_of_a_tall_editor_into_vi
       "the caret's line is in view",
     );
   }, CARET);
+});
+
+/**
+ * The text of `#id`, an editor.
+ * @param {XULBrowserElement} browser
+ * @param {string} id
+ */
+function editorText(browser, id) {
+  return SpecialPowers.spawn(
+    browser,
+    [id],
+    (i) => /** @type {HTMLElement} */ (content.document.getElementById(i)).textContent,
+  );
+}
+
+// Behaviour 13 (#2020): a chat composer focuses itself again when it loses focus, at once, in a
+// task or 400 ms later. After Esc the tab stays in normal; the first key the page gets ends the
+// hold, and the composer it was typed into then puts the tab in insert, so the keys after it are
+// typed too rather than run as Vimma's (`d` scrolled the message list).
+add_task(async function a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused() {
+  for (const variant of ["?now", "", "?late"]) {
+    await withPage(async (browser) => {
+      EventUtils.synthesizeKey("i");
+      await waitForMode(browser, "insert");
+      await waitForActive(browser, "composer");
+      EventUtils.sendString("ab");
+      await countFocusins(browser, "composer");
+      await leaveInsert(browser);
+      await waitForPageRefocus(browser, "composer");
+      Assert.equal(VimmaHost._browserMode(browser), "normal", `${variant}: normal after Esc`);
+
+      EventUtils.synthesizeKey(UNBOUND);
+      await waitForMode(browser, "insert");
+      EventUtils.sendString("jd");
+      await TestUtils.waitForCondition(
+        async () => (await editorText(browser, "composer")) === `ab${UNBOUND}jd`,
+        `${variant}: the keys after the page's key are typed`,
+      );
+      Assert.equal(
+        await SpecialPowers.spawn(
+          browser,
+          [],
+          () => /** @type {HTMLElement} */ (content.document.getElementById("messages")).scrollTop,
+        ),
+        0,
+        `${variant}: d did not scroll the list`,
+      );
+    }, CHAT + variant);
+  }
+});
+
+// Behaviour 14 (#2020): a dialog whose Escape listener is on the dialog element, not on the
+// document (Element's ctrl+k search). Esc leaves its field for the dialog, not for the body, so
+// the second Esc, which the page has first, reaches the dialog's listener and closes it.
+add_task(async function esc_esc_closes_a_dialog_that_listens_on_itself() {
+  await withPage(
+    async (browser) => {
+      await waitForActive(browser, "search");
+      await leaveInsert(browser);
+      // Esc's blur has reached the page: the field has lost focus.
+      await TestUtils.waitForCondition(
+        async () => (await activeId(browser)) !== "search",
+        "the field lost focus",
+      );
+
+      EventUtils.synthesizeKey("KEY_Escape");
+      await TestUtils.waitForCondition(
+        () =>
+          SpecialPowers.spawn(
+            browser,
+            [],
+            () => /** @type {HTMLElement} */ (content.document.getElementById("dialog")).hidden,
+          ),
+        "the second Esc closes the dialog",
+      );
+      Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
+    },
+    DIALOG,
+    "insert",
+  );
+});
+
+/**
+ * Esc in the dialog fixture's field, then a key the page gets: the tab stays in normal.
+ * @param {XULBrowserElement} browser
+ */
+async function escThenAPageKeyStaysNormal(browser) {
+  await waitForActive(browser, "search");
+  await leaveInsert(browser);
+  await TestUtils.waitForCondition(
+    async () => (await activeId(browser)) !== "search",
+    "the field lost focus",
+  );
+  EventUtils.synthesizeKey(UNBOUND);
+  Assert.ok(await waitForPageKey(browser, [UNBOUND]), "the page got the key");
+  await SpecialPowers.spawn(browser, [], () => {});
+  Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab stays in normal");
+}
+
+// Decision 36: a dialog that is an editing host is not where Esc leaves focus, or the next key
+// the page gets would put the tab back in insert there (behaviour 13).
+add_task(async function esc_in_an_editable_dialog_leaves_no_editable_focus() {
+  await withPage(escThenAPageKeyStaysNormal, DIALOG + "?editable", "insert");
+});
+
+// Decision 37: the dialog's focus is reported as a recheck, which is never set aside, so on a
+// site whose every focus counts as a text field (`insert = "always"`) a key after Esc leaves the
+// tab in normal.
+add_task(async function esc_in_a_dialog_on_an_always_site_stays_in_normal() {
+  VimmaHost.configure({ sites: [{ match: "example.com", insert: "always" }] });
+  try {
+    await withPage(escThenAPageKeyStaysNormal, DIALOG, "insert");
+  } finally {
+    VimmaHost.configure({ sites: [] });
+  }
+});
+
+// Decision 37 reports only the dialog's own focus as a recheck: a field the page's handler
+// focuses from it is the page's focus after Esc, which a key the page gets then types into
+// (behaviour 13).
+add_task(async function a_field_the_dialog_hands_focus_to_takes_the_keys_after_a_page_key() {
+  await withPage(
+    async (browser) => {
+      await waitForActive(browser, "search");
+      await leaveInsert(browser);
+      await waitForActive(browser, "other");
+      Assert.equal(VimmaHost._browserMode(browser), "normal", "Esc leaves insert");
+      EventUtils.synthesizeKey(UNBOUND);
+      await waitForMode(browser, "insert");
+      EventUtils.sendString("jd");
+      await TestUtils.waitForCondition(
+        async () => (await fieldValue(browser, "other")) === `${UNBOUND}jd`,
+        "the keys after the page's key are typed into the field",
+      );
+    },
+    DIALOG + "?redirect",
+    "insert",
+  );
 });

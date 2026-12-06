@@ -574,7 +574,10 @@ addTidyTask(async function test_a_allows_that_button_on_that_site() {
     () => noticeText() === checkpointNotice(q, true),
     "the notice names the button and the site",
   );
-  Assert.equal(noticeText(), 'allowed "Tarkista toimitus" on example.com for this grant');
+  Assert.equal(
+    noticeText(),
+    'allowed "Tarkista toimitus" on example.com for 50 sends in this grant',
+  );
   Assert.equal(grantEnd(), until0, "the grant is as it was");
 
   by = await backToBasket(c, tab);

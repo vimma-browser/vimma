@@ -564,6 +564,16 @@ export const VimmaActors = {
   },
 
   /**
+   * Asks the focused frame to report its focused element again, as a focusin: the page focused
+   * it while the hold of Esc set its report aside, and a key the user then pressed into the page
+   * ended the hold (docs/specs/insert-focus.md, behaviour 13).
+   * @param {MozBrowser} browser
+   */
+  reportFocus(browser) {
+    actorFor(framesFor(browser)[0])?.sendAsyncMessage("Vimma:ReportFocus");
+  },
+
+  /**
    * Blurs the focused element of the focused frame (Esc in insert). Each blur has a new
    * generation, which the frame's later focus reports carry.
    * @param {MozBrowser} browser

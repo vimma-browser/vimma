@@ -67,6 +67,62 @@ describe("a payment step (C5, C6)", () => {
     expect(hasPayPhrase("Ostoskori: vahvista tilaus →")).toBe(true);
   });
 
+  // mcp-form-count FC2: more of a purchase's last step's words, in the same languages; a
+  // button that only leads to a checkout stays out.
+  test("the words of a purchase's last step are pay phrases", () => {
+    for (const text of [
+      "Confirm and pay",
+      "Order and pay",
+      "Place my order",
+      "Purchase now",
+      "Complete checkout",
+      "Maksa nyt",
+      "Tilaa ja maksa",
+      "Vahvista ostos",
+      "Slutför beställning",
+      "Slutför beställningen",
+      "Lägg beställning",
+      "Skicka beställning",
+      "Bekräfta köpet",
+      "Bekräfta beställningen",
+      "Lägg beställningen",
+      "Skicka beställningen",
+      "Bestellung abschicken",
+      "Bestellung absenden",
+      "BESTELLUNG ABSCHICKEN",
+      "Kauf bestätigen",
+      "Zahlung bestätigen",
+      "Confirmer le paiement",
+      "Commande avec obligation de paiement",
+      "Confirmar compra",
+      "Confirmar pago",
+      "Pedido con obligación de pago",
+    ]) {
+      expect(hasPayPhrase(text), text).toBe(true);
+    }
+  });
+
+  test("a button that only leads to a checkout is not a pay phrase", () => {
+    for (const text of [
+      "Checkout",
+      "Proceed to checkout",
+      "Go to checkout",
+      "Siirry kassalle",
+      "Siirry maksamaan",
+      "Till kassan",
+      "Gå till kassan",
+      "Zur Kasse",
+      "Passer la commande",
+      "Finalizar pedido",
+      "Continue",
+      "Confirm",
+      "Purchase history",
+      "Bestellungen",
+    ]) {
+      expect(hasPayPhrase(text), text).toBe(false);
+    }
+  });
+
   test("a phrase inside another word is not one", () => {
     for (const text of [
       "Payment details",

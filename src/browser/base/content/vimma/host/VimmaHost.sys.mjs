@@ -384,7 +384,7 @@ const browserModes = new WeakMap();
  */
 function setBrowserMode(browser, mode) {
   if (mode !== "insert") explicitInsert.delete(browser);
-  else escapeHold.delete(browser);
+  else endHold(browser);
   pageInsert.delete(browser);
   if ((browserModes.get(browser) ?? "normal") === mode) return;
   if (mode === "insert") insertEntries.set(browser, (insertEntries.get(browser) ?? 0) + 1);
@@ -408,6 +408,23 @@ const explicitInsert = new WeakMap();
  * @type {WeakMap<MozBrowser, number>}
  */
 const escapeHold = new WeakMap();
+
+/**
+ * Tabs whose page focused something while the hold of Esc stood, a focus report the hold set
+ * aside: a key the page gets ends the hold and asks for the focus again (insert-focus
+ * behaviour 13).
+ * @type {WeakSet<MozBrowser>}
+ */
+const heldFocus = new WeakSet();
+
+/**
+ * Ends the hold of Esc in `browser`'s tab, with the focus it set aside.
+ * @param {MozBrowser} browser
+ */
+function endHold(browser) {
+  escapeHold.delete(browser);
+  heldFocus.delete(browser);
+}
 
 /**
  * How many times the user pressed Esc in each tab (countEscape): a key that enters insert
@@ -449,6 +466,7 @@ const normalEscape = new WeakMap();
  */
 function holdAfterEscape(browser) {
   escapeHold.set(browser, topWindowId(browser));
+  heldFocus.delete(browser);
   countEscape(browser);
 }
 
@@ -1634,8 +1652,11 @@ export const VimmaHost = {
     // blur) does not undo it; the user's next focus does.
     const hold = escapeHold.get(browser);
     if (hold !== undefined) {
-      if (user || hold !== topWindowId(browser)) escapeHold.delete(browser);
-      else if (trigger === "focusin") return;
+      if (user || hold !== topWindowId(browser)) endHold(browser);
+      else if (trigger === "focusin") {
+        heldFocus.add(browser);
+        return;
+      }
     }
     // A page moving focus about (a file finder focusing its result list) does not end the
     // explicit insert of `i` or `gi`; a report from a newer top document than its own does.
@@ -1668,7 +1689,7 @@ export const VimmaHost = {
    * @param {MozBrowser} browser
    */
   onUserClick(browser) {
-    escapeHold.delete(browser);
+    endHold(browser);
     noteUserInput(browser);
   },
 
@@ -1980,7 +2001,15 @@ export const VimmaHost = {
     if (!e.defaultPrevented && !escapeSent.has(e)) {
       const browser = this._focusedBrowser(win);
       if (browser && e.key === "Tab" && e.isTrusted) leavingAt.set(browser, ChromeUtils.now());
-      if (browser) escapeHold.delete(browser);
+      // A field the page focused while the hold stood was set aside (onFocusReport): a key the
+      // page gets makes that focus the user's, so the frame reports it again and its field takes
+      // the keys after it (insert-focus behaviour 13). Not Esc, which leaves insert and drops the
+      // set-aside focus; a modifier alone never comes this far (chordFromEvent).
+      if (browser) {
+        const ask = e.key !== "Escape" && heldFocus.has(browser);
+        endHold(browser);
+        if (ask) VimmaActors.reportFocus(browser);
+      }
       if (browser) noteUserInput(browser);
     }
     this._emit(state);

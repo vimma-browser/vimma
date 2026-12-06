@@ -926,11 +926,15 @@ left it. Insert entered with `i` or `gi` lasts until `Esc`, even if the page mov
 going to the page. Insert entered by clicking or tabbing into a field follows the focus: when
 focus leaves the text fields, the tab is back in normal. After `Esc`, a page cannot put you back
 in insert on its own: a dialog that pulls focus back into its field leaves the tab in normal,
-and you return to typing with `i`, a click into the field or `Tab`.
+and you return to typing with `i`, a click into the field or `Tab`. A key Vimma has no binding
+for, typed into such a field (a chat box that keeps its focus), also takes you back to typing:
+it lands in the field and the keys after it follow.
 
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
-or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. `i`,
+or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. In a
+dialog, `Esc` leaves focus on the dialog rather than the page behind it, so a second `Esc`
+closes a dialog that listens for it itself, such as a chat app's search. `i`,
 `gi` and `Esc` typed in quick succession, or sent by a script, keep their order: `gi` then `Esc`
 ends in normal mode with no field focused, and `Esc` then `i` ends in the field, ready to type.
 
@@ -1055,8 +1059,10 @@ Link hints let you click without the mouse. `f` puts a short label on everything
 screen: links, buttons, form fields, and elements the page made clickable (ARIA buttons, tabs and
 menu entries, elements with a click handler), also inside web components and in frames from other
 sites. Each entry of an open menu gets its own label, also when the page puts a click handler on the
-list around them. Things off screen, hidden or covered by something else (a fixed header, a cookie
-banner) get no label. Type a label to pick its target: a link is followed, a button is pressed, a
+list around them, and so does each row or pill of a chat app's lists that shows the pointing-hand
+cursor, though the page handles their clicks on the list. Controls with rounded or clipped
+corners get labels too. Things off screen, hidden or covered by something else (a fixed header, a
+cookie banner) get no label. Type a label to pick its target: a link is followed, a button is pressed, a
 text field gets focus and the tab is in insert mode, and a list box (`<select>`) opens its list.
 The page takes your label as your click: a link that opens a new tab opens it, and a button that
 opens a window or goes full screen does so, without Firefox's pop-up blocker stepping in. Labels
@@ -3807,9 +3813,10 @@ with the rest of your computer.
   itself; a change through an API; and saving a file, among others. A grant
   given for a read therefore also means "let it fetch any address", and an address can carry what
   the agent has read elsewhere. `a always here` on a form's question lets that button on that site
-  send its later forms without asking until the grant ends, whatever text or personal details they
-  carry; a payment, a password, card, one-time-code or file field, a form with more than 64 fields
-  besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a form
+  send up to 50 later forms without asking until the grant ends, whatever text or personal details
+  they carry; a payment, a password, card, one-time-code or file field, a form with more than 64
+  fields besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a
+  form
   whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
   card field on screen and a button worded otherwise, such as `Continue` or an icon) runs under the
   grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
@@ -4040,7 +4047,8 @@ inside an embedded frame that updates the page around it reads as no change.
   on a button that is not a form's, or on a link that leads nowhere but runs the page's script,
   asks as such a form would, showing what was typed
   (`▲ … wants to send what it typed: "Save" on shop.example  street "…"`), with
-  `a always here` for that button on that site; once you allow it, those values do not ask again. A search box (`type=search`) and a small
+  `a always here` for that button on that site, which covers its next 50 sends as on a form;
+  once you allow it, those values do not ask again. A search box (`type=search`) and a small
   quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
   as soon as it changes is not covered.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
@@ -4495,6 +4503,7 @@ never asks for your primary password or keyring.
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
 | `:api token <name> --forget`  | Removes the service's token.                                                                           |
 | `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
+| `:api export <name>`          | Writes a recorded service as an OpenAPI document to your download folder (recorded APIs only).         |
 | `:mcp request`                | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
 ##### The list and a service's view
@@ -4992,6 +5001,42 @@ An agent asks at most 3 times a minute and 10 times on one connection (or in one
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
 yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
 
+##### Exporting a recorded API as OpenAPI
+
+`:api export <name>` writes what Vimma recorded of a site's API as an OpenAPI 3.1 document, so
+that you can read it in any OpenAPI tool, call the same requests from a script or another
+client, or keep it beside your own code when the site is yours. It works for a kept recorded
+service and for a recording shown as `recorded, not kept`, once that recording has stopped:
+
+```text
+exported shop: 14 operations to "shop.openapi.json" in ~/Downloads · 2 left out (GraphQL)
+```
+
+- **Where it goes.** The file goes to your download folder as `<name>.openapi.json`, readable by
+  you alone, and is listed in the downloads picker. A second export never replaces the first: it
+  is `shop.openapi (1).json`.
+- **What it holds.** The shapes the recording kept, as the request and reply schemas: paths,
+  parameter and field names and their JSON types. No value of any request or reply is in it,
+  and nothing of your service file (its purpose, `only`, or the values in `[headers]` and
+  `[defaults]`). A header the site derives, such as an anti-forgery token, is a required
+  parameter that names where its value comes from.
+- **What is left out.** GraphQL operations, which OpenAPI cannot name one by one, and an
+  operation whose method and path another host already has. The notice counts them and the
+  file lists them under `x-vimma-left-out`.
+- **Read it before you pass it on.** A recording can keep a name that is data, such as a user
+  name kept as a path segment, and the site may not allow automated use of what the file
+  describes. Only you can export, and Vimma sends the file nowhere.
+
+To call a site whose API also takes a token, or needs no sign-in, as a published service, name
+the file as its `spec`. Its requests carry no cookie; with your session on the site, the
+recorded service itself is the way.
+
+```toml
+# ~/.config/vimma/apis/shop-api.toml
+spec = "~/Downloads/shop.openapi.json"
+base = "https://shop.example"
+```
+
 #### Keeping agents out of your Vimma profile
 
 Vimma's profiles are in `~/.config/vimma/vimma/` (`~/.vimma/vimma/` on older installs;
@@ -5116,9 +5161,9 @@ ending the one in force:
   is where sign-ups and messages happen. A form that sends only the page's own values, such as a
   basket's product and quantity, runs under the grant like any other click; so does a button whose
   script sends what the agent typed without a form, judged by the same rule. Two gaps:
-  `a always here` on a form's question lets that button on that site send its later forms without
-  asking until the grant ends; and a checkout Vimma does not recognise as one runs under the grant
-  ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
+  `a always here` on a form's question lets that button on that site send up to 50 later forms
+  without asking until the grant ends; and a checkout Vimma does not recognise as one runs under the
+  grant ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
 - **An address on a site the task has not used**: the first time the agent opens an address it
   wrote itself, types into a page, or names a service's description on a site outside its task,
   the question names the site (`· a site this task has not used`), and `y allow this site` lets
@@ -5177,8 +5222,9 @@ grant it had:
   sends no password, card, one-time-code or file field and that Vimma read whole ends its hint
   with `a always here` (`y send it · a always here · n stop`). `a` sends this form and lets the same
   button (the same text, sending to the same address) on the same site send its form without asking
-  until the grant ends, for example a basket button whose form also sends a delivery postcode. The
-  notice says `allowed "Lisää" on shop.example for this grant`, and `:mcp log` marks the row
+  until the grant ends, up to 50 times, for example a basket button whose form also sends a
+  delivery postcode; the next send after those asks again and offers `a` again. The notice says
+  `allowed "Lisää" on shop.example for 50 sends in this grant`, and `:mcp log` marks the row
   `allowed (checkpoint, for the grant)`. A payment never offers `a`, nor does a form with a value
   too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
@@ -5209,8 +5255,12 @@ grant it had:
   `place order`, `confirm order`, `complete purchase` and their Finnish, Swedish, German, French
   and Spanish counterparts (`maksa`, `osta`, `tilaa`, `vahvista tilaus`, `betala`, `köp`,
   `jetzt kaufen`, `zahlungspflichtig bestellen`, `payer`, `commander`, `pagar`, `comprar`, …),
-  as whole words. A button such as `Buy now` that only leads to a checkout asks too; that costs
-  one key. Adding to a basket (`Add to basket`, `Lisää ostoskoriin`) does not ask.
+  and the words of a purchase's last step such as `place my order`, `complete checkout`,
+  `vahvista ostos`, `slutför beställning`, `bestellung abschicken`, `confirmer le paiement` and
+  `confirmar compra`, as whole words. A button such as `Buy now` that only leads to a checkout
+  asks too; that costs one key. A shop's way to its checkout (`Checkout`, `Siirry kassalle`,
+  `Zur Kasse`) does not ask by its words: the step that pays does. Adding to a basket
+  (`Add to basket`, `Lisää ostoskoriin`) does not ask.
 - **What is not recognised.** A page that hides its checkout: no card field on screen and a
   button worded otherwise (`Continue`, an icon with no name). A load of another site is not
   stopped, so a payment provider's or bank's own page, reached through such a button, stops the

@@ -40,6 +40,8 @@ support-files = [
   "file_vimma_insert_autofocus.html",
   "file_vimma_insert_tab_frame.html",
   "file_vimma_insert_trap.html",
+  "file_vimma_insert_chat.html",
+  "file_vimma_insert_dialog.html",
   "file_vimma_frame.html",
 ]
 
@@ -51,6 +53,7 @@ support-files = [
   "file_vimma_hints_menu.html",
   "file_vimma_hints_overlink.html",
   "file_vimma_hints_clipped.html",
+  "file_vimma_hints_delegated.html",
   "file_vimma_consent.html",
 ]
 
@@ -1085,6 +1088,15 @@ support-files = [
 ]
 
 ["browser_vimma_api_record_derived.js"]
+support-files = [
+  "file_vimma_api_record_shop.html",
+  "file_vimma_api_record_shop.sjs",
+  "head_vimma_api_record.js",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_api_record_export.js"]
 support-files = [
   "file_vimma_api_record_shop.html",
   "file_vimma_api_record_shop.sjs",

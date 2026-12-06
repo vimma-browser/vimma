@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_hints.js: controls whose click handler is delegated to an
+   - ancestor, as chat apps render their lists (#2020). Rows are plain `div`s with
+   - `cursor: pointer` under one `click` listener on their list; `div role=row tabindex=-1` rows
+   - under a `mousedown` listener on the document; a pill `span` with `cursor: pointer` handled by
+   - a listener on the body. Text inside a row gets
+   - no label of its own. Each control counts its clicks in `data-clicks`. `?many` adds 2,000 pointer rows. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma hints delegated</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 8px;
+        font: 14px/1.4 sans-serif;
+      }
+      .list > div {
+        cursor: pointer;
+        padding: 4px;
+        border-bottom: 1px solid #ccc;
+        width: 300px;
+      }
+      .pill {
+        cursor: pointer;
+        border: 1px solid #888;
+        border-radius: 8px;
+        padding: 0 6px;
+      }
+      #many > div {
+        cursor: pointer;
+        display: inline-block;
+        width: 18px;
+        height: 12px;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="list" id="chats">
+      <div id="chat-1"><b>Alice</b> <span id="chat-1-text">hello</span></div>
+      <div id="chat-2"><b>Bob</b> see you</div>
+      <div id="chat-3"><b>Carol</b> thanks</div>
+    </div>
+    <div id="rows">
+      <div role="row" tabindex="-1" id="row-1">first row</div>
+      <div role="row" tabindex="-1" id="row-2">second row</div>
+    </div>
+    <p>A reaction: <span class="pill" id="pill">+1</span></p>
+    <div id="many"></div>
+    <script>
+      const count = (el) => (el.dataset.clicks = String(Number(el.dataset.clicks ?? 0) + 1));
+      document.getElementById("chats").addEventListener("click", (e) => {
+        const row = e.target.closest("#chats > div");
+        if (row) count(row);
+      });
+      document.addEventListener("mousedown", (e) => {
+        const row = e.target.closest?.("[role=row]");
+        if (row) count(row);
+      });
+      document.body.addEventListener("click", (e) => {
+        const pill = e.target.closest?.(".pill");
+        if (pill) count(pill);
+      });
+      if (location.search.includes("many")) {
+        const many = document.getElementById("many");
+        for (let i = 0; i < 2000; i++) many.append(document.createElement("div"));
+        many.addEventListener("click", () => {});
+      }
+    </script>
+  </body>
+</html>

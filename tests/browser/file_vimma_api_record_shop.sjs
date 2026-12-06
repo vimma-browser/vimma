@@ -60,6 +60,8 @@
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
 //                                    them (public)
+//   GET    /api/products/{prices,stock,tags}?products=   lists of other names under one path,
+//                                    as one shop answers prices and stock (public)
 //   POST   /checkout/cart/add        { product, qty } into the session's basket, as some shop
 //                                    software puts its basket under `checkout`; 422 on a bad body
 //   POST   /api/metrics, POST /EGO9X1Mg0/t4k1/ZrW8nB   a metrics batch and an anti-bot sensor's
@@ -95,6 +97,15 @@ const PRODUCTS = [
   { id: 8, name: "Pasta", price: { amount: 1.3, currency: "EUR" }, tags: [] },
   { id: 9, name: "Tomatoes", price: { amount: 2.1, currency: "EUR" }, tags: ["vegetable"] },
 ];
+/**
+ * Siblings under one path whose list replies hold other names, as one shop's prices and stock.
+ * @type {Record<string, (p: (typeof PRODUCTS)[number]) => object>}
+ */
+const SIBLINGS = {
+  "/api/products/prices": (p) => ({ productId: p.id, ...p.price }),
+  "/api/products/stock": (p) => ({ productId: p.id, inStock: p.id % 2 === 1 }),
+  "/api/products/tags": (p) => ({ productId: p.id, tags: p.tags }),
+};
 /** Product and basket line ids with a registered path: past the last product, a JSON 404. */
 const IDS = 20;
 /** The words `/api/product-search/` answers: a path handler is registered for each. */
@@ -422,6 +433,11 @@ function api(request, state, body) {
       200,
       PRODUCTS.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name })),
     );
+  }
+  const sibling = SIBLINGS[path];
+  if (sibling && method === "GET") {
+    const ids = params.getAll("products").map(Number);
+    return reply(200, PRODUCTS.filter((p) => ids.includes(p.id)).map(sibling));
   }
   const product = /^\/api\/products\/(\d+)$/.exec(path);
   if (product && method === "GET") {
@@ -768,6 +784,7 @@ function apiPaths() {
     "/api/orders",
     "/api/checkout",
     "/api/products/card",
+    ...Object.keys(SIBLINGS),
     "/checkout/cart/add",
     "/api/metrics",
     "/EGO9X1Mg0/t4k1/ZrW8nB",

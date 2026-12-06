@@ -62,6 +62,9 @@ with `a`, which allows that button on that site for the rest of the grant; payin
    before `a` is ignored: the allowance lasts as long as the grant. Its notice reads
    `allowed "Add to basket" on shop.example for this grant`, and its `:mcp log` row's outcome is
    `allowed (checkpoint, for the grant)`. A payment checkpoint keeps `y pay · n stop`.
+   (Since changed: the allowance covers 50 later sends, and its notice reads
+   `allowed "Add to basket" on shop.example for 50 sends in this grant`;
+   [mcp-form-count](mcp-form-count.md) FC1.)
 5. **The grant's notice says what still asks:**
    `claude-code may use the agent workspace until it quits; paying and sending text or personal details still ask (ctrl+b shift+a ends it)`.
 6. **The pay words stay.** The phrase list of mcp-checkpoints C6 still makes a step a payment
@@ -157,12 +160,14 @@ two-shop scenario.
    the pressed button's and each chosen option's included, longer than the 1024 characters the
    child reads, as for the rest of what K3 counts as not known whole, because an allowance must
    not rest on a form Vimma did not read whole; docs/security/12-agents-mcp.md M28,
-   [#891](https://github.com/vimma-browser/vimma/issues/891).)
+   [#891](https://github.com/vimma-browser/vimma/issues/891).) (Since changed: at most 50 later
+   sends; [mcp-form-count](mcp-form-count.md) FC1.)
 6. **The pay words are only an extra signal (K6),** because a word list can never be complete,
    so it may add a question but never decide that a step is harmless. Card fields shown in any
    frame and the pay phrases stay the payment signals of mcp-checkpoints C6, with "a doubt asks";
    a page that hides a checkout behind a neutral button outside a form is still not recognised,
-   as mcp-checkpoints' threat table says.
+   as mcp-checkpoints' threat table says. (Since changed: more phrases of a purchase's last
+   step; [mcp-form-count](mcp-form-count.md) FC2.)
 
 ## Security and privacy
 

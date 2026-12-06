@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 22 to 28, 31, 33, 65 and 67, decisions 9, 11, 21,
-// 26, 43 and 45.
+// Spec: docs/specs/recorded-apis.md, behaviours 22 to 28, 31, 33, 64, 65 and 67, decisions 9,
+// 11, 21, 26, 42, 43 and 45.
 // A read of a kept recorded service of the fixture shop (head_vimma_api_record.js) is sent from
 // the parent with the cookies of the call's container: the agent workspace's own for an MCP
 // agent, a conversation's own for a conversation, and no other. Under a grant no read asks, the
@@ -803,6 +803,73 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         ["GET /graphql ann 200", "GET /graphql ann 200", "POST /graphql ann 200"],
       );
       Assert.ok(!sent[0]?.query.includes("query="), "a search sends its hash, no document");
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+});
+
+// Behaviour 64, decision 42, RA18: three endpoints under one path whose list replies hold other
+// names (prices, stock and tags of products) are three operations with their literal names, each
+// of which an agent can call, not one operation whose parameter no agent can fill.
+addShopTask(async function sibling_endpoints_with_list_replies_are_separate_operations() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const tab = await openShop();
+      await startShopRecording(tab);
+      for (const [name, ids] of /** @type {const} */ ([
+        ["prices", [1, 2]],
+        ["stock", [1]],
+        ["tags", [3]],
+        ["prices", [4]],
+      ])) {
+        Assert.equal((await shopCall(tab, "productSibling", [name, ...ids])).status, 200, name);
+      }
+      await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+      await typeShopCommand("api record stop");
+      const seen = await untilShopStopped();
+      Assert.deepEqual(
+        seen.description.operations.map((op) => [op.id, op.path, op.read, op.seen]),
+        [
+          ["get-api-products-prices", "/api/products/prices", true, 2],
+          ["get-api-products-stock", "/api/products/stock", true, 1],
+          ["get-api-products-tags", "/api/products/tags", true, 1],
+        ],
+        "each sibling is an operation of its own, under its literal name",
+      );
+
+      const c = await agentClient();
+      await grant(c);
+      const only = ["get-api-products-prices", "get-api-products-stock"];
+      const id = c.request("agent-api-propose", { name: "shop", purpose: "prices", only });
+      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+      Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+      const before = (await shopLog()).length;
+      const prices = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-products-prices",
+        args: { products: "5" },
+      });
+      Assert.equal(prices.result?.status, 200, "the prices are read");
+      Assert.deepEqual(
+        // The reply comes between the delimiters of untrusted content.
+        JSON.parse(String(prices.result?.body).split("\n")[1] ?? ""),
+        [{ productId: 5, amount: 2.79, currency: "EUR" }],
+        "from the prices' own endpoint",
+      );
+      Assert.deepEqual(
+        (await shopLog()).slice(before).map((r) => `${r.method} ${r.path} ${r.query}`),
+        ["GET /api/products/prices products=5"],
+      );
       c.close();
     } finally {
       AgentGate.revoke();
