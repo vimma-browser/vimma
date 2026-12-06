@@ -315,12 +315,15 @@ export function newWindowState(host, win, keymap, env) {
     onMouseDown: (e) => {
       // A press the tab line takes leaves the labels and the focused block as they are
       // (docs/specs/tab-line-mouse.md behaviours 10 and 11).
+      // A click ends the guard after an automatic follow (hint-text-filter decision 10).
+      state.hintGuardUntil = 0;
       if (state.tabLine?.takes(e)) return;
       host._cancelHints(state);
       state.element.leave();
     },
     onWheel: (e) => host._hintsScrolled(state, e),
     hint: null,
+    hintGuardUntil: 0,
     element: new ElementFocus({
       overlay: hintOverlay,
       notify: (text) => state.notice.show(text),

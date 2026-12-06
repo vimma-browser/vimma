@@ -35,6 +35,9 @@
 //                                    without one, as Verkkokauppa's search answers
 //   GET    /api/v2/search?filter[q]=&page[size]=   the same search as JSON:API names it, with an
 //                                    ETag and `no-cache`, so that the browser revalidates it
+//   GET    /api/v2/autocomplete?filter[q]=   and  GET /api/v2/popular-search-terms   its
+//                                    siblings, whose JSON:API replies have the same top-level
+//                                    names, as Verkkokauppa's do
 //   GET    /api/catalog/search?q=    the search in the shop's own media type, as a site that
 //                                    answers only its own type: 401 naming the type unless
 //                                    Accept is application/x.shop.search+json;version=2
@@ -563,6 +566,17 @@ function api(request, state, body) {
       meta: { total: hits.length },
     });
   }
+  if (path === "/api/v2/autocomplete" && method === "GET") {
+    const q = (params.get("filter[q]") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().startsWith(q));
+    return reply(200, {
+      data: hits.slice(0, 3).map((p) => ({ type: "suggestion", id: String(p.id), name: p.name })),
+      meta: { total: hits.length },
+    });
+  }
+  if (path === "/api/v2/popular-search-terms" && method === "GET") {
+    return reply(200, { data: [{ type: "term", id: "1", name: "oat" }], meta: { total: 1 } });
+  }
   const searched = /^\/api\/product-search\/([^/]+)$/.exec(path);
   if (searched && method === "POST") {
     const sent = parsed(body);
@@ -970,6 +984,8 @@ function apiPaths() {
     "/api/session",
     "/api/search",
     "/api/v2/search",
+    "/api/v2/autocomplete",
+    "/api/v2/popular-search-terms",
     "/api/visitor/search",
     "/api/catalog/search",
     "/api/store/search",

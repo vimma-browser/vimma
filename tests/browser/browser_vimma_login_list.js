@@ -384,6 +384,35 @@ add_task(async function the_key_labels_the_managers_list_and_a_label_picks_a_log
   await removeAddon(proton);
 });
 
+// docs/specs/hint-text-filter.md decision 17: in the login key's list every target is the
+// extension frame's and has no text, so a letter matches nothing and is ignored; a number picks.
+add_task(async function with_text_filtering_a_letter_is_ignored_and_a_number_picks() {
+  setManager("auto");
+  VimmaHost.configure({ hintFilter: "text" });
+  const proton = await installManager(PROTON);
+  try {
+    const tab = await openFormInField();
+    const browser = tab.linkedBrowser;
+    await managerFrame(browser, "list.html");
+    const session = await pressForLabels();
+    Assert.equal(session.hints.length, USERS.length, "a number on each entry");
+    Assert.ok(
+      session.hints.every((h) => /^[0-9]+$/.test(h.label)),
+      "numbers, not letters",
+    );
+    EventUtils.synthesizeKey("a");
+    Assert.equal(hints()?.filter, "", "a letter matches no entry and is ignored");
+    Assert.equal(hints()?.hints.length, USERS.length, "every entry keeps its number");
+    const second = session.hints.reduce((a, b) => (b.target.rect.y > a.target.rect.y ? b : a));
+    for (const c of second.label) EventUtils.synthesizeKey(c);
+    await until(async () => (await pageState(browser)).value === USERS[1], "the entry was pressed");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    VimmaHost.configure({ hintFilter: "label" });
+    await removeAddon(proton);
+  }
+});
+
 add_task(async function esc_takes_the_labels_away_and_leaves_the_list() {
   setManager("proton-pass");
   const proton = await installManager(PROTON);

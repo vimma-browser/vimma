@@ -66,6 +66,8 @@ import {
  * @property {string} method
  * @property {string} url  the whole address with its query
  * @property {string} pageHost  the host of the top-level page of the tab that made it
+ * @property {string} [pageUrl]  that page's address, which only the merge of literals reads
+ *   (decision 64)
  * @property {[string, string][]} requestHeaders  every header as sent, Cookie included
  * @property {string} requestContentType  "" when none
  * @property {string | null} requestBody  the upload as text; null when none or over the limit
@@ -231,6 +233,8 @@ const MAX_SHAPE_NAMES = 512;
 const MAX_ARRAY_ELEMENTS = 100;
 /** Gap G1: the different literals at one place that make it a parameter. */
 const MERGE_LITERALS = 3;
+/** The longest page address whose words the merge of literals reads (decision 64). */
+const MAX_ADDRESS_CHARS = 8192;
 /** The longest path observed, and its most segments: a longer one is ignored (G1's merge reads
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
@@ -850,6 +854,7 @@ function readObservation(observation, site) {
     raw.map(isLiteral),
   );
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
+  const pageWords = addressWords(o.pageUrl);
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";
   const bodyText = typeof o.requestBody === "string" ? o.requestBody : null;
   const jsonBody = bodyText !== null && isJsonType(contentType) ? parseJson(bodyText) : undefined;
@@ -897,6 +902,7 @@ function readObservation(observation, site) {
     path,
     method,
     pageHost,
+    pageWords,
     contentType,
     bodyText,
     jsonBody,
@@ -1122,6 +1128,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {boolean} basket  a basket under `checkout`, whose literals are never merged
  * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
  *   DerivedTracker
+ * @property {boolean[]} shown  for each segment, whether a page that sent it showed its literal
+ *   in its address (showsIn), which only the merge of literals reads
  */
 
 /** @param {(string | null)[]} segments */
@@ -1341,6 +1349,8 @@ function heldOf(r) {
     write,
     basket: r.path.basket,
     keys: new Set(),
+    // Only whether each literal shows in the page's address is held, never the address.
+    shown: segments.map((s) => typeof s === "string" && s !== "" && showsIn(s, r.pageWords)),
   };
 }
 
@@ -1620,6 +1630,7 @@ function combine(a, b) {
     write: a.write || b.write,
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
+    shown: a.segments.map((_, i) => Boolean(a.shown[i] || b.shown[i])),
   };
 }
 
@@ -1633,6 +1644,65 @@ function replyNames(h) {
   // The names every element held, not any element's: a field a site leaves out when it has no
   // value (an image on some posts) must not keep three user names literal (decision 42).
   return h.replyItem === null ? null : `array ${[...h.replyItem].sort().join(",")}`;
+}
+
+/**
+ * The words of a page's address, in lower case: the runs of letters and digits of its path, its
+ * query and its fragment (a hash route), each decoded. A literal made of them is data the page
+ * shows, such as a search's words or a user's name (decision 64).
+ * @param {unknown} pageUrl @returns {Set<string>}
+ */
+function addressWords(pageUrl) {
+  /** @type {Set<string>} */
+  const words = new Set();
+  if (typeof pageUrl !== "string" || pageUrl.length > MAX_ADDRESS_CHARS) return words;
+  let url;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return words;
+  }
+  for (const part of [url.pathname, url.search, url.hash]) {
+    const text = decodeSegment(decodeSegment(part.replace(/\+/g, " "))).toLowerCase();
+    for (const w of text.split(/[^\p{L}\p{N}]+/u)) if (w) words.add(w);
+  }
+  return words;
+}
+
+/**
+ * Whether a literal segment shows in a page's address: each of its words, split at `-` and
+ * `_`, is a word of the address.
+ * @param {string} literal @param {Set<string>} words
+ */
+function showsIn(literal, words) {
+  const own = literal.toLowerCase().split(/[-_]+/).filter(Boolean);
+  return own.length > 0 && own.every((w) => words.has(w));
+}
+
+/**
+ * Whether the segment after `before` names one of the API's resources (behaviour 64, decision
+ * 64): right after an API version or `api`, a segment is a word of the site's program, such as
+ * Verkkokauppa's `product-search` beside `autocomplete`, whose JSON:API replies share their
+ * top-level names, and as a parameter an agent would have to guess it.
+ * @param {string | null | undefined} before
+ */
+const namesResource = (before) =>
+  typeof before === "string" && (VERSION_SEGMENT.test(before) || before.toLowerCase() === "api");
+
+/**
+ * Decision 64: siblings right after an API version or `api` stay apart when they are the API's
+ * own resources: each one's requests carry a set of query names of its own, and none of them
+ * shows in the address of a page that sent it. Words that are data (a search's, a user's name)
+ * share their query names, or show in the page's address, and still become a parameter.
+ * @param {Held[]} group @param {number} at
+ */
+function staysApart(group, at) {
+  if (!namesResource(group[0]?.segments[at - 1])) return false;
+  // Each literal its own set of query names: one search paged or sorted once differs from its
+  // siblings in a name only, and must not keep their words.
+  const forms = new Set(group.map((h) => [...h.query].sort().join("&")));
+  if (forms.size < group.length) return false;
+  return !group.some((h) => h.shown[at]);
 }
 
 /**
@@ -1677,6 +1747,7 @@ function mergeLiterals(held) {
       }
       for (const group of groups) {
         if (new Set(group.map((h) => h.segments[at])).size < MERGE_LITERALS) continue;
+        if (staysApart(group, at)) continue;
         const one = group
           .map((h) => ({ ...h, segments: h.segments.map((s, i) => (i === at ? null : s)) }))
           .reduce(combine);

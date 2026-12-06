@@ -127,6 +127,8 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  *   (0.6), docs/specs/tiling-layouts.md; `maxSplits` is `max_splits`,
  *   docs/specs/multiple-splits.md; `newTab` is `new_tab`, docs/specs/new-tab-in-split.md
  * @property {string} hintChars                          `[modal] hint_chars`
+ * @property {"label" | "text"} hintFilter               `[modal] hint_filter`
+ *   (docs/specs/hint-text-filter.md)
  * @property {SiteRule[]} sites                          `[sites."<host>"]` in file order
  * @property {Route[]} routes                            `[[routes]]` in file order
  * @property {{ defaultWorkspace: string | null }} routing  `[routing]`, app-routes
@@ -313,7 +315,12 @@ const PASSWORDS_KEYS = ["save", "fill_on_load", "manager", "fill_command"];
  */
 const MAX_LOGIN_SETTING = 128;
 
-const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "insert_editing"];
+const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "hint_filter", "insert_editing"];
+/**
+ * `[modal] hint_filter` (docs/specs/hint-text-filter.md, behaviour 1): what typing in hint mode
+ * narrows by, the labels or the targets' text.
+ */
+export const HINT_FILTER_MODES = Object.freeze(["label", "text"]);
 const FIREFOX_KEYS = ["disable", "enable"];
 const FIREFOX_DISABLE = 'must be "all" or a list of keys like "ctrl+w"';
 /** The top-level key older files carry: accepted with any value and ignored (#1379). */
@@ -656,6 +663,11 @@ function validate(raw, warnings = []) {
         if (typeof v !== "string") typeError(path, v, "a string");
         else if (!isHintCharset(v)) {
           fail(path, "must be at least 2 distinct characters, none uppercase or whitespace");
+        }
+      } else if (key === "hint_filter") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!HINT_FILTER_MODES.includes(v)) {
+          fail(path, 'must be "label" or "text"', closest(v, HINT_FILTER_MODES));
         }
       } else if (key === "insert_editing") {
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -1572,6 +1584,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       newTab: user.panes?.new_tab ?? "alone",
     },
     hintChars: /** @type {string | undefined} */ (user.modal?.hint_chars) ?? DEFAULT_HINT_CHARS,
+    hintFilter: /** @type {"label" | "text" | undefined} */ (user.modal?.hint_filter) ?? "label",
     sites: (siteOrder ?? Object.keys(user.sites ?? {})).map((match) => ({
       match,
       insert: /** @type {NonNullable<UserConfig["sites"]>} */ (user.sites)[match]?.insert ?? "auto",

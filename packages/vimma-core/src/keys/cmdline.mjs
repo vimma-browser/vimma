@@ -596,9 +596,51 @@ const CANDIDATES = [
 ].map((c) => Object.freeze(c));
 
 /**
+ * What each `:api` subcommand does, by its first word, for the line under its candidate: a list
+ * that said only "API command" left `record` and `export` among a dozen words to guess.
+ * @type {Readonly<Record<string, string>>}
+ */
+const API_SUBCOMMANDS = Object.freeze({
+  list: "list the services",
+  add: "add a service from its OpenAPI address",
+  refresh: "download a service's description again",
+  token: "enter a service's token",
+  set: "change a service's setting",
+  rename: "rename a service",
+  log: "show the agents' calls to a service",
+  confirm: "confirm a service an agent proposed",
+  keep: "keep a tried service",
+  drop: "end a try",
+  remove: "remove a service, or end a try",
+  restore: "bring back a removed service",
+  record: "record the current site's own requests",
+  export: "save a recorded service as an OpenAPI file",
+});
+
+/**
+ * The description of an `:api` candidate (`record stop`, `refresh` alone and `--forget` do
+ * something else than their first word's).
+ * @param {string} words  the candidate after `api `
+ * @returns {string}
+ */
+function describeApi(words) {
+  const w = words.trim();
+  if (w === "record stop") return "end the recording";
+  if (w === "refresh") return "download every description again";
+  if (/^token \S+ --forget$/.test(w)) return "remove a service's token";
+  const verb = w.split(" ")[0] ?? "";
+  // The fallback covers a word added to the host's list before it gets a description here.
+  return Object.hasOwn(API_SUBCOMMANDS, verb)
+    ? /** @type {string} */ (API_SUBCOMMANDS[verb])
+    : "API command";
+}
+
+/**
  * Commands that complete their argument: the list of names the host passes (its key in
- * `args`), or a fixed list core knows (`fixed`), and what a candidate says it is.
- * @type {Readonly<Record<string, { names: string, kind: string, fixed?: readonly string[] }>>}
+ * `args`), or a fixed list core knows (`fixed`), and what a candidate says it is (`kind`, or
+ * `describe` of the candidate when it differs from one to the next).
+ * @type {Readonly<Record<string, { names: string, kind: string, fixed?: readonly string[],
+ *   describe?: (name: string) => string }>>}
  */
 const ARGUMENT_KINDS = Object.freeze({
   addon: { names: "addon", kind: "add-on" },
@@ -627,7 +669,7 @@ const ARGUMENT_KINDS = Object.freeze({
   sitebind: { names: "sitebind", kind: "key or option" },
   workspace: { names: "workspace", kind: "workspace" },
   // docs/specs/agent-apis.md decision 62: its subcommands, with the service names where one goes.
-  api: { names: "api", kind: "API command" },
+  api: { names: "api", kind: "API command", describe: describeApi },
   wsdelete: { names: "workspace", kind: "workspace" },
   wsmove: { names: "workspace", kind: "workspace" },
 });
@@ -639,9 +681,10 @@ const ARGUMENT_KINDS = Object.freeze({
  * @param {string} kind     what a candidate is, for its description
  * @param {string} text  the argument typed so far
  * @param {readonly string[]} names
+ * @param {(name: string) => string} [describe]  a candidate's own description, in place of `kind`
  * @returns {Candidate[]}
  */
-function argumentCandidates(command, kind, text, names) {
+function argumentCandidates(command, kind, text, names, describe) {
   const t = text.trim();
   const ranked = t
     ? names
@@ -657,7 +700,7 @@ function argumentCandidates(command, kind, text, names) {
     Object.freeze({
       value: `${command} ${name}`,
       kind: /** @type {const} */ ("argument"),
-      description: kind,
+      description: describe ? describe(name) : kind,
       label: name,
     }),
   );
@@ -764,7 +807,7 @@ export function completeCommandLine(line, { limit = 20, args = {}, hidden = [] }
     }
     return {
       word,
-      candidates: argumentCandidates(word, spec.kind, text, names).slice(0, limit),
+      candidates: argumentCandidates(word, spec.kind, text, names, spec.describe).slice(0, limit),
     };
   }
   /** @type {Candidate[]} */

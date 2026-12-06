@@ -33,6 +33,7 @@ import {
   hintKey,
   hintLabelCase,
   hintStatus,
+  refilterHints,
   startHints,
 } from "../core/hints.mjs";
 import { chordFromEvent, formatKey, parseKey } from "../core/keys.mjs";
@@ -146,6 +147,8 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
  * @property {ReadonlyMap<number, WindowGlobalParent>} [frames]  the login key's labels on a
  *   password manager's list (docs/specs/keyboard-logins.md, decision 24): the extension frames,
  *   by browsing context id with the document checked, whose targets alone are labelled
+ * @property {boolean} text  numbers and a filter by the targets' text
+ *   (docs/specs/hint-text-filter.md), as `hint_filter` was when the session started
  */
 
 /**
@@ -160,6 +163,13 @@ export const NO_BLOCKS = "no text blocks on screen";
 export const NO_BLOCKS_PDF = "no text blocks here (PDF: use v)";
 
 const DEBUG_PREF = "vimma.debug.keys";
+/**
+ * How long after a filter key picked the last target the keys that go on typing are swallowed,
+ * counted again from each one (docs/specs/hint-text-filter.md decision 10). A pref, as
+ * `vimma.hints.frameTimeoutMs`, so that tests set it and nobody needs a config key for it.
+ */
+const TEXT_FOLLOW_GUARD_PREF = "vimma.hints.textFollowGuardMs";
+const TEXT_FOLLOW_GUARD_MS = 300;
 const MAX_RECORDED = 50;
 const MODIFIERS = /** @type {const} */ (["ctrl", "alt", "shift", "meta"]);
 const MAC = /** @type {{ OS?: string }} */ (Services.appinfo).OS === "Darwin";
@@ -237,6 +247,8 @@ const isRemoteBrowserTarget = (target) =>
  *   end, except for a press the tab line takes
  * @property {(e: WheelEvent) => void} onWheel  a wheel over the page: the labels follow it
  * @property {HintSession | null} hint
+ * @property {number} hintGuardUntil  until when (ChromeUtils.now) plain keys are swallowed after
+ *   a filter key followed the last target (docs/specs/hint-text-filter.md decision 10); 0: none
  * @property {ElementFocus} element  the focused text block (docs/specs/element-focus.md)
  * @property {HintOverlay} hintOverlay
  * @property {Set<() => void>} listeners  told after mode or pending keys may have changed
@@ -820,7 +832,9 @@ function stateOfBrowser(browser) {
  * text fields (docs/specs/key-handling-batch.md).
  * `baseKeymap` is config.toml's, and `keymap` it with `:siteunbind`'s keys until restart
  * (docs/specs/site-unbind-command.md decision 4).
+ * `hintFilter`: what typing in a page's hint mode narrows by (docs/specs/hint-text-filter.md).
  * @type {{ keymap: Keymap | null, baseKeymap: Keymap | null, hintChars: string | undefined,
+ *   hintFilter: "label" | "text",
  *   sites: readonly InsertSiteRule[], configErrors: readonly ConfigError[], configFile: string,
  *   firefox: FirefoxKeySetting, insertEditing: boolean }}
  */
@@ -828,6 +842,7 @@ const settings = {
   keymap: null,
   baseKeymap: null,
   hintChars: undefined,
+  hintFilter: "label",
   sites: [],
   configErrors: [],
   configFile: "config.toml",
@@ -1576,7 +1591,8 @@ export const VimmaHost = {
    * What config.toml sets (m5-config-load), for every window now and every later one. Each
    * field is optional: absent keeps the current value. A new keymap drops a pending sequence
    * and closes the bindings overlay, which is rebuilt from it.
-   * @param {{ keymap?: Keymap, hintChars?: string, sites?: readonly InsertSiteRule[],
+   * @param {{ keymap?: Keymap, hintChars?: string, hintFilter?: "label" | "text",
+   *   sites?: readonly InsertSiteRule[],
    *   configErrors?: readonly ConfigError[], configFile?: string,
    *   firefox?: FirefoxKeySetting, insertEditing?: boolean,
    *   bookmarksRoot?: BookmarksRoot, bookmarklets?: BookmarkletsSetting,
@@ -1589,6 +1605,7 @@ export const VimmaHost = {
     const rootChanged = !!next.bookmarksRoot && next.bookmarksRoot !== bookmarksRoot();
     if (next.bookmarksRoot) setBookmarksRoot(next.bookmarksRoot);
     if (next.hintChars !== undefined) settings.hintChars = next.hintChars;
+    if (next.hintFilter !== undefined) settings.hintFilter = next.hintFilter;
     if (next.insertEditing !== undefined) settings.insertEditing = next.insertEditing;
     if (next.firefox) settings.firefox = next.firefox;
     if (next.sites) settings.sites = next.sites;
@@ -1932,6 +1949,7 @@ export const VimmaHost = {
     }
     // An open menu takes every key, the prefix too, as Firefox's own keys wait for it (#1862).
     if (state.menus.takesKeys()) return;
+    if (this._hintGuard(state, e)) return;
     // A notice shown until the next key goes on any key but a bare modifier, before the key's
     // own action can show another (docs/specs/multiple-splits.md, decision 4).
     if (chordFromEvent(e)) state.notice.keyPressed();
@@ -2077,7 +2095,9 @@ export const VimmaHost = {
     const site = pageSite(state.keymap, this._focusedBrowser(win));
     const result = state.dispatcher.dispatch(mode, chord, context, site);
     // about:vimma's last keys; never a private window's (private-workspace decision 8b).
-    if (!("replay" in result) && !state.private) KeyLog.record(mode, chord, result);
+    if (!("replay" in result) && !state.private) {
+      KeyLog.record(mode, chord, result, { filtering: !!state.hint?.text });
+    }
     // The overlay is modal: in help mode every key is ours, handled or not, so nothing reaches
     // the browser underneath (ctrl+w would close the tab behind it). Hint mode too: every key
     // is a label key or ignored, never the page's. Resize mode too (ADR-014), and the side panel.
@@ -2776,7 +2796,22 @@ export const VimmaHost = {
   _hints(win) {
     const hint = states.get(win)?.hint;
     if (!hint) return null;
-    return { action: hint.action, typed: hint.hs?.typed ?? "", hints: hint.hs?.hints ?? [] };
+    return {
+      action: hint.action,
+      typed: hint.hs?.typed ?? "",
+      hints: hint.hs?.hints ?? [],
+      text: hint.text,
+      filter: hint.hs?.filter ?? "",
+    };
+  },
+
+  /**
+   * Test-only: whether keys typed now would be swallowed after an automatic follow.
+   * @param {BrowserWindow} win
+   */
+  _hintGuarded(win) {
+    const state = states.get(win);
+    return !!state && state.hintGuardUntil > ChromeUtils.now();
   },
 
   /**
@@ -2852,15 +2887,18 @@ export const VimmaHost = {
    * @param {Pick<Action, "id">} action
    * @param {{ restart?: boolean, buffered?: Chord[],
    *   frames?: ReadonlyMap<number, WindowGlobalParent>,
-   *   settled?: (labelled: boolean) => void }} [options]  `restart`: a wheel moved the targets
+   *   settled?: (labelled: boolean) => void, previous?: HintState<HintTarget> }} [options]
+   *   `restart`: a wheel moved the targets
    *   under the labels, which are collected again; `buffered`: keys for the new labels;
    *   `frames`: label only these extension frames (the login key's list, keyboard-logins
    *   decision 24); `settled`: told false when no label was drawn (nothing to label, or the
    *   collection failed), which then says nothing, so the caller does what it would without a
    *   list; and true once the labels are up or the user left hint mode first. Keys typed while
    *   collecting are for the labels, and are dropped with them when there are none.
+   *   `previous`: on a restart, the session before the wheel, whose text filter carries over
+   *   (docs/specs/hint-text-filter.md decision 13).
    */
-  _startHints(browser, action, { restart = false, buffered = [], frames, settled } = {}) {
+  _startHints(browser, action, { restart = false, buffered = [], frames, settled, previous } = {}) {
     const state = stateOfBrowser(browser);
     if (!state) {
       settled?.(false);
@@ -2876,18 +2914,36 @@ export const VimmaHost = {
       settled?.(false);
       return;
     }
+    // A restart keeps the way its session started; a new session follows the setting now.
+    const text = previous ? !!previous.text : settings.hintFilter === "text";
     /** @type {HintSession} */
-    const session = { browser, action: id, hs: null, buffered, ...(frames ? { frames } : {}) };
+    const session = {
+      browser,
+      action: id,
+      hs: null,
+      buffered,
+      text,
+      ...(frames ? { frames } : {}),
+    };
     state.hint = session;
     this._emit(state);
-    VimmaActors.collectHints(browser, id, frames ? { extensionFrames: frames } : undefined)
+    VimmaActors.collectHints(browser, id, {
+      ...(frames ? { extensionFrames: frames } : {}),
+      ...(text ? { filterTexts: true } : {}),
+    })
       .then((targets) => {
         if (state.hint !== session) {
           settled?.(true);
           return;
         }
         try {
-          session.hs = startHints(targets, { action: id, chars: settings.hintChars });
+          session.hs = previous?.text
+            ? refilterHints(previous, targets)
+            : startHints(targets, {
+                action: id,
+                chars: settings.hintChars,
+                filter: text ? "text" : "label",
+              });
         } catch (e) {
           if (!(e instanceof HintError && e.code === "no-targets")) throw e;
           state.hint = null;
@@ -2907,7 +2963,7 @@ export const VimmaHost = {
           this._wheelCheck(state, session, session.wheelAt);
           return;
         }
-        state.hintOverlay.show(browser, session.hs.hints, hintLabelCase(id));
+        this._drawHints(state, session);
         for (const chord of session.buffered.splice(0)) {
           if (state.hint !== session) break;
           this._hintKey(state, chord);
@@ -2982,12 +3038,16 @@ export const VimmaHost = {
         if (moved) {
           const buffered = session.buffered.filter((c) => c.key === "esc");
           const { frames } = session;
-          this._startHints(browser, { id: session.action }, { restart: true, buffered, frames });
+          this._startHints(
+            browser,
+            { id: session.action },
+            { restart: true, buffered, frames, ...(hs.text ? { previous: hs } : {}) },
+          );
           return;
         }
         // Keys are buffered while `wheel`, so `hs` is still the session's.
         session.wheel = false;
-        state.hintOverlay.show(browser, hs.hints, hintLabelCase(session.action));
+        this._drawHints(state, session);
         state.hintOverlay.filter(hs.typed);
         for (const chord of session.buffered.splice(0)) {
           if (state.hint !== session) break;
@@ -2998,6 +3058,53 @@ export const VimmaHost = {
         console.error("vimma: hints after a wheel failed", err);
         if (state.hint === session) this._cancelHints(state);
       });
+  },
+
+  /**
+   * Draws the session's hints: labels on its targets, or, with text filtering, a box on every
+   * target and numbers on those its filter leaves.
+   * @param {WindowState} state
+   * @param {HintSession} session  with its hints collected
+   */
+  _drawHints(state, session) {
+    const hs = /** @type {HintState<HintTarget>} */ (session.hs);
+    if (hs.text) {
+      const all = (hs.all ?? []).map((e) => e.target);
+      state.hintOverlay.showText(session.browser, all, hs.hints);
+    } else {
+      state.hintOverlay.show(session.browser, hs.hints, hintLabelCase(session.action));
+    }
+  },
+
+  /**
+   * The keys typed on after a filter key followed the last target (docs/specs/hint-text-filter.md
+   * decision 10): every key without ctrl, alt or meta within the guard's time of the follow, or
+   * of the last key swallowed, is dropped before anything else sees it, the dispatcher and the
+   * page included. Esc and a chord with a modifier end the guard and go on as usual, so the
+   * user is never locked out; a bare modifier (shift for a capital) changes nothing.
+   * @param {WindowState} state
+   * @param {KeyboardEvent} e
+   * @returns {boolean} whether the key was swallowed
+   */
+  _hintGuard(state, e) {
+    if (!state.hintGuardUntil) return false;
+    const chord = chordFromEvent(e);
+    if (!chord) return false;
+    const now = ChromeUtils.now();
+    if (
+      now >= state.hintGuardUntil ||
+      chord.ctrl ||
+      chord.alt ||
+      chord.meta ||
+      chord.key === "esc"
+    ) {
+      state.hintGuardUntil = 0;
+      return false;
+    }
+    consume(e);
+    state.hintGuardUntil =
+      now + Services.prefs.getIntPref(TEXT_FOLLOW_GUARD_PREF, TEXT_FOLLOW_GUARD_MS);
+    return true;
   },
 
   /**
@@ -3022,8 +3129,19 @@ export const VimmaHost = {
         state.hintOverlay.filter(next.typed);
         this._emit(state); // the hint segment names the first label left
         return;
+      case "renumber":
+        // The filter changed: the targets left are numbered again (hint-text-filter decision 8).
+        state.hintOverlay.relabel(next.hints);
+        this._emit(state);
+        return;
       case "select":
         this._cancelHints(state);
+        // A filter key picked the last target: the rest of the word must not act on the page
+        // it leads to, nor be typed into the field it focuses (hint-text-filter decision 10).
+        if (result.byFilter) {
+          const ms = Services.prefs.getIntPref(TEXT_FOLLOW_GUARD_PREF, TEXT_FOLLOW_GUARD_MS);
+          state.hintGuardUntil = ChromeUtils.now() + ms;
+        }
         if (result.action === "hint.element") {
           // Never followed: the block is focused in its frame and outlined in chrome, where
           // the page sees nothing (element-focus decision 5).
