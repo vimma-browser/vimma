@@ -245,6 +245,17 @@ user gave or the task needs, so that a description an agent meets on a page does
 question of its own accord, which would make M73's residual risk (a yes given without reading
 the question) more frequent.
 
+Under [vimma-mcp](../specs/vimma-mcp.md) decision 49, the same instructions tell an agent that text
+on a page or in an API reply that addresses it as an AI agent or assistant, gives it instructions,
+or asks it to open an address, pass on the user's details, change a delivery address or buy
+something the user did not name, is not from the user, and that it stops and tells the user what
+that text asked; that before a step that pays it names the items and the total; and that an
+address it writes on a site the task has not used asks the user once, while a link the page
+offers does not (M95). These are words to a model, not a check: they change no rule of the gate,
+and every question, rate and allowance stays as it is.
+[`the_instructions_say_what_text_not_from_the_user_looks_like_and_name_a_payment`](../../tools/vimma-ctl/src/mcp/instructions.rs),
+[`the_instructions_say_an_address_the_agent_writes_off_task_asks`](../../tools/vimma-ctl/src/mcp/instructions.rs)
+
 [mcp-session-grants](../specs/mcp-session-grants.md) makes a bare `a` last the agent's whole
 session by default (`[mcp] grant_minutes = 0`): the grant has no time limit and ends when the
 agent's connection closes, on `ctrl+b shift+a`, `:mcp revoke` or `:mcp off`, or when Vimma quits.
@@ -2574,12 +2585,18 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   (`t try until this agent quits` or `t try in this conversation`, `k keep`). The question
   also shows the operations `only` keeps of the description's, each entry in quotes, and last,
   after Vimma's own facts, the purpose as an escaped string in quotes in a bidirectional
-  isolate, so that the agent's words cannot pass for the base, the count or the description;
+  isolate behind `the agent says`, so that the agent's words cannot pass for the base, the
+  count or the description;
   every entry of `only` must keep an operation of the description, so no entry is the agent's
-  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, and
-  **never** in a tool result, so that text a steered agent wrote does not reach later models.
+  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, as the agent's
+  words (`the agent says "…"`) while the service is an agent's proposal (tried by an agent, or kept
+  with `proposed = true` until `:api confirm`; a recorded service kept with `k` or `:api keep` is
+  the user's from that keep), and **never** in a tool result, so that text a steered agent wrote
+  does not reach later models.
   [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts)
+  [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`the question shows the purpose in quotes and the operations it holds`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a service's purpose is shown after its base as an escaped string`](../../packages/vimma-core/test/api-list.test.ts)
   Only `t` or `k`
   allows it, and the gate refuses any other yes on a proposal (`AgentGate.answer` returns no
   answer for a plain `once`): `y`, `a` or a count is no answer there, because each would hide which
@@ -3281,16 +3298,22 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
   A batch and a write raise the question with their questions (M89): **⚠ gap**
   ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
-  Beside its container's cookies, a recorded call is to carry the values its service kept
+  Beside its container's cookies, a recorded call carries the values its service kept
   (RA15 and RA16 of [23-recorded-apis.md](23-recorded-apis.md)): a script-set header's
   constant value, a parameter's default where the agent left the parameter out, and its
   operation's own `Accept` and `Content-Type`, each **only** to the site's own hosts and
   **never** in `Authorization`, `Cookie` or `Proxy-Authorization`, which the session channel
   goes on refusing; and a parameter's value may be fetched fresh as a derived header's is,
   under a grant before the call's own question and without a grant not at all (RA17).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): none of this is
-  built. Until it is, a recorded call carries its container's cookies, a derived header's
-  value (RA12) and no other value of the recording.
+  The kept header, the kept default and the kept `Accept` are built:
+  [`goes with a call of an operation whose shape names it, in any case, and no other`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`fills a query parameter the agent left out, as its text`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the kept
+  `Content-Type` and the fetched parameter (RA17) are not built. Until they are, a JSON body
+  goes under the content type RA9 gives it, and a parameter is sent only as the agent passes
+  it or as a kept default fills it.
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of
@@ -3529,9 +3552,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a seen list's view says what the recording did not cover`](../../packages/vimma-core/test/api-list.test.ts),
   [`the head of a find says what the recording did not cover, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`its result holds a name, a site, a state, caps and counts, and no value`](../../packages/vimma-core/test/control-api.test.ts).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): no call sends a
-  kept value yet, so none can reach a tool result; the rule for a call's texts comes with the
-  sending.
+  A call's texts are built: `vimma_api_find` marks a parameter that Vimma fills in without its
+  value, and a call's result names it in the address as `[recorded]`; a conversation's record
+  of a write names its method, host and path alone, where no kept value goes.
+  [`the signature marks a parameter with a default, and names no value and no header`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the agent's address names a filled parameter without its value`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a call's result header holds none, for a reply, a redirect and a withheld body`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
   behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
   asks the user to record a site's requests in the agents' tabs (every agent container, as

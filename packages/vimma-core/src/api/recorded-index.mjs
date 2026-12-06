@@ -44,6 +44,8 @@ import { hashByGet } from "./recorded-description.mjs";
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
  * @property {string} [accept]  the `Accept` a call sends in place of Vimma's own (behaviour 56)
+ * @property {string[]} headers  the names of the headers the page's script set, with which a
+ *   kept `[headers]` value of the same name is sent (behaviour 61)
  * @property {readonly DerivedValue[]} derived
  * @property {string} shape  the operation as the diff of behaviour 30 compares it (callShape),
  *   with the same of each read its derived values come from: a standing allowance keeps it, and
@@ -237,11 +239,13 @@ function typeText(shape) {
  * Appends a shape's fields as indented lines, SCHEMA_LEVELS deep, as the converter's signature
  * shows a schema's properties: an object's under it, a list of objects' under the list.
  * @param {Record<string, FieldShape>} fields @param {number} level @param {string[]} lines
+ * @param {(name: string) => string} [note]  what ends the line of each of these fields, not of
+ *   the fields below them
  */
-function renderFields(fields, level, lines) {
+function renderFields(fields, level, lines, note = () => "") {
   if (level > SCHEMA_LEVELS) return;
   for (const [name, shape] of Object.entries(fields)) {
-    lines.push(`${"  ".repeat(level)}${name} ${typeText(shape)}`);
+    lines.push(`${"  ".repeat(level)}${name} ${typeText(shape)}${note(name)}`);
     const inner = Array.isArray(shape) ? shape[0] : shape;
     if (inner !== undefined && typeof inner === "object" && !Array.isArray(inner)) {
       renderFields(inner, level + 1, lines);
@@ -250,11 +254,21 @@ function renderFields(fields, level, lines) {
 }
 
 /**
+ * What the signature says of a parameter, a JSON body's top-level field or a variable that a
+ * kept default fills in when the agent leaves it out (behaviour 61): that Vimma sends a value,
+ * never which one.
+ */
+const DEFAULT_NOTE = " (Vimma sends the recorded value when left out)";
+
+/**
  * The signature's detail (behaviour 10 of agent-apis): parameters, the body or a GraphQL
  * operation's variables, and the reply with its status and fields, at most SIGNATURE_CHARS.
  * @param {RecordedOperation} op @param {Param[]} params
+ * @param {ReadonlySet<string>} defaults  the names of the service's `[defaults]`
  */
-function signatureOf(op, params) {
+function signatureOf(op, params, defaults) {
+  /** @param {string} name */
+  const note = (name) => (defaults.has(name) ? DEFAULT_NOTE : "");
   /** @type {string[]} */
   const lines = [];
   for (const [place, title] of /** @type {const} */ ([
@@ -264,20 +278,25 @@ function signatureOf(op, params) {
     const list = params.filter((p) => p.in === place);
     if (list.length === 0) continue;
     lines.push(title);
-    for (const p of list) lines.push(`  ${p.name}${p.required ? "*" : ""} ${p.type}`);
+    // A path parameter takes no default (behaviour 58 keeps no path segment's value).
+    for (const p of list) {
+      const filled = place === "query" ? note(p.name) : "";
+      lines.push(`  ${p.name}${p.required ? "*" : ""} ${p.type}${filled}`);
+    }
   }
   if (op.kind === "graphql" && op.graphql) {
     lines.push(`GraphQL ${op.graphql.type} ${op.graphql.name}`);
     const variables = Object.entries(op.graphql.variables);
     if (variables.length > 0) {
       lines.push("Variables (the body):");
-      for (const [name, type] of variables) lines.push(`  ${name} ${type}`);
+      for (const [name, type] of variables) lines.push(`  ${name} ${type}${note(name)}`);
     }
   } else if (op.body?.type === "json") {
     const type = op.body.contentType ? "JSON sent as text/plain" : "application/json";
     // Decision 51: the fields below are each element's, which the agent sends as a list.
     lines.push(`Body (${type}${op.body.list ? ", an array of objects with these fields" : ""}):`);
-    renderFields(op.body.fields, 1, lines);
+    // A list body takes no default (decision 51), so its elements' fields are never marked.
+    renderFields(op.body.fields, 1, lines, op.body.list ? undefined : note);
   } else if (op.body?.type === "form") {
     lines.push("Body (a form, each value a string, a number or a boolean):");
     renderFields(op.body.fields, 1, lines);
@@ -360,9 +379,10 @@ function shapeOf(op, byId) {
  * One recorded operation as an index entry, with nothing shared with the description.
  * @param {RecordedOperation} op @param {readonly string[]} readOps
  * @param {ReadonlyMap<string, RecordedOperation>} byId  the description's operations
+ * @param {ReadonlySet<string>} defaults  the names of the service's `[defaults]`
  * @returns {Operation}
  */
-function entryOf(op, readOps, byId) {
+function entryOf(op, readOps, byId, defaults) {
   /** @type {Param[]} */
   const params = [
     ...pathNames(op.path).map((name) => ({
@@ -396,6 +416,7 @@ function entryOf(op, readOps, byId) {
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
       : {}),
     ...(typeof op.accept === "string" ? { accept: op.accept } : {}),
+    headers: [...op.headers],
     derived: structuredClone(op.derived),
     shape: shapeOf(op, byId),
   };
@@ -408,7 +429,7 @@ function entryOf(op, readOps, byId) {
     tags: [op.id],
     params,
     body,
-    signature: signatureOf(op, params),
+    signature: signatureOf(op, params, defaults),
     servers: [{ url: `https://${op.host}`, variables: {} }],
     recorded,
   };
@@ -417,12 +438,15 @@ function entryOf(op, readOps, byId) {
 /**
  * The operation index of agent-apis for a recorded description (behaviour 22).
  * @param {RecordedDescription} description
- * @param {{ readOps?: readonly string[] }} [options]  the file's `read_ops`: the writes the user
- *   relabelled as reads (behaviour 20). It never relabels DELETE, PUT, PATCH, or a GraphQL
- *   mutation, subscription or operation of unknown type (gap G10).
+ * @param {{ readOps?: readonly string[], defaults?: readonly string[] }} [options]  `readOps`:
+ *   the file's `read_ops`, the writes the user relabelled as reads (behaviour 20). It never
+ *   relabels DELETE, PUT, PATCH, or a GraphQL mutation, subscription or operation of unknown
+ *   type (gap G10). `defaults`: the names of the service's `[defaults]`, which the signatures
+ *   mark without their values (behaviour 61)
  * @returns {ApiIndex}
  */
-export function recordedIndex(description, { readOps = [] } = {}) {
+export function recordedIndex(description, { readOps = [], defaults = [] } = {}) {
+  const kept = new Set(defaults);
   /** @type {Map<string, RecordedOperation>} */
   const byId = new Map();
   for (const op of description.operations) if (!byId.has(op.id)) byId.set(op.id, op);
@@ -433,7 +457,7 @@ export function recordedIndex(description, { readOps = [] } = {}) {
     servers: [`https://${description.site}`],
     templates: [],
     schemes: [],
-    operations: description.operations.map((op) => entryOf(op, readOps, byId)),
+    operations: description.operations.map((op) => entryOf(op, readOps, byId, kept)),
     dropped: description.dropped,
     truncated: false,
   };

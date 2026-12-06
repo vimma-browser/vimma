@@ -136,7 +136,7 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   The recorder's part, that nothing but these shapes leaves it:
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
   RA15 lets a recording keep a script-set `Accept` and the constant values that pass its
-  filter, beside the shapes; RA16, built for the `Accept` alone, says where they go.
+  filter, beside the shapes; RA16 says where they go.
 - RA6. Raw traffic (addresses with their values, headers, bodies) **must** stay in the parent
   process's memory while the recording runs and be dropped when it stops. It **never** reaches
   the profile, a file, the browser console, `:mcp log`, a tool result or a model. After the stop
@@ -639,8 +639,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`the description reads it back, and refuses one that breaks the rule`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`whatever a script sets, what is kept is tokens joined by , ; = and /`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a_search_in_the_sites_own_media_type_is_kept_and_called`](../../tests/browser/browser_vimma_api_record_keep.js).
-  The second case is built as far as the seen list: the values that pass are held in memory
-  with it, and nothing writes, shows or sends them yet (RA16).
+  The second case is built: the values that pass are held in memory with the seen list, and
+  RA16 says where they are written, shown and sent.
   [`test 1: a value constant in three requests is kept, in two it is not`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a fourth request with another value drops it, and two values in one request too`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`requests are counted across the operations of a host; another host must agree`](../../packages/vimma-core/test/recorded-constants.test.ts),
@@ -743,10 +743,39 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts),
   [`a header by its name in any case, a default by a query, body or variable name`](../../packages/vimma-core/test/recorded-index.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  Where they are sent and what no model is sent are built: a call of a kept service sends its
+  file's values, a tried one its try's, and so does the read that fetches a derived value; a
+  kept header goes only with an operation whose shape names it and is left to a derived
+  value of the same name, a kept default fills only a query parameter, a JSON body's
+  top-level field or a GraphQL variable that the agent left out, never a path segment, a
+  form's field or a field of a JSON list body's elements (spec decision 51), and a table that
+  the reader would refuse refuses the call, naming no value.
+  `vimma_api_find`'s signature marks such a parameter, and a call's result names it in its
+  address as `[recorded]`, also for a redirect and a reply whose body is not shown. The rule
+  against the same read again tells a filled value from the agent's own, so that its refusal
+  never confirms a value the agent guessed.
+  [`goes with a call of an operation whose shape names it, in any case, and no other`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a header the description derives is sent with its derived value, not the table's`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a table that holds a credential's or the browser's header refuses the call`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`fills a query parameter the agent left out, as its text`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`an argument the agent passes is sent as it is`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`fills a top-level field of a JSON body with the table's JSON type`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`fills a GraphQL variable, by POST and by GET`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`fills no path parameter, no form field and no name the shape does not hold`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a default never fills a list body, nor marks its elements' fields (decision 51)`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a table that holds a credential's name or another method refuses the call`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the agent's address names a filled parameter without its value`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a call's result header holds none, for a reply, a redirect and a withheld body`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the rule against the same read tells a filled value from the agent's own`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a table past its cap, or with a name twice, refuses the call`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a default named __proto__ fills a field of that name, never the prototype`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`the signature marks a parameter with a default, and names no value and no header`](../../packages/vimma-core/test/recorded-send.test.ts),
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js),
+  [`a_try_sends_the_values_its_question_showed`](../../tests/browser/browser_vimma_api_record_send.js),
+  [`the_read_for_a_derived_value_carries_the_kept_values`](../../tests/browser/browser_vimma_api_record_send.js).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff of a new
-  recording does not yet list or write values, and a call does not yet send a kept header or
-  fill in a default, so nothing reaches a model or a site but a kept `Accept` (RA15): until it
-  is built, a call sends no header's value but a derived one (RA12) and a kept `Accept`.
+  recording does not yet list or write values, so a `y` to it leaves the tables as they were.
 
 - RA17. A query parameter, a path parameter or a top-level field of a JSON object body may
   be derived as RA12 derives a header: described by its source, a cookie's name or a field

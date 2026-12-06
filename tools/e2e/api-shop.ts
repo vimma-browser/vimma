@@ -24,6 +24,9 @@
 //                                    (401 signed out)
 //   GET    /api/products/{id}        a product (public; 404 past 9); `lang` is accepted
 //   GET    /api/search?q=&first=     products whose name holds q
+//   GET    /api/store/search?q=&storeId=   a store's search: 409 "Client version is too old"
+//                                    unless `X-Shop-Build` is 25104, 400 unless storeId is one of
+//                                    STORES; the reply never holds the store
 //   GET    /api/basket               the session's basket (401 signed out)
 //   POST   /api/basket/items         { product, quantity }, guarded; 422 on a bad body
 //   PATCH  /api/basket/items/{id}    { quantity }, guarded; 404 without that line
@@ -72,6 +75,11 @@ type Product = {
   price: { amount: number; currency: string };
   tags: string[];
 };
+
+/** The build number `/api/store/search` wants in `X-Shop-Build`, as the .sjs's. */
+const SHOP_BUILD = "25104";
+/** The stores `/api/store/search` knows, as the .sjs's. */
+const STORES = ["K204", "N106"];
 
 /** The shop's products by id, as the .sjs has them. */
 const PRODUCTS: readonly Product[] = [
@@ -247,6 +255,20 @@ export function createShop(host: string) {
         query: params.get("q") ?? "",
         total: hits.length,
         items: hits.slice(0, first),
+      });
+    }
+    if (path === "/api/store/search" && method === "GET") {
+      if (header("x-shop-build") !== SHOP_BUILD) {
+        return reply(409, { error: "Client version is too old" });
+      }
+      if (!STORES.includes(params.get("storeId") ?? "")) {
+        return reply(400, { error: "a store is required" });
+      }
+      const q = (params.get("q") ?? "").toLowerCase();
+      const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+      return reply(200, {
+        total: hits.length,
+        items: hits.map((p) => ({ id: p.id, name: p.name })),
       });
     }
     if (path === "/api/notice" && method === "GET") {

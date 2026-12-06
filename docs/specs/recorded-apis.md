@@ -19,9 +19,10 @@ time and the other rules for real sites, behaviours 56 to 70 and Delivery 7: the
 of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behaviour 65
 (Delivery 7.6), behaviour 66 (Delivery 7.7), behaviour 68 (Delivery 7.10) and behaviour 69
 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the
-keep of behaviour 59, the showing of behaviour 60 but in a new recording's diff, and the notice
-of behaviour 62, and behaviour 67 with behaviour 70's rule for GraphQL by a bare id (Delivery
-7.8), and decision 51's JSON list bodies, implemented behind the same pref; the diff's values, the sending of behaviour 61 and the
+keep of behaviour 59, the showing of behaviour 60 but in a new recording's diff, the sending of
+behaviour 61 and the notice of behaviour 62, and behaviour 67 with behaviour 70's rule for
+GraphQL by a bare id (Delivery 7.8), and decision 51's JSON list bodies, implemented behind the
+same pref; the diff's values and the
 rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -279,12 +280,12 @@ agent-apis to be in force.
     (agent-apis behaviour 30):
 
     ```text
-    ▲ agent proposes shop (recorded) on shop.example · 5 of 9 operations: search-products, get-product, get-basket (reads); add-to-basket, set-basket-quantity (writes, asked) · for "weekly groceries"   t try in this conversation, reads only · k keep, writes on · n no
+    ▲ agent proposes shop (recorded) on shop.example · 5 of 9 operations: search-products, get-product, get-basket (reads); add-to-basket, set-basket-quantity (writes, asked) · the agent says "weekly groceries"   t try in this conversation, reads only · k keep, writes on · n no
     ```
 
     The question names the site, every proposed operation, reads first, and last the
-    agent's purpose in quotes, so that the agent's words cannot pass for Vimma's count or
-    ids. The hint of `k` reads `k keep, writes on` when the proposal lists a write, and
+    agent's purpose in quotes behind `the agent says` (agent-apis decision 64), so that the
+    agent's words cannot pass for Vimma's count or ids. The hint of `k` reads `k keep, writes on` when the proposal lists a write, and
     `k keep` when it lists none, because `k` then turns the listed writes on (behaviour 18).
     The hint of `t` names how long a try lasts, as agent-apis behaviour 55 does
     (`try until this agent quits` for an MCP agent). The full seen list stays in the
@@ -323,7 +324,7 @@ agent-apis to be in force.
     because it was `true` already, the widening's hint says that the keep gives writes:
 
     ```text
-    ▲ agent proposes to widen shop (recorded) on shop.example · adds 1 of 9 operations: set-basket-quantity (writes, asked) · for "weekly groceries"   t try in this conversation, reads only · n no · :api keep shop then keeps it, writes on
+    ▲ agent proposes to widen shop (recorded) on shop.example · adds 1 of 9 operations: set-basket-quantity (writes, asked) · the agent says "weekly groceries"   t try in this conversation, reads only · n no · :api keep shop then keeps it, writes on
     ```
 
     The operations a tried widening adds are called in the container the service's other
@@ -1243,7 +1244,7 @@ value is kept.
     kept `Content-Type` when that is not `application/json` (behaviour 56):
 
     ```text
-    ▲ agent proposes shop (recorded) on shop.example · 2 of 9 operations: search-products, get-product (reads) · keeps 3 values the site sent every time: storeId K204, companyId 1, X-Shop-Build 25104 · sends Accept application/x.shop.search+json;version=2 with search-products · for "weekly groceries"   t try in this conversation, reads only · k keep · n no
+    ▲ agent proposes shop (recorded) on shop.example · 2 of 9 operations: search-products, get-product (reads) · keeps 3 values the site sent every time: storeId K204, companyId 1, X-Shop-Build 25104 · sends Accept application/x.shop.search+json;version=2 with search-products · the agent says "weekly groceries"   t try in this conversation, reads only · k keep · n no
     ```
 
     Each name and value is cut and escaped as an id is (M90). Where the question has no
@@ -1446,7 +1447,7 @@ value is kept.
     other writes, each with its method and path template, and has a fourth key:
 
     ```text
-    ▲ agent proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-product-search-p1 POST /api/product-search/{p1}, post-api-filters-search POST /api/filters/search (searches sent by POST: writes, asked, unless kept as reads) · for "weekly groceries"   t try in this conversation, reads only · r keep, the 2 searches as reads · k keep, writes on · n no
+    ▲ agent proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-product-search-p1 POST /api/product-search/{p1}, post-api-filters-search POST /api/filters/search (searches sent by POST: writes, asked, unless kept as reads) · the agent says "weekly groceries"   t try in this conversation, reads only · r keep, the 2 searches as reads · k keep, writes on · n no
     ```
 
     `r` keeps as `k` does and also writes the candidates' ids to `read_ops`, so that they

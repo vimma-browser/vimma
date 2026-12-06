@@ -26,6 +26,7 @@ import {
   shownKeys,
 } from "./api-reply.mjs";
 import { nextTarget } from "./api-pages.mjs";
+import { addressForAgent } from "./api-request.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
@@ -980,6 +981,9 @@ export function callResult(
   { fields, maxChars, serviceMax, cap, token, omit, recorded = false },
 ) {
   const host = new URL(request.url).host;
+  // recorded-apis behaviour 61: a value Vimma filled in from `[defaults]` is never told to an
+  // agent, so its address names such a parameter without it.
+  const address = addressForAgent(request);
   if (net.kind === "timeout") {
     const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
     if (request.read) throw new ApiAgentError(late);
@@ -1011,7 +1015,7 @@ export function callResult(
   if (net.kind === "redirect") {
     return {
       header: scrubToken(
-        `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+        `${request.method} ${address} → ${net.status ?? 0}, a redirect, not followed`,
         token,
       ),
       body: wrapUntrusted(
@@ -1066,7 +1070,7 @@ export function callResult(
       );
     }
     return {
-      header: `${request.method} ${request.url} → ${net.status}, its body not shown`,
+      header: `${request.method} ${address} → ${net.status}, its body not shown`,
       body: wrapUntrusted(`(withheld: ${trimmed.withheld})`),
       status: net.status,
       ...(retryAfter ? { retryAfter } : {}),
@@ -1079,7 +1083,7 @@ export function callResult(
   try {
     shaped = shapeReply({
       method: request.method,
-      url: request.url,
+      url: address,
       status: net.status,
       contentType: net.contentType,
       text,
