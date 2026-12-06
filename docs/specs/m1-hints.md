@@ -103,6 +103,9 @@ reverted.
   - Not used: `cursor: pointer`. It needs a computed style for every element on screen, which
     is a large share of the budget with 2,000 on screen; left out of the prototype, so
     delegated click handlers without a role stay unhinted (Limits).
+    (Since changed: an element whose click handler is on an ancestor is found by its pointer
+    cursor or a roving tabindex, reading the cursor only for elements on screen that are
+    targets by nothing else; see "Follow-up: delegated click handlers".)
 - **Visible and in the viewport.** On screen per the hit test above; not `disabled`; the
   first client rect that meets the viewport (an inline link that wraps gets its first line on
   screen), clipped to it; and not covered: `elementFromPoint` (on the element's own document or
@@ -247,7 +250,8 @@ href? }], frames: [{ id, rect }], ms }`, and `Vimma:ActivateHint { gen, id }`. (
   1 s limit. Issues #1375 and #1430; described in `actors/page-scroll.mjs`, `wheelSeen` and
   `wheelCanScroll`, and in `actors/VimmaChild.sys.mjs`, `#hintsMoved`.)
 - Delegated click handlers on elements with no role, tabindex or listener of their own (some
-  React apps) get no hint; no `cursor: pointer` heuristic.
+  React apps) get no hint; no `cursor: pointer` heuristic. (Since changed: they get one when they show the
+  pointer cursor; see "Follow-up: delegated click handlers".)
 - Canvas and WebGL apps (Google Docs, Figma, maps, games) draw their own controls: there are no
   elements to hint.
 - Image-map `<area>` links get no hint (no box of their own).
@@ -370,3 +374,96 @@ The walk is bounded by its cap of 10,000 box reads per frame. Subframes, which g
 check later (Limits), are added by the walk only when a click at them would land on them, so a
 frame wholly in the part a clip hides gets no labels from this change; one with any part shown
 gets labels over its whole viewport, as any frame does.
+
+## Follow-up: delegated click handlers
+
+Issue [#2020](https://github.com/vimma-browser/vimma/issues/2020), case 5.
+
+### Problem
+
+A list whose rows are plain `div`s with `cursor: pointer`, with one `click` listener on the
+list, got one label, on the list; following it clicked whatever the list's centre held, often
+nothing, and no row got a label. Also unlabelled: `div role=row tabindex=-1` rows under a
+`mousedown` listener on the document, and a `span` with `cursor: pointer` handled by a listener
+on the body. On Zulip, reaction pills and mention pills are such; a report says WhatsApp Web's
+chat list is too.
+
+### Research
+
+- **Surfingkeys** (brookhong/Surfingkeys at `42bb60ef6f`, read with `gh api`):
+  `isElementClickable` (`src/content_scripts/common/utils.js`) counts an element whose computed
+  `cursor` is `pointer` (or a `url(...)` cursor) as clickable, beside its selector of tags and
+  roles. A pointer cursor is how a page tells a mouse user that something reacts to a click,
+  also when the handler is delegated.
+- **WAI-ARIA.** A grid's or treegrid's rows that take focus use a roving tabindex: the current
+  row has `tabindex="0"`, the others `-1`, and keys or a click move it (WAI-ARIA Authoring
+  Practices, "Keyboard Navigation Inside Components"). A `tabindex` attribute on a row says
+  the row reacts, whatever its value.
+- **Firefox.** `cursor` is inherited, so a row's text has the row's cursor; only the outermost
+  element of a run of pointer cursors is the control.
+- **Measured.** 2,000 pointer rows on screen (`?many`) collect in about 50 ms round trip, as 2,000
+  links do (`?dense`, 54 ms); a cursor is read only for elements on screen that are targets by
+  nothing else, so the link pages did not change (40 ms and 5 ms child time).
+
+### Behaviour
+
+1. **A control whose handler is delegated gets a label.** An element on screen that is a target
+   by nothing else gets a label when a `click` or `mousedown` listener is on it,
+   on an ancestor, on the document or on the window, and either it is a row with a roving
+   tabindex (`role=row` with a `tabindex` attribute), or its cursor is `pointer` and its
+   parent's is not. Following the label clicks it, and the event reaches the delegated handler
+   as a real click would.
+2. **The list yields.** An element that is a target only by a listener or a `tabindex` (decision
+   above, #329) gets no label of its own when it holds such a control, as it does when it holds
+   a menu's entries: its handler is what the rows' clicks reach.
+
+### Decisions
+
+1. **The pointer cursor, with a listener above,** because the cursor is the page's own sign that
+   an element reacts to a click, and the listener check keeps a pointer that nothing handles
+   (a decorative area, a cursor left on a container) from being labelled. Rejected: any element
+   under a delegated listener, because a list's listener makes every element in it a target,
+   text included. Rejected: reading the cursor of every element on screen, because only the
+   ones that are no target yet need it, and that keeps the pages of links where the original
+   budget was measured unchanged.
+2. **The outermost of a run,** because `cursor` is inherited: a row's name and preview share its
+   cursor, and one label per row is what a click on any of them does.
+3. **Roving rows without a cursor,** because grids that move focus with keys often keep the
+   default cursor, and the `tabindex` attribute on a `role=row` says as much as a cursor would.
+4. **`click` and `mousedown` listeners only,** because those are the events a label's press
+   sends (`mouseover`, `mousedown`, `mouseup`, `click`); a row handled only by a `pointerdown`
+   listener would get a label that does nothing.
+5. **One walk shared by all,** because a page decides how deep it nests its elements: whether a
+   listener is above an element is remembered for every element on the way, and each ancestor
+   yields once, so the pass is linear in the elements on screen and their ancestors.
+
+### Tests
+
+`tests/browser/browser_vimma_hints.js`, with `file_vimma_hints_delegated.html` (three chat rows
+under one list listener, two `role=row tabindex=-1` rows under a document `mousedown` listener,
+a pill handled by a body listener, and with `?many` 2,000 pointer rows under one listener):
+
+- `rows_with_a_delegated_click_handler_get_labels`: each of the six gets a label, the list gets
+  none, and labels on a chat row, a roving row and the pill click them. It failed before the
+  change (`row-1 has a label`, `1 == 6` labels).
+- `many_delegated_rows_stay_within_budget`: 2,006 targets, a collection under 1,000 ms. It
+  failed before the change (`2 == 2006`).
+
+### Docs and changelog
+
+- `docs/guide.md`, "Link hints": rows and pills of chat apps' lists, and clipped controls.
+- `CHANGELOG.md`: from the commit.
+
+### Security and privacy
+
+The child reads the cursor of elements of its own document and asks the event listener service
+whether listeners exist on them, their ancestors, the document and the window, as it already does
+for every element on screen; neither runs page script. Nothing new crosses to the parent beyond
+more targets, under the caps and checks of `parseHintReply`, each having passed the same checks as
+any target (visible, not covered, not disabled, the editing host only inside an editor). The
+pass is linear in the elements on screen and their ancestors (decision 5). An agent's element list
+uses the same collection, so it lists such rows as clickable, with their text cut as any label's,
+under the rules of [mcp-forms](mcp-forms.md); a click on one still gets the questions for paying
+or sending. A row that holds a rich text editor shows the start of its text in its label, as a
+row with a listener of its own already did, and the agent can read that text from the page
+anyway (security M31).
