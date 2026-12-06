@@ -1542,7 +1542,11 @@ get-cart when left out)`);
       whose reply is HTML or React Server Components (`text/html`, `text/x-component`);
     - **another company's host**: a request that a script of the site's page made to a host
       that is not one of the site's own, with a JSON reply. These are counted for each
-      host, and the three hosts with the most requests are named.
+      host, and three hosts are named: those a search went to first, then those with the
+      most requests, ties by name. A request is a search's when a segment of its path or the
+      name of a query parameter holds search, query, queries, suggest, suggestions or
+      autocomplete as a whole word, or a query parameter is named `q` (Algolia's
+      `/1/indexes/{index}/queries`, Klevu's `/cs/v2/search`), decision 55.
 
     Both are requests that behaviour 7 would observe but for the reply's type or the host:
     `fetch` or `XMLHttpRequest`, from a top-level page on the site in an agent container, to
@@ -1553,7 +1557,8 @@ get-cart when left out)`);
     elsewhere, so that a page cannot make Vimma hold names without bound.
 
     Vimma **must not** read the body of such a request or of its reply, and holds nothing
-    else of it: no address, no header and no shape. One exception, for page data: the
+    else of it: no address, no header and no shape. The address of a request to another
+    host is read only to tell whether it is a search's, and only that answer is held. One exception, for page data: the
     request (its address, headers and body, never its reply's body) still goes to the
     filter of behaviour 57 as every own-host request does, which keeps nothing of it and
     only lets a value it carried otherwise refuse a name, because a site's page requests
@@ -3150,6 +3155,26 @@ Facts of other tools:
     because a shop's basket or listing uses them. Rejected: a list of trackers' host
     labels, because a site names its first-party tracking host as it likes. Rejected: any
     `text/plain` JSON write, because a shop's own script sends one on its own host.
+55. **The line names a search's host before busier ones.** Behaviour 69 named the three
+    other hosts with the most requests. On Gigantti those were a chat service, a live video
+    service and a feature-flag service, and its search on Algolia, the one part of the site
+    a task needs that a recording cannot reach, was counted among "9 elsewhere", so neither
+    the user nor the agent learned that the search runs elsewhere. Every counted host
+    already answered JSON, so the reply's type tells them apart no better; what tells a
+    search is its address. Vimma reads that address in memory, for a request it already
+    counts, and holds only whether it is a search's: a path segment or a query parameter's
+    name holding search, query, queries, suggest, suggestions or autocomplete as a whole
+    word, or a query parameter named `q`. Hosts a search went to are named first, then the
+    busiest, so the line still names three when there are three, and its form and the kept
+    description are unchanged. The words are narrower than behaviour 57's names of a
+    search's words, because `k` and `s` name a feature-flag service's key and a page as
+    often as a search, and `find`, `lookup` and `filter` name other services' calls too. The
+    line still names no purpose, since an address is the page's to choose. Rejected:
+    ranking by the reply's type or size, because every counted reply is JSON and a chat's or
+    a feature-flag service's reply can be as long as a search's. Rejected: naming more
+    hosts, because the line is read in a notice and at the head of a find. The accepted
+    risk: a host whose calls are named as a search's (`/query` of an analytics service)
+    takes a place from a busier one, which is then counted among the rest.
 
 ## Security and privacy
 

@@ -31,7 +31,7 @@
 import { isLocalHost, isServiceName, serviceFileName } from "../core/apis-file.mjs";
 import { isOwnHost, readDescription, siteProblem } from "../core/recorded-description.mjs";
 import { RecordingShapes, isJsonType } from "../core/recorded-shape.mjs";
-import { Uncovered, isPageData } from "../core/recorded-uncovered.mjs";
+import { Uncovered, isPageData, isSearchAddress } from "../core/recorded-uncovered.mjs";
 import { recordStopText } from "../core/api-services.mjs";
 
 /** @import { RecordedDescription } from "../core/recorded-description.mjs" */
@@ -600,7 +600,8 @@ function watch(r) {
   };
 
   // Behaviour 69: a script request to another company's host (decide) is counted by its host
-  // when its reply is JSON by its media type, the one thing read of it.
+  // when its reply is JSON by its media type, the one thing read of its reply; its address is
+  // read only as a search's or not, so that a search host is named before busier ones.
   /** @param {unknown} subject */
   const onReply = (subject) => {
     if (recording !== r || !(subject instanceof Ci.nsIHttpChannel)) return;
@@ -615,7 +616,8 @@ function watch(r) {
     } catch {
       return;
     }
-    if (isJsonType(type)) r.uncovered.otherHost(host);
+    if (!isJsonType(type)) return;
+    r.uncovered.otherHost(host, r.uncovered.wantsSearch(host) && isSearchAddress(channel.URI.spec));
   };
   for (const topic of [
     "http-on-examine-response",
