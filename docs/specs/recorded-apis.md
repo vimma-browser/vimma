@@ -1002,7 +1002,7 @@ the agent containers of decision 36.
     an agent nothing of the user's or another agent's recording. (Since changed: the stop
     observes no request sent after it, and waits at most 6 seconds for the requests observed
     before it to end, their replies in and their card checks of behaviour 8 answered, before
-    it ends the recording; decision 51.)
+    it ends the recording; decision 52.)
 53. After the stop the seen list is what behaviour 14 says, whoever asked for the recording,
     and behaviours 15 to 20 hold unchanged: the agent may propose operations of it in the
     same task, the user answers `t`, `k` or `n`, and the picker keeps without an agent. The

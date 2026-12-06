@@ -17,8 +17,9 @@
 // with the agent workspace, at quit, with MCP or the feature turned off, at its caps of time and
 // requests (behaviours 4, 33 and 35), and, for an agent's, when its agent stops it or its task
 // or connection ends (behaviour 51); its agent's stop first waits, briefly, for the requests
-// already observed (behaviour 52, decision 51). A stopped recording's shapes stay in memory as its seen list until Vimma quits,
-// `:api remove <name>` or a new recording of the name (behaviour 14).
+// already observed (behaviour 52, decision 52). A stopped recording's shapes stay in memory as
+// its seen list until Vimma quits, `:api remove <name>` or a new recording of the name
+// (behaviour 14).
 // Two kinds of script request it does not record are counted (behaviour 69, core
 // recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
 // another company's host with a JSON reply, by host, of which only the reply's media type is read.
