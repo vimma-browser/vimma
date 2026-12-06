@@ -124,6 +124,7 @@ export const API_RECORD_PREF = "vimma.feature.api_record";
  * @property {boolean} closing  an agent's stop waits for the requests already observed to end
  *   (behaviour 52): no request sent after it is observed
  * @property {Set<() => void>} settlers  told each time an observed request ends, and at the stop
+ * @property {Promise<void>} [settling]  the wait of an agent's stop, once one started it
  */
 
 /** Behaviour 33's defaults, used when no config was read. */
@@ -513,6 +514,30 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
     return;
   }
   if (r.shapes.operations !== before) changed(r.name);
+}
+
+/**
+ * Resolves once every request `r` observes now has ended, or `r` stopped, or after `ms`.
+ * @param {Recording} r @param {number} ms @returns {Promise<void>}
+ */
+function settled(r, ms) {
+  const waited = new Set(r.pending);
+  if (waited.size === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    /** @type {ReturnType<typeof lazy.setTimeout> | undefined} */
+    let timer;
+    const check = () => {
+      if (recording === r && [...waited].some((p) => r.pending.has(p))) return;
+      lazy.clearTimeout(timer);
+      r.settlers.delete(check);
+      resolve();
+    };
+    timer = lazy.setTimeout(() => {
+      r.settlers.delete(check);
+      resolve();
+    }, ms);
+    r.settlers.add(check);
+  });
 }
 
 /**
@@ -992,32 +1017,18 @@ export const ApiRecorder = {
    * step opened may still be waiting for the replies to the requests it made as it loaded, a
    * results page's search among them. Another stop meanwhile ends the wait.
    * @param {StopReason} reason @param {number} [ms]  the bound, SETTLE_MS unless given
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} whether this call stopped it: false when another stop came first
    */
   async stopSettled(reason, ms) {
     const r = recording;
-    if (!r) return;
+    if (!r) return false;
     r.closing = true;
-    if (r.pending.size > 0) {
-      const waited = new Set(r.pending);
-      const bound = ms ?? ((Cu.isInAutomation && this.limits.settleMs) || SETTLE_MS);
-      await new Promise((resolve) => {
-        /** @type {ReturnType<typeof lazy.setTimeout> | undefined} */
-        let timer;
-        const check = () => {
-          if (recording === r && [...waited].some((p) => r.pending.has(p))) return;
-          lazy.clearTimeout(timer);
-          r.settlers.delete(check);
-          resolve(undefined);
-        };
-        timer = lazy.setTimeout(() => {
-          r.settlers.delete(check);
-          resolve(undefined);
-        }, bound);
-        r.settlers.add(check);
-      });
-    }
-    if (recording === r) this.stop(reason);
+    // One wait a recording, which a second stop meanwhile shares rather than starting its own.
+    r.settling ??= settled(r, ms ?? ((Cu.isInAutomation && this.limits.settleMs) || SETTLE_MS));
+    await r.settling;
+    if (recording !== r) return false;
+    this.stop(reason);
+    return true;
   },
 
   /** Whether an agent's stop waits for the requests its recording observed already. */

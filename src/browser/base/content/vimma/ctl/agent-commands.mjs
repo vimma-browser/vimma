@@ -1742,12 +1742,11 @@ const saidNo = (conn, site) =>
  * @param {ConnId} conn
  */
 async function stopRecordingOf(conn) {
-  const running = ApiRecorder.running?.by === conn;
-  if (running) await ApiRecorder.stopSettled("agent");
+  // Whether this call ended it: not when another stop (the user's, a cap, a second stop of the
+  // agent's own) came first while it waited.
+  const now = ApiRecorder.running?.by === conn && (await ApiRecorder.stopSettled("agent"));
   const last = ApiRecorder.lastOf(conn);
   if (!last) throw new AgentError("failed", "no recording that you started runs");
-  // This call ended it, unless another stop (the user's, a cap) came while it waited.
-  const now = running && last.reason === "agent";
   // Logged when it ended a recording: a stop asks nothing, so a row for each call would let an
   // agent push other rows out of the bounded log.
   if (now) {

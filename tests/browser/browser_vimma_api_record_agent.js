@@ -219,7 +219,11 @@ addShopTask(
           return log.filter((e) => e.path === "/api/store/search").length === 3;
         }, "each page sent its search as it loaded, and waits for the reply");
 
+        const recordRows = () => AgentGate.log.filter((e) => e.tool === "vimma_api_record").length;
+        const rowsBefore = recordRows();
         const stopping = c.request("agent-api-record", { action: "stop" });
+        // A second stop while the first waits shares its wait, and only the first ends it.
+        const twice = c.request("agent-api-record", { action: "stop" });
         await until(() => !ApiRecorder.running || ApiRecorder.stopping, "the agent's stop came");
         Assert.equal((await shopCall(first, "product", [2])).status, 200, "a read after the stop");
         await holdShopReplies("");
@@ -229,6 +233,12 @@ addShopTask(
         Assert.equal(stop?.operations, 1, "the search is seen, and nothing sent after it");
         Assert.equal(stop?.excluded, 0, "and none of the searches is left out");
         Assert.strictEqual(ApiRecorder.running, null, "the recording stopped");
+        const second = /** @type {{ operations?: number, reason?: string }} */ (
+          (await c.response(twice)).result
+        );
+        Assert.equal(second?.reason, "agent", "the second stop says it had stopped already");
+        Assert.equal(second?.operations, 1, "with the same counts");
+        Assert.equal(recordRows(), rowsBefore + 1, "one row in the log for the two stops");
         Assert.deepEqual(
           /** @type {{ constants: unknown }} */ (ApiRecorder.seen("shop")).constants,
           { headers: [["X-Shop-Build", "25104"]], defaults: [["storeId", "K204"]], more: 0 },
