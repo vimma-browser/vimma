@@ -290,6 +290,30 @@ describe("the document", () => {
     });
   });
 
+  test("a JSON list body is exported as an array of its elements' object (decision 53)", () => {
+    const doc = exported((d) => {
+      op(d, POST).body = {
+        type: "json",
+        list: true,
+        fields: { productId: "string", amount: "number" },
+      };
+    });
+    expect(validOpenApi(doc)).toBe(true);
+    expect(doc.paths["/api/basket/items"].post.requestBody).toEqual({
+      content: {
+        "application/json": {
+          schema: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { amount: { type: "number" }, productId: { type: "string" } },
+            },
+          },
+        },
+      },
+    });
+  });
+
   test("a derived value is a required header parameter that names its source", () => {
     const fromCookie = exported();
     expect(fromCookie.paths["/api/basket/items"].post.parameters).toEqual([

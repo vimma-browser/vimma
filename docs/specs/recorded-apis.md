@@ -22,8 +22,8 @@ of behaviour 56 (Delivery 7.1's first half), behaviour 64 (Delivery 7.5), behavi
 (Delivery 7.9), the filter of behaviours 57 and 58 (Delivery 7.2), and of Delivery 7.3 the
 keep of behaviour 59, the showing of behaviour 60 with a new recording's diff and the lines its
 `y` writes, the sending of behaviour 61 and the notice of behaviour 62, behaviour 67 with
-behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), and the derived parameters of
-behaviour 63 (Delivery 7.4), implemented behind the same pref;
+behaviour 70's rule for GraphQL by a bare id (Delivery 7.8), the derived parameters of
+behaviour 63 (Delivery 7.4), and decision 53's JSON list bodies, implemented behind the same pref;
 the rest not built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
 one request and its reply in, a shape out; new `recorded-index.mjs`: a recorded description
@@ -222,7 +222,10 @@ agent-apis to be in force.
      string and with no `.` in its name. GraphQL sent as `text/plain` is not kept as a JSON
      body (gap G3). A `GET` or `HEAD`, which a browser sends without a body, has none, also
      when it carries a `Content-Type` as axios and many `fetch` wrappers send one. Any other
-     body is kept by its media type alone, and the operation is not callable.)
+     body is kept by its media type alone, and the operation is not callable.) (Since
+     changed: a JSON list of 1 to 100 objects, each of plain field names and none a GraphQL
+     request, is kept as a list by its elements' fields merged, as K-Ruoka's basket sends its
+     lines; a list and an object seen for one operation leave it not callable; decision 53.)
    - for GraphQL, the operation's name, its type (query, mutation or subscription), the names
      and types of its variables, the persisted-query hash when the request carried one, and the
      query document when it holds no string literal;
@@ -395,7 +398,9 @@ agent-apis to be in force.
     (behaviour 43) that is the agent workspace's own container, and the conversation's own
     gets none. (Since changed: a call also carries the kept values of its service and its
     operation's kept media types, behaviours 56 and 61, and a parameter may be fetched as a derived value
-    is, behaviour 63.)
+    is, behaviour 63.) (Since changed: a body recorded as a JSON list is sent as a list of 1
+    to 32 objects, each element's top-level names among the recorded ones, and never where an
+    object was recorded, nor an object where a list was; decision 53.)
 24. A call is made in the call's container: the request carries that container's cookies
     for its host, and no other credential. The call's container is the caller's own, so a
     conversation's call uses the conversation's own sign-in on the site and an MCP agent's
@@ -481,7 +486,11 @@ agent-apis to be in force.
     `base` and `spec` a published service's shows, and takes `y` or `n`. The notice of
     `write on`, as that of a keep that turns writes on (behaviour 18), says that a write
     asks, that `m` on its question allows 50 more of that operation, and that
-    `:api set <name> write_allowance off` turns that off.
+    `:api set <name> write_allowance off` turns that off. (Since changed: the question of a
+    write whose body is a JSON list shows each field of every element, named by its place
+    (`[0].productId`), and an element with no field as `[1] {}`; more than 32 such fields
+    are refused before anything is asked; decision 53. Such a write offers no `m`,
+    decision 48.)
 27. A value the site derives is fetched fresh for each call and never stored: the recorded
     description says where it comes from, as `X-CSRF-Token: field csrfToken of get-session`
     or `X-XSRF-TOKEN: cookie XSRF-TOKEN`. When the source is a field of another reply, Vimma
@@ -1583,7 +1592,9 @@ elsewhere, which a recording does not cover`. The stop's notice puts it after th
     list body, whose form body or whose query string holds `variables` with no `query` (or
     an empty one, or null) and no persisted-query hash is recorded as an operation that
     Vimma does not send and that no proposal can name, whatever the id beside it is called
-    (`id`, `doc_id`, `queryId`), because that id would choose what runs. A form body counts
+    (`id`, `doc_id`, `queryId`), because that id would choose what runs. (Since changed:
+    every element of a list body is read for it, and for behaviour 8's words, however long
+    the list, because such a body can be called; decision 53.) A form body counts
     because one large site posts its ids that way (`doc_id=…&variables=…`), and a form that
     posts a GraphQL document is a body Vimma does not send, as a JSON one is, because the
     agent would otherwise write the document. The cost is a REST operation that has a field
@@ -3078,6 +3089,25 @@ Facts of other tools:
     agent chose. Rejected: making `vimma_open` wait for a page's requests, because a page may
     poll for as long as it is open, and every open would wait for what only a recording
     needs.
+53. **A body that is a JSON list of objects is recorded and called as a list.** K-Ruoka's
+    basket is a `PATCH` whose body is a list of lines; kept by its media type alone (behaviour 9) it could not be called, and the basket stayed a page step. Its elements are kept as an
+    object body's fields are, merged into one set of names, and an agent sends a list whose
+    elements' top-level names are among them, as it sends an object's, because a site's
+    server reads only the shape its own pages send. `vimma_api_call` takes `body` as an object
+    or a list of objects for that reason (agent-apis behaviour 11), and the signature says
+    `an array of objects with these fields`. A list is recorded only with 1 to 100 elements,
+    each an object of plain field names, because a shape merges at most 100 elements and a
+    list cut short would let names nobody saw be sent; batch indexes stay an object's. A call
+    sends at most 32 elements and its question shows each field of each one (`[0].productId`),
+    within the 32 fields a write's question shows (agent-apis behaviour 17), so that nothing
+    is sent behind a count; a longer basket takes several calls, each asked. Behaviour 8's
+    words and behaviour 70's bare id are read in every element of a list, not the first 100,
+    since a word or an id in the last line is sent as much as one in the first. Such a write
+    asks every time (decision 48). Rejected: a list of any JSON values, because a list of
+    plain ids or strings names no field the agent can be held to. Rejected: showing each
+    element as one cut value, because the 40 columns a value gets would hide most of a line;
+    a value nested inside an element is still cut at 40 columns, as an object body's is, and
+    `:mcp request` shows the body whole.
 
 53. **Telemetry by its reply's acknowledgement and by a beacon's form.** Behaviour 66 caught
     six of Zalando's sensor posts, but a recording of real shops still kept Zalando's
@@ -3848,6 +3878,19 @@ End to end:
 - `recorded-api.e2e`: its fixture shop asks for the build header and the `storeId`, so the
   scenario passes only with kept values, and its search is a `POST` kept with `r`.
 
+Decision 53 (a JSON list body): `recorded-shape.test.ts` (a list of objects kept by its
+elements' fields and read back; a list of other values, of 101 elements or of names that read
+as data not callable; a list and an object of one operation not callable; behaviour 67's name
+in the 121st element read), `recorded-shape-exclude.test.ts` (a payment field in the 141st
+element left out), `recorded-description.test.ts` (`list` only `true`, only on a JSON body,
+never with batch indexes), `recorded-index.test.ts` (the signature's line),
+`recorded-request.test.ts` (1 to 32 objects, each held to the recorded names; a list where an
+object was recorded, and a tampered form list, refused), `api-agent.test.ts` (each element's
+fields on the question, more than 32 refused), `api-allowance.test.ts` (no `m`, no cover),
+`control-v2.test.ts` and `api-batch.test.ts` (an object or a list of objects), `vimma-ctl`'s
+argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
+(`a_list_body_is_callable_and_asks_every_time`).
+
 ## Docs and changelog
 
 - `docs/guide.md`: a section "Recording a site's API" under the agents chapter, with
@@ -3979,7 +4022,11 @@ Step 7 adds to phases 0 to 4 and to step 6, and needs phases 0 to 4.
        `host/AgentGate.sys.mjs`).
 
    Decision 48 changes no code. Behaviour 70's rule for GraphQL by a bare id is built
-   with 8, which reads the same requests.
+   with 8, which reads the same requests. Decision 53, a JSON list body recorded and called
+   as a list, is its own pull request after 8, since it widens `vimma_api_call`'s `body` and
+   so needs the security review: `recorded-shape.mjs`, `recorded-description.mjs`,
+   `recorded-index.mjs`, `recorded-request.mjs`, `api-request.mjs`, `api-agent.mjs`, the
+   control validator and `vimma-ctl`'s arguments and tool schema.
 
 ## Open questions
 

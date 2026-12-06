@@ -126,6 +126,21 @@ the [user guide](guide.md); planned work is on the
 - Only toolbar-button popups open from Vimma. Address-bar buttons, sidebars and an add-on's
   context-menu entries need Firefox's own UI.
 - An add-on's shortcut on a key Vimma binds never reaches the add-on; rebind one of the two.
+- The login key fills at once only from Firefox's saved logins and from a manager with a fill
+  command (Bitwarden, KeePassXC-Browser). For a manager without one (1Password, Proton Pass and
+  the others of the guide's table) it opens the popup, and you pick the login there, or labels
+  the manager's list when that list is already open under the field.
+- A menu an add-on draws in the page that never takes keyboard focus (Proton Pass's list of
+  logins) is reached with hints only (`f`, or the login key while the list is open), not with
+  `Down` and `Enter`.
+- A page can embed an add-on's own page in a frame and move focus into it from script. The
+  status bar then shows INSERT and your keys go to that frame, never to the page, until `Esc`.
+- What a manager does with several logins for a site, a locked vault or a first use on a site
+  is the manager's own, as is whether `Esc` closes a menu it drew in the page.
+- The login key counts Firefox's saved logins for the field's address, its `http:` twin and its
+  parent hosts down to the site's domain. A login saved only on a sibling host
+  (`accounts.example.com` used on `www.example.com`) is not counted, and the key says there is
+  no saved login: focus the field (`gi`) and press `Down` to see Firefox's list.
 
 ## Panes
 

@@ -273,8 +273,7 @@ embed.
   [`focus_leaving_the_frame_by_script_shows_normal`](../../tests/browser/browser_vimma_extension_frames.js),
   [`after_esc_a_script_focusing_the_frame_stays_in_normal`](../../tests/browser/browser_vimma_extension_frames.js),
   [`a_frame_the_page_focused_does_not_hold_an_agent_back`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`with_the_feature_off_an_extension_frame_stays_normal`](../../tests/browser/browser_vimma_extension_frames.js)
+  [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js)
 - K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
   frame, **must** answer nothing in a top-level document, and the parent **must** ask it only in
   a frame that `isEmbeddedExtensionFrame` names from its own principal and its top's (a frame of
@@ -310,7 +309,6 @@ embed.
   [`the_reply_carries_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
   [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
   [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
   [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),

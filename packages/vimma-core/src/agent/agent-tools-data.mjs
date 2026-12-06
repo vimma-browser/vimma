@@ -530,7 +530,12 @@ export const AGENT_TOOL_LIST = [
       type: "object",
       properties: {
         args: { description: "Path and query parameters by name.", type: "object" },
-        body: { description: "The request body, for an operation that takes one.", type: "object" },
+        body: {
+          description:
+            "The request body, for an operation that takes one: an object, or a list of objects where vimma_api_find shows an array.",
+          type: ["object", "array"],
+          items: { type: "object" },
+        },
         calls: {
           type: "array",
           items: { type: "object" },

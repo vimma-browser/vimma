@@ -119,7 +119,9 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
    - a header parameter for each header name the page's script set: not required, a string
      (behaviours 11 and 12 give the exceptions);
    - `requestBody` for a recorded body: `application/json` with the schema of its fields, or,
-     for a body that was not JSON, its media type with no schema. A form body is
+     for a body that was not JSON, its media type with no schema. (Since changed: a JSON list
+     body, recorded-apis decision 53, is an array whose items have that schema, because the
+     site's page sends a list.) A form body is
      `application/x-www-form-urlencoded` with the schema of its names, each a string, since
      the description holds them as it holds a JSON body's fields. A media type is written
      without its parameters, as the recorder keeps it, because a parameter such as a

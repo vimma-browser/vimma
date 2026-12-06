@@ -297,30 +297,18 @@ add_task(async function test_keys_refuses_a_non_agent_tab() {
 });
 
 // docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91: the login key
-// is never an agent's, whatever keys the user bound it to and with the feature on.
+// is never an agent's, on its default keys gl and ctrl+b s (decision 14) or as :login.
 add_task(async function test_keys_refuses_the_login_key() {
-  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.keyboard_logins", true]] });
-  const { compileKeymap } = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/core/keymap.mjs",
-  );
-  const MAC = { mac: Services.appinfo.OS === "Darwin" };
-  VimmaHost.configure({
-    keymap: compileKeymap(
-      { keys: { login_fill: ["prefix+s"] }, modal: { normal: { gl: "login.fill" } } },
-      MAC,
-    ),
-  });
   await mcp(true);
   const tab = await openAgentTab(PAGE);
   const c = await agentClient();
   const before = windowState();
   const notice = noticeText();
-  // vimma_keys reads Vimma's defaults, never the user's bindings (mcp-drive D10): the user's gl
-  // is refused as a key it does not run, and once gl is login_fill's default, as login.fill.
+  // vimma_keys reads Vimma's defaults (mcp-drive D10), where gl is login.fill.
   /** @type {[string, RegExp][]} */
   const refusals = [
-    ["gl", /^key "gl"( \(login\.fill\))? is refused: /],
-    ["j gl", /^key "gl"( \(login\.fill\))? is refused: /],
+    ["gl", /^key "gl" \(login\.fill\) is refused: /],
+    ["j gl", /^key "gl" \(login\.fill\) is refused: /],
     [
       "ctrl+b s",
       /^key "<C-b>" is refused: the prefix, the leader and their bindings are the user's$/,
@@ -340,9 +328,7 @@ add_task(async function test_keys_refuses_the_login_key() {
   Assert.equal(noticeText(), notice, "no notice of the key");
   c.close();
   BrowserTestUtils.removeTab(tab);
-  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
   await mcp(false);
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_keys_in_use_while_the_user_types_in_the_tab() {

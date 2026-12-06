@@ -110,9 +110,6 @@ const FRAME_TIMEOUT_DEFAULT = 150;
 
 /** The hints actor of an extension's frame in a page (docs/security/13-page-modes.md, K18). */
 const FRAME_HINTS = "VimmaFrameHints";
-/** Unfinished features stay off until their last pull request (CONTRIBUTING.md); read by name,
- * as actors/ does not import the host, which owns the feature prefs (ADR-026). */
-const KEYBOARD_LOGINS_PREF = "vimma.feature.keyboard_logins";
 
 /**
  * The VimmaFrameHints actor of a frame's current document, or null.
@@ -664,8 +661,7 @@ export const VimmaActors = {
     // An extension's frame in the page is asked only for the user's own `f`: never for an
     // agent's collection (M92), nor for an action that needs an address or a text, which never
     // leave that frame (keyboard-logins I9, G9).
-    const frameHints =
-      !agent && action === "hint.follow" && Services.prefs.getBoolPref(KEYBOARD_LOGINS_PREF, false);
+    const frameHints = !agent && action === "hint.follow";
     /** @type {HintTarget[]} */
     const out = [];
     let ms = 0;

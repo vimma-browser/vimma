@@ -13,17 +13,18 @@
  * - built by `buildRequest` with that address as `base`, so a path argument is one encoded
  *   segment and the address is confined exactly as a published service's is; a GraphQL call is
  *   built through it too, as a fixed operation whose only parameters are Vimma's;
- * - with a body of the recorded kind (a JSON object, sent as application/json or text/plain as
- *   recorded, or a form of plain values; GraphQL: variables) whose top-level names are among
- *   the recorded ones;
+ * - with a body of the recorded kind (a JSON object, or a list of 1 to MAX_LIST_ELEMENTS
+ *   objects, sent as application/json or text/plain as recorded, or a form of plain values;
+ *   GraphQL: variables) whose top-level names, each element's for a list, are among the
+ *   recorded ones;
  * - with no path argument that names another operation's literal segment at its place, and, for
  *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
  *   recorded as a parameter takes any value the agent passes and may hold the action;
  * - with the service's kept values (behaviour 61): a `[headers]` value only with an operation
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
- *   parameter, a JSON body's top-level field or a GraphQL variable of its name that the agent
- *   left out, and never one named for a search's words (decision 51); so they go only where this
- *   request goes;
+ *   parameter, a JSON object body's top-level field or a GraphQL variable of its name that the
+ *   agent left out, never into a list body (decision 53) and never one named for a search's
+ *   words (decision 53); so they go only where this request goes;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
@@ -71,6 +72,11 @@ const NEVER_READ = ["DELETE", "PUT", "PATCH"];
 const FIELD_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /** A name shown back in an error: printable ASCII, short. */
 const SHOWN = /^[\x21-\x7e]{1,64}$/;
+/**
+ * The most elements a list body sends (decision 53): its write's question shows each field of
+ * every one (api-agent.mjs WRITE_FIELDS), so more could not be shown.
+ */
+export const MAX_LIST_ELEMENTS = 32;
 /** Names listed in an error before "+N more". */
 const LISTED = 20;
 
@@ -563,11 +569,35 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
     if (d.in === "path") args = withField(isObj(args) ? args : {}, d.name, `{${d.name}}`);
   }
 
+  // Decision 53: a body recorded as a JSON list is sent as one, of 1 to MAX_LIST_ELEMENTS
+  // objects, each held to the recorded names as an object body is; the question shows each.
+  const list = op.body?.list === true;
+  if (list && (op.body?.media !== "json" || rec.graphql !== undefined)) unusable();
   if (body !== undefined && body !== null) {
-    if (!isObj(body)) return fail("body is an object");
-    const extra = Object.keys(body).find((k) => !rec.bodyFields.includes(k));
-    if (extra !== undefined) {
-      const who = SHOWN.test(extra) ? `body.${extra}` : "a body field";
+    /** @type {Record<string, unknown>[]} */
+    let elements;
+    if (list) {
+      if (
+        !Array.isArray(body) ||
+        body.length < 1 ||
+        body.length > MAX_LIST_ELEMENTS ||
+        !body.every(isObj)
+      ) {
+        return fail(
+          `body is a list of 1 to ${MAX_LIST_ELEMENTS} objects for ${op.id}, as the site's ` +
+            "page sends it",
+        );
+      }
+      elements = body;
+    } else {
+      if (!isObj(body)) return fail("body is an object");
+      elements = [body];
+    }
+    for (const [i, element] of elements.entries()) {
+      const extra = Object.keys(element).find((k) => !rec.bodyFields.includes(k));
+      if (extra === undefined) continue;
+      const at = list ? `body[${i}]` : "body";
+      const who = SHOWN.test(extra) ? `${at}.${extra}` : list ? `a field of ${at}` : "a body field";
       fail(
         rec.bodyFields.length
           ? recordedNames(
@@ -601,7 +631,8 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   // variable with its own JSON type. Never a path segment or a form's field, whose values a
   // recording does not keep (behaviour 58).
   const graphqlNames = rec.graphql !== undefined;
-  const jsonBody = graphqlNames || op.body?.media === "json";
+  // A list body has no top-level field for a default (decision 53).
+  const jsonBody = graphqlNames || (op.body?.media === "json" && !list);
   /** @type {unknown} */
   let filledArgs = args;
   /** @type {unknown} */

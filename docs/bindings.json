@@ -1234,7 +1234,16 @@
         {
           "name": "login_fill",
           "description": "Fill the login form from your password manager (:login)",
-          "keys": []
+          "keys": [
+            {
+              "keys": "ctrl+b s",
+              "chords": ["ctrl+b", "s"]
+            },
+            {
+              "keys": "gl",
+              "chords": ["gl"]
+            }
+          ]
         }
       ]
     },

@@ -90,7 +90,9 @@ private windows) without the mouse or about:addons.
     type a few letters, Tab, Enter), or give the add-on's own "Activate the extension" shortcut
     a key in about:addons → Manage Extension Shortcuts, which is the same `triggerAction` call.
     Vimma lets every chord it has no binding for through, so such a shortcut works as in
-    Firefox; a chord Vimma binds wins.
+    Firefox; a chord Vimma binds wins. (Since changed: `[addons.keys]` binds a key to an
+    add-on's popup or one of its commands, [keyboard-logins](keyboard-logins.md) behaviour 12
+    and decision 18.)
 13. **Safety.** Vimma never installs an add-on: installing stays AMO's page plus Firefox's
     permission prompt. Removing always asks. The picker never lists or acts on system, built-in
     or hidden add-ons, and every op looks the add-on up again by id through the same filter

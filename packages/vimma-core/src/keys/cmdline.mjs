@@ -195,7 +195,7 @@ export const COMMANDS = Object.freeze([
   // docs/specs/addon-manager.md. Without a name, :addon asks on the command line.
   cmd("addons", "none", "addons.picker", "Add-on picker"),
   cmd("addon", "optional", "addons.popup", "Open an add-on's popup (Tab completes names)"),
-  // docs/specs/keyboard-logins.md behaviours 1 and 11, hidden while their feature is off.
+  // docs/specs/keyboard-logins.md behaviours 1 and 11.
   cmd("login", "none", "login.fill", "Fill the login form from your password manager"),
   cmd("addoncommands", "none", "addons.commands", "Picker of every add-on's commands"),
   // m1-cmdline (Since changed): Firefox's Settings, or one pane (SETTINGS_PANES).

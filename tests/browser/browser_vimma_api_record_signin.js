@@ -119,6 +119,8 @@ function conversation(name) {
     /** @param {string} [operation] */
     read: (operation = READ) =>
       runAgentCommand(conn, state, "agent-api-call", { service: "shop", operation }),
+    /** @param {Record<string, unknown>} args */
+    call: (args) => runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
     async close() {
       AgentGate.task(conn, false);
       AgentGate.disconnect(conn);
@@ -230,6 +232,52 @@ addShopTask(async function n_keeps_each_conversation_to_its_own_sign_in() {
     } finally {
       await one.close();
       await two.close();
+    }
+  });
+});
+
+// Behaviour 41 and M89: a write whose question could not show every field of its body is
+// refused before the sign-in question, which would otherwise be asked (and could write the line)
+// for a call that is never sent; here a list body of 17 lines of 2 fields (decision 53).
+addShopTask(async function a_write_too_wide_to_show_is_refused_before_the_sign_in_question() {
+  await withSignInShop({}, async ({ toml, dir }) => {
+    const description = shopDescription({ list: true });
+    const lines = /** @type {ShopRecordedOperation} */ (
+      description.operations.find(
+        (/** @type {{ id: string }} */ o) => o.id === "post-api-list-items",
+      )
+    );
+    description.operations.push({
+      ...lines,
+      id: "patch-api-list-lines",
+      method: "PATCH",
+      path: "/api/list/lines",
+      body: { type: "json", list: true, fields: { product: "number", quantity: "number" } },
+    });
+    await IOUtils.writeUTF8(
+      PathUtils.join(apisFolder(dir), "shop.recorded.json"),
+      descriptionText(description),
+    );
+    await IOUtils.writeUTF8(
+      toml,
+      `source = "recorded"\nsite = "example.com"\npurpose = "weekly groceries"\n` +
+        `only = ["${READ}", "patch-api-list-lines"]\nwrite = true\n`,
+    );
+    await ConfigHost.reload();
+    await signInShop(shopAgentContainer(), "ann");
+    const one = conversation("wide");
+    try {
+      const body = Array.from({ length: 17 }, () => ({ product: 1, quantity: 1 }));
+      const error = await errorOf(one.call({ operation: "patch-api-list-lines", body }));
+      Assert.stringContains(String(error?.message), "this body has 34, more than 32");
+      Assert.ok(
+        !AgentGate.waiting.some((q) => q.what?.shareSignIn === true),
+        "no sign-in question",
+      );
+      Assert.ok(!(await fileText(toml)).includes("shared_sign_in"), "no line written");
+      Assert.deepEqual(await usersSeen(), [], "nothing was sent");
+    } finally {
+      await one.close();
     }
   });
 });

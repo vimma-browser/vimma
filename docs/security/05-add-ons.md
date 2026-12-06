@@ -7,8 +7,9 @@ the command picker (`addons.commands`), the keys of `[addons.keys]` (`addons.run
 key (`login.fill`) with a password manager add-on all call it. Only the table of password
 managers (core `page/logins.mjs`) and the saved-login path (`host/login-ops.mjs`) know about
 logins. Specs: [addon-manager](../specs/addon-manager.md),
-[keyboard-logins](../specs/keyboard-logins.md) (decision 13). The layer is built behind
-`vimma.feature.keyboard_logins` (default `false`).
+[keyboard-logins](../specs/keyboard-logins.md) (decision 13). The login key is on by default,
+as `gl` in normal mode and `ctrl+b s` in every mode (decision 14); the command picker and
+`[addons.keys]` have no default key.
 
 **Reach:** you only (keys, `:addon`, `:login`, `:addoncommands`, the add-on and command pickers,
 and the `[addons.keys]` of your `config.toml`); nothing in it is reachable from pages or agents.
@@ -60,8 +61,7 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`a_menu_the_command_focuses_after_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.js).
   The login key:
   [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`with_the_pref_off_the_key_runs_no_manager`](../../tests/browser/browser_vimma_login_fill_addons.js).
+  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_login_fill_addons.js).
 - A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
   filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not
   allowed in private windows, on every path of A4, because calling `onCommand` directly skips

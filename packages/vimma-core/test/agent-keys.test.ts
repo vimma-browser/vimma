@@ -112,6 +112,16 @@ describe("the whitelist (D9)", () => {
     }
   });
 
+  // keyboard-logins decision 14: the login key's default keys are refused by name, from Vimma's
+  // own defaults, so a change of defaults.mjs or the dispatcher shows here.
+  test("the login key's default keys gl and ctrl+b s are refused", () => {
+    expect(refusal("gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);
+    expect(refusal("j gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);
+    expect(refusal("ctrl+b s")).toBe(
+      'key "<C-b>" is refused: the prefix, the leader and their bindings are the user\'s',
+    );
+  });
+
   test("downloads.picker is not an agent key action (docs/specs/downloads.md decision 16)", () => {
     expect(AGENT_KEY_ACTIONS.has("downloads.picker")).toBe(false);
     expect(refusal("ctrl+b d")).toContain("the prefix");

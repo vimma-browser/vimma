@@ -52,7 +52,6 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
 const LIST_ADDON_ID = "login-list@vimma.test";
 const ESC_FRAME_ADDON_ID = "esc-frame@vimma.test";
@@ -236,10 +235,10 @@ function listState(tab) {
   }));
 }
 
-/** The login key, prefix+o here (bound in setup). */
+/** The login key, ctrl+b s, its default. */
 function pressTheKey() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
-  EventUtils.synthesizeKey("o");
+  EventUtils.synthesizeKey("s");
 }
 
 /** The key, then the fixture's list drawn and the tab in insert mode. @param {MozTabbrowserTab} tab */
@@ -314,13 +313,13 @@ async function done(tab) {
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [
-      [PREF, true],
       ["signon.rememberSignons", true],
       ["signon.autofillForms", false],
     ],
   });
   await saveLogin("https://example.com", "ada@example.com", "s1");
-  VimmaHost.configure({ keymap: compileKeymap({ keys: { login_fill: ["prefix+o"] } }, MAC) });
+  // Vimma's default keys: the login key is ctrl+b s (keyboard-logins decision 14).
+  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
   // Before the add-on loads: the harness checks that its extensions were unloaded in the order
