@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.28](https://github.com/vimma-browser/vimma/compare/v0.1.27...v0.1.28) (2026-12-06)
+## [Unreleased]
+
+## [0.1.28](https://github.com/vimma-browser/vimma/compare/v0.1.27...v0.1.28) · Firefox 161.0.1 (2026-12-06)
 
 
 ### Added
@@ -35,8 +37,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 * **start:** npm start builds vimma-ctl and names it for the agent cli ([#2032](https://github.com/vimma-browser/vimma/issues/2032)) ([fdfabd1](https://github.com/vimma-browser/vimma/commit/fdfabd194df967185c414d19310aeb0653f83ece))
 * **workspaces:** a closed temporary tab no longer comes back in the recently closed tabs ([#1974](https://github.com/vimma-browser/vimma/issues/1974)) ([1eb71b8](https://github.com/vimma-browser/vimma/commit/1eb71b8440dfab65e01c7e0ca560f56d87631981))
 * **workspaces:** container deletion waits for sessionstore's last update ([#2013](https://github.com/vimma-browser/vimma/issues/2013)) ([0b362ce](https://github.com/vimma-browser/vimma/commit/0b362cef7b613357875ffe13e9d83d3139dd5d4e)), closes [#2011](https://github.com/vimma-browser/vimma/issues/2011)
-
-## [Unreleased]
 
 ## [0.1.27](https://github.com/vimma-browser/vimma/compare/v0.1.26...v0.1.27) · Firefox 161.0.1 (2026-12-03)
 
