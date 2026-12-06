@@ -33,6 +33,7 @@ import {
 } from "../config/apis-file.mjs";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
+import { exportOpenApi, exportText } from "./recorded-export.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { NotCovered } from "./recorded-uncovered.mjs" */
@@ -52,7 +53,8 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
   "drop <name>, confirm <name>, set <name> on|off or <key> <value>, refresh [<name>], " +
-  "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name> or log <name>";
+  "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name>, log <name> " +
+  "or export <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -72,7 +74,8 @@ export const MAX_TOKEN_CHARS = 4096;
  * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
  * every kept service that is on (behaviour 65, decision 56). `log <name>` is behaviour 62: the
  * rows of `:mcp log` for that service. `record <name>` and `record stop` start and stop a
- * recording of a site's own requests (recorded-apis behaviours 1 and 4).
+ * recording of a site's own requests (recorded-apis behaviours 1 and 4). `export <name>` writes a
+ * recorded service as an OpenAPI document (recorded-api-export behaviour 1).
  * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
  *   | { kind: "log", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
@@ -91,6 +94,7 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "set", name: string, key: "max_chars", value: number }
  *   | { kind: "only", name: string, add: boolean, entry: string }
  *   | { kind: "record", name: string } | { kind: "record-stop" }
+ *   | { kind: "export", name: string }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -139,7 +143,8 @@ export function parseApiCommand(text) {
     verb === "keep" ||
     verb === "drop" ||
     verb === "confirm" ||
-    verb === "log"
+    verb === "log" ||
+    verb === "export"
   ) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
@@ -198,6 +203,7 @@ export function parseApiCommand(text) {
     "restore",
     "rename",
     "log",
+    "export",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }
@@ -1016,4 +1022,70 @@ export function recordStopText({
   const listed =
     operations > 0 || excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";
   return `${head}: ${parts.join(", ")}${listed}${uncovered ? ` · ${uncovered}` : ""}`;
+}
+
+/**
+ * Behaviour 14's reasons as the export's notice and refusal say them.
+ * @type {Record<import("./recorded-export.mjs").LeftOutReason, string>}
+ */
+const LEFT_OUT_WORDS = {
+  graphql: "GraphQL",
+  method: "a method OpenAPI does not have",
+  "same path on another host": "same path on another host",
+  "same path": "same path",
+};
+
+/**
+ * The operations left out, counted by reason in behaviour 14's order: `(GraphQL)` for one
+ * reason, `(2 GraphQL, 1 same path)` for several.
+ * @param {import("./recorded-export.mjs").LeftOut[]} leftOut
+ */
+function leftOutText(leftOut) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const { reason } of leftOut) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  const order = /** @type {import("./recorded-export.mjs").LeftOutReason[]} */ (
+    Object.keys(LEFT_OUT_WORDS)
+  ).filter((r) => counts.has(r));
+  if (order.length === 1) return `(${LEFT_OUT_WORDS[/** @type {typeof order[0]} */ (order[0])]})`;
+  return `(${order.map((r) => `${counts.get(r)} ${LEFT_OUT_WORDS[r]}`).join(", ")})`;
+}
+
+/**
+ * What `:api export <name>` writes of `description` (recorded-api-export behaviours 2 and 3):
+ * the file's name, its text and what was left out, or the refusal when no operation can be
+ * exported. The name is a service's (`NAME`), so it is a file name as it stands.
+ * @param {string} name
+ * @param {import("./recorded-description.mjs").RecordedDescription} description
+ * @returns {{ fileName: string, text: string, operations: number,
+ *   leftOut: import("./recorded-export.mjs").LeftOut[] } | { refused: string }}
+ */
+export function exportPlan(name, description) {
+  const { document, leftOut } = exportOpenApi(description);
+  const total = description.operations.length;
+  const operations = total - leftOut.length;
+  if (operations === 0) {
+    const why = `nothing to export from ${name}`;
+    if (total === 0) return { refused: `${why}: it holds no operation` };
+    const all = total === 1 ? "its 1 operation is" : `all ${total} operations are`;
+    if (leftOut.every((l) => l.reason === "graphql")) return { refused: `${why}: ${all} GraphQL` };
+    return { refused: `${why}: ${all} left out ${leftOutText(leftOut)}` };
+  }
+  return { fileName: `${name}.openapi.json`, text: exportText(document), operations, leftOut };
+}
+
+/**
+ * The notice of a written export (behaviour 4): the count, the file and its folder, and what
+ * was left out by reason.
+ * @param {string} name
+ * @param {{ operations: number, leftOut: import("./recorded-export.mjs").LeftOut[] }} plan
+ * @param {string} file  the name written, ` (1)` and so on included
+ * @param {string} dir  the folder as the user reads it, `~` for the home folder
+ */
+export function exportedNotice(name, plan, file, dir) {
+  const n = plan.operations;
+  const head = `exported ${name}: ${n} operation${n === 1 ? "" : "s"} to "${file}" in ${dir}`;
+  return plan.leftOut.length
+    ? `${head} · ${plan.leftOut.length} left out ${leftOutText(plan.leftOut)}`
+    : head;
 }
