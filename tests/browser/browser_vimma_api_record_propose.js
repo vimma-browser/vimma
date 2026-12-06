@@ -208,7 +208,7 @@ add_task(async function a_name_nobody_recorded_is_refused_with_the_users_command
     Assert.equal(r.error?.code, "invalid-args");
     Assert.equal(
       r.error?.message,
-      "Vimma has no recording named shop: only the user starts one, with :api record shop",
+      "Vimma has no recording named shop: a recording comes first, with vimma_api_record when the user asked for one, or by the user's :api record shop",
     );
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     Assert.equal(ApiRecorder.running, null, "and nothing records");
@@ -289,7 +289,7 @@ add_task(async function the_question_names_every_operation_and_a_no_keeps_nothin
     Assert.equal(
       textOf(q),
       "▲ shop-agent proposes shop (recorded) on example.com · 3 of 9 operations: " +
-        `${READ}, ${READ2} (reads); ${WRITE} (writes, asked) · for "${PURPOSE}"`,
+        `${READ}, ${READ2} (reads); ${WRITE} (writes, asked) · the agent says "${PURPOSE}"`,
     );
     Assert.equal(
       lineOf(q).hint,
@@ -513,7 +513,8 @@ add_task(async function api_commands_on_a_recorded_service() {
     await until(() => promptText().includes("confirm API shop"), "the question");
     Assert.stringContains(
       promptText(),
-      `confirm API shop (recorded) on example.com? for "${PURPOSE}" · 2 operations (of 9; only): ` +
+      `confirm API shop (recorded) on example.com? the agent says "${PURPOSE}" · ` +
+        `2 operations (of 9; only): ` +
         `${READ} (reads); ${WRITE} (writes, asked)`,
     );
     EventUtils.synthesizeKey("n", {});

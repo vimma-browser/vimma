@@ -7,6 +7,14 @@
 // says which inputs are login fields, so that the key and Firefox's fill agree on the login form;
 // the list the key opens is Firefox's own, through the form fill controller's showPopup(). Nothing
 // here reads a field's value or a saved login, and the reply carries no text of the page.
+//
+// `Vimma:LoginList` (behaviour 18, decision 24) gives the parent the rectangles it needs to tell
+// whether a password manager's frame is the list drawn under the focused field: the field's, and
+// those of the frames the parent names that this document embeds. Rectangles only, so that the
+// reply says nothing of the page, the field or what the frames show.
+
+import { LOGIN_LIST_MAX_FRAMES } from "../core/logins.mjs";
+import { frameViewport } from "./hint-collect.mjs";
 
 const lazy = /** @type {Lazy<"LoginManagerChild">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -140,4 +148,55 @@ export function openLoginList(doc, focus, frame) {
     }
   }
   return true;
+}
+
+/** @typedef {{ x: number, y: number, width: number, height: number }} PlainRect */
+
+/**
+ * A rectangle as four own numbers: a DOMRect's sides are on its prototype, so it would reach the
+ * parent with none of them (core logins.mjs, parseLoginListReply).
+ * @param {{ x: number, y: number, width: number, height: number }} r
+ * @returns {PlainRect}
+ */
+const plain = (r) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+
+/**
+ * `Vimma:LoginList`'s reply (docs/specs/keyboard-logins.md, behaviour 18, decision 24): with
+ * `field`, the rectangle of the focused text field of this focused document, or null; and the
+ * viewport rectangle of each frame of `frames` (browsing context ids) whose element is in this
+ * document and drawn, all in this document's CSS pixels. Only frames the parent asked for, and
+ * only rectangles. No side effect.
+ * @param {Document} doc
+ * @param {unknown} data  `{ field?: boolean, frames?: number[] }`, from the parent
+ * @returns {{ field: PlainRect | null, frames: { id: number, rect: PlainRect }[] }}
+ */
+export function loginListReply(doc, data) {
+  const win = doc.defaultView;
+  const want = /** @type {{ field?: unknown, frames?: unknown } | null | undefined} */ (data);
+  /** @type {PlainRect | null} */
+  let field = null;
+  if (want?.field === true && win && doc.hasFocus()) {
+    const el = deepActiveElement(doc);
+    // A text field of any kind a manager fills (a password field too); not a text area.
+    if (el?.localName === "input" && el.namespaceURI === HTML_NS) {
+      const input = /** @type {HTMLInputElement} */ (el);
+      if (input.mozIsTextField(false) && usable(input)) {
+        field = plain(input.getBoundingClientRect());
+      }
+    }
+  }
+  /** @type {{ id: number, rect: PlainRect }[]} */
+  const frames = [];
+  const ids = Array.isArray(want?.frames) ? want.frames : [];
+  for (const id of ids.slice(0, LOGIN_LIST_MAX_FRAMES)) {
+    if (!win || !Number.isSafeInteger(id)) continue;
+    const el = BrowsingContext.get(id)?.embedderElement;
+    // Only a frame of this document, also one in a closed shadow root of it; drawn, since a
+    // list the manager hid with opacity or visibility is not one to label.
+    if (!el || el.ownerDocument !== doc || !el.isConnected) continue;
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const rect = frameViewport(win, el);
+    if (rect && frames.every((f) => f.id !== id)) frames.push({ id, rect: plain(rect) });
+  }
+  return { field, frames };
 }

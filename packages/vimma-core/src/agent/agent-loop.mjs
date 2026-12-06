@@ -290,10 +290,14 @@ const notRun = (call, text) => ({
  * message that reaches the model at its next turn (Behaviour 15); `stop` aborts the request
  * in flight and starts no further step, while a step already running finishes, since a click
  * that has happened cannot be undone (Behaviour 16).
- * @param {{ provider: Provider, fetch: Fetch, key: string, system: string, tools: ToolDef[],
+ * @param {{ provider: Provider, fetch: Fetch, key: string, system: string,
+ *   tools: ToolDef[] | (() => ToolDef[]),
  *   messages: ChatMessage[], runTool: RunTool, budget: Budget, localOnly?: boolean,
  *   keepResults?: number | null, onEvent?: (e: TaskEvent) => void, onLeftOut?: () => void,
  *   sleep?: Sleep, now?: () => number }} opts
+ *   `tools`: the list, or a function read for each request and each tool call's check, so that a
+ *   tool added during the task is offered from the next request and one taken away is refused
+ *   from then (docs/specs/recorded-apis.md behaviour 54).
  *   `keepResults`: see pruneResults; keepResultsFor the provider when left out.
  *   `sleep`: how a wait for the provider waits (the global's timers when left out); `now`: the
  *   clock a `Retry-After` date is read against.
@@ -320,7 +324,8 @@ export function startTask(opts) {
  * @returns {Promise<TaskResult>}
  */
 async function run(opts, signal, pending) {
-  const { provider, budget, tools, runTool } = opts;
+  const { provider, budget, runTool } = opts;
+  const tools = () => (typeof opts.tools === "function" ? opts.tools() : opts.tools);
   const emit = opts.onEvent ?? (() => {});
   const messages = [...opts.messages];
   const keep = keepResultsFor(provider, opts.keepResults);
@@ -393,13 +398,15 @@ async function run(opts, signal, pending) {
       opts.onLeftOut?.();
     }
 
+    // The list this request offers, which its tool calls are checked against.
+    const offered = tools();
     let reply;
     try {
       reply = await callModel(provider, {
         fetch: opts.fetch,
         key: opts.key,
         system: opts.system,
-        tools,
+        tools: offered,
         messages: pruneResults(messages, keep),
         signal,
         localOnly: opts.localOnly,
@@ -471,7 +478,9 @@ async function run(opts, signal, pending) {
         continue;
       }
       budget.step();
-      const why = checkToolCall(call, tools);
+      // Only a tool the request offered and that is still offered now: one added by an earlier
+      // call of the same turn joins from the next request (recorded-apis behaviour 54).
+      const why = checkToolCall(call, offered) ?? checkToolCall(call, tools());
       if (why) {
         emit({ type: "refused", call, reason: why });
         results.push(notRun(call, `Not run: ${why}.`));

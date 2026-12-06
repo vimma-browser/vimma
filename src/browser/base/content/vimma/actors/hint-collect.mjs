@@ -40,6 +40,13 @@ const MAX_TARGETS = HINT_REPLY_MAX_TARGETS;
 const MAX_FRAMES = HINT_REPLY_MAX_FRAMES;
 
 /**
+ * The walk for elements an area hit test leaves out under a `clip-path` (onScreenElements)
+ * reads at most this many boxes, so that a page cannot make a collection slow: a page with more
+ * loses the rest of its clipped controls' labels, not its time.
+ */
+const CLIP_WALK_MAX_READS = 10000;
+
+/**
  * Hintable by what they are: the HTML and ARIA vocabulary Vimium (`LocalHints.isClickable`) and
  * Tridactyl (`DOM.HINTTAGS_selectors`) both use. `[contenteditable]` is filtered to roots below.
  */
@@ -97,6 +104,15 @@ const LINKS = "a[href]";
 
 /** Listener types that make an element clickable (Tridactyl watches addEventListener for these). */
 const LISTENER_TYPES = ["click", "mousedown"];
+
+/**
+ * Listener types on an ancestor that make a pointer-cursor element a target (delegatedTargets):
+ * those a label's press sends (VimmaChild #press), so that following the label reaches them.
+ */
+const DELEGATED_TYPES = ["click", "mousedown"];
+
+/** Rows with a roving tabindex: one has `0`, the others `-1`, and a key or click moves it. */
+const ROVING_ROWS = "[role=row][tabindex]";
 
 /**
  * Listener types that say hovering an element does something (docs/specs/hover.md decision 4),
@@ -201,11 +217,65 @@ export function parentOf(node) {
  * @returns {Set<Element>}
  */
 function onScreenElements(win, vw, vh) {
-  const hit = win.windowUtils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false);
   /** @type {Set<Element>} */
   const out = new Set();
+  const hit = win.windowUtils.nodesFromRect(0, 0, 0, vw, vh, 0, false, true, false);
   for (const node of hit) if (node.nodeType === 1) out.add(/** @type {Element} */ (node));
+  // An area hit test checks a `clip-path` at the area's centre alone
+  // (nsDisplayEffectsBase::HitTest, layout/painting/nsDisplayList.cpp): an element clipped so,
+  // and all it holds, is left out unless its clip holds the viewport's centre (#2020: rounded
+  // buttons, pills and cards). So the children it left out that are on screen are walked: one
+  // with a `clip-path`, and all on screen inside it, are added, and the occlusion check
+  // (`unoccluded`), whose point hit tests do check the clip, decides which of them show. Others
+  // are walked too, since a clipped element may sit inside one that takes no pointer events or
+  // has no box (`display: contents`). The walk reads at most CLIP_WALK_MAX_READS boxes
+  // (docs/specs/m1-hints.md, "Follow-up: controls under a clip-path").
+  /** @type {[Element, boolean][]} element, and whether a left-out clip holds it */
+  const queue = [...out].map((el) => /** @type {[Element, boolean]} */ ([el, false]));
+  let reads = 0;
+  walk: for (let next = queue.pop(); next; next = queue.pop()) {
+    const [el, clipped] = next;
+    const shadow = /** @type {{ openOrClosedShadowRoot?: ShadowRoot | null }} */ (el)
+      .openOrClosedShadowRoot;
+    for (const list of shadow ? [el.children, shadow.children] : [el.children]) {
+      for (const child of list) {
+        if (out.has(child)) continue;
+        if (++reads > CLIP_WALK_MAX_READS) break walk;
+        const box = boxOnScreen(win, child, vw, vh);
+        if (box === undefined) continue;
+        const inClip = clipped || (!!box && win.getComputedStyle(child)?.clipPath !== "none");
+        // A subframe gets no occlusion check later (visibleFrames): one the walk finds must
+        // take a click now, or it would be labelled in the part a clip hides.
+        if (inClip && box && (!FRAMES_SET.has(child.localName) || unoccluded(child, box))) {
+          out.add(child);
+        }
+        queue.push([child, inClip]);
+      }
+    }
+  }
   return out;
+}
+
+/**
+ * The part of `el`'s box in the viewport (from its top left corner); null for an element with
+ * no box that may still hold boxes (`display: contents`), undefined for one wholly off screen
+ * or not rendered.
+ * @param {Window} win  `el`'s window
+ * @param {Element} el
+ * @param {number} vw
+ * @param {number} vh
+ * @returns {Rect | null | undefined}
+ */
+function boxOnScreen(win, el, vw, vh) {
+  const b = el.getBoundingClientRect();
+  if (b.width === 0 && b.height === 0 && b.x === 0 && b.y === 0) {
+    return win.getComputedStyle(el)?.display === "contents" ? null : undefined;
+  }
+  const x = Math.max(b.left, 0);
+  const y = Math.max(b.top, 0);
+  const width = Math.min(b.right, vw) - x;
+  const height = Math.min(b.bottom, vh) - y;
+  return width >= 1 && height >= 1 ? { x, y, width, height } : undefined;
 }
 
 /**
@@ -397,6 +467,8 @@ export function collectTargets(
   const inferred = new Set();
   /** @type {Element[]} */
   const frameEls = [];
+  /** @type {Element[]} on screen and none of the above: looked at for a delegated handler */
+  const rest = [];
   const strongSelector = linksOnly ? LINKS : STRONG;
   for (const el of onScreenElements(win, vw, vh)) {
     const name = el.localName;
@@ -412,7 +484,24 @@ export function collectTargets(
         LISTENER_TYPES.some((type) => els.hasListenersFor(el, type))
       ) {
         inferred.add(el);
+      } else {
+        rest.push(el);
       }
+    }
+  }
+  // Rows and pills whose click handler is on an ancestor (a list's, the body's, the
+  // document's): no role, tabindex or listener of their own, so they are found by their roving
+  // tabindex or their pointer cursor (docs/specs/m1-hints.md, "Follow-up: delegated click
+  // handlers"). Each yields its label to no ancestor that is a target only by inference: the
+  // list's listener is what handles them, and its own label clicked whatever its centre held.
+  const delegated = rest.length ? delegatedTargets(win, rest) : new Set();
+  /** @type {Set<Element>} ancestors already made to yield: each is walked past once */
+  const yielded = new Set();
+  for (const el of delegated) {
+    inferred.add(el);
+    for (let p = parentOf(el); p && !yielded.has(p); p = parentOf(p)) {
+      yielded.add(p);
+      if (!delegated.has(p)) inferred.delete(p);
     }
   }
   if (inferred.size) {
@@ -470,6 +559,83 @@ export function collectTargets(
   const kept = dropped.size ? targets.filter((t) => !dropped.has(t.el)) : targets;
 
   return { targets: kept, frames: visibleFrames(win, frameEls) };
+}
+
+/**
+ * The elements among `rest` (on screen, and targets by nothing else) that a click handler on an
+ * ancestor handles: a row with a roving tabindex (`role=row` with any `tabindex`), and the
+ * outermost element of a run with the pointer cursor, when a click or mousedown listener is on
+ * it, an ancestor, the document or the window. The cursor is read only for these,
+ * and a parent's once.
+ * @param {Window} win
+ * @param {Element[]} rest
+ * @returns {Set<Element>}
+ */
+function delegatedTargets(win, rest) {
+  const els = Services.els;
+  /** @type {Map<Element, boolean>} */
+  const pointer = new Map();
+  /** @param {Element} el */
+  const isPointer = (el) => {
+    let p = pointer.get(el);
+    if (p === undefined) {
+      p = win.getComputedStyle(el)?.cursor === "pointer";
+      pointer.set(el, p);
+    }
+    return p;
+  };
+  /** @type {Map<EventTarget, boolean>} */
+  const listens = new Map();
+  /** @param {EventTarget} t */
+  const listensItself = (t) => {
+    let l = listens.get(t);
+    if (l === undefined) {
+      l = DELEGATED_TYPES.some((type) => els.hasListenersFor(t, type));
+      listens.set(t, l);
+    }
+    return l;
+  };
+  const top = listensItself(win.document) || listensItself(win);
+  /** @type {Map<Element, boolean>} whether a listener is on the element or an ancestor */
+  const handledMemo = new Map();
+  /**
+   * Shared between elements, so the pass is linear in the elements on screen and their
+   * ancestors however deep the page nests them.
+   * @param {Element} el
+   */
+  const handled = (el) => {
+    /** @type {Element[]} */
+    const chain = [];
+    let found = top;
+    for (let p = /** @type {Element | null} */ (el); p; p = parentOf(p)) {
+      const known = handledMemo.get(p);
+      if (known !== undefined) {
+        found = known;
+        break;
+      }
+      chain.push(p);
+      if (listensItself(p)) {
+        found = true;
+        break;
+      }
+    }
+    // Every element walked shares the answer: a listener at or above the one where it stopped.
+    for (const p of chain) handledMemo.set(p, found);
+    return found;
+  };
+  /** @type {Set<Element>} */
+  const out = new Set();
+  for (const el of rest) {
+    if (el.matches(ROVING_ROWS)) {
+      if (handled(el)) out.add(el);
+      continue;
+    }
+    if (!isPointer(el)) continue;
+    const parent = parentOf(el);
+    if (parent && isPointer(parent)) continue;
+    if (handled(el)) out.add(el);
+  }
+  return out;
 }
 
 /**

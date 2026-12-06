@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_insert_focus.js: a search dialog in the shape Element's `ctrl+k`
+   - renders (#2020). A `div role=dialog tabindex=-1` with a search field, open on load with the
+   - field focused; its Escape `keydown` listener is on the dialog element, not on the document,
+   - so only a key whose target is inside the dialog closes it. `?editable` makes the dialog an
+   - editing host; `?redirect` makes it hand focus on to its second field. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma insert dialog</title>
+    <style>
+      body {
+        margin: 0;
+        font: 16px/1.5 sans-serif;
+      }
+      #dialog {
+        position: fixed;
+        top: 40px;
+        left: 40px;
+        width: 400px;
+        padding: 16px;
+        border: 1px solid #888;
+        background: #fff;
+      }
+      #dialog[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Behind the dialog.</p>
+    <div id="dialog" role="dialog" aria-modal="true" aria-label="Search" tabindex="-1">
+      <input id="search" aria-label="Search rooms" />
+      <input id="other" aria-label="Filter" />
+    </div>
+    <script>
+      const dialog = document.getElementById("dialog");
+      // `?editable`: the dialog is an editing host itself.
+      if (location.search.includes("editable")) dialog.contentEditable = "true";
+      // `?redirect`: the dialog hands focus on to its second field when it takes focus.
+      if (location.search.includes("redirect")) {
+        dialog.addEventListener("focus", () => document.getElementById("other").focus());
+      }
+      dialog.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        dialog.hidden = true;
+      });
+      document.getElementById("search").focus();
+    </script>
+  </body>
+</html>

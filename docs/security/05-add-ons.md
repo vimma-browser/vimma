@@ -58,7 +58,10 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`an_addons_keys_binding_opens_the_popup`](../../tests/browser/browser_vimma_addon_keys.js),
   [`a_binding_for_an_add_on_not_installed_says_so`](../../tests/browser/browser_vimma_addon_keys.js),
   [`a_menu_the_command_focuses_after_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.js).
-  The login key: **âš  gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The login key:
+  [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`with_the_pref_off_the_key_runs_no_manager`](../../tests/browser/browser_vimma_login_fill_addons.js).
 - A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
   filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not
   allowed in private windows, on every path of A4, because calling `onCommand` directly skips
@@ -82,7 +85,17 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`a_system_add_on_is_not_installed`](../../tests/browser/browser_vimma_addon_run.js),
   [`a_command_the_add_on_does_not_declare_is_refused`](../../tests/browser/browser_vimma_addon_run.js),
   [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_addon_run.js),
-  [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.js)
+  [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.js),
+  [`a_disabled_manager_is_refused`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_private_window_refuses_a_manager_not_allowed_there`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_tab_switch_while_auto_reads_the_add_ons_runs_nothing`](../../tests/browser/browser_vimma_login_fill_addons.js).
+  A popup the button opens gets the keys from Vimma once its page has loaded and its panel
+  stopped resizing (at most 1 s later), only for a press that opens the popup rather than
+  closing it, and only while focus in that window is on nothing, so focus the user moved
+  elsewhere (the address bar, a picker) **must** stay there.
+  [`a_popup_vimma_opens_takes_the_keys_once_loaded`](../../tests/browser/browser_vimma_addon_popup_focus.js),
+  [`focus_the_user_moved_while_the_popup_loaded_stays`](../../tests/browser/browser_vimma_addon_popup_focus.js),
+  [`a_popup_closed_before_it_loaded_is_left_alone`](../../tests/browser/browser_vimma_addon_popup_focus.js).
 - A6. The table of password managers (core `page/logins.mjs`) **must** hold only, for each
   manager, its add-on id, the name of its fill command or none, the short name `config.toml`
   uses, its display name and the add-on version it was read at: Vimma ships no code of a
@@ -93,8 +106,48 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   exactly one is enabled; with two or more it fills nothing and says so (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviours 2, 6 and 7, decisions 7, 15
   and 20).
-  The table and `"auto"`: **âš  gap** ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
-  The login key's use of them: **âš  gap**
-  ([#1964](https://github.com/vimma-browser/vimma/issues/1964)).
+  The table and `"auto"`:
+  [`holds ids and command names only (decision 7)`](../../packages/vimma-core/test/logins.test.ts),
+  [`cannot be changed at run time`](../../packages/vimma-core/test/logins.test.ts),
+  [`every entry of the table names the version it was read at`](../../packages/vimma-core/test/logins.test.ts),
+  [`auto with two known managers picks none and says so`](../../packages/vimma-core/test/logins.test.ts).
+  The login key's use of them:
+  [`a_missing_command_opens_the_popup_and_says_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`two_known_managers_fill_nothing_and_say_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_named_manager_that_is_not_installed_says_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`fill_command_naming_the_button_or_a_page_action`](../../tests/browser/browser_vimma_login_fill_addons.js).
+- A7. With the list of logins of the manager the login key resolves to drawn under the focused
+  field, the key labels that list's entries instead of running the manager (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 18 and decision 24). The list
+  **must** be a frame embedded in the page whose document's principal is that add-on's, read
+  in the parent from the browsing context (`isEmbeddedExtensionFrame` and the principal's
+  `addonPolicy.id`), in the field's document or one around it; a frame of another add-on, a
+  web page's frame and the page's own elements are **never** labelled by the key. The page's
+  process reports only rectangles for it (`Vimma:LoginList`: the focused text field's and those
+  of the frames the parent names), which the parent checks whole (`parseLoginListReply`:
+  exactly those keys, at most 16 frames, unique ids, finite rectangles) and judges in core
+  (`isLoginList`), so a page that misreports them can only make the key label that manager's own
+  frame or not label it. The frame is labelled only while it shows the document whose add-on
+  was checked (its `WindowGlobalParent`, read with the check before any reply of the page is
+  awaited, and compared again when the reply comes and when the labels are collected), so a page
+  that navigates the same frame to another add-on's page in between gets none on it. The labels go only on that frame,
+  through the hints actor of K18; a label presses the entry as the user's `f` does, the manager
+  is not run, and its extension gets no `activeTab`. The key is the user's own, as in A4; an
+  agent never reaches it (M92). Accepted, as for `f` in K18: where the labels are drawn is the
+  page's report of the frame's box, so a page can move them over a list of its own and have the
+  user press another of the manager's entries than the one they read; those entries are the
+  logins the manager offers for this site, and the field shows what was filled.
+  [`a frame drawn under the field is its list`](../../packages/vimma-core/test/logins.test.ts),
+  [`a frame inside the field, the manager's icon, is not a list`](../../packages/vimma-core/test/logins.test.ts),
+  [`a key more anywhere, a text in it, refuses the whole reply`](../../packages/vimma-core/test/logins.test.ts),
+  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
+  [`esc_takes_the_labels_away_and_leaves_the_list`](../../tests/browser/browser_vimma_login_list.js),
+  [`another_add_ons_list_is_not_the_managers`](../../tests/browser/browser_vimma_login_list.js),
+  [`the_managers_icon_alone_is_no_list`](../../tests/browser/browser_vimma_login_list.js),
+  [`with_no_field_focused_the_list_is_not_labelled`](../../tests/browser/browser_vimma_login_list.js),
+  [`a_list_the_manager_draws_in_the_top_document_for_a_framed_field`](../../tests/browser/browser_vimma_login_list.js),
+  [`a_list_frame_showing_another_document_is_not_labelled`](../../tests/browser/browser_vimma_login_list.js),
+  [`rows_that_listen_keep_their_labels_beside_their_buttons`](../../tests/browser/browser_vimma_login_list.js),
+  [`a bar across the page just above the field is not its list`](../../packages/vimma-core/test/logins.test.ts).
 
 Allowed without a question, as in about:addons: enable, disable, and private-window access.

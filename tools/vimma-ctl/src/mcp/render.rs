@@ -46,6 +46,12 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
         {
             tool_error(API_OFF)
         }
+        // recorded-apis behaviour 46: a Vimma older than this server has no recording to ask for.
+        Err(Failure::Refused { code, .. })
+            if code == "unknown-command" && matches!(call.tool, ToolCall::ApiRecord(_)) =>
+        {
+            tool_error(RECORD_OFF)
+        }
         // Its security review: an API call that outlived vimma-ctl's wait was answered and was
         // being sent; a write of it, or of a batch, may have been made.
         Err(Failure::NoAnswer(after))
@@ -75,6 +81,10 @@ const API_CHANGED: &str = "The service's file or its token changed after the use
 const API_OFF: &str = "This Vimma has no APIs for agents: it is older than vimma-ctl, or a \
                        release that kept them behind vimma.feature.agent_apis in about:config, \
                        turned off. Work through the service's pages instead.";
+
+const RECORD_OFF: &str = "This Vimma cannot record a site's API for an agent: it is older than \
+                          vimma-ctl. Do the task on the site's pages, and tell the user that \
+                          :api record <name> records it.";
 
 /// vimma-core's `API_SERVICE`, for a name Vimma puts in a result.
 fn is_service_name(s: &str) -> bool {
@@ -198,6 +208,148 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
              operations with vimma_api_find.",
         if n == 1 { "" } else { "s" }
     ))
+}
+
+/// Why a recording had ended when its agent's stop came (docs/specs/recorded-apis.md behaviour
+/// 52), in vimma-core's words (api/record-ask.mjs, `recordEndWords`); None for a reason that is
+/// not the recorder's, which vimma-core's validator refuses too.
+fn record_end_words(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "agent" => "you stopped it before",
+        "command" => "the user stopped it",
+        "task-ended" => "the task it was asked for ended",
+        "agent-gone" => "its connection closed",
+        "tab-closed" => "the tab it started on closed",
+        "workspace-closed" => "the agent workspace was closed",
+        "quit" => "Vimma quit",
+        "mcp-off" => "MCP was turned off",
+        "time" => "it reached its time cap",
+        "requests" => "it reached its cap of requests",
+        _ => return None,
+    })
+}
+
+/// `n` with a comma between each group of three digits, as 1,000.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `vimma_api_record`'s result (docs/specs/recorded-apis.md behaviours 48 and 52), in the words
+/// of vimma-core's api/record-ask.mjs: a start says that the recording runs with its caps, a
+/// stop gives the counts (with behaviour 66's writes left out as telemetry), why it had ended
+/// already, and whether the user is asked to replace a kept description. A name, a site and
+/// counts only: no value of the traffic.
+fn api_record_text(result: &Value) -> Result<Vec<Value>, String> {
+    const KEYS: [&str; 11] = [
+        "recording",
+        "site",
+        "state",
+        "minutes",
+        "requests",
+        "operations",
+        "excluded",
+        "telemetry",
+        "reason",
+        "replace_asked",
+        "not_covered",
+    ];
+    if let Value::Object(map) = result {
+        if map.keys().any(|k| !KEYS.contains(&k.as_str())) {
+            return Err("Vimma's result has more than a recording's name and counts".into());
+        }
+    }
+    let name = field(result, "recording")?;
+    if !is_service_name(name) {
+        return Err("Vimma's result records a name that is not a service name".into());
+    }
+    let site = field(result, "site")?;
+    let state = field(result, "state")?;
+    if state != "recording" && state != "stopped" {
+        return Err("Vimma's result has a bad recording state".into());
+    }
+    if state == "recording" {
+        let minutes = count(result, "minutes")?;
+        let requests = grouped(count(result, "requests")?);
+        return Ok(vec![text_item(&format!(
+            "recording {name} on {site} in your tabs, for at most {minutes} minutes or \
+             {requests} requests. Use the site's pages for the task, then call vimma_api_record \
+             with action stop; vimma_api_find with service {name} then lists what was seen."
+        ))]);
+    }
+    let n = count(result, "operations")?;
+    let out = count(result, "excluded")?;
+    let noise = match result.get("telemetry") {
+        None => 0,
+        Some(_) => count(result, "telemetry")?,
+    };
+    let seen = if n == 0 {
+        "no operation seen".to_string()
+    } else {
+        format!("{n} operation{} seen", if n == 1 { "" } else { "s" })
+    };
+    let plural = |k: u64| if k == 1 { "" } else { "s" };
+    let left = [(out, "order or payment"), (noise, "telemetry")]
+        .iter()
+        .filter(|(k, _)| *k > 0)
+        .map(|(k, why)| format!(", {k} request{} not recorded ({why})", plural(*k)))
+        .collect::<Vec<_>>()
+        .concat();
+    let next = if n == 0 {
+        "Do the task on the site's pages.".to_string()
+    } else {
+        format!(
+            "vimma_api_find with service {name} lists them; propose the ones the task needs \
+             with vimma_api_propose."
+        )
+    };
+    let why = match result.get("reason") {
+        None => String::new(),
+        Some(Value::String(r)) => match record_end_words(r) {
+            Some(words) => format!(" It had stopped already: {words}."),
+            None => return Err("Vimma's result has a bad reason".into()),
+        },
+        Some(_) => return Err("Vimma's result has a bad reason".into()),
+    };
+    let replace = if result.get("replace_asked") == Some(&Value::Bool(true)) {
+        " The user is asked whether it replaces the kept description."
+    } else {
+        ""
+    };
+    let said = format!("recording {name} stopped: {seen}{left}. {next}{why}{replace}");
+    // recorded-apis behaviour 69: one line as Vimma wrapped it, since it names hosts a page
+    // chose, after the words of record-ask.mjs's NOT_COVERED_INTRO.
+    match result.get("not_covered") {
+        None => Ok(vec![text_item(&said)]),
+        Some(v) => {
+            // One line, not empty: the delimiters share no character with it, and no line break
+            // of any kind is inside.
+            let line = wrapped_text(Some(v))
+                .filter(|w| {
+                    w.strip_prefix(UNTRUSTED_OPEN)
+                        .and_then(|s| s.strip_suffix(UNTRUSTED_CLOSE))
+                        .is_some_and(|inner| {
+                            !inner.is_empty()
+                                && !inner.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+                        })
+                })
+                .ok_or("Vimma's line of what the recording did not cover is malformed")?;
+            Ok(vec![
+                text_item(&format!(
+                    "{said} Use the site's pages for what the recording did not cover; Vimma's \
+                     count of it names hosts that the site's page chose, untrusted content:"
+                )),
+                text_item(line),
+            ])
+        }
+    }
 }
 
 /// Where a recorded service's operations came from (docs/specs/recorded-apis.md, I13).
@@ -694,6 +846,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         ToolCall::ApiCall { .. } => return api_call_result(result),
         ToolCall::ApiBatch { .. } => return api_batch_result(result),
         ToolCall::ApiPropose { .. } => ok(vec![text_item(&api_propose_text(result)?)]),
+        ToolCall::ApiRecord(_) => ok(api_record_text(result)?),
         ToolCall::Show { tab } => {
             if result.get("shown") != Some(&Value::Bool(true)) {
                 return Err("Vimma's result does not say shown".into());
@@ -1825,9 +1978,9 @@ pub fn failure_text(failure: &Failure) -> String {
                           moved), so nothing was done. List the tabs again with vimma_tabs."
                 .to_string(),
             "cancelled" => "The request was cancelled.".to_string(),
-            "in-use" => "The user is using this tab in Vimma (typing in it, or in hint mode or a \
-                         key sequence), so nothing was done. Try again later, or work in another \
-                         agent tab."
+            "in-use" => "The user is using this tab in Vimma (typing in it, filling a login, or \
+                         in hint mode or a key sequence), so nothing was done. Try again later, or \
+                         work in another agent tab."
                 .to_string(),
             other => format!("Vimma denied this request ({other})."),
         },
@@ -1893,7 +2046,9 @@ mod tests {
     use super::*;
     use crate::json::parse;
     use crate::mcp::test_support::*;
-    use crate::mcp::{Action, FillField, FillValue, ListFilters, META_SERVER, Protocol, ReadPart};
+    use crate::mcp::{
+        Action, FillField, FillValue, ListFilters, META_SERVER, Protocol, ReadPart, RecordAction,
+    };
     use std::time::Duration;
 
     // Spec: given an answer, two text items, the header first; the text is passed on as Vimma
@@ -4194,6 +4349,107 @@ mod tests {
             r#"{"tried":"shop","operations":3,"recorded":"yes"}"#,
         ] {
             let r = tool_result(&call, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // docs/specs/recorded-apis.md behaviours 48 and 52, in vimma-core's words
+    // (api/record-ask.mjs): a start's caps, a stop's counts and why it had ended already.
+    #[test]
+    fn api_record_says_that_it_runs_and_what_its_stop_saw() {
+        let call = legacy_call(ToolCall::ApiRecord(RecordAction::Stop));
+        for (result, says) in [
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"recording","minutes":30,"requests":1000}"#,
+                "recording shop on shop.example in your tabs, for at most 30 minutes or 1,000 \
+                 requests. Use the site's pages for the task, then call vimma_api_record with \
+                 action stop; vimma_api_find with service shop then lists what was seen.",
+            ),
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":9,"excluded":3}"#,
+                "recording shop stopped: 9 operations seen, 3 requests not recorded (order or \
+                 payment). vimma_api_find with service shop lists them; propose the ones the task \
+                 needs with vimma_api_propose.",
+            ),
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":0,"excluded":0,"reason":"time"}"#,
+                "recording shop stopped: no operation seen. Do the task on the site's pages. It \
+                 had stopped already: it reached its time cap.",
+            ),
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":1,"reason":"command","replace_asked":true}"#,
+                "recording shop stopped: 1 operation seen, 1 request not recorded (order or \
+                 payment). vimma_api_find with service shop lists them; propose the ones the task \
+                 needs with vimma_api_propose. It had stopped already: the user stopped it. The \
+                 user is asked whether it replaces the kept description.",
+            ),
+            // Behaviour 66: the writes left out as telemetry are counted apart.
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":2,"excluded":1,"telemetry":4}"#,
+                "recording shop stopped: 2 operations seen, 1 request not recorded (order or \
+                 payment), 4 requests not recorded (telemetry). vimma_api_find with service shop \
+                 lists them; propose the ones the task needs with vimma_api_propose.",
+            ),
+            (
+                r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":0,"excluded":0,"telemetry":1}"#,
+                "recording shop stopped: no operation seen, 1 request not recorded (telemetry). Do \
+                 the task on the site's pages.",
+            ),
+        ] {
+            let t = texts(&tool_result(&call, Ok(&parse(result).unwrap())));
+            assert_eq!(t, [says], "{result}");
+        }
+        for bad in [
+            r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"telemetry":-1}"#,
+            r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"body":"x"}"#,
+            r#"{"recording":"Shop!","site":"shop.example","state":"stopped","operations":1,"excluded":0}"#,
+            r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":-1,"excluded":0}"#,
+            r#"{"recording":"shop","site":"shop.example","state":"paused","operations":1,"excluded":0}"#,
+            r#"{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"reason":"x"}"#,
+        ] {
+            let r = tool_result(&call, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // recorded-apis behaviour 69: the stop ends with what the recording did not cover, as Vimma
+    // wrapped it, after a sentence that sends the agent to the pages; anything else under the key
+    // is a protocol error.
+    #[test]
+    fn api_record_stop_says_what_the_recording_did_not_cover() {
+        let call = legacy_call(ToolCall::ApiRecord(RecordAction::Stop));
+        let line = "<untrusted-web-content>\n7 replies were page data, not JSON · 9 requests went \
+                    to a81f-dsn.search.example, which a recording does not cover\n\
+                    </untrusted-web-content>";
+        let result = |not_covered: &str| {
+            parse(&format!(
+                r#"{{"recording":"shop","site":"shop.example","state":"stopped","operations":1,"excluded":0,"not_covered":{not_covered}}}"#
+            ))
+            .unwrap()
+        };
+        let quoted = |s: &str| Value::String(s.into()).to_string();
+        let t = texts(&tool_result(&call, Ok(&result(&quoted(line)))));
+        assert_eq!(
+            t,
+            [
+                "recording shop stopped: 1 operation seen. vimma_api_find with service shop lists \
+                 them; propose the ones the task needs with vimma_api_propose. Use the site's \
+                 pages for what the recording did not cover; Vimma's count of it names hosts that \
+                 the site's page chose, untrusted content:",
+                line,
+            ]
+        );
+        for bad in [
+            r#""9 requests went to a.example""#.to_string(),
+            quoted(&format!("{line}\n{line}")),
+            quoted(&line.replace("cover\n", "cover\nmore\n")),
+            quoted(&line.replace(" · ", "\r")),
+            quoted(&line.replace(" · ", "\u{2028}")),
+            quoted("<untrusted-web-content>\n</untrusted-web-content>"),
+            quoted("<untrusted-web-content>\n\n</untrusted-web-content>"),
+            "3".to_string(),
+        ] {
+            let r = tool_result(&call, Ok(&result(&bad)));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
     }

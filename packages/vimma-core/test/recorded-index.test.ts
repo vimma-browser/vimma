@@ -13,10 +13,11 @@ import {
   operationLine,
   operationSignature,
   selectOperations,
+  type Operation,
 } from "../src/api/openapi-index.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { documentOperation, recordedIndex } from "../src/api/recorded-index.mjs";
+import { documentOperation, recordedIndex, takesValue } from "../src/api/recorded-index.mjs";
 import { callShape } from "../src/api/recorded-diff.mjs";
 
 // Read as the host reads a kept description.
@@ -111,6 +112,9 @@ describe("recordedIndex", () => {
       recorded: {
         read: false,
         bodyFields: ["productId", "quantity"],
+        // Seen twice: drift counts no field missing (recorded-drift.mjs FIELDS_SEEN).
+        replyAlways: ["items", "total"],
+        seen: 2,
         derived: [{ header: "X-CSRF-Token", from: { cookie: "csrf" } }],
       },
     });
@@ -238,6 +242,18 @@ describe("recordedIndex", () => {
       expect(readOf(gql({ read: true }, { type: "unknown" }))).toBe(false);
     });
 
+    test("an operation of unknown type sent only by GET is a read, and one sent by POST is never one, also under read_ops", () => {
+      const byGet = { method: "GET" } as const;
+      const hashGet = { type: "unknown", transport: "get", document: null } as const;
+      expect(readOf(gql({ ...byGet, read: true }, hashGet))).toBe(true);
+      // The recording saw it by POST too, or saw a document: a write nobody labels.
+      expect(readOf(gql({ ...byGet, id: "x", read: false }, hashGet), ["x"])).toBe(false);
+      expect(readOf(gql({ id: "x", read: true }, { type: "unknown" }), ["x"])).toBe(false);
+      expect(readOf(gql({ id: "x", read: false }, { type: "unknown" }), ["x"])).toBe(false);
+      const [op] = recordedIndex(shop(gql({ ...byGet, read: true }, hashGet))).operations;
+      expect(operationLine(op!)).not.toContain("  write");
+    });
+
     test("a description's read flag never makes a write a read", () => {
       expect(readOf(rest({ method: "POST", read: true }))).toBe(false);
     });
@@ -266,6 +282,16 @@ describe("recordedIndex", () => {
       for (const type of ["mutation", "subscription"] as const) {
         expect(readOf(gql({ id: "x", read: false }, { type }), ["x"])).toBe(false);
       }
+    });
+
+    test("read_ops never relabels a basket under checkout, whatever its method", () => {
+      for (const method of ["POST", "GET"]) {
+        const basket = rest({ id: "x", method, read: false, path: "/checkout/cart/add" });
+        expect(readOf(basket, ["x"]), method).toBe(false);
+      }
+      // Nor does a description's read flag, which a hand edit could set.
+      expect(readOf(rest({ method: "GET", read: true, path: "/checkout/cart/items" }))).toBe(false);
+      expect(readOf(rest({ id: "x", method: "POST", path: "/api/cart/add" }), ["x"])).toBe(true);
     });
 
     test("isRead takes the recorded answer over the method and read_ops", () => {
@@ -418,5 +444,99 @@ describe("documentOperation", () => {
     "",
   ])("%j is refused", (document) => {
     expect(documentOperation(document)).toBeNull();
+  });
+});
+
+// recorded-apis behaviour 59: `:api` marks a kept value that no operation's shape takes.
+describe("takesValue", () => {
+  const op = (over: Partial<RecordedOperation>): RecordedOperation =>
+    ({ ...(SHOP.operations[0] as RecordedOperation), ...over }) as RecordedOperation;
+  const d = (...ops: RecordedOperation[]) => ({ ...SHOP, operations: ops });
+
+  test("a header by its name in any case, a default by a query, body or variable name", () => {
+    const shop = d(
+      op({ headers: ["X-Shop-Build"], query: ["storeId"], body: null }),
+      op({ id: "b", query: [], body: { type: "json", fields: { companyId: "number" } } }),
+      op({
+        id: "c",
+        query: [],
+        body: null,
+        kind: "graphql",
+        graphql: {
+          name: "S",
+          type: "query",
+          variables: { term: "string" },
+          hash: null,
+          document: "q",
+          transport: "post",
+        },
+      }),
+    );
+    expect(takesValue(shop, "x-shop-build", true)).toBe(true);
+    expect(takesValue(shop, "storeId", true)).toBe(false);
+    expect(takesValue(shop, "storeId", false)).toBe(true);
+    expect(takesValue(shop, "storeid", false)).toBe(false);
+    expect(takesValue(shop, "companyId", false)).toBe(true);
+    expect(takesValue(shop, "term", false)).toBe(true);
+    expect(takesValue(shop, "X-Shop-Build", false)).toBe(false);
+    // An inherited name is no field.
+    expect(takesValue(shop, "toString", false)).toBe(false);
+  });
+});
+
+// Behaviour 63: a derived parameter is optional, and its line names its source and no value.
+describe("a derived parameter in the index", () => {
+  const CART = rest({
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: [],
+    reply: { cartId: "string" },
+  });
+  const LINES = rest({
+    id: "post-api-carts-p1-lines",
+    read: false,
+    method: "POST",
+    path: "/api/carts/{p1}/lines",
+    query: ["store"],
+    body: { type: "form", fields: { form_key: "string", product: "string" } },
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+      { in: "body", name: "form_key", from: { cookie: "shop_form" } },
+    ],
+  });
+  const entry = () =>
+    recordedIndex(shop(CART, LINES), { defaults: ["store"] }).operations.find(
+      (o) => o.id === LINES.id,
+    ) as Operation;
+
+  test("a derived path parameter's line has no star, as the agent may leave it out", () => {
+    expect(entry().signature).not.toContain("p1*");
+    expect(entry().signature).toMatch(/^ {2}p1 string /m);
+  });
+
+  test("each line says Vimma fetches it when left out, from where, never a value", () => {
+    const signature = entry().signature;
+    expect(signature).toContain(
+      "p1 string (Vimma fetches it from field cartId of get-api-cart when left out)",
+    );
+    // The derived note wins over a kept default's of the same name.
+    expect(signature).toContain(
+      "store string (Vimma fetches it from cookie shop_store when left out)",
+    );
+    expect(signature).toContain(
+      "form_key string (Vimma fetches it from cookie shop_form when left out)",
+    );
+    expect(signature).not.toContain("recorded value");
+  });
+
+  test("the call keeps its derived parameters, and its shape holds their source's", () => {
+    const e = entry();
+    expect(e.recorded?.derivedParams).toEqual(LINES.derivedParams);
+    const without = recordedIndex(
+      shop(CART, { ...LINES, derivedParams: undefined }),
+    ).operations.find((o) => o.id === LINES.id) as Operation;
+    expect(JSON.parse(e.recorded?.shape ?? "[]")).toContain(callShape(CART));
+    expect(JSON.parse(without.recorded?.shape ?? "[]")).not.toContain(callShape(CART));
   });
 });

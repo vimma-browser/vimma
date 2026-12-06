@@ -19,6 +19,7 @@ import {
   grantNotice,
   mayOpenByItself,
   noGrant,
+  offersReads,
   PAGE_CLIENT,
   parseControlCommand,
   promptKey,
@@ -693,6 +694,31 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     },
   };
 
+  // recorded-apis decision 50: the pay question says how many writes ran under m on the site,
+  // so that a user who listed 25 things sees 43 before paying.
+  test("a payment checkpoint names the writes a standing allowance ran on its site", () => {
+    const counted = (n: unknown) => ({
+      ...pay,
+      what: { ...pay.what, pay: { ...pay.what.pay, underM: n } },
+    });
+    expect(text(questionLine(counted(43), { grantMinutes: 10 }))).toBe(
+      '▲ claude-code wants to pay: "Confirm order" on shop.example · the page says ' +
+        '"Total 42,90 €" · 43 writes ran under m',
+    );
+    expect(text(questionLine(counted(1), { grantMinutes: 10 }))).toMatch(/ · 1 write ran under m$/);
+    for (const n of [0, -1, 1.5, "43", null]) {
+      expect(text(questionLine(counted(n), { grantMinutes: 10 }))).not.toContain("under m");
+    }
+    // On another site than the payment's, the site they ran on is named.
+    const elsewhere = {
+      ...pay,
+      what: { ...pay.what, pay: { ...pay.what.pay, underM: 43, underMOn: "shop.example" } },
+    };
+    expect(text(questionLine(elsewhere, { grantMinutes: 10 }))).toMatch(
+      / · 43 writes ran under m on shop\.example$/,
+    );
+  });
+
   test("a payment checkpoint names the button, site and stated amount", () => {
     const line = questionLine(pay, { grantMinutes: 10 });
     expect(text(line)).toBe(
@@ -1289,7 +1315,7 @@ describe("a form allowed for the grant (mcp-consequence K5)", () => {
 
   test("the allowance's notice and log outcome", () => {
     expect(checkpointNotice(form, true)).toBe(
-      'allowed "Lisää koriin" on shop.example for this grant',
+      'allowed "Lisää koriin" on shop.example for 50 sends in this grant',
     );
     expect(checkpointNotice(form)).toBe("allowed sending the form to shop.example");
     // A queue's entry, its connection included: the row leaves it out.
@@ -1948,7 +1974,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
       '▲ claude-code proposes an API: "petstore" → requests go to ' +
         'https://petstore3.swagger.io/api/v3 · 87 of 1,281 operations ("pet", "/store") · ' +
         "description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · " +
-        'purpose "list the \\"sold\\" pets \\\\ today"',
+        'the agent says "list the \\"sold\\" pets \\\\ today"',
     );
     expect(line.parts.at(-1)).toEqual({
       text: '"list the \\"sold\\" pets \\\\ today"',
@@ -2007,7 +2033,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
       '▲ claude-code proposes to widen an API: "petstore" → requests go to ' +
         'https://petstore3.swagger.io/api/v3 · adds 24 operations ("pulls") to the 63 in force · ' +
         "description https://petstore3.swagger.io/api/v3/openapi.json · writes asked each time, " +
-        'with your token · purpose "label the stale pulls"',
+        'with your token · the agent says "label the stale pulls"',
     );
     expect(line.hint).toBe("t try until this agent quits · n no");
     const chat = { ...widen, what: { ...widen.what, lifetime: "conversation" } };
@@ -2479,7 +2505,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(text(line)).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
         "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
-        'post-api-basket-items (writes, asked) · for "weekly groceries"',
+        'post-api-basket-items (writes, asked) · the agent says "weekly groceries"',
     );
     expect(line.hint).toBe("t try until this agent quits, reads only · k keep, writes on · n no");
     expect(line.parts.find((p) => p.strong)?.text).toBe("shop.example");
@@ -2495,14 +2521,97 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(checkpointText(recorded)).toBe('▲ asked to add the API "shop" (shop.example)');
   });
 
+  test("a proposal names each media type the recording kept, before the agent's words", () => {
+    // Behaviour 60: a kept Accept comes from the site's traffic, so the question shows it.
+    const withMedia = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        media: [
+          ["get-api-products-p1", "application/x.shop+json;version=2"],
+          ["api:query-SearchProducts", "application/x.shop+json;version=2"],
+          ["post-api-basket-items", "application/json"],
+          ["bad"],
+          [1, "x/y"],
+        ],
+      },
+    };
+    const line = questionLine(withMedia, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
+        "post-api-basket-items (writes, asked) · sends Accept application/x.shop+json;version=2 " +
+        "with get-api-products-p1, api:query-SearchProducts · sends Accept application/json with " +
+        'post-api-basket-items · the agent says "weekly groceries"',
+    );
+    expect(line.parts.find((p) => p.text === "application/json")?.isolate).toBe("ltr");
+    expect(line.parts.at(-1)).toEqual({ text: '"weekly groceries"', isolate: "auto" });
+    // A widening's question names the types of what it adds; `:mcp request` every id's.
+    const widen = {
+      ...withMedia,
+      what: { ...withMedia.what, widen: true, added: ["post-api-basket-items"] },
+    };
+    expect(text(questionLine(widen, { grantMinutes: 0 }))).not.toContain("x.shop");
+    expect(text(questionLine(widen, { grantMinutes: 0 }))).toContain(
+      "· sends Accept application/json with post-api-basket-items ·",
+    );
+    expect(requestView(widen)?.body).toContain('sends Accept "application/x.shop+json;version=2"');
+    expect(requestView(withMedia)?.body).toContain(
+      '"get-api-products-p1" (read), sends Accept "application/x.shop+json;version=2"',
+    );
+  });
+
+  test("a proposal names the values a keep writes, cut and escaped, before the media types", () => {
+    // Behaviour 60: the user sees every value of the traffic before it is written.
+    const withValues = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        values: [
+          ["storeId", "K204"],
+          ["companyId", "1"],
+          ["X-Shop-Build", "25104"],
+        ],
+        media: [["get-api-products-p1", "application/json"]],
+      },
+    };
+    const line = questionLine(withValues, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
+        "post-api-basket-items (writes, asked) · keeps 3 values the site sent every time: " +
+        "storeId K204, companyId 1, X-Shop-Build 25104 · sends Accept application/json with " +
+        'get-api-products-p1 · the agent says "weekly groceries"',
+    );
+    expect(line.parts.find((p) => p.text === "K204")?.isolate).toBe("ltr");
+    // Many values: as many as fit, the rest counted; `:mcp request` shows each whole.
+    const many = Array.from({ length: 12 }, (_, i) => [`name${i}`, `value${i}`]);
+    const crowded = { ...recorded, what: { ...recorded.what, values: many } };
+    expect(text(questionLine(crowded, { grantMinutes: 0 }))).toContain(
+      "name5 value5 and 6 more · the agent says",
+    );
+    expect(questionLine(crowded, { grantMinutes: 0 }).hint).toContain(
+      ":mcp request shows the list",
+    );
+    expect(requestView(crowded)?.body).toContain('kept: "name11" = "value11"');
+    // A value from the site is escaped and cut as an id is.
+    const odd = {
+      ...recorded,
+      what: { ...recorded.what, values: [["a\u202eb", "x".repeat(300)]] },
+    };
+    const oddText = text(questionLine(odd, { grantMinutes: 0 }));
+    expect(oddText).not.toContain("\u202e");
+    expect(oddText.length).toBeLessThan(500);
+  });
+
   test("a proposal of reads only names one list", () => {
     expect(text(questionLine(withIds(["get-api-products-p1"]), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
-        '1 of 9 operations: get-api-products-p1 (reads) · for "weekly groceries"',
+        '1 of 9 operations: get-api-products-p1 (reads) · the agent says "weekly groceries"',
     );
     expect(text(questionLine(withIds([], ["post-x"]), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes shop (recorded) on shop.example · " +
-        '1 of 9 operations: post-x (writes, asked) · for "weekly groceries"',
+        '1 of 9 operations: post-x (writes, asked) · the agent says "weekly groceries"',
     );
   });
 
@@ -2518,7 +2627,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     const line = questionLine(widen, { grantMinutes: 0 });
     expect(text(line)).toBe(
       "▲ claude-code proposes to widen shop (recorded) on shop.example · " +
-        'adds 1 of 9 operations: post-api-basket-items (writes, asked) · for "weekly groceries"',
+        'adds 1 of 9 operations: post-api-basket-items (writes, asked) · the agent says "weekly groceries"',
     );
     expect(line.hint).toBe("t try until this agent quits, reads only · n no");
   });
@@ -2559,7 +2668,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(text(questionLine(widen({ signIn: "workspace" }), { grantMinutes: 0 }))).toBe(
       "▲ claude-code proposes to widen shop (recorded) on shop.example · adds 1 of 9 " +
         "operations: post-api-basket-items (writes, asked) · its calls use the agent " +
-        'workspace\'s sign-in · for "weekly groceries"',
+        'workspace\'s sign-in · the agent says "weekly groceries"',
     );
     expect(text(questionLine(widen({}), { grantMinutes: 0 }))).not.toContain("its calls use");
   });
@@ -2600,7 +2709,9 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     };
     const shown = text(questionLine(steered, { grantMinutes: 0 }));
     expect(shown).not.toMatch(/[\n‮]/);
-    expect(shown).toMatch(/ \(writes, asked\) · for "x\\" · 1 of 9 operations: get-me \(reads\)"$/);
+    expect(shown).toMatch(
+      / \(writes, asked\) · the agent says "x\\" · 1 of 9 operations: get-me \(reads\)"$/,
+    );
   });
 
   test(":mcp request lists every id whole, marking reads, writes and what a widening adds", () => {
@@ -2977,5 +3088,128 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "in in the agent workspace and run :api set shop shared_sign_in on (every " +
         "conversation's calls of shop then use that sign-in)",
     );
+  });
+});
+
+// docs/specs/recorded-apis.md behaviour 68, decision 46: a proposal whose operations include a
+// search sent by POST, which Vimma picked, names it apart with its method and path, and offers
+// `r`, which keeps as `k` does and labels those searches reads.
+describe("a recorded proposal's searches sent by POST (recorded-apis behaviour 68)", () => {
+  const SEARCH = "post-api-product-search-p1";
+  const FILTERS = "post-api-filters-search";
+  const proposal = (over: Record<string, unknown> = {}) => ({
+    tool: "vimma_api_propose",
+    label: { client: "claude-code" },
+    what: {
+      proposal: true,
+      recorded: true,
+      name: "shop",
+      site: "shop.example",
+      host: "shop.example",
+      purpose: "weekly groceries",
+      reads: ["get-product"],
+      writes: [SEARCH, FILTERS],
+      searches: [
+        [SEARCH, "POST", "/api/product-search/{p1}"],
+        [FILTERS, "POST", "/api/filters/search"],
+      ],
+      total: 9,
+      only: ["get-product", SEARCH, FILTERS],
+      lifetime: "conversation",
+      detail: "shop (recorded) on shop.example · …",
+      ...over,
+    },
+  });
+
+  test("the question names each search with its method and path, and offers r", () => {
+    const q = proposal();
+    const line = questionLine(q, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product " +
+        "(reads); post-api-product-search-p1 POST /api/product-search/{p1}, " +
+        "post-api-filters-search POST /api/filters/search (searches sent by POST: writes, " +
+        'asked, unless kept as reads) · the agent says "weekly groceries"',
+    );
+    expect(line.hint).toBe(
+      "t try in this conversation, reads only · r keep, the 2 searches as reads · " +
+        "k keep, writes on · n no",
+    );
+    // The path comes from the site: its own run, as an id is.
+    expect(line.parts.find((p) => p.text === "/api/filters/search")?.isolate).toBe("ltr");
+    expect(offersReads(q)).toBe(true);
+    expect(promptKey({ count: "" }, "r", { propose: true, reads: true })).toEqual({
+      kind: "answer",
+      answer: { kind: "once", choice: "reads" },
+    });
+    expect(checkpointNotice(q, false, "reads")).toBe(
+      'allowed keeping "shop" in apis/, the 2 searches sent by POST as reads',
+    );
+    expect(requestView(q)).toEqual({
+      title: "▲ claude-code proposes shop (recorded) on shop.example",
+      body:
+        'only:\n"get-product" (read)\n' +
+        '"post-api-product-search-p1" (write; a search sent by POST to /api/product-search/{p1}, ' +
+        "a read if kept with r)\n" +
+        '"post-api-filters-search" (write; a search sent by POST to /api/filters/search, a read ' +
+        "if kept with r)",
+      answer: "t, r, k or n",
+    });
+  });
+
+  test("r's hint ends in writes on when the proposal lists another write", () => {
+    const q = proposal({
+      writes: [SEARCH, "post-api-basket-items"],
+      searches: [[SEARCH, "POST", "/api/product-search/{p1}"]],
+      only: ["get-product", SEARCH, "post-api-basket-items"],
+    });
+    const line = questionLine(q, { grantMinutes: 0 });
+    expect(text(line)).toContain(
+      "get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 " +
+        "POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as " +
+        "a read) · the agent says",
+    );
+    expect(line.hint).toBe(
+      "t try in this conversation, reads only · r keep, the search as a read, writes on · " +
+        "k keep, writes on · n no",
+    );
+    expect(checkpointNotice(q, false, "reads")).toBe(
+      'allowed keeping "shop" in apis/, the search sent by POST as a read',
+    );
+  });
+
+  test("no r without a search, on a widening, or for a search that is not a listed write", () => {
+    const none = proposal({ searches: undefined });
+    expect(offersReads(none)).toBe(false);
+    expect(questionLine(none, { grantMinutes: 0 }).hint).not.toContain(" r ");
+    const widen = proposal({ widen: true, added: [SEARCH] });
+    expect(offersReads(widen)).toBe(false);
+    expect(questionLine(widen, { grantMinutes: 0 }).hint).not.toContain(" r ");
+    // A search the gate's copy does not list among the writes, or of the wrong shape, is none.
+    expect(offersReads(proposal({ searches: [["get-product", "POST", "/x"]] }))).toBe(false);
+    expect(offersReads(proposal({ searches: [[SEARCH, "POST"]] }))).toBe(false);
+    expect(offersReads(proposal({ searches: "x" }))).toBe(false);
+    // A published API's proposal has no r.
+    expect(offersReads({ ...proposal(), what: { ...proposal().what, recorded: false } })).toBe(
+      false,
+    );
+    // r answers nothing where it is not offered, a widening's question among them.
+    expect(promptKey({ count: "" }, "r", { propose: true })).toEqual({ kind: "ignore" });
+    expect(promptKey({ count: "" }, "r", { propose: true, reads: true, tryOnly: true })).toEqual({
+      kind: "ignore",
+    });
+    expect(promptKey({ count: "" }, "r", {})).toEqual({ kind: "ignore" });
+  });
+
+  test("a path from the site is escaped and cut as an id is", () => {
+    const long = `/api/search/${"x".repeat(200)}`;
+    const q = proposal({
+      writes: [SEARCH],
+      searches: [[SEARCH, "POST", `${long}\u202e`]],
+      only: ["get-product", SEARCH],
+    });
+    const shown = text(questionLine(q, { grantMinutes: 0 }));
+    expect(shown).not.toContain("\u202e");
+    expect(shown).not.toContain("x".repeat(100));
+    expect(questionLine(q, { grantMinutes: 0 }).hint).toContain(":mcp request shows the list");
   });
 });

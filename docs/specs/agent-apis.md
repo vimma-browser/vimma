@@ -205,7 +205,11 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     A reply over the cap is cut at the cap; the header then
     says how long it was and, for a JSON reply, lists the top-level keys and array lengths so
     that the agent can ask again with `fields`. A reply that is not JSON or text is refused
-    with its content type and length.
+    with its content type and length. (Since changed: a reply under a script type,
+    `application/javascript`, `application/x-javascript` or `application/x-json`, whose text
+    within the reply limit of 5 MiB parses as a JSON object or array is shaped as JSON, because some sites send
+    their JSON so ([recorded-apis](recorded-apis.md) behaviour 7); a text type stays text,
+    but for a recorded service's call, and `save_as` still takes JSON types only.)
 
 13. A request **must** go only to an address whose origin is `base`'s and whose path starts
     with `base`'s path, built from the operation's path with each path argument encoded as one
@@ -415,7 +419,8 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`, the entries of `only` cut
     at 80 columns; without `only` it shows the count alone. A kept file records `purpose` and
     `only`. `purpose` is shown to the user, in the question and in `:api`, and never in a tool
-    result.
+    result. (Since changed: shown as `the agent says "…"` in place of `purpose "…"` and
+    `for "…"` wherever it is the agent's words; decision 64.)
 37. A proposal that names a service in force, with the same `spec` and `base`, and an `only`
     that adds operations to the ones in force, widens it: the question shows the new purpose
     and `adds 24 operations (pulls) to the 87 in force`. `t` widens it for the proposing agent
@@ -609,7 +614,10 @@ left`, and `:mcp` lists each allowance in force with its count. The transcript l
     than twice the body that was asked, or 2,000 characters when that is more. A write that
     does not fit is asked as any write is, and the allowance stays for those that do. Covered
     writes count towards the write rate of behaviour 47, and a `busy` refusal sends nothing
-    and leaves the allowance as it was.
+    and leaves the allowance as it was. (Since changed: a covered write also keeps the kind
+    of each value the write asked had, its booleans, small numbers within a bound, lists and
+    objects, and a payment question names the writes that ran under `m`; recorded-apis
+    decisions 49 and 50.)
 
 ### A batch as it is sent
 
@@ -1588,10 +1596,13 @@ What the runs show:
     are the user's data, which have no place in it. `vimma_api_find` with no arguments lists
     the services instead. The built-in agent lists the tools only when a service is in force,
     since it reads the configuration; `vimma-ctl mcp` always lists them, since it answers
-    `tools/list` without a running Vimma (vimma-mcp decision 40). (Since changed: the
-    built-in agent also lists them while a stopped recording's seen list waits that its task,
-    sent with `Enter`, could propose: [recorded-apis](recorded-apis.md) behaviour 45 and
-    decision 28.)
+    `tools/list` without a running Vimma (vimma-mcp decision 40). (Since changed: the built-in
+    agent reads its tool list for each request, and also lists the three from the request after
+    a recording its conversation asked for has started, and while that recording's seen list
+    waits with no service file of its name, so that it can propose from it; recorded-apis
+    behaviour 54, decision 35. It also lists them while a stopped recording's seen list waits
+    that its task, sent with `Enter`, could propose: recorded-apis behaviour 45 and decision
+    28.)
 12. **Finding is a search over the index, in two levels.** A query returns short lines with
     parameter names, and an exact operation id returns the whole signature, because the lines
     are enough to call most operations in two steps and the signature of every match would
@@ -2372,6 +2383,22 @@ What the runs show:
     all alternatives' fields, which loses which fields go together; leaving the pair to the
     agent as a required parameter, which it can omit or change. The index gains each body's
     alternatives and each operation's fixed pairs, so `INDEX_VERSION` is 7.
+64. **An agent's purpose is labelled as its words.** The proposal's question, a recorded
+    proposal's question and its `:mcp log` row show the purpose as `the agent says "…"`, and so
+    do `:api confirm`'s question, a row of `:api` and a service's view while the service is an
+    agent's proposal: tried by an agent (Vimma's own record of who tried it, never the agent's
+    name), or kept with `proposed = true`. A service the user added, confirmed or kept with a
+    step of their own that writes no `proposed` line (`k` on a recorded proposal, `:api keep` of
+    a recorded try or of a widening) shows it as before (`for "…"`, `purpose | "…"`), because the user
+    has then made the text theirs. A purpose the user sets with `:api set` on a file that still
+    says `proposed = true` is labelled as the agent's too until `:api confirm`; that errs on the
+    side of the label. Behaviour 36 already put
+    the purpose last, in quotes, after Vimma's own facts; a bare `purpose "…"` or `for "…"`
+    still read as part of the service's description, and the label says whose words they are
+    without a question or a key more. Rejected: flagging a purpose that seems not to match the
+    operations, because Vimma cannot tell what a sentence claims, and a match on words would
+    flag honest proposals and miss others, while the `(writes, asked)` list and the words
+    `reads only, no token` already say what the service may do in Vimma's words.
 
 ### A service entry made by an agent
 

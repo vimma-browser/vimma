@@ -94,6 +94,7 @@ describe("protocol 2 constants", () => {
       "agent-api-find",
       "agent-api-call",
       "agent-api-propose",
+      "agent-api-record",
       "agent-save",
     ]);
     expect(AGENT_COMMANDS.some((c) => CONTROL_COMMANDS.includes(c))).toBe(false);
@@ -284,7 +285,7 @@ describe("agent commands: args", () => {
     expect(parseAgentRequest("agent-read", { tab: "3", section: "0" })).toBeNull();
   });
 
-  test("agent-open: only http and https, at most 65536 characters, an optional tab", () => {
+  test("agent-open: only http and https, at most 2048 characters, an optional tab", () => {
     expect(errorsOf(req("agent-open", { url: "https://docs.rs/" }))).toEqual([]);
     expect(errorsOf(req("agent-open", { url: "HTTP://A.example/", tab: "4" }))).toEqual([]);
     for (const url of [
@@ -296,8 +297,8 @@ describe("agent commands: args", () => {
     ]) {
       expect(errorsOf(req("agent-open", { url }))).toEqual(["url scheme must be http or https"]);
     }
-    expect(errorsOf(req("agent-open", { url: `https://a/${"x".repeat(65527)}` }))).toEqual([
-      "url must be at most 65536 characters",
+    expect(errorsOf(req("agent-open", { url: `https://a/${"x".repeat(2039)}` }))).toEqual([
+      "url must be at most 2048 characters; follow a longer link by its label on the page",
     ]);
     expect(errorsOf(req("agent-open", { url: "https://a/ b" }))).toEqual([
       "url must not contain control characters or spaces",

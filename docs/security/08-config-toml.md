@@ -626,7 +626,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   operations; the shapes are Vimma's own, from the traffic. A file with `source = "recorded"`
   **must not** hold `spec`, `base`, `auth`, `token_header`, `token_query` or a `[headers]`
   table, and `site` takes the place of `base`. Its `write_allowance` is F10's key, with the same default and the
-  same command (M89). A keep writes `write = true` when a kept operation is a write, which the proposal's question listed by id or the user marked in the picker and left unlabelled, and no `proposed` line; the picker's keep alone writes `read_ops`, only the kept ids the user labelled with `r`, and only those `read_ops` makes reads (RA8), and the one other edit of `read_ops` Vimma makes is the user's `y` to a new recording's diff, which only removes the labels of operations changed, gone or new (RA13; [`Vimma narrows a recorded file's read_ops and never widens it`](../../packages/vimma-core/test/apis-file.test.ts)), so a DELETE, PUT or PATCH, a GraphQL mutation or subscription and a hash-only GraphQL operation are never written there; no agent command reaches the picker, within what `:control on` grants (S13); a kept widening sets it only when it adds a write to an `only` that held none (RA8, M89). A file that carries `proposed = true` by a hand edit is held as F10 says, so `write on` is refused. `shared_sign_in` (M87) is a key of such a file **only**, `true` or `false`, set by that question's answer, by `:api set <name> shared_sign_in on|off` or by an edit of the file; no agent command reaches the first two. The parser reads it as `true`, `false` or absent, each told apart, and refuses it in a published service's file ([`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts), [`it is an error in a published file and when it is not a boolean`](../../packages/vimma-core/test/apis-file.test.ts)). The description's name does not end in `.toml`,
+  same command (M89). A keep writes `write = true` when a kept operation is a write, which the proposal's question listed by id or the user marked in the picker and left unlabelled, and no `proposed` line; the picker's keep writes `read_ops`, only the kept ids the user labelled with `r`, and `r` on a proposal's question writes only the searches sent by `POST` that Vimma picked and the question named (RA19), and only those `read_ops` makes reads (RA8), and the one other edit of `read_ops` Vimma makes is the user's `y` to a new recording's diff, which only removes the labels of operations changed, gone or new (RA13; [`Vimma narrows a recorded file's read_ops and never widens it`](../../packages/vimma-core/test/apis-file.test.ts)), so a DELETE, PUT or PATCH, a GraphQL mutation or subscription and a hash-only GraphQL operation are never written there; no agent command reaches the picker, within what `:control on` grants (S13); a kept widening sets it only when it adds a write to an `only` that held none (RA8, M89). A file that carries `proposed = true` by a hand edit is held as F10 says, so `write on` is refused. `shared_sign_in` (M87) is a key of such a file **only**, `true` or `false`, set by that question's answer, by `:api set <name> shared_sign_in on|off` or by an edit of the file; no agent command reaches the first two. The parser reads it as `true`, `false` or absent, each told apart, and refuses it in a published service's file ([`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts), [`it is an error in a published file and when it is not a boolean`](../../packages/vimma-core/test/apis-file.test.ts)). The description's name does not end in `.toml`,
   so the folder's reader (F10) never takes it for a service, and it is read only for the file `<name>.toml` with `source = "recorded"`, in place of a `spec` (an exception to F10's rule on other files).
   A keep writes the description first and the service file after it, each never over a file, and
   takes the description back when the service file cannot be written; `:api remove` moves both
@@ -651,6 +651,34 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
   [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.js),
   [`a command writes shared_sign_in to a recorded file and nothing else`](../../packages/vimma-core/test/apis-file.test.ts)
+  A recorded service's file is to hold two tables of the values a recording kept (RA15 and
+  RA16 of [23-recorded-apis.md](23-recorded-apis.md); spec behaviour 59, decision 40):
+  `[headers]`, F10's table, with at most 8 names, and `[defaults]`, a table of such a file
+  **only**, with at most 16 names whose values are a string of 1 to 256 printable ASCII
+  characters, an integer or a boolean. **Only** a keep, the user's `y` to a new recording's
+  diff and the user's own edit write a line of them, through F1's writer; no agent
+  command, proposal, agent text or page does, and a `y` to a diff removes no line and
+  writes none past a table's cap. The
+  reader **must** refuse in `[headers]` what F10 refuses there (a name the browser sets,
+  `Authorization`, `Cookie`, `Proxy-Authorization`, a name that reads as a credential's),
+  and in `[defaults]` a name that reads as a credential's by the same words and a
+  method-override name. A keep writes only values that passed RA15's filter, which keeps
+  no name this reader refuses; a line written by hand is held to the reader's rules alone. A change of either table ends every
+  standing allowance of the service (M89).
+  The reader and a keep's writing are built:
+  [`a recorded file reads [headers] and [defaults], each value in its own type`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[defaults] refuses a credential's name, a method override, and a value of another kind`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[headers] of a recorded file is held to a published one's rules`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`[defaults] is a recorded service's table, and an error on a published one`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  The diff's `y` is built too: it writes, in the same edit as the narrowing of `only` and
+  `read_ops`, each value its question listed, a line the table has rewritten in place with its
+  comment and a new one after the table's last line or in a table added at the file's end, and
+  only in a recorded service's file; it removes no line, refuses a table written inline, and
+  writes nothing when the result would not read as the service, a table past its cap included:
+  [`the y to a new recording's diff writes the kept values it listed, line by line`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.js).
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,

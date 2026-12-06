@@ -15,6 +15,11 @@ export { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST };
 
 /** The tools that reach a service's API (docs/specs/agent-apis.md decision 11). */
 const API_TOOLS = Object.freeze(["vimma_api_find", "vimma_api_call", "vimma_api_propose"]);
+/**
+ * The tool that asks the user for a recording (docs/specs/recorded-apis.md behaviour 54): offered
+ * to a conversation only while a start could pass.
+ */
+const RECORD_TOOL = "vimma_api_record";
 /** `vimma_save` (docs/specs/agent-export.md behaviours 6 to 11). */
 export const SAVE_TOOL_DEF = Object.freeze({
   name: "vimma_save",
@@ -54,14 +59,19 @@ export const SAVE_TOOL_DEF = Object.freeze({
  * offered only while a service is in force or a recording waits to be proposed
  * (docs/specs/agent-apis.md decision 11, recorded-apis behaviour 45), for the same reason: the
  * built-in agent reads the configuration, where `vimma-ctl mcp` cannot.
- * @param {{ vision: boolean, apis?: boolean }} opts  apis: the caller decided they are offered
- *   (default false)
+ * `vimma_api_record` is offered only with `record`, while a start could pass
+ * (docs/specs/recorded-apis.md behaviour 54, decision 35).
+ * @param {{ vision: boolean, apis?: boolean, record?: boolean }} opts  apis: the caller decided
+ *   they are offered; record: a recording may be asked for (both default false)
  * @returns {AgentToolDef[]}
  */
-export function agentTools({ vision, apis = false }) {
+export function agentTools({ vision, apis = false, record = false }) {
   return [
     ...AGENT_TOOL_LIST.filter(
-      (t) => (vision || t.name !== "vimma_screenshot") && (apis || !API_TOOLS.includes(t.name)),
+      (t) =>
+        (vision || t.name !== "vimma_screenshot") &&
+        (apis || !API_TOOLS.includes(t.name)) &&
+        (record || t.name !== RECORD_TOOL),
     ),
     SAVE_TOOL_DEF,
   ].map((t) => ({

@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/recorded-apis.md, behaviours 22 to 28, 31 and 33, decisions 9, 11, 21 and 26.
+// Spec: docs/specs/recorded-apis.md, behaviours 22 to 28, 31, 33, 64, 65 and 67, decisions 9,
+// 11, 21, 26, 42, 43 and 45.
 // A read of a kept recorded service of the fixture shop (head_vimma_api_record.js) is sent from
 // the parent with the cookies of the call's container: the agent workspace's own for an MCP
 // agent, a conversation's own for a conversation, and no other. Under a grant no read asks, the
@@ -19,8 +20,9 @@
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
-/* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, signOutShop, shopDescription,
-   withShopRecording, addShopTask, seedShopSeen -- from head_vimma_api_record.js */
+/* global SHOP_ORIGIN, SHOP_HASHES, installShop, shopLog, shopAgentContainer, signInShop, signOutShop, shopDescription,
+   withShopRecording, addShopTask, seedShopSeen, openShop, shopCall, startShopRecording,
+   untilShopStopped, typeShopCommand -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -34,6 +36,9 @@ const { ConfigHost } = ChromeUtils.importESModule(
 );
 const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { ApiRecorder } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
 );
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -631,6 +636,246 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
       // A try lasts its connection, which closes after this task: the next file records shop.
       ApiHost.forgetTriesForTests();
       await ApiHost.forgetRecordedForTests();
+    }
+  });
+});
+
+// Behaviour 65, decision 43, RA18: a shop's product tiles under `/products/card` are recorded as
+// a read, which runs under a grant without a question, and a basket under `checkout` as a write,
+// which asks; a checkout of any other path still leaves no shape.
+addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const tab = await openShop();
+      await startShopRecording(tab);
+      Assert.equal((await shopCall(tab, "productCards", [1, 2])).status, 200, "the tiles");
+      Assert.equal((await shopCall(tab, "addToCheckoutCart", [2, 1])).status, 200, "the basket");
+      Assert.equal((await shopCall(tab, "checkout", ["invoice"])).status, 200, "a checkout");
+      await until(
+        () => ApiRecorder.status()?.count === 2 && ApiRecorder.running?.excluded === 1,
+        "two operations seen and the checkout left out",
+      );
+      await typeShopCommand("api record stop");
+      const seen = await untilShopStopped();
+      Assert.deepEqual(
+        seen.description.operations.map((op) => [op.id, op.read, op.callable]),
+        [
+          ["get-api-products-card", true, true],
+          ["post-checkout-cart-add", false, true],
+        ],
+        "the tiles are a read and the basket a write; the checkout left no shape",
+      );
+      Assert.equal(seen.description.excluded, 1, "the checkout is counted");
+
+      const c = await agentClient();
+      await grant(c);
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: "weekly groceries",
+        only: ["get-api-products-card", "post-checkout-cart-add"],
+      });
+      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      Assert.stringContains(textOf(q), "post-checkout-cart-add", "the question names the write");
+      AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+      Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+      const before = (await shopLog()).length;
+
+      const tiles = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-products-card",
+        args: { products: "3" },
+      });
+      Assert.equal(tiles.result?.status, 200, "the tiles are read");
+      Assert.equal(AgentGate.waiting.length, 0, "without a question under a grant");
+
+      const add = c.request("agent-api-call", {
+        service: "shop",
+        operation: "post-checkout-cart-add",
+        body: { product: 3, qty: 2 },
+      });
+      await until(() => AgentGate.waiting.length > 0, "the basket write asks");
+      Assert.stringContains(
+        textOf(/** @type {AskedQuestion} */ (AgentGate.waiting[0])),
+        "POST https://example.com/checkout/cart/add  product 3, qty 2",
+      );
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      Assert.equal((await c.response(add)).result?.status, 200, "and is sent after the yes");
+      const sent = (await shopLog()).slice(before);
+      Assert.deepEqual(
+        sent.map((r) => `${r.method} ${r.path} ${r.query} ${r.user} ${r.status}`),
+        ["GET /api/products/card products=3 ann 200", "POST /checkout/cart/add  ann 200"],
+      );
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+});
+
+// Behaviour 67, decision 45, RA18: GraphQL queries that the site only ever sends by GET with
+// their hash and no document are recorded as reads and run under a grant without a question; a
+// mutation posted by its hash alone is still a write that asks.
+addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_one_asks() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const tab = await openShop();
+      await startShopRecording(tab);
+      Assert.equal((await shopCall(tab, "searchGraphqlGet", ["oat"])).status, 200, "a search");
+      Assert.equal((await shopCall(tab, "searchGraphqlGet", ["rye"])).status, 200, "another");
+      Assert.equal(
+        (await shopCall(tab, "categoryGraphqlGet", ["fruit", "asc"])).status,
+        200,
+        "a listing",
+      );
+      const added = await shopCall(tab, "persisted", [
+        "AddToList",
+        SHOP_HASHES.AddToList,
+        { product: 1, quantity: 1 },
+      ]);
+      Assert.equal(JSON.parse(added.text).data?.addToList?.count, 1, "a line added");
+      await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+      await typeShopCommand("api record stop");
+      const seen = await untilShopStopped();
+      Assert.deepEqual(
+        seen.description.operations.map((op) => [op.id, op.method, op.read, op.callable]),
+        [
+          ["graphql-AddToList", "POST", false, true],
+          ["graphql-Category", "GET", true, true],
+          ["graphql-SearchProducts", "GET", true, true],
+        ],
+        "the hashes sent by GET are reads, the one posted a write",
+      );
+
+      const c = await agentClient();
+      await grant(c);
+      const id = c.request("agent-api-propose", {
+        name: "shop",
+        purpose: "weekly groceries",
+        only: ["graphql-AddToList", "graphql-Category", "graphql-SearchProducts"],
+      });
+      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      Assert.stringContains(textOf(q), "graphql-AddToList", "the question names the write");
+      AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+      Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+      const before = (await shopLog()).length;
+
+      const found = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "graphql-SearchProducts",
+        body: { term: "bread" },
+      });
+      Assert.equal(found.result?.status, 200, "the search is read");
+      Assert.equal(AgentGate.waiting.length, 0, "without a question under a grant");
+      const listing = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "graphql-Category",
+        body: { slug: "dairy", order: "desc", orderBy: "price" },
+      });
+      Assert.equal(listing.result?.status, 200, "the listing is read");
+      Assert.equal(AgentGate.waiting.length, 0, "without a question either");
+
+      const add = c.request("agent-api-call", {
+        service: "shop",
+        operation: "graphql-AddToList",
+        body: { product: 2, quantity: 1 },
+      });
+      await until(() => AgentGate.waiting.length > 0, "the mutation asks");
+      Assert.stringContains(
+        textOf(/** @type {AskedQuestion} */ (AgentGate.waiting[0])),
+        "POST https://example.com/graphql  AddToList",
+      );
+      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      Assert.equal((await c.response(add)).result?.status, 200, "and is sent after the yes");
+      const sent = (await shopLog()).slice(before);
+      Assert.deepEqual(
+        sent.map((r) => `${r.method} ${r.path} ${r.user} ${r.status}`),
+        ["GET /graphql ann 200", "GET /graphql ann 200", "POST /graphql ann 200"],
+      );
+      Assert.ok(!sent[0]?.query.includes("query="), "a search sends its hash, no document");
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
+    }
+  });
+});
+
+// Behaviour 64, decision 42, RA18: three endpoints under one path whose list replies hold other
+// names (prices, stock and tags of products) are three operations with their literal names, each
+// of which an agent can call, not one operation whose parameter no agent can fill.
+addShopTask(async function sibling_endpoints_with_list_replies_are_separate_operations() {
+  await withShopRecording("", async () => {
+    await installShop();
+    await ApiHost.forgetRecordedForTests();
+    ApiHost.rates.clear();
+    try {
+      await signInShop(shopAgentContainer(), "ann");
+      const tab = await openShop();
+      await startShopRecording(tab);
+      for (const [name, ids] of /** @type {const} */ ([
+        ["prices", [1, 2]],
+        ["stock", [1]],
+        ["tags", [3]],
+        ["prices", [4]],
+      ])) {
+        Assert.equal((await shopCall(tab, "productSibling", [name, ...ids])).status, 200, name);
+      }
+      await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+      await typeShopCommand("api record stop");
+      const seen = await untilShopStopped();
+      Assert.deepEqual(
+        seen.description.operations.map((op) => [op.id, op.path, op.read, op.seen]),
+        [
+          ["get-api-products-prices", "/api/products/prices", true, 2],
+          ["get-api-products-stock", "/api/products/stock", true, 1],
+          ["get-api-products-tags", "/api/products/tags", true, 1],
+        ],
+        "each sibling is an operation of its own, under its literal name",
+      );
+
+      const c = await agentClient();
+      await grant(c);
+      const only = ["get-api-products-prices", "get-api-products-stock"];
+      const id = c.request("agent-api-propose", { name: "shop", purpose: "prices", only });
+      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+      Assert.equal((await c.response(id)).result?.added, "shop", "kept");
+      const before = (await shopLog()).length;
+      const prices = await c.call("agent-api-call", {
+        service: "shop",
+        operation: "get-api-products-prices",
+        args: { products: "5" },
+      });
+      Assert.equal(prices.result?.status, 200, "the prices are read");
+      Assert.deepEqual(
+        // The reply comes between the delimiters of untrusted content.
+        JSON.parse(String(prices.result?.body).split("\n")[1] ?? ""),
+        [{ productId: 5, amount: 2.79, currency: "EUR" }],
+        "from the prices' own endpoint",
+      );
+      Assert.deepEqual(
+        (await shopLog()).slice(before).map((r) => `${r.method} ${r.path} ${r.query}`),
+        ["GET /api/products/prices products=5"],
+      );
+      c.close();
+    } finally {
+      AgentGate.revoke();
+      ApiHost.rates.clear();
+      await ApiHost.forgetRecordedForTests();
+      clearDenies();
     }
   });
 });

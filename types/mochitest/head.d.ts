@@ -164,8 +164,8 @@ declare const server: nsIHttpServer;
  * The scripted model. A task is `SCRIPT:` and a JSON list of steps: `{ call, args }` for a tool
  * call (with `say`, the text that comes with it), `{ reply }` for a reply, `{ hold: true }` to
  * wait until the test releases it. Step n answers the model's n-th turn after the task's
- * message. In args, `$tab` is the last tab id a tool result named, and `$label:Words` the label
- * of the element with those words in the last element list. It answers in OpenAI's chat
+ * message. In args, `$tab` is the last tab id a tool result named, `$label:Words` the label
+ * of the element with those words in the last element list, and `@@` a dot. It answers in OpenAI's chat
  * completions format, or in Anthropic's Messages format (`anthropic`), whose requests it reads
  * into the same shape first.
  */
@@ -257,6 +257,8 @@ declare const SHOP_HASHES: Readonly<{
   Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467";
   PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85";
   AddToList: "822c420b97713777242704bb40ae3db08f3bec60537e8a7e790c63c35c1c95b0";
+  Category: "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d";
+  SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327";
 }>;
 /**
  * The shop's .sjs for one case, with `params` in its query.
@@ -311,6 +313,18 @@ type ShopLogEntry = {
    * Sec-Fetch-Site
    */
   fetchSite: string;
+  /**
+   * the If-None-Match header, which the browser's cache sends
+   */
+  ifNoneMatch: string;
+  /**
+   * the Accept header
+   */
+  accept: string;
+  /**
+   * the X-Shop-Build header
+   */
+  build: string;
   contentType: string;
   /**
    * the request body's text, cut at 2,000 characters
@@ -334,6 +348,9 @@ type ShopLogEntry = {
  * @property {string} origin
  * @property {string} referer
  * @property {string} fetchSite  Sec-Fetch-Site
+ * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
+ * @property {string} accept  the Accept header
+ * @property {string} build  the X-Shop-Build header
  * @property {string} contentType
  * @property {string} body  the request body's text, cut at 2,000 characters
  * @property {number} status  what the shop answered
@@ -342,22 +359,26 @@ type ShopLogEntry = {
  * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
  * `status`: a JSON error with `code` (default 404) and, with `retry`, a Retry-After header;
  * `field`: every JSON reply wrapped in `{ "result": … }`, so that each recorded top-level field
- * is missing; `html`: a 200 HTML challenge page; `html-error`: that page with `code` (default
- * 404), as a site's or a proxy's error page; `pq`: an unknown persisted query for every hash sent
- * without its document; `off`: as recorded. `path` limits it to paths that start with it.
- * @param {"status" | "field" | "html" | "html-error" | "pq" | "off"} mode
- * @param {{ code?: number, retry?: number, path?: string }} [options]
+ * is missing; `fewer`: every JSON object reply without its last top-level field; `html`: a 200
+ * HTML challenge page; `html-error`: that page with `code` (default 404), as a site's or a
+ * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
+ * `off`: as recorded. `path` limits it to paths that start with it; `said` makes `status`'s reply
+ * `{ "error": { "message": said } }`, or `{}` for "".
+ * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
+ * @param {{ code?: number, retry?: number, path?: string, said?: string }} [options]
  */
 declare function setShopDrift(
-  mode: "status" | "field" | "html" | "html-error" | "pq" | "off",
+  mode: "status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off",
   {
     code,
     retry,
     path,
+    said,
   }?: {
     code?: number;
     retry?: number;
     path?: string;
+    said?: string;
   },
 ): Promise<void>;
 /**
@@ -448,8 +469,18 @@ declare function shopListOperations({ unknown }: { unknown: boolean }): ShopReco
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.
  * @param {string} [name] @param {ShopRecordedDescription} [description]
+ * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} [constants]  the values the recording kept; none by default
  */
-declare function seedShopSeen(name?: string, description?: ShopRecordedDescription): void;
+declare function seedShopSeen(
+  name?: string,
+  description?: ShopRecordedDescription,
+  constants?: {
+    headers: [string, string][];
+    defaults: [string, string | number | boolean][];
+    more: number;
+  },
+): void;
 /**
  * Closes the shop tabs openShop opened, signs out the containers signInShop signed in and
  * forgets the lists seedShopSeen seeded, so that the next task starts without them: a later
@@ -1035,6 +1066,8 @@ declare function fixtureBackground(click: boolean, fieldCommand: string | null):
  *   selected tab's page and focuses it before it reports its run
  * @param {boolean} [options.privateAllowed]  allowed in private windows
  * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
+ * @param {Record<string, string>} [options.files]  more files (a content script), or one that
+ *   replaces the fixture's own; a background script of its own sends `background-ready` too
  * @returns {Promise<FixtureAddon>}
  */
 declare function installFixtureAddon({
@@ -1046,6 +1079,7 @@ declare function installFixtureAddon({
   privateAllowed,
   fieldCommand,
   manifest,
+  files,
 }: {
   id: string;
   name?: string;
@@ -1055,6 +1089,7 @@ declare function installFixtureAddon({
   fieldCommand?: string;
   privateAllowed?: boolean;
   manifest?: Record<string, unknown>;
+  files?: Record<string, string>;
 }): Promise<FixtureAddon>;
 /**
  * Whether focus is inside an add-on's popup in `win`.

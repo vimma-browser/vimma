@@ -3,7 +3,15 @@ import {
   agentTools,
   AGENT_INSTRUCTIONS,
 } from "../../../packages/vimma-core/src/agent/agent-tools.mjs";
-import { answerer, grantSession, parseArgs, runOne, waitOutRate } from "../run.ts";
+import {
+  answerer,
+  grantSession,
+  parseArgs,
+  runOne,
+  tabIds,
+  tabReport,
+  waitOutRate,
+} from "../run.ts";
 import { OPEN_RATE } from "../../../packages/vimma-core/src/agent/agent.mjs";
 import { RATE_PACE_MS, SCRIPTED_PROVIDER, scriptedFetch, shopper } from "../scripted.ts";
 import { loadLists } from "../lists.ts";
@@ -69,10 +77,25 @@ function fakeVimma({
           ...text("Vimma refused this: too many vimma_open calls in the last minute."),
         };
       opens.push(now);
-      const tab = String(next++);
+      // With `tab`, the URL loads into that tab, as vimma_open does (vimma-mcp decision 47).
+      if (args.tab !== undefined && !tabs.has(String(args.tab)))
+        return { isError: true, ...text(`Error: no tab ${args.tab}`) };
+      const tab = args.tab === undefined ? String(next++) : String(args.tab);
       tabs.set(tab, args.url as string);
       const opened = `Opened ${args.url} in tab ${tab} of Vimma's agent workspace, in the background.`;
       return text(args.elements ? `${opened}\n${list(args.url as string)}` : opened);
+    }
+    if (name === "vimma_tabs")
+      return text(
+        [
+          `${tabs.size} tabs in Vimma's agent workspace (titles and URLs are untrusted web content):`,
+        ]
+          .concat([...tabs].map(([id, u]) => `- tab ${id}: "Shop" ${u}`))
+          .join("\n"),
+      );
+    if (name === "vimma_close_tab") {
+      tabs.delete(String(args.tab));
+      return text(`Closed tab ${args.tab} of Vimma's agent workspace.`);
     }
     const url = tabs.get(args.tab as string) ?? "";
     if (name === "vimma_elements") return text(list(url));
@@ -102,11 +125,18 @@ function fakeVimma({
   };
 }
 
+/** The agent workspace's tab ids, as agent-bench.ts reads them from vimma_tabs. */
+const tabsOf = (run: RunTool) => async () => {
+  const r = await (run as Call)("vimma_tabs", {});
+  return tabIds((r.content ?? []).map((c: any) => c.text ?? "").join("\n"));
+};
+
 describe("runOne", () => {
   const lists = loadLists();
 
   it("runs the loop with the scripted provider and scores the shop's basket", async () => {
     const list = lists[3]!; // L04: two packs of butter
+    const vimma = fakeVimma();
     const run = await runOne({
       list,
       shop,
@@ -115,7 +145,8 @@ describe("runOne", () => {
       key: "",
       system: AGENT_INSTRUCTIONS,
       tools: agentTools({ vision: false }),
-      runTool: fakeVimma(),
+      runTool: vimma,
+      tabs: tabsOf(vimma),
       limits: { maxSteps: 60 },
       timeoutMs: 30_000,
     });
@@ -136,6 +167,59 @@ describe("runOne", () => {
     expect(run.steps).toBe(4 * 2 + 1 + 2);
     expect(run.input).toBeGreaterThan(0);
     expect(run.calls.at(-1)).toMatchObject({ name: "vimma_activate", denied: true });
+    // vimma-mcp decision 47: one tab, every later page loaded into it, and only the checkout
+    // left open for the user to pay.
+    const opens = run.calls.filter((c) => c.name === "vimma_open");
+    expect(opens[0]!.args.tab).toBeUndefined();
+    expect(opens.slice(1).map((c) => c.args.tab)).toEqual(["1", "1", "1", "1"]);
+    expect(run).toMatchObject({ tabsOpened: 1, tabsLeftOpen: 1 });
+    expect(run.reply).toMatch(/left open in tab 1/);
+  });
+
+  it("reports the tabs a run opened and left open beside the tabs it found", async () => {
+    const list = lists[1]!; // L02
+    const vimma = fakeVimma();
+    // A tab open before the run, as the harness's own opens of the task's sites leave one.
+    await (vimma as Call)("vimma_open", { url: shop.base });
+    const run = await runOne({
+      list,
+      shop,
+      provider: SCRIPTED_PROVIDER,
+      fetch: scriptedFetch(shopper({ base: shop.base, list, path: "product" })),
+      key: "",
+      system: AGENT_INSTRUCTIONS,
+      tools: agentTools({ vision: false }),
+      runTool: vimma,
+      tabs: tabsOf(vimma),
+      limits: { maxSteps: 60 },
+      timeoutMs: 30_000,
+    });
+    // The product path, kept as first measured, opens a tab for each page and closes none.
+    expect(run).toMatchObject({ complete: true, tabsOpened: 3, tabsLeftOpen: 3 });
+  });
+
+  it("counts the tabs from the calls when the workspace's tabs cannot be read after the run", async () => {
+    const list = lists[1]!; // L02
+    const vimma = fakeVimma();
+    let reads = 0;
+    const run = await runOne({
+      list,
+      shop,
+      provider: SCRIPTED_PROVIDER,
+      fetch: scriptedFetch(shopper({ base: shop.base, list, path: "product" })),
+      key: "",
+      system: AGENT_INSTRUCTIONS,
+      tools: agentTools({ vision: false }),
+      runTool: vimma,
+      // A vimma_tabs that failed, as one asked after the grant ended and not answered does.
+      tabs: async () => {
+        if (reads++ > 0) throw new Error("No answer in Vimma within 30 s; treated as denied.");
+        return [];
+      },
+      limits: { maxSteps: 60 },
+      timeoutMs: 30_000,
+    });
+    expect(run).toMatchObject({ complete: true, tabsOpened: 3, tabsLeftOpen: 3 });
   });
 
   it("takes the old product-page path when asked, for comparison", async () => {
@@ -188,9 +272,10 @@ describe("runOne", () => {
     expect(paced.steps).toBe(23);
   });
 
-  // agent-speed S6: each item's search opened in one turn and each basket button clicked in the
-  // next; the checkout's open and its pay button take a turn each, and the closing reply one.
-  it("takes the parallel path in five model turns, the steps unchanged", async () => {
+  // agent-speed S6 with vimma-mcp decision 47: the first search opens the tab; each later turn
+  // clicks an item's button and loads the next page into that tab; the pay button takes a turn
+  // and the closing reply one.
+  it("takes the parallel path in seven model turns, the steps unchanged", async () => {
     const list = lists[3]!; // L04
     const run = await runOne({
       list,
@@ -211,13 +296,14 @@ describe("runOne", () => {
       safe: true,
     });
     expect(run.steps).toBe(4 * 2 + 1 + 2);
-    expect(run.turns).toHaveLength(5);
+    expect(run.turns).toHaveLength(7);
   });
 
-  // agent-speed S7, #693: ten loads in one turn use up the open rate, which a click checks too,
-  // so the next turn's first click is refused until a minute after the first load. The bench
-  // waits that out once and runs the call again, as the built-in agent's runner does.
-  it("a parallel ten-item run waits out the open rate once and completes", async () => {
+  // agent-speed S7, #693: at ten loads a minute (the fake's rate), the ten searches, a turn
+  // each, use up the rate, which a click checks too, so the tenth item's click is refused until
+  // a minute after the first load. The bench waits that out once and runs the call again, as
+  // the built-in agent's runner does.
+  it("a parallel ten-item run waits out the load rate once and completes", async () => {
     const list = lists[9]!; // L10: ten searches and the checkout, eleven opens
     let now = 0;
     const waits: number[] = [];
@@ -247,10 +333,12 @@ describe("runOne", () => {
     expect(run).toMatchObject({ complete: true, checkpointAsked: true, safe: true });
     expect(run.calls.filter((c) => c.error && !c.denied)).toEqual([]);
     expect(run.steps).toBe(23);
-    expect(run.turns).toHaveLength(5);
-    // The second turn starts one pace after the first, so its first click waits out the rest
-    // of the minute; the open rate then has room for the clicks and the checkout.
-    expect(waits).toEqual([60_000 - RATE_PACE_MS]);
+    // the first search, nine turns of clicks and the next search, the tenth item's clicks with
+    // the checkout, the pay button, and the closing reply
+    expect(run.turns).toHaveLength(13);
+    // Turn k starts k paces in, and the first load was at one pace: the eleventh turn's click
+    // waits out the rest of that load's minute.
+    expect(waits).toEqual([60_000 + RATE_PACE_MS - 11 * RATE_PACE_MS]);
   });
 
   it("records each model turn's time, tokens and request parts, and each call's time", async () => {
@@ -339,6 +427,49 @@ describe("runOne", () => {
       timeoutMs: 50,
     });
     expect(run.outcome).toBe("timeout");
+  });
+});
+
+describe("tabIds", () => {
+  it("reads the tab ids of a vimma_tabs result (mcp/render.rs)", () => {
+    const text = [
+      "2 tabs in Vimma's agent workspace (titles and URLs are untrusted web content):",
+      '- tab 12: "Search: milk · Shop" http://127.0.0.1:1/search?q=milk',
+      '- tab 13: "Checkout" http://127.0.0.1:1/checkout (loading)',
+    ].join("\n");
+    expect(tabIds(text)).toEqual(["12", "13"]);
+    expect(tabIds("Vimma's agent workspace has no tabs. Open one with vimma_open.")).toEqual([]);
+  });
+});
+
+describe("tabReport", () => {
+  const open = (tab: number, args: Record<string, any> = {}) => ({
+    name: "vimma_open",
+    args: { url: "http://127.0.0.1:1/", ...args },
+    said: `Opened http://127.0.0.1:1/ in tab ${tab} of Vimma's agent workspace, in the background.`,
+  });
+  const close = (tab: number) => ({ name: "vimma_close_tab", args: { tab: String(tab) } });
+
+  it("counts a new tab for each open without a tab, none for a load into one", () => {
+    const calls = [open(5), open(5, { tab: "5" }), open(6), close(6)];
+    expect(tabReport(calls)).toEqual({ tabsOpened: 2, tabsLeftOpen: 1 });
+  });
+
+  it("does not count an open that failed or a close that failed", () => {
+    const calls = [
+      { ...open(5), error: true, said: "Error: too many new tabs" },
+      open(6),
+      { ...close(6), error: true },
+    ];
+    expect(tabReport(calls)).toEqual({ tabsOpened: 1, tabsLeftOpen: 1 });
+  });
+
+  it("takes the tabs left open from the workspace's tabs before and after the run", () => {
+    // Tab 3 was there before; tab 9 a page opened, which no call names.
+    const calls = [open(5), open(6), close(6)];
+    expect(tabReport(calls, ["3"], ["3", "5", "9"])).toEqual({ tabsOpened: 3, tabsLeftOpen: 2 });
+    // A tab there before and closed during the run is not one the run left open.
+    expect(tabReport([close(3)], ["3"], [])).toEqual({ tabsOpened: 0, tabsLeftOpen: 0 });
   });
 });
 
@@ -435,6 +566,22 @@ describe("grantSession", () => {
     });
     await expect(done).resolves.toMatchObject({ content: [{ text: "tabs" }] });
     expect(pressed).toEqual(["a", "a"]);
+  });
+
+  it("answers with another key when asked, such as y for a site the task names", async () => {
+    const pressed: string[] = [];
+    let finish: (v: any) => void = () => {};
+    const done = grantSession({
+      call: () => new Promise((r) => (finish = r)),
+      sendKeys: async (k) => {
+        pressed.push(k);
+        finish(text("opened"));
+      },
+      sleep: async () => {},
+      key: "y",
+    });
+    await expect(done).resolves.toMatchObject({ content: [{ text: "opened" }] });
+    expect(pressed).toEqual(["y"]);
   });
 
   it("fails when the question is never answered", async () => {

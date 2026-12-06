@@ -23,11 +23,14 @@ import {
   signInAskDue,
   signInContainer,
   signInAgain,
+  siteMessage,
+  problemText,
   signInWhat,
   siteServices,
   writeRecord,
 } from "../src/api/api-agent.mjs";
 import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
+import { recordLine } from "../src/agent/agent-store.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
@@ -678,6 +681,14 @@ describe("a write's whole request (Delivery 8)", () => {
       body,
     });
 
+  test("a recorded call's kept Accept is shown first, as it is sent (recorded-apis behaviour 56)", () => {
+    const sent = Object.freeze({
+      ...writer("application/json", "{}"),
+      recorded: { site: "x", from: "x", derived: [], accept: "application/x.a+json;v=2" },
+    });
+    expect(requestText(sent)).toBe("Accept: application/x.a+json;v=2\n\n{}");
+  });
+
   test("a JSON body is indented, nested values whole, invisible characters escaped", () => {
     const body = JSON.stringify({
       name: "Rex\u200b",
@@ -1272,6 +1283,33 @@ describe("a derived value's source field is left out of the reply the agent gets
     expect(callResult(request, page, {}).body).toContain("Hello Ada");
   });
 
+  // recorded-apis behaviour 7: JSON a site sends under a text or script type was recorded as
+  // JSON, so a call's reply of that kind is shown as JSON, with fields; a page under a text
+  // type is still withheld.
+  test("a recorded call's JSON under a text or script type is shown as JSON", () => {
+    const text = JSON.stringify({ items: [{ name: "Oat drink", price: 1.89 }], total: 1 });
+    for (const type of ["text/plain; charset=utf-8", "application/javascript"]) {
+      const r = callResult(request, net(text, type), { recorded: true, fields: ["items.name"] });
+      expect(r.status, type).toBe(200);
+      expect(r.body, type).toContain('{"items":[{"name":"Oat drink"}]}');
+      expect(r.header, type).toMatch(/after fields$/);
+    }
+    // A script wrapper or an anti-hijacking prefix is not JSON as a whole, so it is withheld too.
+    for (const [body, type] of [
+      ["Deliveries resume on Monday.", "text/plain"],
+      ['callback({"a":1})', "application/javascript"],
+      [')]}\'\n{"a":1}', "text/plain"],
+      ['while(1);{"a":1}', "text/javascript"],
+    ] as const) {
+      expect(() => callResult(request, net(body, type), { recorded: true }), type).toThrow(
+        new ApiAgentError(
+          "the reply is not JSON (a page of the site, such as an error page), so it is not " +
+            "shown: use the service's pages if the status does not say what was wrong",
+        ),
+      );
+    }
+  });
+
   test("a next page's address and a redirect's target do not carry the value", () => {
     const reply = {
       ...net(JSON.stringify({ csrfToken: TOKEN })),
@@ -1321,6 +1359,25 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
       operations: string;
       signature: string;
     };
+
+  test("a kept media type is never in what an agent reads (recorded-apis behaviour 56)", () => {
+    const TYPE = "application/x.shop+json;version=2";
+    const kept = recordedIndex({
+      ...SHOP,
+      operations: SHOP.operations.map((op) => ({ ...op, accept: TYPE })),
+    });
+    for (const op of SHOP.operations) {
+      const one = JSON.stringify(
+        recordedFindResult("shop", kept, { operation: op.id }, { only: null }),
+      );
+      expect(one).not.toContain("x.shop");
+      expect(one).not.toContain("Accept");
+    }
+    const listed = JSON.stringify(
+      recordedFindResult("shop", kept, { query: "products" }, { only: null }),
+    );
+    expect(listed).not.toContain("x.shop");
+  });
 
   test("whose sign-in: the MCP agent's own, a conversation's own, or the shared one", () => {
     const service = (sharedSignIn: boolean | null) => ({ sharedSignIn });
@@ -1376,6 +1433,48 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     expect(sig).toMatchObject({ service: "shop", approved: false });
   });
 
+  // Behaviour 69: the head of a find carries what the recording did not cover, inside the
+  // untrusted-content delimiters, since it names hosts a page chose; a signature does not.
+  test("the head of a find says what the recording did not cover, inside the delimiters", () => {
+    const notCovered = { pageData: 7, hosts: { "a81f-dsn.search.example": 9 }, elsewhere: 0 };
+    const LINE =
+      "7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which " +
+      "a recording does not cover";
+    const plain = find("shop", index, { query: "products" }, { only: null }) as unknown as {
+      operations: string;
+      count: number;
+    };
+    const r = find("shop", index, { query: "products" }, { only: null, notCovered }) as unknown as {
+      operations: string;
+      count: number;
+    };
+    expect(r.operations.split("\n")).toEqual([
+      UNTRUSTED_OPEN,
+      LINE,
+      ...plain.operations.split("\n").slice(1),
+    ]);
+    expect(r.count).toBe(plain.count);
+    expect(valid("agent-api-find", r)).toEqual([]);
+    const kept = find(
+      "shop",
+      index,
+      { query: "products" },
+      { only: ["get-api-products-p1"], notCovered },
+    );
+    expect(kept.operations.split("\n")[1]).toBe(LINE);
+    const sig = find(
+      "shop",
+      index,
+      { operation: "get-api-products-p1" },
+      { only: null, notCovered },
+    );
+    expect(sig.signature).not.toContain("did not cover");
+    expect(sig.signature).not.toContain("a81f");
+    // Nothing to say, no line.
+    const none = find("shop", index, { query: "products" }, { only: null, notCovered: null });
+    expect(none.operations).toBe(plain.operations);
+  });
+
   test("a kept service lists every seen operation; those outside only end in not approved", () => {
     const only = ["get-api-products-p1"];
     const r = find("shop", index, { query: "products basket search" }, { only });
@@ -1426,5 +1525,191 @@ describe("where to sign in (recorded-apis behaviours 24 and 29)", () => {
     for (const text of [noSiteCookie("conversation"), signInAgain("shop", 401, "workspace")]) {
       expect(text).not.toContain("shared_sign_in");
     }
+  });
+
+  // recorded-apis behaviour 29: a 401 or 403 whose JSON reply says why (a client too old, a type
+  // the site wants) is told what the site said, as untrusted content, so that "sign in" is not
+  // given as the cause; sign in stays the advice when the reply is about that.
+  test("a 401 or 403 with a message says what the site said, inside the delimiters", () => {
+    const said = siteMessage(
+      "application/json",
+      JSON.stringify({ error: { message: "Client version is too old - reload" } }),
+    );
+    expect(said).toBe("Client version is too old - reload");
+    expect(signInAgain("shop", 401, "workspace", said)).toBe(
+      "shop: the site answered 401 and said:\n" +
+        `${UNTRUSTED_OPEN}\nClient version is too old - reload\n${UNTRUSTED_CLOSE}\n` +
+        "If it asks you to sign in, sign in on the site's pages in the agent workspace, then " +
+        "call again; otherwise use the site's pages",
+    );
+    for (const [text, out] of [
+      [
+        '{"message":"Not Acceptable: use application/x.search+json"}',
+        "Not Acceptable: use application/x.search+json",
+      ],
+      ['{"error":"invalid_client"}', "invalid_client"],
+      ['{"errors":[{"message":"Unauthorized"}]}', "Unauthorized"],
+      [
+        '{"detail":"Authentication credentials were not provided."}',
+        "Authentication credentials were not provided.",
+      ],
+      ['{"title":"Forbidden"}', "Forbidden"],
+      ['{"ok":false}', null],
+      ["<html>Sign in</html>", null],
+      ['"just text"', null],
+    ] as const) {
+      expect(siteMessage(text.startsWith("<") ? "text/html" : "application/json", text), text).toBe(
+        out,
+      );
+    }
+    // A message that spells a value the call sent (a derived value, RA12), in any width, or one
+    // from a derived value's source field, is not told; folded, a full-width token is one.
+    const json = (m: unknown) => JSON.stringify(m);
+    expect(
+      siteMessage("application/json", json({ message: "bad token abc123def4" }), {
+        secrets: ["abc123def4"],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ message: "bad token ａｂｃ１２３ｄｅｆ４" }), {
+        secrets: ["abc123def4"],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ message: "Zm9v+YmFy/YmF6+cXV4/Y29yZ2U=" }), {
+        secrets: ["Zm9v+YmFy/YmF6+cXV4/Y29yZ2U="],
+      }),
+    ).toBeNull();
+    expect(
+      siteMessage("application/json", json({ detail: "x", message: "from the source" }), {
+        omit: ["message"],
+      }),
+    ).toBe("x");
+    expect(
+      siteMessage(
+        "application/json",
+        json({ message: "invalid ＡＢＣＤ１２３４ＥＦＧＨ５６７８ＩＪＫＬ" }),
+      ),
+    ).toBeNull();
+    // At most 200 characters once folded.
+    const wide = siteMessage("application/json", json({ message: "\ufdfa".repeat(50) }));
+    expect(wide?.length).toBe(200);
+    // A message that echoes a token is not told.
+    for (const m of ["bad csrf tok-00000042abcdef12", "session 9f86d081884c7d65 expired"]) {
+      expect(siteMessage("application/json", JSON.stringify({ message: m })), m).toBeNull();
+    }
+    expect(siteMessage("application/json", '{"message":"internationalization failed"}')).toBe(
+      "internationalization failed",
+    );
+    // Cut, one line.
+    const long = siteMessage(
+      "application/json",
+      JSON.stringify({ message: `a\nb ${"x".repeat(500)}` }),
+    );
+    expect(long?.length).toBe(200);
+    expect(long).not.toContain("\n");
+  });
+});
+
+describe("the problem of a 4xx reply (behaviour 14)", () => {
+  test("400, 404 and 422 are the arguments; any other 4xx is the call", () => {
+    for (const status of [400, 404, 422]) {
+      expect(problemText(status)).toBe(
+        `the service refused the arguments (${status}): its reply says why`,
+      );
+    }
+    for (const status of [403, 405, 409, 410, 415]) {
+      expect(problemText(status)).toBe(
+        `the service refused the call (${status}): its reply says why`,
+      );
+    }
+  });
+});
+
+// recorded-apis behaviour 63: a write whose parameter Vimma fetched shows the request whole and
+// names the read it came from; no text a model is sent holds the value.
+describe("a write with a fetched parameter (recorded-apis behaviour 63)", () => {
+  const SHOP: RecordedDescription = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const CART_ID = "3f2a9c1e-7b4d-4e8a-9c0d-1a2b3c4d5e6f";
+  const product = SHOP.operations.find((o) => o.id === "get-api-products-p1") as RecordedOperation;
+  const cart: RecordedOperation = {
+    ...product,
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: [],
+    reply: { cartId: "string" },
+  };
+  const lines: RecordedOperation = {
+    ...product,
+    id: "post-api-carts-p1-lines",
+    read: false,
+    method: "POST",
+    path: "/api/carts/{p1}/lines",
+    query: ["store"],
+    body: { type: "json", fields: { product: "number" } },
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+      { in: "query", name: "store", from: { cookie: "shop_store" } },
+    ],
+  };
+  const request = buildRecordedRequest(
+    { name: "shop", site: "shop.example", only: [lines.id], write: true },
+    recordedIndex({ ...SHOP, operations: [cart, lines] }),
+    lines.id,
+    {
+      body: { product: 1 },
+      fetched: new Map([
+        ["path p1", CART_ID],
+        ["query store", "store-k204-helsinki"],
+      ]),
+    },
+  );
+
+  test("the question shows the address whole and names the read a value came from", () => {
+    const what = callWhat(request, { session: "shop.example" }) as {
+      write: Record<string, unknown>;
+      detail: string;
+    };
+    expect(what.write.fetched).toEqual([["p1", "get-api-cart"]]);
+    expect(what.detail).toBe(
+      `shop POST https://shop.example/api/carts/${CART_ID}/lines?store=store-k204-helsinki  ` +
+        "product 1 · with p1 from get-api-cart",
+    );
+    expect(
+      questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      ).label,
+    ).toBe(
+      "▲ claude-code wants to send a request with the agent workspace's sign-in on " +
+        `shop.example: shop → POST https://shop.example/api/carts/${CART_ID}/lines?` +
+        "store=store-k204-helsinki  product 1 · with p1 from get-api-cart",
+    );
+  });
+
+  test("the record of the write and of a no to it hold no fetched value", () => {
+    const record = writeRecord(request, { net: "reply", status: 200, sent: true });
+    expect(record?.url).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+    const what = callWhat(request, { session: "shop.example" }) as Record<string, unknown>;
+    expect(what.agentUrl).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+    const line = recordLine({ kind: "answered", tool: "vimma_api_call", what, answer: "deny" });
+    expect(line).not.toContain(CART_ID);
+    expect(line).toContain("POST shop.example/api/carts/%7Bp1%7D/lines: no");
+  });
+
+  test("the call's result holds neither value, also when the reply echoes them", () => {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ cart: CART_ID, store: "store-k204-helsinki", count: 1 }),
+    );
+    const result = callResult(
+      request,
+      { kind: "reply", status: 200, contentType: "application/json", bytes },
+      { recorded: true, token: request.recorded?.fetched?.map((f) => f.value) ?? [] },
+    );
+    const text = JSON.stringify(result);
+    expect(text).not.toContain(CART_ID);
+    expect(text).not.toContain("store-k204-helsinki");
   });
 });

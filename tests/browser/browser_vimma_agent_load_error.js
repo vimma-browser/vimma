@@ -28,6 +28,9 @@ const { AgentAct } = ChromeUtils.importESModule(
 const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
+const { noteUserText } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/agent-sites.mjs",
+);
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -75,6 +78,8 @@ add_task(async function test_builtin_open_names_the_error_page() {
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
   AgentTabOwners.storedId(conn, uid);
   AgentGate.grantConnection(conn);
+  // The task's message names the site, as a user's would (agent-task-sites T2).
+  noteUserText(conn, FAILING);
   try {
     const r = await runAgentCommand(conn, state, "agent-open", { url: FAILING, elements: true });
     const tab = tabById(r.tab);

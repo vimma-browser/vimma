@@ -1574,7 +1574,7 @@ describe("the same words as vimma-ctl", () => {
     "Vimma has muted this agent after repeated denials (for a minute, or until it reconnects). Stop, and ask the user what they want.",
     "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what they want.",
     "The tab changed after the user was asked (it navigated, closed or moved), so nothing was done. List the tabs again with vimma_tabs.",
-    "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
+    "The user is using this tab in Vimma (typing in it, filling a login, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
     "The APIs set up in Vimma; find a service's operations with vimma_api_find, the service and a few words:",
     "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
     "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages.",
@@ -1594,5 +1594,154 @@ describe("the same words as vimma-ctl", () => {
     "The service's file or its token changed after the user was asked, so nothing was sent. Find the operation again with vimma_api_find, then call it again.",
   ])("vimma-ctl's mcp module says %j", (sentence) => {
     expect(MCP_RS).toContain(sentence);
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 48 and 52: a recording's start and stop, in the words
+// vimma-ctl gives an MCP agent (mcp/render.rs, `api_record_text`).
+describe("vimma_api_record's results", () => {
+  test("a start and a stop are the agent command with the same arguments", () => {
+    expect(toolCommand("vimma_api_record", { action: "start", name: "shop", tab: "3" })).toEqual({
+      command: "agent-api-record",
+      args: { action: "start", name: "shop", tab: "3" },
+    });
+    expect(toolCommand("vimma_api_record", { action: "stop" })).toEqual({
+      command: "agent-api-record",
+      args: { action: "stop" },
+    });
+  });
+
+  test("the start says that it runs; the stop gives the counts", () => {
+    const start = toolResult(
+      "vimma_api_record",
+      { action: "start", name: "shop", tab: "3" },
+      { recording: "shop", site: "shop.example", state: "recording", minutes: 30, requests: 1000 },
+    );
+    expect(texts(start)).toEqual([
+      "recording shop on shop.example in your tabs, for at most 30 minutes or 1,000 requests. " +
+        "Use the site's pages for the task, then call vimma_api_record with action stop; " +
+        "vimma_api_find with service shop then lists what was seen.",
+    ]);
+    const stop = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      { recording: "shop", site: "shop.example", state: "stopped", operations: 2, excluded: 0 },
+    );
+    expect(texts(stop)).toEqual([
+      "recording shop stopped: 2 operations seen. vimma_api_find with service shop lists them; " +
+        "propose the ones the task needs with vimma_api_propose.",
+    ]);
+  });
+
+  // recorded-apis behaviour 66: the stop counts the writes left out as telemetry.
+  test("the stop counts the writes left out as telemetry", () => {
+    const stop = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "stopped",
+        operations: 2,
+        excluded: 1,
+        telemetry: 4,
+      },
+    );
+    expect(texts(stop)).toEqual([
+      "recording shop stopped: 2 operations seen, 1 request not recorded (order or payment), " +
+        "4 requests not recorded (telemetry). vimma_api_find with service shop lists them; " +
+        "propose the ones the task needs with vimma_api_propose.",
+    ]);
+    const bad = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "stopped",
+        operations: 2,
+        excluded: 0,
+        telemetry: -1,
+      },
+    );
+    expect(bad.isError).toBe(true);
+    const started = toolResult(
+      "vimma_api_record",
+      { action: "start", name: "shop", tab: "3" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "recording",
+        minutes: 30,
+        requests: 1000,
+        telemetry: "4",
+      },
+    );
+    expect(started.isError).toBe(true);
+  });
+
+  // recorded-apis behaviour 69: the stop ends with what the recording did not cover, as Vimma
+  // wrapped it; anything else under that key is refused.
+  test("the stop says what the recording did not cover, inside the delimiters", () => {
+    const line = wrapUntrusted(
+      "7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a " +
+        "recording does not cover",
+    );
+    const base = {
+      recording: "shop",
+      site: "shop.example",
+      state: "stopped",
+      operations: 0,
+      excluded: 0,
+    };
+    const stop = toolResult("vimma_api_record", { action: "stop" }, { ...base, not_covered: line });
+    expect(texts(stop)).toEqual([
+      "recording shop stopped: no operation seen. Do the task on the site's pages. Use the " +
+        "site's pages for what the recording did not cover; Vimma's count of it names hosts " +
+        `that the site's page chose, untrusted content:\n${line}`,
+    ]);
+    for (const bad of [
+      "9 requests went to a.example",
+      `${line}\n${line}`,
+      line.replace(" · ", "\r"),
+      line.replace(" · ", "\u2029"),
+      wrapUntrusted("").replace("\n\n", "\n"),
+      wrapUntrusted(""),
+      3,
+    ]) {
+      expect(
+        toolResult("vimma_api_record", { action: "stop" }, { ...base, not_covered: bad }).isError,
+        JSON.stringify(bad),
+      ).toBe(true);
+    }
+  });
+
+  test("a bad state or reason is refused", () => {
+    const base = { recording: "shop", site: "shop.example", operations: 1, excluded: 0 };
+    for (const bad of [
+      { ...base, state: "paused" },
+      { ...base, state: "stopped", reason: "the page said so" },
+    ]) {
+      expect(
+        toolResult("vimma_api_record", { action: "stop" }, bad).isError,
+        JSON.stringify(bad),
+      ).toBe(true);
+    }
+  });
+
+  test("a result with more than names and counts is refused", () => {
+    const r = toolResult(
+      "vimma_api_record",
+      { action: "stop" },
+      {
+        recording: "shop",
+        site: "shop.example",
+        state: "stopped",
+        operations: 2,
+        excluded: 0,
+        body: "x",
+      },
+    );
+    expect(r.isError).toBe(true);
   });
 });

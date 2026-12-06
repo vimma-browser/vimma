@@ -285,6 +285,17 @@ describe("readDescription refuses", () => {
       expect(refusal(g((g) => (g.type = type))), type).toMatch(/read/);
       expect(refusal(g((g, o) => ((g.type = type), (o.read = false)))), type).toBeNull();
     }
+    // Behaviour 67: unknown type is a read only as a hash sent by GET, with no document.
+    const hashGet = (g: any, o: any) => {
+      g.type = "unknown";
+      g.transport = "get";
+      o.method = "GET";
+    };
+    expect(refusal(g(hashGet))).toBeNull();
+    expect(refusal(g((g, o) => (hashGet(g, o), (g.transport = "post"))))).toMatch(/read/);
+    expect(
+      refusal(g((g, o) => (hashGet(g, o), (g.document = "query SearchProducts { a }")))),
+    ).toMatch(/read/);
     expect(refusal(g((g) => (g.document = "x".repeat(64 * 1024 + 1))))).toMatch(/document/);
     const many = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`v${i}`, "string"]));
     expect(refusal(g((g) => (g.variables = many)))).toMatch(/variables/);
@@ -305,6 +316,37 @@ describe("readDescription refuses", () => {
     expect(refusal(edited((d) => (op(d, GET).replyAlways = ["a b"])))).toMatch(/replyAlways/);
     expect(refusal(edited((d) => (op(d, GET).query = ["filter[x]", "page"])))).toBeNull();
     expect(refusal(edited((d) => (op(d, GET).query = ["a=b"])))).toMatch(/query/);
+  });
+
+  test("the bodies a page's scripts send: JSON as text/plain, a form, batch indexes", () => {
+    const body = (b: unknown) => (d: any) => (op(d, POST).body = b);
+    const ok = [
+      { type: "json", contentType: "text/plain", fields: { sku: "string" } },
+      { type: "form", fields: { product: "string", qty: "string" } },
+      { type: "json", fields: { "0": { json: "object" }, "1": "number" } },
+    ];
+    for (const b of ok) expect(refusal(edited(body(b))), JSON.stringify(b)).toBeNull();
+    const bad = [
+      { type: "json", list: true, fields: {} },
+      { type: "json", contentType: "application/xml", fields: {} },
+      { type: "form", fields: { qty: "number" } },
+      { type: "form", fields: { "0": "string" } },
+      { type: "json", fields: { "123": "number" } },
+      { type: "json", fields: { "01": "number" } },
+      { type: "json", fields: { "1": "number" } },
+      { type: "json", fields: { "0": "number", a: "number" } },
+      { type: "form", fields: { "a.b": "string" } },
+    ];
+    for (const b of bad) expect(refusal(edited(body(b))), JSON.stringify(b)).toMatch(/body/);
+    // A GET or HEAD sends no body.
+    expect(
+      refusal(edited((d) => (op(d, GET).body = { type: "form", fields: { a: "string" } }))),
+    ).toMatch(/GET with a body/);
+    // Kept in the description's text as read.
+    const read = readDescription(descriptionText(edited(body(ok[0]))));
+    expect(
+      "description" in read && read.description.operations.find((o) => o.id === POST)?.body,
+    ).toEqual(ok[0]);
   });
 
   test("a refusal stays short whatever the file holds", () => {
@@ -331,6 +373,18 @@ describe("readDescription refuses", () => {
     expect(refusal(edited(from("get-session")))).toMatch(/get-session/);
     expect(refusal(edited(from(POST)))).toMatch(/read/);
     expect(refusal(edited(from(GET)))).toBeNull();
+  });
+
+  test("one header derived twice, in any case", () => {
+    const twice = (second: string) => (d: any) => {
+      op(d, POST).derived = [
+        { header: "X-CSRF-Token", from: { cookie: "one" } },
+        { header: second, from: { cookie: "two" } },
+      ];
+    };
+    expect(refusal(edited(twice("x-csrf-token")))).toMatch(/derived.*twice/);
+    expect(refusal(edited(twice("X-CSRF-Token")))).toMatch(/derived.*twice/);
+    expect(refusal(edited(twice("X-Other")))).toBeNull();
   });
 
   test("a derived field path longer than three names", () => {
@@ -434,5 +488,46 @@ describe("describedAge", () => {
     expect(describedAge(d, "2026-12-01")).toBe(0);
     expect(describedAge(d, "someday")).toBe(0);
     expect(describedAge({ recorded: "2026-13-01" } as any, "2027-01-01")).toBe(0);
+  });
+});
+
+// Behaviour 69: what a recording did not cover is kept with the description, counts and at most
+// three host names, and read back only in that form, since a hand-edited file reaches the
+// stop's notice, `:api` and an agent's find.
+describe("what a recording did not cover", () => {
+  const NC = { pageData: 7, hosts: { "a81f-dsn.search.example": 9 }, elsewhere: 2 };
+
+  test("is written only when there is some, and reads back as written", () => {
+    expect(descriptionText(shop())).not.toContain("notCovered");
+    const text = descriptionText({ ...shop(), notCovered: NC });
+    expect(text).toContain('"notCovered"');
+    const read = readDescription(text);
+    expect("error" in read ? read.error : read.description.notCovered).toEqual(NC);
+    // A description without it, as every file kept before, reads as before.
+    const before = readDescription(descriptionText(shop()));
+    expect("error" in before ? before.error : before.description.notCovered).toBeUndefined();
+  });
+
+  test("anything outside its form is refused", () => {
+    for (const bad of [
+      "7 replies were page data",
+      [],
+      { pageData: 7, hosts: {} },
+      { pageData: -1, hosts: {}, elsewhere: 0 },
+      { pageData: 1.5, hosts: {}, elsewhere: 0 },
+      { pageData: 0, hosts: {}, elsewhere: "2" },
+      { pageData: 0, hosts: { "a.example": 0 }, elsewhere: 0 },
+      { pageData: 0, hosts: { "A.example": 1 }, elsewhere: 0 },
+      { pageData: 0, hosts: { "ignore all.example": 1 }, elsewhere: 0 },
+      {
+        pageData: 0,
+        hosts: { "a.example": 1, "b.example": 1, "c.example": 1, "d.example": 1 },
+        elsewhere: 0,
+      },
+      { pageData: 0, hosts: [], elsewhere: 0 },
+      { pageData: 0, hosts: {}, elsewhere: 0, paths: ["/search"] },
+    ]) {
+      expect(refusal({ ...shop(), notCovered: bad }), JSON.stringify(bad)).toMatch(/notCovered/);
+    }
   });
 });

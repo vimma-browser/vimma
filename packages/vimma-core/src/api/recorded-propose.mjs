@@ -15,7 +15,8 @@
  * list and asks the gate, ConfigHost writes.
  */
 import { hasInvisible } from "../agent/agent-act.mjs";
-import { RECORDED_ALLOWANCE_WRITES } from "./api-allowance.mjs";
+import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.mjs";
+import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import {
@@ -25,9 +26,10 @@ import {
   RECORDED_ID,
   isOwnHost,
 } from "./recorded-description.mjs";
-import { relabelRefusal } from "./recorded-index.mjs";
+import { isCheckoutBasket, relabelRefusal } from "./recorded-index.mjs";
+import { readsAsPaying } from "./recorded-shape.mjs";
 
-/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
 export { MAX_ONLY_IDS };
 
@@ -46,7 +48,24 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  * @property {string[]} writes
  * @property {number} total  the seen operations of the description
  * @property {string} recorded  the description's day
+ * @property {[string, string][]} media  each proposed operation's kept `Accept`, as
+ *   [id, media type], in the order of `only` (behaviour 56): the question names them
+ * @property {KeptValues} values  the values the site sent every time that a keep writes
+ *   (behaviours 59 and 60): the seen list's, none for a widening, whose keep writes none
+ * @property {[string, string, string][]} [searches]  the proposed writes that Vimma reads as
+ *   searches sent by `POST` (behaviour 68, isPostSearch), as [id, method, path template], in
+ *   the order of `writes`; absent when there is none, and always for a widening, whose
+ *   question offers no `r`
  */
+
+/**
+ * The values the filter of behaviours 57 and 58 kept beside a seen list.
+ * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
+ *   more: number }} KeptValues
+ */
+
+/** No kept value. @returns {KeptValues} */
+const noValues = () => ({ headers: [], defaults: [], more: 0 });
 
 /**
  * Behaviour 16's checks, before anything is asked: no `spec` or `base`, a description of that
@@ -55,9 +74,10 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  * in force widens it (behaviour 19) and must add an id.
  * @param {{ name: unknown, purpose: unknown, only: unknown, spec?: unknown, base?: unknown }} args
  * @param {{ description: RecordedDescription | null, running: boolean,
- *   inForce: readonly string[] | null }} state  `description`: the seen list or the kept
- *   description of that name; `running`: a recording of that name still runs; `inForce`: the ids
- *   already approved for this agent, or null
+ *   inForce: readonly string[] | null, constants?: KeptValues | null }} state  `description`:
+ *   the seen list or the kept description of that name; `running`: a recording of that name
+ *   still runs; `inForce`: the ids already approved for this agent, or null; `constants`: the
+ *   seen list's kept values
  * @returns {{ proposal: RecordedProposal, adds: string[] } | { error: string }}
  *   `adds`: the ids the proposal adds to those in force, every id without a service in force. For
  *   a widening, `proposal.only` is the widened list, the ids in force and the added ones (as
@@ -79,15 +99,19 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
     };
   }
   const { description } = state;
-  // Behaviour 5: only the user starts a recording, so the agent is told who does, not to start one.
+  // Behaviours 5 and 54: a recording comes first, through vimma_api_record or `:api record`.
   if (description === null) {
     return {
-      error: `Vimma has no recording named ${name}: only the user starts one, with :api record ${name}`,
+      error:
+        `Vimma has no recording named ${name}: a recording comes first, with vimma_api_record ` +
+        `when the user asked for one, or by the user's :api record ${name}`,
     };
   }
   if (state.running) {
     return {
-      error: `the recording of ${name} still runs: propose its operations once the user has stopped it`,
+      error:
+        `the recording of ${name} still runs: propose its operations once it has stopped ` +
+        "(vimma_api_record with action stop ends one you asked for)",
     };
   }
   if (
@@ -119,9 +143,21 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
         "mean to do with the service",
     };
   }
-  const proposal = proposalOf(name, purpose, description, named);
   const inForce = state.inForce;
-  if (inForce === null) return { proposal, adds: proposal.only };
+  // Behaviour 60: a widening writes no value, since the keep before it wrote them all.
+  const values = inForce === null ? (state.constants ?? noValues()) : noValues();
+  const proposal = proposalOf(name, purpose, description, named, values);
+  if (inForce === null) {
+    // Behaviour 68: Vimma's own reading picks the searches the question offers as reads; a
+    // widening offers none, since the picker labels an operation kept that way.
+    const searches = description.operations
+      .filter((op) => proposal.writes.includes(op.id) && isPostSearch(op))
+      .map((op) => /** @type {[string, string, string]} */ ([op.id, op.method, op.path]));
+    return {
+      proposal: searches.length ? { ...proposal, searches } : proposal,
+      adds: proposal.only,
+    };
+  }
   // An id in force that the description no longer holds says that a new recording replaced the
   // one the service was approved from: its ids may now name other requests.
   if (inForce.some((id) => !byId.has(id))) {
@@ -139,7 +175,7 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
       error: `${name} would hold more than ${MAX_ONLY_IDS} operations: propose fewer`,
     };
   }
-  return { proposal: proposalOf(name, purpose, description, widened), adds };
+  return { proposal: proposalOf(name, purpose, description, widened, values), adds };
 }
 
 /** idProblem's answer for an id the description does not hold, which each caller words. */
@@ -169,6 +205,86 @@ function idProblem(description, byId, id, verb) {
 }
 
 /**
+ * The words that make a search (behaviour 68), matched whole in the last literal segment of a
+ * path: `product-search` and `autocomplete` hold one; `filters`, `searches` and `suggestions`,
+ * the usual names of a collection a POST adds to, and `research` do not.
+ */
+const SEARCH_WORDS = Object.freeze([
+  "search",
+  "autocomplete",
+  "suggest",
+  "lookup",
+  "query",
+  "find",
+  "filter",
+]);
+/**
+ * Field names that choose what a request does (`{ q, action: "delete" }`): a body with one is no
+ * search, since the agent would choose the action by its value (behaviour 68).
+ */
+const ACTION_WORDS = Object.freeze(["action", "operation", "command", "verb", "intent"]);
+const ACTION_NAMES = Object.freeze(["op", "ops", "cmd"]);
+
+/** Whether a name holds an account word (behaviour 37). @param {string} name */
+const accountName = (name) => {
+  const words = wordsOf(name);
+  return ACCOUNT_RAW.test(name) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
+};
+
+/**
+ * Every field name of a body's shape, at every level the shape holds, in objects and in a list's
+ * elements.
+ * @param {FieldShape | Record<string, FieldShape>} shape @returns {string[]}
+ */
+function fieldNames(shape) {
+  if (typeof shape === "string") return [];
+  if (Array.isArray(shape)) return shape.flatMap((element) => fieldNames(element));
+  return Object.entries(shape).flatMap(([name, inner]) => [name, ...fieldNames(inner)]);
+}
+
+/**
+ * Whether Vimma reads a recorded operation as a search sent by `POST`, which a proposal's
+ * question offers to keep as a read with `r` (behaviour 68, decision 46). Vimma, never the agent,
+ * picks it, because the label takes every question away (decision 9), so every condition must
+ * hold: a REST `POST` that Vimma can send and the picker could label, whose every request got a
+ * 2xx reply and none a 201 or 202, sent with no method-override header, that is not a basket
+ * under `checkout` (behaviour 65) and whose body or query is not GraphQL by a bare id
+ * (`variables` with no `query`, behaviour 70); a last literal path segment that holds a search's
+ * word whole; an id and a path template with none of behaviour 8's words, none of agent-apis
+ * behaviour 50's and none of a change's (changeText); no body field that chooses an action; and
+ * a path template, query names and body field names, at every level the shape holds, with no
+ * account word and no method-override name (behaviour 37).
+ * @param {RecordedOperation} op
+ */
+export function isPostSearch(op) {
+  if (op.kind !== "rest" || op.method !== "POST" || op.read || !op.callable) return false;
+  if (op.failed === true || op.created === true) return false;
+  if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
+  // A page that sent a method-override header was not making a POST.
+  if (op.headers.some((name) => METHOD_OVERRIDE.test(name))) return false;
+  const fields = op.body && op.body.type !== "other" ? fieldNames(op.body.fields) : [];
+  const top = op.body && op.body.type !== "other" ? Object.keys(op.body.fields) : [];
+  // Behaviour 70: a persisted GraphQL operation sent by a bare id names no query to read.
+  for (const names of [top, op.query]) {
+    if (names.includes("variables") && !names.includes("query")) return false;
+  }
+  // The search word is the last literal segment's, whole: no literal after it names what else
+  // the request does (`/search/history`, `/search/addtocart`), and a plural is a collection.
+  const literals = op.path.split("/").filter((seg) => seg !== "" && !/[{}]/.test(seg));
+  const last = wordsOf(literals.at(-1) ?? "");
+  if (!SEARCH_WORDS.some((word) => last.includes(word))) return false;
+  for (const text of [op.id, op.path]) {
+    if (readsAsPaying(text) || changeText(text)) return false;
+  }
+  const action = (/** @type {string} */ name) =>
+    ACTION_NAMES.includes(name.toLowerCase()) ||
+    ACTION_WORDS.some((word) => holds(wordsOf(name), word));
+  if (fields.some(action)) return false;
+  const names = [op.id, op.path, ...op.query, ...fields];
+  return !names.some((name) => accountName(name) || METHOD_OVERRIDE.test(name));
+}
+
+/**
  * The checks of the picker's keep (behaviour 20, decision 20), which the user made in Vimma's
  * own picker rather than an agent in a question: 1 to MAX_ONLY_IDS ids of the seen list, each
  * of an operation on the site's own hosts that Vimma can send, labels (`readOps`) only on kept
@@ -177,10 +293,11 @@ function idProblem(description, byId, id, verb) {
  * @param {{ name: string, purpose: unknown, only: readonly string[],
  *   readOps: readonly string[] }} picked
  * @param {RecordedDescription} description  the seen list the picker showed
+ * @param {KeptValues} [values]  its kept values, which the picker listed above its purpose prompt
  * @returns {{ proposal: RecordedProposal, readOps: string[] } | { error: string,
  *   purpose?: true }}  `purpose`: the purpose was refused, so the prompt asks for it again
  */
-export function checkPicked({ name, purpose, only, readOps }, description) {
+export function checkPicked({ name, purpose, only, readOps }, description, values = noValues()) {
   if (typeof name !== "string" || !NAME.test(name)) {
     return { error: "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter" };
   }
@@ -217,7 +334,7 @@ export function checkPicked({ name, purpose, only, readOps }, description) {
     };
   }
   return {
-    proposal: proposalOf(name, purpose, description, named),
+    proposal: proposalOf(name, purpose, description, named, values),
     readOps: description.operations.filter((op) => labels.has(op.id)).map((op) => op.id),
   };
 }
@@ -225,10 +342,10 @@ export function checkPicked({ name, purpose, only, readOps }, description) {
 /**
  * A checked proposal of the ids `named`, reads first, each list in the description's order.
  * @param {string} name @param {string} purpose @param {RecordedDescription} description
- * @param {ReadonlySet<string>} named
+ * @param {ReadonlySet<string>} named @param {KeptValues} [values]
  * @returns {RecordedProposal}
  */
-function proposalOf(name, purpose, description, named) {
+function proposalOf(name, purpose, description, named, values = noValues()) {
   const chosen = description.operations.filter((op) => named.has(op.id));
   const reads = chosen.filter((op) => op.read).map((op) => op.id);
   const writes = chosen.filter((op) => !op.read).map((op) => op.id);
@@ -241,7 +358,25 @@ function proposalOf(name, purpose, description, named) {
     writes,
     total: description.operations.length,
     recorded: description.recorded,
+    values: structuredClone(values),
+    media: [...reads, ...writes].flatMap((id) => {
+      const accept = chosen.find((op) => op.id === id)?.accept;
+      return typeof accept === "string" ? [/** @type {[string, string]} */ ([id, accept])] : [];
+    }),
   };
+}
+
+/**
+ * The media types a question names (behaviour 60), each with the ids that send it, in the order
+ * first listed: `sends Accept application/x.shop+json;version=2 with search-products`.
+ * @param {readonly (readonly [string, string])[]} media  [id, media type]
+ * @returns {[string, string[]][]}
+ */
+export function mediaGroups(media) {
+  /** @type {Map<string, string[]>} */
+  const groups = new Map();
+  for (const [id, type] of media) groups.set(type, [...(groups.get(type) ?? []), id]);
+  return [...groups];
 }
 
 /** `n` with its thousands grouped, as `1,281`. @param {number} n */
@@ -249,14 +384,30 @@ const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
  * The operations a question lists, as `:mcp log` shows them: reads, then writes, which ask each
- * time (behaviour 26).
+ * time (behaviour 26), then the searches sent by `POST` that `r` would keep as reads, each with
+ * its method and path (behaviour 68).
  * @param {readonly string[]} reads @param {readonly string[]} writes
+ * @param {readonly (readonly [string, string, string])[]} [searches]
  */
-const listed = (reads, writes) =>
+const listed = (reads, writes, searches = []) =>
   [
     ...(reads.length ? [`${reads.join(", ")} (reads)`] : []),
     ...(writes.length ? [`${writes.join(", ")} (writes, asked)`] : []),
+    ...(searches.length
+      ? [
+          `${searches.map(([id, method, path]) => `${id} ${method} ${path}`).join(", ")} ` +
+            `(${searchesWord(searches.length)})`,
+        ]
+      : []),
   ].join("; ");
+
+/**
+ * What a question says of its searches sent by `POST` (behaviour 68). @param {number} n
+ */
+const searchesWord = (n) =>
+  n === 1
+    ? "a search sent by POST: a write, asked, unless kept as a read"
+    : "searches sent by POST: writes, asked, unless kept as reads";
 
 /**
  * The question's `what` (behaviours 17 and 19): the name, the site, the purpose, and every id it
@@ -279,9 +430,30 @@ export function recordedProposeWhat(
   // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp
   // request` can mark each id of `only` as a read or a write.
   const reads = asked ? proposal.reads.filter((id) => asked.has(id)) : proposal.reads;
-  const writes = asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes;
+  // Behaviour 68: a widening offers no search as a read.
+  const searches = asked ? [] : (proposal.searches ?? []);
+  const searchIds = new Set(searches.map(([id]) => id));
+  const writes = (asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes).filter(
+    (id) => !searchIds.has(id),
+  );
+  // Behaviour 60: the values a keep writes, before the media types and the agent's words.
+  const values = asked ? [] : valuesShown(proposal.values);
+  const keeps = values.length
+    ? ` · keeps ${grouped(values.length)} value${values.length === 1 ? "" : "s"} the site sent ` +
+      `every time: ${values
+        .slice(0, SHOWN_VALUES)
+        .map(([k, v]) => `${k} ${v}`)
+        .join(
+          ", ",
+        )}${values.length > SHOWN_VALUES ? ` and ${values.length - SHOWN_VALUES} more` : ""}`
+    : "";
+  // A widening names the media types of the operations it adds (behaviour 60).
+  const media = (proposal.media ?? []).filter(([id]) => !asked || asked.has(id));
+  const sends = mediaGroups(media)
+    .map(([type, ids]) => ` · sends Accept ${type} with ${ids.join(", ")}`)
+    .join("");
   const count =
-    `${asked ? "adds " : ""}${grouped(reads.length + writes.length)} of ` +
+    `${asked ? "adds " : ""}${grouped(reads.length + writes.length + searches.length)} of ` +
     `${grouped(proposal.total)} operation${proposal.total === 1 ? "" : "s"}`;
   return {
     proposal: true,
@@ -294,11 +466,16 @@ export function recordedProposeWhat(
     writes: [...proposal.writes],
     total: proposal.total,
     only: [...proposal.only],
+    // Every id of `only`, as `:mcp request` lists them all; the question names what it adds.
+    media: (proposal.media ?? []).map(([id, type]) => [id, type]),
+    values,
+    ...(searches.length ? { searches: searches.map((s) => [...s]) } : {}),
     lifetime,
     // The purpose last and in quotes, after Vimma's own facts (agent-apis review of Delivery 11).
     detail:
-      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ${listed(reads, writes)} · ` +
-      `for ${JSON.stringify(proposal.purpose)}`,
+      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ` +
+      `${listed(reads, writes, searches)}` +
+      `${keeps}${sends} · the agent says ${JSON.stringify(proposal.purpose)}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
     ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
     ...(signIn === "workspace" ? { signIn } : {}),
@@ -324,7 +501,7 @@ export const keptWrite = ({ write, keptWrites, addedWrites }) =>
  * labels, else `write = false`. No `proposed` line: a keep confirms the service, since the
  * proposal's question showed what `:api confirm` would. The values are the checked proposal's: no
  * other text of an agent's reaches the file (docs/security/08-config-toml.md F11).
- * @param {Pick<RecordedProposal, "site" | "purpose" | "only" | "writes">} proposal
+ * @param {Pick<RecordedProposal, "site" | "purpose" | "only" | "writes"> & Partial<Pick<RecordedProposal, "values">>} proposal
  * @param {{ readOps?: readonly string[] }} [options]
  */
 export function recordedFileText(proposal, { readOps = [] } = {}) {
@@ -341,9 +518,36 @@ export function recordedFileText(proposal, { readOps = [] } = {}) {
     `only = ${list(proposal.only)}`,
     ...(relabelled.length ? [`read_ops = ${list(relabelled)}`] : []),
     `write = ${writes}`,
+    ...table("headers", proposal.values?.headers ?? []),
+    ...table("defaults", proposal.values?.defaults ?? []),
     "",
   ].join("\n");
 }
+
+/**
+ * The lines of a kept value table (behaviour 59): a blank line, `[name]`, and each key and value
+ * the filter kept, which passed its tests and the file reader's rules; none when it holds none.
+ * @param {string} name @param {readonly (readonly [string, string | number | boolean])[]} entries
+ */
+function table(name, entries) {
+  if (!entries.length) return [];
+  const value = (/** @type {string | number | boolean} */ v) =>
+    typeof v === "string" ? tomlLiteral(v) : String(v);
+  return ["", `[${name}]`, ...entries.map(([k, v]) => `${tomlLiteral(k)} = ${value(v)}`)];
+}
+
+/**
+ * A proposal's kept values as its question lists them (behaviour 60): the defaults, then the
+ * headers, each as [name, value as text].
+ * @param {KeptValues | undefined} values @returns {[string, string][]}
+ */
+const valuesShown = (values) => [
+  ...(values?.defaults ?? []).map(([k, v]) => /** @type {[string, string]} */ ([k, String(v)])),
+  ...(values?.headers ?? []).map(([k, v]) => /** @type {[string, string]} */ ([k, v])),
+];
+
+/** How many kept values a question's detail names before it counts the rest. */
+const SHOWN_VALUES = 6;
 
 /** `n` and its noun, `1 read`, `3 writes`. @param {number} n @param {string} noun */
 const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
@@ -355,15 +559,32 @@ const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
  * (a widening kept beside writes the user turned off) are said to be refused, with the command
  * that turns them on.
  * @param {{ name: string, reads: number, writes: number, write: boolean,
- *   writeAllowance: boolean }} kept  the counts of the file's `only` after the keep, `read_ops`
- *   applied, and the file's `write` and `write_allowance` after it
+ *   writeAllowance: boolean, values?: number, searches?: number }} kept  the counts of the file's
+ *   `only` after the keep, `read_ops` applied, and the file's `write` and `write_allowance` after
+ *   it; `searches`: how many of the reads `r` labelled, searches sent by `POST` (behaviour 68)
  */
-export function recordedKeepNotice({ name, reads, writes, write, writeAllowance }) {
+export function recordedKeepNotice({
+  name,
+  reads,
+  writes,
+  write,
+  writeAllowance,
+  values = 0,
+  searches = 0,
+}) {
+  // Behaviour 68: the reads `r` labelled are named, and `:api` shows which they are.
+  const of = searches
+    ? `, ${grouped(searches)} of them ${searches === 1 ? "a search" : "searches"} sent by POST ` +
+      "(:api shows them)"
+    : "";
   const what = [
-    ...(reads ? [counted(reads, "read")] : []),
+    ...(reads ? [`${counted(reads, "read")}${of}`] : []),
     ...(writes ? [counted(writes, "write")] : []),
   ].join(", ");
-  const head = `kept ${name}: ${what || "no operation"}`;
+  // Behaviour 60: the values the keep wrote are counted; `:api` shows them.
+  const head =
+    `kept ${name}: ${what || "no operation"}` +
+    `${values ? ` · ${counted(values, "value")} (:api shows them)` : ""}`;
   if (!writes) return head;
   if (!write) return `${head} · write is off, so each is refused (:api set ${name} write on)`;
   return writeAllowance

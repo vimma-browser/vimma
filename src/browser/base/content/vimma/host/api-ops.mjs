@@ -23,6 +23,8 @@ import {
   checkBasic,
   checkExpiry,
   checkToken,
+  exportPlan,
+  exportedNotice,
   parseApiCommand,
   recordQuestion,
   recordStopText,
@@ -38,6 +40,7 @@ import {
   confirmQuestion,
   forgetTokenQuestion,
   pickKeepLabel,
+  pickKeptValues,
   pickState,
   removeQuestion,
   serviceView,
@@ -49,6 +52,7 @@ import { replaceQuestion } from "../core/recorded-diff.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { saveToDownloads } from "../services/SavedFile.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { openUrl } from "./tab-ops.mjs";
 
@@ -181,7 +185,7 @@ export async function apiPick(id) {
   if (ApiRecorder.running?.name === name) {
     return { error: `the recording of ${name} still runs: :api record stop ends it` };
   }
-  return { state: pickState(name, seen.description) };
+  return { state: pickState(name, seen.description, seen.constants) };
 }
 
 /**
@@ -192,13 +196,15 @@ export async function apiPick(id) {
  * @param {PickState} pick  the picker as it was
  * @param {{ say: Say, prompt: (options: { label: string, value?: string,
  *   placeholder?: string, submit: (text: string) => void, escape?: () => void,
- *   dropHeld?: boolean }) => boolean,
+ *   dropHeld?: boolean, above?: string }) => boolean,
  *   back: () => void }} ui  `back`: the picker again, as it was
  * @param {string} [value]  the purpose typed before, when it is asked for again
  */
 export function askKeepPicked(keep, pick, ui, value = "") {
   ui.prompt({
     label: pickKeepLabel(pick),
+    // Behaviour 60: no question follows, so the values the keep writes are listed here.
+    above: pickKeptValues(pick),
     value,
     placeholder: "what agents may use it for",
     submit: (purpose) => {
@@ -257,6 +263,17 @@ export function apiCompletions() {
     ...ApiHost.removedNames.map((n) => `restore ${n}`),
     // recorded-apis behaviours 1 and 4: one recording at a time.
     ...(ApiRecorder.enabled ? [ApiRecorder.running ? "record stop" : "record "] : []),
+    // recorded-api-export behaviour 1: the recorded services, kept or seen, but the one that
+    // still records; MCP plays no part.
+    ...[
+      ...new Set([
+        ...ApiHost.services.filter((s) => s.source === "recorded").map((s) => s.name),
+        ...ApiRecorder.seenNames,
+      ]),
+    ]
+      .filter((n) => n !== ApiRecorder.running?.name)
+      .sort()
+      .map((n) => `export ${n}`),
     // Behaviour 59: `remove` ends a try as `drop` does.
     ...["keep", "drop", "remove"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
   ];
@@ -725,6 +742,8 @@ function stopRecording(say, choose) {
       reason: "command",
       operations: seen?.operations.length ?? 0,
       excluded: seen?.excluded ?? running.excluded,
+      telemetry: seen?.telemetry ?? running.telemetry,
+      notCovered: seen?.notCovered ?? null,
       minutes: caps.minutes,
       requests: caps.requests,
     }),
@@ -774,6 +793,16 @@ export function runApi(win, text, say, ui = {}) {
   }
   if (command.kind === "record") return askRecord(win, command.name, say, choose);
   if (command.kind === "record-stop") return stopRecording(say, choose);
+  if (command.kind === "export") {
+    exportApi(command.name).then(
+      (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
+      (e) => {
+        console.error("vimma: :api export failed", e);
+        say(`api export: ${command.name} could not be exported`, { error: true, ms: OUTCOME_MS });
+      },
+    );
+    return null;
+  }
   if (command.kind === "refresh" && command.name === null) return refreshAll(say);
   // Every kind left names its service: only `refresh` may name none, and that returned above.
   const name = /** @type {string} */ (command.name);
@@ -972,6 +1001,38 @@ function refreshOne(name, say) {
       });
     },
   );
+}
+
+/**
+ * `:api export <name>` (docs/specs/recorded-api-export.md behaviours 1 to 5): the recorded
+ * service's description as an OpenAPI document in the download folder, a new file each time,
+ * listed as the user's own download. Nothing is asked, since the user typed it, and nothing
+ * reaches the agent gate, `:mcp log` or a model: no agent command or tool leads here.
+ * @param {string} name
+ * @returns {Promise<{ text: string, error: boolean }>} the notice
+ */
+async function exportApi(name) {
+  const source = await ApiHost.exportSource(name);
+  if ("error" in source) return { text: `api export: ${source.error}`, error: true };
+  const plan = exportPlan(name, source.description);
+  if ("refused" in plan) return { text: `api export: ${plan.refused}`, error: true };
+  try {
+    const { file, dir, listed } = await saveToDownloads(
+      plan.fileName,
+      plan.text,
+      "application/json",
+    );
+    const text = exportedNotice(name, plan, file, dir);
+    return listed
+      ? { text, error: false }
+      : { text: `${text} · it could not be listed in the downloads`, error: true };
+  } catch (e) {
+    console.error("vimma: :api export could not write its file", e);
+    return {
+      text: `api export: the file could not be written: ${/** @type {Thrown} */ (e)?.message ?? e}`,
+      error: true,
+    };
+  }
 }
 
 /**

@@ -210,7 +210,7 @@ describe("parseServiceFile", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "3 bsae: unknown key; a service has source, site, spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, write_allowance, shared_sign_in, purpose, enabled and headers",
+      "3 bsae: unknown key; a service has source, site, spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, write_allowance, shared_sign_in, purpose, enabled, headers and defaults",
     ]);
     expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
       expect.stringMatching(/^3 __proto__: unknown key/),
@@ -757,6 +757,130 @@ describe("editServiceFile", () => {
     return r.text;
   };
 
+  test("a key a recorded file lacks goes above its first table, [defaults] alone or first", () => {
+    // recorded-apis behaviour 59: a keep may write [defaults] without [headers].
+    const base = 'source = "recorded"\nsite = "shop.example"\nonly = ["get-a"]\nwrite = false\n';
+    for (const tables of [
+      '\n[defaults]\n"storeId" = "K204"\n',
+      '\n[defaults]\n"storeId" = "K204"\n\n[headers]\n"X-B" = "1"\n',
+      '\n[headers]\n"X-B" = "1"\n\n[defaults]\n"storeId" = "K204"\n',
+    ]) {
+      for (const [key, value] of [
+        ["enabled", false],
+        ["write_allowance", false],
+        ["shared_sign_in", true],
+        ["max_chars", 5000n],
+      ] as [Parameters<typeof editServiceFile>[2][number]["key"], boolean | bigint][]) {
+        const r = editServiceFile("shop.toml", base + tables, [{ key, value }]);
+        if ("error" in r) throw new Error(`${key}: ${r.error}`);
+        const read = parseServiceFile("shop.toml", r.text);
+        expect(read.errors, key).toEqual([]);
+        expect(read.service?.defaults, key).toEqual([["storeId", "K204"]]);
+      }
+    }
+  });
+
+  // recorded-apis behaviour 60, decision 40 (RA16): the `y` to a new recording's diff writes
+  // the values it listed, each by its line alone: a changed line in place with its comment, a
+  // new one after its table's last line, a table the file lacks at its end; no line is removed,
+  // and a published service's file, a line the edit cannot rewrite and a full table are refused.
+  test("the y to a new recording's diff writes the kept values it listed, line by line", () => {
+    const base =
+      'source = "recorded"\nsite = "shop.example"\nonly = ["get-a"]\nread_ops = ["get-a"]\n' +
+      "write = false\n";
+    const values = (
+      defaults: [string, string | number | boolean][],
+      headers: [string, string][] = [],
+    ) => ({ values: { defaults, headers } });
+    // Neither table yet: each is added at the end, its names quoted as a keep writes them.
+    const added = editServiceFile(
+      "shop.toml",
+      base,
+      [],
+      values(
+        [
+          ["storeId", "K204"],
+          ["filter[q]", "all"],
+          ["companyId", 1],
+          ["fresh", true],
+        ],
+        [["X-Shop-Build", "25104"]],
+      ),
+    );
+    expect(textOf(added)).toBe(
+      `${base}\n[defaults]\nstoreId = "K204"\n"filter[q]" = "all"\ncompanyId = 1\nfresh = true\n` +
+        '\n[headers]\nX-Shop-Build = "25104"\n',
+    );
+    expect(parseServiceFile("shop.toml", textOf(added)).service).toMatchObject({
+      defaults: [
+        ["storeId", "K204"],
+        ["filter[q]", "all"],
+        ["companyId", 1],
+        ["fresh", true],
+      ],
+      headers: [["X-Shop-Build", "25104"]],
+    });
+    // A line in place, its comment and quoting kept; a new one after the table's last line; the
+    // user's own line stays; read_ops narrowed in the same edit.
+    const tables =
+      '\n[defaults]\n"source" = "webshop" # the shop\nmine = "by hand"\n\n# build\n' +
+      '[headers]\n"x-shop-build" = "25103"\n';
+    const r = editServiceFile(
+      "shop.toml",
+      base + tables,
+      [{ key: "read_ops", value: [] }],
+      values(
+        [
+          ["source", "app"],
+          ["storeId", "K204"],
+        ],
+        [["x-shop-build", "25104"]],
+      ),
+    );
+    expect(textOf(r)).toBe(
+      base.replace('read_ops = ["get-a"]', "read_ops = []") +
+        '\n[defaults]\n"source" = "app" # the shop\nmine = "by hand"\nstoreId = "K204"\n\n' +
+        '# build\n[headers]\n"x-shop-build" = "25104"\n',
+    );
+    // Only a recorded service's file holds them.
+    expect(
+      editServiceFile(
+        "pets.toml",
+        FILE,
+        [],
+        values([["storeId", "K204"]]) as Parameters<typeof editServiceFile>[3],
+      ),
+    ).toEqual({
+      error: "apis/pets.toml: [defaults] is not set by a command; change it in the file",
+    });
+    // A table written inline, and a line past the reader's cap, are refused, nothing written.
+    expect(
+      editServiceFile(
+        "shop.toml",
+        `${base}defaults = { source = "webshop" }\n`,
+        [],
+        values([["storeId", "K204"]]),
+      ),
+    ).toEqual({
+      error: "apis/shop.toml: [defaults] is not a plain table; change it in the file",
+    });
+    const full = Array.from({ length: 8 }, (_, i) => `"X-H${i}" = "1"`).join("\n");
+    expect(
+      editServiceFile(
+        "shop.toml",
+        `${base}\n[headers]\n${full}\n`,
+        [],
+        values([], [["X-New", "1"]]),
+      ),
+    ).toEqual({
+      error: "apis/shop.toml would not read as a service with that change; nothing was written",
+    });
+    // A name the reader refuses is never written either.
+    expect(editServiceFile("shop.toml", base, [], values([], [["Cookie", "a"]]))).toEqual({
+      error: "apis/shop.toml would not read as a service with that change; nothing was written",
+    });
+  });
+
   test("confirm, set write and set auth each rewrite one line and keep the rest", () => {
     // confirm: the proposed line goes, and nothing else changes.
     const confirmed = textOf(edit(FILE, [{ key: "proposed", value: null }]));
@@ -1150,6 +1274,7 @@ describe("source = recorded", () => {
       writeAllowance: true,
       sharedSignIn: null,
       headers: [],
+      defaults: [],
     });
   });
 
@@ -1177,7 +1302,80 @@ describe("source = recorded", () => {
     expect(parseServiceFile).toHaveLength(2);
   });
 
-  test("a recorded file refuses spec, base, auth, token_header, token_query and [headers]", () => {
+  // recorded-apis behaviour 59: a keep writes the values the site sent every time as [headers]
+  // and [defaults]; the reader holds both tables to its rules, a line the user wrote included.
+  test("a recorded file reads [headers] and [defaults], each value in its own type", () => {
+    const r = parseServiceFile(
+      "shop.toml",
+      shop([
+        "[headers]",
+        'X-Shop-Build = "25104"',
+        "[defaults]",
+        'storeId = "K204"',
+        "companyId = 1",
+        "inStock = true",
+        '"filter[q]" = "milk"',
+      ]),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.service?.headers).toEqual([["X-Shop-Build", "25104"]]);
+    expect(r.service?.defaults).toEqual([
+      ["storeId", "K204"],
+      ["companyId", 1],
+      ["inStock", true],
+      ["filter[q]", "milk"],
+    ]);
+    expect(parseServiceFile("shop.toml", shop([])).service?.defaults).toEqual([]);
+  });
+
+  test("[defaults] refuses a credential's name, a method override, and a value of another kind", () => {
+    const at = (lines: string[]) => recordedErrors(shop(["[defaults]", ...lines]));
+    expect(at(['sessionId = "abc"'])).toEqual([
+      "5 defaults.sessionId: defaults cannot hold sessionId: a credential is never a recorded default",
+    ]);
+    expect(at(['_method = "DELETE"'])).toEqual([
+      "5 defaults._method: defaults cannot hold _method: it would make the request another method",
+    ]);
+    const kind =
+      "a default is a string of 1 to 256 printable ASCII characters, a whole number or true or false";
+    for (const line of [
+      "a = 1.5",
+      "a = [1]",
+      'a = ""',
+      `a = "${"x".repeat(257)}"`,
+      'a = "tab\there"',
+    ]) {
+      expect(at([line]), line).toEqual([`5 defaults.a: ${kind}`]);
+    }
+    expect(at(['"a b" = "x"'])).toEqual([
+      '5 defaults."a b": defaults holds names a request can carry, such as storeId or filter[q]',
+    ]);
+    const many = Array.from({ length: 17 }, (_, i) => `n${i} = "x"`);
+    expect(at(many)).toEqual(["4 defaults: defaults holds at most 16 names"]);
+    expect(recordedErrors(shop(["defaults = 1"]))).toEqual([
+      "4 defaults: defaults is a table of names and their values, written [defaults]",
+    ]);
+  });
+
+  test("[headers] of a recorded file is held to a published one's rules", () => {
+    const at = (line: string) => recordedErrors(shop(["[headers]", line]));
+    expect(at('Authorization = "x"')[0]).toContain("headers cannot hold Authorization");
+    expect(at('X-Session-Id = "x"')[0]).toContain("headers cannot hold X-Session-Id");
+  });
+
+  test("[defaults] is a recorded service's table, and an error on a published one", () => {
+    const text =
+      'spec = "https://a.example/openapi.json"\nbase = "https://a.example"\n[defaults]\nstoreId = "K204"\n';
+    expect(
+      parseServiceFile("a.toml", text).errors.map(
+        (e) => `${e.line ?? "-"} ${e.path}: ${e.message}`,
+      ),
+    ).toEqual([
+      '3 defaults: [defaults] is for a recorded service (source = "recorded"): the values its page sent every time',
+    ]);
+  });
+
+  test("a recorded file refuses spec, base, auth, token_header and token_query", () => {
     const why = "a recorded service has no";
     expect(recordedErrors(shop(['spec = "https://shop.example/openapi.json"']))).toEqual([
       `4 spec: ${why} spec: its description is shop.recorded.json, written by :api record`,
@@ -1195,9 +1393,6 @@ describe("source = recorded", () => {
     ]);
     expect(recordedErrors(shop(['token_query = "api_key"']))).toEqual([
       `4 token_query: ${why} token_query: its calls use the agent workspace's sign-in on the site`,
-    ]);
-    expect(recordedErrors(shop(["[headers]", 'X-Api-Version = "2"']))).toEqual([
-      `4 headers: ${why} [headers]: its requests carry the headers the recording saw`,
     ]);
   });
 

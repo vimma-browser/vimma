@@ -154,6 +154,8 @@ interface nsIFocusManager {
   readonly focusedContentBrowsingContext: CanonicalBrowsingContext | null;
   readonly activeWindow: Window | null;
   clearFocus(window: Window): void;
+  /** Whether `element` (or a descendant it delegates to) can take focus; flushes frames. */
+  elementIsFocusable(element: Element, flags: number): boolean;
 }
 
 // engine/widget/nsIClipboard.idl
@@ -427,6 +429,9 @@ declare const ChromeUtils: {
 // engine/dom/webidl/Window.webidl: never null. A chrome window's, in the parent, is canonical.
 interface Window {
   readonly browsingContext: BrowsingContext;
+  /** engine/dom/webidl/Window.webidl (chrome-only): runs `callback` once no style or layout
+   * flush is pending, and resolves with what it returns. */
+  promiseDocumentFlushed<T>(callback: () => T): Promise<T>;
 }
 
 // engine/dom/chrome-webidl/JSWindowActor.webidl
@@ -651,6 +656,10 @@ interface nsIPrincipal {
   readonly privateBrowsingId: number;
   /** The extension's WebExtensionPolicy for its own principals (moz-extension:), else null. */
   readonly addonPolicy: object | null;
+  /** An add-on's content script's: the page's and the add-on's principals together. */
+  readonly isExpandedPrincipal: boolean;
+  /** A null principal's: the principal it was made from (a sandboxed frame's origin), or null. */
+  readonly precursorPrincipal: nsIPrincipal | null;
   schemeIs(scheme: string): boolean;
   equals(other: nsIPrincipal): boolean;
 }
@@ -826,6 +835,10 @@ interface LazyModules {
   Downloads: DownloadsModule;
   DownloadsCommon: DownloadsCommonApi;
   ExtensionPermissions: ExtensionPermissionsApi;
+  ViewPopup: {
+    for(extension: Extension, window: Window): ExtensionViewPopup | undefined;
+    readonly prototype: object;
+  };
   // engine/toolkit/components/formautofill/shared/FormAutofillHeuristics.sys.mjs: undefined
   // when the form has no field it reads.
   FormAutofillHeuristics: {
@@ -1765,7 +1778,6 @@ interface nsIHelperAppLauncher {
 // The modules ctl/AgentDownloads.sys.mjs reads lazily, named here and not there:
 // tools/security/test/chrome-source.test.ts pins every mention of the process module in it.
 type AgentDownloadsLazy = Lazy<
-  | "DownloadHistory"
   | "DownloadPaths"
   | "Downloads"
   | "FileUtils"
@@ -2104,11 +2116,23 @@ interface WebExtensionPolicy {
   /** Whether the extension is running (WebExtensionPolicy.webidl). */
   readonly active: boolean;
   readonly privateBrowsingAllowed: boolean;
-  readonly extension: {
-    promiseBackgroundStarted(): Promise<void>;
-    readonly backgroundContext: { readonly xulBrowser: MozBrowser | undefined } | undefined;
-    readonly shortcuts?: ExtensionShortcuts;
-  };
+  readonly extension: Extension;
+}
+interface Extension {
+  promiseBackgroundStarted(): Promise<void>;
+  readonly backgroundContext: { readonly xulBrowser: MozBrowser | undefined } | undefined;
+  readonly shortcuts?: ExtensionShortcuts;
+}
+// engine/browser/components/extensions/ExtensionPopups.sys.mjs: an extension's popup in a
+// toolbar or Unified Extensions panel. `for` gives the window's popup of the extension, also
+// while it preloads; `shown` is set once ViewPopup.attach has shown it, `destroyed` once it is
+// torn down, when `browserLoaded` (its page's DOMContentLoaded) rejects if still pending.
+interface ExtensionViewPopup {
+  readonly browser: MozBrowser;
+  readonly panel: XULPopupElement | null;
+  readonly browserLoaded: Promise<void>;
+  readonly shown: boolean;
+  readonly destroyed: boolean;
 }
 interface ExtensionShortcuts {
   allCommands(): Promise<
@@ -2132,6 +2156,8 @@ interface ExtensionBrowserAction {
   readonly action: { getPopupUrl(tab: MozTabbrowserTab | null, strict?: boolean): string | null };
   /** As the button's click or its `_execute_action` shortcut. */
   triggerAction(window: BrowserWindow): void;
+  /** A popup preloaded on hover or mousedown, not yet shown; null without one. */
+  readonly pendingPopup?: object | null;
 }
 // engine/toolkit/mozapps/extensions/AddonManager.sys.mjs: the members the add-on picker uses
 // (setup/'s are declared further down).
@@ -2447,6 +2473,8 @@ interface SearchEngine {
   readonly aliases: string[];
   readonly hidden: boolean;
   readonly _urls?: { readonly type: string; readonly template: string }[];
+  /** The address of a search for `terms`; null for a type the engine has no URL for. */
+  getSubmission(terms: string): { readonly uri: nsIURI } | null;
 }
 // engine/toolkit/components/search/UserSearchEngine.sys.mjs: an engine the user (or Vimma) added.
 interface UserSearchEngine extends SearchEngine {
@@ -2843,6 +2871,7 @@ interface nsIHttpChannel extends nsIChannel {
   redirectionLimit: number;
   /** Each request header as it is sent, Cookie included once the request has started. */
   visitRequestHeaders(visitor: { visitHeader(name: string, value: string): void }): void;
+  visitOriginalResponseHeaders(visitor: { visitHeader(name: string, value: string): void }): void;
   /** Throws for a header the request does not have. */
   getRequestHeader(header: string): string;
 }
@@ -3071,6 +3100,10 @@ interface nsIScriptError extends nsIConsoleMessage {
   /** Its window's id; 0 for a message no window logged. */
   readonly innerWindowID: number;
   readonly timeStamp: number;
+  /** An uncaught error's thrown value is held (a C++ flag: reading it runs no page code). */
+  readonly hasException: boolean;
+  /** Raised by code with the system principal. */
+  readonly isFromChromeContext: boolean;
 }
 // engine/dom/console/nsIConsoleAPIStorage.idl: the console.* calls of the window with inner id
 // `id` (dom/console/Console.cpp makes each event; `arguments` are the page's own values).
@@ -3079,6 +3112,12 @@ interface nsIConsoleAPIStorage extends nsISupports {
 }
 interface ConsoleAPIEvent {
   readonly level: string;
+  /** The add-on whose own page or worker made the call, else empty (Console.cpp SetAddonId). */
+  readonly addonId: unknown;
+  /** A console of Firefox's own (`ConsoleInstance`); `addon/<id>` for an add-on's. */
+  readonly consoleID: unknown;
+  /** Firefox's own code made the call (nsContentUtils::ThreadsafeIsSystemCaller). */
+  readonly chromeContext: unknown;
   readonly arguments: unknown;
   readonly filename: unknown;
   readonly lineNumber: unknown;

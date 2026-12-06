@@ -195,9 +195,10 @@ the [user guide](guide.md); planned work is on the
   value the agent fills in, and a short number typed into a text field (up to three digits, with
   decimals, such as a quantity, but also a three-digit code). Text a page's script copies into
   hidden fields before the click is not seen either. `a always here` on a form's question lets the
-  same button on the same site send without asking until the grant ends, whatever text or personal
-  details its later forms send (a payment, a password, card, one-time-code or file field, a form
-  with more than 64 fields besides hidden ones, a value too long for Vimma to read whole (over 1024
+  same button on the same site send up to 50 more times without asking until the grant ends,
+  whatever text or personal details its later forms send (a payment, a password, card, one-time-code
+  or file field, a form with more than 64 fields besides hidden ones, a value too long for Vimma to
+  read whole (over 1024
   characters), or a form whose fields Vimma could not read still asks).
   Paying is recognised by a payment card field the page shows, in any frame, or by the pressed
   button's or followed link's words (a fixed list in six languages). A checkout that shows neither,
@@ -226,6 +227,15 @@ the [user guide](guide.md); planned work is on the
   the agent's grant. What an agent reads with your token can leave in the address of a page it
   opens later, as page text can.
 - An API write's question cuts each value at 40 columns; `:mcp request` shows the whole body.
+- An agent asks for a recording of a site's API (`vimma_api_record`) at most 3 times a minute
+  and 10 times on one connection or in one task of a conversation; after your `n`, it is not
+  asked about that site again until that task or connection ends. One recording runs at a time,
+  and it records every agent tab on the site, so a second agent at work on the same site
+  meanwhile is recorded too (shapes only).
+- A recording cannot reach data that a site's pages get as HTML or React Server Components, nor
+  a search that runs on another company's host (Algolia, Klevu and the like): it counts those
+  requests, names the three other hosts with the most of them, and the agent uses the site's
+  pages for that part. It cannot tell a search host from a tracker's by its name.
 - `:mcp log` keeps the last 500 requests of the API tools (finding, calls and proposals) and the
   last 100 other agent requests, in memory only; older rows are gone.
 - The rates of API calls, a service's pause after it asks Vimma to wait (at most 5 minutes) and

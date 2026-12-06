@@ -11,13 +11,15 @@
  * host/agent-ui.mjs runs it; every value here is plain text, set as text there (security.md C1).
  */
 
-import { AGENT_GLYPH, isBuiltinConn } from "./agent.mjs";
+import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.mjs";
 import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
-import { escaped, tokenFromText } from "../api/api-agent.mjs";
+import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.mjs";
+import { RECORD_SENTENCES } from "../api/api-services.mjs";
 import { textWidth } from "../text/textwidth.mjs";
+import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.mjs";
 
 /** No key for this long before the question may open by itself (decision 14). */
 export const QUIET_MS = 1500;
@@ -41,9 +43,12 @@ const MAX_COUNT_DIGITS = 4;
 
 /**
  * @typedef {{ client?: string, version?: string, via?: string } | null | undefined} Label
- * @typedef {{ site?: unknown, top?: unknown, total?: unknown, keys?: unknown, text?: unknown }} PayWhat
+ * @typedef {{ site?: unknown, top?: unknown, total?: unknown, keys?: unknown, text?: unknown,
+ *   underM?: unknown, underMOn?: unknown }} PayWhat
  *   a payment checkpoint's: the paying frame's host (`site`) and the tab's (`top`), the page's
- *   total, and the keys or the control's text that pay
+ *   total, the keys or the control's text that pay, and `underM`, how many writes a standing
+ *   allowance ran under the grant on the site, or on `underMOn` when none ran there
+ *   (recorded-apis decision 50)
  * @typedef {{ method?: unknown, action?: unknown, host?: unknown, fields?: unknown }} SubmitWhat
  *   where a form goes, and how many fields it sends
  * @typedef {{ fields?: unknown, hidden?: unknown, more?: unknown, unread?: unknown }} SentWhat
@@ -61,9 +66,16 @@ const MAX_COUNT_DIGITS = 4;
  *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
  *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
- *   shareSignIn?: unknown }} What
+ *   shareSignIn?: unknown, record?: unknown, stop?: unknown, media?: unknown, values?: unknown,
+ *   searches?: unknown,
+ *   newSite?: { site?: unknown, key?: unknown } | null,
+ *   offTask?: unknown, secrets?: { password?: unknown, card?: unknown } | null,
+ *   typed?: (SentWhat & { text?: unknown, site?: unknown }) | null }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
+ *   `newSite`: under a grant, an address the agent wrote to a site the task has not used, whose
+ *   `y` allows that site (docs/specs/agent-task-sites.md T5); `offTask` and `secrets`: a show's
+ *   or a payment's page is on such a site, and the fields it asks for (T7).
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
  *   keys: none of the keys read is a property of a boolean, number or string.
  * @typedef {{ tool: string, label: Label, what: What, conn?: unknown }} Asked  `conn`: the gate
@@ -72,11 +84,13 @@ const MAX_COUNT_DIGITS = 4;
  *   `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  *   for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
  *   theme's warning colour (docs/specs/mcp-checkpoints.md C3)
- * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
+ * @typedef {{ kind: "once", choice?: "try" | "keep" | "reads" } | { kind: "deny" }
+ *   | { kind: "mute" }
  *   | { kind: "grant", minutes: number | null }
  *   | { kind: "here" } | { kind: "more" }} PromptAnswer  `here`: `a` on a form checkpoint that
  *   offers it (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question
- *   (docs/specs/agent-apis.md behaviour 30); `more`: `m` on an API write's question that offers
+ *   (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded one that offers it
+ *   (docs/specs/recorded-apis.md behaviour 68); `more`: `m` on an API write's question that offers
  *   a standing allowance (agent-apis behaviour 50)
  */
 
@@ -172,6 +186,21 @@ function tabParts(what) {
   ];
 }
 /**
+ * What a show's or a payment's question adds about its page (docs/specs/agent-task-sites.md T7):
+ * that it is on a site the task has not used, and the password or card fields it asks for, in the
+ * warning colour, since these are where a page that imitates another asks for a secret.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function pageWarnings(w) {
+  const secrets = secretWords(w.secrets && typeof w.secrets === "object" ? w.secrets : null);
+  return [
+    ...(w.offTask === true ? [{ text: ` · ${NEW_SITE}`, warn: true }] : []),
+    ...(secrets ? [{ text: ` · ${secrets}`, warn: true }] : []),
+  ];
+}
+
+/**
  * The URL with its host in bold (decision 13: opens show the full URL).
  * @param {string} url @param {string} host
  * @returns {Part[]}
@@ -231,14 +260,17 @@ export const SHOW_TOOL = "vimma_show";
 const API_CALL = "vimma_api_call";
 /** The tool that proposes a service for apis/ (docs/specs/agent-apis.md behaviour 22). */
 const API_PROPOSE = "vimma_api_propose";
+/** The tool that asks for a recording of a site (docs/specs/recorded-apis.md behaviour 46). */
+const API_RECORD = "vimma_api_record";
 
 /** The tool that runs one of the user's bookmarklets (docs/specs/bookmarklets.md B12). */
 export const BOOKMARKLET_TOOL = "vimma_bookmarklet";
 
 /**
  * Whether the question is one yes or no, with no count or grant and `x` a plain no: a page's
- * download, an unscanned file (decision 31), `vimma_show` (mcp-drive D4) and
- * `vimma_bookmarklet` (bookmarklets B14).
+ * download, an unscanned file (decision 31), `vimma_show` (mcp-drive D4),
+ * `vimma_bookmarklet` (bookmarklets B14) and an address on a site the task has not used, asked
+ * under a grant (docs/specs/agent-task-sites.md T5).
  * @param {Asked} q
  */
 export const noGrant = (q) =>
@@ -246,11 +278,13 @@ export const noGrant = (q) =>
   q.tool === SHOW_TOOL ||
   q.tool === BOOKMARKLET_TOOL ||
   !!q.what?.unscanned ||
+  !!q.what?.newSite ||
   isCheckpoint(q);
 
 /**
  * Whether the question is a checkpoint (docs/specs/mcp-checkpoints.md C1): a step that pays
- * (`pay`) or sends a form (`submit`), a write through a service's API (`write`,
+ * (`pay`) or sends a form (`submit`), a click a script may send what the agent typed from
+ * (`typed`, docs/specs/agent-typed-sends.md Y2), a write through a service's API (`write`,
  * docs/specs/agent-apis.md behaviour 17), a proposal of a service for apis/ (behaviour
  * 23), or a file the agent saves (docs/specs/agent-export.md behaviour 7), asked under any
  * grant with `y` and `n` only.
@@ -259,10 +293,20 @@ export const noGrant = (q) =>
 export const isCheckpoint = (q) =>
   !!q.what?.pay ||
   !!q.what?.submit ||
+  !!q.what?.typed ||
   (q.tool === API_CALL && !!q.what?.write) ||
   isSignInAsk(q) ||
   isProposal(q) ||
+  isRecordAsk(q) ||
   q.tool === SAVE_TOOL;
+
+/**
+ * Whether the question is a recording's start (docs/specs/recorded-apis.md behaviour 48), asked
+ * under any grant with `y` and `n` only, and not the one an agent without a grant is asked
+ * before a refusal (behaviour 47, M1), which asks as any command does.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const isRecordAsk = (q) => q.tool === API_RECORD && q.what?.record === true;
 
 /**
  * Whether the question is docs/specs/recorded-apis.md behaviour 41's: whether a service's calls
@@ -309,11 +353,14 @@ function proposalParts(w) {
     // A widening says what the service in force may do, its file's token and writes included
     // (behaviour 55); a new service always reads only, without a token.
     { text: ` · ${clean(w.access) || "reads only, no token"}` },
-    // Last, after Vimma's own facts, so that the agent's words cannot pass for them (review of
-    // Delivery 11).
+    // Last, after Vimma's own facts, and labelled as the agent's words, so that they cannot pass
+    // for Vimma's (review of Delivery 11; behaviour 36).
     ...(purpose === null
       ? []
-      : [{ text: " · purpose " }, { text: purpose, isolate: /** @type {const} */ ("auto") }]),
+      : [
+          { text: " · the agent says " },
+          { text: purpose, isolate: /** @type {const} */ ("auto") },
+        ]),
   ];
 }
 
@@ -337,19 +384,137 @@ function shownId(id) {
   return { text, cut: text !== whole };
 }
 
+/**
+ * A recorded path template as a question shows it (recorded-apis behaviour 68): the site chose
+ * it, so as an id is (shownId), with the braces of its parameters among the plain characters.
+ * `whole` is it uncut, for `:mcp request`.
+ * @param {unknown} path
+ */
+function shownPath(path) {
+  const s = String(path ?? "");
+  const whole = /^[\w./:{}-]+$/.test(s) ? s : escaped(s);
+  const text = truncate(whole, ID_COLUMNS, "middle");
+  return { text, cut: text !== whole, whole };
+}
+
 /** A list of ids in a question's `what`, which the gate passes as plain data. @param {unknown} v */
 const idsOf = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
 
 /**
- * The operations a recorded proposal asks about (docs/specs/recorded-apis.md behaviours 17 and
- * 19): every proposed id, or every id a widening adds, reads first, and that writes ask each time.
+ * The media types a recorded proposal names (recorded-apis behaviour 60), as the gate passes
+ * them: [id, media type] pairs, grouped by type in the order first listed. A pair of another
+ * shape is dropped, so that the question never shows what is not a type and its ids; with
+ * `asked`, only the pairs of those ids (a widening's question names what it adds).
+ * @param {unknown} v @param {ReadonlySet<string> | null} [asked]
+ * @returns {[string, string[]][]}
+ */
+function mediaOf(v, asked = null) {
+  /** @type {Map<string, string[]>} */
+  const groups = new Map();
+  for (const pair of Array.isArray(v) ? v : []) {
+    if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string")
+      continue;
+    if (asked && !asked.has(pair[0])) continue;
+    groups.set(pair[1], [...(groups.get(pair[1]) ?? []), pair[0]]);
+  }
+  return [...groups];
+}
+
+/** How many kept values a question names before it counts the rest (behaviour 60). */
+const SHOWN_VALUES = 6;
+
+/**
+ * The kept values of a recorded proposal (recorded-apis behaviour 60), as the gate passes them:
+ * [name, value] pairs of strings; a pair of another shape is dropped.
+ * @param {unknown} v @returns {[string, string][]}
+ */
+const valuesOf = (v) =>
+  (Array.isArray(v) ? v : []).filter(
+    (p) => Array.isArray(p) && typeof p[0] === "string" && typeof p[1] === "string",
+  );
+
+/**
+ * The question's parts for the values a keep writes: `· keeps 3 values the site sent every time:
+ * storeId K204, …` and `and 4 more` past SHOWN_VALUES; `cut(true)` when a name or value was cut
+ * or values were left to count, so that the hint names `:mcp request`.
+ * @param {unknown} v @param {(cut: boolean) => void} cut @returns {Part[]}
+ */
+function valueParts(v, cut) {
+  const values = valuesOf(v);
+  if (!values.length) return [];
+  /** @type {Part[]} */
+  const parts = [
+    {
+      text: ` · keeps ${count(values.length)} value${values.length === 1 ? "" : "s"} the site sent every time: `,
+    },
+  ];
+  for (const [i, [name, value]] of values.slice(0, SHOWN_VALUES).entries()) {
+    const n = shownId(name);
+    const val = shownId(value);
+    if (n.cut || val.cut) cut(true);
+    if (i) parts.push({ text: ", " });
+    parts.push({ text: n.text, isolate: "ltr" }, { text: " " }, { text: val.text, isolate: "ltr" });
+  }
+  if (values.length > SHOWN_VALUES) {
+    cut(true);
+    parts.push({ text: ` and ${count(values.length - SHOWN_VALUES)} more` });
+  }
+  return parts;
+}
+
+/**
+ * The searches sent by `POST` a recorded proposal's question offers to keep as reads
+ * (docs/specs/recorded-apis.md behaviour 68), as the gate passes them: [id, method, path] of
+ * strings, each id one of the proposal's writes. None for a widening, which offers no `r`, and
+ * none of another shape, so that the question never offers `r` for what it does not show.
+ * @param {What} w @returns {[string, string, string][]}
+ */
+function searchesOf(w) {
+  if (w.recorded !== true || w.widen === true || !Array.isArray(w.searches)) return [];
+  const writes = new Set(idsOf(w.writes));
+  return w.searches.filter(
+    (s) =>
+      Array.isArray(s) &&
+      s.length === 3 &&
+      s.every((part) => typeof part === "string") &&
+      writes.has(String(s[0])),
+  );
+}
+
+/**
+ * Whether a recorded proposal's question offers `r`, which keeps the service and labels its
+ * searches sent by `POST` reads (docs/specs/recorded-apis.md behaviour 68): the window offers
+ * the key by it, and the gate takes the answer only where it holds.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const offersReads = (q) => isProposal(q) && searchesOf(q.what ?? {}).length > 0;
+
+/**
+ * The operations a recorded proposal asks about (docs/specs/recorded-apis behaviours 17 and
+ * 19): every proposed id, or every id a widening adds, reads first, and that writes ask each
+ * time; the searches sent by `POST` that `r` would keep as reads apart (behaviour 68).
  * @param {What} w
  */
 function recordedIds(w) {
   const added = w.widen === true ? new Set(idsOf(w.added)) : null;
   const pick = (/** @type {string[]} */ ids) => (added ? ids.filter((id) => added.has(id)) : ids);
-  return { reads: pick(idsOf(w.reads)), writes: pick(idsOf(w.writes)) };
+  const searches = searchesOf(w);
+  const searchIds = new Set(searches.map(([id]) => id));
+  return {
+    reads: pick(idsOf(w.reads)),
+    writes: pick(idsOf(w.writes)).filter((id) => !searchIds.has(id)),
+    searches,
+  };
 }
+
+/**
+ * What a question says of its searches sent by `POST` (recorded-apis behaviour 68).
+ * @param {number} n
+ */
+const searchesWord = (n) =>
+  n === 1
+    ? "a search sent by POST: a write, asked, unless kept as a read"
+    : "searches sent by POST: writes, asked, unless kept as reads";
 
 /**
  * A recorded service's proposal as its question shows it (docs/specs/recorded-apis.md behaviours
@@ -362,9 +527,9 @@ function recordedIds(w) {
  * @returns {{ parts: Part[], cut: boolean }}
  */
 function recordedParts(w) {
-  const { reads, writes } = recordedIds(w);
+  const { reads, writes, searches } = recordedIds(w);
   const total = Number(w.total);
-  const n = reads.length + writes.length;
+  const n = reads.length + writes.length + searches.length;
   const of = Number.isSafeInteger(total) ? count(total) : "?";
   let cut = false;
   /** @param {string[]} ids @param {string} kind @returns {Part[]} */
@@ -382,6 +547,23 @@ function recordedParts(w) {
   const r = group(reads, "reads");
   // A write asks, and under a grant `m` may cover more of its operation (behaviours 26 and 36).
   const wr = group(writes, "writes, asked");
+  // Behaviour 68: each search sent by `POST` with its method and path, which the site chose, so
+  // each is escaped and cut as an id is; `r` labels them, so the user sees what they label.
+  /** @type {Part[]} */
+  const se = [];
+  for (const [id, method, path] of searches) {
+    const shownIdText = shownId(id);
+    const pathShown = shownPath(path);
+    cut ||= shownIdText.cut || pathShown.cut;
+    if (se.length) se.push({ text: ", " });
+    se.push(
+      { text: shownIdText.text, isolate: "ltr" },
+      { text: ` ${clean(method)} ` },
+      { text: pathShown.text, isolate: "ltr" },
+    );
+  }
+  if (se.length) se.push({ text: ` (${searchesWord(searches.length)})` });
+  const lists = [r, wr, se].filter((parts) => parts.length);
   return {
     parts: [
       { text: clean(w.name), isolate: "ltr" },
@@ -392,16 +574,32 @@ function recordedParts(w) {
           ` · ${w.widen === true ? "adds " : ""}${count(n)} of ${of} ` +
           `operation${total === 1 ? "" : "s"}: `,
       },
-      ...r,
-      ...(r.length && wr.length ? [{ text: "; " }] : []),
-      ...wr,
+      ...lists.flatMap((parts, i) => [...(i ? [{ text: "; " }] : []), ...parts]),
       // Behaviour 19: a `t` lets the conversation read through the added operations with the
       // agent workspace's sign-in, which the question says before the agent's words.
       ...(w.widen === true && w.signIn === "workspace"
         ? [{ text: " · its calls use the agent workspace's sign-in" }]
         : []),
-      // In quotes and escaped (agent-apis behaviour 36).
-      { text: " · for " },
+      // Behaviour 60: the values a keep writes, which came from the site's traffic, each name
+      // and value its own bidi run, escaped and cut as an id is (M90); the rest counted.
+      ...valueParts(w.values, (c) => (cut ||= c)),
+      // Behaviour 60: the media types the recording kept, which come from the site's traffic,
+      // each its own bidi run before the agent's words.
+      ...mediaOf(w.media, new Set([...reads, ...writes])).flatMap(([type, ids]) => [
+        { text: " · sends Accept " },
+        { text: clean(type), isolate: /** @type {const} */ ("ltr") },
+        { text: " with " },
+        ...ids.flatMap((id, i) => {
+          const shown = shownId(id);
+          cut ||= shown.cut;
+          return [
+            ...(i ? [{ text: ", " }] : []),
+            { text: shown.text, isolate: /** @type {const} */ ("ltr") },
+          ];
+        }),
+      ]),
+      // In quotes and escaped, labelled as the agent's words (agent-apis behaviour 36).
+      { text: " · the agent says " },
       { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
     ],
     cut,
@@ -458,7 +656,7 @@ function writeVerb(w) {
 function writeParts(w, { long = true } = {}) {
   const write =
     /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown,
-     *   graphql?: unknown, unknown?: unknown, derived?: unknown }} */ (
+     *   graphql?: unknown, unknown?: unknown, derived?: unknown, fetched?: unknown }} */ (
       w.write &&
       // Stryker disable next-line ConditionalExpression: a write that is no object reads as {} does: it has no fields, more, long or headers
       typeof w.write === "object"
@@ -487,10 +685,24 @@ function writeParts(w, { long = true } = {}) {
   const reads = Array.isArray(write.derived)
     ? write.derived.map((id) => (typeof id === "string" ? clean(id) : "")).filter(Boolean)
     : [];
-  /** @type {Part[]} */
-  const readsPart = reads.length
-    ? [{ text: ` · ${tokenFromText(reads)}`, isolate: /** @type {const} */ ("ltr") }]
+  // recorded-apis behaviour 63: the reads Vimma made before the question for the parameters it
+  // fetched, each by the parameter's name.
+  const pairs = Array.isArray(write.fetched)
+    ? write.fetched.flatMap((pair) =>
+        Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string"
+          ? [/** @type {[string, string]} */ ([clean(pair[0]), clean(pair[1])])]
+          : [],
+      )
     : [];
+  /** @type {Part[]} */
+  const readsPart = [
+    ...(pairs.length
+      ? [{ text: ` · ${fetchedFromText(pairs)}`, isolate: /** @type {const} */ ("ltr") }]
+      : []),
+    ...(reads.length
+      ? [{ text: ` · ${tokenFromText(reads)}`, isolate: /** @type {const} */ ("ltr") }]
+      : []),
+  ];
   // recorded-apis behaviour 26: a GraphQL write names its operation, then its variables as a
   // body's fields; one of unknown type says that nobody can tell what it does.
   const graphql = typeof write.graphql === "string" ? clean(write.graphql) : "";
@@ -837,16 +1049,35 @@ export function requestView(q) {
     // in quotes, a read or a write, and a widening marks the ones it adds (behaviour 19).
     const reads = new Set(idsOf(w.reads));
     const added = new Set(w.widen === true ? idsOf(w.added) : []);
+    const accepts = new Map(mediaOf(w.media).flatMap(([type, ids]) => ids.map((id) => [id, type])));
+    // Behaviour 68: a search sent by POST, whole, with what `r` makes of it.
+    const searches = new Map(searchesOf(w).map(([id, method, path]) => [id, { method, path }]));
+    const kind = (/** @type {string} */ id) => {
+      const s = searches.get(id);
+      return s
+        ? `write; a search sent by ${clean(s.method)} to ${shownPath(s.path).whole}, a read if kept with r`
+        : reads.has(id)
+          ? "read"
+          : "write";
+    };
     const lines = idsOf(w.only).map(
       (id) =>
-        `${JSON.stringify(id)} (${reads.has(id) ? "read" : "write"}${added.has(id) ? ", added" : ""})`,
+        `${JSON.stringify(id)} (${kind(id)}${added.has(id) ? ", added" : ""})` +
+        `${accepts.has(id) ? `, sends Accept ${JSON.stringify(accepts.get(id))}` : ""}`,
+    );
+    // Behaviour 60: each value a keep writes, whole, as the file will hold it.
+    const kept = valuesOf(w.values).map(
+      ([name, value]) => `kept: ${JSON.stringify(name)} = ${JSON.stringify(value)}`,
     );
     return {
       title:
         `${CHECKPOINT_GLYPH} ${askerText(q)} ${w.widen === true ? "proposes to widen" : "proposes"} ` +
         `${clean(w.name)} (recorded) on ${clean(w.site)}`,
-      body: shownWhole(`${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}`),
-      answer: w.widen === true ? "t or n" : "t, k or n",
+      body: shownWhole(
+        `${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}` +
+          `${kept.length ? `\n${kept.join("\n")}` : ""}`,
+      ),
+      answer: w.widen === true ? "t or n" : searches.size ? "t, r, k or n" : "t, k or n",
     };
   }
   if (isProposal(q) && Array.isArray(w.only) && w.only.length) {
@@ -1061,8 +1292,11 @@ function checkpointLine(q, who, slot) {
       // reads only (recorded-apis behaviour 18), which the hint says beside the writes it lists.
       // `k` keeps, confirms and turns the listed writes on (behaviour 17, decision 27); a
       // widening's `:api keep` does when it will (behaviour 19, recorded-propose keptWrite).
+      // Behaviour 68: `r` keeps as `k` does and labels the searches reads; its hint says that
+      // writes are on when the proposal lists another write.
       hint:
         `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}, reads only` +
+        `${readsHint(w)}` +
         `${w.widen === true ? "" : idsOf(w.writes).length ? " · k keep, writes on" : " · k keep"}` +
         ` · n no${cut ? ` · ${show}` : ""}` +
         `${w.widen === true && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, writes on` : ""}`,
@@ -1087,6 +1321,21 @@ function checkpointLine(q, who, slot) {
       hint:
         `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}` +
         `${w.widen === true ? "" : " · k keep"} · n no${w.cut === true ? ` · ${show}` : ""}`,
+    };
+  }
+  if (isRecordAsk(q)) {
+    // recorded-apis behaviour 48, decision 30: `:api record`'s two sentences, who asks in front;
+    // the site is Vimma's reading of the tab, and the name a service name.
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        ...who,
+        { text: " wants to record ", warn: true },
+        { text: clean(w.site), strong: true, isolate: "ltr" },
+        { text: ` as ${JSON.stringify(clean(w.name))}. ${RECORD_SENTENCES}` },
+      ],
+      hint: "y record · n no",
     };
   }
   if (isSignInAsk(q)) {
@@ -1143,15 +1392,28 @@ function checkpointLine(q, who, slot) {
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
+  // docs/specs/agent-typed-sends.md Y2: a click a script sends from, after the agent typed text
+  // or personal details into the page, shows the button, the site and what was typed.
+  const typed = !pay && w.typed && typeof w.typed === "object" ? w.typed : null;
   /** @type {Part[]} */
   const parts = [
     { text: CHECKPOINT_GLYPH, warn: true },
     { text: " " },
     ...who,
     { text: " " },
-    { text: pay ? "wants to pay" : "wants to send a form", warn: true },
+    {
+      text: pay ? "wants to pay" : typed ? "wants to send what it typed" : "wants to send a form",
+      warn: true,
+    },
     { text: ": " },
   ];
+  if (typed) {
+    parts.push({ text: '"' }, { text: cutTitle(pageText(typed.text)), isolate: "auto" });
+    parts.push({ text: '" on ' }, { text: clean(typed.site), strong: true, isolate: "ltr" });
+    parts.push(...sentParts(typed, "  "));
+    if (w.elements === true) parts.push({ text: ", then vimma_elements" });
+    return { parts, hint: w.here ? "y send it · a always here · n stop" : "y send it · n stop" };
+  }
   if (pay) {
     const keys = clean(pay.keys);
     if (keys) parts.push({ text: "keys " }, { text: keys, isolate: "ltr" });
@@ -1169,10 +1431,20 @@ function checkpointLine(q, who, slot) {
     if (total) {
       parts.push({ text: ' · the page says "' }, { text: total, isolate: "auto" }, { text: '"' });
     }
+    // recorded-apis decision 50: Vimma's count of the writes a standing allowance ran under the
+    // grant, on this site or, when none ran here, on the site named, so that more writes than
+    // the task needed show before the yes.
+    const underM = pay.underM;
+    if (Number.isSafeInteger(underM) && /** @type {number} */ (underM) > 0) {
+      parts.push({ text: ` · ${underM} write${underM === 1 ? "" : "s"} ran under m` });
+      const on = clean(pay.underMOn);
+      if (on) parts.push({ text: " on " }, { text: on, isolate: "ltr" });
+    }
     // A key call that follows a link shows its keys too (mcp-drive D14): none runs unseen.
     if (!keys && q.tool === "vimma_keys" && clean(w.keys)) {
       parts.push({ text: "  keys: " }, { text: clean(w.keys), isolate: "ltr" });
     }
+    parts.push(...pageWarnings(w));
   } else {
     const place = Number.isInteger(w.index) ? `${w.index} ` : "";
     parts.push({ text: `${place}"` }, { text: cutTitle(w.title), isolate: "auto" }, { text: '"' });
@@ -1334,6 +1606,7 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
         { text: ' (switches you to "' },
         { text: workspaceName(agentWorkspace), isolate: "auto" },
         { text: '")' },
+        ...pageWarnings(w),
       ];
       hint = "y show it · n deny";
     } else if (q.tool === BOOKMARKLET_TOOL) {
@@ -1420,8 +1693,33 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
     }
     // Issue #584: a step that returns the page's element list asks for that list too.
     if (w.elements === true) parts.push({ text: ", then vimma_elements" });
+    // docs/specs/agent-task-sites.md T5: under a grant, an address the agent wrote to a site the
+    // task has not used; `y` allows that site for the rest of the grant.
+    const site = w.newSite && typeof w.newSite === "object" ? clean(w.newSite.site) : "";
+    if (site) {
+      if (q.tool !== "vimma_open" && q.tool !== API_PROPOSE) {
+        parts.push({ text: " on " }, { text: site, strong: true, isolate: "ltr" });
+      }
+      parts.push({ text: ` · ${NEW_SITE}`, warn: true });
+      hint = NEW_SITE_HINT;
+    }
   }
   return { parts, hint, label: parts.map((p) => p.text).join("") };
+}
+
+/**
+ * The hint of `r` on a recorded proposal that offers it (recorded-apis behaviour 68), with its
+ * separator, or "".
+ * @param {What} w
+ */
+function readsHint(w) {
+  const { writes, searches } = recordedIds(w);
+  if (!searches.length) return "";
+  const what =
+    searches.length === 1
+      ? "the search as a read"
+      : `the ${count(searches.length)} searches as reads`;
+  return ` · r keep, ${what}${writes.length ? ", writes on" : ""}`;
 }
 
 /**
@@ -1440,8 +1738,13 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
  * `tryOnly`: a widening's question, where `k` answers nothing (agent-apis decision 48).
  * `more`: an API write's question that offers `m`, a standing allowance (agent-apis behaviour 50,
  * decision 43); a count before it means nothing there, and `m` answers no other question.
+ * `yesNo`: a recording's start (docs/specs/recorded-apis.md behaviour 48), which only `y` and a
+ * no answer: a count, `a`, `m` and `x` are no answer to it.
+ * `reads`: a recorded proposal that offers `r` (offersReads, recorded-apis behaviour 68), which
+ * keeps it with its searches sent by `POST` labelled reads; `r` answers no other question.
  * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean,
- *   propose?: boolean, tryOnly?: boolean, more?: boolean }} [options]
+ *   propose?: boolean, tryOnly?: boolean, more?: boolean, yesNo?: boolean,
+ *   reads?: boolean }} [options]
  * @returns {{ kind: "answer", answer: PromptAnswer } | { kind: "count", count: string }
  *   | { kind: "ignore" }}
  */
@@ -1456,15 +1759,23 @@ export function promptKey(
     propose = false,
     tryOnly = false,
     more = false,
+    yesNo = false,
+    reads = false,
   } = {},
 ) {
   /** @param {PromptAnswer} answer */
   const say = (answer) => ({ kind: /** @type {const} */ ("answer"), answer });
   const plain = full || noGrant;
   if (key === "n" || key === "N" || key === "esc" || key === "enter") return say({ kind: "deny" });
+  if (yesNo) {
+    return key === "y" || key === "Y" || key === "shift+y"
+      ? say({ kind: "once" })
+      : { kind: "ignore" };
+  }
   if (propose) {
     if (key === "t") return say({ kind: "once", choice: "try" });
     if (key === "k" && !tryOnly) return say({ kind: "once", choice: "keep" });
+    if (key === "r" && reads && !tryOnly) return say({ kind: "once", choice: "reads" });
     return key === "x" ? say({ kind: "deny" }) : { kind: "ignore" };
   }
   if (key === "x") return say(plain ? { kind: "deny" } : { kind: "mute" });
@@ -1492,6 +1803,17 @@ export function promptKey(
 export function triesEnded(n) {
   if (!n) return "";
   return ` and ${n} tried API${n === 1 ? "" : "s"} (:api keep <name> still keeps ${n === 1 ? "it" : "one"} until Vimma quits)`;
+}
+
+/**
+ * The notice after `y` on an address on a site the task has not used (docs/specs/
+ * agent-task-sites.md T5): the site is the task's until the grant ends.
+ * @param {Asked} q
+ */
+export function siteAddedNotice(q) {
+  const w = q.what ?? {};
+  const site = w.newSite && typeof w.newSite === "object" ? clean(w.newSite.site) : "";
+  return `${AGENT_GLYPH} ${askerText(q)}: ${site} is one of this task's sites until the grant ends`;
 }
 
 /**
@@ -1589,17 +1911,23 @@ export function stepText(q) {
                                     ? `proposed to widen the API "${clean(w.name)}"`
                                     : `proposed the API "${clean(w.name)}"`
                                   : `read the description of the API "${clean(w.name)}"`
-                                : q.tool === SAVE_TOOL
-                                  ? `saved "${cutTitle(w.name)}"`
-                                  : q.tool === "vimma_api_find"
-                                    ? w.service === undefined
-                                      ? "listed the APIs"
-                                      : `searched the ${clean(w.service)} API`
-                                    : q.tool === DOWNLOAD_TOOL
-                                      ? `downloads "${cutTitle(w.name)}"`
-                                      : q.tool === BOOKMARKLET_TOOL
-                                        ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                        : `used ${q.tool}`;
+                                : q.tool === API_RECORD
+                                  ? w.record === true
+                                    ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
+                                    : w.stop === true
+                                      ? `stopped the recording ${JSON.stringify(clean(w.name))}`
+                                      : "asked about a recording"
+                                  : q.tool === SAVE_TOOL
+                                    ? `saved "${cutTitle(w.name)}"`
+                                    : q.tool === "vimma_api_find"
+                                      ? w.service === undefined
+                                        ? "listed the APIs"
+                                        : `searched the ${clean(w.service)} API`
+                                      : q.tool === DOWNLOAD_TOOL
+                                        ? `downloads "${cutTitle(w.name)}"`
+                                        : q.tool === BOOKMARKLET_TOOL
+                                          ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                          : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -1627,6 +1955,9 @@ export function checkpointAction(q) {
   }
   if (q.tool === SAVE_TOOL)
     return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
+  if (q.tool && isRecordAsk({ tool: q.tool, what: w })) {
+    return `record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`;
+  }
   if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
   if (w.write && Array.isArray(w.batch)) {
     return `send ${w.batch.length} requests to ${clean(w.host)}`;
@@ -1692,6 +2023,7 @@ export function deniedNotice(q, why) {
   if (q.tool === API_CALL && w.write) return `stopped a request to ${clean(w.host)} by ${who}`;
   if (isProposal(q)) return `stopped a proposal of "${clean(w.name)}" by ${who}`;
   if (q.tool === SAVE_TOOL) return `stopped a save of "${cutTitle(w.name)}" by ${who}`;
+  if (isRecordAsk(q)) return `stopped a recording of ${clean(w.site)} by ${who}`;
   const muted = why === "mute" ? "; muted until it reconnects" : "";
   return `denied ${q.tool} to ${who}${muted}`;
 }
@@ -1708,9 +2040,11 @@ const paySite = (pay) => `${clean(pay.site)}${clean(pay.top) ? ` (in ${clean(pay
  * The notice after a checkpoint's yes (docs/specs/mcp-checkpoints.md Behaviour 6): what the user
  * allowed, where the form goes or where the payment is made. It shows at the answer, before the
  * step runs, so it says what was allowed, not what happened. `here`: the answer was `a`, which
- * allows that button on that site for the rest of the grant (mcp-consequence Behaviour 4).
- * `choice`: `t` or `k` on a proposal (docs/specs/agent-apis.md behaviour 30).
- * @param {Asked} q @param {boolean} [here] @param {"try" | "keep"} [choice]
+ * allows that button on that site for its next sends in the grant (mcp-consequence Behaviour 4,
+ * mcp-form-count FC1).
+ * `choice`: `t` or `k` on a proposal (docs/specs/agent-apis.md behaviour 30), or `r` on a recorded
+ * one (recorded-apis behaviour 68).
+ * @param {Asked} q @param {boolean} [here] @param {"try" | "keep" | "reads"} [choice]
  */
 export function checkpointNotice(q, here = false, choice = "keep") {
   const w = q.what ?? {};
@@ -1718,7 +2052,7 @@ export function checkpointNotice(q, here = false, choice = "keep") {
   if (isSignInAsk(q)) return sharedSignInNotice(w.service, w.site, true);
   if (w.pay) return `allowed payment on ${paySite(w.pay)}`;
   if (here && w.here)
-    return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for this grant`;
+    return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for ${FORM_ALLOWANCE_SENDS} sends in this grant`;
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
     return `allowed sending the ${w.batch.length} requests to ${clean(w.host)}, one a second`;
   }
@@ -1728,12 +2062,25 @@ export function checkpointNotice(q, here = false, choice = "keep") {
   if (q.tool === API_PROPOSE && w.widen === true) {
     return `allowed widening "${clean(w.name)}" for ${askerText(q)} (:api keep ${clean(w.name)} writes it to its file)`;
   }
+  if (q.tool === API_PROPOSE && choice === "reads") {
+    const n = recordedIds(w).searches.length;
+    return (
+      `allowed keeping "${clean(w.name)}" in apis/, ` +
+      `${n === 1 ? "the search sent by POST as a read" : `the ${count(n)} searches sent by POST as reads`}`
+    );
+  }
   if (q.tool === API_PROPOSE) {
     return choice === "try"
       ? `allowed trying "${clean(w.name)}", read-only, for ${askerText(q)} (:api keep ${clean(w.name)} keeps it)`
       : `allowed keeping "${clean(w.name)}" in apis/`;
   }
   if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
+  if (isRecordAsk(q))
+    return `allowed recording ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`;
+  // docs/specs/agent-typed-sends.md Y2.
+  if (w.typed && typeof w.typed === "object") {
+    return `allowed "${cutTitle(pageText(w.typed.text))}" on ${clean(w.typed.site)} to send what was typed`;
+  }
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `allowed sending the form to ${to}`;
 }
@@ -1760,6 +2107,8 @@ const ASKS = Object.freeze({
   [API_PROPOSE]: "read an API's description",
   [DOWNLOAD_TOOL]: "download a file",
   [SAVE_TOOL]: "save a file",
+  // The start's own question has its own words (askedText); this one is M1's before a refusal.
+  [API_RECORD]: "ask about a recording",
 });
 
 /**
@@ -1772,6 +2121,7 @@ export function askedText(q) {
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
   if (isSignInAsk(q)) return "asks to use the agent workspace's sign-in for a service";
+  if (isRecordAsk(q)) return "asks to record a site's API";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
   if (isProposal(q)) {
     return q.what?.widen === true

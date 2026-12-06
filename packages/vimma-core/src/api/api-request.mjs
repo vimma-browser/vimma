@@ -52,7 +52,7 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
-/** @import { DerivedValue } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
 
 /** The longest address built: what common servers and proxies accept in a request line. */
 export const MAX_URL_CHARS = 8192;
@@ -72,7 +72,12 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 const PARAM_NAME = /^[\w.\-[\]$@:~]{1,64}$/;
 /** A JSON media type as the converter recognises one. */
 const JSON_TYPE = /^application\/(?:[\w.+-]*\+)?json$/;
-const FORM_TYPE = "application/x-www-form-urlencoded";
+export const FORM_TYPE = "application/x-www-form-urlencoded";
+/**
+ * The type fetch gives a string body, which some sites' scripts send JSON with: a recorded
+ * operation's body is sent with it when the page's was (recorded-apis behaviour 23).
+ */
+export const PLAIN_JSON = "text/plain;charset=UTF-8";
 /** A name shown back in an error: printable ASCII, short. */
 const SHOWN = /^[\x21-\x7e]{1,64}$/;
 
@@ -100,12 +105,42 @@ export class ApiRequestError extends Error {
  *   content type, the token and Vimma's own: a required header's fixed value from the index, and
  *   the service's `[headers]` (behaviour 52); left out when there are none
  * @property {{ site: string, from: string, derived: readonly DerivedValue[],
- *   graphql?: { name: string, type: string } }} [recorded]
+ *   graphql?: { name: string, type: string }, accept?: string, agentUrl?: string,
+ *   filled?: readonly string[], params?: readonly DerivedParam[],
+ *   fetched?: readonly (DerivedParam & { value: string })[],
+ *   pending?: readonly DerivedParam[] }} [recorded]
  *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
  *   agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
  *   name and type of a GraphQL operation, which its write's question shows (recorded-apis
- *   behaviour 26)
+ *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own (behaviour 56);
+ *   `agentUrl`: the address as an agent is told it, each value Vimma filled in from the
+ *   service's `[defaults]` read `[recorded]` (behaviour 61), when one is in the address (a
+ *   GraphQL variable's too, as the string `[recorded]` whatever its type); `filled`: the names
+ *   of the parameters, fields and variables Vimma filled in, when there are any; `params`: the
+ *   operation's derived parameters (recorded-apis behaviour 63), `fetched`: those Vimma fetched
+ *   for this request, with their values, which reach no agent; `pending`: those left out and not
+ *   fetched, which make a request that is never sent
  */
+
+/**
+ * The address of `request` as a text Vimma gives an agent names it (a call's result): the
+ * request's own, but a recorded call's with each kept value Vimma filled in named without it,
+ * since no kept value is ever sent to a model (docs/specs/recorded-apis.md behaviour 61, RA16).
+ * The user's surfaces (a question, `:mcp request`, `:mcp log`, a notice) show `request.url`.
+ * @param {Pick<ApiRequest, "url" | "recorded">} request
+ */
+export const addressForAgent = (request) => request.recorded?.agentUrl ?? request.url;
+
+/**
+ * What the agent-apis rule against the same read again (behaviour 49) compares of `request`: its
+ * method, address and body, with each value Vimma filled in from `[defaults]` marked as such, so
+ * that an agent that passes a value of its own never learns from a refusal that it equals the one
+ * Vimma sends (recorded-apis behaviour 61).
+ * @param {Pick<ApiRequest, "method" | "url" | "body" | "recorded">} request
+ */
+export const readKey = (request) =>
+  `${request.method} ${addressForAgent(request)}\n${request.body ?? ""}` +
+  (request.recorded?.filled?.length ? `\nfilled ${request.recorded.filled.join(",")}` : "");
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -259,8 +294,10 @@ function checkOperation(op, service) {
   const body = op.body;
   if (body !== null) {
     if (!isObj(body) || typeof body.required !== "boolean") unusable();
-    else if (body.media === "json" && !JSON_TYPE.test(body.contentType)) unusable();
-    else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
+    else if (body.media === "json" && !JSON_TYPE.test(body.contentType)) {
+      // Only a recorded operation's, as its page's script sent it.
+      if (body.contentType !== PLAIN_JSON || !op.recorded) unusable();
+    } else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
     else if (body.media !== "json" && body.media !== "form" && body.media !== "other") unusable();
   }
 }

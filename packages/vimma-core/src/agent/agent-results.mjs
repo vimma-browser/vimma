@@ -10,9 +10,10 @@
 // built-in agent runs. agent-results.test.ts fails when a sentence here is not in src/mcp/.
 
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.mjs";
-import { MAX_RETRY_AFTER } from "../control/control.mjs";
+import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.mjs";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.mjs";
 import { saveResultLine } from "./agent-save.mjs";
+import { recordStartText, recordStopResultText } from "../api/record-ask.mjs";
 
 /**
  * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
@@ -44,6 +45,7 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_api_find: "agent-api-find",
   vimma_api_call: "agent-api-call",
   vimma_api_propose: "agent-api-propose",
+  vimma_api_record: "agent-api-record",
   // Vimma's own agent's only (docs/specs/agent-export.md decision 13): vimma-ctl has no such tool.
   vimma_save: "agent-save",
 });
@@ -756,6 +758,77 @@ function success(name, args, result) {
       ];
     case "vimma_api_find":
       return apiFindItems(args, result);
+    case "vimma_api_record": {
+      // recorded-apis behaviours 48 and 52: a name, a site, caps or counts, never a value.
+      const keys = [
+        "recording",
+        "site",
+        "state",
+        "minutes",
+        "requests",
+        "operations",
+        "excluded",
+        "telemetry",
+        "reason",
+        "replace_asked",
+        "not_covered",
+      ];
+      if (Object.keys(result ?? {}).some((k) => !keys.includes(k))) {
+        throw new Broken("Vimma's result has more than a recording's name and counts");
+      }
+      // Behaviour 69: one line, as Vimma wrapped it, since it names hosts a page chose.
+      const notCovered = result?.not_covered;
+      if (notCovered !== undefined) {
+        const wrapped = wrappedText(notCovered);
+        const inner = wrapped?.slice(UNTRUSTED_OPEN.length + 1, -(UNTRUSTED_CLOSE.length + 1));
+        // One line, not empty: no line break of any kind, as render.rs checks it.
+        if (inner === undefined || !/^[^\r\n\u2028\u2029]+$/.test(inner)) {
+          throw new Broken("Vimma's line of what the recording did not cover is malformed");
+        }
+      }
+      const name = field(result, "recording");
+      if (!isServiceName(name))
+        throw new Broken("Vimma's result records a name that is not a service name");
+      const state = result?.state;
+      if (state !== "recording" && state !== "stopped") {
+        throw new Broken("Vimma's result has a bad recording state");
+      }
+      const reason = result?.reason;
+      if (reason !== undefined && !RECORD_STOPS.includes(/** @type {string} */ (reason))) {
+        throw new Broken("Vimma's result has a bad reason");
+      }
+      // Checked in either state, as the control protocol checks it.
+      if (result?.telemetry !== undefined) count(result, "telemetry");
+      const r = {
+        recording: name,
+        site: field(result, "site"),
+        state: /** @type {"recording" | "stopped"} */ (state),
+      };
+      if (r.state === "recording") {
+        return [
+          item(
+            recordStartText({
+              ...r,
+              minutes: count(result, "minutes"),
+              requests: count(result, "requests"),
+            }),
+          ),
+        ];
+      }
+      return [
+        item(
+          recordStopResultText({
+            ...r,
+            operations: count(result, "operations"),
+            excluded: count(result, "excluded"),
+            ...(result?.telemetry !== undefined ? { telemetry: count(result, "telemetry") } : {}),
+            ...(typeof reason === "string" ? { reason } : {}),
+            ...(result?.replace_asked === true ? { replace_asked: true } : {}),
+            ...(typeof notCovered === "string" ? { not_covered: notCovered } : {}),
+          }),
+        ),
+      ];
+    }
     case "vimma_api_propose": {
       // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
       const tried = result?.tried !== undefined;
@@ -1541,8 +1614,9 @@ export function failureText(failure, tool) {
         return "The request was cancelled.";
       case "in-use":
         return (
-          "The user is using this tab in Vimma (typing in it, or in hint mode or a key " +
-          "sequence), so nothing was done. Try again later, or work in another agent tab."
+          "The user is using this tab in Vimma (typing in it, filling a login, or in hint mode " +
+          "or a key sequence), so nothing was done. Try again later, or work in another agent " +
+          "tab."
         );
       default:
         return `Vimma denied this request (${failure.reason}).`;

@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   MAX_ONLY_IDS,
   checkRecordedProposal,
+  isPostSearch,
   keptWrite,
   recordedFileText,
   recordedKeepNotice,
@@ -12,6 +13,7 @@ import {
   recordedWriteOnNotice,
 } from "../src/api/recorded-propose.mjs";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
+import { parseServiceFile } from "../src/config/apis-file.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 
 const shop = (): RecordedDescription =>
@@ -71,6 +73,8 @@ describe("checkRecordedProposal (behaviour 16)", () => {
       writes: [WRITE],
       total: 3,
       recorded: "2026-12-03",
+      values: { headers: [], defaults: [], more: 0 },
+      media: [],
     });
     expect(adds).toEqual([GQL, READ, WRITE]);
   });
@@ -97,15 +101,16 @@ describe("checkRecordedProposal (behaviour 16)", () => {
     }
   });
 
-  test("without a description of that name, the user starts a recording (behaviour 5)", () => {
+  test("without a description of that name, a recording comes first (behaviours 5 and 54)", () => {
     expect(refused({}, { description: null })).toBe(
-      "Vimma has no recording named shop: only the user starts one, with :api record shop",
+      "Vimma has no recording named shop: a recording comes first, with vimma_api_record when the user asked for one, or by the user's :api record shop",
     );
   });
 
   test("a recording that still runs is refused", () => {
     expect(refused({}, { running: true })).toBe(
-      "the recording of shop still runs: propose its operations once the user has stopped it",
+      "the recording of shop still runs: propose its operations once it has stopped (vimma_api_record " +
+        "with action stop ends one you asked for)",
     );
   });
 
@@ -227,12 +232,41 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       writes: [WRITE],
       total: 3,
       only: [GQL, READ, WRITE],
+      media: [],
+      values: [],
       lifetime: "connection",
       detail:
         "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
         "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · " +
-        'for "weekly groceries"',
+        'the agent says "weekly groceries"',
     });
+  });
+
+  test("the what names each kept media type, and a widening those of what it adds", () => {
+    // Behaviour 60: a proposed operation's kept Accept is named in the question.
+    const d = shop();
+    for (const op of d.operations) {
+      if (op.id === READ) op.accept = "application/x.shop+json;version=2";
+      if (op.id === WRITE) op.accept = "application/json";
+    }
+    const { proposal } = accepted({}, { description: d });
+    expect(proposal.media).toEqual([
+      [READ, "application/x.shop+json;version=2"],
+      [WRITE, "application/json"],
+    ]);
+    const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
+    expect(what.media).toEqual(proposal.media);
+    expect(what.detail).toBe(
+      "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
+        "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · sends Accept " +
+        "application/x.shop+json;version=2 with get-api-products-p1 · sends Accept " +
+        'application/json with post-api-basket-items · the agent says "weekly groceries"',
+    );
+    const widen = recordedProposeWhat(proposal, { adds: [WRITE], signIn: "conversation" as const });
+    // The what holds every id's, for `:mcp request`; the detail names only what is added.
+    expect(widen.media).toEqual(proposal.media);
+    expect(widen.detail).toContain("· sends Accept application/json with post-api-basket-items ·");
+    expect(widen.detail).not.toContain("x.shop");
   });
 
   test("a conversation's proposal says how long its try lasts", () => {
@@ -255,7 +289,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     });
     expect(what.detail).toBe(
       "shop (recorded) on shop.example · adds 2 of 3 operations: api:query-SearchProducts " +
-        '(reads); post-api-basket-items (writes, asked) · for "weekly groceries"',
+        '(reads); post-api-basket-items (writes, asked) · the agent says "weekly groceries"',
     );
   });
 
@@ -264,14 +298,14 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       recordedProposeWhat(accepted({ only: [READ] }).proposal, { signIn: "conversation" as const })
         .detail,
     ).toBe(
-      'shop (recorded) on shop.example · 1 of 3 operations: get-api-products-p1 (reads) · for "weekly groceries"',
+      'shop (recorded) on shop.example · 1 of 3 operations: get-api-products-p1 (reads) · the agent says "weekly groceries"',
     );
     expect(
       recordedProposeWhat(accepted({ only: [WRITE] }).proposal, { signIn: "conversation" as const })
         .detail,
     ).toBe(
       "shop (recorded) on shop.example · 1 of 3 operations: post-api-basket-items (writes, " +
-        'asked) · for "weekly groceries"',
+        'asked) · the agent says "weekly groceries"',
     );
   });
 });
@@ -394,5 +428,261 @@ describe("recordedWriteOnNotice (behaviour 26)", () => {
         "(:api set shop write_allowance off)",
     );
     expect(recordedWriteOnNotice("shop", false)).toBe("shop: write on; each write asks");
+  });
+});
+
+// recorded-apis behaviours 59 and 60: the values the site sent every time, kept by `k`, shown
+// first in the question, written to the service's file as [headers] and [defaults].
+describe("kept values in a proposal (behaviours 59 and 60)", () => {
+  test("the keep's notice counts the values it wrote", () => {
+    expect(
+      recordedKeepNotice({
+        name: "shop",
+        reads: 2,
+        writes: 0,
+        write: false,
+        writeAllowance: true,
+        values: 3,
+      }),
+    ).toBe("kept shop: 2 reads · 3 values (:api shows them)");
+  });
+
+  const VALUES = {
+    headers: [["X-Shop-Build", "25104"]] as [string, string][],
+    defaults: [
+      ["storeId", "K204"],
+      ["companyId", 1],
+    ] as [string, string | number | boolean][],
+    more: 0,
+  };
+
+  test("a proposal of a seen list carries its values; a widening carries none", () => {
+    const { proposal } = accepted({}, { constants: VALUES });
+    expect(proposal.values).toEqual(VALUES);
+    expect(accepted().proposal.values).toEqual({ headers: [], defaults: [], more: 0 });
+    const widened = accepted({ only: [READ] }, { inForce: [GQL], constants: VALUES });
+    expect(widened.proposal.values).toEqual({ headers: [], defaults: [], more: 0 });
+  });
+
+  test("the question names each value before the media types and the agent's purpose", () => {
+    const { proposal } = accepted({}, { constants: VALUES });
+    const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
+    expect(what.values).toEqual([
+      ["storeId", "K204"],
+      ["companyId", "1"],
+      ["X-Shop-Build", "25104"],
+    ]);
+    expect(what.detail).toContain(
+      "(writes, asked) · keeps 3 values the site sent every time: storeId K204, companyId 1, " +
+        'X-Shop-Build 25104 · the agent says "weekly groceries"',
+    );
+  });
+
+  test("the file holds them as [headers] and [defaults], and reads back as written", () => {
+    const { proposal } = accepted({}, { constants: VALUES });
+    const text = recordedFileText(proposal);
+    expect(text).toContain('\n[headers]\n"X-Shop-Build" = "25104"\n');
+    expect(text).toContain('\n[defaults]\n"storeId" = "K204"\n"companyId" = 1\n');
+    const back = parseServiceFile("shop.toml", text);
+    expect(back.errors).toEqual([]);
+    expect(back.service?.headers).toEqual(VALUES.headers);
+    expect(back.service?.defaults).toEqual(VALUES.defaults);
+    // Without values, no table.
+    expect(recordedFileText(accepted().proposal)).not.toMatch(/\[headers\]|\[defaults\]/);
+  });
+});
+
+// recorded-apis behaviour 68, decision 46: Vimma, never the agent, picks the searches sent by
+// POST that the question offers to keep as reads, by its own reading of the recorded shape.
+describe("searches sent by POST (behaviour 68)", () => {
+  const SEARCH = "post-api-product-search-p1";
+  /** A REST POST search as K-Ruoka sends one: the words in the path, a store in the body. */
+  const search = (over: Partial<RecordedOperation> = {}): RecordedOperation => {
+    const write = shop().operations.find((o) => o.id === WRITE) as RecordedOperation;
+    return {
+      ...write,
+      id: SEARCH,
+      path: "/api/product-search/{p1}",
+      headers: [],
+      body: { type: "json", fields: { storeId: "string", limit: "number" } },
+      derived: [],
+      ...over,
+    };
+  };
+  const withOps = (...ops: RecordedOperation[]) => {
+    const d = shop();
+    d.operations.push(...ops);
+    return d;
+  };
+
+  test("a candidate is named with its method and path, apart from the other writes", () => {
+    const d = withOps(search());
+    const { proposal } = accepted({ only: [READ, WRITE, SEARCH] }, { description: d });
+    expect(proposal.searches).toEqual([[SEARCH, "POST", "/api/product-search/{p1}"]]);
+    // It is still a write: only the user's r labels it, at the keep.
+    expect(proposal.writes).toEqual([WRITE, SEARCH]);
+    const what = recordedProposeWhat(proposal, { signIn: "conversation" as const });
+    expect(what.searches).toEqual([[SEARCH, "POST", "/api/product-search/{p1}"]]);
+    expect(what.detail).toBe(
+      "shop (recorded) on shop.example · 3 of 4 operations: get-api-products-p1 (reads); " +
+        "post-api-basket-items (writes, asked); post-api-product-search-p1 POST " +
+        "/api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a " +
+        'read) · the agent says "weekly groceries"',
+    );
+  });
+
+  test("two candidates are counted in the plural, and a proposal without one has none", () => {
+    const filters = search({ id: "post-api-filters-search", path: "/api/filters/search" });
+    // A description holds its operations sorted by id.
+    const d = withOps(filters, search());
+    const { proposal } = accepted(
+      { only: [READ, SEARCH, "post-api-filters-search"] },
+      {
+        description: d,
+      },
+    );
+    expect(proposal.searches?.map(([id]) => id)).toEqual(["post-api-filters-search", SEARCH]);
+    expect(recordedProposeWhat(proposal, { signIn: "conversation" as const }).detail).toContain(
+      "(searches sent by POST: writes, asked, unless kept as reads)",
+    );
+    const plain = accepted({ only: [READ, WRITE] }, { description: d }).proposal;
+    expect(plain).not.toHaveProperty("searches");
+    expect(recordedProposeWhat(plain, { signIn: "conversation" as const })).not.toHaveProperty(
+      "searches",
+    );
+  });
+
+  test("a widening offers no candidate: the picker labels what is kept that way", () => {
+    const d = withOps(search());
+    const r = accepted({ only: [SEARCH] }, { description: d, inForce: [READ] });
+    expect(r.proposal).not.toHaveProperty("searches");
+    expect(
+      recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
+    ).not.toHaveProperty("searches");
+  });
+
+  test.each([
+    ["/api/product-search/{p1}"],
+    ["/api/filters/search"],
+    ["/api/v2/autocomplete"],
+    ["/api/suggest"],
+    ["/api/lookup"],
+    ["/api/query"],
+    ["/api/products/search/{p1}"],
+    ["/api/filter"],
+    ["/kr-api/v2/product-search/{p1}"],
+  ])("a POST to %s is a candidate", (path) => {
+    expect(isPostSearch(search({ path }))).toBe(true);
+  });
+
+  test.each([
+    ["a PUT", { method: "PUT" }],
+    ["a PATCH", { method: "PATCH" }],
+    ["a GraphQL operation", { kind: "graphql" as const }],
+    ["a reply that was not 2xx", { failed: true as const }],
+    ["one Vimma cannot send", { callable: false }],
+    ["no search word", { path: "/api/basket/items" }],
+    ["a search word inside another word", { path: "/api/research" }],
+    ["save", { path: "/api/search/save" }],
+    ["add", { path: "/api/search/add" }],
+    ["create", { path: "/api/searches/create" }],
+    ["update", { path: "/api/filters/update" }],
+    ["set", { path: "/api/filter/settings" }],
+    ["submit", { path: "/api/search/submit" }],
+    ["a word of behaviour 8", { path: "/api/order-search" }],
+    ["a payment phrase", { path: "/api/search/checkout" }],
+    ["a word that withholds m", { path: "/api/search/delete" }],
+    ["send", { path: "/api/lookup/send" }],
+    ["a basket under checkout", { path: "/api/checkout/cart/search" }],
+    ["an account word in the path", { path: "/api/email-lookup" }],
+    ["an account word in the id", { id: "post-api-login-search" }],
+    ["an account word in a query name", { query: ["email"] }],
+    [
+      "an account word deep in the body",
+      { body: { type: "json" as const, fields: { filter: { by: [{ phone: "string" }] } } } },
+    ],
+    [
+      "a method-override name in the body",
+      { body: { type: "json" as const, fields: { _method: "string", q: "string" } } },
+    ],
+    ["a method-override name in the query", { query: ["X-HTTP-Method-Override"] }],
+    [
+      "GraphQL by a bare id in the body",
+      { body: { type: "json" as const, fields: { variables: { term: "string" }, id: "string" } } },
+    ],
+    ["GraphQL by a bare id in the query", { query: ["id", "variables"] }],
+    // Review of the first build: a POST that creates something in a collection, or names what
+    // it does after the search word, is no search.
+    ["a reply of 201 Created", { created: true as const }],
+    ["a literal after the search word", { path: "/api/search/history" }],
+    ["a subscription after it", { path: "/api/search/subscriptions" }],
+    ["a run-together action after it", { path: "/api/search/addtocart" }],
+    ["a collection of filters", { path: "/api/v1/filters" }],
+    ["a collection of searches", { path: "/api/searches" }],
+    ["a collection of suggestions", { path: "/places/{p1}/suggestions" }],
+    ["subscribe", { path: "/api/subscribe-search" }],
+    ["clear", { path: "/api/clear-filter" }],
+    ["reset", { path: "/api/reset-filter" }],
+    ["history", { path: "/api/history-lookup" }],
+    [
+      "an action field in the body",
+      { body: { type: "json" as const, fields: { q: "string", action: "string" } } },
+    ],
+    [
+      "an operation field deep in the body",
+      { body: { type: "json" as const, fields: { q: { op: "string" } } } },
+    ],
+    ["a method-override header", { headers: ["X-HTTP-Method-Override"] }],
+  ] as [string, Partial<RecordedOperation>][])("%s is no candidate", (_, over) => {
+    expect(isPostSearch(search(over))).toBe(false);
+  });
+
+  test("r writes the candidates to read_ops, and write by the writes left as writes", () => {
+    const d = withOps(search());
+    const both = accepted({ only: [READ, WRITE, SEARCH] }, { description: d }).proposal;
+    expect(recordedFileText(both, { readOps: [SEARCH] })).toBe(
+      [
+        'source = "recorded"',
+        'site = "shop.example"',
+        'purpose = "weekly groceries"',
+        `only = ["${READ}", "${WRITE}", "${SEARCH}"]`,
+        `read_ops = ["${SEARCH}"]`,
+        "write = true",
+        "",
+      ].join("\n"),
+    );
+    const alone = accepted({ only: [READ, SEARCH] }, { description: d }).proposal;
+    expect(recordedFileText(alone, { readOps: [SEARCH] })).toContain(
+      `read_ops = ["${SEARCH}"]\nwrite = false\n`,
+    );
+    // The file reads back with the search a read.
+    const back = parseServiceFile("shop.toml", recordedFileText(alone, { readOps: [SEARCH] }));
+    expect(back.service?.readOps).toEqual([SEARCH]);
+  });
+
+  test("the keep's notice says how many of the reads are searches sent by POST", () => {
+    expect(
+      recordedKeepNotice({
+        name: "shop",
+        reads: 3,
+        searches: 2,
+        writes: 0,
+        write: false,
+        writeAllowance: true,
+      }),
+    ).toBe("kept shop: 3 reads, 2 of them searches sent by POST (:api shows them)");
+    expect(
+      recordedKeepNotice({
+        name: "shop",
+        reads: 2,
+        searches: 1,
+        writes: 1,
+        write: true,
+        writeAllowance: false,
+      }),
+    ).toBe(
+      "kept shop: 2 reads, 1 of them a search sent by POST (:api shows them), 1 write · each " +
+        "write asks (:api set shop write off)",
+    );
   });
 });

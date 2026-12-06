@@ -1,9 +1,10 @@
 # Spec: recorded-api-export
 
-Status: accepted · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a recorded
-description in, an OpenAPI document and the operations left out of it, out; `api-services.mjs`
-for `:api export <name>`); `src/browser/base/content/vimma/` (`host/api-ops.mjs` for the verb
-and its notice; the file writer of `agent/AgentExport.sys.mjs`, shared with it);
+Status: implemented · Area: `packages/vimma-core/src/api/` (new `recorded-export.mjs`: a
+recorded description in, an OpenAPI document and the operations left out of it, out;
+`api-services.mjs` for `:api export <name>`); `src/browser/base/content/vimma/`
+(`host/api-ops.mjs` for the verb and its notice; the file writer that
+`agent/AgentExport.sys.mjs` used, moved to `services/SavedFile.sys.mjs` and shared);
 `docs/guide.md`; `docs/security/23-recorded-apis.md` and
 `11-out-of-scope-and-trust-boundaries.md` · Upstream patches: none · ADR: none new
 ([026](../adr/026-module-layering.md) applies)
@@ -49,14 +50,14 @@ no command, no place for the file, and no rule for the operations that OpenAPI c
 
 Terms are those of recorded-apis. A recorded description holds **REST operations** and
 **GraphQL operations** (`kind` in `packages/vimma-core/src/api/recorded-description.mjs`).
-recorded-apis' last pull request removed `vimma.feature.api_record`, so nothing here is behind
-a pref (decision 9).
+Everything here is behind `vimma.feature.api_record` for as long as that pref exists. (Since
+changed: recorded-apis' last pull request removed the pref, so the export is in every build.)
 
 ### The command
 
 1. `:api export <name>` writes one OpenAPI document of the recorded service `<name>`: of a kept
    service, read from `apis/<name>.recorded.json`, and of a seen list that `:api` shows as
-   `recorded, not kept` (decision 11). `:api ` completes `export` and, after it, the names
+   `recorded, not kept` (decision 11), or the one a try of it holds. `:api ` completes `export` and, after it, the names
    of the recorded services.
 2. The command is refused, with the reason and with nothing written, when `<name>` is no
    service; when it is a published service; when a recording of that name still runs; when
@@ -119,9 +120,16 @@ a pref (decision 9).
    - a header parameter for each header name the page's script set: not required, a string
      (behaviours 11 and 12 give the exceptions);
    - `requestBody` for a recorded body: `application/json` with the schema of its fields, or,
-     for a body that was not JSON, its media type with no schema;
-   - one entry of `responses`, under the status last seen, with the schema of the reply's
-     fields. The names every seen reply held (`replyAlways`) are the schema's `required`.
+     for a body that was not JSON, its media type with no schema. A form body is
+     `application/x-www-form-urlencoded` with the schema of its names, each a string, since
+     the description holds them as it holds a JSON body's fields. A media type is written
+     without its parameters, as the recorder keeps it, because a parameter such as a
+     multipart `boundary` is a value of one request; one that is not a bare media type is
+     `application/octet-stream`;
+   - one entry of `responses`, under the status last seen, with the fixed description
+     `The reply the site gave when last seen.` (OpenAPI requires one, §4.8.17.1) and, for a
+     JSON reply, the schema of its fields. The names every seen reply held (`replyAlways`)
+     are the schema's `required`.
 10. A shape becomes a schema by a fixed mapping, to the three levels a shape has:
 
     | Recorded shape                              | Schema                                        |
@@ -153,7 +161,12 @@ a pref (decision 9).
     ```
 
     A value that comes from a cookie reads `The value of the cookie XSRF-TOKEN.` and carries
-    `{ "cookie": "XSRF-TOKEN" }`.
+    `{ "cookie": "XSRF-TOKEN" }`. The source operation may be one the document leaves out (a
+    GraphQL read, behaviour 14); its id still names it. A description names one source for a
+    header: its reader refuses a header derived twice, in any case, since the source a call
+    and an export take would otherwise follow the order of the list. A derived
+    `Authorization` requires the security scheme of behaviour 12, also when the page's
+    script-set names do not list it.
 
 12. A header named `Accept`, `Content-Type` or `Authorization` is never written as a
     parameter. An operation for which the page's script set `Authorization` requires the
@@ -168,7 +181,11 @@ a pref (decision 9).
     - a GraphQL operation (`graphql`; decision 12);
     - an operation whose method is not one of OpenAPI's eight (`method`);
     - an operation whose method and path template another exported operation has on another
-      host: the first by id is exported (`same path on another host`).
+      host: the first by id is exported (`same path on another host`); on the same host, which
+      only a description edited by hand holds, the reason is `same path`.
+
+    The list is written also when it is empty, so that a reader sees that nothing was left
+    out.
 
     ```json
     "x-vimma-left-out": [{ "id": "query-SearchProducts", "reason": "graphql" }]
@@ -177,7 +194,13 @@ a pref (decision 9).
 15. Nothing else of the service is in the document: not its name, `purpose`, `only`, `write`,
     `read_ops`, `write_allowance` or `shared_sign_in`, not the number of times an operation
     was seen, not the numbers of requests that were not recorded or of operations dropped,
-    and not the host of the page an operation was recorded from.
+    and not the host of the page an operation was recorded from. A value that a recording
+    kept (recorded-apis behaviours 57 to 59) is not in it either: the values are in the
+    service's file, in `[headers]` and `[defaults]`, which the converter does not read, and a
+    parameter that takes one is an ordinary parameter of the document. Of what the
+    description gains with them, an operation's kept `Accept` and the kept `Content-Type`
+    of its JSON body, the count of telemetry writes, and the counts and host names of what a
+    recording did not cover (recorded-apis behaviours 56, 66 and 69) are not written.
 
 ## Research
 
@@ -260,7 +283,10 @@ conversation export uses.
    file and where a keyboard-only user finds one (agent-export decisions 1 and 2). The file
    is never replaced and has mode 0600, because the description it is made from is 0600 and
    names the requests of a site the user is signed in to. Rejected: a file dialog, because it
-   is a native window in front of a keyboard-only one.
+   is a native window in front of a keyboard-only one. The writer of the conversation export
+   moves from `agent/AgentExport.sys.mjs` to `services/SavedFile.sys.mjs`, which both use,
+   because `host/` may not import `agent/` ([ADR-026](../adr/026-module-layering.md)) and one
+   writer keeps both from ever replacing a file in the same way.
 2. **Every REST operation of the description is exported, not only those of `only`.**
    This is because `only` says which operations an agent may call in Vimma, which says
    nothing of another tool, and with every operation in it the document is made from the
@@ -298,12 +324,16 @@ conversation export uses.
 8. **What is the user's setting stays out.** The service's name, `purpose`, `only`,
    `read_ops`, the switches and the counts of behaviour 15 say how one user uses the site
    and Vimma, not what the site's API is, so the converter does not take them as input: its
-   only argument is the description.
-9. **No new pref and no new store.** The export was to sit behind `vimma.feature.api_record`
-   while that pref existed, because it reads only what that feature writes; the pref is gone
-   since recorded-apis was finished, and the export gets none of its own, because its first
-   pull request is a converter nothing calls and its second is the whole command (Delivery).
-   It keeps nothing of its own: the file is the user's once written.
+   only argument is the description. The values a recording kept stay out for a second
+   reason: they are the one part of a recorded service that is a value of the traffic, kept
+   under a filter that can miss, so a file meant to be passed on must not hold them
+   (recorded-apis decision 40). A kept media type stays out because behaviour 12 writes no
+   `Accept` or `Content-Type` parameter and a request body is exported as `application/json`,
+   and the counts and host names because they describe one recording, not the site's API.
+9. **No new pref and no new store.** The export is behind `vimma.feature.api_record` while
+   that pref exists, because it reads only what that feature writes, and it keeps nothing of
+   its own: the file is the user's once written. (Since changed: the pref is gone with
+   recorded-apis' last pull request, and the export got no pref of its own.)
 10. **The file is `<name>.openapi.json` in Firefox's download folder.** It is written there
     with mode 0600 and never replaces a file (behaviour 3, decision 1), because the main uses
     of the document are outside Vimma, and the download folder is where the user's own exports
@@ -422,6 +452,8 @@ Written first and seen to fail.
     property test over generated descriptions);
   - `no schema holds a keyword that states a value`;
   - `the document indexes: buildIndex gives the same ids, methods and paths`;
+  - `the document is OpenAPI 3.1, and each schema in it is JSON Schema 2020-12` (a property
+    test against the OpenAPI Initiative's schema of 3.1 documents, kept as a fixture);
   - `any description readDescription accepts exports without throwing` (a fuzz test).
 - `api-services.test.ts`: `:api export <name>` parses; `:api export` without a name, and with
   more than a name, is refused.
@@ -457,12 +489,11 @@ Written first and seen to fail.
   to share" a recorded description is true until the command exists, and the pull request of
   Delivery 2 rewords it as recorded-apis decision 15 reads.
 - `CHANGELOG.md`: written by release-please from the commits; nothing user-visible before
-  the command of Delivery 2 merges.
+  `vimma.feature.api_record` is removed.
 
 ## Delivery
 
-Two pull requests, each mergeable and tested on its own. No pref hides them (decision 9): the
-first changes nothing a user can reach, and the second is the command.
+Two pull requests behind `vimma.feature.api_record`, each mergeable and tested on its own.
 The second touches what `docs/security/` covers and gets a separate review.
 
 1. **The converter.** `api/recorded-export.mjs` with its tests and fuzz test. Pure; nothing

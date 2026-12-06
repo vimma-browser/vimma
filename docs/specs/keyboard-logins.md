@@ -1,14 +1,14 @@
 # Spec: keyboard-logins
 
-Status: accepted (Delivery parts 1, 2, 3, 5, 6 and 7 built, behind `vimma.feature.keyboard_logins`
-except part 3's path for `:addon` and the add-on picker and part 7's screenshot refusal; parts 4, 8
-and 9 to come) · Area: core (`packages/vimma-core/src/keys/actions.mjs`, `keys/keymap.mjs`,
+Status: accepted (Delivery parts 1 to 8 and 10 built, behind `vimma.feature.keyboard_logins`
+except part 3's path for `:addon` and the add-on picker and part 7's screenshot refusal; part 9 to
+come) · Area: core (`packages/vimma-core/src/keys/actions.mjs`, `keys/keymap.mjs`,
 `keys/dispatcher.mjs`, `keys/cmdline.mjs`, `config/defaults.mjs`, `config/config.mjs`,
 `ui/addons.mjs`, `ui/picker.mjs`, `ui/help.mjs`, and new `ui/addon-run.mjs`,
 `ui/addon-commands.mjs`, `page/logins.mjs` and `page/frame-hints.mjs`), chrome
 (`host/addon-ops.mjs`, `host/runners.mjs`, `host/window-state.mjs`, `host/VimmaHost.sys.mjs`,
 `host/VimmaParent.sys.mjs`, new `host/login-ops.mjs` and `host/extension-frames.mjs`,
-`actors/VimmaChild.sys.mjs`, `actors/VimmaActors.sys.mjs`, a new actor
+`actors/VimmaChild.sys.mjs`, `actors/login-field.mjs`, `actors/VimmaActors.sys.mjs`, a new actor
 `actors/VimmaFrameHints*.sys.mjs`, `services/Passwords.sys.mjs`, `config/ConfigHost.sys.mjs`,
 `ctl/AgentShot.sys.mjs`, `ui/picker.mjs`), docs (`docs/guide.md`, `docs/limits.md`,
 `docs/security/05-add-ons.md`, `08-config-toml.md`, `09-privacy-defaults.md`,
@@ -27,7 +27,9 @@ them. Anything not confirmed from source or by a run is marked **unverified**.
 One key fills the login form of the page from the password manager the user keeps their logins
 in. With Firefox's saved logins it puts the caret in the login field and opens Firefox's list of
 logins; with a password manager extension it runs that extension's own fill command, or opens its
-popup with the caret in it when the extension has no such command. Eight common managers,
+popup with the caret in it when the extension has no such command; when the manager already
+shows its list of logins under the field, the key puts a label on each entry of that list. Eight
+common managers,
 Bitwarden, 1Password, Proton Pass and KeePassXC-Browser among them, work without any
 configuration. The menus those extensions draw inside
 a page become reachable with hints, and every command an extension declares can be run from a
@@ -68,6 +70,11 @@ parts of an answer, and each stops short.
   extension, usually inside a closed shadow root. `f` labels nothing in it (measured), and while
   focus is in it Vimma treats the page as being in normal mode, so a letter typed there runs a
   Vimma action instead of reaching the menu (measured).
+- **A manager's list under the field closes before hints reach it.** Proton Pass opens its list
+  of logins when the field takes focus, and closes it when the field or the window loses focus
+  and on an `Escape` keydown (Research, "A manager's list in a frame"). The field puts the tab
+  in insert mode, where `f` types; the `Esc` that leaves insert closes the list, so the `f` that
+  follows finds nothing to label. The list is on screen, and no key reaches it.
 - **An extension command without a usable shortcut cannot be run at all.** KeePassXC-Browser
   declares twelve commands and gives four a default shortcut; Bitwarden's "Lock the vault" has
   none. Running one means opening `about:addons` → Manage Extension Shortcuts with the mouse, and
@@ -185,6 +192,39 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
     A sandboxed document of an extension is refused too, with the text of a frame Vimma cannot
     check ([mcp-forms](mcp-forms.md), F21). This holds with `vimma.feature.keyboard_logins` off
     too.
+
+### While the user fills a login
+
+16. **Agents wait.** From the user's login key in a tab until an `Esc` reaches that tab's page
+    (behaviour 17), the user leaves its fields with a click or `Tab`, or 10 s pass with no field
+    of it focused, every agent tool that names the tab (`vimma_read_page`, `vimma_elements`,
+    `vimma_screenshot`, `vimma_activate`, `vimma_fill`, `vimma_hover`, `vimma_keys`,
+    `vimma_console`, `vimma_bookmarklet`, `vimma_show`, `vimma_open` into the tab,
+    `vimma_close_tab`) **must** be refused before anything is asked, as `in-use`, with the text
+    `the user is filling a login in this tab in Vimma; try again shortly`, and logged so in
+    `:mcp log`. While another page is shown in the tab the wait is in abeyance. It holds for an
+    MCP agent and for Vimma's own agent, with Firefox's saved logins and with a manager add-on
+    (decision 22).
+17. **`Esc` closes a manager's list.** While behaviour 16 holds for the tab, or while focus is in
+    an extension's frame (behaviour 9), `Esc` in insert mode **must** reach the page before Vimma
+    leaves insert, so that a password manager closes the list it draws there, also when
+    Firefox's own list of the field was open and took that `Esc`; and the tab **must** be in
+    normal mode after that one `Esc`, whatever the page does with the key (decision 23).
+
+### A manager's list under the field
+
+18. **The login key labels the manager's list.** While focus is on a text field of the page and
+    the manager the key resolves to (behaviour 2: the one `[passwords] manager` names, or
+    `"auto"`'s one add-on) has drawn its list of logins as a frame of its own under or over that
+    field, the key **must** put a label on each entry of that list, and only there, instead of
+    running the manager (decision 24). Keyboard focus stays in the field, so the manager keeps
+    its list open. Typing a label presses that entry, as `f` does in an extension's frame
+    (behaviour 10); the tab is then in insert mode in the field again. `Esc` takes the labels
+    away and leaves the list and the field as they were. This holds for every manager, with a
+    fill command (Bitwarden) or without one (Proton Pass, 1Password). With no such list, or a
+    list with nothing to press, the key does what behaviours 3 to 8 say. KeePassXC-Browser's
+    list is part of the page, not a frame, and gets no labels: `Down` and `Enter` pick from it
+    in the field (decision 24).
 
 ## Research
 
@@ -358,6 +398,67 @@ them).
   (`nsSubDocumentFrame.cpp:940-946`, not run). So a frame without the mark may still not be
   drawn. The frame's element, and so its rectangle, is in the page's process.
 
+### A manager's list while the user fills a login
+
+Tried in an artifact build of `d2b357c0` (part 4's branch) with KeePassXC-Browser 1.10.4.1,
+KeePassXC 2.7.12 and a throwaway database holding two logins for a fixture site, and with
+Bitwarden 2026.11.0 against a local Vaultwarden server. Read from the add-ons' packages where
+marked.
+
+- **KeePassXC-Browser's list is part of the page.** It is a `popover` element in a closed shadow
+  root of the page's own document (`content/autocomplete.js`, `showList`), not a frame of the
+  extension, so it is page content like any other: neither the screenshot refusal of decision 21
+  nor the exclusion of extension frames from an agent's collection (behaviour 14) applies to it.
+- **`Esc` left it drawn.** KeePassXC-Browser closes the list on a trusted `Escape` or `Tab`
+  keydown in the field (`content/autocomplete.js`, `keyDown`), and on a trusted click outside
+  the field (`handleOutsideClick`); not on blur. In
+  insert mode Vimma takes `Esc` before the page (`host/VimmaHost.sys.mjs`, `_dispatch`), so the
+  field never got it: the tab returned to normal mode and the list stayed until the next fill or
+  a click elsewhere.
+- **Bitwarden's menu with focus in it.** Its menu is a frame of the extension (decision 21 covers
+  it). Its frame's document handles a trusted `Escape` keydown by asking for focus back in the
+  field (`overlay/menu-list.js`, `handleDocumentKeyDownEvent`), and the field closes the menu on
+  `Escape` keyup (`content/bootstrap-autofill-overlay.js`, `handleFormFieldKeyupEvent`). With
+  `Esc` taken by Vimma (behaviour 9) the menu stayed drawn (19 s and 32 s observed) until the
+  field was focused and left again. With focus in the field, its menu went about 0.2 s after
+  `Esc` took focus away.
+- **The order of a key and a message.** Firefox sends a key to a remote page as an input-priority
+  message (`dom/ipc/PBrowser.ipdl`, `RealKeyEvent`), and the page's process may run it before a
+  message an actor sent earlier, so a blur sent from the parent while it handles the keydown can
+  reach the page before the key. A keydown whose reply the parent asked for
+  (`requestReplyFromRemoteContent`) comes back once the page has had it, whether or not the page
+  called `preventDefault` (`dom/ipc/BrowserChild.cpp`, `RecvRealKeyEvent`).
+
+### A manager's list in a frame
+
+Read from Proton Pass 1.45.0 (`client.js`, `manifest.json`), as addons.mozilla.org serves it;
+what was run is marked.
+
+- **Proton Pass closes its list whenever focus or a key moves.** Its content script closes the
+  list (`dropdown.html`, a frame of the extension) on the field's `blur` and `focusout`, on the
+  window's `blur` and `focus`, on an `Escape` keydown in the document's capture phase, on a
+  `mousedown` outside it, on a `wheel`, and on `popstate`, `hashchange` and `beforeunload`. So
+  in insert mode the `Esc` that leaves the field closes it: Vimma's `Esc` blurs the field, and
+  while the login wait is on it also sends the page the `Escape` (decision 23). An `f` after
+  that has no list to label, and an `f` in insert mode is typed into the field. This is how a
+  user found that no key reached the list on a login page.
+- **The list's frame is 250 by 60 CSS pixels when it opens** (`dimensions: () => ({ width:
+250, height: 60 })`), then sized to its entries, and is anchored to the field or to the box
+  around it. For a field inside a frame of the page, the list is drawn in the top document
+  (the field's frame sends `INLINE_DROPDOWN_OPENED` with its frame id), not in the field's.
+- **The frame's own keys.** Once focus is in the list's document, its list handles `ArrowDown`
+  and `ArrowUp` (`dropdown.js`); `DROPDOWN_FOCUS_REQUEST` and `DROPDOWN_FOCUSED` messages let
+  the list take focus without closing, but no key in the field asks for it.
+- **Run in an artifact build** with Proton Pass 1.45.0 installed and signed out, on
+  `https://www.linkedin.com/login`: the username field shows Proton Pass's icon; a click on
+  the icon draws the list under the field as a frame 250 pixels wide, right-aligned to the
+  field and touching its lower edge, with one entry ("Enable Proton Pass by connecting your
+  Proton account"), a `<button>` filling the frame inside React's root element, which holds the
+  click listener. A mouse click on the entry opened Proton's sign-in page in a new tab.
+- Bitwarden keeps a frame of its own inside the focused field as well, the button that opens its
+  menu (`overlay/menu-button.html`, about 24 pixels square), beside the menu's frame
+  (`overlay/menu-list.html`) when that is open.
+
 ## Design
 
 The add-on picker with `:addon`, the login key, the command picker and `[addons.keys]` are
@@ -396,6 +497,12 @@ decisions 3 and 4 are about passwords.
    would come back to Vimma. Rejected: rewriting the extension's shortcut
    (`shortcuts.updateCommand`), because Firefox accepts only modifier chords there, and the
    change would outlive the `config.toml` that asked for it.
+   A popup opened this way takes the keys once its page has loaded and its panel has stopped
+   resizing: Vimma focuses the popup's `<browser>` then, if focus in the window is on nothing.
+   Firefox asks for focus only once, after the page's load (`ExtensionPopups.sys.mjs`,
+   `Extension:GrabFocus`), and from the keyboard the panel opens small and grows and moves
+   around that time; on Hyprland such a popup was seen to open without the keys, while a click
+   on the button worked. Focus the user moved elsewhere in the meantime stays there.
 6. **Vimma checks what Firefox's key set would have checked.** Before running a command or
    popup Vimma looks the add-on up again by id through the add-on picker's filter (enabled, not
    system, built-in or hidden) and refuses a private window for an add-on not allowed there,
@@ -566,6 +673,162 @@ decisions 3 and 4 are about passwords.
     `vimma.feature.keyboard_logins`, because add-ons draw these menus in an agent tab whether
     or not the login key exists.
 
+22. **Agent tools wait on the tab while the user fills a login.** From the user's login key in a
+    tab, every agent command that names that tab is refused (behaviour 16), because a password
+    manager may draw its list of logins in the page's own document, where it is page content to
+    every agent tool and neither decision 21 nor the exclusion of extension frames applies
+    (Research, "A manager's list while the user fills a login"), and the user's logins are the
+    user's business while they pick one. Vimma cannot tell a manager's elements from the page's, so
+    it holds the whole tab for as long as such a list can be drawn.
+    - **It starts** at the key, for either store, before the key runs anything, and only from the
+      user's key or `:login` (`host/runners.mjs`); no agent tool and no page can start it
+      (behaviour 14).
+    - **It ends** only where a list closes or cannot have been drawn: when an `Esc` reached the
+      page (decision 23), since a manager closes its list on it; 1 s after the user's click or
+      `Tab` takes focus out of the fields, since KeePassXC-Browser closes its list on both
+      (Research) and the click comes after the press that moved focus; and 10 s after the key if
+      no field of the tab took focus by then, because a key that focused nothing (a refusal, a
+      locked vault, a manager's popup) drew no list in the page. Leaving insert mode another way
+      does not end it, since the list stays drawn then: a remapped `normal_mode` key sends the
+      page no `Escape`, and a page's own blur closes no KeePassXC-Browser list. That the user
+      left the fields is read from what the parent saw, a trusted press on the page or a `Tab`
+      the window let through to it within 0.5 s before a report that focus left the fields,
+      because the page's own report counts as the user's any focus its script makes while it
+      handles the user's keys. Another top document holds the wait in abeyance rather than
+      ending it, so that the same document, back from the back-forward cache with its list, is
+      held again. Switching to another tab does not end it either, since the field keeps its
+      focus there. The wait follows the tab, not its `<browser>`, which a tab moved to another
+      window changes.
+    - **One check for every agent.** `runAgentCommand` refuses a command that names the tab
+      before anything is asked, and MCP agents and Vimma's own agent both run through it. Only
+      the agent workspace's tabs the connection may name are looked at: a tab id of any other
+      tab gets the command's own refusal, so that an agent cannot learn when the user logs in
+      elsewhere. A question that was waiting when the key came is not withdrawn, because the
+      agent question already goes back to waiting while a field has focus (decision 14 of
+      [vimma-mcp](vimma-mcp.md)), and the user may answer it after the login, when it runs as
+      asked; a yes while the wait is on is refused before anything runs. A command that was
+      running when the key came gets the refusal in place of its result or error, so that no
+      list drawn meanwhile reaches the agent; a click or fill it made before the key stays made.
+      Each refusal is logged in `:mcp log` as `in-use`, the last as stopped by it.
+    - **The refusal is `in-use`**, because the user is using the tab and every agent client
+      already words that reason (an older `vimma-ctl` too); Vimma's own text and the reason's
+      text for the model name the login.
+    - **What still runs:** commands that name no tab (`vimma_tabs`, `vimma_open` of a new tab,
+      the API tools), because they read nothing of the tab's page; an API call is tied to a
+      service's sign-in, not to a tab ([agent-apis](agent-apis.md)).
+
+    Rejected: refusing only the screenshot, the page read and the element list, because the
+    list's entries are elements a click reaches too; looking for a manager's list in the page, because it is the
+    page's own markup; a fixed time after the key, because the list stays as long as the field
+    has focus; ending the wait whenever the tab leaves insert, because the list stays drawn
+    after a remapped key or the page's own blur. Its cost: after a remapped `normal_mode` key the
+    agent waits until the user's next click or `Tab` out of the fields, or another page.
+
+23. **`Esc` reaches the page first while the user fills a login, and in an extension's frame.**
+    While the wait of decision 22 is on, or while focus is in an extension's frame (decision 8),
+    `Esc` in insert mode goes on to the page, so that KeePassXC-Browser's field and Bitwarden's
+    menu get the `Escape` keydown they close on (Research). The tab is in normal mode from the
+    keydown on, held there against the page's own focus as after any `Esc` (K4), so the next key
+    is Vimma's; the field or frame loses focus when the page's reply to the key comes back, or
+    after 5 s without one, whatever the page did with the key, so a page cannot keep the tab in
+    insert by taking `Esc`. The blur waits for the reply because a blur sent with the key could
+    reach the page first (Research, "The order of a key and a message"), and the key would then
+    go to the page's body. The wait of decision 22 ends with that blur, unless no reply came.
+    - **When Firefox's own list of the field is open** (the saved-login list the key opens, or
+      one that opened on focus), Firefox's form fill takes that `Esc`, closes its list and
+      withholds the key from the page (`nsFormFillController::KeyDown`), so a manager's list in
+      the page would stay. Vimma then presses another `Esc` for the page, as a keyboard's key
+      (`actors/enter-key.mjs`), once the reply says the first was handled: the page's process
+      already counts Firefox's list as closed (`AutoCompleteChild.closePopup`), so it reaches
+      the field, and its reply blurs it and ends the wait. At most two are pressed, since an
+      `Esc` on a row's secondary action only leaves that action; when Firefox's list is still
+      open after them the wait stays. The page so gets an `Escape` that plain Firefox keeps from
+      it after closing its list, so a login dialog that closes on `Escape` closes too; that is
+      the key the manager's list needs, and the user pressed `Esc`.
+    - **The page's own focus while the key is on its way** is not the user's, though the page
+      handles the user's key then: the hold of `Esc` stays, and the tab stays in normal mode. A
+      late reply leaves alone an insert the user entered after the `Esc` (`i`, a click into a
+      field) and a newer login key. Rejected: closing Firefox's
+      list from the parent before the key, because that message can reach the page's process
+      after the key, which goes with input priority; a second `Esc` for the user to press,
+      because one `Esc` leaving insert is a promise of insert mode
+      (`docs/security/13-page-modes.md`, K4).
+    - Only `Esc` goes to the page: a remapped `normal_mode` key would send the page another key,
+      which no manager closes its list on (decision 22 keeps the wait then).
+
+    One `Esc` still leaves insert mode, and the address bar's `Esc` is not a page's. Rejected:
+    `Esc` to the page in every insert mode, because web apps act on `Escape` in a field (closing
+    a dialog, cancelling an edit), which Vimma's `Esc` has never done. That Bitwarden's menu,
+    with focus in it, closes on this `Esc` was read from its scripts, not run (**unverified**).
+
+24. **The login key labels the manager's list when one is open.** With the list of logins of the
+    manager the key resolves to drawn as a frame under or over the focused field, the key labels
+    that list's entries, f-style, with focus left in the field (behaviour 18), because the list
+    is what the user is looking at, and one key for "log in" is easier to learn than two. A
+    manager that closes its list when the field loses focus or gets `Escape`, as Proton Pass
+    does (Research, "A manager's list in a frame"), can be reached only by a key that sends the
+    page neither: the labels are drawn in chrome and hint mode keeps every key from the page
+    ([m1-hints](m1-hints.md)), so the field keeps its focus and hears nothing. Rejected: a new
+    hint key for insert mode, because it would be one more key to learn and to keep off the
+    page's own chords, for the one case of a manager's list.
+    - **Which frames count:** only a frame embedded in the page whose document's principal
+      belongs to the add-on the key resolves to, read in the parent from the browsing context
+      (`isEmbeddedExtensionFrame`, as decision 8); never a frame of another add-on, a web
+      page's frame or the page's own elements, since another add-on's frame could be any
+      extension's and the user named one manager. The frame is in the field's document or in
+      one around it, since Proton Pass draws a framed field's list in the top document. It must
+      be drawn (no `visibility: hidden` or `opacity: 0` on its element) and lie under or over
+      the field: from 96 to 640 CSS pixels wide (or as wide as the field and 48 pixels on each side, for a list
+      sized to a wide field), starting at most 48 pixels left of the field and sharing some of its width, overlapping the field's edge by at most 4 pixels and at
+      most 48 pixels from it. Reason: a manager keeps other frames in the page, such as
+      Bitwarden's button inside the field and a save prompt or notification bar across the top
+      of the page, and labelling one of those would take the key from the fill command or the
+      popup; the narrowest list read is 250 pixels wide and every list read is drawn against
+      the field. The frame is labelled only while it shows the document whose add-on was checked, read
+      before any reply of the page is awaited, so a page that points the same frame at another
+      add-on's page meanwhile gets no label on it.
+      The rectangles come from the page's process and are checked in core
+      (`parseLoginListReply`, `isLoginList`): a page that misreports them can only make the key
+      label that manager's own frame or not label it. Where the labels are drawn is the page's
+      report too, as for `f` (`docs/security/13-page-modes.md`, K18): a page can move the
+      manager's labels over a list of its own, so that a label the user reads as one login
+      presses another of the manager's entries. Accepted, because those entries are the logins
+      the manager offers for this site, a page that wants a login filled needs no trick for
+      it, and the user sees the field filled before sending anything.
+    - **A box that only listens holds no label of its own when its entries fill it.** In an
+      extension's frame, an element found only by its listeners, half or more of whose box the
+      targets inside it cover (the root element a framework listens on, as React's in Proton
+      Pass's list), gets no label: its label would press the root, which none of the entries'
+      handlers answers, while a press on an entry reaches the root's listener as the click
+      bubbles. A row that listens itself and holds a small button keeps its own label, because
+      the button covers little of it and may do something else than the row. This holds for
+      `f` in such a frame too (decision 17). Measured: with Proton Pass 1.45.0 signed out, the
+      list's one entry and its root were both labelled at the same place, and the label drawn
+      on top pressed the root, which did nothing.
+    - **Focus must be on a text field of the page.** A list still drawn after its field lost
+      focus, or with focus on nothing, is not the list the key was pressed for; the key then
+      runs the manager as before.
+    - **Only that frame's entries are labelled**, because a few short labels on the list are
+      what the user scans, and the page's own targets would push longer labels onto the list's
+      entries. `f` in normal mode still labels the whole page with the frame (behaviour 10).
+    - **A list with nothing to press** (a line of text, a prompt to sign in to the manager drawn
+      as text) gets no labels, and the key runs the manager as with no list, because the
+      command or the popup still offers a way in from the keyboard and labels on nothing do not.
+    - **`Esc` in hint mode is Vimma's.** The page gets no `Escape`, so the list stays open and
+      the field keeps its focus; the next `Esc` leaves insert mode and reaches the page as
+      decision 23 says, which closes the list.
+    - **A manager with a fill command gets its list labelled too**, because the user is looking
+      at the list and may want another login than the command would fill; with the list
+      closed, the key runs the command as before.
+    - **KeePassXC-Browser's list is not labelled**, because it is drawn in the page's own
+      document (Research, "A manager's list while the user fills a login"), where Vimma cannot
+      tell its elements from the page's, and because `Down` and `Enter` in the field already
+      pick from it; the key keeps running its fill command.
+    - **Nothing runs the manager.** A label presses the entry through the frame's own hints actor
+      (`VimmaFrameHints:Press`, decision 9), as the user's `f` does, so the manager gets a click
+      on its own entry and no `activeTab`; nothing but rectangles and kinds leaves the frame,
+      and an agent's collection never asks for them (behaviour 14).
+
 ## Security and privacy
 
 - **Who can start it.** Only the user's key or command line in the focused window starts a
@@ -587,7 +850,7 @@ decisions 3 and 4 are about passwords.
   `fill_on_load = false` it keeps that setting's promise: nothing is written before the user's
   `Enter`.
 - **Extension frames.** The hints actor in an extension's frame answers only the parent's
-  request for the user's own `f`, with rectangles and kinds. The parent **must not** ask it for
+  request for the user's own `f` or login key (decision 24), with rectangles and kinds. The parent **must not** ask it for
   an agent's collection (`vimma_elements`, `vimma_keys`' `f`, a screenshot's labels), so an
   agent cannot list or press an entry of a password manager's menu, and a screenshot is
   refused while such a frame is in the page, so the account names in the menu do not reach an
@@ -600,7 +863,9 @@ decisions 3 and 4 are about passwords.
   frame is there, as it is of a page with a `data:` frame.
 - **The agent workspace.** Add-ons run in every workspace and saved logins are shared by all of
   them (`docs/limits.md`). The login key works in an agent tab the user brought forward as in
-  any other tab (decision 19); an agent still cannot press it (behaviour 14).
+  any other tab (decision 19); an agent still cannot press it (behaviour 14), and every agent
+  tool on that tab waits while a manager's list may be drawn (behaviour 16, decision 22),
+  because a manager's list in the page's own document is page content to an agent's tools.
 - **Review.** Parts 2 to 5, 7 and 8 of Delivery change a content actor, the page modes, what
   runs with an extension's `activeTab`, the text of `config.toml` that reaches such a command, or
   the agent exclusions: each updates its page of `docs/security/` and gets a review by a fresh
@@ -624,6 +889,12 @@ key a command the add-on does not declare opens the popup with a notice`; `an ad
 not installed says so`.
 - `frame-hints.test.ts` (new): `a reply of rectangles and kinds is kept`; `a reply with a text,
 an address or a value is refused whole`.
+- `logins.test.ts`, for behaviour 18: `a frame drawn under the field is its list`; `a frame inside
+the field, the manager's icon, is not a list`; `a frame narrower than a list, such as the icon
+of the next field, is not one`; `a frame farther from the field than the gap is not its list`;
+  `a bar across the page just above the field is not its list`; `a list as wide as a wide field is
+its list`;
+  `parseLoginListReply`: `a key more anywhere, a text in it, refuses the whole reply`.
 - `config-passwords.test.ts`: `manager defaults to auto and fill_command to empty`; `a manager
 that is not a string is a config error`.
 - `defaults.test.ts`: `login_fill is gl in normal mode and prefix+s in every mode`.
@@ -652,6 +923,19 @@ popup`.
   `two_known_managers_fill_nothing_and_say_so`; `a_missing_command_opens_the_popup_and_says_so`;
   `a_disabled_manager_is_refused`; `a_private_window_refuses_a_manager_not_allowed_there`;
   `fill_command_names_the_command_for_an_add_on_by_id`.
+- `browser_vimma_login_list.js` (new), with a fixture manager under the table's ids that draws its
+  list as a frame of its own in a closed shadow root when the username field takes focus, and
+  closes it on the field's blur and on `Escape`, as Proton Pass does:
+  `the_key_labels_the_managers_list_and_a_label_picks_a_login`;
+  `esc_takes_the_labels_away_and_leaves_the_list`;
+  `a_manager_with_a_fill_command_gets_its_list_labelled_too`; `the_managers_icon_alone_is_no_list`;
+  `a_list_with_nothing_to_press_runs_the_manager_as_without_one`;
+  `another_add_ons_list_is_not_the_managers`; `with_no_field_focused_the_list_is_not_labelled`;
+  `a_list_in_the_frame_of_the_field_is_labelled`;
+  `a_list_the_manager_draws_in_the_top_document_for_a_framed_field`;
+  `a_list_of_one_entry_in_its_root_gets_one_label_on_the_entry`;
+  `a_list_frame_showing_another_document_is_not_labelled`;
+  `rows_that_listen_keep_their_labels_beside_their_buttons`.
 - `browser_vimma_addon_run.js` (new), with a fixture extension that has a button and commands:
   `a_command_without_a_shortcut_fires_on_command`; `the_button_opens_the_popup_with_focus`;
   `a_disabled_add_on_is_refused`; `a_private_window_refuses_an_add_on_not_allowed_there`;
@@ -670,6 +954,20 @@ popup`.
   `a_top_level_extension_page_gets_no_labels`.
 - `browser_vimma_mcp_elements.js`: `test_an_agents_list_has_nothing_from_an_extension_frame`;
   `browser_vimma_mcp_keys.js`: `test_keys_refuses_the_login_key`.
+- `browser_vimma_login_guard.js` (new), with a fixture add-on that draws a list of logins in a
+  closed shadow root of the page when the username field takes focus, and closes it on
+  `Escape` in the field and on a click outside it, as KeePassXC-Browser does:
+  `every_agent_command_on_the_tab_waits_while_the_user_fills_a_login`;
+  `esc_closes_the_managers_list_and_ends_the_wait` (with Firefox's own list open too);
+  `a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`;
+  `a_click_out_of_the_field_ends_the_wait`;
+  `a_page_moving_focus_while_the_user_types_does_not_end_the_wait`;
+  `a_question_asked_before_the_key_is_refused_after_the_yes`;
+  `a_command_running_when_the_key_comes_gets_the_refusal`;
+  `another_page_suspends_the_wait_which_holds_only_its_own_tab` (a tab outside the agent
+  workspace gets the command's own refusal);
+  `a_key_that_focuses_no_field_waits_only_a_moment`;
+  `esc_in_an_extensions_frame_reaches_the_frame_first`.
 - `browser_vimma_mcp_screenshot.js`, with the fixture extension's frame:
   `test_screenshot_refused_while_an_extension_frame_is_in_the_page` (the refusal's own text;
   the frame drawn, hidden, and in a cross-origin frame of the page; with the pref off), which
@@ -688,9 +986,11 @@ popup`.
 - `docs/guide.md`: "Saved passwords" gains the login key and `[passwords] manager` and
   `fill_command`; "Add-ons" gains the command picker, `[addons.keys]`, the table of known
   managers with what the key does for each, and replaces the sentence that keys cannot carry a
-  name; "Link hints" says that a password manager's menu in the page is labelled; "Normal and insert
+  name; "Link hints" says that a password manager's menu in the page is labelled, and that the
+  login key labels a manager's open list of logins (behaviour 18); "Normal and insert
   mode" names the extension frame; the `vimma_screenshot` section's "Not while a secret shows"
-  names the refusal of behaviour 15; "Features at a glance" gets a line. The docs frame the
+  names the refusal of behaviour 15, and the agent pages say that a tab's tools wait while the
+  user fills a login there (behaviour 16); "Features at a glance" gets a line. The docs frame the
   keys as Vim- and tmux-style and say that each can be remapped.
 - `docs/limits.md`: what Vimma cannot do for a manager (a popup-only manager needs a pick in the
   popup; a menu that takes no keyboard focus is reached with hints only), and that an agent gets
@@ -700,8 +1000,9 @@ popup`.
 - `docs/security/05-add-ons.md` (commands run only from the user's key, the filter, private
   windows), `08-config-toml.md` (what `[addons.keys]` and `[passwords] manager` may name),
   `09-privacy-defaults.md` (Vimma holds no login), `12-agents-mcp.md` (the exclusions
-  of behaviour 14 and the screenshot refusal of behaviour 15), `13-page-modes.md` (the extension
-  frame rule).
+  of behaviour 14, the screenshot refusal of behaviour 15 and the wait of behaviour 16),
+  `13-page-modes.md` (the extension frame rule, and `Esc` reaching the page first, behaviour
+  17).
 - `docs/bindings.md`, `docs/bindings.json` and `defaults.toml` regenerated with
   `npm run gen-docs`; the help snapshot re-recorded with the reason in the commit body.
 - `CHANGELOG.md`, from the commit subjects, for example
@@ -732,8 +1033,9 @@ chrome code that uses it.
    behaviour 8 in a private window, and [addon-manager](addon-manager.md) gets its
    `(Since changed: …)` note. Security review by a fresh session.
 4. `feat(passwords): the login key runs a password manager's fill command or popup` (behaviours
-   2 and 4 to 8, decisions 1, 2, 7, 15 and 20): the table, `"auto"` and `fill_command`, built
-   on part 3. Security review by a fresh session.
+   2, 4 to 8 and 18, decisions 1, 2, 7, 15, 20 and 24): the table, `"auto"` and `fill_command`,
+   built on part 3, and the labels on a manager's open list, built on part 7's actor. Security
+   review by a fresh session.
 5. `feat(keys): an extension's frame in a page is insert mode` (behaviour 9, decision 8):
    `host/extension-frames.mjs`, which tells whose frame has focus, with
    `docs/security/13-page-modes.md`. Security review by a fresh session.
@@ -751,6 +1053,13 @@ chrome code that uses it.
    decisions 10 and 18), built on part 3. Security review by a fresh session.
 9. `feat(passwords): the login key is on, with gl and ctrl+b s` (decision 14): the default
    keys, the guide and limits pages, and removal of the feature pref.
+
+10. `fix(mcp): agent tools wait while the user fills a login` (behaviours 16 and 17, decisions
+    22 and 23): `host/login-guard.mjs`, its checks in `ctl/agent-commands.mjs`, `Esc` in
+    `host/VimmaHost.sys.mjs` and `actors/enter-key.mjs`, with `docs/security/12-agents-mcp.md`
+    (M93) and `13-page-modes.md` (K19). Only the login key starts the wait, so it is behind the
+    pref with it, and it serves both stores, so it lands before or after part 4 and before part 9.
+    Security review by a fresh session.
 
 Before part 4 merges, Bitwarden, 1Password, Proton Pass and KeePassXC-Browser are tried by hand
 with a real vault each, since no test can sign in to one: the key with one match, with several,

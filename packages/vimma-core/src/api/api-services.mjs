@@ -32,8 +32,11 @@ import {
   serviceValueProblem,
 } from "../config/apis-file.mjs";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
+import { notCoveredText } from "./recorded-uncovered.mjs";
+import { exportOpenApi, exportText } from "./recorded-export.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { NotCovered } from "./recorded-uncovered.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 
 /** Bumped when the cache file's own shape changes; part of the key. */
@@ -50,7 +53,8 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
   "drop <name>, confirm <name>, set <name> on|off or <key> <value>, refresh [<name>], " +
-  "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name> or log <name>";
+  "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name>, log <name> " +
+  "or export <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -70,7 +74,8 @@ export const MAX_TOKEN_CHARS = 4096;
  * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
  * every kept service that is on (behaviour 65, decision 56). `log <name>` is behaviour 62: the
  * rows of `:mcp log` for that service. `record <name>` and `record stop` start and stop a
- * recording of a site's own requests (recorded-apis behaviours 1 and 4).
+ * recording of a site's own requests (recorded-apis behaviours 1 and 4). `export <name>` writes a
+ * recorded service as an OpenAPI document (recorded-api-export behaviour 1).
  * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
  *   | { kind: "log", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
@@ -89,6 +94,7 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "set", name: string, key: "max_chars", value: number }
  *   | { kind: "only", name: string, add: boolean, entry: string }
  *   | { kind: "record", name: string } | { kind: "record-stop" }
+ *   | { kind: "export", name: string }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -137,7 +143,8 @@ export function parseApiCommand(text) {
     verb === "keep" ||
     verb === "drop" ||
     verb === "confirm" ||
-    verb === "log"
+    verb === "log" ||
+    verb === "export"
   ) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
@@ -196,6 +203,7 @@ export function parseApiCommand(text) {
     "restore",
     "rename",
     "log",
+    "export",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }
@@ -930,18 +938,33 @@ export function operationsSeenText(all) {
 export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(count)}`;
 
 /**
- * The notice before a recording starts (recorded-apis behaviour 2), answered with `y` or `n`:
- * what is kept, and that the site may not allow automated use (decision 15).
+ * What a recording keeps and the risk it carries (recorded-apis behaviours 2 and 62, decision
+ * 15): the two sentences of `:api record`'s notice, which an agent's start asks in the same words
+ * (behaviour 48, decision 30), so that the user learns one question: the shapes, the few values
+ * a site sends every time among them, and that the site may not allow automated use.
+ */
+export const RECORD_SENTENCES =
+  "Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site " +
+  "sends every time, which you see before they are kept. The site may not allow automated use " +
+  "and may restrict your account.";
+
+/**
+ * The notice before a recording starts (recorded-apis behaviours 2 and 62), answered with `y`
+ * or `n`.
  * @param {string} site  the registrable domain of the current tab
  * @param {string} name  a service name (NAME)
  */
 export function recordQuestion(site, name) {
-  return (
-    `Record ${site} as ${JSON.stringify(name)}? Vimma keeps the shapes of the site's JSON ` +
-    "requests, not their values. The site may not allow automated use and may restrict your " +
-    "account.   y record · n no"
-  );
+  return `Record ${site} as ${JSON.stringify(name)}? ${RECORD_SENTENCES}   y record · n no`;
 }
+
+/**
+ * The user's notice once an agent's start was answered `y` and the recording runs
+ * (recorded-apis behaviour 48): which agent asked, and the command that ends it.
+ * @param {string} name @param {string} site @param {string} who  the agent's name, as cleaned
+ */
+export const recordStartedNotice = (name, site, who) =>
+  `recording ${name} on ${site} for ${who}: :api record stop ends it`;
 
 /**
  * Why a recording stopped, in words (recorded-apis behaviour 4), for every reason but the
@@ -956,16 +979,31 @@ const STOP_REASONS = {
   time: ({ minutes }) =>
     `it ran ${minutes} minute${minutes === 1 ? "" : "s"} ([mcp] record_max_minutes)`,
   requests: ({ requests }) => `it observed ${requests} requests ([mcp] record_max_requests)`,
+  // Behaviour 51: a recording an agent asked for ends with its agent.
+  agent: () => "its agent stopped it",
+  "task-ended": () => "its agent's task ended",
+  "agent-gone": () => "its agent disconnected",
 };
 
 /**
- * What a recording's stop says (recorded-apis behaviours 4, 8 and 14): its reason unless the
- * user stopped it, the operations seen, and the requests left out as ordering or paying, by
- * number only.
+ * What a recording's stop says (recorded-apis behaviours 4, 8, 14 and 69): its reason unless the
+ * user stopped it, the operations seen, the requests left out as ordering or paying, by number
+ * only, and what the recording did not cover.
  * @param {{ name: string, reason: string, operations: number, excluded: number,
- *   minutes: number, requests: number }} stop  `minutes` and `requests`: the caps it ran with
+ *   telemetry?: number, notCovered?: NotCovered | null, minutes: number, requests: number }} stop
+ *   `minutes` and `requests`: the caps it ran with; `telemetry`: the writes left out as
+ *   telemetry (behaviour 66); `notCovered`: what the recording did not cover (behaviour 69)
  */
-export function recordStopText({ name, reason, operations, excluded, minutes, requests }) {
+export function recordStopText({
+  name,
+  reason,
+  operations,
+  excluded,
+  telemetry = 0,
+  notCovered = null,
+  minutes,
+  requests,
+}) {
   const why = STOP_REASONS[reason];
   const head = `recording ${name} stopped${why ? `, ${why({ minutes, requests })}` : ""}`;
   const parts = [
@@ -975,7 +1013,78 @@ export function recordStopText({ name, reason, operations, excluded, minutes, re
     ...(excluded > 0
       ? [`${excluded} request${excluded === 1 ? "" : "s"} not recorded (order or payment)`]
       : []),
+    ...(telemetry > 0
+      ? [`${telemetry} request${telemetry === 1 ? "" : "s"} not recorded (telemetry)`]
+      : []),
   ];
-  const listed = operations > 0 || excluded > 0 ? " (:api lists them)" : "";
-  return `${head}: ${parts.join(", ")}${listed}`;
+  const uncovered = notCoveredText(notCovered);
+  const listed =
+    operations > 0 || excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";
+  return `${head}: ${parts.join(", ")}${listed}${uncovered ? ` · ${uncovered}` : ""}`;
+}
+
+/**
+ * Behaviour 14's reasons as the export's notice and refusal say them.
+ * @type {Record<import("./recorded-export.mjs").LeftOutReason, string>}
+ */
+const LEFT_OUT_WORDS = {
+  graphql: "GraphQL",
+  method: "a method OpenAPI does not have",
+  "same path on another host": "same path on another host",
+  "same path": "same path",
+};
+
+/**
+ * The operations left out, counted by reason in behaviour 14's order: `(GraphQL)` for one
+ * reason, `(2 GraphQL, 1 same path)` for several.
+ * @param {import("./recorded-export.mjs").LeftOut[]} leftOut
+ */
+function leftOutText(leftOut) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const { reason } of leftOut) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  const order = /** @type {import("./recorded-export.mjs").LeftOutReason[]} */ (
+    Object.keys(LEFT_OUT_WORDS)
+  ).filter((r) => counts.has(r));
+  if (order.length === 1) return `(${LEFT_OUT_WORDS[/** @type {typeof order[0]} */ (order[0])]})`;
+  return `(${order.map((r) => `${counts.get(r)} ${LEFT_OUT_WORDS[r]}`).join(", ")})`;
+}
+
+/**
+ * What `:api export <name>` writes of `description` (recorded-api-export behaviours 2 and 3):
+ * the file's name, its text and what was left out, or the refusal when no operation can be
+ * exported. The name is a service's (`NAME`), so it is a file name as it stands.
+ * @param {string} name
+ * @param {import("./recorded-description.mjs").RecordedDescription} description
+ * @returns {{ fileName: string, text: string, operations: number,
+ *   leftOut: import("./recorded-export.mjs").LeftOut[] } | { refused: string }}
+ */
+export function exportPlan(name, description) {
+  const { document, leftOut } = exportOpenApi(description);
+  const total = description.operations.length;
+  const operations = total - leftOut.length;
+  if (operations === 0) {
+    const why = `nothing to export from ${name}`;
+    if (total === 0) return { refused: `${why}: it holds no operation` };
+    const all = total === 1 ? "its 1 operation is" : `all ${total} operations are`;
+    if (leftOut.every((l) => l.reason === "graphql")) return { refused: `${why}: ${all} GraphQL` };
+    return { refused: `${why}: ${all} left out ${leftOutText(leftOut)}` };
+  }
+  return { fileName: `${name}.openapi.json`, text: exportText(document), operations, leftOut };
+}
+
+/**
+ * The notice of a written export (behaviour 4): the count, the file and its folder, and what
+ * was left out by reason.
+ * @param {string} name
+ * @param {{ operations: number, leftOut: import("./recorded-export.mjs").LeftOut[] }} plan
+ * @param {string} file  the name written, ` (1)` and so on included
+ * @param {string} dir  the folder as the user reads it, `~` for the home folder
+ */
+export function exportedNotice(name, plan, file, dir) {
+  const n = plan.operations;
+  const head = `exported ${name}: ${n} operation${n === 1 ? "" : "s"} to "${file}" in ${dir}`;
+  return plan.leftOut.length
+    ? `${head} · ${plan.leftOut.length} left out ${leftOutText(plan.leftOut)}`
+    : head;
 }

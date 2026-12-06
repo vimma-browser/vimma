@@ -221,6 +221,46 @@ add_task(async function gi_without_a_text_field_says_so_and_stays_normal() {
   BrowserTestUtils.removeTab(tab);
 });
 
+/** A search box that is a role, not a field, before a real one (#2020: Zulip's sidebar has one):
+ * nothing can focus it, so gi skips it. Served over https: a data: page has no actor. */
+const UNFOCUSABLE_FIRST = `https://example.com/document-builder.sjs?html=${encodeURIComponent(
+  `<div role="searchbox" contenteditable="false">Search</div><input id="a"><input id="b">`,
+)}`;
+
+add_task(async function gi_and_i_skip_a_field_that_cannot_take_focus() {
+  const tab = await openPage(UNFOCUSABLE_FIRST);
+  const browser = tab.linkedBrowser;
+
+  for (const [keys, id] of /** @type {[string[], string][]} */ ([
+    [["i"], "a"],
+    [["g", "i"], "a"],
+    [["2", "g", "i"], "b"],
+  ])) {
+    press(keys);
+    await TestUtils.waitForCondition(
+      async () => (await focusedId(browser)) === id,
+      `${keys.join("")} focuses #${id}`,
+    );
+    Assert.equal(VimmaHost._browserMode(browser), "insert", `${keys.join("")}: insert`);
+    press(["KEY_Escape"]);
+    await TestUtils.waitForCondition(() => VimmaHost._browserMode(browser) === "normal", "Esc");
+    await TestUtils.waitForCondition(async () => (await focusedId(browser)) === "", "blurred");
+  }
+  BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function gi_with_only_a_field_that_cannot_take_focus_stays_normal() {
+  const tab = await openPage(
+    `https://example.com/document-builder.sjs?html=${encodeURIComponent(
+      `<div role="searchbox" contenteditable="false">Search</div>`,
+    )}`,
+  );
+  press(["g", "i"]);
+  await noticeSays("no text field on this page");
+  Assert.equal(VimmaHost._browserMode(tab.linkedBrowser), "normal", "still normal");
+  BrowserTestUtils.removeTab(tab);
+});
+
 add_task(async function gu_and_shift_gu_walk_up_the_url() {
   const tab = await openPage("https://example.com/a/b/c?x=1#h");
   const browser = tab.linkedBrowser;

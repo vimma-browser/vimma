@@ -14,11 +14,11 @@
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
+import { nfkc } from "../text/strings.mjs";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
-  isJson,
-  mediaType,
+  readsAsJson,
   replyCap,
   scrubToken,
   savePage,
@@ -26,14 +26,17 @@ import {
   shownKeys,
 } from "./api-reply.mjs";
 import { nextTarget } from "./api-pages.mjs";
+import { addressForAgent } from "./api-request.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
+import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { NotCovered } from "./recorded-uncovered.mjs" */
 
 /** How a write whose reply did not come is reported (decision 44). */
 export const OUTCOME_UNKNOWN = "outcome unknown";
@@ -221,13 +224,22 @@ export function recordedRow({ name, site }, operations, options) {
  * seen list nobody approved (`only` null) is marked `approved: false`; in a service in force,
  * the line of an operation outside `only` ends in two spaces and `not approved` (ids and paths
  * hold no space, so a site cannot forge the mark).
+ * The operation lines' head is what the recording did not cover (behaviour 69), inside the
+ * delimiters too, since it names hosts a page chose; a host name holds no space, so it cannot
+ * forge an operation's line.
  * @param {string} name @param {ApiIndex} index  the description's whole index (recordedIndex)
  * @param {{ query?: string, operation?: string }} find
- * @param {{ only: readonly string[] | null, readOps?: readonly string[] }} scope
+ * @param {{ only: readonly string[] | null, readOps?: readonly string[],
+ *   notCovered?: NotCovered | null }} scope  `notCovered`: the description's
  * @returns {FindOutcome}
  * @throws {ApiAgentError}
  */
-export function recordedFindResult(name, index, { query, operation }, { only, readOps = [] }) {
+export function recordedFindResult(
+  name,
+  index,
+  { query, operation },
+  { only, readOps = [], notCovered = null },
+) {
   const approved = only === null ? null : new Set(only);
   const marked = (/** @type {string} */ line) => {
     const id = line.slice(0, line.indexOf("  "));
@@ -254,9 +266,10 @@ export function recordedFindResult(name, index, { query, operation }, { only, re
       `no operation of ${name} matches those words: try other words, or use the site's pages`,
     );
   }
+  const uncovered = notCoveredText(notCovered);
   return {
     service: name,
-    operations: wrapUntrusted(lines.join("\n")),
+    operations: wrapUntrusted([...(uncovered ? [uncovered] : []), ...lines].join("\n")),
     count: lines.length,
     ...seen,
   };
@@ -279,6 +292,15 @@ export function findWhat({ service, query, operation }) {
  */
 export function tokenFromText(ids) {
   return ids.length === 1 ? `with a token from ${ids[0]}` : `with tokens from ${ids.join(", ")}`;
+}
+
+/**
+ * How a write's question names the reads its fetched parameters came from (recorded-apis
+ * behaviour 63): `with p1 from get-cart`, or `with p1 from get-cart, storeId from get-store`.
+ * @param {readonly (readonly [string, string])[]} pairs  each parameter's name and read's id
+ */
+export function fetchedFromText(pairs) {
+  return `with ${pairs.map(([name, id]) => `${name} from ${id}`).join(", ")}`;
 }
 
 /**
@@ -325,6 +347,9 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     ...(session === undefined
       ? {}
       : { session, signIn: signIn ?? "workspace", ...(age ? { age } : {}) }),
+    // recorded-apis behaviours 61 and 63: the address as an agent is told it, which a line of a
+    // conversation's record is written from, since a model reads those lines later.
+    ...(request.recorded?.agentUrl ? { agentUrl: request.recorded.agentUrl } : {}),
   };
   // The log row says so too: the marker is what the user checks the entry by.
   const named = proposed === undefined ? request.service : `${request.service} (proposed)`;
@@ -356,8 +381,18 @@ export function callWhat(request, { token = false, proposed, session, age, signI
     // recorded-apis behaviour 27: the reads Vimma makes after the yes for the values it derives,
     // so that the question says everything the yes sends.
     const reads = derivedReads(request.recorded?.derived ?? []);
-    const derived = reads.length ? { derived: reads } : {};
-    const fromReads = reads.length ? ` · ${tokenFromText(reads)}` : "";
+    // Behaviour 63: the reads its fetched parameters came from, which the yes made already; a
+    // value from a cookie is shown in its place and needs no read.
+    const pairs = (request.recorded?.fetched ?? []).flatMap((f) =>
+      "operation" in f.from ? [/** @type {[string, string]} */ ([f.name, f.from.operation])] : [],
+    );
+    const derived = {
+      ...(reads.length ? { derived: reads } : {}),
+      ...(pairs.length ? { fetched: pairs } : {}),
+    };
+    const fromReads =
+      (pairs.length ? ` · ${fetchedFromText(pairs)}` : "") +
+      (reads.length ? ` · ${tokenFromText(reads)}` : "");
     if (graphql) {
       const unknown = graphql.type === "unknown";
       return {
@@ -466,10 +501,77 @@ export const noSiteCookie = (signIn) => `sign in on the site's page ${signInPlac
  * The tool error of a recorded call answered 401 or 403 (behaviour 29): a sign-in matter, not a
  * change of the site, so it marks nothing and says where to sign in, by the call's container.
  * @param {string} name @param {number} status @param {"conversation" | "workspace"} signIn
+ * @param {string | null} [said]  siteMessage's of the reply
  */
-export const signInAgain = (name, status, signIn) =>
-  `${name}: the site answered ${status}: sign in on the site's pages ${signInPlace(signIn)}, ` +
-  "then call again";
+export const signInAgain = (name, status, signIn, said = null) =>
+  said === null
+    ? `${name}: the site answered ${status}: sign in on the site's pages ${signInPlace(signIn)}, ` +
+      "then call again"
+    : // What the site said may name another cause (a client too old, a type it wants): it is
+      // told, as untrusted content, and sign in stays the advice only when it is about that.
+      `${name}: the site answered ${status} and said:\n${wrapUntrusted(said)}\n` +
+      `If it asks you to sign in, sign in on the site's pages ${signInPlace(signIn)}, then call ` +
+      "again; otherwise use the site's pages";
+
+/** The most characters of a site's message that a tool error holds (siteMessage). */
+const SAID_CHARS = 200;
+
+/**
+ * The message a JSON error reply holds, as APIs commonly put it (`error.message`, `message`,
+ * `error`, `errors[0].message`, `detail`, `title`): folded (NFKC), one line of at most SAID_CHARS,
+ * or null for a reply that is not JSON, holds none, or holds what must not reach the agent: a
+ * value the call sent (`secrets`, a derived value, recorded-apis RA12), a field a derived value
+ * comes from (`omit`), or what reads as a token, since a refusal's reply skips the scrubbing a
+ * result gets. Site text, so the caller wraps it as untrusted.
+ * @param {string} contentType @param {string} text
+ * @param {{ secrets?: import("./api-reply.mjs").Secrets, omit?: readonly string[] }} [keep]
+ * @returns {string | null}
+ */
+export function siteMessage(contentType, text, { secrets, omit = [] } = {}) {
+  // As a recorded call's reply is read (readsAsJson): JSON under a text or script type too.
+  if (!readsAsJson(contentType, text, MAX_REPLY_BYTES)) return null;
+  /** @type {unknown} */
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  /** @param {unknown} x @param {string} key @returns {unknown} */
+  const at = (x, key) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? /** @type {Record<string, unknown>} */ (x)[key]
+      : undefined;
+  const errors = at(v, "errors");
+  /** @type {[string, unknown][]} each candidate with its top-level field */
+  const candidates = [
+    ["error", at(at(v, "error"), "message")],
+    ["message", at(v, "message")],
+    ["error", at(v, "error")],
+    ["errors", Array.isArray(errors) ? at(errors[0], "message") : undefined],
+    ["detail", at(v, "detail")],
+    ["title", at(v, "title")],
+  ];
+  const left = new Set(omit.map((path) => path.split(".")[0]));
+  const found = candidates.find(
+    ([top, m]) => !left.has(top) && typeof m === "string" && m.trim() !== "",
+  )?.[1];
+  if (found === undefined) return null;
+  // Folded before the checks and the cut, as the wrapper folds it: a full-width token is one.
+  let said = nfkc(/** @type {string} */ (found))
+    .replace(/\s+/g, " ")
+    .trim();
+  if (said.length > SAID_CHARS) {
+    const last = said.charCodeAt(SAID_CHARS - 1);
+    said = said.slice(0, last >= 0xd800 && last <= 0xdbff ? SAID_CHARS - 1 : SAID_CHARS);
+  }
+  if (TOKEN_LIKE.test(said)) return null;
+  if (secrets !== undefined && scrubToken(said, secrets) !== said) return null;
+  return said;
+}
+
+/** A run of 16 or more letters, digits, `_` and `-` with a digit in it: a token, not a word. */
+const TOKEN_LIKE = /(?=[\w-]{16})[\w-]*\d[\w-]*/;
 
 /**
  * Whether behaviour 41's question is due, in the place of the no-cookie refusal (step 3 of
@@ -695,11 +797,16 @@ function entryFields(entries) {
  * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
  * that does not parse as one escaped JSON string. The headers Vimma sends for the user come
  * first, one `name: value` a line (behaviour 52); the index and the file hold both to printable
- * ASCII. A recorded call's derived headers follow, each by its source, never a value.
+ * ASCII. A recorded call's kept `Accept` comes before them, and its derived headers follow, each
+ * by its source, never a value.
  * @param {Readonly<ApiRequest>} request
  */
 export function requestText(request) {
   const headers = (request.headers ?? []).map(([name, value]) => `${name}: ${value}`);
+  // recorded-apis behaviour 56: a kept media type goes with the call in place of Vimma's own,
+  // so the user's view of the request shows it; keptMediaType held it to tokens.
+  const accept = request.recorded?.accept;
+  if (typeof accept === "string") headers.unshift(`Accept: ${accept}`);
   // recorded-apis behaviour 27: a derived header by its name and source, since its value is
   // fetched after the yes and shown to nobody.
   // readDescription holds their names to printable ASCII; any other is escaped all the same.
@@ -806,9 +913,20 @@ function problemOf(status, retryAfter, service, token) {
   }
   if (status >= 500)
     return `the service failed (${status}): try again later, or use the service's pages`;
-  if (status >= 400) return `the service refused the arguments (${status}): its reply says why`;
+  // A 400, 404 or 422 is most often a wrong argument or id; another 4xx (a 403, a 409 conflict,
+  // a 415) refuses the call for a reason its reply gives.
+  if ([400, 404, 422].includes(status)) {
+    return `the service refused the arguments (${status}): its reply says why`;
+  }
+  if (status >= 400) return `the service refused the call (${status}): its reply says why`;
   return "";
 }
+
+/**
+ * The problem line of a reply of `status` without a token or a Retry-After (problemOf).
+ * @param {number} status
+ */
+export const problemText = (status) => problemOf(status, "", "", false);
 
 /** @param {number} bytes */
 const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
@@ -841,6 +959,9 @@ export function callResult(
   { fields, maxChars, serviceMax, cap, token, omit, recorded = false },
 ) {
   const host = new URL(request.url).host;
+  // recorded-apis behaviour 61: a value Vimma filled in from `[defaults]` is never told to an
+  // agent, so its address names such a parameter without it.
+  const address = addressForAgent(request);
   if (net.kind === "timeout") {
     const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
     if (request.read) throw new ApiAgentError(late);
@@ -872,7 +993,7 @@ export function callResult(
   if (net.kind === "redirect") {
     return {
       header: scrubToken(
-        `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+        `${request.method} ${address} → ${net.status ?? 0}, a redirect, not followed`,
         token,
       ),
       body: wrapUntrusted(
@@ -901,14 +1022,16 @@ export function callResult(
   // redirect or an error used to answer) is no reply of its API, and holds what its pages show a
   // signed-in user (a name, a token in a form), so it is not shown, whatever its status
   // (recorded-apis behaviour 29). A 2xx one becomes the tool error below.
-  const errorPage = recorded && !isJson(mediaType(net.contentType ?? ""));
+  // JSON under a text or script type counts, as the recording read it (behaviour 7).
+  const replyText = new TextDecoder("utf-8").decode(net.bytes);
+  const errorPage = recorded && !readsAsJson(net.contentType ?? "", replyText, MAX_REPLY_BYTES);
   const trimmed = errorPage
     ? {
         withheld:
           "the reply is not JSON (a page of the site, such as an error page), so it is not " +
           "shown: use the service's pages if the status does not say what was wrong",
       }
-    : leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
+    : leftOut(replyText, omit, token);
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
   const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
   if (!("text" in trimmed)) {
@@ -925,7 +1048,7 @@ export function callResult(
       );
     }
     return {
-      header: `${request.method} ${request.url} → ${net.status}, its body not shown`,
+      header: `${request.method} ${address} → ${net.status}, its body not shown`,
       body: wrapUntrusted(`(withheld: ${trimmed.withheld})`),
       status: net.status,
       ...(retryAfter ? { retryAfter } : {}),
@@ -938,13 +1061,14 @@ export function callResult(
   try {
     shaped = shapeReply({
       method: request.method,
-      url: request.url,
+      url: address,
       status: net.status,
       contentType: net.contentType,
       text,
       fields,
       maxChars: cap ?? replyCap(serviceMax, maxChars),
       token: secrets,
+      sniff: recorded,
     });
   } catch (e) {
     if (!(e instanceof ApiReplyError)) throw e;
@@ -1078,7 +1202,9 @@ export function writeRecord(request, outcome) {
   const sent = outcome?.sent === true;
   return {
     method: request.method,
-    url: request.url,
+    // recorded-apis behaviours 61 and 63: a model reads the record later, so it holds no value
+    // Vimma filled in or fetched.
+    url: addressForAgent(request),
     status: sent ? (outcome?.status ?? null) : null,
     sent,
   };

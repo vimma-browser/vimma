@@ -41,9 +41,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 );
 
 const QUESTION =
-  'Record example.com as "shop"? Vimma keeps the shapes of the site\'s JSON requests, not ' +
-  "their values. The site may not allow automated use and may restrict your account.   " +
-  "y record · n no";
+  'Record example.com as "shop"? Vimma keeps the shapes of the site\'s JSON requests and, of ' +
+  "their values, only ones the site sends every time, which you see before they are kept. The " +
+  "site may not allow automated use and may restrict your account.   y record · n no";
 
 /** @param {() => unknown} cond @param {string} msg */
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);

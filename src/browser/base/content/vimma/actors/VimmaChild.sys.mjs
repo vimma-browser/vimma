@@ -12,7 +12,7 @@ import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
 import { inputIndex } from "../core/pageurl.mjs";
 import { suggestionListOpen } from "../core/suggestions.mjs";
 import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
-import { collectTargets, linkText, viewportSize } from "./hint-collect.mjs";
+import { collectTargets, linkText, parentOf, viewportSize } from "./hint-collect.mjs";
 import { describeAgentElements } from "./agent-fields.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
@@ -30,7 +30,7 @@ import { AgentPage } from "./agent-page.mjs";
 import { asUserGesture } from "./user-gesture.mjs";
 import { dispatchAsPage } from "./page-events.mjs";
 import { DocumentHover } from "./hover.mjs";
-import { loginFieldReply, openLoginList } from "./login-field.mjs";
+import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mjs";
 
 /** @import { EditableDescriptor } from "../core/editable.mjs" */
 
@@ -65,12 +65,13 @@ import { loginFieldReply, openLoginList } from "./login-field.mjs";
  *   | { name: "Vimma:Caret", data: unknown }
  *   | { name: "Vimma:LinkUrls", data: { from?: unknown } | null | undefined }
  *   | { name: "Vimma:Block", data: BlockMessage }
+ *   | { name: "Vimma:LoginList", data: { field?: unknown, frames?: unknown } | undefined }
  *   | { name: "Vimma:PdfZoom" | "Vimma:PdfWhere" | "Vimma:ScrollFraction" | "Vimma:FocusLast"
  *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
- *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards"
+ *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards" | "Vimma:AgentSecretFields"
  *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
  *       | "Vimma:AgentText" | "Vimma:Painted" | "Vimma:LoginField" | "Vimma:LoginOpen"
- *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
+ *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear" | "Vimma:ReportFocus", data?: unknown }}
  *   ChildMessage
  */
 /** @import { BlockMessage } from "./block.mjs" */
@@ -174,6 +175,28 @@ function deepActiveElement(doc) {
   while (el?.openOrClosedShadowRoot?.activeElement) el = el.openOrClosedShadowRoot.activeElement;
   return el;
 }
+
+/**
+ * The nearest dialog around `el`, across shadow roots, when it is an element with the role
+ * `dialog` or `alertdialog` that can take focus and is not editable; else null. A native
+ * `<dialog>` is left out: the
+ * browser's own cancel closes it on Esc wherever focus is in it.
+ * @param {Element} el
+ * @returns {Element | null}
+ */
+function dialogAround(el) {
+  for (let p = parentOf(el); p; p = parentOf(p)) {
+    if (p.localName === "dialog") return null;
+    if (!DIALOG_ROLES.has(roleOf(p))) continue;
+    // An editable dialog would put the tab back in insert on the next key the page gets.
+    if (isEditable(describe(p)).editable) return null;
+    return Services.focus.elementIsFocusable(p, 0) ? p : null;
+  }
+  return null;
+}
+
+/** The ARIA roles of a dialog. */
+const DIALOG_ROLES = new Set(["dialog", "alertdialog"]);
 
 /** @param {Element} el  its first ARIA role token, lower case, or "" */
 const roleOf = (el) => (el.getAttribute("role") ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
@@ -432,6 +455,12 @@ export class VimmaChild extends JSWindowActorChild {
   /** This actor is focusing an element (`i`, a hint): the focus is the user's, not the find's. */
   #focusing = false;
   /**
+   * The dialog Esc's blur is focusing (#blur): its own focusin is a recheck. Another element a
+   * page's handler focuses meanwhile is the page's focus, reported as a focusin.
+   * @type {Element | null}
+   */
+  #dialogFocusing = null;
+  /**
    * An agent's press is running (#press): the page's listeners for its trusted click() run as
    * "handling user input" (EventListenerManager::HandleEventInternal pushes it for every trusted
    * click), so a field they focus would read as the user's. It is the page's (issue #1325).
@@ -641,7 +670,7 @@ export class VimmaChild extends JSWindowActorChild {
             this.#userFields.add(el);
           }
         }
-        this.#report(el, "focusin");
+        this.#report(el, el && el === this.#dialogFocusing ? "recheck" : "focusin");
         return;
       }
       case "keydown": {
@@ -924,7 +953,25 @@ export class VimmaChild extends JSWindowActorChild {
       this.#report(el ?? this.document.body, "focusin");
       return;
     }
-    if (el && el !== this.document.body) /** @type {HTMLElement} */ (el).blur();
+    if (!el || el === this.document.body) return;
+    // In a dialog that can take focus, the dialog keeps it: a dialog that closes on Esc may
+    // listen on itself rather than on the document (Element's search), and the next Esc, which
+    // the page has first, must reach it (docs/specs/insert-focus.md, behaviour 14).
+    const dialog = dialogAround(el);
+    if (dialog) {
+      // Reported as a recheck, which can only leave insert and which the hold of Esc never sets
+      // aside: on a site whose every focus counts as a field (`insert = "always"`), a focusin
+      // would take the tab back to insert at the next key the page gets.
+      this.#dialogFocusing = dialog;
+      try {
+        /** @type {HTMLElement} */ (dialog).focus({ preventScroll: true });
+      } finally {
+        this.#dialogFocusing = null;
+      }
+    } else /** @type {HTMLElement} */ (el).blur();
+    // The page's focus handlers ran: one may have removed this frame, and its actor with it.
+    if (this.#gone) return;
+    if (deepActiveElement(this.document) === el) /** @type {HTMLElement} */ (el).blur();
   }
 
   /**
@@ -1161,12 +1208,22 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#focusInput(msg.data?.count);
       case "Vimma:FocusLast":
         return this.#focusLast();
+      case "Vimma:ReportFocus": {
+        // The parent set aside this document's report of a focus its script made after Esc, and
+        // a key the user pressed into the page has ended that hold: the focus as it is now
+        // decides the mode (docs/specs/insert-focus.md, behaviour 13). Carries no data.
+        const doc = this.document;
+        if (doc.hasFocus()) this.#report(deepActiveElement(doc) ?? doc.body, "focusin");
+        return undefined;
+      }
       case "Vimma:SuggestionsOpen":
         return this.#suggestionsOpen();
       case "Vimma:LoginField":
         return loginFieldReply(this.document);
       case "Vimma:LoginOpen":
         return openLoginList(this.document, (el) => this.#focusAtEnd(el), this.manager);
+      case "Vimma:LoginList":
+        return loginListReply(this.document, msg.data);
       case "Vimma:Edit": {
         // ctrl+w, ctrl+u, ctrl+h after the page left them alone (key-handling-batch § 2): the
         // editor's own command on the focused text field, so undo works.
@@ -1230,6 +1287,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.consoleEntries(msg.data);
       case "Vimma:AgentCards":
         return this.#agent.cards();
+      case "Vimma:AgentSecretFields":
+        return this.#agent.secretFields();
       case "Vimma:AgentTotal":
         return this.#agent.total();
       case "Vimma:AgentOutline":
@@ -1800,7 +1859,9 @@ export class VimmaChild extends JSWindowActorChild {
 
   /**
    * Focuses the visible text field a count picks (`i`, `gi`: the first; `3gi`: the third,
-   * clamped to the last), in document order.
+   * clamped to the last), in document order, among those that can take focus: a
+   * `role=searchbox` that is not a field (`contenteditable="false"`, no `tabindex`) cannot, and
+   * insert with nothing focused would give every key to the page's shortcuts (#2020).
    * @param {number} [count]
    * @returns {boolean} whether one took focus
    */
@@ -1809,13 +1870,13 @@ export class VimmaChild extends JSWindowActorChild {
       (el) =>
         el.localName !== "select" &&
         isEditable(describe(el)).editable &&
-        el.checkVisibility({ visibilityProperty: true }),
+        el.checkVisibility({ visibilityProperty: true }) &&
+        Services.focus.elementIsFocusable(el, 0),
     );
     const el = /** @type {HTMLElement | undefined} */ (
       fields[inputIndex(Number(count) || undefined, fields.length)]
     );
-    if (el) this.#focusAtEnd(el);
-    return !!el;
+    return !!el && this.#focusAtEnd(el);
   }
 
   /**

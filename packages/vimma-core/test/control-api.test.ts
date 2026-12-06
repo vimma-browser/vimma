@@ -4,7 +4,7 @@
 // each limit and each refusal the mutation run (issue #1693) found unpinned. Accepted values sit
 // exactly on a limit; refused ones are one step past it, or of a type a loose check would let in.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.mjs";
 import {
   AGENT_COMMANDS,
   CONTROL_COMMANDS,
@@ -394,13 +394,115 @@ describe("a proposal of a recording (recorded-apis behaviour 16)", () => {
   });
 });
 
-describe("no command starts a recording (recorded-apis behaviour 5)", () => {
-  test("no command of any role or version names a recording", () => {
+// recorded-apis behaviours 46 and 55: only the agent role's agent-api-record names a recording, and
+// the API commands still take no argument that asks for one (docs/security/12-agents-mcp.md M94).
+describe("only agent-api-record names a recording (recorded-apis behaviours 46 and 55)", () => {
+  const record = (args: Record<string, unknown>) => errorsOf(req("agent-api-record", args));
+  const NAME = "name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+  const TAB = "tab must be a tab id (digits)";
+  const STOP = "a stop takes no name and no tab: it ends the recording you started";
+  const ACTION = 'action must be "start" or "stop"';
+
+  test("only agent-api-record names a recording, and only in the agent role", () => {
     const all = [...CONTROL_COMMANDS, ...RESERVED_COMMANDS, ...AGENT_COMMANDS];
-    expect(all.filter((c) => /record/i.test(c))).toEqual([]);
-    expect(errorsOf(req("agent-api-record", { name: "shop" }))[0]).toMatch(
-      /^command must be one of/,
+    expect(all.filter((c) => /record/i.test(c))).toEqual(["agent-api-record"]);
+    expect(AGENT_COMMANDS).toContain("agent-api-record");
+    expect([...CONTROL_COMMANDS, ...RESERVED_COMMANDS]).not.toContain("agent-api-record");
+  });
+
+  test("a start takes a name and a tab, a stop neither, and nothing else is taken", () => {
+    expect(record({ action: "start", name: "shop", tab: "12" })).toEqual([]);
+    expect(record({ action: "stop" })).toEqual([]);
+    expect(record({ action: "start", tab: "12" })).toEqual([NAME]);
+    expect(record({ action: "start", name: "shop" })).toEqual([TAB]);
+    expect(record({ action: "start", name: "Shop", tab: "x" })).toEqual([NAME, TAB]);
+    expect(record({ action: "start", name: "s".repeat(33), tab: "1" })).toEqual([NAME]);
+    expect(record({ action: "start", name: "shop", tab: "1".repeat(21) })).toEqual([TAB]);
+    expect(record({ action: "stop", name: "shop" })).toEqual([STOP]);
+    expect(record({ action: "stop", tab: "12" })).toEqual([STOP]);
+    expect(record({})).toEqual([ACTION]);
+    expect(record({ action: "pause" })).toEqual([ACTION]);
+    for (const key of ["site", "host", "minutes", "requests", "url", "record"]) {
+      expect(record({ action: "start", name: "shop", tab: "1", [key]: "x" }), key).toEqual([
+        `unknown field "args.${key}"`,
+      ]);
+    }
+  });
+
+  test("the browser gets the arguments in the shape it reads, or nothing", () => {
+    expect(
+      parseAgentRequest("agent-api-record", { action: "start", name: "shop", tab: "3" }),
+    ).toStrictEqual({
+      command: "agent-api-record",
+      args: { action: "start", name: "shop", tab: "3" },
+    });
+    expect(parseAgentRequest("agent-api-record", { action: "stop" })).toStrictEqual({
+      command: "agent-api-record",
+      args: { action: "stop" },
+    });
+    expect(parseAgentRequest("agent-api-record", { action: "stop", name: "shop" })).toBeNull();
+    expect(parseAgentRequest("agent-api-record", { action: "start", name: "shop" })).toBeNull();
+  });
+
+  test("its result holds a name, a site, a state, caps and counts, and no value", () => {
+    const started = {
+      recording: "shop",
+      site: "shop.example",
+      state: "recording",
+      minutes: 30,
+      requests: 1000,
+    };
+    const stopped = {
+      recording: "shop",
+      site: "shop.example",
+      state: "stopped",
+      operations: 9,
+      excluded: 3,
+    };
+    expect(result("agent-api-record", started)).toEqual([]);
+    expect(result("agent-api-record", stopped)).toEqual([]);
+    expect(result("agent-api-record", { ...stopped, reason: "time", replace_asked: true })).toEqual(
+      [],
     );
+    expect(result("agent-api-record", { ...stopped, reason: "because" })).toEqual([
+      expect.stringMatching(/^result\.reason must be one of agent, /),
+    ]);
+    expect(result("agent-api-record", { ...stopped, state: "paused" })).toEqual([
+      'result.state must be "recording" or "stopped"',
+    ]);
+    expect(result("agent-api-record", { ...stopped, operations: -1 })).toEqual([
+      "result.operations must be a non-negative integer",
+    ]);
+    // Behaviour 66: the writes left out as telemetry, a count like the others.
+    expect(result("agent-api-record", { ...stopped, telemetry: 4 })).toEqual([]);
+    expect(result("agent-api-record", { ...stopped, telemetry: "4" })).toEqual([
+      "result.telemetry must be a non-negative integer",
+    ]);
+    // Behaviour 69: what the recording did not cover, one line as Vimma wrapped it.
+    const line = wrapUntrusted("9 requests went to a.example, which a recording does not cover");
+    expect(result("agent-api-record", { ...stopped, not_covered: line })).toEqual([]);
+    for (const bad of [
+      "9 requests went to a.example, which a recording does not cover",
+      `${line}${line}`,
+      line.replace(" a.example", "\ra.example"),
+      line.replace(" a.example", "\u2028a.example"),
+      `${UNTRUSTED_OPEN}\n${UNTRUSTED_CLOSE}`,
+      `${UNTRUSTED_OPEN}\n\n${UNTRUSTED_CLOSE}`,
+      { pageData: 1 },
+    ]) {
+      expect(result("agent-api-record", { ...stopped, not_covered: bad })).toEqual([
+        "result.not_covered must be one line inside the untrusted-content delimiters",
+      ]);
+    }
+    expect(result("agent-api-record", { ...stopped, replace_asked: 1 })).toEqual([
+      "result.replace_asked must be a boolean",
+    ]);
+    expect(result("agent-api-record", { ...stopped, body: "{}" })).toEqual([
+      'unknown field "result.body"',
+    ]);
+    expect(result("agent-api-record", { ...started, recording: 1 })).toEqual([
+      "result.recording must be a string",
+    ]);
   });
 
   test("no API command takes an argument that asks for a recording", () => {
@@ -410,6 +512,33 @@ describe("no command starts a recording (recorded-apis behaviour 5)", () => {
     expect(
       errorsOf(req("agent-api-propose", { name: "shop", purpose: "p", only: ["a"], record: true })),
     ).toEqual(['unknown field "args.record"']);
+    expect(
+      errorsOf(req("agent-api-call", { service: "shop", operation: "a", record: true })),
+    ).toEqual(['unknown field "args.record"']);
+  });
+});
+
+// recorded-api-export behaviour 5: only the user's `:api export` writes an export; no command of
+// any role, and no argument of an API command, asks for one or learns of one.
+describe("no command names an export (recorded-api-export behaviour 5)", () => {
+  test("no command of any role or version names an export", () => {
+    const all = [...CONTROL_COMMANDS, ...RESERVED_COMMANDS, ...AGENT_COMMANDS];
+    expect(all.filter((c) => /export|openapi/i.test(c))).toEqual([]);
+  });
+
+  test("no API command takes an argument that asks for an export", () => {
+    for (const [command, args] of [
+      ["agent-api-find", {}],
+      ["agent-api-propose", { name: "shop", purpose: "p", only: ["a"] }],
+      ["agent-api-call", { service: "shop", operation: "a" }],
+      ["agent-api-record", { action: "stop" }],
+    ] as const) {
+      for (const key of ["export", "openapi"]) {
+        expect(errorsOf(req(command, { ...args, [key]: true })), `${command} ${key}`).toContain(
+          `unknown field "args.${key}"`,
+        );
+      }
+    }
   });
 });
 

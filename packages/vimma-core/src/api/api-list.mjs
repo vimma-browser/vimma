@@ -22,9 +22,11 @@ import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
 import { MAX_ONLY_IDS, isOwnHost } from "./recorded-description.mjs";
 import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
+import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { NotCovered } from "./recorded-uncovered.mjs" */
 
 /**
  * One service file, or one tried service (behaviour 34), as ApiHost lists it.
@@ -55,7 +57,7 @@ import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
  *   last good index staying in force, until one succeeds (behaviour 65)
  * @property {number} [unseen]  the operations a refresh added under `only` since the user last
  *   approved (behaviour 56)
- * @property {{ site: string, day: string, excluded: number, stale?: number,
+ * @property {{ site: string, day: string, excluded: number, telemetry?: number, stale?: number,
  *   age?: string | null } | null} [recorded]  a recorded service's or a seen list's site, the day
  *   its recording stopped and the requests it left out (docs/specs/recorded-apis.md behaviours 8
  *   and 14); a kept one's stale operations (behaviour 29) and the age warning of a description 30
@@ -105,9 +107,22 @@ export const SEEN_ID = "seen:";
 /** A seen list's row state (recorded-apis behaviour 14). */
 const SEEN_STATE = "recorded, not kept";
 
+/**
+ * What a row's purpose is shown behind (agent-apis behaviour 36): an agent's proposal, kept and
+ * not yet confirmed or still a try of an agent's, shows it as the agent's words; a service the
+ * user added or confirmed shows it as what the service is for. `by` is Vimma's own record of who
+ * tried it, never the agent's name alone.
+ * @param {ApiListRow} r
+ */
+const purposeLead = (r) =>
+  r.state === "proposed" || r.by?.startsWith("agent ") ? "the agent says" : "for";
+
 /** The requests a recording left out (recorded-apis behaviour 8), or "". @param {number} n */
 const excludedText = (n) =>
   n ? `${n} request${n === 1 ? "" : "s"} not recorded (order or payment)` : "";
+/** The writes a recording left out as telemetry (recorded-apis behaviour 66), or "". */
+const telemetryText = (/** @type {number | undefined} */ n) =>
+  n ? `${n} request${n === 1 ? "" : "s"} not recorded (telemetry)` : "";
 
 /**
  * What a seen list is for and how it goes (recorded-apis behaviours 14, 16 and 20): an agent's
@@ -177,7 +192,7 @@ export function apiItems(rows, today = "") {
       // first-strong isolate (U+2068 to U+2069), so that right-to-left letters in it do not
       // reorder the row's other fields.
       if (typeof r.purpose === "string") {
-        after.push(`for \u2068${JSON.stringify(r.purpose)}\u2069`);
+        after.push(`${purposeLead(r)} \u2068${JSON.stringify(r.purpose)}\u2069`);
       }
       /** @type {string[]} */
       let parts;
@@ -188,7 +203,7 @@ export function apiItems(rows, today = "") {
           shownName(rec.site),
           `recorded ${rec.day}`,
           r.operations ?? "",
-          ...(excludedText(rec.excluded) ? [excludedText(rec.excluded)] : []),
+          ...[excludedText(rec.excluded), telemetryText(rec.telemetry)].filter(Boolean),
           seenUse(shownName(r.name)),
         ];
       } else if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
@@ -487,7 +502,8 @@ export function addQuestion(p, operations, signIn = "no token", outside = 0) {
  *   writes: readonly string[] } }} s
  */
 export function confirmQuestion(s) {
-  const purpose = s.purpose === null ? "" : `for ${JSON.stringify(s.purpose)} · `;
+  // Only a service an agent proposed is confirmed, so its purpose is the agent's words.
+  const purpose = s.purpose === null ? "" : `the agent says ${JSON.stringify(s.purpose)} · `;
   if (s.recorded) {
     const { site, reads, writes } = s.recorded;
     const ids = [
@@ -625,10 +641,15 @@ export function baseQuestion(b) {
  * a seen list), and every seen operation, `approved` false for one outside a kept `only`.
  * A kept one's stale operations (`stale`, behaviour 29) and an old description's age warning
  * (`age`, behaviour 31) are problems of the view.
- * @typedef {{ site: string, day: string, excluded: number, signIn: boolean | null,
+ * @typedef {{ site: string, day: string, excluded: number, telemetry?: number,
+ *   notCovered?: NotCovered | null, signIn: boolean | null,
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
- *   read: boolean, seen: number, approved: boolean }[] }} RecordedView
+ *   read: boolean, seen: number, approved: boolean, accept?: string }[],
+ *   values?: readonly { name: string, value: string, used: boolean }[], more?: number }}
+ *   RecordedView  `values`: the kept values (behaviours 58 and 59), the seen list's or the
+ *   file's, `used` false for one no operation's shape takes; `more`: those past the caps;
+ *   `notCovered`: what the recording did not cover (behaviour 69)
  */
 
 /** One line of the view: a word that says what it is, and its value. */
@@ -692,6 +713,7 @@ export function serviceView(v, today) {
     if (rec.age) problem("age", shownName(rec.age));
     if (v.state === SEEN_STATE) {
       recordedOperations(rec, line);
+      recordedValues(rec, line);
       line("file", `none: ${seenUse(name, { here: true }).replace("; ", " (")})`);
       return { title: `API ${name}`, lines, pick: true };
     }
@@ -768,7 +790,8 @@ export function serviceView(v, today) {
       ? notRead
       : v.purpose === null
         ? "none"
-        : shownName(JSON.stringify(v.purpose)),
+        : `${v.proposed || v.by?.startsWith("agent ") ? "the agent says " : ""}` +
+          shownName(JSON.stringify(v.purpose)),
   );
   const ops = v.operations;
   const cut = ops?.truncated ? ", the description had more" : "";
@@ -785,7 +808,10 @@ export function serviceView(v, today) {
   if (ops?.outside) only += `, ${outsideText(ops.outside)}`;
   line("only", only);
   // recorded-apis behaviour 18: the full seen list stays in the service's view.
-  if (rec) recordedOperations(rec, line);
+  if (rec) {
+    recordedOperations(rec, line);
+    recordedValues(rec, line);
+  }
   // Behaviour 56: by id, which an agent's find shows too, the first SEEN_IDS only, so that a
   // description that adds hundreds does not make one line of thousands of characters.
   const ids = (/** @type {readonly string[]} */ list) =>
@@ -838,7 +864,7 @@ export function serviceView(v, today) {
 
 /**
  * The site and the recording's day and counts at the head of a recorded view (recorded-apis
- * behaviours 8 and 14).
+ * behaviours 8 and 14), and what the recording did not cover (behaviour 69).
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedHead(rec, line) {
@@ -846,16 +872,25 @@ function recordedHead(rec, line) {
   line("site", shownName(rec.site));
   line(
     "recorded",
-    [rec.day, `${grouped(n)} operation${n === 1 ? "" : "s"} seen`, excludedText(rec.excluded)]
+    [
+      rec.day,
+      `${grouped(n)} operation${n === 1 ? "" : "s"} seen`,
+      excludedText(rec.excluded),
+      telemetryText(rec.telemetry),
+    ]
       .filter(Boolean)
       .join(" · "),
   );
+  // Behaviour 69: the hosts in it are held to a host name's characters; escaped all the same.
+  const uncovered = notCoveredText(rec.notCovered);
+  if (uncovered) line("not covered", shownName(uncovered));
 }
 
 /**
  * One line for each seen operation (recorded-apis behaviour 14): its id, method, host and path
  * template, read or write, and how often it was seen; one outside a kept `only` says it is not
- * approved. Each escaped: a page's requests made them.
+ * approved, and one with a kept `Accept` names it (behaviour 56). Each escaped: a page's requests
+ * made them.
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedOperations(rec, line) {
@@ -864,10 +899,37 @@ function recordedOperations(rec, line) {
       "operation",
       shownName(
         `${op.id} · ${op.method} ${op.host}${op.path} · ${op.read ? "read" : "write"} · ` +
-          `seen ${op.seen}${op.approved ? "" : " · not approved"}`,
+          `seen ${op.seen}${op.approved ? "" : " · not approved"}` +
+          // Behaviour 56: the media type a call of it sends, which came from the site's traffic.
+          `${typeof op.accept === "string" ? ` · sends Accept ${op.accept}` : ""}`,
       ),
     );
   }
+}
+
+/**
+ * A kept value's name or value as the view and the picker show it (M90): as it is when made of
+ * an id's characters, else in quotes with its quotes and backslashes escaped and every control,
+ * format and bidi character as `\uXXXX`.
+ * @param {string} s
+ */
+const valueText = (s) =>
+  /^[\w./:[\]$-]+$/.test(s) ? s : `"${shownName(s.replace(/["\\]/g, "\\$&"))}"`;
+
+/**
+ * One line for each kept value (recorded-apis behaviours 58 and 59): its name and value, which
+ * the site's traffic or the user's file gave, escaped as an id is (M90: in quotes when it holds
+ * more than the characters of an id), and marked when no operation's shape takes it; then the
+ * count of values the caps left out.
+ * @param {RecordedView} rec @param {(label: string, text: string) => void} line
+ */
+function recordedValues(rec, line) {
+  const plain = valueText;
+  for (const { name, value, used } of rec.values ?? []) {
+    line("value", `${plain(name)} ${plain(value)}${used ? "" : " · no operation takes it"}`);
+  }
+  if (rec.more)
+    line("values", `${grouped(rec.more)} more value${rec.more === 1 ? "" : "s"} not kept`);
 }
 
 /**
@@ -896,7 +958,8 @@ export const PICK_KEY = "p";
  * the keep can refuse a list a new recording replaced meanwhile.
  * @typedef {{ name: string, site: string, description: RecordedDescription,
  *   rows: readonly PickRow[], selected: number, marked: readonly string[],
- *   reads: readonly string[] }} PickState
+ *   reads: readonly string[], values?: readonly string[] }} PickState  `values`: the kept
+ *   values its keep writes, each as `name value`, shown in the purpose prompt (behaviour 60)
  */
 
 /**
@@ -925,6 +988,7 @@ function pickDetail(op) {
     const fields = Object.keys(op.body.fields);
     if (fields.length) parts.push(`body ${sorted(fields)}`);
   } else if (op.body?.type === "other") parts.push(`body ${op.body.contentType}`);
+  if (typeof op.accept === "string") parts.push(`sends Accept ${op.accept}`);
   // A page's requests made every part of it (the spec's "A page can plant only shapes").
   return shownName(parts.join(" · "));
 }
@@ -932,9 +996,12 @@ function pickDetail(op) {
 /**
  * The picker of the seen list `name` (recorded-apis behaviour 20), nothing marked.
  * @param {string} name @param {RecordedDescription} description
+ * @param {{ headers: readonly (readonly [string, string])[],
+ *   defaults: readonly (readonly [string, string | number | boolean])[] } | null} [values]
+ *   the seen list's kept values, which its keep writes (behaviour 60)
  * @returns {PickState}
  */
-export function pickState(name, description) {
+export function pickState(name, description, values = null) {
   const rows = description.operations.map((op) => {
     const relabel = relabelRefusal(op);
     /** @type {string | null} */
@@ -952,7 +1019,22 @@ export function pickState(name, description) {
       detail: pickDetail(op),
     };
   });
-  return { name, site: description.site, description, rows, selected: 0, marked: [], reads: [] };
+  // Shown as a question shows them: each name and value escaped, the defaults first.
+  const cut = (/** @type {string} */ s) => valueText(s.length > 48 ? `${s.slice(0, 47)}…` : s);
+  const kept = [
+    ...(values?.defaults ?? []).map(([k, v]) => `${cut(k)} ${cut(String(v))}`),
+    ...(values?.headers ?? []).map(([k, v]) => `${cut(k)} ${cut(v)}`),
+  ];
+  return {
+    name,
+    site: description.site,
+    description,
+    rows,
+    selected: 0,
+    marked: [],
+    reads: [],
+    ...(kept.length ? { values: kept } : {}),
+  };
 }
 
 /**
@@ -1033,9 +1115,15 @@ export function pickKey(state, key) {
   return null;
 }
 
+/** @param {number} n @param {string} noun */
+const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
+
 /**
  * The label of `k`'s purpose prompt (recorded-apis behaviour 20): the service and what the keep
- * holds, a write the user labelled counted as a read, as the keep's notice counts it.
+ * holds, a write the user labelled counted as a read, as the keep's notice counts it. The values
+ * the keep writes go on the line above it (pickKeptValues), so that this line keeps its room for
+ * the purpose however many there are; it counts them, so that the count shows however far that
+ * line scrolls.
  * @param {PickState} state
  */
 export function pickKeepLabel(state) {
@@ -1044,13 +1132,27 @@ export function pickKeepLabel(state) {
   const kept = state.rows.filter((r) => marked.has(r.id));
   const nReads = kept.filter((r) => r.read || reads.has(r.id)).length;
   const nWrites = kept.length - nReads;
-  /** @param {number} n @param {string} noun */
-  const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
   const what = [
     ...(nReads ? [counted(nReads, "read")] : []),
     ...(nWrites ? [counted(nWrites, "write")] : []),
   ].join(", ");
-  return `keep ${shownName(state.name)} (${what}) for: `;
+  const values = state.values?.length ?? 0;
+  const above = values ? ` · ${counted(values, "value")} above` : "";
+  return `keep ${shownName(state.name)} (${what}${above}) for: `;
+}
+
+/**
+ * The line above `k`'s purpose prompt (recorded-apis behaviour 60): every value the keep writes,
+ * each escaped as a question shows it, or "" when the seen list kept none. Every one, where a
+ * question lists six and counts the rest, because no question follows the picker's keep and
+ * `:mcp request` shows a proposal's whole, not a picker's.
+ * @param {PickState} state
+ */
+export function pickKeptValues(state) {
+  const values = state.values ?? [];
+  return values.length
+    ? `keeps ${counted(values.length, "value")} the site sent every time: ${values.join(", ")}`
+    : "";
 }
 
 /**

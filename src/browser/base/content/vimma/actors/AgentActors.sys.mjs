@@ -94,10 +94,12 @@ export const AgentActors = {
    * holds the reply.
    * @param {HintTarget} target
    * @param {{ submit: { method: string, action: string } | null, href: string | null,
-   *   until: number }} asked  `until`: ms since the epoch; the child clicks nothing later
+   *   until: number, typed?: number }} asked  `until`: ms since the epoch; the child clicks
+   *   nothing later; `typed`: the generation of the document's typed fields the question showed
+   *   (docs/specs/agent-typed-sends.md Y4)
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
-  async agentActivate(target, { submit, href, until }) {
+  async agentActivate(target, { submit, href, until, typed }) {
     if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
@@ -109,6 +111,7 @@ export const AgentActors = {
         submit,
         href,
         until,
+        ...(typed === undefined ? {} : { typed }),
       });
       return reply === "ok" || reply === "changed" ? reply : "gone";
     } catch {
@@ -312,17 +315,18 @@ export const AgentActors = {
    * `vimma_console` (docs/specs/mcp-forms.md F22, F24): the first `frames` frames are asked, each
    * in its own process, for its newest `max` entries after `since` and how many more it holds.
    * The answer is the child's, which the caller checks entry by entry. A frame that has no actor
-   * (a data: or blob: document), fails or does not answer within `ms` answers nothing.
+   * (a data: or blob: document), fails or does not answer within `ms` answers nothing; a frame
+   * `skip` names is not asked and does not count.
    * @param {MozBrowser} browser
    * @param {number} ms
-   * @param {{ since: number, max: number, frames?: number }} ask
+   * @param {{ since: number, max: number, frames?: number,
+   *   skip?: (bc: BrowsingContext) => boolean }} ask
    * @returns {Promise<{ entries: unknown[], omitted: number }[]>}
    */
-  async agentConsole(browser, ms, { since, max, frames: most = 100 }) {
-    const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? []).slice(
-      0,
-      most,
-    );
+  async agentConsole(browser, ms, { since, max, frames: most = 100, skip }) {
+    const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
+      .filter((bc) => !skip?.(bc))
+      .slice(0, most);
     /** @type {number | undefined} */
     let timer;
     /** @type {Promise<null>} */
@@ -549,19 +553,30 @@ export const AgentActors = {
    * Whether any frame of `browser` shows a payment card field (docs/specs/mcp-checkpoints.md C6),
    * payment providers' frames of other sites included: each frame answers in its own process.
    * A frame that fails or does not answer within `ms` counts as one, so that a doubt asks; one
-   * that navigated away mid-check, or has no actor (a data: or blob: document), does not.
+   * that navigated away mid-check, or has no actor (a data: or blob: document), does not. With
+   * `lateMs` (the recorder's call, docs/specs/recorded-apis.md behaviour 8), a frame still to
+   * answer at `ms` is waited for that much longer before it counts, and its answer then counts
+   * as any other; a frame that goes away at any time, or no frame to ask, counts as one, since
+   * a doubt costs the recorder only a request left out, where it would cost the agent a question.
    * @param {MozBrowser} browser
    * @param {number} ms
+   * @param {{ lateMs?: number }} [options]
    * @returns {Promise<boolean>}
    */
-  async agentCards(browser, ms) {
+  async agentCards(browser, ms, { lateMs = 0 } = {}) {
     const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
-    /** @type {number | undefined} */
-    let timer;
-    /** @type {Promise<"late">} */
-    const late = new Promise((resolve) => {
-      timer = setTimeout(resolve, ms, "late");
-    });
+    const doubt = lateMs > 0;
+    /** @type {number[]} */
+    const timers = [];
+    const after = (/** @type {number} */ wait) =>
+      /** @type {Promise<"late">} */ (
+        new Promise((resolve) => {
+          timers.push(setTimeout(resolve, wait, "late"));
+        })
+      );
+    const late = after(ms);
+    /** @type {Promise<"late"> | null} the second wait, from the first frame found late */
+    let later = null;
     try {
       const answers = await Promise.all(
         frames
@@ -570,14 +585,61 @@ export const AgentActors = {
             const actor = actorFor(bc);
             if (!actor) return false;
             try {
-              const r = await Promise.race([actor.sendQuery("Vimma:AgentCards"), late]);
+              const query = actor.sendQuery("Vimma:AgentCards");
+              let r = await Promise.race([query, late]);
+              if (r === "late" && doubt) {
+                r = await Promise.race([query, (later ??= after(lateMs))]);
+              }
               return r !== false;
             } catch {
-              return false; // the frame navigated or its process went away
+              return doubt; // the frame navigated, its process went away or its check threw
             }
           }),
       );
-      return answers.includes(true);
+      return answers.includes(true) || (doubt && answers.length === 0);
+    } finally {
+      for (const t of timers) clearTimeout(t);
+    }
+  },
+
+  /**
+   * The password and payment card fields any frame of `browser` shows, for the words of a show's
+   * or a payment's question (docs/specs/agent-task-sites.md T7). A frame that fails or does not
+   * answer within `ms` adds nothing: the words warn, and no step waits on them.
+   * @param {MozBrowser} browser
+   * @param {number} ms
+   * @returns {Promise<{ password: boolean, card: boolean }>}
+   */
+  async agentSecretFields(browser, ms) {
+    const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
+    /** @type {number | undefined} */
+    let timer;
+    /** @type {Promise<null>} */
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    try {
+      const answers = await Promise.all(
+        frames
+          .filter((bc) => bc.currentWindowGlobal)
+          .map(async (bc) => {
+            try {
+              const r = await Promise.race([
+                actorFor(bc)?.sendQuery("Vimma:AgentSecretFields"),
+                late,
+              ]);
+              return r && typeof r === "object"
+                ? /** @type {{ password?: unknown, card?: unknown }} */ (r)
+                : null;
+            } catch {
+              return null; // the frame navigated or its process went away
+            }
+          }),
+      );
+      return {
+        password: answers.some((a) => a?.password === true),
+        card: answers.some((a) => a?.card === true),
+      };
     } finally {
       clearTimeout(timer);
     }
@@ -660,6 +722,30 @@ export const AgentActors = {
     try {
       const raw = await actorFor(browser.browsingContext)?.sendQuery("Vimma:AgentTotal");
       return parsePayInfo({ texts: [], total: raw ?? undefined })?.total ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * What the agent's fills left in the document of `target` (docs/specs/agent-typed-sends.md
+   * Y1), checked like any reply from a content process; null when the frame does not say.
+   * @param {HintTarget} target
+   * @returns {Promise<(import("../core/agent-checkpoint.mjs").SentFields & { gen: number })
+   *   | null>}  `gen`: the generation of the document's typed fields, which the click names
+   */
+  async agentTyped(target) {
+    if (target.bc.currentWindowGlobal !== target.wg) return null;
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "typed",
+        gen: target.gen,
+        id: target.id,
+      });
+      const fields = parseSentFields(raw);
+      const gen = /** @type {{ gen?: unknown }} */ (raw)?.gen;
+      if (!fields || typeof gen !== "number" || !Number.isSafeInteger(gen) || gen < 0) return null;
+      return { ...fields, gen };
     } catch {
       return null;
     }

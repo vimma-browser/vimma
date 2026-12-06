@@ -171,6 +171,16 @@ pub enum ToolCall {
         purpose: String,
         only: Option<Vec<String>>,
     },
+    /// docs/specs/recorded-apis.md behaviour 46: a start names a service and one of the
+    /// caller's tabs, whose site Vimma reads; a stop names neither.
+    ApiRecord(RecordAction),
+}
+
+/// What `vimma_api_record` asks for (recorded-apis behaviour 46).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordAction {
+    Start { name: String, tab: String },
+    Stop,
 }
 
 /// A JSON object an API call passes on as it came (its `args` and `body`), which the browser

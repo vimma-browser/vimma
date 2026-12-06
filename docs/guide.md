@@ -932,11 +932,17 @@ left it. Insert entered with `i` or `gi` lasts until `Esc`, even if the page mov
 going to the page. Insert entered by clicking or tabbing into a field follows the focus: when
 focus leaves the text fields, the tab is back in normal. After `Esc`, a page cannot put you back
 in insert on its own: a dialog that pulls focus back into its field leaves the tab in normal,
-and you return to typing with `i`, a click into the field or `Tab`.
+and you return to typing with `i`, a click into the field or `Tab`. A key Vimma has no binding
+for, typed into such a field (a chat box that keeps its focus), also takes you back to typing:
+it lands in the field and the keys after it follow.
 
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
-or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus.
+or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. In a
+dialog, `Esc` leaves focus on the dialog rather than the page behind it, so a second `Esc`
+closes a dialog that listens for it itself, such as a chat app's search. `i`,
+`gi` and `Esc` typed in quick succession, or sent by a script, keep their order: `gi` then `Esc`
+ends in normal mode with no field focused, and `Esc` then `i` ends in the field, ready to type.
 
 While one of Firefox's menus is open (a context menu, a toolbar button's menu, a `<select>`
 list), every key is the menu's, as in Firefox: an underlined letter runs its item (`p` on a
@@ -1059,8 +1065,10 @@ Link hints let you click without the mouse. `f` puts a short label on everything
 screen: links, buttons, form fields, and elements the page made clickable (ARIA buttons, tabs and
 menu entries, elements with a click handler), also inside web components and in frames from other
 sites. Each entry of an open menu gets its own label, also when the page puts a click handler on the
-list around them. Things off screen, hidden or covered by something else (a fixed header, a cookie
-banner) get no label. Type a label to pick its target: a link is followed, a button is pressed, a
+list around them, and so does each row or pill of a chat app's lists that shows the pointing-hand
+cursor, though the page handles their clicks on the list. Controls with rounded or clipped
+corners get labels too. Things off screen, hidden or covered by something else (a fixed header, a
+cookie banner) get no label. Type a label to pick its target: a link is followed, a button is pressed, a
 text field gets focus and the tab is in insert mode, and a list box (`<select>`) opens its list.
 The page takes your label as your click: a link that opens a new tab opens it, and a button that
 opens a window or goes full screen does so, without Firefox's pop-up blocker stepping in. Labels
@@ -1759,6 +1767,13 @@ teal-black.
   as Vimma does. On Omarchy they follow your Omarchy theme's dark or light. Firefox's Settings →
   General → Website appearance, set to Dark or Light, wins over Vimma for web pages; Automatic
   (the default) leaves them to Vimma.
+- An add-on's toolbar popup (a password manager's vault, uBlock Origin's panel) follows it as
+  well: it opens in a panel with the theme's surface, edge and square corners, and the add-on is
+  told whether Vimma shows dark or light, so an add-on with a dark mode shows it while Vimma is
+  dark, on Omarchy too. Website appearance does not change these popups, as in Firefox, where
+  they follow the toolbar; with your system's high-contrast setting on, they keep Firefox's
+  high-contrast colours. What is inside the popup is the add-on's own page in its own colours:
+  Vimma does not recolour another add-on's page.
 
 **The built-in palette.** Vimma has one built-in palette, `"vimma"` (`[theme] name` in
 [config.toml](#configtoml), the default), in a dark and a light variant. `[theme.colors]`
@@ -2688,7 +2703,10 @@ steps and tokens, `◇ built-in 14/100 · 212k tok`, even with the window closed
 
 Under the task's grant, steps run without asking. Paying, sending a form with text or personal
 details ([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page, saving a
-file and the downloads that always ask still ask. While the window is open on the conversation,
+file and the downloads that always ask still ask, and so does the first address the agent writes
+on a site the task has not used ([What a grant covers](#what-a-grant-covers)): name the shop or
+site in your message (`do my weekly shop at shop.example`) and it asks nothing for it. While the
+window is open on the conversation,
 the question shows in a bordered slot above the input; otherwise it waits on the question line
 (`◇ agent 1?`), where `ctrl+b shift+a` opens it.
 
@@ -2817,6 +2835,9 @@ agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `
 
 Each conversation has its own tabs in the agent workspace (those it opened, those you gave it,
 and those its pages opened); it cannot see another conversation's tabs or an MCP agent's.
+It works in one tab where it can: it loads each next page into the tab it already uses, opens
+another only to see two pages at once, and closes the tabs it opened before it ends the task,
+except one it leaves for you to see or finish, such as a checkout to pay, which it names.
 
 - **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
   workspace, where it is reopened in the conversation's own container, without its history and
@@ -2899,13 +2920,19 @@ Conversations survive a restart: your messages, the agent's replies, a short sum
 task (its outcome, steps, tokens and the sites it loaded), the provider and the model. They are
 encrypted with the key Firefox keeps for saved payment cards, which lives in your desktop keyring
 through libsecret (on macOS, in the Keychain), so a copied profile does not reveal them; on a
-Linux system without libsecret it lives in the profile, protected as saved passwords are.
+Linux system without libsecret it lives in the profile, protected as saved passwords are. When
+you come back to a conversation, the model reads its earlier replies as Vimma's notes, marked as
+replies that may quote web pages, so that a page read last week does not speak as the agent
+this week.
 
 - **The task's record.** Under each summary, one line for each checkpoint you answered, such as
   `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
   or `save a .csv file: yes`, and one for each [API](#apis-for-agents) write the agent sent with
   your yes, with the service's answer: `POST api.github.com/repos/o/r/issues/12/labels → 200`
-  (`→ no reply` when none came). A write you refused has a line too, ending in `: no`. A write's
+  (`→ no reply` when none came). The writes a [standing allowance](#apis-for-agents) (`m`)
+  sent are one line with their count, such as
+  `POST api.github.com/repos/{owner}/{repo}/issues/{issue_number}/labels: 7 writes under m, all → 200`.
+  A write you refused has a line too, ending in `: no`. A write's
   line names its method, host and path, never the query or what it sent; a write that never left
   Vimma for another reason has none. A checkpoint's line is written
   when you answer, so it survives a crash too, and a write's when its call ends; a task keeps at
@@ -3053,9 +3080,11 @@ model = "Qwen/Qwen3-14B"
   tools allow, so give a local model at least 32,768.
 - **Speed.** That shortest path takes 23 tool calls for ten items, and a model takes more. A
   model turn reads the whole conversation, so Vimma's instructions tell the model to put steps
-  that do not depend on each other in one turn: every item's search, then every basket button.
-  The calls of a turn still run one at a time, each asked and limited on its own, and a question
-  in the middle of a turn holds back the calls after it until you answer.
+  that do not depend on each other in one turn, such as several API calls. They also tell it to
+  work in one tab, loading each item's search into the tab it already uses, so a shopping list
+  leaves you one tab rather than one per item. The calls of a turn still run one at a time, each
+  asked and limited on its own, and a question in the middle of a turn holds back the calls after
+  it until you answer.
 
 The [model bench](agent-bench.md) is what Vimma knows about models, measured on one laptop CPU
 without a GPU. There, qwen2.5 at 1.5B and 7B completed no list, a 27B model reached the time
@@ -3145,6 +3174,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.           |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -3276,7 +3306,7 @@ messages mean.
   inside the AppImage, and `Vimma.app/Contents/MacOS/vimma-ctl` on macOS. A link to it on your
   `PATH` does not count. For a build from source, set the pref `vimma.agent.cli.vimmaCtl` in
   `about:config` to the full path of the `vimma-ctl` you built
-  (`tools/vimma-ctl/target/release/vimma-ctl`).
+  (`tools/vimma-ctl/target/release/vimma-ctl`); `npm start` builds it and sets the pref for you.
 - Agent CLIs are on by default. Setting `vimma.agent.cli.enabled` to `false` in `about:config`
   turns them all off: none is listed, set up or started.
 
@@ -3794,13 +3824,15 @@ with the rest of your computer.
   itself; a change through an API; and saving a file, among others. A grant
   given for a read therefore also means "let it fetch any address", and an address can carry what
   the agent has read elsewhere. `a always here` on a form's question lets that button on that site
-  send its later forms without asking until the grant ends, whatever text or personal details they
-  carry; a payment, a password, card, one-time-code or file field, a form with more than 64 fields
-  besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a form
+  send up to 50 later forms without asking until the grant ends, whatever text or personal details
+  they carry; a payment, a password, card, one-time-code or file field, a form with more than 64
+  fields besides hidden ones, a value too long for Vimma to read whole (over 1024 characters), or a
+  form
   whose fields Vimma could not read still asks. A checkout Vimma does not recognise as one (no
   card field on screen and a button worded otherwise, such as `Continue` or an icon) runs under the
-  grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)),
-  and so does a button whose script sends data without a form.
+  grant like any other click ([what counts as paying](#checkpoints-sending-a-form-and-paying)).
+  A button whose script sends data without a form asks as a form does once the agent has typed
+  text or personal details into the page.
   Every call under a grant shows a notice and a row in
   `:mcp log`, so you can see where it went. A bare `a` lasts until the agent quits, which can be
   hours: give a grant for a task you are watching, a count (`15a`) when you want it to lapse by
@@ -4006,8 +4038,14 @@ inside an embedded frame that updates the page around it reads as no change.
   words are in a text field rather than a search field (`type=search`). The instructions limit this
   to searches; other forms ask as [Checkpoints](#checkpoints-sending-a-form-and-paying) says.
 - **Several steps at once are still asked one by one.** The instructions also tell an agent to
-  send steps that do not depend on each other in one turn, such as each item's search in its own
-  tab. Each of those calls is asked, limited and logged as if it came alone.
+  send steps that do not depend on each other in one turn, such as several API calls. Each of
+  those calls is asked, limited and logged as if it came alone.
+- **One tab by default.** The instructions tell an agent to load each next page into the tab it
+  already uses (`vimma_open` with that tab), to open another tab only when it needs two pages at
+  once, such as to compare them, and to close the tabs it opened (`vimma_close_tab`) once done
+  with them and before it ends the task, except one it leaves for you to see or finish, such as a
+  checkout to pay, which it names. You have one place to watch and fewer tabs to clean up, and a
+  site gets one page at a time from the agent.
 - **A click that may pay asks every time** too: on a page that shows a payment card field, or
   on a button that says it pays (`Pay now`, `Place order`, `Vahvista tilaus` and the like),
   even when the button sends no form.
@@ -4015,9 +4053,15 @@ inside an embedded frame that updates the page around it reads as no change.
   `the page tried to submit a form to example.com; Vimma stopped it`, and asks you properly by
   clicking the form's submit button. Your own submissions in an agent tab, and those of a page
   the agent has not touched, go through. A button whose script sends data without a form (with
-  `fetch`) cannot be told apart from any other button by what it sends: under a grant the agent
-  can press it unasked, with a notice and a row in `:mcp log`, unless its words or the page's
-  card fields say it may pay.
+  `fetch`) cannot be told apart from any other button by what it sends, so Vimma looks at what
+  the agent typed into the page: after the agent typed text or personal details there, a click
+  on a button that is not a form's, or on a link that leads nowhere but runs the page's script,
+  asks as such a form would, showing what was typed
+  (`▲ … wants to send what it typed: "Save" on shop.example  street "…"`), with
+  `a always here` for that button on that site, which covers its next 50 sends as on a form;
+  once you allow it, those values do not ask again. A search box (`type=search`) and a small
+  quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
+  as soon as it changes is not covered.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
   tab for you; the agent only learns its text, as untrusted content.
 - **A grant covers clicks** (not submissions or payments): each shows
@@ -4209,9 +4253,11 @@ The agent gets three tools: `vimma_api_find` finds an operation, `vimma_api_call
 first uses it.
 
 With no service in force (none kept and on, and none being tried), the tools find nothing but
-a [recording](#recording-a-sites-api) you have not kept yet, and Vimma's own agent is offered
-them only while such a recording waits, for a task sent with `Enter` while agents are on
-([below](#keeping-what-an-agent-proposes)). An MCP agent can still propose a service, whose
+a [recording](#recording-a-sites-api) you have not kept yet. Vimma's own agent is offered them
+only while such a recording waits, for a task sent with `Enter` while agents are on
+([below](#keeping-what-an-agent-proposes)), or while its conversation is
+[recording a site](#telling-an-agent-to-record-a-sites-api) or has a recording of its own
+waiting to be proposed. An MCP agent can still propose a service, whose
 description Vimma reads before it asks you. `[mcp] api_propose = "off"` in `config.toml` refuses
 every proposal before anything is read or asked; with that and no service file, agents have no
 API and Vimma downloads no description.
@@ -4476,6 +4522,7 @@ never asks for your primary password or keyring.
 | `:api log <name>`                   | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
 | `:api record <name>`                | Asks, then records the site of the current agent tab ([below](#recording-a-sites-api)).                |
 | `:api record stop`                  | Ends the recording and lists what it saw.                                                              |
+| `:api export <name>`                | Writes a recorded service as an OpenAPI document to your download folder (recorded APIs only).         |
 | `:mcp request`                      | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
 ##### The list and a service's view
@@ -4700,7 +4747,17 @@ without a question, as long as each is shaped like the one you saw:
 
 - the same body fields and query parameters;
 - every path argument but the last as it was (here `o/r`);
-- the last path argument (here `issue_number`) and the values are free;
+- the last path argument (here `issue_number`) and the text values are free;
+- a yes/no value (`true`, `false`) and an empty one (`null`) stay as they were;
+- a number up to 999 stays between 0 and 10, or twice the one you saw when that is more (a
+  quantity of 6 allows up to 12); the numbers of one field in a list of lines add up to that
+  bound together;
+- a list stays a list of at most 10 elements, or twice as many as you saw, and an object stays
+  an object;
+- no new yes/no value or number appears where the one you saw had none;
+- for an API recorded from a site's own requests, a value of one word stays one word of about
+  its length, with no other marks than the ones it had, so an id field never gets text with
+  spaces or new punctuation;
 - a body may be at most twice as long, or 2,000 characters.
 
 **What you are allowing.** Those requests are ones you do not see before they are sent, chosen by
@@ -4712,7 +4769,13 @@ other labels on other issues of that repository.
 - in a notice, `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`;
 - in a `:mcp log` row and a line of Vimma's chat;
 - in the status bar, which shows the writes left (`▲ github issues/add-labels 7 left`);
-- in `:mcp`, which lists each allowance.
+- in `:mcp`, which lists each allowance;
+- in the question before a payment, which counts them:
+  `… on shop.example · 43 writes ran under m`, or, when the payment is on another site,
+  `… on pay.example · 43 writes ran under m on shop.example`; while that question waits, a write
+  the allowance would cover asks instead;
+- in a conversation's record, as one line with their count and replies:
+  `POST shop.example/api/basket/lines: 43 writes under m, all → 200`.
 
 A write that does not fit asks as any write does, and the allowance stays for those that do.
 Covered writes count towards the [write limit](#limits-on-api-calls), and one over it is refused
@@ -4818,7 +4881,7 @@ against the 5 saves a minute and 50 a connection that a file Vimma's own agent s
 An agent that finds a service's description can propose it, saying what it means to do with it:
 
 ```text
-▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · purpose "list the pets that are sold"   t try until this agent quits · k keep · n no
+▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · the agent says "list the pets that are sold"   t try until this agent quits · k keep · n no
 ```
 
 The proposal asks every time, and your answer picks how long the service lasts:
@@ -4854,9 +4917,10 @@ and after it ended, until Vimma quits, so you can decide once the task is done.
   they keep, such as `87 of 1,281 operations ("issues", "/repos/{owner}/{repo}/labels")`.
 - A proposal of more than 100 operations is refused before you are asked, and the agent is told
   the description's tags so it can choose fewer.
-- The purpose comes last on the line, in quotes, after what Vimma itself checked, so that the
-  agent's words cannot pass for the address or the count. It is shown only to you, in the
-  question and in `:api`, and never goes back to an agent.
+- The purpose comes last on the line, in quotes behind `the agent says`, after what Vimma itself
+  checked, so that the agent's words cannot pass for the address or the count. It is shown only
+  to you, in the question and in `:api` (as the agent's words until you confirm the service),
+  and never goes back to an agent.
 
 **A proposed service reads only until you have looked at it.** `proposed = true` marks a
 service an agent proposed. While the line is there:
@@ -4876,7 +4940,7 @@ with the same description and `base` and the tags or paths to add. The question 
 widening adds to what is in force, and what the service may do as its file says:
 
 ```text
-▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · purpose "label the stale pull requests too"   t try until this agent quits · n no
+▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · the agent says "label the stale pull requests too"   t try until this agent quits · n no
 ```
 
 - **A widening is always a try.** `t` gives that agent the wider service until it disconnects,
@@ -4905,17 +4969,19 @@ page, an element list and a click, and you answer two or three questions for the
 
 It takes three steps, the first two once for a site:
 
-1. **You record.** In a tab of the agent workspace, signed in on the site, run
-   `:api record shop`, use the site as you would for the task (search, open a product, add it
-   to the basket), and run `:api record stop`.
+1. **You record**, or tell an agent to ([below](#telling-an-agent-to-record-a-sites-api)). In a
+   tab of the agent workspace, signed in on the site, run `:api record shop`, use the site as
+   you would for the task (search, open a product, add it to the basket), and run
+   `:api record stop`.
 2. **An agent proposes** the few operations its task needs, Vimma's own or one connected over
    MCP, and you answer one question; `k` keeps them. Or you pick them yourself, with no agent.
 3. **Later tasks call them.** Reads run under the agent's grant. A change asks you, and `m` on
    its question allows 50 more of the same operation.
 
-Vimma keeps the shapes of the requests (their names, types and structure), not the values
-that went through them, and a call uses the sign-in you made on the site yourself. Only you
-start a recording and keep what it saw; no agent or page can.
+Vimma keeps the shapes of the requests (their names, types and structure) and, of the values
+that went through them, only the few the site sends every time, which you see before they are
+kept. A call uses the sign-in you made on the site yourself. Only your `y` starts a recording,
+also when an agent asks for one, and only you keep what it saw; no page can.
 
 Recording, and an agent's proposal of a recording, need agents turned on (`:mcp on`); picking
 the operations yourself does not, and Vimma's own agent calls a kept service without it. The
@@ -4936,19 +5002,21 @@ Go to the agent workspace (`:ws agent`), open the site and sign in. Then:
 letter, as for any [service](#the-service-file). Vimma asks first, in its own prompt line:
 
 ```text
-Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
+Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
 ```
 
 `y` starts the recording, and the status bar of every window shows `● rec shop 9`, with the
 number of operations seen so far, for as long as anything is observed. Now use the site, by
-hand or by letting an MCP agent drive its pages. A conversation of Vimma's own agent works in
-a container of its own, which a recording does not observe.
+hand or by letting an agent drive its pages. The recording observes every agent tab on the
+site: the agent workspace's own and those of each conversation of
+[Vimma's own agent](#vimmas-own-agent), so tabs an agent opens meanwhile are recorded too, but
+never your other workspaces or a private window.
 
 - **Do each thing the agent should do later:** a search, a product page, the basket, adding a
   product, changing a quantity.
 - **Do it with three different items** where an address names the item in words. Vimma tells
   the fixed parts of an address from the changing ones by seeing them change; a part with
-  digits in it is taken as changing at once. A word seen in an address fewer than three times
+  digits in it is taken as changing at once, except an API version such as `v2`. A word seen in an address fewer than three times
   is kept as part of the address ([below](#what-is-recorded)).
 - **Leave out the checkout.** Requests that read as ordering or paying are not recorded
   (below), so there is nothing to gain from going there.
@@ -4964,16 +5032,47 @@ with a notice that names the reason, when:
 Quitting Vimma ends it too, and what it saw goes with it.
 
 One recording runs at a time. `:api record` is refused, with the reason, in a tab outside the
-agent workspace, in a tab that belongs to a conversation of
-[Vimma's own agent](#vimmas-own-agent), on a page that is not `https` or is on a local address,
-in a private window, while agents are off, and for a name that another service already has.
+agent workspace and the conversations of Vimma's own agent, on a page that is not `https` or is
+on a local address, in a private window, while agents are off, and for a name that another
+service already has.
+
+##### Telling an agent to record a site's API
+
+Tell the agent in words, for example "search the shop for oat drink and record the site's API
+while you do it": an agent connected over MCP, or a conversation of
+[Vimma's own agent](#vimmas-own-agent). The agent opens the site and asks for the recording with
+`vimma_api_record`; Vimma asks you every time, also under a grant. For Vimma's own agent the
+question waits in its conversation for as long as the task runs:
+
+```text
+▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
+```
+
+- **`y` starts it.** The status bar shows `● rec shop 9` while it runs. It records what your
+  own recording would ([above](#recording)), in every agent tab.
+- **`n`** refuses it, and the agent is not asked again about that site until its task or
+  connection ends. `a`, `m`, `x` and a count are no answer.
+- The recording ends when the agent stops it, when its task ends or it disconnects, when you
+  type `:api record stop`, and at its caps. It does not end when a tab closes or with
+  `:mcp revoke`.
+- The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
+  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
+  own agent is given the API tools from the step after its recording starts, and in the
+  conversation's later tasks while that recording waits to be proposed, so "propose what you
+  recorded" in a new message works too.
+- Everything else is as for your own recording: [what is recorded](#what-is-recorded), the
+  [proposal](#keeping-what-an-agent-proposes) with its values and `r`, and
+  [tokens the site derives](#tokens-the-site-derives).
+
+An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
+conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
+yourself with `:api record <name>` on a tab of the agent workspace or of a conversation.
 
 ##### What is recorded
 
-Vimma watches only the requests that the site's own pages make with scripts, in the agent
-workspace's own tabs (not a conversation's), to the site itself (`shop.example` and the hosts under
-it), and only those
-answered with JSON. Images, documents, fonts, requests to other sites, and everything in your
+Vimma watches only the requests that the site's own pages make with scripts, in the agent tabs
+(the agent workspace's and each conversation's), to the site itself (`shop.example` and the
+hosts under it), and only those answered with JSON. Images, documents, fonts, requests to other sites, and everything in your
 other workspaces and in private windows are never looked at.
 
 From each such request it keeps a shape:
@@ -4984,12 +5083,18 @@ From each such request it keeps a shape:
   the reply, three levels deep;
 - for GraphQL, the operation's name and type, its variables' names and types, the hash of a
   stored query, and the query's text when it holds no value of its own;
-- the names of the headers the page's script set.
+- the names of the headers the page's script set, and the `Accept` type it asked for when that
+  is not the browser's default.
 
-**Values are not kept:** no query or body value, no reply, no cookie, token or header value.
-What the site sent and received stays in memory while the recording runs and is dropped when it
-stops; it never reaches a file, a log, an agent or a model. The one exception is a word in the
-address itself: a part of the path made of letters only, such as `oat` in `/search/oat`, is
+**Values the site sends every time** are the only values kept: a header or parameter value
+that the page sent unchanged in at least three requests and that does not look like a sign-in,
+an account or a person's details, such as a store's id or the build number of the site's
+script, without which a shop may answer "Client version is too old". No other query or body
+value, no reply, and no cookie or token is kept. What the site sent and received stays in
+memory while the recording runs and is dropped when it stops; it never reaches a log, an agent
+or a model, and a kept value reaches a file only through your keep
+([below](#keeping-what-an-agent-proposes)). The other exception is a word in the address
+itself: a part of the path made of letters only, such as `oat` in `/search/oat`, is
 kept as it is, and shows in the operation's id, until the recording has seen three different
 words in that place. That is what the three items above are for; look through the seen list
 before you keep anything from it.
@@ -5001,6 +5106,23 @@ request gets no name, so nothing can ask for it later. The list only counts them
 `3 requests not recorded (order or payment)`. The words are a list, mostly English: a shop
 that names its order request otherwise has it recorded as a write, which still asks before it
 is sent ([known limits](limits.md#agents-mcp)).
+
+**Telemetry is left out too.** A write whose address reads as tracing, analytics or a beacon
+(words such as trace, metric, beacon, sentry, analytics, collect or pixel), or is mostly random
+letters and digits, leaves no shape and is counted apart:
+`4 requests not recorded (telemetry)`.
+
+**What a recording does not cover.** Some sites send their results as pages (HTML, or a
+framework's React Server Components) or search on another company's server. A recording cannot
+use those, and its stop says so, as `:api`'s view of it does:
+
+```text
+recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover
+```
+
+An agent then uses the site's pages for that part. Of a request to another host Vimma reads only
+the host's name and whether the reply was JSON, never what was sent, and the name alone cannot
+tell a search from a tracker.
 
 Requests to the same address pattern are one **operation**, with an id made from it:
 `get-api-products-p1` for `GET /api/products/{p1}`, `post-api-basket-lines`,
@@ -5022,15 +5144,15 @@ Ask an agent for the task: "add my usual groceries to the basket at shop.example
 the seen list, and proposes the operations it needs with one line that says what for:
 
 ```text
-▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-api-search, get-api-basket (reads); post-api-basket-lines (writes, asked) · for "weekly groceries"   t try until this agent quits, reads only · k keep, writes on · n no
+▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-api-search, get-api-basket (reads); post-api-basket-lines (writes, asked) · keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104 · the agent says "weekly groceries"   t try until this agent quits, reads only · k keep, writes on · n no
 ```
 
-The question names the site and every operation by id, reads first, and the agent's own words
-last, in quotes. It asks every time, under any grant.
+The question names the site and every operation by id, reads first, then the values a keep
+writes, and the agent's own words last, in quotes. It asks every time, under any grant.
 
 | Answer | What it does                                                                                    |
 | ------ | ----------------------------------------------------------------------------------------------- |
-| `k`    | Keeps those operations in a file. Writes among them are on, and each one still asks.            |
+| `k`    | Keeps those operations and values in a file. Writes among them are on, and each one still asks. |
 | `t`    | Lets that agent read through them until it quits (or in that conversation); nothing is written. |
 | `n`    | Keeps nothing; the seen list stays.                                                             |
 
@@ -5049,6 +5171,21 @@ kept shop: 2 reads, 1 write · each write asks, and m on its question allows 50 
   shows what it adds. That is always a try; `:api keep shop` then writes it.
 - **Read the list before `k`.** `k` turns on the writes the question lists. Each still asks
   before it is sent, and `:api set shop write off` refuses them all.
+- **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
+  When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
+  such as search, filter or suggest, with no word of a change, an order or an account, and
+  only successful replies that created nothing), the question names it apart with its method
+  and path and offers `r`:
+
+  ```text
+  ▲ claude-code proposes shop (recorded) on shop.example · 3 of 9 operations: get-product (reads); post-api-basket-items (writes, asked); post-api-product-search-p1 POST /api/product-search/{p1} (a search sent by POST: a write, asked, unless kept as a read) · the agent says "weekly groceries"   t try until this agent quits, reads only · r keep, the search as a read, writes on · k keep, writes on · n no
+  ```
+
+  `r` keeps the service as `k` does and labels those searches reads, so the agent searches
+  without a question from then on; other writes still ask. `k` keeps the searches as writes.
+  Look at the method and path before you press `r`: a `POST` that changes something would then
+  run unasked. The agent never chooses which operations are offered.
+
 - **Vimma's own agent** proposes as an MCP agent does: in a conversation with a model, a task
   sent with `Enter` is offered the API tools while a recording waits to be kept, and its `t`
   reads in that conversation (`t try in this conversation, reads only`). A task sent with
@@ -5072,7 +5209,8 @@ You can keep operations without an agent. In `:api`, press `Enter` on the seen l
 `r` is for a request that only reads although it is not a `GET`, such as a search sent by
 `POST`: labelled a read, it runs under the grant instead of asking each time. Only you can give
 that label, here, while you look at the operation's shape. A `DELETE`, `PUT` or `PATCH` and a
-GraphQL mutation cannot be labelled, and an operation's id cannot be renamed.
+GraphQL mutation cannot be labelled, and an operation's id cannot be renamed. The values a keep
+writes are listed above the prompt for what the operations are for, since no question follows.
 
 ##### The recorded service's files
 
@@ -5086,9 +5224,16 @@ site = "shop.example"
 purpose = "weekly groceries"
 only = ["get-api-search", "get-api-basket", "post-api-basket-lines"]
 write = true
+
+[headers]
+X-Shop-Build = "25104"
+
+[defaults]
+storeId = "K204"
 ```
 
-and `apis/shop.recorded.json`, the recorded shapes with the day of the recording.
+and `apis/shop.recorded.json`, the recorded shapes with the day of the recording, which holds
+no value.
 
 | Key               | What it sets                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------- |
@@ -5100,8 +5245,12 @@ and `apis/shop.recorded.json`, the recorded shapes with the day of the recording
 | `write_allowance` | `false` never offers `m` on a write's question.                                                |
 | `shared_sign_in`  | Whether conversations use the agent workspace's sign-in ([below](#whose-sign-in-a-call-uses)). |
 | `purpose`         | What the service is for, as the proposal said or you typed.                                    |
+| `[headers]`       | Values the site sent every time in a header, sent with the operations whose page sent them.    |
+| `[defaults]`      | Values the site sent every time as a parameter, sent when the agent leaves that parameter out. |
 
-A recorded service has no `spec`, `base`, `auth`, token or `[headers]`: it signs in with the
+`:api` shows the kept values in the service's view. You can correct one by hand, such as a
+build number that went stale; the agent is told only that Vimma sends a recorded value, never
+the value. A recorded service has no `spec`, `base`, `auth` or token: it signs in with the
 cookies of the container the call is made in, so `:api token shop` is refused.
 `:api set shop write on|off`, `write_allowance on|off`, `shared_sign_in on|off`, `off` and `on`
 work as for any service; `:api rename` and `:api refresh` do not, because the description is a
@@ -5172,8 +5321,10 @@ a second, and a service makes at most 200 a day.
 ##### Tokens the site derives
 
 Many sites want a fresh anti-forgery (CSRF) token with each change, which their pages read from
-a cookie or from an earlier reply. While recording, Vimma notices where such a header's value
-came from, and keeps only that: the header's name with the cookie's name, or with the field of
+a cookie or from an earlier reply, and some hand out values such as a basket's id that a read
+returns. While recording, Vimma notices where such a header's or parameter's value came from,
+when the page sent it in at least three requests and each time it equalled a cookie or a field
+of an earlier read, and keeps only that: the name with the cookie's name, or with the field of
 another operation's reply, such as the field `csrfToken` of `get-api-session`.
 
 - **Fetched fresh, never stored.** For each call that needs one, Vimma reads the cookie, or
@@ -5182,8 +5333,10 @@ another operation's reply, such as the field `csrfToken` of `get-api-session`.
 - **The agent never sees it.** The value is in no result, and when an agent itself calls the
   read it comes from, that field is left out of the reply.
 - **The question says so.** A write that needs such a read names it
-  (`with a token from get-api-session`). The read counts as one read, and `:mcp log` lists it
-  as Vimma's own.
+  (`with a token from get-api-session`, or `· with p1 from get-cart` for a parameter). The read
+  counts as one read, and `:mcp log` lists it as Vimma's own.
+- **A parameter is fetched only under a grant,** before the call's question, so that the
+  question shows the whole address; an agent without a grant has to pass the value itself.
 - **When it cannot be fetched,** the call fails and the agent is told to use the site's pages.
   That also happens on a site whose page computes or signs the value, which Vimma does not
   imitate.
@@ -5231,9 +5384,10 @@ A site changes its pages when it likes, and its requests with them. Vimma notice
 recorded operation no longer fits:
 
 - **Stale.** An operation is marked stale when a reply with the kind of status it was recorded
-  with is not JSON (an HTML page where data was) or lacks a top-level field that every recorded
-  reply had, when the site no longer knows the GraphQL query it sends, or when three replies in
-  a row have another kind of status than recorded. A stale operation is refused before anything
+  with is not JSON (an HTML page where data was), when the site no longer knows the GraphQL
+  query it sends, or when three replies in a row have another kind of status than recorded or
+  lack a top-level field that every recorded reply had (a missing field counts only for an
+  operation the recording saw three times or more). A stale operation is refused before anything
   is sent, the agent goes back to the site's pages, and `:api` shows `stale (2 operations)`.
 - **One error is not enough.** A single reply with an error status, such as a 404 for a product
   that is gone or a 502 page while the site is down, marks nothing: it counts towards the three
@@ -5258,8 +5412,10 @@ recorded operation no longer fits:
   labelled a read with `r` loses that label when its operation changed, went away or is new
   in this recording, because a changed request may no longer only read: the question lists
   them after `no longer labelled reads:`, `y` removes them from `read_ops`, and they ask as
-  writes again until you add them back to `read_ops` in the service file. `n` keeps the old
-  description.
+  writes again until you add them back to `read_ops` in the service file. The question also
+  lists each value the site sent every time that is new or changed, with the old value
+  (`X-Shop-Build 25311 (was 25104)`), and `y` writes those lines; it removes none, since a
+  line may be your own. `n` keeps the old description.
 
 - **Older than 30 days.** `:api` and every question of the service's calls then say
   `recorded 34 days ago; record it again with :api record shop`. Calls keep working.
@@ -5294,11 +5450,13 @@ recording that runs keeps the caps it started with.
   cannot reach the local network either, until Vimma quits.
 - **Nothing in the background.** A recorded service is called only during a task you started:
   no schedule, no refresh, no call while no agent works.
-- **Shapes on disk, not values.** The files hold shapes, ids, your purpose and a date; the one
-  word of an address that can stay is described [above](#what-is-recorded).
-- **Nothing an agent can turn on.** No agent, page or agent tool starts a recording, keeps
-  operations, presses `m`, or changes `write`, `write_allowance` or `shared_sign_in`. An agent
-  that closes the tab a recording started on ends the recording, as any close of that tab does.
+- **Shapes on disk, and only the values you saw.** The files hold shapes, ids, your purpose, a
+  date and the values the site sent every time that a question or the picker showed you; the
+  one word of an address that can stay is described [above](#what-is-recorded).
+- **Nothing an agent can turn on.** No agent, page or agent tool starts a recording without
+  your `y`, keeps operations, presses `m`, or changes `write`, `write_allowance` or
+  `shared_sign_in`. An agent that closes the tab your recording started on ends it, as any
+  close of that tab does.
 - **No defeating a site's protection.** Vimma does not reproduce a signature a site's script
   computes, a device fingerprint or a challenge's answer; such a site fails the first call and
   the agent uses its pages.
@@ -5306,6 +5464,42 @@ recording that runs keeps the caps it started with.
 A site may not allow automated use at all, whatever the pace, and may restrict an account for
 it. Vimma says so before each recording; whether to record a site is your call.
 [Known limits](limits.md#agents-mcp) lists what these rules do not catch.
+
+##### Exporting a recorded API as OpenAPI
+
+`:api export <name>` writes what Vimma recorded of a site's API as an OpenAPI 3.1 document, so
+that you can read it in any OpenAPI tool, call the same requests from a script or another
+client, or keep it beside your own code when the site is yours. It works for a kept recorded
+service and for a recording shown as `recorded, not kept`, once that recording has stopped:
+
+```text
+exported shop: 14 operations to "shop.openapi.json" in ~/Downloads · 2 left out (GraphQL)
+```
+
+- **Where it goes.** The file goes to your download folder as `<name>.openapi.json`, readable by
+  you alone, and is listed in the downloads picker. A second export never replaces the first: it
+  is `shop.openapi (1).json`.
+- **What it holds.** The shapes the recording kept, as the request and reply schemas: paths,
+  parameter and field names and their JSON types. No value of any request or reply is in it,
+  and nothing of your service file (its purpose, `only`, or the values in `[headers]` and
+  `[defaults]`). A header the site derives, such as an anti-forgery token, is a required
+  parameter that names where its value comes from.
+- **What is left out.** GraphQL operations, which OpenAPI cannot name one by one, and an
+  operation whose method and path another host already has. The notice counts them and the
+  file lists them under `x-vimma-left-out`.
+- **Read it before you pass it on.** A recording can keep a name that is data, such as a user
+  name kept as a path segment, and the site may not allow automated use of what the file
+  describes. Only you can export, and Vimma sends the file nowhere.
+
+To call a site whose API also takes a token, or needs no sign-in, as a published service, name
+the file as its `spec`. Its requests carry no cookie; with your session on the site, the
+recorded service itself is the way.
+
+```toml
+# ~/.config/vimma/apis/shop-api.toml
+spec = "~/Downloads/shop.openapi.json"
+base = "https://shop.example"
+```
 
 #### Keeping agents out of your Vimma profile
 
@@ -5429,12 +5623,24 @@ ending the one in force:
   ([Checkpoints: sending a form and paying](#checkpoints-sending-a-form-and-paying)): a payment
   spends your money, and a form that sends a message, a name, an address, a password or a file
   is where sign-ups and messages happen. A form that sends only the page's own values, such as a
-  basket's product and quantity, runs under the grant like any other click. Three gaps:
-  `a always here` on a form's question lets that button on that site send its later forms without
-  asking until the grant ends; a button whose script sends data without a form is an ordinary
-  click, whatever it sends; and a checkout Vimma does not recognise as one runs under the grant
-  ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
+  basket's product and quantity, runs under the grant like any other click; so does a button whose
+  script sends what the agent typed without a form, judged by the same rule. Two gaps:
+  `a always here` on a form's question lets that button on that site send up to 50 later forms
+  without asking until the grant ends; and a checkout Vimma does not recognise as one runs under the
+  grant ([What is not recognised](#checkpoints-sending-a-form-and-paying)).
+- **An address on a site the task has not used**: the first time the agent opens an address it
+  wrote itself, types into a page, or names a service's description on a site outside its task,
+  the question names the site (`· a site this task has not used`), and `y allow this site` lets
+  the agent use that site until the grant ends; `n` refuses it. An address is the agent's own
+  text, so it could carry what the agent has read; a link the page offers carries none, and the
+  agent follows links without asking. A task starts with the sites you named in your message or
+  gave it a tab of, the addresses you answered yes to, the sites of your
+  [APIs](#apis-for-agents) and your default search engine, so a shop you name asks nothing more.
+  A redirect of the agent's own page load to another site is stopped; the agent may open that
+  address, which asks.
 - **Showing you a page** ([Showing you a page](#showing-you-a-page)): it changes what you see.
+  The question also says when the page is on a site the task has not used and when it asks for
+  a password or a payment card; so does the question before paying.
 - **Running one of your bookmarklets**
   ([Running one of your bookmarklets](#running-one-of-your-bookmarklets)): its code can do
   anything the page can.
@@ -5480,8 +5686,9 @@ grant it had:
   sends no password, card, one-time-code or file field and that Vimma read whole ends its hint
   with `a always here` (`y send it · a always here · n stop`). `a` sends this form and lets the same
   button (the same text, sending to the same address) on the same site send its form without asking
-  until the grant ends, for example a basket button whose form also sends a delivery postcode. The
-  notice says `allowed "Lisää" on shop.example for this grant`, and `:mcp log` marks the row
+  until the grant ends, up to 50 times, for example a basket button whose form also sends a
+  delivery postcode; the next send after those asks again and offers `a` again. The notice says
+  `allowed "Lisää" on shop.example for 50 sends in this grant`, and `:mcp log` marks the row
   `allowed (checkpoint, for the grant)`. A payment never offers `a`, nor does a form with a value
   too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
@@ -5512,8 +5719,12 @@ grant it had:
   `place order`, `confirm order`, `complete purchase` and their Finnish, Swedish, German, French
   and Spanish counterparts (`maksa`, `osta`, `tilaa`, `vahvista tilaus`, `betala`, `köp`,
   `jetzt kaufen`, `zahlungspflichtig bestellen`, `payer`, `commander`, `pagar`, `comprar`, …),
-  as whole words. A button such as `Buy now` that only leads to a checkout asks too; that costs
-  one key. Adding to a basket (`Add to basket`, `Lisää ostoskoriin`) does not ask.
+  and the words of a purchase's last step such as `place my order`, `complete checkout`,
+  `vahvista ostos`, `slutför beställning`, `bestellung abschicken`, `confirmer le paiement` and
+  `confirmar compra`, as whole words. A button such as `Buy now` that only leads to a checkout
+  asks too; that costs one key. A shop's way to its checkout (`Checkout`, `Siirry kassalle`,
+  `Zur Kasse`) does not ask by its words: the step that pays does. Adding to a basket
+  (`Add to basket`, `Lisää ostoskoriin`) does not ask.
 - **What is not recognised.** A page that hides its checkout: no card field on screen and a
   button worded otherwise (`Continue`, an icon with no name). A load of another site is not
   stopped, so a payment provider's or bank's own page, reached through such a button, stops the

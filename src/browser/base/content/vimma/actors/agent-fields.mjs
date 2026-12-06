@@ -1231,6 +1231,27 @@ export function cardFieldShown(doc) {
 }
 
 /**
+ * Whether `doc` shows a password field (docs/specs/agent-task-sites.md T7): an input of type
+ * password, or one whose autocomplete names a password, that the page shows.
+ * @param {Document} doc
+ */
+export function passwordFieldShown(doc) {
+  return controlsIn(doc, doc).some((el) => {
+    if (!isHTML(el, "input")) return false;
+    let auto = "";
+    try {
+      auto = String(autocompleteOf(el) ?? "");
+    } catch {
+      // no autocomplete to read: judged by its type
+    }
+    if (el.type !== "password" && !auto.endsWith("-password")) return false;
+    if (!el.checkVisibility({ visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+}
+
+/**
  * The text of the nearest element before `el` in reading order that states a total (C7), or of
  * the last one in the document when there is no `el` (a key step). Elements with many children
  * or much text are containers and are skipped, so the quote is the line that states it; an
@@ -1446,6 +1467,81 @@ export function sentFieldsOf(el, by, skip) {
  * @typedef {{ name: string, value?: string, secret?: true, file?: true, opaque?: true,
  *   text?: true, identity?: true, cut?: true }} SentEntry
  */
+
+/**
+ * The value a typed field holds now: an input's or textarea's value, an editable element's text.
+ * @param {Element} el
+ */
+export function typedValueOf(el) {
+  const field = isHTML(el, "input") || isHTML(el, "textarea") ? el : null;
+  return String(field ? field.value : (el.textContent ?? ""));
+}
+
+/**
+ * What an agent typed into the fields `els` of one document that a page's script, rather than a
+ * form, may send (docs/specs/agent-typed-sends.md Y1): each field still in the document and not
+ * empty, by its name, with its value as it is now, marked as M28 marks a form's fields: `text`
+ * for a textarea, a text-like input other than `type=search` or an editable element, `identity`
+ * for a person's identity, contact or address (by `type=email` or `tel`, the autocomplete name or
+ * form autofill's address heuristics, whose failure marks every field), and `cut` for a value
+ * longer than is read. Boxes and options a click sets are not typed text and are left out.
+ * A field whose value is the one a click the user allowed sent (`sent`, Y4) is left out.
+ * @param {Element[]} els @param {WeakMap<Element, string>} [sent]
+ * @returns {{ fields: SentEntry[], hidden: 0, more: number }}
+ */
+export function typedEntriesOf(els, sent = new WeakMap()) {
+  const live = els.filter((el) => el.isConnected && sent.get(el) !== typedValueOf(el));
+  /** @type {Set<Element>} */
+  const identity = new Set();
+  for (const c of live) {
+    if (!isHTML(c, "input") && !isHTML(c, "textarea")) continue;
+    if (c.type === "email" || c.type === "tel") identity.add(c);
+    try {
+      if (IDENTITY_FIELDS.includes(String(c.getAutocompleteInfo()?.fieldName ?? ""))) {
+        identity.add(c);
+      }
+    } catch {
+      identity.add(c);
+    }
+  }
+  const first = live.find((c) => isHTML(c, "input"));
+  if (first) {
+    try {
+      const formLike = lazy.AutofillFormFactory.createFromField(first);
+      for (const d of lazy.FormAutofillHeuristics.getFormInfo(formLike, false) ?? []) {
+        const names = /** @type {unknown[]} */ ([]).concat(d?.fieldName ?? []);
+        if (d.element && names.some((n) => lazy.FormAutofillUtils.isAddressField(n))) {
+          identity.add(d.element);
+        }
+      }
+    } catch (e) {
+      console.error("vimma agent-checkpoint: form autofill heuristics", e);
+      for (const c of live) identity.add(c);
+    }
+  }
+  /** @type {SentEntry[]} */
+  const fields = [];
+  let more = 0;
+  for (const c of live) {
+    const input = isHTML(c, "input") ? c : null;
+    if (input?.type === "checkbox" || input?.type === "radio" || isHTML(c, "select")) continue;
+    const area = isHTML(c, "textarea") ? c : null;
+    const whole = typedValueOf(c);
+    if (!whole) continue;
+    if (fields.length >= SENT_MAX) {
+      more++;
+      continue;
+    }
+    const named = input?.name || area?.name || c.id || c.getAttribute("aria-label") || c.localName;
+    /** @type {SentEntry} */
+    const out = { name: cap(named, TEXT), value: cap(whole, VALUE) };
+    if (area || !input || TEXT_TYPES.has(input.type)) out.text = true;
+    if (identity.has(c)) out.identity = true;
+    if (whole.length > VALUE) out.cut = true;
+    fields.push(out);
+  }
+  return { fields, hidden: 0, more };
+}
 
 /** The child's caps on an outline reply: core page-parts.mjs's OUTLINE_REPLY_CAPS. */
 const OUTLINE = Object.freeze({ entries: 2000, forms: 256, fields: 2048, type: 32 });

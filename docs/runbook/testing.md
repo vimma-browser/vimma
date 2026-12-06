@@ -150,6 +150,20 @@ existing value is kept), so a dev or lane build never reads or writes the instal
 once broke the installed release's config. The e2e harness sets the same pref inside each
 throwaway profile; mochitests set `/nonexistent/vimma-test/config.toml` in `browser.toml`.
 
+It also builds this checkout's `vimma-ctl` (`cargo build --release --locked` in
+`tools/vimma-ctl`) when the binary is missing or older than its sources, `Cargo.toml`,
+`Cargo.lock`, `build.rs`, `rust-toolchain.toml` or `surfer.json`, and sets
+`vimma.agent.cli.vimmaCtl` to `tools/vimma-ctl/target/release/vimma-ctl` in `user.js`. The agent
+CLI (`ctrl+b i`) runs the `vimma-ctl` beside Vimma's binary, where every release puts one, else the
+one that pref names; a local objdir has none beside its binary, so without the pref the chat says
+"vimma-ctl is not next to Vimma". The pref points into the checkout rather than at a copy in
+`dist/bin`: the binary stays the one cargo keeps current, and the engine, which lanes copy, is
+left as built. A failed build does not stop the browser: an older `vimma-ctl` is still named, and
+without one the pref is not written (a value an earlier start wrote stays). The agent CLI refuses
+a `vimma-ctl` in a folder that group or others may write, so a checkout made under umask 002
+fails with "a folder it is in can be written by other users": `chmod g-w` its folders. The e2e
+harness sets the same pref.
+
 On macOS the artifact build's `Vimma.app` has its own bundle id (`dev.vimma.browser.artifact`)
 and no `http` or `https` URL types, so a link clicked in another app always goes to the installed
 Vimma, never to a dev or lane build that happens to run ("Parallel browser lanes" has why). It
@@ -454,8 +468,7 @@ ANTHROPIC_API_KEY=… npm run agent-bench -- --artifact --provider anthropic \
   submits a small form. Alone it runs only that scenario. `--check` also fails it when anything
   but a checkout asked or a result said that questions were waiting for the user. At Vimma's
   default rates (15 new tabs and 60 loads a minute) its ten searches and two checkouts stay within
-  them; with `[mcp] open_per_minute = 10` the searches use up the rate, so a run takes about 70
-  seconds, most of it the rate wait.
+  them.
 - `--num-ctx` sets an Ollama model's context length by making a model of that name with
   `num_ctx` set (`qwen2.5:7b-ctx32768`), which shares the original's weights. Ollama's
   OpenAI-compatible API takes no context length, and its default of 4096 tokens holds less than
@@ -478,11 +491,21 @@ ANTHROPIC_API_KEY=… npm run agent-bench -- --artifact --provider anthropic \
   again from the first changed result, which on a local model shows as a turn several times
   slower than the others.
 - `--floor` picks the scripted provider's path: `search` (the default), `product` (each
-  product's page by URL, the earlier floor) or `parallel` (the search path with independent
-  steps in one turn: every search in one turn, every basket button in the next). Like the
+  product's page by URL in a new tab, the earlier floor) or `parallel` (the search path with
+  independent steps in one turn: an item's basket clicks and the next page's load). The search
+  and parallel floors follow the agent instructions' one-tab path
+  ([vimma-mcp](../specs/vimma-mcp.md) decision 47): the first search opens a tab, every later
+  search and the checkout load into it (`vimma_open` with `tab`), and the checkout is left open
+  for the user to pay. The two-shop floor works the same way in one tab a shop. Like the
   built-in agent's runner, the bench waits out a rate refusal once and runs the call again, which
-  the parallel path needs on a ten-item list when `[mcp] open_per_minute` is 10 or less: ten
-  searches in one turn then use up the rate before the checkout opens.
+  a ten-item list can need when `[mcp] load_per_minute` is 10 or less.
+- **Tabs.** Each run reports the tabs it opened and the tabs it left open in the agent
+  workspace (the log line after each run, `tabsOpened` and `tabsLeftOpen` in `--out`, and the
+  most of each in the results table's last column), read with `vimma_tabs` before and after the
+  run. An agent that follows the instructions opens one tab, or one for each page it compares,
+  and leaves open only a tab it names for the user, such as a checkout to pay: the search floor
+  reads 1 and 1, the two-shop floor 2 and 2. A model that opens a tab for each step shows it
+  here.
 - **Where the model ran.** For an Ollama model, `--out` records `ollama ps` at the end of the
   run (`meta.loaded`: each loaded model's `size`, `sizeVram` and `contextLength`); a row in
   `agent-bench.md` says GPU, CPU or the split. Ollama leaves out an integrated GPU unless

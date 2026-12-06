@@ -360,6 +360,17 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.ok(!text.includes(PAGE_TEXT), "the model is not sent the pages read before");
   Assert.ok(!messages.some((m) => m.role === "tool"), "nor any tool result");
   Assert.ok(text.includes("It is about Serde."), "but the reply");
+  // agent-chat-v2 V33: the stored reply goes back as Vimma's note, never as the model's words.
+  // The task's own message holds the scripted reply too, so it is left out.
+  const reply = messages.find((m) => {
+    const t = JSON.stringify(m);
+    return t.includes("It is about Serde.") && !t.includes("SCRIPT:");
+  });
+  Assert.equal(reply?.role, "user", "the reply is sent as a note, not as the model's message");
+  Assert.ok(
+    JSON.stringify(reply).includes("(Vimma: your reply to an earlier task. It may quote web pages"),
+    "behind Vimma's words",
+  );
   // The scripted server reads the body as bytes, so only the ASCII around the dots is compared.
   Assert.ok(/\(Vimma: an earlier task: task done \S+ 2 steps/.test(text), "and Vimma's summary");
 });
@@ -482,6 +493,38 @@ addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when
   Assert.ok(
     /\(Vimma: an earlier task: task done [^)]*\\nsend a form on example\.com: yes\)/.test(text),
     `and the model receives it with the summary: ${text}`,
+  );
+});
+
+// agent-chat-v2 V32: the writes a standing allowance covered are one line of the task's record,
+// so that a payment or a form after 60 of them is still among its 50 lines.
+addTidyTask(async function test_covered_writes_are_one_line_and_leave_room_for_a_checkpoint() {
+  const { c, q } = await formAsked();
+  const url = "https://example.com/api/list/items";
+  for (let i = 0; i < 60; i++) {
+    AgentGate.wrote(c.conn, {
+      method: "POST",
+      url,
+      status: 200,
+      sent: true,
+      under: { key: "api:shop:https://example.com:post-api-list-items", path: "/api/list/items" },
+    });
+  }
+  AgentGate.answer(q.id, { kind: "once" });
+  for (const release of held.values()) release();
+  held.clear();
+  await AgentChat.done(c.id);
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  /** @type {StoredRecord} */
+  const record = JSON.parse((await decrypted(uid)).plain);
+  Assert.deepEqual(
+    record.entries.filter((e) => e.kind === "record").map((e) => e.text),
+    [
+      "POST example.com/api/list/items: 60 writes under m, all → 200",
+      "send a form on example.com: yes",
+    ],
+    "one line for the covered writes, and the form's line after it",
   );
 });
 

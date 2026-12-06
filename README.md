@@ -40,8 +40,8 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   card field), sees a page as a screenshot, reads its errors, and shows you a page when it wants
   you to look. Paying and sending a form with text or personal details are checkpoints, asked
   under any grant: the question shows what the form sends, or the button, the site and the total
-  the page states. A form button you answer with `a always here` sends without asking until the
-  grant ends.
+  the page states. A form button you answer with `a always here` sends up to 50 more times
+  without asking, until the grant ends.
 - **An agent of its own:** `ctrl+b i` opens a chat window where you write a task and watch every
   step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one by API key, or the
   Claude Code, Codex or Gemini CLI you already have, on its own login and plan. It works only in

@@ -254,7 +254,7 @@ add_task(
           `spec | ${SERVICE}?description`,
           "auth | token, sent as Authorization: Bearer",
           "token | entered 2026-12-01, expires 2027-02-27",
-          'purpose | "list the pets"',
+          'purpose | the agent says "list the pets"',
           "only | 3 of 3 operations (pet)",
           "write | on",
           "write_allowance | on: m on a write's question allows 10 more of its operation under a grant",

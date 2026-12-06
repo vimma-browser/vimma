@@ -12,13 +12,15 @@ embed.
   well-formed descriptor **must** be dropped; a report changes only its own tab's mode.
   [`only_the_focused_frame_may_report`](../../tests/browser/browser_vimma_insert_scroll.js),
   [`malformed_descriptors_are_dropped`](../../tests/browser/browser_vimma_insert_scroll.js)
-- K2. After `i` or `gi`, a page **must not** turn the user's keys into Vimma commands by moving
-  focus: only `Esc` or another top document ends that insert (a page restored from the
-  back-forward cache is the same document).
+- K2. After `i`, `gi` or the login key's focus on a login field (spec
+  [keyboard-logins](../specs/keyboard-logins.md), decision 4), a page **must not** turn the
+  user's keys into Vimma commands by moving focus: only `Esc` or another top document ends that
+  insert (a page restored from the back-forward cache is the same document).
   [`after_i_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`after_i_the_page_blurring_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`after_gi_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`explicit_insert_ends_with_the_page`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`explicit_insert_ends_with_the_page`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`after_the_key_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_login_fill.js)
 - K3. `i` **must** focus only a field of its own tab: the field the user last used, asked of the
   frame and document that reported it (still in the tab, not discarded, same inner window), which
   focuses only a connected, visible, editable element of that document; otherwise the top frame's
@@ -28,23 +30,42 @@ embed.
   [`i_falls_back_to_the_first_field_when_the_last_is_gone`](../../tests/browser/browser_vimma_insert_focus.js)
 - K4. After `Esc`, a page **must not** put the tab back in insert by focusing a field other than
   while it handles the user's input, and a focus report sent before the `Esc` **must not** undo
-  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, a run of an
-  extension's command or button through `runAddonTarget`) or another top document ends this. A
-  key the user pressed after `Esc`, that a page in a content process handled before the blur
+  it; only the user's next action (a click, a key the page gets, `i`, `gi`, a hint, the login
+  key when it focuses a login field or runs a manager, a run of an extension's command or button
+  through `runAddonTarget`) or another top document ends this. When a key the page gets (not
+  `Esc`) ends it after the hold set aside a focus report, the parent asks the focused frame for
+  its focus again, and that report decides the mode as any focus report does, so a field the
+  page focused meanwhile takes the keys after that key. Esc's blur may leave focus on a role dialog around
+  the focused element instead of the body (insert-focus behaviour 14), only one that can take
+  focus and is not editable, and that focus is reported as a recheck, which can only leave
+  insert and which the hold never sets aside. A key the user pressed after `Esc`, that a page in a content process handled before the blur
   arrived, keeps the focus it gave (insert-focus behaviour 8), and its
   focus is reported under the same rule. A key typed before `Esc` that such a page has not run
   yet runs before the blur (behaviour 10); focus reports sent meanwhile carry the older blur
-  generation and do not undo normal mode. This holds for an uncompromised content process: a report's `user` and
+  generation and do not undo normal mode. `Esc` in normal mode, which the page has first, also
+  ends an insert that a key pressed before it (`gi`) entered before the page's reply, and leaves
+  only the insert and focus of `i` or `gi` pressed after it; both are decided from the parent's
+  own key order. This holds for an uncompromised content process: a report's `user` and
   `gen` fields and `Vimma:Click` come from the content process, so a compromised one can do what
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`a_run_ends_the_hold_of_esc`](../../tests/browser/browser_vimma_addon_run.js),
+  [`after_esc_the_key_puts_typing_in_the_field`](../../tests/browser/browser_vimma_login_fill.js),
+  [`after_esc_the_key_runs_the_manager_and_its_field_takes_the_keys`](../../tests/browser/browser_vimma_login_fill_addons.js),
   [`after_esc_on_a_trapping_page_i_click_and_tab_enter_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_right_after_tab_into_a_cross_origin_frame_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_after_esc_on_a_busy_page_keeps_its_focus`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_before_esc_on_a_busy_page_is_blurred`](../../tests/browser/browser_vimma_insert_focus.js),
   [`a_key_right_after_esc_on_a_busy_page_still_blurs`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`keys_right_before_esc_on_a_busy_page_reach_the_field`](../../tests/browser/browser_vimma_insert_focus.js)
+  [`keys_right_before_esc_on_a_busy_page_reach_the_field`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`gi_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_and_i_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_esc_closes_a_dialog_that_listens_on_itself`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_in_an_editable_dialog_leaves_no_editable_focus`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`esc_in_a_dialog_on_an_always_site_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
+  [`a_field_the_dialog_hands_focus_to_takes_the_keys_after_a_page_key`](../../tests/browser/browser_vimma_insert_focus.js)
 - K5. Vim's text-field keys ([key-handling-batch](../specs/key-handling-batch.md) § 2) **must**
   act only on a key the user pressed, in insert mode or in a focused chrome field, and in a page
   only after the page left the key alone. `ctrl+j` and `ctrl+m` press a trusted `Enter` from the
@@ -265,10 +286,15 @@ embed.
   behaviour 10 and decisions 9 and 17). The parent **must** check every reply
   (`parseFrameHintsReply`: exactly those keys, at most 500 targets, unique ids, finite
   rectangles and a known kind; anything more refuses the whole reply), and asks the actor only
-  for the user's own `f`, never for an agent's collection (M92) or for a hint action that needs
-  an address or text; no other module names the actor. The main content actor still never
+  for the user's own `f`, and for the user's login key on a password manager's open list, where
+  it asks only that manager's frames under the focused field ([05-add-ons](05-add-ons.md), A7), never for an agent's
+  collection (M92) or for a hint action that needs an address or text; no other module names
+  the actor. The main content actor still never
   attaches to `moz-extension:` documents (K7). Frame targets carry no text, so a filter of hints
-  by their text never reaches them. Accepted, as for a pointer: a page that hides the
+  by their text never reaches them. An element of the frame found only by its listeners, half or more of whose box the
+  targets inside it cover, gets no label of its own (`containers`), so a label presses the
+  entry and not the root a framework listens on; a row that listens and holds a small button
+  keeps its label. Accepted, as for a pointer: a page that hides the
   extension's frame (`opacity: 0` on its own element, or a cover over it) does not hide it from
   the labels, because the frame's place is the page's report of its box and the frame cannot
   see the page's styles; a label over nothing the user can see is the sign of it.
@@ -285,6 +311,32 @@ embed.
   [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
   [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
   [`with_the_feature_off_f_labels_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).
+- K19. While the login wait of M93 is on in a tab, or while focus is in an extension's frame
+  (K17), `Esc` in insert mode **must** reach the page before Vimma leaves insert, so that a
+  password manager closes a list it draws there on its own `Escape` keydown, and **must** still
+  leave insert whatever the page does with the key (spec
+  [keyboard-logins](../specs/keyboard-logins.md), behaviour 17 and decision 23). The tab is in
+  normal mode from the keydown on, held against the page's own focus as after any `Esc` (K4),
+  so the keys after it are Vimma's, the key is not counted as the user acting on the page, and a
+  focus the page makes while the key is on its way is the page's, not the user's; the field or
+  frame loses focus when the page's reply to the key comes back, or after 5 s
+  without one, so a page that takes the key, or focuses a field while it runs it, still ends in
+  normal mode with nothing focused; a late reply leaves alone an insert the user entered after
+  the `Esc`. When Firefox's own list of the field took that `Esc` (its form fill withholds it
+  from the page), Vimma presses another `Escape` for the page after the reply, at most two, from the parent's `TextInputProcessor` (`actors/enter-key.mjs`, as K5's `Enter`): with
+  no modifier, only while the same `<browser>` has focus, never from a message of a content
+  process, and only for a reply to the user's own `Esc` (`BrowserParent::RecvReplyKeyEvent`
+  checks a reply against the key it sent). The page then gets an `Escape` that plain Firefox
+  keeps from it, after the one that closed Firefox's list. A late reply ends nothing of a newer
+  login key. In
+  every other insert mode `Esc` stays Vimma's alone, and the address bar's `Esc` is not a
+  page's. The page learns only that the user pressed `Esc` in a field of its own, which it sees
+  of every other key typed there.
+  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
+  [`a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_in_an_extensions_frame_reaches_the_frame_first`](../../tests/browser/browser_vimma_login_guard.js),
+  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js)

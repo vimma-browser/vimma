@@ -33,6 +33,7 @@ import {
   addRecordLine,
   modelMessages,
   recordEntries,
+  addCoveredWrite,
   recordLine,
   restoredEntries,
   stoppedAtCheckpoint,
@@ -58,11 +59,14 @@ import {
   AgentError,
   AgentTabOwners,
   builtinHello,
+  endRecordingOf,
   forgetAgentConnection,
   forgetListedSites,
+  recordToolsOf,
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { noteUserSite, noteUserText, siteOfUrl } from "../ctl/agent-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
 import { AGENT_CONFIG_TOPIC, McpHost } from "../host/mcp-ops.mjs";
@@ -187,6 +191,13 @@ function fileOf(c) {
   return storedRecord({ ...c, record: [...late, ...c.record] });
 }
 
+/**
+ * The covered writes' lines of each running task's record (agent-chat-v2 V32), by its record
+ * lines, which a new task replaces with an array of its own.
+ * @type {WeakMap<string[], Map<string, import("../core/agent-store.mjs").CoveredTally>>}
+ */
+const coveredTallies = new WeakMap();
+
 /** @param {{ tool: string, what?: Record<string, unknown> }} q */
 const isApiWrite = (q) => q.tool === "vimma_api_call" && !!q.what?.write;
 
@@ -220,8 +231,21 @@ function onGate(event) {
       const at = c.writes.findIndex((w) => w.method === method && w.url === url);
       const [asked] = at < 0 ? [] : c.writes.splice(at, 1);
       const generation = asked?.generation ?? c.generation;
-      const line = sent ? recordLine({ kind: "api-write", method, url, status }) : null;
-      if (line) addLine(c, generation, line);
+      if (sent && event.under && generation === c.generation && c.open.has(generation)) {
+        // agent-chat-v2 V32: the writes a standing allowance covered are one line, counted.
+        let tallies = coveredTallies.get(c.record);
+        if (!tallies) coveredTallies.set(c.record, (tallies = new Map()));
+        addCoveredWrite(c.record, tallies, event.under.key, {
+          method,
+          url,
+          path: event.under.path,
+          status,
+        });
+        persist(c);
+      } else {
+        const line = sent ? recordLine({ kind: "api-write", method, url, status }) : null;
+        if (line) addLine(c, generation, line);
+      }
     }
   } else if (event?.kind === "allowed") {
     // agent-apis behaviour 42: a write a standing allowance covered is a line of the transcript,
@@ -547,9 +571,8 @@ const isRunning = (c) => (c.task !== null && !c.stopped) || c.starting;
  * recorded-apis behaviour 45): while a service is in force for it, a service this conversation
  * tries included (agent-apis behaviour 31), and while a seen list waits that it could propose:
  * MCP on, proposals not off, a name nothing else holds, and the task sent with Enter, under the
- * conversation's grant. A task
- * without the grant is offered them for no seen list, so that its tool list tells it nothing of
- * the user's recordings before a yes (RA8). Read once, as the task starts.
+ * conversation's grant. A task without the grant is offered them for no seen list, so that its
+ * tool list tells it nothing of the user's recordings before a yes (RA8). Read for each request.
  * @param {Conversation} c
  */
 function offersApis(c) {
@@ -841,6 +864,10 @@ export const AgentChat = {
     /** The send's effect on the grant: made by Enter, ended by ctrl+Enter (B18). */
     const applyGrant = () => {
       c.asking = ask;
+      // docs/specs/agent-task-sites.md T2: the hosts the user names in the conversation, a
+      // message restored from an earlier session included, are sites of its tasks.
+      for (const m of c.stored) if (m.kind === "user") noteUserText(c.conn, m.text);
+      noteUserText(c.conn, text);
       return ask ? AgentGate.endGrant(c.conn) : AgentGate.grantConnection(c.conn);
     };
     if (c.task && !c.stopped && !takesSteering(c.provider)) {
@@ -941,7 +968,19 @@ export const AgentChat = {
           fetch: parentFetch,
           key,
           system: AGENT_INSTRUCTIONS,
-          tools: agentTools({ vision: c.provider.vision, apis: offersApis(c) }),
+          // docs/specs/agent-apis.md decision 11, recorded-apis behaviour 45: the API tools while
+          // offersApis says so, or while a recording this conversation asked for runs or its
+          // seen list waits; vimma_api_record while a start could pass (recorded-apis behaviour
+          // 54). Read for each request, so the API tools join a task from the request after its
+          // recording started.
+          tools: () => {
+            const rec = recordToolsOf(c.conn);
+            return agentTools({
+              vision: c.provider.vision,
+              apis: rec.apis || offersApis(c),
+              record: rec.record,
+            });
+          },
           messages: [...c.messages, { role: "user", text }],
           runTool: (name, args, opts) => runTool(c, name, args, opts),
           budget,
@@ -973,27 +1012,46 @@ export const AgentChat = {
       AgentGate.endGrant(c.conn);
       AgentGate.task(c.conn, false);
     };
+    // docs/specs/recorded-apis.md behaviour 51: a recording the task asked for ends with it, here
+    // when the task ended by its reply, its budget or an error, unless a newer task replaced it
+    // (the user's stop ended its recording then). It ends after the chat's own end notice, so
+    // that the recording's notice with its counts is not hidden by it, in a `finally`, so that
+    // nothing before it keeps the recording running, and in the same turn, so that nothing more
+    // is observed in between.
+    const endRecording = (/** @type {boolean} */ mine) => {
+      if (mine) endRecordingOf(c.conn, "task-ended");
+    };
     c.done = handle.done.then(
       (result) => {
         c.messages = result.messages;
-        ended();
-        c.last = { outcome: result.outcome, ...(result.error ? { error: result.error } : {}) };
-        // Only the task's final reply is kept, not the text that came with its tool calls,
-        // which most often restates the page it was reading.
-        if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
-        summarize(c, result.outcome, generation);
-        c.transcript.end(result);
-        noticeEnd(c);
+        const mine = c.task === handle;
+        try {
+          ended();
+          c.last = { outcome: result.outcome, ...(result.error ? { error: result.error } : {}) };
+          // Only the task's final reply is kept, not the text that came with its tool calls,
+          // which most often restates the page it was reading.
+          if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
+          summarize(c, result.outcome, generation);
+          c.transcript.end(result);
+          noticeEnd(c);
+        } finally {
+          endRecording(mine);
+        }
         changed();
         releaseHeld(c, result.outcome);
         return result;
       },
       (e) => {
-        ended();
-        c.last = { outcome: "error", error: String(e?.message ?? e) };
-        summarize(c, "error", generation);
-        c.transcript.end(c.last);
-        noticeEnd(c);
+        const mine = c.task === handle;
+        try {
+          ended();
+          c.last = { outcome: "error", error: String(e?.message ?? e) };
+          summarize(c, "error", generation);
+          c.transcript.end(c.last);
+          noticeEnd(c);
+        } finally {
+          endRecording(mine);
+        }
         changed();
         releaseHeld(c, "error");
         throw e;
@@ -1037,6 +1095,10 @@ export const AgentChat = {
     for (const withdraw of [...(c.state.cancels?.values() ?? [])]) withdraw();
     AgentGate.withdraw(c.conn);
     AgentGate.endGrant(c.conn);
+    // recorded-apis behaviour 51: the user's stop ends the task's recording at once, not when the
+    // stopped task's last step finishes, since a new task may start before that. Only a running
+    // task's: a conversation deleted while idle ends its recording as a connection does.
+    if (c.task) endRecordingOf(c.conn, "task-ended");
     changed();
   },
 
@@ -1340,6 +1402,8 @@ export const AgentChat = {
   give(id, tab, title, line = `you gave tab "${title}"`) {
     const c = conversation(id);
     AgentTabOwners.give(tab, c.conn);
+    // docs/specs/agent-task-sites.md T2: a tab the user gives is on a site of the task.
+    noteUserSite(c.conn, siteOfUrl(tab.linkedBrowser?.currentURI?.spec ?? ""));
     c.transcript.notice(line);
     changed();
   },
