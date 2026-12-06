@@ -772,7 +772,7 @@ function checkAgentApiCallArgs(args, errors) {
   } else {
     if (!isApiOperation(args.operation)) errors.push(OPERATION_TEXT);
     if ("args" in args && !isObject(args.args)) errors.push("args must be an object of parameters");
-    if ("body" in args && !isObject(args.body)) errors.push("body must be an object");
+    if ("body" in args && !isApiBody(args.body)) errors.push(BODY_TEXT);
   }
   if ("fields" in args && !isApiFields(args.fields)) {
     errors.push(
@@ -786,6 +786,15 @@ function checkAgentApiCallArgs(args, errors) {
 }
 
 const SAVE_AS_WITH_CALLS = "save_as saves one read's reply: it cannot go with calls";
+
+const BODY_TEXT = "body must be an object, or a list of objects";
+/**
+ * An API call's body: an object, or a list of objects for an operation whose body a site's page
+ * sends as a JSON list (recorded-apis decision 51); whether the operation takes it is the
+ * browser's check, against its index.
+ * @param {unknown} v @returns {v is Obj | Obj[]}
+ */
+const isApiBody = (v) => isObject(v) || (Array.isArray(v) && v.every(isObject));
 
 /** The fewest and the most writes of a batch (agent-apis behaviour 38, decision 34). */
 export const MIN_API_CALLS = 2;
@@ -818,7 +827,7 @@ function checkApiCalls(calls, errors) {
     if ("args" in call && !isObject(call.args)) {
       errors.push(`calls[${i}].args must be an object of parameters`);
     }
-    if ("body" in call && !isObject(call.body)) errors.push(`calls[${i}].body must be an object`);
+    if ("body" in call && !isApiBody(call.body)) errors.push(`calls[${i}].${BODY_TEXT}`);
   }
 }
 
@@ -1051,10 +1060,12 @@ function checkRequest(m, errors) {
  *     | { release: true, label?: undefined }),
  *   "agent-api-find": { service?: string, query?: string, operation?: string },
  *   "agent-api-call": { service: string, fields?: string[], max_chars?: number }
- *     & ({ operation: string, args?: Record<string, unknown>, body?: Record<string, unknown>,
- *       calls?: undefined, save_as?: string }
+ *     & ({ operation: string, args?: Record<string, unknown>,
+ *       body?: Record<string, unknown> | Record<string, unknown>[], calls?: undefined,
+ *       save_as?: string }
  *     | { calls: { operation: string, args?: Record<string, unknown>,
- *       body?: Record<string, unknown> }[], operation?: undefined, save_as?: undefined }),
+ *       body?: Record<string, unknown> | Record<string, unknown>[] }[], operation?: undefined,
+ *       save_as?: undefined }),
  *   "agent-api-propose": { name: string, purpose: string }
  *     & ({ spec: string, base: string, only?: string[] }
  *     | { spec?: undefined, base?: undefined, only: string[] }),
@@ -1155,14 +1166,14 @@ export function parseAgentRequest(command, given) {
       ...(typeof max_chars === "number" ? { max_chars } : {}),
     };
     if (isApiCallList(calls)) {
-      /** @type {{ operation: string, args?: Obj, body?: Obj }[]} */
+      /** @type {{ operation: string, args?: Obj, body?: Obj | Obj[] }[]} */
       const items = [];
       for (const call of calls) {
         if (!isObject(call) || !isApiOperation(call.operation)) return null;
         items.push({
           operation: call.operation,
           ...(isObject(call.args) ? { args: call.args } : {}),
-          ...(isObject(call.body) ? { body: call.body } : {}),
+          ...(isApiBody(call.body) ? { body: call.body } : {}),
         });
       }
       return { command, args: { service, calls: items, ...shape } };
@@ -1174,7 +1185,7 @@ export function parseAgentRequest(command, given) {
         service,
         operation,
         ...(isObject(params) ? { args: params } : {}),
-        ...(isObject(body) ? { body } : {}),
+        ...(isApiBody(body) ? { body } : {}),
         ...shape,
         ...(typeof save_as === "string" ? { save_as } : {}),
       },

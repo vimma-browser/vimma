@@ -318,16 +318,22 @@ describe("readDescription refuses", () => {
     expect(refusal(edited((d) => (op(d, GET).query = ["a=b"])))).toMatch(/query/);
   });
 
-  test("the bodies a page's scripts send: JSON as text/plain, a form, batch indexes", () => {
+  test("the bodies a page's scripts send: JSON as text/plain, a form, batch indexes, a list", () => {
     const body = (b: unknown) => (d: any) => (op(d, POST).body = b);
     const ok = [
       { type: "json", contentType: "text/plain", fields: { sku: "string" } },
       { type: "form", fields: { product: "string", qty: "string" } },
       { type: "json", fields: { "0": { json: "object" }, "1": "number" } },
+      { type: "json", list: true, fields: { productId: "string", amount: "number" } },
+      { type: "json", list: true, contentType: "text/plain", fields: { sku: "string" } },
     ];
     for (const b of ok) expect(refusal(edited(body(b))), JSON.stringify(b)).toBeNull();
     const bad = [
-      { type: "json", list: true, fields: {} },
+      { type: "json", list: false, fields: {} },
+      { type: "json", list: "true", fields: {} },
+      { type: "json", list: true, fields: { "0": { json: "object" } } },
+      { type: "form", list: true, fields: { qty: "string" } },
+      { type: "other", list: true, contentType: "application/json" },
       { type: "json", contentType: "application/xml", fields: {} },
       { type: "form", fields: { qty: "number" } },
       { type: "form", fields: { "0": "string" } },
@@ -343,10 +349,12 @@ describe("readDescription refuses", () => {
       refusal(edited((d) => (op(d, GET).body = { type: "form", fields: { a: "string" } }))),
     ).toMatch(/GET with a body/);
     // Kept in the description's text as read.
-    const read = readDescription(descriptionText(edited(body(ok[0]))));
-    expect(
-      "description" in read && read.description.operations.find((o) => o.id === POST)?.body,
-    ).toEqual(ok[0]);
+    for (const b of [ok[0], ok[3], ok[4]]) {
+      const read = readDescription(descriptionText(edited(body(b))));
+      expect(
+        "description" in read && read.description.operations.find((o) => o.id === POST)?.body,
+      ).toEqual(b);
+    }
   });
 
   test("a refusal stays short whatever the file holds", () => {

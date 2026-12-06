@@ -157,6 +157,16 @@ describe("excludedBy", () => {
     ).toBe("field");
   });
 
+  test("every element of a list body is read, past the first hundred too", () => {
+    // A list body can be called (decision 51), so its 150th line is as sent as its first.
+    const lines = Array.from({ length: 150 }, (_, i) => ({ productId: String(i), amount: 1 }));
+    lines[140] = { productId: "x", paymentMethod: "card" } as never;
+    expect(excludedBy(json("https://shop.example/api/basket/lines", lines))).toBe("field");
+    const gqlLines = Array.from({ length: 150 }, () => ({ a: 1 }) as Record<string, unknown>);
+    gqlLines[120] = { operationName: "Go", query: "mutation Go { submitOrder { id } }" };
+    expect(excludedBy(gql(gqlLines))).toBe("operation");
+  });
+
   test("a GraphQL read's variable names are not read: they choose what to read", () => {
     // A category listing sorted by `order` (S-kaupat's RemoteFilteredProducts, by GET with a
     // persisted-query hash, as Apollo Client sends it).

@@ -33,6 +33,9 @@
 //   POST   /api/list/items           { product, quantity } on the session's shopping list, not
 //                                    guarded; 422 on a bad body, 401 signed out
 //   PATCH  /api/list/items/{id}      { quantity }; 404 without that line
+//   PATCH  /api/list/lines           a JSON list of { product, quantity }, each line set to its
+//                                    quantity (added when new); 415 for another body, 422 when an
+//                                    element is not such a line
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/notice               text/plain
 //   POST   /graphql (or GET)         persisted queries SearchProducts, Basket and the mutation
@@ -289,6 +292,37 @@ export function createShop(host: string) {
         return reply(422, { error: "invalid", fields: ["paymentMethod"] });
       }
       return reply(200, { order: place(user) });
+    }
+    // The list's lines set at once from a JSON list, as K-Ruoka's basket is sent (the .sjs's
+    // `PATCH /api/list/lines`, recorded-apis decision 51).
+    if (path === "/api/list/lines" && method === "PATCH") {
+      let sent: unknown;
+      try {
+        sent = JSON.parse(body);
+      } catch {
+        sent = undefined;
+      }
+      if (!header("content-type").startsWith("application/json") || !Array.isArray(sent)) {
+        return reply(415, { error: "a list" });
+      }
+      const lines = (lists[user] ??= []);
+      const valid = sent.every(
+        (l: unknown) =>
+          typeof l === "object" &&
+          l !== null &&
+          PRODUCTS.some((p) => p.id === (l as Line).product) &&
+          positive((l as Line).quantity),
+      );
+      if (!valid) return reply(422, { error: "invalid" });
+      for (const l of sent as Line[]) {
+        const at = lines.find((x) => x.product === l.product);
+        if (at) at.quantity = l.quantity;
+        else lines.push({ product: l.product, quantity: l.quantity });
+      }
+      return reply(200, {
+        count: lines.reduce((n, l) => n + l.quantity, 0),
+        lines: lines.map(lineOf),
+      });
     }
     // The shopping list: a write without an anti-forgery token, as a site that guards only its
     // checkout (the .sjs's list).

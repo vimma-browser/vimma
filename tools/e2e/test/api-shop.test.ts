@@ -241,4 +241,24 @@ describe("createShop", () => {
       shop.handle(req("PATCH", "/api/list/items/2", { user: "ann", body: { quantity: 1 } })).status,
     ).toBe(404);
   });
+
+  it("sets the list's lines from a JSON list, as K-Ruoka's basket is sent", () => {
+    const shop = createShop(HOST);
+    const lines = [
+      { product: 1, quantity: 2 },
+      { product: 2, quantity: 1 },
+    ];
+    expect(shop.handle(req("PATCH", "/api/list/lines", { body: lines })).status).toBe(401);
+    const set = shop.handle(req("PATCH", "/api/list/lines", { user: "ann", body: lines }));
+    expect(set.status).toBe(200);
+    expect(json(set)).toMatchObject({ count: 3 });
+    const again = shop.handle(
+      req("PATCH", "/api/list/lines", { user: "ann", body: [{ product: 1, quantity: 5 }] }),
+    );
+    expect(json(again)).toMatchObject({ count: 6 });
+    for (const body of [{ product: 1, quantity: 1 }, [{ product: 99, quantity: 1 }], [1]]) {
+      const r = shop.handle(req("PATCH", "/api/list/lines", { user: "ann", body }));
+      expect(r.status, JSON.stringify(body)).toBe(Array.isArray(body) ? 422 : 415);
+    }
+  });
 });

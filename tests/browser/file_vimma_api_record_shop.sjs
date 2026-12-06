@@ -52,7 +52,10 @@
 //                                    { product }, which it marks on the list
 //   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
 //                                    a list of results
-//                                    These three answer 415 to a body of another type, as a
+//   PATCH  /api/list/lines           a JSON list of { product, quantity }, each line set to its
+//                                    quantity (added when new), as K-Ruoka's basket is sent;
+//                                    422 when an element is not such a line
+//                                    These four answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
@@ -615,6 +618,20 @@ function shapedList(request, state, user, body) {
     if (!known(product)) return reply(422, { error: "invalid" });
     return reply(200, { product, noted: true });
   }
+  if (key === "PATCH /api/list/lines") {
+    if (type !== "application/json" || !Array.isArray(sent)) return reply(415, { error: "a list" });
+    const lines = /** @type {{ product?: unknown, quantity?: unknown }[]} */ (sent);
+    if (!lines.every((l) => l && known(l.product) && positive(l.quantity))) {
+      return reply(422, { error: "invalid" });
+    }
+    for (const l of lines) {
+      const at = list.lines.find((x) => x.product === l.product);
+      if (at) at.quantity = /** @type {number} */ (l.quantity);
+      else
+        addLine(list.lines, /** @type {number} */ (l.product), /** @type {number} */ (l.quantity));
+    }
+    return reply(200, list.view());
+  }
   if (key === "POST /api/trpc/list.add") {
     const call = /** @type {{ "0"?: { json?: { product?: unknown, quantity?: unknown } } }} */ (
       parsed(body) ?? {}
@@ -746,6 +763,7 @@ function apiPaths() {
     "/api/list/items",
     "/api/list/form",
     "/api/list/note",
+    "/api/list/lines",
     "/api/trpc/list.add",
     "/api/orders",
     "/api/checkout",

@@ -79,11 +79,13 @@ export const AGE_WARNING_DAYS = 30;
  * @property {"post" | "get"} transport  a JSON body, or the query string
  */
 /**
- * @typedef {{ type: "json", fields: Record<string, FieldShape>, contentType?: "text/plain" }
+ * @typedef {{ type: "json", fields: Record<string, FieldShape>, contentType?: "text/plain",
+ *     list?: true }
  *   | { type: "form", fields: Record<string, FieldShape> }
  *   | { type: "other", contentType: string }} RecordedBody
  *   `json`: a JSON object sent as application/json, or as text/plain with `contentType`; its
- *   top-level names may be a batch's indexes (BODY_NAME); `form`:
+ *   top-level names may be a batch's indexes (BODY_NAME); with `list`, a JSON list of objects
+ *   whose fields, merged, are `fields`, never a batch's indexes (decision 51); `form`:
  *   application/x-www-form-urlencoded, every field "string"
  */
 /**
@@ -257,6 +259,7 @@ function operationOut(op) {
               ...(op.body.contentType
                 ? [/** @type {[string, unknown]} */ (["contentType", op.body.contentType])]
                 : []),
+              ...(op.body.list ? [/** @type {[string, unknown]} */ (["list", true])] : []),
             ])
           : op.body.type === "form"
             ? ordered([
@@ -603,10 +606,14 @@ function checkBody(value, where) {
   if (value === null) return;
   const type = /** @type {Record<string, unknown>} */ (value)?.type;
   if (type === "json") {
-    const body = record(value, `${where} body`, ["type", "fields"], ["contentType"]);
+    const body = record(value, `${where} body`, ["type", "fields"], ["contentType", "list"]);
+    if (Object.hasOwn(body, "list") && body.list !== true) {
+      refuse(`${where} body has a list that is not true`);
+    }
     const top =
       typeof body.fields === "object" && body.fields !== null ? Object.keys(body.fields) : [];
-    fields(body.fields, `${where} body`, 1, isBatch(top) ? /^\d+$/ : FIELD_NAME);
+    // A list's elements are kept by their names alone: a batch's indexes are an object's.
+    fields(body.fields, `${where} body`, 1, isBatch(top) && !body.list ? /^\d+$/ : FIELD_NAME);
     if (Object.hasOwn(body, "contentType") && body.contentType !== "text/plain") {
       refuse(`${where} body has a contentType a JSON body is not sent with`);
     }

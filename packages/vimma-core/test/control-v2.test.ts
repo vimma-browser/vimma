@@ -440,7 +440,12 @@ describe("agent commands: args", () => {
     ]);
     expect(call({ ...base, args: [1] })).toEqual(["args must be an object of parameters"]);
     expect(call({ ...base, args: "petId=1" })).toEqual(["args must be an object of parameters"]);
-    expect(call({ ...base, body: [1] })).toEqual(["body must be an object"]);
+    // A list of objects is a body too (recorded-apis decision 51); the operation decides.
+    const body = "body must be an object, or a list of objects";
+    for (const b of [[1], [{ a: 1 }, null], [[{ a: 1 }]], "x", 7]) {
+      expect(call({ ...base, body: b }), JSON.stringify(b)).toEqual([body]);
+    }
+    expect(call({ ...base, body: [{ productId: "1", amount: 2 }, {}] })).toEqual([]);
     const fields =
       "fields must be a list of at most 50 dotted paths of 1 to 200 printable characters";
     for (const f of ["id", [1], [""], Array(51).fill("a"), ["a\u0001"]]) {

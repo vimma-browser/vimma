@@ -4771,7 +4771,9 @@ Pressing `m` again starts a new count of 10. A count typed before `m` is ignored
 - for a `DELETE`, or for an operation whose name, path or summary reads as deleting, removing,
   destroying, cancelling, revoking, transferring, archiving, merging, publishing, inviting,
   sending or paying;
-- for a service whose file sets `write_allowance = false`.
+- for a service whose file sets `write_allowance = false`;
+- for a write of a recorded site whose body is a list, such as a basket's lines sent at once:
+  its question shows each line's fields, and each such write asks.
 
 ##### Limits on API calls
 

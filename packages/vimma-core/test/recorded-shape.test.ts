@@ -532,8 +532,77 @@ describe("RecordingShapes: names and types (behaviour 9)", () => {
     });
   });
 
-  test("a JSON array body is not callable", () => {
-    for (const sent of [[{ ean: "1", quantity: 1 }], [1, 2], [{ a: 1 }, 2], [], [[{ a: 1 }]]]) {
+  test("a JSON list of objects is kept as a list of its elements' fields, and callable", () => {
+    // K-Ruoka's basket: PATCH with a JSON list of lines (decision 51).
+    const url = "https://shop.example/api/basket/by-id/5f0c2a1e-9d4b-4c3a-8e7f-1a2b3c4d5e6f";
+    const lines = [
+      { productId: "6410405082657", amount: 1, type: "product" },
+      { productId: "6410405216120", amount: 2, extra: { note: "x" } },
+    ];
+    for (const [requestContentType, contentType] of [
+      ["application/json", undefined],
+      ["text/plain;charset=UTF-8", "text/plain"],
+    ] as const) {
+      const shapes = record(
+        obs({ method: "PATCH", url, requestContentType, requestBody: JSON.stringify(lines) }),
+      );
+      const op = byId(shapes, "patch-api-basket-by-id-p1");
+      expect(op.callable, requestContentType).toBe(true);
+      expect(op.body, requestContentType).toEqual({
+        type: "json",
+        list: true,
+        fields: {
+          productId: "string",
+          amount: "number",
+          type: "string",
+          extra: { note: "string" },
+        },
+        ...(contentType ? { contentType } : {}),
+      });
+      // The kept description holds it, and its reader takes it back.
+      const text = descriptionText(shapes.description(DAY));
+      const read = readDescription(text);
+      if (!("description" in read)) throw new Error(read.error);
+      expect(read.description.operations[0]?.body).toEqual(op.body);
+      expect(text).not.toContain("6410405082657");
+    }
+  });
+
+  test("a list body and an object body of one operation are not one shape to send", () => {
+    const send = (body: unknown) =>
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/lines",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify(body),
+      });
+    const list = send([{ ean: "1", quantity: 1 }]);
+    const object = send({ ean: "1", quantity: 1 });
+    for (const shapes of [record(list, object), record(object, list)]) {
+      expect(byId(shapes, "post-api-lines").callable).toBe(false);
+    }
+    // Two lists merge their elements' fields.
+    expect(byId(record(list, send([{ ean: "2", note: "x" }])), "post-api-lines")).toMatchObject({
+      callable: true,
+      body: {
+        type: "json",
+        list: true,
+        fields: { ean: "string", quantity: "number", note: "string" },
+      },
+    });
+  });
+
+  test("a JSON list body is not callable unless it is 1 to 100 objects with plain names", () => {
+    const many = Array.from({ length: 101 }, (_, i) => ({ ean: String(i), quantity: 1 }));
+    for (const sent of [
+      [1, 2],
+      [{ a: 1 }, 2],
+      [],
+      [[{ a: 1 }]],
+      [{ "john.smith": 1 }],
+      [{ "0": { a: 1 } }],
+      many,
+    ]) {
       const shapes = record(
         obs({
           method: "POST",
@@ -1069,6 +1138,20 @@ describe("RecordingShapes: GraphQL by GET and by a bare id (behaviours 67 and 70
       for (const shapes of [record(hashGet(), other), record(other, hashGet())]) {
         expect(byId(shapes, "api:graphql-Search").read, String(other.requestBody)).toBe(false);
       }
+    }
+  });
+
+  test("a list body is read whole: the name past its hundredth element keeps it a write", () => {
+    const lines = Array.from({ length: 150 }, (_, i) => ({ line: i }) as Record<string, unknown>);
+    lines[120] = { operationName: "Search", variables: {} };
+    const other = obs({
+      method: "POST",
+      url: "https://api.shop.example/graphql",
+      requestContentType: "application/json",
+      requestBody: JSON.stringify(lines),
+    });
+    for (const shapes of [record(hashGet(), other), record(other, hashGet())]) {
+      expect(byId(shapes, "api:graphql-Search").read).toBe(false);
     }
   });
 
