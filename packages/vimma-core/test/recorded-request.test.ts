@@ -31,7 +31,7 @@ const SERVICE = {
 
 const build = (
   operation: unknown,
-  input: { args?: unknown; body?: unknown } = {},
+  input: { args?: unknown; body?: unknown; fetched?: ReadonlyMap<string, string> } = {},
   service: Partial<typeof SERVICE> = {},
   index: ApiIndex = INDEX,
 ) =>

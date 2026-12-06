@@ -275,7 +275,11 @@ addShopTask(async function an_agents_wrong_arguments_leave_the_operation_fresh()
     for (const q of ["oat", "rye", "tea", "jam"]) {
       const r = await again(c, "get-api-search", { q });
       Assert.equal(r.result?.status, 400, `${q}: the 400 goes back to the agent`);
-      Assert.stringContains(JSON.stringify(r.result ?? null), "Invalid user", `${q}: with what it said`);
+      Assert.stringContains(
+        JSON.stringify(r.result ?? null),
+        "Invalid user",
+        `${q}: with what it said`,
+      );
     }
     // Product 15 has a path but no product: a JSON 404, as for a wrong id.
     for (const id of ["15", "16", "18", "19"]) {
