@@ -19,7 +19,8 @@
 //   or of behaviours, because specs, security pages and code comments cite them by number
 //   ("decision 65") and parallel pull requests can each take the next free one. A behaviour is a
 //   numbered item at the start of a line in the Behaviour section (or a sub-section headed
-//   Behaviour). A new `## ` section, or a heading that names decisions, starts a new list.
+//   Behaviour), its sub-sections included. A new `## ` section, a heading that names
+//   decisions, or a Behaviour heading starts a new list when its first item is numbered 1.
 // - A security rule identifier (`- M62.` at the start of a line in docs/security/) is defined
 //   once across every page, because README.md's index and every citation find a rule by it alone.
 //
@@ -130,15 +131,16 @@ export function hasReason(text: string) {
   return REASON.test(text.replace(/\s+/g, " ") + " ");
 }
 
+type Decision = { number: number; title: string; line: number; text: string; list: number };
+
+/** Opens or closes a fenced code block, whose lines are examples, not the spec's own items. */
+const FENCE = /^\s*(?:```|~~~)/;
+
 /**
  * The decisions of a spec: numbered items with a bold title at the start of a line, in the
  * Design section (and its sub-sections) or a section whose heading names decisions.
- */
-type Decision = { number: number; title: string; line: number; text: string; list: number };
-
-/**
- * @returns each decision with `list`, the list it belongs to: a new `## ` section or a heading that
- *   names decisions starts a new one, since such a section numbers its own decisions from 1.
+ * @returns each decision with `list`: a new `## ` section or a heading that names decisions
+ *   may start a new list of decisions (see `repeats`)
  */
 export function findDecisions(md: string): Decision[] {
   const found: Decision[] = [];
@@ -146,10 +148,12 @@ export function findDecisions(md: string): Decision[] {
   let list = 0;
   let current: Decision | null = null;
   let blank = false;
+  let fenced = false;
   const lines = md.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    const heading = /^(#{2,6})\s+(.*)$/.exec(line);
+    if (FENCE.test(line)) fenced = !fenced;
+    const heading = fenced ? null : /^(#{2,6})\s+(.*)$/.exec(line);
     if (heading) {
       current = null;
       const [, hashes, text] = heading;
@@ -159,14 +163,16 @@ export function findDecisions(md: string): Decision[] {
       continue;
     }
     if (!inSection) continue;
-    // Prettier wraps a long bold title onto the next line, so the title may close there.
-    const item =
-      /^(\d+)\.\s+\*\*(.+?)\*\*/.exec(line) ??
-      /^(\d+)\.\s+\*\*((?:(?!\*\*).)+\n\s+(?:(?!\*\*).)+?)\*\*/.exec(
-        `${line}\n${lines[i + 1] ?? ""}`,
-      );
-    if (item) {
-      const title = (item[2] ?? "").replace(/\s+/g, " ");
+    const item = fenced ? null : /^(\d+)\.\s+\*\*(.*)$/.exec(line);
+    // Prettier wraps a long bold title onto the next lines, so the title may close there: on the
+    // first indented line that holds `**`, within a few lines.
+    let title: string | undefined = item?.[2];
+    for (let j = i + 1; title !== undefined && !title.includes("**"); j++) {
+      const next = lines[j] ?? "";
+      title = j - i <= 6 && /^\s+\S/.test(next) ? `${title} ${next.trim()}` : undefined;
+    }
+    if (item && title !== undefined) {
+      title = title.slice(0, title.indexOf("**")).replace(/\s+/g, " ").trim();
       current = { number: Number(item[1]), title, line: i + 1, text: line, list };
       found.push(current);
       blank = false;
@@ -196,9 +202,12 @@ export function findBehaviours(md: string): { number: number; line: number; list
   const found: { number: number; line: number; list: number }[] = [];
   let level = 0; // the level of the heading that opened the current Behaviour section, or 0
   let list = 0;
+  let fenced = false;
   const lines = md.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
+    if (FENCE.test(line)) fenced = !fenced;
+    if (fenced) continue;
     const heading = /^(#{2,6})\s+(.*)$/.exec(line);
     if (heading) {
       const depth = heading[1]?.length ?? 2;
@@ -215,7 +224,8 @@ export function findBehaviours(md: string): { number: number; line: number; list
 }
 
 /**
- * Items of one list that share a number.
+ * Items of one list that share a number. A section that may start a new list starts one only
+ * when its first item is numbered 1, because some specs go on numbering across sections.
  * @param kind  what an item is called, for the message
  */
 function repeats(
@@ -225,13 +235,17 @@ function repeats(
 ): string[] {
   const first = new Map<string, number>();
   const errors: string[] = [];
-  for (const { number, line, list } of items) {
+  let section = -1;
+  let list = 0;
+  for (const { number, line, list: at } of items) {
+    if (at !== section && number === 1) list = at;
+    section = at;
     const key = `${list}:${number}`;
-    const at = first.get(key);
-    if (at === undefined) first.set(key, line);
+    const seen = first.get(key);
+    if (seen === undefined) first.set(key, line);
     else
       errors.push(
-        `${file}:${line}: ${kind} ${number} is numbered twice: lines ${at} and ${line}. ` +
+        `${file}:${line}: ${kind} ${number} is numbered twice: lines ${seen} and ${line}. ` +
           `Renumber the later one and every reference to it`,
       );
   }

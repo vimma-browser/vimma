@@ -209,6 +209,21 @@ describe("findDecisions", () => {
     ]);
   });
 
+  test("a bold title wrapped over three lines is a decision too", () => {
+    const md = [
+      "## Design",
+      "",
+      "18. **A title that Prettier",
+      "    wraps over three",
+      "    lines.** Text, because x.",
+      "19. **Next.** Text.",
+    ].join("\n");
+    expect(findDecisions(md).map((d) => [d.number, d.title])).toEqual([
+      [18, "A title that Prettier wraps over three lines."],
+      [19, "Next."],
+    ]);
+  });
+
   test("a title in bold code keeps its text", () => {
     const md = "## Design\n\n1. **`vimma-ctl mcp`**, a subcommand.\n";
     expect(findDecisions(md).map((d) => d.title)).toEqual(["`vimma-ctl mcp`"]);
@@ -324,6 +339,60 @@ describe("duplicateNumbers", () => {
       "1. Its own list.",
     ].join("\n");
     expect(duplicateNumbers("x.md", md)).toEqual([]);
+  });
+
+  test("a repeat whose second title is wrapped is found", () => {
+    const md = "## Design\n\n65. **A.** x\n65. **B wrapped over\n    two lines.** y\n";
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      expect.stringMatching(/^x\.md:4: decision 65 is numbered twice: lines 3 and 4\./),
+    ]);
+  });
+
+  test("a list that goes on numbering after a new heading is still one list", () => {
+    const md = [
+      "## Phase 1",
+      "",
+      "### Decisions",
+      "",
+      "5. **A.** x",
+      "6. **B.** x",
+      "",
+      "## Phase 2",
+      "",
+      "### Decisions",
+      "",
+      "6. **C.** x",
+      "",
+      "## Behaviour",
+      "",
+      "4. One.",
+      "",
+      "## Behaviour of phase 2",
+      "",
+      "4. Again.",
+    ].join("\n");
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      expect.stringMatching(/^x\.md:12: decision 6 is numbered twice: lines 6 and 12\./),
+      expect.stringMatching(/^x\.md:20: behaviour 4 is numbered twice: lines 16 and 20\./),
+    ]);
+  });
+
+  test("headings and items inside a code fence are not read", () => {
+    const md = [
+      "## Behaviour",
+      "",
+      "1. One.",
+      "",
+      "```md",
+      "## Behaviour",
+      "1. An example.",
+      "```",
+      "",
+      "1. Again.",
+    ].join("\n");
+    expect(duplicateNumbers("x.md", md)).toEqual([
+      expect.stringMatching(/^x\.md:10: behaviour 1 is numbered twice: lines 3 and 10\./),
+    ]);
   });
 
   test("numbered lists outside Behaviour and decisions are not checked", () => {
