@@ -29,7 +29,7 @@ shop's page always sends, implemented behind the
 same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
 behind the same pref; decision 62's new recording that keeps what it did not see and decision
 63's picker of a kept service, implemented behind the same pref; decision 65's picker keys,
-`r` notice and default purpose, implemented behind the same pref; decision 70's start texts
+`r` notice and default purpose, implemented behind the same pref; decision 72's start texts
 and default name, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
@@ -134,7 +134,7 @@ agent-apis to be in force.
    conversation's own (M80), so the refusal that the tab is not in the agent workspace is
    said only of a tab outside them; decision 36. Since changed again: `:api record` with no
    name records the kept recorded service of the tab's site again, or takes the name from the
-   site, and the refusal outside the agent containers names `:ws agent`; decision 70.)
+   site, and the refusal outside the agent containers names `:ws agent`; decision 72.)
 2. Before the recording starts, Vimma shows a notice in its own interface and takes `y` or
    `n`:
 
@@ -144,7 +144,7 @@ agent-apis to be in force.
    ```
 
    (Since changed: the notice says that a few values the site sends every time are kept
-   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 70.)
+   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 72.)
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
@@ -383,7 +383,9 @@ seen 4 times · id get-api-basket`, because the method and the path are what the
     widening's question reads `▲ agent asks to add to shop on shop.example for "weekly
 groceries": 1 change, asked each time (PUT /api/basket/items/{p1}) · adds 1 of the 9
 requests recorded`, and its hint ends `:api keep shop then keeps it, changes asked each
-time`, in the words of behaviour 17's.)
+time`, in the words of behaviour 17's.) (Since changed: a widening of a kept recorded service
+    offers `k keep` as the first proposal does, lists the kept values its added requests send,
+    and says when a keep leaves its changes off, decision 70.)
 
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
@@ -400,7 +402,9 @@ time`, in the words of behaviour 17's.)
     63.) (Since changed: `j` and `k` move in the picker and Enter keeps; `r` says that the
     operation will run without a question and that `r` again undoes it, and on a write that
     Vimma does not read as a search it labels only at a second `r`; an empty purpose keeps with
-    the site and the day of the recording; decision 65.)
+    the site and the day of the recording; decision 65.) (Since changed: `p` on the seen list's row in `:api`
+    opens the picker too, and the picker names each operation by its method and path, its id in
+    the selected row's detail; decision 71.)
 
 ### A kept recorded service
 
@@ -1054,7 +1058,7 @@ the agent containers of decision 36.
     ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
-    (Since changed: the sentences of behaviour 2, in the words of decision 70.)
+    (Since changed: the sentences of behaviour 2, in the words of decision 72.)
 
     Nothing is observed before the `y`. The `y` makes and lengthens no grant, and a count,
     `a`, `m` and `x` are no answer to it. The question is a checkpoint: a conversation's
@@ -1482,7 +1486,7 @@ value is kept.
     Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
-    (Since changed: the risk first, and what is kept in a person's words; decision 70.)
+    (Since changed: the risk first, and what is kept in a person's words; decision 72.)
 
 63. A parameter's value may be derived as a header's is (behaviour 27). A query parameter, a
     path parameter (`{p1}`), a top-level field of a JSON object body or a field of a form
@@ -3828,7 +3832,80 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     listing every unkept name, because names of up to 32 characters would push the page out
     of a 1280-pixel bar.
 
-70. **Starting a recording says the next step, and `:api record` needs no name.** A first
+70. **A widening of a kept recorded service offers `k`.** Behaviour 19 made every widening a
+    try, after agent-apis decision 48, so a user who had kept `shop` pressed `t` and then had
+    to type `:api keep shop` at the one point where `k` had already meant "keep". Decision 48
+    holds for a published API, whose operations come from a description the agent named. A
+    recording is the user's own: every operation a widening adds is one Vimma recorded, and
+    the question names each by its method and path, which is the ground `k` stands on in the
+    first proposal. So the widening's question reads as the first one does:
+
+    ```text
+    ▲ claude-code asks to add to shop on shop.example for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · always sends lang fi, as the site did · adds 2 of the 9 requests recorded   k keep · t try, reads only, until this agent quits · n no
+    ```
+
+    - **`k` keeps as `:api keep` does** (behaviour 19): the file's `only` and `purpose` lines
+      are rewritten, `write = true` only when the widening adds a write to an `only` that held
+      none, the notice is the keep's (behaviour 18), and the agent is told the service is kept.
+      The write it adds then asks as any write of the file does.
+    - **The question says what the keep turns on.** A widening that adds a write beside writes
+      the user turned off leaves them off, so its list reads
+      `1 change, off until :api set shop write on` instead of `asked each time`. It lists the
+      kept values of the file that its added requests send (behaviour 61), `always sends lang fi, as the site did`, as the
+      first question lists the values its keep writes; a `t` sends them too.
+    - **`k` is offered only when the keep writes exactly what the question lists.** `k` writes
+      the proposal's whole `only`, so a widening over one the agent tried with `t` would also
+      keep the first widening's operations, which this question does not name; it offers `t`
+      alone, as does a widening of an agent's own try, which has no file yet. The gate takes
+      `k` only where the question it froze offers it, and checks again at the keep that the
+      file, the agent's widening and what the keep adds are as asked.
+    - **`t` is unchanged:** the added operations read only until kept (behaviour 19), and
+      `:api keep <name>` after a `t` still writes the widening.
+
+    Rejected: keeping the typed `:api keep` as the only way, because it costs a command at
+    the point where a key already has that meaning, and the command writes no more than the
+    question shows. Rejected: `k` over a tried widening with the earlier operations added to
+    the question, because one question would then answer for operations the user tried
+    under another.
+
+71. **`:api` names only the keys that act where the user is, and a row leads with its next
+    step.** The list's hint named twelve keys on every row, and on a recorded one `t`, `r` and
+    `c` only said why they did nothing; a seen list's row ended in its step, which the dialog
+    cut at 1280 pixels while the name column left an empty middle. So:
+    - **The hint follows the selected row, and the view's its service.** It names the keys
+      that act, in the order of behaviour 61 of agent-apis: a seen list `Enter`, `p`, `l`, `y`
+      and `d` (which forgets it); a kept recorded service `p`, `w`, `l`, `o`, `y`, `Y` and `d`,
+      with `c` only while `proposed = true` holds; a service with a description adds `t` and
+      `r` in place of `p`, `r` only while it is on, and `c` while it is proposed or has
+      operations added or gone to mark as seen; a try `Enter`, `l`, `y`, and `t` on a running
+      try of `:api add` that takes a token; a file with an error `Enter`, `l`, `o`, `y`, `Y` and
+      `d`; a token without a service `d`. `w` says what it does now (`w turn writes on`), and a
+      proposal with writes off has none until `c`, since writes are turned on only after the
+      confirmation (agent-apis behaviour 43). A key the hint leaves out still says why when
+      pressed, because a habit from another row should not fail in silence.
+    - **`p` on a seen list's or a kept recorded service's row opens its picker,** as `Enter`
+      then `p` would, and `Esc` there shows the view: one key from the list to the choice the
+      row asks for.
+    - **A seen list's row starts with its step:**
+      `p picks the operations to keep, or an agent proposes them`, then the count, the site and
+      the day. The list's name column is as wide as the longest name shown, up to its cap, so
+      that the row's text starts after the name, and the view's word column as wide as its
+      longest word.
+    - **Requests are named by method and path wherever the user decides or reads,** as
+      behaviour 17's question names them: `:api confirm`'s question on a recorded file, such as
+      `confirm API shop on shop.example for "weekly groceries"? 2 of 9 operations · 1 read ...`,
+      the count first where a cut line still shows it and the purpose escaped as the proposal
+      escapes it; the view's `only` line and its
+      values' operations; the picker's rows and notices; and the purpose prompt, which reads
+      `keep shop (1 read, 1 change, asked each time) for:` under
+      `always sends storeId K204, as the site did`. The id stays where an agent's name for it is
+      needed: last on each operation line of the view and in the selected picker row's detail.
+
+    Rejected: a fixed hint with the keys that never apply greyed out, because the line is the
+    same length and still asks the user to tell live keys from dead ones; and dropping the
+    refusals of keys the hint leaves out, because a key pressed out of habit should say why.
+
+72. **Starting a recording says the next step, and `:api record` needs no name.** A first
     recording met four dead ends: the refusal in another workspace said where to record but not
     how to get there; `:api record` alone answered with the grammar of a name; the question was
     two sentences of Vimma's own terms with the risk last; and the start's notice said how to
@@ -4262,7 +4339,10 @@ Written first and seen to fail, in the phase that builds each part.
   asks with no command typed; `:api keep` after a try writes the same; a kept widening
   that adds a write turns writes on when `only` held none, one that adds a read leaves
   `write = false` as the user set it, and one that adds a write beside writes the user
-  turned off leaves them off and names `:api set <name> write on`; the picker's keep with a
+  turned off leaves them off and names `:api set <name> write on`; `k` on a kept service's
+  widening writes what `:api keep` would, with the keep's notice, lists the kept value an
+  added read sends and the agent is told the service is kept, while a widening over one the
+  agent tried offers no `k` and the gate takes none (decision 70); the picker's keep with a
   write marked;
   `:api confirm` on a file with a hand-written `proposed = true` shows the site, the
   purpose and the operations; an agent command cannot start a recording.

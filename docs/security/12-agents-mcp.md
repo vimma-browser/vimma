@@ -2740,7 +2740,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   says (a widened kept service keeps its file's token and writes, every write still asked but
   for those a standing allowance covers, M86), and the purpose last; `:mcp request` shows the
   whole list. Only `t` answers it: the gate refuses
-  `k`, so **no answer to an agent's question rewrites a file**. After `t` the widened service is
+  `k`, so **no answer to an agent's question rewrites a published service's file**. A kept
+  recorded service's widening is the exception: its operations are ones Vimma recorded, its
+  question names each, and its `k` writes what `:api keep` would (23-recorded-apis.md RA8,
+  recorded-apis decision 70). After `t` the widened service is
   in force for the proposing connection alone, as a try is, and ends with the connection,
   `:mcp revoke`, `:api drop <name>` and a restart; it applies only while the file still reads as
   it did when the user answered, and once the folder is read with the file otherwise (an edit,

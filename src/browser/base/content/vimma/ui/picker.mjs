@@ -13,9 +13,16 @@ import { addonRowText } from "../core/addons.mjs";
 import { commandRowText } from "../core/addon-commands.mjs";
 import { truncate } from "../core/statusbar.mjs";
 import { AGENT_GLYPH } from "../core/agent.mjs";
-import { API_VIEW_KEYS, PICK_KEY, pickKey, shownName } from "../core/api-list.mjs";
-import { ApiRecordPick, PICK_HINT, SEEN_VIEW_HINT } from "./api-record-picker.mjs";
-import { itemId, openPicker, pickerKey, sectionOf, setPickerItems } from "../core/picker.mjs";
+import { API_LIST_HINT, API_VIEW_KEYS, PICK_KEY, pickKey, shownName } from "../core/api-list.mjs";
+import { ApiRecordPick, PICK_HINT } from "./api-record-picker.mjs";
+import {
+  itemId,
+  openPicker,
+  pickerKey,
+  pickerSelection,
+  sectionOf,
+  setPickerItems,
+} from "../core/picker.mjs";
 import { accessibleName, countText, rowRange, sectionHeading } from "../core/tabsearch.mjs";
 import { LAST_TAB_TITLE } from "../core/closelast.mjs";
 import { temporaryCountText } from "../core/tempcontainers.mjs";
@@ -30,9 +37,10 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 /** @import { SplitItem } from "../core/splits.mjs" */
 /** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
 /**
- * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], pick?: true,
- *   kept?: true }} ApiView  `pick`: a seen list's or a kept recorded service's, from which
- *   PICK_KEY opens the picker of its operations; `kept`: the kept service's
+ * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], hint: string,
+ *   pick?: true, kept?: true }} ApiView  `hint`: the keys that act in the view; `pick`: a seen
+ *   list's or a kept recorded service's, from which PICK_KEY opens the picker of its
+ *   operations; `kept`: the kept service's
  */
 /** @import { PickState } from "../core/api-list.mjs" */
 
@@ -99,6 +107,8 @@ const styled = new WeakSet();
  *   accessible names and a live count
  * @property {boolean} [typeFirst]  typing from the first key, Esc closes, and only the rows
  *   around the selection in the DOM, as tab search, for a list that can be long (bookmarks)
+ * @property {(item: AnyItem) => string | undefined} [rowHint]  the hint while `item` is
+ *   selected, for a picker whose keys depend on the row (`:api`, recorded-apis decision 71)
  */
 
 /** @type {PickerLook} */
@@ -263,9 +273,9 @@ const APIS = {
   id: API_LIST_ID,
   title: "APIs for agents",
   listLabel: "Service files in apis/ and tried services, by name",
-  hint:
-    "j/k move · / search · Enter view · t token · w write · c confirm · r refresh · l log · " +
-    "o file · y name · Y path · d remove (a token: forget) · Esc close",
+  // recorded-apis decision 71: the keys that act on the selected row, from its item.
+  hint: API_LIST_HINT,
+  rowHint: (item) => ("kind" in item && item.kind === "api" ? item.hint : undefined),
   cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
   empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
   // Behaviour 64: the stored tokens that no service uses, after the services, under a heading.
@@ -617,6 +627,11 @@ export class GotoPicker {
     } else {
       list.removeAttribute("aria-describedby");
     }
+    if (this.look.rowHint) {
+      const hint = /** @type {HTMLElement} */ (query.nextElementSibling);
+      const m = state.matches[state.selected];
+      hint.textContent = (m && this.look.rowHint(m.item)) ?? this.look.hint;
+    }
     const current = state.matches.length
       ? list.querySelector(`#${this.look.id}-${state.selected}`)
       : undefined;
@@ -945,20 +960,6 @@ export class DownloadPicker extends AddonPicker {
   }
 }
 
-/** The hint of a service's view (docs/specs/agent-apis.md behaviours 60 and 61). */
-export const API_VIEW_HINT =
-  "j/k scroll · t token · w write · c confirm · r refresh · l log · o file · y name · Y path · " +
-  "Esc or q back to the list";
-
-/**
- * The hint of a kept recorded service's view: `p` opens the picker of its operations
- * (docs/specs/recorded-apis.md decision 63), and the keys of a service apply.
- */
-export const KEPT_RECORDED_VIEW_HINT = API_VIEW_HINT.replace(
-  "j/k scroll · ",
-  "j/k scroll · p pick operations · ",
-);
-
 /** How far `j` and `k` scroll a service's view, in CSS pixels: about one line. */
 const VIEW_STEP_PX = 24;
 
@@ -1045,6 +1046,19 @@ export class ApiListPicker extends AddonPicker {
           this.notice("the seen list could not be read");
         });
       } else if (API_VIEW_KEYS.includes(key)) this.host.api?.(key, this.viewing);
+      return;
+    }
+    // recorded-apis decision 71: PICK_KEY on a seen list's or a kept recorded service's row opens
+    // its picker at once, as Enter then PICK_KEY would; Esc there shows its view. While a search
+    // is typed, the key is a letter of the query.
+    const m = this.state?.mode === "browse" ? pickerSelection(this.state) : null;
+    if (key === PICK_KEY && m && "kind" in m.item && m.item.kind === "api" && m.item.pick) {
+      const id = m.item.apiId;
+      this.viewing = id;
+      this.openPick(id).catch((e) => {
+        console.error("vimma: api picker", e);
+        this.notice("the seen list could not be read");
+      });
       return;
     }
     super.key(key);
@@ -1221,10 +1235,7 @@ export class ApiListPicker extends AddonPicker {
     );
     this.viewing = id;
     this.viewPick = !!view.pick;
-    this.heading(
-      view.title,
-      view.kept ? KEPT_RECORDED_VIEW_HINT : view.pick ? SEEN_VIEW_HINT : API_VIEW_HINT,
-    );
+    this.heading(view.title, view.hint);
     // A search's query line is the list's, and hides the hint while it shows.
     const query = /** @type {HTMLElement} */ (this.query);
     query.hidden = true;

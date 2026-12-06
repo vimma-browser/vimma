@@ -20,7 +20,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   user's `:api confirm`, `:api set` and `:api token` on a service without
   `auth = "token"` (or `c`, `w` and `t` on its row of `:api` or in its view, which run those
   commands), which each rewrite one line of a service's file in place, and the user's
-  `:api keep` of a widening, which rewrites its `only` and `purpose` lines (F10), each run
+  `:api keep` of a widening (or `k` on a kept recorded service's widening), which rewrites its
+  `only` and `purpose` lines (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
@@ -524,8 +525,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     with the new entries after it, each a tag or path of the description (12-agents-mcp.md
     M73), and the new purpose held to its fixed shape; for this edit alone a list written over
     several lines becomes one line, and one the scan cannot read (a multi-line string in it) is
-    refused with the line to set by hand. No answer to an agent's question rewrites a file: a
-    widening's question offers `t` and `n` alone, and the gate refuses `k` on it. One exception
+    refused with the line to set by hand. No answer to an agent's question rewrites a published
+    service's file: a widening's question offers `t` and `n` alone, and the gate refuses `k` on
+    it. A kept recorded service's widening also offers `k`, which makes this same edit (and
+    `write`'s, RA8 in 23-recorded-apis.md), with the ids its question named, each one Vimma
+    recorded (recorded-apis decision 70). One exception
     is specified and not yet built (F11, M87): the user's `y` or `n` to the sign-in question of
     a recorded service adds or rewrites that file's `shared_sign_in` line alone, a boolean
     whose text Vimma chooses, so no value of an agent's is written; it goes through this same

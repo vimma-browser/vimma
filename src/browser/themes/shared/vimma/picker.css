@@ -147,6 +147,26 @@
     grid-template-columns: 19ch minmax(0, calc(16rem * var(--vimma-font-scale, 1))) minmax(0, 1fr);
   }
 
+  /* The list's rows share one grid, so that the name column is as wide as the longest name it
+     shows, up to the cap above, and a short name leaves no empty middle before the row's step
+     (docs/specs/recorded-apis.md decision 71), and the state column as wide as its longest word.
+     Headings and the empty line span the columns. */
+  &#vimma-api-list > ul[role="listbox"]:not(.vimma-api-pick) {
+    display: grid;
+    grid-template-columns:
+      max-content fit-content(calc(16rem * var(--vimma-font-scale, 1)))
+      minmax(0, 1fr);
+    column-gap: 0.75rem;
+  }
+
+  &#vimma-api-list > ul[role="listbox"]:not(.vimma-api-pick) > li {
+    grid-column: 1 / -1;
+  }
+
+  &#vimma-api-list > ul[role="listbox"]:not(.vimma-api-pick) > .vimma-picker-row {
+    grid-template-columns: subgrid;
+  }
+
   /* A file with an error: its first error and line in the error colour, as its state word
      (behaviour 68), so that a file that failed to load stands out in the list. */
   &#vimma-api-list .vimma-picker-problem .vimma-picker-host {
@@ -159,6 +179,19 @@
   &#vimma-api-list .vimma-api-view .vimma-picker-row {
     grid-template-columns: 16ch minmax(0, 1fr);
     align-items: start;
+  }
+
+  /* One grid for the view's lines, so that its words column is as wide as its longest word in
+     the font the theme gives it, on one line (recorded-apis decision 71). */
+  &#vimma-api-list > ul.vimma-api-view {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 0.75rem;
+  }
+
+  &#vimma-api-list > ul.vimma-api-view > .vimma-picker-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
   }
 
   &#vimma-api-list .vimma-api-view .vimma-picker-index,

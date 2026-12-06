@@ -852,7 +852,9 @@ Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
     that opens a row's own page or file in a tab in the add-on picker and the downloads
     picker; `y` / `Y` and `r` follow the downloads picker too (copy; try again). `c` cancels a
     download in that picker and confirms a service here: both lead to a question, and no key
-    of one picker is live in another.
+    of one picker is live in another. (Since changed: the hint names only the keys that act on
+    the selected row or the service shown, and `w` says which way it turns writes;
+    docs/specs/recorded-apis.md decision 71.)
 
 62. `:mcp log <text>` lists only the rows whose service, agent or host contains the text,
     without regard to case (decision 54). `:api log <name>` lists the rows of that service,
@@ -2208,7 +2210,9 @@ What the runs show:
     `:api add` stays for every connection until Vimma quits, because the user who typed the
     address meant the service for their agents and there is no proposing connection to bind
     it to. Rejected: binding an `:api add` try to the next connection that uses it, because
-    which agent that is depends on timing the user does not see.
+    which agent that is depends on timing the user does not see. (Since changed: a widening of a kept
+    recorded service offers `k`, because its operations are ones Vimma recorded and its
+    question names each; recorded-apis decision 70.)
 49. **A long body and new operations are said where the user looks.** A write's question says
     when its body is not shown whole and names `:mcp request`, because values are cut at 40
     columns (behaviour 17) and a yes to a body of several thousand characters is otherwise

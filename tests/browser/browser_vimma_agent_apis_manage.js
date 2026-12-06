@@ -64,9 +64,11 @@ const ADD_SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const TOKEN = "ghp_Vimma0View1Token2/+=~xyz";
 const LIST_ID = "vimma-api-list";
 const LOG_ID = "vimma-mcp-log";
+// recorded-apis decision 71: only the keys that act on the service shown, then how to scroll and
+// go back; `w` says what it does now.
 const VIEW_HINT =
-  "j/k scroll · t token · w write · c confirm · r refresh · l log · o file · y name · Y path · " +
-  "Esc or q back to the list";
+  "t token · w turn writes off · c confirm · r refresh · l log · o file · y name · Y path · " +
+  "j/k scroll · Esc or q back to the list";
 const CLOCK = /^\d\d:\d\d$/;
 
 add_setup(async () => {
@@ -471,12 +473,24 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
   await withApis(gh, { "broken.toml": broken }, async () => {
     Assert.ok(!("error" in (await ApiHost.index("gh"))), "the description is indexed");
     await openList("gh");
+    // recorded-apis decision 71: the hint names the keys that act on the selected row, and
+    // follows the selection: a file with an error takes no token, write, confirm or refresh.
+    const listHint = () => list()?.querySelector(".vimma-picker-hint")?.textContent;
     Assert.equal(
-      list()?.querySelector(".vimma-picker-hint")?.textContent,
-      "j/k move · / search · Enter view · t token · w write · c confirm · r refresh · l log · " +
-        "o file · y name · Y path · d remove (a token: forget) · Esc close",
-      "the hint names the keys",
+      listHint(),
+      "Enter view · t token · c confirm · r refresh · l log · o file · y name · Y path · " +
+        "d remove · j/k move · / search · Esc close",
+      "the hint names the keys of the proposed service's row",
     );
+    EventUtils.synthesizeKey("k");
+    await until(
+      () =>
+        listHint() ===
+        "Enter view · l log · o file · y name · Y path · d remove · j/k move · / search · Esc close",
+      "the broken file's row names only the keys that act on it",
+    );
+    EventUtils.synthesizeKey("j");
+    await until(() => listHint()?.startsWith("Enter view · t token"), "and back on gh");
 
     // w on a proposed service: the command's refusal, and the list stays open.
     EventUtils.synthesizeKey("w");

@@ -98,6 +98,7 @@ import {
   isOwnHost,
   needsCookie,
   readDescription as readRecordedText,
+  routeOf,
 } from "../core/recorded-description.mjs";
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
@@ -455,10 +456,15 @@ let revokes = 0;
  * description it names them in (the seen list, or a kept or tried service's), and for a widening
  * the service it widens as the agent saw it (`current`), the kept file it was read from
  * (`base`) or the agent's own try (`tried`); `keepWrites`: `:api keep` of the widening then
- * leaves writes on (behaviour 19); the count of `:mcp revoke`s when it was checked.
+ * leaves writes on (behaviour 19); `keeps`: `k` may keep the widening, which widens a kept file
+ * by exactly what it adds (decision 70); `writesOff`: it adds a write that its keep leaves off;
+ * `carried`: the values of the service in force that the added operations take (behaviour 61),
+ * which its question lists; the count of `:mcp revoke`s when it was checked.
  * @typedef {{ proposal: RecordedProposal, adds: string[], description: RecordedDescription,
  *   current: ApiService | null, base: ApiService | null, tried: Try | null,
- *   keepWrites: boolean, revokes: number }} PreparedRecorded
+ *   keepWrites: boolean, keeps: boolean, writesOff: boolean,
+ *   carried: { headers: [string, string][], defaults: [string, string | number | boolean][] }
+ *     | null, revokes: number }} PreparedRecorded
  */
 /**
  * A new recording of a kept recorded service, compared with its kept description and waiting
@@ -1124,6 +1130,99 @@ async function fetchIndex(location, key, force) {
 const serviceNamed = (name) => services.find((s) => s.name === name) ?? null;
 
 /**
+ * Writes a widening of the kept file `base` (agent-apis behaviour 55, decision 48; recorded-apis
+ * decision 70) by rewriting that file's `only` and `purpose` lines to `service`'s, whoever wrote
+ * it; for a recorded file, `write = true` only when the widening adds a write to an `only` that
+ * held none (behaviour 19, decision 27), else `write` stays as the user left it. The notice is a
+ * keep's (behaviour 18).
+ * `recheck`, run after the last wait and before the edit, refuses it with its text.
+ * @param {ApiService} base @param {Pick<ApiService, "only" | "purpose">} service
+ * @param {() => string | null} [recheck]
+ * @returns {Promise<{ text: string, error: boolean }>}
+ */
+async function writeWidening(base, service, recheck = () => null) {
+  const name = base.name;
+  /** @type {ServiceLineEdit[]} */
+  const edits = [
+    { key: "only", value: service.only },
+    { key: "purpose", value: service.purpose },
+  ];
+  /** @type {ApiIndex | null} */
+  let recordedIndexNow = null;
+  if (isRecorded(base)) {
+    const r = await keptRecorded(base);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    recordedIndexNow = r.index;
+    const isWrite = (/** @type {string} */ id) => recordedWrite(r.index, id);
+    const write = keptWrite({
+      write: base.write,
+      keptWrites: base.only.filter(isWrite).length,
+      addedWrites: (service.only ?? []).filter((id) => !base.only.includes(id) && isWrite(id))
+        .length,
+    });
+    if (write !== base.write) edits.push({ key: "write", value: write });
+  }
+  const refused = recheck();
+  if (refused) return { text: `${name}: ${refused}`, error: true };
+  // The list the widening's question showed is written whole, as one line.
+  const r = await editKept(base, edits, { joinLists: true });
+  if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+  const now = serviceNamed(name);
+  if (recordedIndexNow && now) return { text: keptNotice(now, recordedIndexNow), error: false };
+  return {
+    text: `${name}: widening kept in ${APIS_DIR}/${name}.toml, its only and purpose lines rewritten`,
+    error: false,
+  };
+}
+
+/**
+ * `k` on a kept recorded service's widening (decision 70): refused as its `t` is when the user
+ * ended every grant, the file or the agent's widening changed, or another agent widens it, and
+ * when what the keep would add to the file is no longer what the question listed; else written
+ * by writeWidening. A widening `owner` tried before is ended, since the file now holds this one.
+ * @param {PreparedRecorded} prepared @param {ConnId | null} owner
+ * @returns {Promise<{ operations: number, notice: string } | { error: string }>}
+ */
+async function keepWidened(prepared, owner) {
+  const p = prepared.proposal;
+  if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
+  if (revokes !== prepared.revokes) {
+    return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
+  }
+  const changedNow = { error: `${p.name} changed while the user was asked; nothing was written` };
+  const kept = serviceNamed(p.name);
+  const base = prepared.base;
+  if (!kept || !base || !sameService(kept, base) || !prepared.current) return changedNow;
+  if (!sameService(liveWidening(p.name, owner)?.service ?? kept, prepared.current)) {
+    return changedNow;
+  }
+  if (
+    !sameIds(
+      p.only.filter((id) => !kept.only.includes(id)),
+      prepared.adds,
+    )
+  )
+    return changedNow;
+  // The ids the question named are read in the description it was built from: a new recording
+  // accepted meanwhile may give them other requests, or make a read a write.
+  const now = await keptRecorded(kept);
+  if ("error" in now || now.description !== prepared.description) return changedNow;
+  const mine = widenings.get(p.name);
+  // Checked after the last wait, so that another agent's `t` meanwhile is not dropped unsaid.
+  const recheck = () => {
+    const other = widenings.get(p.name);
+    if (!sameService(serviceNamed(p.name), kept)) return changedNow.error;
+    return other && !other.ended && other.owner !== owner && sameService(kept, other.base)
+      ? `another agent widened ${p.name} meanwhile; nothing was written`
+      : null;
+  };
+  const done = await writeWidening(kept, { only: [...p.only], purpose: p.purpose }, recheck);
+  if (done.error) return { error: done.text.replace(/^[^:]+: /, "") };
+  if (mine && mine === widenings.get(p.name) && mine.owner === owner) widenings.delete(p.name);
+  return { operations: p.only.length, notice: done.text };
+}
+
+/**
  * The try named `name` that `owner` sees: one that has not ended and is its own or every
  * connection's. A kept service of that name comes first wherever both are looked up.
  * @param {string} name @param {ConnId | null} owner
@@ -1234,6 +1333,9 @@ function sameService(now, asked) {
     key === "line" ? undefined : value;
   return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
 }
+
+/** Whether two lists of ids hold the same ids. @param {readonly string[]} a @param {readonly string[]} b */
+const sameIds = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
 
 /**
  * What the masked field takes for a service (behaviour 53): a user name and password for
@@ -1893,6 +1995,8 @@ function recordedView(description, index, only, signIn, values = null) {
       method: op.method,
       host: op.host,
       path: op.path,
+      // recorded-apis decision 71: a GraphQL operation's name, which its route shows.
+      ...(op.graphql ? { graphql: { name: op.graphql.name } } : {}),
       read: !recordedWrite(index, op.id),
       seen: op.seen,
       approved: only === null || only.includes(op.id),
@@ -2981,6 +3085,10 @@ export const ApiHost = {
     if ("error" in r) return { args: true, error: r.error };
     const d = /** @type {RecordedDescription} */ (description);
     let keepWrites = false;
+    let keeps = false;
+    let writesOff = false;
+    /** @type {PreparedRecorded["carried"]} */
+    let carried = null;
     if (current) {
       // Behaviour 19, decision 27: whether `:api keep` of this widening leaves writes on, so
       // that its question's hint can say so; counted as the file's `read_ops` labels them.
@@ -2998,6 +3106,23 @@ export const ApiHost = {
               addedWrites,
             })
           : true);
+      writesOff = addedWrites > 0 && !keepWrites;
+      // Decision 70: `k` writes the proposal's whole `only`, so it is offered only when what that
+      // adds to the file is what the question lists: not over a widening this agent tried.
+      keeps =
+        !!kept &&
+        sameIds(
+          r.proposal.only.filter((id) => !kept.only.includes(id)),
+          r.adds,
+        );
+      // Behaviour 61: the values the added operations would send, as a keep's question lists
+      // the ones it writes, so that a `t` or a `k` shows what goes with them.
+      const adding = new Set(r.adds);
+      const added = { ...d, operations: d.operations.filter((op) => adding.has(op.id)) };
+      carried = {
+        headers: (current.headers ?? []).filter(([k]) => takesValue(added, k, true)),
+        defaults: (current.defaults ?? []).filter(([k]) => takesValue(added, k, false)),
+      };
     }
     return {
       proposal: r.proposal,
@@ -3007,6 +3132,9 @@ export const ApiHost = {
       base: kept,
       tried: kept ? null : (t ?? null),
       keepWrites,
+      keeps,
+      writesOff,
+      carried,
       revokes: revoked,
     };
   },
@@ -3091,19 +3219,26 @@ export const ApiHost = {
   /**
    * `k` on a recorded proposal's question (recorded-apis behaviours 18 and 21, decision 27): the
    * two files written (writeRecorded), with no `proposed` line and `write = true` when a kept
-   * operation is a write, and the keep's notice. A widening is never kept by `k` (decision 48).
+   * operation is a write, and the keep's notice. A widening of a kept file that its question
+   * offered `k` for (`keeps`, decision 70) is written as `:api keep` writes one (writeWidening),
+   * after the same checks as its `t`; any other widening is never kept by `k`.
    * `r` (`searchesAsReads`, behaviour 68) keeps the same way and also writes to `read_ops` the
    * searches sent by `POST` that Vimma picked for the question (checkRecordedProposal), never
    * an id of the agent's choosing; `write` then follows the writes left unlabelled.
    * @param {PreparedRecorded} prepared
-   * @param {{ searchesAsReads?: boolean, shown?: readonly string[] }} [options]  `shown`: the
-   *   ids the question named as searches, which must be the ones `r` labels
+   * @param {{ searchesAsReads?: boolean, shown?: readonly string[], owner?: ConnId | null }}
+   *   [options]  `shown`: the ids the question named as searches, which must be the ones `r`
+   *   labels; `owner`: the proposing connection, whose widening a kept one replaces
    * @returns {Promise<{ operations: number, notice: string } | { error: string }>}
    */
-  async keepRecorded(prepared, { searchesAsReads = false, shown = [] } = {}) {
+  async keepRecorded(prepared, { searchesAsReads = false, shown = [], owner = null } = {}) {
     const p = prepared.proposal;
-    if (prepared.current)
-      return { error: "a widening is kept with :api keep; nothing was written" };
+    if (prepared.current) {
+      if (!prepared.keeps || !prepared.base || searchesAsReads) {
+        return { error: "this widening is kept with :api keep; nothing was written" };
+      }
+      return keepWidened(prepared, owner);
+    }
     const readOps = searchesAsReads ? (p.searches ?? []).map(([id]) => id) : [];
     if (searchesAsReads && (!readOps.length || readOps.join() !== shown.join())) {
       return {
@@ -3790,44 +3925,9 @@ export const ApiHost = {
     // `only` and `purpose` lines, whoever wrote it, because the user typed this command.
     const w = widenedFile(name);
     if (w) {
-      /** @type {ServiceLineEdit[]} */
-      const edits = [
-        { key: "only", value: w.service.only },
-        { key: "purpose", value: w.service.purpose },
-      ];
-      /** @type {ApiIndex | null} */
-      let recordedIndexNow = null;
-      if (isRecorded(w.base)) {
-        // recorded-apis behaviour 19, decision 27: `write = true` only when the widening adds
-        // a write to an `only` that held none; else `write` stays as the user left it.
-        const r = await keptRecorded(w.base);
-        if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
-        recordedIndexNow = r.index;
-        const isWrite = (/** @type {string} */ id) => recordedWrite(r.index, id);
-        const write = keptWrite({
-          write: w.base.write,
-          keptWrites: w.base.only.filter(isWrite).length,
-          addedWrites: w.service.only.filter((id) => !w.base.only.includes(id) && isWrite(id))
-            .length,
-        });
-        if (write !== w.base.write) edits.push({ key: "write", value: write });
-      }
-      const r = await editKept(
-        w.base,
-        edits,
-        // The list the widening's question showed is written whole, as one line.
-        { joinLists: true },
-      );
-      if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
-      if (widenings.get(name) === w) widenings.delete(name);
-      const now = serviceNamed(name);
-      if (recordedIndexNow && now) {
-        return { text: keptNotice(now, recordedIndexNow), error: false };
-      }
-      return {
-        text: `${name}: widening kept in ${APIS_DIR}/${name}.toml, its only and purpose lines rewritten`,
-        error: false,
-      };
+      const done = await writeWidening(w.base, w.service);
+      if (!done.error && widenings.get(name) === w) widenings.delete(name);
+      return done;
     }
     const t = tries.get(name);
     if (!t) {
@@ -5076,9 +5176,9 @@ export const ApiHost = {
    * @param {string} name
    * `ids`: the operations in force under `only` now, which a yes records as seen.
    * `recorded`: a recorded service's site and operations, which its question names
-   * (recorded-apis gap G11).
+   * (recorded-apis gap G11), each with its method and path (recorded-apis decision 71).
    * @returns {Promise<{ service: ApiService, operations: string | null, ids: string[] | null,
-   *   recorded?: { site: string, reads: string[], writes: string[] } }
+   *   recorded?: { site: string, reads: string[], writes: string[], routes: string[][] } }
    *   | { seen: ApiService, ids: string[], added: string[], gone: string[] }
    *   | { error: string }>}
    */
@@ -5095,6 +5195,7 @@ export const ApiHost = {
       const r = await keptRecorded(service);
       if ("error" in r) return { error: `${name}: ${r.error}` };
       const writes = service.only.filter((id) => recordedWrite(r.index, id));
+      const site = r.description.site;
       return {
         service,
         operations: operationsText(countsOf(r.index, service, service.only)),
@@ -5103,6 +5204,9 @@ export const ApiHost = {
           site: service.site ?? "",
           reads: service.only.filter((id) => !writes.includes(id)),
           writes,
+          routes: r.description.operations
+            .filter((op) => service.only.includes(op.id))
+            .map((op) => [op.id, ...routeOf(op, site)]),
         },
       };
     }
@@ -5811,6 +5915,7 @@ export const ApiHost = {
         let operations = null;
         let wider = "";
         let unseen = 0;
+        let confirmable = false;
         /** @type {string | null} */
         let error = null;
         /** @type {number | null} */
@@ -5827,7 +5932,10 @@ export const ApiHost = {
             const count = (only) => operationsText(countsOf(entry.index, s, only));
             operations = count(s.only);
             if (w) wider = count(w.service.only);
-            unseen = (await opsSinceApproved(s, entry.index))?.added.length ?? 0;
+            const since = await opsSinceApproved(s, entry.index);
+            unseen = since?.added.length ?? 0;
+            // recorded-apis decision 71: `c` marks operations gone since too (confirmPlan).
+            confirmable = !!since && (since.added.length > 0 || since.gone.length > 0);
           }
           // Behaviour 65: since when; why, too, when no index says what the service has.
           unreachable = problem?.since ?? null;
@@ -5851,6 +5959,7 @@ export const ApiHost = {
           off: !s.enabled,
           operations,
           unseen,
+          ...(confirmable ? { confirmable } : {}),
           unreachable,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
           paused: rates.servicePause(s, Date.now()),
