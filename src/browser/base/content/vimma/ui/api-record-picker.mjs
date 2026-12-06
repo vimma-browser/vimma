@@ -20,10 +20,11 @@ export const SEEN_VIEW_HINT =
   "j/k scroll · p pick operations to keep · l log · y name · Esc or q back to the list";
 
 /**
- * The picker's hint. `k` keeps, so the moves are the arrows and the chords of every picker
- * (ctrl+j and ctrl+k), not `j` and `k`.
+ * The picker's hint (decision 64): `j` and `k` move as in the list and the view, and Enter keeps.
+ * `r` is named by what it does for the user, a search that runs without a question.
  */
-export const PICK_HINT = "↑/↓ or ctrl+j/k move · space mark · r label a read · k keep · Esc back";
+export const PICK_HINT =
+  "j/k move · space mark · r no question for a search · Enter keep · Esc back";
 
 export class ApiRecordPick {
   /**

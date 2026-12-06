@@ -1451,7 +1451,7 @@ export function editServiceFile(
   for (const { key, value } of edits) {
     if (key !== "read_ops") continue;
     // The `y` to a new recording's diff drops labels (recorded-apis decision 20); a label is
-    // otherwise the user's edit of the file alone (decision 50), or `k` in the picker of a kept
+    // otherwise the user's edit of the file alone (decision 50), or Enter in the picker of a kept
     // recorded service (`relabel`, decision 63), whose labels the caller checked as the first
     // keep's and which may label only an id the edited `only` holds.
     const ids = /** @type {readonly string[] | null} */ (value) ?? [];

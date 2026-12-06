@@ -978,7 +978,7 @@ export class ApiListPicker extends AddonPicker {
    *   keep?: (id: string, keep: { name: string, only: string[], readOps: string[] },
    *     state: PickState) => void }} host  view: the row's view, read when it is opened, null
    *   when its service is gone; pick: the picker of a seen list's row, nothing marked; keep:
-   *   `k` in the picker, with what is marked and the picker as it was
+   *   Enter in the picker, with what is marked and the picker as it was
    */
   constructor(win, host) {
     super(win, host, APIS);
@@ -1043,7 +1043,7 @@ export class ApiListPicker extends AddonPicker {
 
   /**
    * One key in the picker of a seen list (core pickKey): a move, a mark or a label is drawn, a
-   * refusal is said, `k` hands the marks to the host for the purpose prompt, and Esc or `q`
+   * notice is said, Enter hands the marks to the host for the purpose prompt, and Esc or `q`
    * shows the view again.
    * @private
    * @param {string} id @param {PickState} state @param {string} key
@@ -1083,7 +1083,7 @@ export class ApiListPicker extends AddonPicker {
   }
 
   /**
-   * Opens the list with the picker `state` of row `id` shown, as it was before `k` closed it for
+   * Opens the list with the picker `state` of row `id` shown, as it was before Enter closed it for
    * the purpose prompt; nothing marked when a new recording replaced its seen list meanwhile.
    * @param {string} id @param {PickState} state
    */
