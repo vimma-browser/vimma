@@ -57,6 +57,7 @@ import {
   writeRecord,
 } from "../core/api-agent.mjs";
 import { buildRecordedRequest, pendingRefusal } from "../core/recorded-request.mjs";
+import { needsCookie } from "../core/recorded-description.mjs";
 import { notCoveredText } from "../core/recorded-uncovered.mjs";
 import { derivedReads } from "../core/recorded-derive.mjs";
 import { staleError } from "../core/recorded-drift.mjs";
@@ -1259,16 +1260,23 @@ async function withFetched(conn, service, rc, call, request, how) {
  * Steps 2 and 3 of recorded-apis behaviour 24, for a call or a batch that passed every check of
  * step 1: the call's container, and its cookie for the site, with the sign-in question of
  * behaviour 41 in the refusal's place when it is due. A write's standing allowance ends with that
- * refusal (behaviour 39), under `key`.
+ * refusal (behaviour 39), under `key`. A service whose recording sent no cookie needs none
+ * (decision 57), so its call is never refused for none and never asks.
  * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
  * @param {{ service: ApiService, rev: number, tried: boolean,
  *   request: Readonly<import("../core/api-request.mjs").ApiRequest>, key: string | null,
+ *   description: import("../core/recorded-description.mjs").RecordedDescription,
  *   refuse: (code: string, message: string) => Promise<never> }} call  `request`: the one the
  *   question would show (a batch's first)
  * @returns {Promise<ReturnType<typeof recordedContainer> | "again">}  "again": the user's yes
  *   wrote the line, and the call starts again at step 1
  */
-async function recordedSignIn(conn, state, rid, { service, rev, tried, request, key, refuse }) {
+async function recordedSignIn(
+  conn,
+  state,
+  rid,
+  { service, rev, tried, request, key, description, refuse },
+) {
   const name = service.name;
   /** @type {ReturnType<typeof recordedContainer>} */
   let container;
@@ -1280,7 +1288,9 @@ async function recordedSignIn(conn, state, rid, { service, rev, tried, request, 
   }
   const { signIn } = container;
   const site = /** @type {string} */ (service.site);
-  if (ApiHost.hasSiteCookie(site, container.userContextId)) return container;
+  if (!needsCookie(description) || ApiHost.hasSiteCookie(site, container.userContextId)) {
+    return container;
+  }
   if (key) AgentGate.endWrite(conn, key);
   const conversation = isBuiltinConn(conn);
   // Behaviours 41 and 44: a conversation's call of a kept service whose file has no
@@ -1352,6 +1362,7 @@ async function recordedSend(conn, state, args, rid, call) {
     tried,
     request,
     key,
+    description: rc.description,
     refuse,
   });
   if (container === "again") {
@@ -2442,6 +2453,7 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
     tried,
     request: first,
     key: null,
+    description: rc.description,
     refuse,
   });
   if (container === "again") {

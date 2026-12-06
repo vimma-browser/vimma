@@ -3158,8 +3158,10 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   A call **must** be refused before anything is sent when its container holds no cookie for
   any of the site's own hosts, and before anything is asked but the one question below; the
   check is made again after a question's yes. The refusal marks nothing stale and counts
-  towards no cap. A cookie counts when it is unexpired, set for one of the site's own hosts
-  and not partitioned under another site. Every check that does not depend on a container
+  towards no cap. A service whose recording sent no cookie to the site's own hosts is the one
+  exception: its calls go from a container without one, carrying none (RA22). A cookie counts
+  when it is unexpired, set for one of the site's own hosts and not partitioned under another
+  site. Every check that does not depend on a container
   comes before the refusal (the
   service in force, the operation approved, the arguments and RA9's checks, `write` for a
   write, the stale mark, RA10's cap, the rates and the mute), so a call that could not be

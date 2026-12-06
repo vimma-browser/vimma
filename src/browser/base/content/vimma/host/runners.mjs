@@ -95,6 +95,7 @@ import {
 /** @import { Action } from "../core/dispatcher.mjs" */
 /** @import { ElementFocus } from "./element-focus.mjs" */
 /** @import { Find } from "./find.mjs" */
+/** @import { LoginInsert } from "./login-ops.mjs" */
 /** @import { OutlineHost } from "./outline-ops.mjs" */
 /** @import { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs" */
 
@@ -108,11 +109,12 @@ import {
  * @property {(browser: MozBrowser) => PageMode | undefined} browserMode  absent: normal
  * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
  * @property {(browser: MozBrowser) => void} blurPage  Esc: focus out of the page, held in normal
- * @property {(browser: MozBrowser) => void} enterExplicitInsert  the login key (docs/specs/insert-focus.md)
  * @property {(browser: MozBrowser) => void} insertByKey  `i`: explicit insert, ordered against a
  *   normal-mode Esc pressed before it (insert-focus behaviour 11)
  * @property {(browser: MozBrowser) => () => void} explicitInsertLater  `gi`: enters it once a field
  *   took focus, unless Esc came first
+ * @property {(browser: MozBrowser) => LoginInsert} loginInsertLater  the login key's: the same,
+ *   and an Esc after the key takes the field's focus away again (insert-focus decision 38)
  * @property {(browser: MozBrowser) => { frame: CanonicalBrowsingContext, windowId: number } | undefined} lastFieldFrame
  *   the frame whose text field last took focus
  * @property {(browser: MozBrowser) => ElementFocus | null} elementOf  while in ELEMENT mode
@@ -750,7 +752,9 @@ export function hostRunners(host, page) {
       sayAddon(
         s,
         fillLogin(s, {
-          enterInsert: page.enterExplicitInsert,
+          // At the key, so that an Esc pressed after it is ordered against the insert its late
+          // answer enters (insert-focus decision 38).
+          insert: browser ? page.loginInsertLater(browser) : null,
           // The manager's list under the field (keyboard-logins decision 24): its entries alone.
           labelList: (b, frames) =>
             new Promise((settled) => {

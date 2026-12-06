@@ -329,7 +329,7 @@ to RA8 and RA12 hold as they are written.
   make holds a word or phrase of RA7 as a recording reads a `GET`'s path (RA18's narrowing of
   `card` included), checked as sent and decoded once and twice, each also in lower case
   without invisible characters, as some servers route a path, because a recorded read's path
-  arguments are checked for the same words as its address (decision 57). A product's name
+  arguments are checked for the same words as its address (decision 59). A product's name
   that holds one of the words is then read through the site's pages.
   [`a POST whose path argument holds an order or payment word is refused, also when labelled a read`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a GET's path argument is refused when the path it makes holds an order or payment word`](../../packages/vimma-core/test/recorded-request.test.ts),
@@ -388,8 +388,17 @@ to RA8 and RA12 hold as they are written.
   operation at once; replies of another status class or without a field the shape holds mark it
   at the third in a row, JSON or not, so that one wrong id or argument, one or two calls with an
   argument that selects fewer fields, or a single error page, costs no new recording; a covered
-  write's allowance ends on a missing field whatever the count. The stale error of a write says
-  first what became of the change, so that the agent does not make it again through the pages:
+  write's allowance ends on a missing field whatever the count. A 4xx to a call that carried a
+  value the agent chose (a path argument, a query parameter, a body field or a variable) counts
+  towards no run and leaves the count as it is, so that an agent's wrong arguments never put an
+  operation out of use; a call whose every value is the recording's own (a kept default, a
+  fetched derived value) counts its 4xx, and a 5xx, a missing field, another kind, a page of the
+  recorded class, an unknown persisted query and a GraphQL error that rejects the document
+  (`GRAPHQL_VALIDATION_FAILED`, `GRAPHQL_PARSE_FAILED`) count or mark whatever the arguments
+  (spec decision 58). Which values are the agent's is set where the request is built, from the
+  agent's own `args` and `body` before Vimma fills in anything (an empty list, which sends
+  nothing, is none), and no agent argument names it. The stale error of a write says first
+  what became of the change, so that the agent does not make it again through the pages:
   made after a 2xx JSON reply, may have been made (check the pages) after a redirect or a 2xx
   page, nothing after an unknown persisted query, which the site did not run. A reply that is
   not JSON never reaches the agent, whatever its status: a failed
@@ -416,6 +425,14 @@ to RA8 and RA12 hold as they are written.
   [`one JSON 404 or 422 marks nothing; the third reply of another class in a row does`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a reply that is not JSON of another class counts towards the three in a row`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a 401, a 403 and a back-off mark nothing and leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`three 400s in a row, and 404s and 422s, leave the count as it is`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a 5xx, a missing field and another kind still count towards the three`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`without an argument the agent chose, a 4xx counts as before`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a GraphQL document the server no longer validates counts, whatever the variables`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a redirect, a 401, a 403 and a 429 are as before`](../../packages/vimma-core/test/recorded-drift.test.ts),
+  [`a call made of the recording's own values carries none of the agent's`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`an_agents_wrong_arguments_leave_the_operation_fresh`](../../tests/browser/browser_vimma_api_record_stale.js),
+  [`a_changed_reply_still_marks_a_call_with_arguments_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`each_drift_signal_marks_the_operation_stale`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`three_replies_of_another_class_in_a_row_mark_it`](../../tests/browser/browser_vimma_api_record_stale.js),
   [`an_html_error_page_counts_towards_the_three`](../../tests/browser/browser_vimma_api_record_stale.js),
@@ -924,7 +941,7 @@ to RA8 and RA12 hold as they are written.
     operation not called a read, is checked as a write there whatever its method. A read's
     path arguments **must not** make the path a basket under `checkout`, turn the template's
     `card` into a form that stays out (`/api/{p1}/cards` with `me`), or make it hold any other
-    word or phrase of RA7 (RA9, decision 57). A basket's two segments
+    word or phrase of RA7 (RA9, decision 59). A basket's two segments
     stay literal in its template and are never merged into a parameter; one that would not
     stay literal leaves no shape.
     [`card alone in a GET's or a HEAD's path %s is recorded`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
@@ -1137,6 +1154,31 @@ to RA8 and RA12 hold as they are written.
     [`a_recording_exports_its_shapes_and_none_of_its_values`](../../tests/browser/browser_vimma_api_record_export.js),
     [`a_kept_service_exports_without_its_kept_values_and_refusals_write_nothing`](../../tests/browser/browser_vimma_api_record_export.js),
     [`a_list_of_graphql_alone_and_a_feature_off_export_nothing`](../../tests/browser/browser_vimma_api_record_export.js).
+- RA22. A call **must** be refused before anything is sent when its container holds no cookie
+  for any of the site's own hosts (M87), unless the service's recording sent none: when no
+  request that the recording observed to one of the site's own hosts carried a `Cookie` header,
+  also one that left no shape, no container it observed held a cookie for the site when a reply
+  ended, and the recording's container held none at its stop, the description says
+  `"withoutCookie": true`, and its calls go from a container without a cookie, carrying none
+  (spec decision 57). The jar is read as well as the headers because a request a service worker
+  answers shows the recorder no `Cookie` header. A recording that sent one, an observation whose
+  address cannot be read but that carried one, and a description without the key (every one kept
+  before it) need a cookie, and a value of the key other than `true` is refused when the file is
+  read. The key adds no reach: a call it lets through carries no cookie, every other check of
+  the call is made as before, a write is asked as any write is, and a container that does hold a
+  cookie for the site sends it as M87 says. The key is the recording's, written by the recorder
+  and replaced by a new recording with the description, whose diff names a change of it either
+  way (RA13); no agent tool or argument sets it:
+  [`says so when no request to the site's own hosts carried one`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`one cookie on any request to an own host takes it away`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`an observation that cannot be read but carried a cookie takes it away`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a container that held a cookie for the site takes it away, header or not`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`is listed when the new recording sent no cookie and the kept one did, and back`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`any other value is refused`](../../packages/vimma-core/test/recorded-description.test.ts),
+  [`needsCookie: every description but one that says withoutCookie`](../../packages/vimma-core/test/recorded-description.test.ts),
+  [`a_service_recorded_without_a_cookie_is_called_without_one`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_service_recorded_with_a_cookie_still_needs_one`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js).
 
 **Limits.** These rules do not cover:
 
@@ -1196,9 +1238,20 @@ to RA8 and RA12 hold as they are written.
   writes it leaves unlabelled (RA19). A `k` given without
   reading the list leaves them on, each still asked before it is sent, until
   `:api set <name> write off`.
+- A site that changes an operation so that every call of it gets a 4xx never marks an
+  operation stale while the agent calls it with its own arguments (RA11): each call returns the
+  site's 4xx, within the rates, the loop breaker of five failures in a row and the day's cap,
+  until the agent turns to the pages.
 - A conversation whose container opened the site without signing in holds a cookie, so its
   call is sent signed out and the sign-in question of M87 is not asked; a 401 or 403 then
   says to sign in, and a notice names the remedy.
+- A service recorded without the site's cookie (RA22) is called signed out from every
+  container that holds none, also when an operation of it needs a sign-in that the recording
+  did not have: a 401 or 403 then says to sign in, a sign-in page marks the operation stale for
+  every caller, and the sign-in question of M87 is not asked. A recording gets the key this way
+  on a site that sets no cookie, and also when an agent drives it from a container that never
+  opened the site or the site's page sends its requests without credentials; the diff of a new
+  recording names the change. Recording it again signed in removes the key.
 - A page that steers an agent can make it ask for a recording, and a `y` given without reading
   starts one in the agent containers, with the mark showing, until the agent's task or
   connection ends, a cap is reached or you stop it. Such a recording also observes a page of

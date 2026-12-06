@@ -20,7 +20,7 @@
  * - with no path argument that names another operation's literal segment at its place, and, for
  *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
  *   recorded as a parameter takes any value the agent passes and may hold the action; and for a
- *   read, none that makes a path a recording would leave out (decision 57);
+ *   read, none that makes a path a recording would leave out (decision 59);
  * - with the service's kept values (behaviour 61): a `[headers]` value only with an operation
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
  *   parameter, a JSON object body's top-level field or a GraphQL variable of its name that the
@@ -450,7 +450,7 @@ function checkPathArgs(service, op, host, index, args) {
   }
   if (write) return;
   // A read's arguments may not make the path one a recording leaves out where the template was
-  // not (behaviour 65, decision 57): read as sent, and as a server that decodes it once or
+  // not (behaviour 65, decision 59): read as sent, and as a server that decodes it once or
   // twice more reads it.
   // Each depth a server may decode to (the once-decoded form is what a recording reads), each
   // also as a server that folds case and drops invisible characters routes it (`OrDers`).
@@ -578,6 +578,14 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
         "the [headers] and [defaults] of its file",
     ),
   );
+  // Decision 58: whether the agent chose a value of the call, before Vimma fills in its own (a
+  // fetched derived value, a kept default), so that a 4xx to it is read as a refused argument.
+  // An empty list sends no query parameter (buildRequest), so it is no value.
+  const agentArgs =
+    (isObj(args) &&
+      Object.values(args).some((v) => v !== undefined && !(Array.isArray(v) && v.length === 0))) ||
+    (isObj(body) && Object.keys(body).length > 0) ||
+    (Array.isArray(body) && body.length > 0);
   // Behaviour 63: a derived parameter the agent left out takes the value Vimma fetched for it,
   // which is then checked as the agent's own argument is; one not fetched is pending.
   // Arguments or a body that are no object are refused below, as they are without one.
@@ -840,6 +848,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
       site,
       from: /** @type {string} */ (rec.from),
       derived,
+      ...(agentArgs ? { agentArgs: true } : {}),
       // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
       ...(typeof rec.accept === "string" ? { accept: rec.accept } : {}),
       ...(contentType === undefined ? {} : { contentType }),

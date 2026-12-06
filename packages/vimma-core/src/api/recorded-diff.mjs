@@ -19,6 +19,7 @@
 import { escaped } from "./api-agent.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.mjs";
+import { needsCookie } from "./recorded-description.mjs";
 
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
@@ -28,6 +29,9 @@ import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.
  * @property {string[]} gone  ids only the kept description holds, in its order
  * @property {string[]} changed  ids both hold whose operation differs, in the new recording's order
  * @property {string[]} onlyGone  ids of `only` the new recording does not hold, in `only`'s order
+ * @property {"needed" | "not needed"} [cookie]  a `y` changes whether calls need a cookie for
+ *   the site (decision 57): the new recording sent one and the kept did not, or the reverse;
+ *   absent when it stays
  * @property {([string, string | null] | [string, string | null, "Content-Type"])[]} [media]  each
  *   changed operation whose kept `Accept` a `y` changes, with the new one or null for none, and
  *   each whose body's kept `Content-Type` it changes, marked "Content-Type" (behaviour 60);
@@ -157,6 +161,9 @@ export function diffDescriptions(kept, fresh, only) {
     changed,
     onlyGone: [...new Set(ids)].filter((id) => !(before.has(id) && after.has(id))),
     ...(media.length ? { media } : {}),
+    ...(needsCookie(kept) !== needsCookie(fresh)
+      ? { cookie: needsCookie(fresh) ? /** @type {const} */ ("needed") : "not needed" }
+      : {}),
   };
 }
 
@@ -356,6 +363,12 @@ export function diffText(diff) {
       .map(([list, w]) => group(list, `${list.length} ${w}`)),
     ...(onlyGone.length ? [group(onlyGone, "removed from only")] : []),
     ...media,
+    // Decision 57: whether calls need a cookie is the recording's, and a `y` changes it.
+    ...(diff?.cookie === "not needed"
+      ? ["calls go without a cookie: the new recording sent none"]
+      : diff?.cookie === "needed"
+        ? ["calls need a cookie for the site: the new recording sent one"]
+        : []),
     ...valueParts(diff),
   ];
   return parts.length ? parts.join(" · ") : "no operation added, gone or changed";

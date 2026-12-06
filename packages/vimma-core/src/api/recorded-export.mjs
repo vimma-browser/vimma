@@ -29,8 +29,8 @@ export const OPENAPI_VERSION = "3.1.0";
 export const INFO_DESCRIPTION =
   "Vimma recorded this document from the requests that the site's own pages made. The site " +
   "does not publish it and may change these requests without notice, and it may not allow " +
-  "automated use. The requests were made with the site's session cookie, which this document " +
-  "does not describe.";
+  "automated use. The requests were made with the site's session cookie, when it set one, which " +
+  "this document does not describe.";
 
 /** A response's `description`, which OpenAPI requires (§4.8.17.1). */
 export const REPLY_DESCRIPTION = "The reply the site gave when last seen.";

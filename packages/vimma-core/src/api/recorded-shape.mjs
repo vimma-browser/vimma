@@ -75,6 +75,8 @@ import {
  * @property {boolean} paymentSignal  the tab's page showed a payment signal of M33 at the time
  * @property {string[]} [replyCookies]  the values of the cookies the reply's `Set-Cookie` set,
  *   which test 2 of behaviour 57 alone reads
+ * @property {boolean} [jarCookie]  the request's container held a cookie for the site when its
+ *   reply ended (decision 57): a fetch a service worker answered shows no Cookie header
  */
 
 /** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
@@ -301,7 +303,7 @@ function pathWords(segments, method, literal) {
 
 /**
  * Why a read's path, built from its template and the agent's path arguments, is one that a
- * recording would have left out where its template was not (behaviours 23 and 65, decision 57),
+ * recording would have left out where its template was not (behaviours 23 and 65, decision 59),
  * or null: an argument that makes a basket under `checkout`, which is never a read; one that
  * turns the template's own `card` into a saved card's (`/api/{p1}/cards` with `me`); or one that
  * makes the path hold a word or phrase of behaviour 8 as a GET's path is read for it (a saved
@@ -325,7 +327,7 @@ export function readPathRefusal(template, segments) {
   if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
     return "card";
   }
-  // Decision 57: the address the arguments make is read as a recording reads one, so a read
+  // Decision 59: the address the arguments make is read as a recording reads one, so a read
   // never reaches a path a recording would have left out (`/api/me/{p1}` with `orders`).
   if (payingWords(built.words))
     return built.words.some((w) => isOne(w, ["card"])) ? "card" : "paying";
@@ -1772,6 +1774,8 @@ export class RecordingShapes {
   #excluded = 0;
   #telemetry = 0;
   #observed = 0;
+  /** A request to one of the site's own hosts carried a cookie (decision 57). */
+  #cookie = false;
   /** @type {Held[] | null} */ #merged = null;
   // A cookie's name is held to the rule of field names: a dot or digits make it data.
   #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
@@ -1802,6 +1806,7 @@ export class RecordingShapes {
    * @param {Observation} observation @returns {"seen" | "excluded" | "telemetry" | "ignored"}
    */
   observe(observation) {
+    if (!this.#cookie && this.#sentCookie(observation)) this.#cookie = true;
     try {
       const r = readObservation(observation, this.#site);
       if (r) this.#originOf(r);
@@ -1854,6 +1859,44 @@ export class RecordingShapes {
     } catch {
       return "ignored";
     }
+  }
+
+  /**
+   * Whether `observation` carried a cookie to one of the site's own hosts (decision 57): every
+   * request the recorder hands over counts, also one that leaves no shape (a page, a left-out
+   * checkout, a redirect). One whose address cannot be read counts when it carried any cookie,
+   * and so does one whose container held a cookie for the site (`jarCookie`), the safe
+   * direction: a call of a recording that sent one needs one.
+   * @param {Observation} observation
+   */
+  #sentCookie(observation) {
+    try {
+      if (observation?.jarCookie === true) return true;
+      const headers = /** @type {unknown} */ (observation?.requestHeaders);
+      if (!Array.isArray(headers)) return false;
+      const cookie = headers.some(
+        (pair) =>
+          Array.isArray(pair) &&
+          typeof pair[0] === "string" &&
+          pair[0].toLowerCase() === "cookie" &&
+          typeof pair[1] === "string" &&
+          pair[1].trim() !== "",
+      );
+      if (!cookie) return false;
+      const at = typeof observation.url === "string" ? observation.url : "";
+      if (!URL.canParse(at)) return true;
+      return isOwnHost(this.#site, new URL(at).hostname.toLowerCase());
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * The recording's container held a cookie for the site at its stop (decision 57): its calls
+   * then need one, whatever the observed requests' headers showed.
+   */
+  heldCookie() {
+    this.#cookie = true;
   }
 
   /**
@@ -2087,6 +2130,7 @@ export class RecordingShapes {
       recorded: day,
       excluded: this.#excluded,
       ...(this.#telemetry > 0 && { telemetry: this.#telemetry }),
+      ...(!this.#cookie && { withoutCookie: /** @type {true} */ (true) }),
       dropped,
       operations: list,
     });
@@ -2147,5 +2191,6 @@ export class RecordingShapes {
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;
+    this.#cookie = false;
   }
 }

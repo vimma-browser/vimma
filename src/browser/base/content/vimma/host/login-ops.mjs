@@ -73,16 +73,24 @@ const INSECURE_ROW = "insecureWarning";
 const LOGIN_ROW = "loginWithOrigin";
 
 /**
+ * The login key's insert mode in its tab, taken at the key (VimmaHost's `loginInsertLater`):
+ * `escaped` says whether the user pressed Esc there since the key; `enter`, once the login field
+ * has focus, puts the tab in insert mode as `gi` does, or after such an Esc takes that focus away
+ * again, and returns whether it entered.
+ * @typedef {{ escaped: () => boolean, enter: () => boolean }} LoginInsert
+ */
+
+/**
  * `login.fill`. Resolves to the notice's text, or null.
  * @param {WindowState} s
- * @param {{ enterInsert: (browser: MozBrowser) => void,
+ * @param {{ insert: LoginInsert | null,
  *   labelList: (browser: MozBrowser, frames: LoginListFrames) => Promise<boolean> }} options
- *   `enterInsert` puts the tab in insert mode once the login field has focus, as `gi` does;
+ *   `insert` is the key's insert mode in the selected tab, null with no tab;
  *   `labelList` labels the targets of these extension frames only, each while it still shows
  *   the document that was checked, and resolves false when it labelled nothing
  * @returns {Promise<string | null>}
  */
-export async function fillLogin(s, { enterInsert, labelList }) {
+export async function fillLogin(s, { insert, labelList }) {
   const { win } = s;
   // The tab of the key, before the add-ons are read.
   const tab = win.gBrowser.selectedTab;
@@ -108,17 +116,18 @@ export async function fillLogin(s, { enterInsert, labelList }) {
   // The user moved on while the add-ons were read: the key was for the tab they left. The same
   // words as the layer's (runAddonTarget), whichever store the key was for.
   if (win.gBrowser.selectedTab !== tab) return "the tab changed: press the key again";
-  return fillSavedLogin(win, enterInsert);
+  if (!insert) return null;
+  return fillSavedLogin(win, insert);
 }
 
 /**
  * The saved-login path of the key (docs/specs/keyboard-logins.md behaviour 3). Each refusal
  * leaves focus and mode as they were.
  * @param {BrowserWindow} win
- * @param {(browser: MozBrowser) => void} enterInsert
+ * @param {LoginInsert} insert  the selected tab's
  * @returns {Promise<string | null>}
  */
-async function fillSavedLogin(win, enterInsert) {
+async function fillSavedLogin(win, insert) {
   if (!Services.prefs.getBoolPref(SAVE_PREF, true)) return SAVED_LOGINS_OFF;
   const browser = win.gBrowser.selectedBrowser;
   const found = await findLoginFrame(browser);
@@ -140,6 +149,9 @@ async function fillSavedLogin(win, enterInsert) {
   // The user moved on while the frames answered or the count ran: another tab, or another page
   // in this frame.
   if (win.gBrowser.selectedBrowser !== browser || bc.currentWindowGlobal !== wg) return null;
+  // An Esc pressed after the key, while the frames answered or the count ran, is the last word:
+  // the field is not focused (insert-focus decision 38).
+  if (insert.escaped()) return null;
   const select = selectFirstLogin(win, browser, wg);
   let focused = false;
   try {
@@ -156,7 +168,11 @@ async function fillSavedLogin(win, enterInsert) {
     select.cancel();
     return null;
   }
-  enterInsert(browser);
+  // An Esc pressed while the field took focus took it away again.
+  if (!insert.enter()) {
+    select.cancel();
+    return null;
+  }
   select.listShownAlready();
   return null;
 }

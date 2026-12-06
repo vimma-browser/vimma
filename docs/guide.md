@@ -945,8 +945,9 @@ such as a link or a button, so its focus ring goes away. The page has that `Esc`
 or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. In a
 dialog, `Esc` leaves focus on the dialog rather than the page behind it, so a second `Esc`
 closes a dialog that listens for it itself, such as a chat app's search. `i`,
-`gi` and `Esc` typed in quick succession, or sent by a script, keep their order: `gi` then `Esc`
-ends in normal mode with no field focused, and `Esc` then `i` ends in the field, ready to type.
+`gi`, the login key and `Esc` typed in quick succession, or sent by a script, keep their order:
+`gi` or `gl` then `Esc` ends in normal mode with no field focused, and `Esc` then `i` ends in the
+field, ready to type.
 
 While one of Firefox's menus is open (a context menu, a toolbar button's menu, a `<select>`
 list), every key is the menu's, as in Firefox: an underlined letter runs its item (`p` on a

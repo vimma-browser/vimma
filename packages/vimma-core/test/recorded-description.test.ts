@@ -14,6 +14,7 @@ import {
   RECORDED_SUFFIX,
   describedAge,
   descriptionText,
+  needsCookie,
   isOwnHost,
   readDescription,
   siteProblem,
@@ -537,5 +538,34 @@ describe("what a recording did not cover", () => {
     ]) {
       expect(refusal({ ...shop(), notCovered: bad }), JSON.stringify(bad)).toMatch(/notCovered/);
     }
+  });
+});
+
+// Decision 57: a description whose recording sent no cookie to the site's own hosts says
+// `withoutCookie`, and only then is a call of it made from a container without one. A file kept
+// before the key, or one that holds any other value, needs a cookie, the safe direction.
+describe("a recording that sent no cookie", () => {
+  test("is written only when true, and reads back as written", () => {
+    expect(descriptionText(shop())).not.toContain("withoutCookie");
+    const text = descriptionText({ ...shop(), withoutCookie: true });
+    expect(text).toContain('"withoutCookie": true');
+    const read = readDescription(text);
+    expect("error" in read ? read.error : read.description.withoutCookie).toBe(true);
+    expect(descriptionText((read as { description: never }).description)).toBe(text);
+  });
+
+  test("any other value is refused", () => {
+    for (const bad of [false, "true", 1, null, {}]) {
+      expect(refusal({ ...shop(), withoutCookie: bad }), JSON.stringify(bad)).toMatch(
+        /withoutCookie/,
+      );
+    }
+  });
+
+  test("needsCookie: every description but one that says withoutCookie", () => {
+    expect(needsCookie(shop())).toBe(true);
+    expect(needsCookie({ ...shop(), withoutCookie: true })).toBe(false);
+    expect(needsCookie({ ...shop(), withoutCookie: false } as any)).toBe(true);
+    expect(needsCookie({ ...shop(), withoutCookie: "true" } as any)).toBe(true);
   });
 });

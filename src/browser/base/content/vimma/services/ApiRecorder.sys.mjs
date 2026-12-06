@@ -505,6 +505,10 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut) {
     replyBody: cut || redirect || pageData ? null : replyBody,
     paymentSignal,
     replyCookies,
+    // Decision 57: a fetch a service worker answered shows no Cookie header (the internal
+    // redirect to the intercepted channel copies none, HttpBaseChannel.cpp
+    // IsHeaderBlacklistedForRedirectCopy), so the container's jar is read too.
+    jarCookie: jarValues(r.site, channel.loadInfo?.originAttributes?.userContextId ?? 0).length > 0,
   };
   const before = r.shapes.operations;
   const outcome = r.shapes.observe(observation);
@@ -930,13 +934,17 @@ export const ApiRecorder = {
     /** @type {ConstantValues} */
     let constants = { headers: [], defaults: [], more: 0 };
     try {
+      // Test 2 (behaviour 57) also refuses the container's cookies for the site: those set by
+      // a page's script, a navigation or a redirect, which no observed reply carried.
+      const held = jarValues(r.site, r.userContextId);
+      r.shapes.addOrigin(held);
+      // Decision 57: a cookie that no observed request carried still means the site sets one,
+      // so its calls need one.
+      if (held.length) r.shapes.heldCookie();
       description = r.shapes.description(today());
       // Behaviour 69: kept with the shapes, counts and at most three host names.
       const notCovered = r.uncovered.summary();
       if (notCovered) description = { ...description, notCovered };
-      // Test 2 (behaviour 57) also refuses the container's cookies for the site: those set by
-      // a page's script, a navigation or a redirect, which no observed reply carried.
-      r.shapes.addOrigin(jarValues(r.site, r.userContextId));
       // Behaviour 58: the values that passed stay with the seen list, the raw traffic goes.
       constants = r.shapes.constants();
     } catch (e) {

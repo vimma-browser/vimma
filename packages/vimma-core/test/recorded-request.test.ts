@@ -31,7 +31,7 @@ const SERVICE = {
 
 const build = (
   operation: unknown,
-  input: { args?: unknown; body?: unknown } = {},
+  input: { args?: unknown; body?: unknown; fetched?: ReadonlyMap<string, string> } = {},
   service: Partial<typeof SERVICE> = {},
   index: ApiIndex = INDEX,
 ) =>
@@ -88,7 +88,7 @@ describe("buildRecordedRequest: REST", () => {
       read: true,
       contentType: null,
       body: null,
-      recorded: { site: "shop.example", from: "shop.example", derived: [] },
+      recorded: { site: "shop.example", from: "shop.example", derived: [], agentArgs: true },
     });
     expect(Object.isFrozen(req)).toBe(true);
     expect(Object.isFrozen(req.recorded)).toBe(true);
@@ -678,7 +678,7 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     expect(build(search.id, { args: { p1: "delete" } }, {}, indexOf(search)).method).toBe("POST");
   });
 
-  // Decision 57: a read's path arguments are read for behaviour 8's words as the address they
+  // Decision 59: a read's path arguments are read for behaviour 8's words as the address they
   // make, as a recording reads an address (behaviour 65's narrowing of `card` included).
   test("a GET's path argument is refused when the path it makes holds an order or payment word", () => {
     for (const p1 of [
@@ -874,7 +874,7 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
           expect(refusal(() => build(op.id, { args: { p1 } }, {}, indexOf(op)))).toMatch(
             /holds an order or payment word/,
           );
-          // Decision 57: a read's too, as the address it makes; `card` alone in a read's path
+          // Decision 59: a read's too, as the address it makes; `card` alone in a read's path
           // is a product's tile (behaviour 65), whose cases the tests above hold.
           if (word !== "card") {
             expect(
@@ -1221,5 +1221,50 @@ describe("pendingRefusal", () => {
         build(LINES.id, { args: { store: "own-store" }, body: { product: 1 } }, {}, index),
       ),
     ).toMatch(/needs p1, .* pass it, or use/);
+  });
+});
+
+// Decision 58: the request says whether a value of it is one the agent chose, so that a 4xx to it
+// is read as the site refusing that value and not as drift (driftStep). Values Vimma supplies (a
+// kept default, a fetched derived value, the persisted query's hash) are the recording's own.
+describe("a value the agent chose (decision 58)", () => {
+  const CART: RecordedOperation = {
+    ...PRODUCT,
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: ["store"],
+    reply: { cartId: "string" },
+  };
+  const LINES: RecordedOperation = {
+    ...PRODUCT,
+    id: "get-api-carts-p1",
+    path: "/api/carts/{p1}",
+    query: [],
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+    ],
+  };
+  const index = recordedIndex({ ...SHOP, operations: [CART, LINES] });
+
+  test("a path argument, a query parameter, a body field or a variable is the agent's", () => {
+    expect(build(PRODUCT.id, { args: { p1: "17" } }).recorded?.agentArgs).toBe(true);
+    expect(build(CART.id, { args: { store: "k204" } }, {}, index).recorded?.agentArgs).toBe(true);
+    expect(
+      build("post-api-basket-items", { body: { productId: 1, quantity: 2 } }).recorded?.agentArgs,
+    ).toBe(true);
+    expect(build(SEARCH.id, { body: { term: "oat" } }).recorded?.agentArgs).toBe(true);
+  });
+
+  test("a call made of the recording's own values carries none of the agent's", () => {
+    expect(build(CART.id, {}, {}, index).recorded?.agentArgs).toBeUndefined();
+    expect(build(CART.id, { args: {}, body: null }, {}, index).recorded?.agentArgs).toBeUndefined();
+    // An empty list sends no query parameter, so it is no value of the agent's.
+    expect(build(CART.id, { args: { store: [] } }, {}, index).recorded?.agentArgs).toBeUndefined();
+    const kept = build(CART.id, {}, { defaults: [["store", "k204"]] } as never, index);
+    expect(kept.url).toBe("https://shop.example/api/cart?store=k204");
+    expect(kept.recorded?.agentArgs).toBeUndefined();
+    const fetched = build(LINES.id, { fetched: new Map([["path p1", "3f2a9c1e7b4d"]]) }, {}, index);
+    expect(fetched.url).toBe("https://shop.example/api/carts/3f2a9c1e7b4d");
+    expect(fetched.recorded?.agentArgs).toBeUndefined();
   });
 });
