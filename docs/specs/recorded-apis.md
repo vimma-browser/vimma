@@ -3102,9 +3102,13 @@ Facts of other tools:
     Vimma writes (the text `JSON.stringify` makes, since a byte order mark, spacing or a name
     sent twice may read otherwise on a server than in Vimma), and a form body as the object its
     fields were made from, `items[0][price]` as a list of lines and `metadata[key]` as an
-    object, so that decision 49's bounds hold for a form's lines as for a JSON body's. A JSON
-    body that is not an object, a form whose names do not make one object (a name that is a
-    value in one field and holds fields in another), and a body of another type offer no `m`
+    object, so that decision 49's bounds hold for a form's lines as for a JSON body's. A covered
+    form also has the field paths of the one asked, at every depth, because some servers read
+    an object under brackets as a list too (`items[new_1]`), so new keys there would be new
+    lines. A JSON body that is not an object, a form whose names do not make one object (a name
+    that is a value in one field and holds fields in another, a bracket outside the form
+    `name[a][b]`, an index of digits that Vimma does not write such as `00`), and a body of
+    another type offer no `m`
     and are never covered, for decision 48's reason: a write that can carry many lines at once
     is shown each time. Form bodies keep `m`, because services such as payment providers' APIs
     send their writes that way. Rejected: extending decision 49's kinds to a top-level list,
@@ -3854,7 +3858,8 @@ argument tests and tool fixture, and `browser_vimma_api_record_bodies.js`
 Decision 54 (a published body that is not a JSON object): `api-allowance.test.ts` (a list, a
 string, a number, a boolean or null offers no `m`, and an allowance held for a list covers no
 later list; a form's numbered fields held to a list's bound and its bracketed names to an
-object's fields; a body read by its type, as JSON exactly as Vimma writes it), and
+object's fields, a covered form with the field paths asked, and names a server reads
+otherwise refused; a body read by its type, as JSON exactly as Vimma writes it), and
 `browser_vimma_agent_apis_allowance.js` (`a_list_body_is_refused_unasked_and_keeps_the_allowance`:
 the list refused before anything is asked, which the decision builds on).
 

@@ -1921,6 +1921,21 @@ describe("a published write's body (recorded-apis decision 54)", () => {
     expect(offerFor(form("a[0]=1&a[b]=2"))).toBeNull();
   });
 
+  test("a form's lines under other keys, and names a server reads otherwise, are not covered", () => {
+    const keyed = (keys: string[]) => form(keys.map((k) => `items[${k}][p]=a`).join("&"));
+    // Keys that some servers read as list elements: a covered form has the names asked.
+    expect(offerFor(keyed(["00"]))).toBeNull();
+    expect(fitsAfter(keyed(["0"]), keyed(["0", "00", "01"]))).toBe(false);
+    expect(fitsAfter(keyed(["a"]), keyed(["a", "b", "c"]))).toBe(false);
+    expect(fitsAfter(keyed(["a"]), keyed(["a"]))).toBe(true);
+    expect(offerFor(keyed(["10000"]))).toBeNull();
+    // A name with a bracket that does not read as fields offers no m.
+    expect(offerFor(form("a[b]=5&a[b]x=abc"))).toBeNull();
+    expect(offerFor(form("a[b=5"))).toBeNull();
+    expect(offerFor(form("[a]=1"))).toBeNull();
+    expect(fitsAfter(form("a[b]=5"), form("a[b]=5&a[b]x=abc"))).toBe(false);
+  });
+
   test("a form field named __proto__ is compared as any field is", () => {
     const asked = form("__proto__=5&note=abc");
     expect(fitsAfter(asked, form("__proto__=6&note=abc"))).toBe(true);

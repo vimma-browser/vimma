@@ -204,7 +204,7 @@ export const allowancePath = (service, op) =>
  * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
  *   path: string, args: { name: string, value: string }[], query: string[],
  *   body: string[] | null, chars: number, inner?: string[], queryFixed?: string[],
- *   shape?: string, leaves: Map<string, unknown[]> | null }} WriteShape
+ *   shape?: string, leaves: Map<string, unknown[]> | null, formPaths?: string[] }} WriteShape
  */
 
 /**
@@ -473,9 +473,16 @@ function formTree(body) {
   const made = new WeakSet();
   for (const [name, value] of new URLSearchParams(body)) {
     const m = FORM_NAME.exec(name);
+    // A bracket outside the form `name[a][b]` is read otherwise by servers (PHP drops what
+    // follows a `]` and turns a lone `[` into `_`), and so is a name with none before it.
+    if (!m && /[[\]]/.test(name)) return null;
+    if (m && m[1] === "") return null;
     const path = m
       ? [/** @type {string} */ (m[1]), ...(m[2] ?? "").slice(1, -1).split("][")]
       : [name];
+    // Digits that are no index buildRequest writes (`00`, `10000`) some servers still read as
+    // a list's element.
+    if (path.slice(1).some((part) => /^\d+$/.test(part) && !FORM_INDEX.test(part))) return null;
     /** @type {Record<string, unknown> | unknown[]} */
     let at = out;
     for (const [i, part] of path.entries()) {
@@ -526,7 +533,7 @@ function formTree(body) {
  * an object (a list of lines), text that is not the JSON its type names, a form whose names do
  * not make one object, another type; such a write offers no `m` and is never covered.
  * @param {Readonly<ApiRequest>} request
- * @returns {{ ok: boolean, fields: Record<string, unknown> | null }}
+ * @returns {{ ok: boolean, fields: Record<string, unknown> | null, form?: true }}
  */
 function publishedFields(request) {
   const body = request.body;
@@ -534,7 +541,7 @@ function publishedFields(request) {
   const type = (String(request.contentType ?? "").split(";")[0] ?? "").trim().toLowerCase();
   if (type === FORM_TYPE) {
     const fields = formTree(body);
-    return { ok: fields !== null, fields };
+    return { ok: fields !== null, fields, form: true };
   }
   if (/^application\/(?:[\w.+-]*\+)?json$/.test(type)) {
     try {
@@ -784,6 +791,14 @@ export function writeShape(op, request, service) {
   // recorded-apis decision 54: a body read otherwise than as an object's fields would be
   // compared by nothing; it asks every time, as a recorded list body does (decision 48).
   if (!sent.ok) published.matched = false;
+  // A form's object under brackets may be read as a list by its server (Rails reads
+  // `items[new_1]` as a line), so a covered form has the field paths of the one asked.
+  if (sent.form && published.leaves) {
+    return {
+      ...published,
+      formPaths: [...published.leaves.keys()].filter((k) => !k.startsWith("?")).sort(),
+    };
+  }
   return published;
 }
 
@@ -802,7 +817,8 @@ export function writeShape(op, request, service) {
  *   path: string, count: number, fixed: { name: string, value: string }[], free: string | null,
  *   args: { name: string, value: string }[], query: string[], body: string[] | null,
  *   maxChars: number, kinds: ValueKind[], shape?: string, container?: number,
- *   session?: string, inner?: string[], queryFixed?: string[] }} AllowanceOffer
+ *   session?: string, inner?: string[], queryFixed?: string[], formPaths?: string[] }}
+ *   AllowanceOffer
  */
 
 /** Whether a path argument's value, as the address holds it, holds a digit. @param {string} v */
@@ -878,6 +894,7 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
     body: shape.body,
     maxChars: Math.max(2 * shape.chars, ALLOWANCE_MIN_BODY),
     kinds,
+    ...(shape.formPaths ? { formPaths: shape.formPaths } : {}),
     ...(recorded
       ? {
           shape: /** @type {string} */ (shape.shape),
@@ -905,7 +922,7 @@ const sameList = (a, b) =>
  * same query values where they hold no digit, and,
  * when its last argument was free, a digit in the covered write's; when it was fixed, its value.
  * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars"
- *   | "free" | "shape" | "container" | "inner" | "queryFixed" | "kinds">} allowance
+ *   | "free" | "shape" | "container" | "inner" | "queryFixed" | "kinds" | "formPaths">} allowance
  * @param {WriteShape} shape
  * @param {number} [container]  the userContextId the covered write is about to be sent in
  */
@@ -919,6 +936,10 @@ export function fitsAllowance(allowance, shape, container) {
     return false;
   }
   if (shape.args.length !== allowance.args.length) return false;
+  // recorded-apis decision 54: a form covers only a form with its field paths.
+  const form = Array.isArray(allowance.formPaths);
+  if (form !== Array.isArray(shape.formPaths)) return false;
+  if (form && !sameList(shape.formPaths ?? null, allowance.formPaths ?? null)) return false;
   const recorded = typeof allowance.shape === "string";
   // A recorded allowance covers only a recorded write, and a published one only a published.
   if (recorded !== (typeof shape.shape === "string")) return false;
