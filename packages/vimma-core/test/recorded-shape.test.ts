@@ -360,6 +360,97 @@ describe("RecordingShapes: path templates (behaviour 9)", () => {
     expect(three.operations).toBe(1);
   });
 
+  // Behaviour 64, decision 64: right after an API version or `api`, a segment names a resource,
+  // which a JSON:API site's siblings share their top-level names with (Verkkokauppa).
+  const jsonApi = JSON.stringify({ data: [], included: [], meta: { total: 0 } });
+  const sibling = (path: string, pageUrl = "https://shop.example/fi/etusivu") =>
+    obs({ url: `https://search.shop.example${path}`, replyBody: jsonApi, pageUrl });
+
+  test("siblings right after an API version or api stay literal when they are resources", () => {
+    const versioned = record(
+      sibling("/fi/api/v1/product-search?filter[q]=hiiri&page[size]=48&sort=-score"),
+      sibling("/fi/api/v1/autocomplete?filter[q]=hii&sessionId=x"),
+      sibling("/fi/api/v1/popular-search-terms?page[size]=5"),
+      sibling("/fi/api/v1/product-search?filter[q]=hiiri&page[size]=48&sort=-score"),
+    );
+    expect(ops(versioned).map((o) => [o.id, o.path, o.seen])).toEqual([
+      ["search:get-fi-api-v1-autocomplete", "/fi/api/v1/autocomplete", 1],
+      ["search:get-fi-api-v1-popular-search-terms", "/fi/api/v1/popular-search-terms", 1],
+      ["search:get-fi-api-v1-product-search", "/fi/api/v1/product-search", 2],
+    ]);
+    // The search's id is the one a recording that saw it alone gave it.
+    expect(ops(record(sibling("/fi/api/v1/product-search?filter[q]=x"))).map((o) => o.id)).toEqual([
+      "search:get-fi-api-v1-product-search",
+    ]);
+    const bare = record(
+      sibling("/API/search?q=x"),
+      sibling("/API/suggest?p=x"),
+      sibling("/API/trending"),
+    );
+    expect(ops(bare).map((o) => o.path)).toEqual(["/API/search", "/API/suggest", "/API/trending"]);
+    // One place further on, the rule of decision 42 alone decides.
+    const deeper = record(
+      sibling("/api/v1/users/alice?a=1"),
+      sibling("/api/v1/users/bob?b=1"),
+      sibling("/api/v1/users/carol"),
+    );
+    expect(ops(deeper).map((o) => o.path)).toEqual(["/api/v1/users/{p1}"]);
+  });
+
+  test("words right after an API version or api that are data still become a parameter", () => {
+    // A search's words or user names come with the same query names, whatever the page.
+    const typed = record(
+      sibling("/api/v1/oat?page=1"),
+      sibling("/api/v1/rye?page=1"),
+      sibling("/api/v1/milk?page=1"),
+    );
+    expect(ops(typed).map((o) => o.path)).toEqual(["/api/v1/{p1}"]);
+    const names = record(
+      sibling("/v2/alice/repos"),
+      sibling("/v2/bob/repos"),
+      sibling("/v2/carol/repos"),
+    );
+    expect(ops(names).map((o) => o.path)).toEqual(["/v2/{p1}/repos"]);
+    // With other query names, a word the page's address shows is data too: in its query or path.
+    const shown = record(
+      sibling("/api/oat?page=2", "https://shop.example/search?q=Oat+drink"),
+      sibling("/api/rye", "https://shop.example/search?q=rye"),
+      sibling("/api/milk?sort=price", "https://shop.example/search?q=milk"),
+    );
+    expect(ops(shown).map((o) => o.path)).toEqual(["/api/{p1}"]);
+    const visited = record(
+      sibling("/api/acme/projects?page=2", "https://shop.example/org/acme"),
+      sibling("/api/globex/projects", "https://shop.example/org/globex"),
+      sibling("/api/initech/projects?sort=name", "https://shop.example/org/initech"),
+    );
+    expect(ops(visited).map((o) => o.path)).toEqual(["/api/{p1}/projects"]);
+    // Their address words are never kept.
+    expect(JSON.stringify(visited.description(DAY))).not.toContain("globex");
+  });
+
+  test("one search paged or sorted, a hash route or a joined slug keeps no word literal", () => {
+    // One sibling with a name more is not a form of its own for each word.
+    const paged = record(
+      sibling("/api/v1/oat"),
+      sibling("/api/v1/rye"),
+      sibling("/api/v1/milk?offset=20"),
+    );
+    expect(ops(paged).map((o) => o.path)).toEqual(["/api/v1/{p1}"]);
+    // A hash route's words, and a slug's parts joined by - or _, show in the address too.
+    const hashed = record(
+      sibling("/api/oat?a=1", "https://shop.example/#/search?q=oat"),
+      sibling("/api/rye?b=1", "https://shop.example/#/search/rye"),
+      sibling("/api/milk", "https://shop.example/#/search;q=MILK"),
+    );
+    expect(ops(hashed).map((o) => o.path)).toEqual(["/api/{p1}"]);
+    const joined = record(
+      sibling("/api/oat-drink?a=1", "https://shop.example/search?q=oat+drink"),
+      sibling("/api/rye_bread?b=1", "https://shop.example/search?q=rye%20bread"),
+      sibling("/api/acme", "https://shop.example/org-acme"),
+    );
+    expect(ops(joined).map((o) => o.path)).toEqual(["/api/{p1}"]);
+  });
+
   // Behaviour 64, decision 42: a list has no top-level names, so the merge reads its elements'.
   const listAt = (slug: string, reply: unknown) =>
     obs({

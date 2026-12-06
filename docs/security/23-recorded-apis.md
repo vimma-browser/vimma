@@ -1050,15 +1050,26 @@ to RA8 and RA12 hold as they are written.
     [`telemetry_posts_leave_no_shape_and_are_counted`](../../tests/browser/browser_vimma_api_record_payment.js),
     [`acknowledged_exports_and_tracker_beacons_are_telemetry`](../../tests/browser/browser_vimma_api_record_payment.js),
     [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js).
-  - Literal segments seen with three values at one place (RA5) become a parameter only when
-    the replies have the same top-level names, or, for replies that are lists, the same
-    names that every element of every request held, kept by RA5's rules for field names
-    (elements with none in common compare as alike); an operation whose lists were always
-    empty joins its list siblings when they agree, and stays apart when they do not. The
-    names must be the same, not alike. The merge reads only names, never a value, and its
-    element names stay in the recording: the description gains no key. Three values of data
-    at one place whose replies differ in a name every element held stay literal in the
-    description, as one or two such values always did (decision 42).
+  - Literal segments seen with three values at one place (RA5) become a parameter only when the
+    replies have the same top-level names, or, for replies that are lists, the same names that every
+    element of every request held, kept by RA5's rules for field names (elements with none in common
+    compare as alike); an operation whose lists were always empty joins its list siblings when they
+    agree, and stays apart when they do not. The names must be the same, not alike. The merge reads
+    only the replies' names, never a value of them, and its element names stay in the recording: the
+    description gains no key. Three values of data at one place whose replies differ in a name every
+    element held stay literal in the description, as one or two such values always did (decision
+    42). Literals right after an API version or the segment `api` stay apart when each one's
+    requests carry a set of query names of its own and none of them shows in the address of a page
+    that sent it (decision 64), because there they name the API's resources; a search's words, user
+    names and slugs there usually share their query names or show in the page's address, and then
+    still merge. Only whether each literal showed in the address is held, and the address is never
+    kept. This is a heuristic: words of data at that place that were each sent with query names of
+    their own while no page's address showed them (a search that leaves the address as it was, a
+    user name fetched for each row of a list) stay literal in the description and in the ids, as one
+    or two such values always did, which departs from decision 51 for those words.
+    [`siblings right after an API version or api stay literal when they are resources`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`words right after an API version or api that are data still become a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
+    [`a_versioned_searchs_siblings_stay_apart_with_their_words`](../../tests/browser/browser_vimma_api_record_keep.js),
     [`siblings whose list replies hold other names stay apart with their literal segments`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`siblings whose list replies hold the same names merge into a parameter`](../../packages/vimma-core/test/recorded-shape.test.ts),
     [`an operation whose lists were empty joins siblings that agree, and only those`](../../packages/vimma-core/test/recorded-shape.test.ts),
