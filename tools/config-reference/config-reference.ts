@@ -15,7 +15,7 @@ const NEXT = "### Search engines";
 const GROUPS: { heading: string; tables: string[]; more: [string, string][] }[] = [
   {
     heading: FIRST,
-    tables: ["keys", "modal", "unbind", "firefox", "sites"],
+    tables: ["keys", "modal", "unbind", "firefox", "addons.keys", "sites"],
     more: [
       ["Every key is yours", "#every-key-is-yours"],
       ["Default bindings", "bindings.md"],

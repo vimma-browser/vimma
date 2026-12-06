@@ -29,6 +29,13 @@ describe("docs/guide.md's config.toml reference", () => {
     expect(md).toContain("[Sleeping tabs](#sleeping-tabs)");
   });
 
+  test("shows [passwords] with the login key's manager and fill_command", () => {
+    // docs/specs/keyboard-logins.md behaviours 2 and 7, documented from Delivery part 9.
+    const md = configReferenceMarkdown();
+    expect(md).toMatch(/^manager = "auto" +# /m);
+    expect(md).toMatch(/^fill_command = "" +# /m);
+  });
+
   test("replaces only what lies between the reference's first heading and Search engines", () => {
     const text =
       "# A\n\nkept\n\n### Keys and modes\n\nOLD-TEXT\n\n### Search engines\n\nkept too\n";

@@ -8,7 +8,7 @@
 // shortcut a Vimma binding has. Enter runs the row's command through the extension layer
 // (runAddonTarget), with activeTab on the selected tab; `c` on a row of the add-on picker
 // (ctrl+b e) lists that add-on's commands only. A private window lists every command and refuses
-// to run one of an add-on not allowed there (behaviour 13). Behind vimma.feature.keyboard_logins.
+// to run one of an add-on not allowed there (behaviour 13).
 
 "use strict";
 
@@ -25,7 +25,6 @@ const { addonCommandRecords } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/addon-ops.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const PAGE = "https://example.com/";
 const NOTICE_ID = "vimma-notice";
 const COMMANDS_ID = "vimma-command-picker";
@@ -89,7 +88,6 @@ const noticeText = (win = window) => win.document.getElementById(NOTICE_ID)?.tex
 const hostState = (win = window) => /** @type {HostState} */ (VimmaHost._state(win));
 
 add_task(async function setup() {
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
   alpha = await installFixtureAddon({
     ...ALPHA,
     commands: [
@@ -349,29 +347,4 @@ add_task(async function a_private_window_lists_every_command_and_refuses_one_not
   const next = alpha.command("go");
   EventUtils.synthesizeKey("KEY_Enter");
   Assert.equal((await next).n, n + 1, "nothing ran from the private window");
-});
-
-add_task(async function with_the_pref_off_c_does_nothing_and_the_hint_names_no_c() {
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, false]] });
-  try {
-    await focusPage();
-    await openAddons();
-    Assert.ok(addonHint().startsWith("Enter popup"), "sanity: the hint");
-    Assert.ok(!addonHint().includes("c commands"), "the hint names no c");
-    await select(ADDONS_ID, "beta", BETA.id);
-    // Each notice makes a new history (ui/notice.mjs), so the same one means none was shown.
-    const history = hostState().notice.history;
-    EventUtils.synthesizeKey("c");
-    // The lookups the command picker would make before it opens, so that it had their time.
-    await addonCommandRecords(BETA.id);
-    await addonCommandRecords(BETA.id);
-    await TestUtils.waitForTick();
-    Assert.ok(isOpen(ADDONS_ID), "the add-on picker stays open");
-    Assert.ok(!commandsOpen(), "no command picker");
-    Assert.strictEqual(hostState().notice.history, history, "and no notice");
-    EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !isOpen(ADDONS_ID), "Esc closes it");
-  } finally {
-    await SpecialPowers.popPrefEnv();
-  }
 });

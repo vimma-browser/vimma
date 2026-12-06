@@ -1066,7 +1066,7 @@ async function askSignIn(conn, state, rid, service, request, rev) {
  * reads the reply for drift.
  * @param {ConnId} conn @param {AgentConn} state
  * @param {{ service: string, operation: string, args?: Record<string, unknown>,
- *   body?: Record<string, unknown>, fields?: string[], max_chars?: number, save_as?: string }} args
+ *   body?: Record<string, unknown> | Record<string, unknown>[], fields?: string[], max_chars?: number, save_as?: string }} args
  * @param {number | undefined} rid
  * @param {{ service: ApiService, rev: number, rated: Rated,
  *   busy: (refusal: import("../core/api-rate.mjs").ApiRefusal) => AgentError }} call  `rev`: the
@@ -1109,8 +1109,13 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   let request;
   try {
     request = recordedRequest(service, rc.index, args);
+    // M89: a write whose question could not show every field of its body is refused here,
+    // before the sign-in question of behaviour 41 could be asked for a call never sent.
+    if (!request.read) callWhat(request);
   } catch (e) {
-    if (e instanceof ApiRequestError) return refuse("invalid-args", e.message);
+    if (e instanceof ApiRequestError || e instanceof ApiAgentError) {
+      return refuse("invalid-args", e.message);
+    }
     throw e;
   }
   // Behaviour 63: a derived parameter the agent left out is fetched only under a grant, since
@@ -2232,7 +2237,7 @@ async function saveReply(conn, state, rid, { service, what, result }) {
  * `:mcp log` row with its batch's number.
  * @param {ConnId} conn @param {AgentConn} state
  * @param {{ service: string, calls: { operation: string, args?: Record<string, unknown>,
- *   body?: Record<string, unknown> }[], fields?: string[], max_chars?: number }} args
+ *   body?: Record<string, unknown> | Record<string, unknown>[] }[], fields?: string[], max_chars?: number }} args
  * @param {number | undefined} rid
  */
 async function apiBatch(conn, state, args, rid) {

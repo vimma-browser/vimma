@@ -138,6 +138,10 @@
           },
         );
       }
+      /** The list's lines set at once, a JSON list as K-Ruoka's basket sends them. */
+      function linesPatch(lines) {
+        return send("PATCH", "/api/list/lines", lines);
+      }
       /** A tRPC batch of one call. */
       function trpcAdd(productId, quantity) {
         return send("POST", "/api/trpc/list.add?batch=1", {

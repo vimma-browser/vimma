@@ -42,7 +42,6 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
-const PREF = "vimma.feature.keyboard_logins";
 const SAVE = "signon.rememberSignons";
 const FILL = "signon.autofillForms";
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
@@ -112,10 +111,10 @@ async function openPage(url, processed = new URL(url).host) {
   return tab;
 }
 
-/** The login key, prefix+o here (bound in setup). */
+/** The login key, ctrl+b s, its default. */
 function pressTheKey() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
-  EventUtils.synthesizeKey("o");
+  EventUtils.synthesizeKey("s");
 }
 
 /** The key, then the list open with Firefox's rows. */
@@ -195,7 +194,6 @@ async function done(tab) {
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [
-      [PREF, true],
       // The test profile turns saving off (testing/profiles/unittest-required/user.js); off,
       // filling on load would fill the form before the key and hide what the key does.
       [SAVE, true],
@@ -208,7 +206,8 @@ add_setup(async function () {
   await saveLogin("http://example.com", "ada", "plain1");
   // A login without a user name, which Firefox's list does not offer in a username field.
   await saveLogin("https://test2.example.com", "", "secret4");
-  VimmaHost.configure({ keymap: compileKeymap({ keys: { login_fill: ["prefix+o"] } }, MAC) });
+  // Vimma's default keys: the login key is ctrl+b s (keyboard-logins decision 14).
+  VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
   registerCleanupFunction(async () => {
     LoginManagerParent.setListenerForTests(null);
     VimmaHost.configure({ keymap: compileKeymap({}, MAC) });
@@ -587,20 +586,5 @@ add_task(async function counting_the_logins_asks_for_no_primary_password() {
     Services.obs.removeObserver(observe, "tabmodal-dialog-loaded");
     await LoginTestUtils.primaryPassword.disable();
   }
-  await done(tab);
-});
-
-add_task(async function with_the_pref_off_the_key_does_nothing_on_a_login_page() {
-  const tab = await openPage(page("https://example.com"));
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, false]] });
-  pressTheKey();
-  await TestUtils.waitForCondition(
-    () => noticeText() === 'not a command: "login"',
-    "a key bound to login_fill says :login is not a command",
-  );
-  Assert.equal((await pageState(tab.linkedBrowser)).focused, "", "no field took focus");
-  Assert.ok(!listOpen(), "no list opened");
-  Assert.equal(mode(), "normal", "the mode is as it was");
-  await SpecialPowers.popPrefEnv();
   await done(tab);
 });

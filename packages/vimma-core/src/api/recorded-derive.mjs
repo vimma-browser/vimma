@@ -142,7 +142,13 @@ function placeName(op, place, key) {
     return m ? /** @type {string} */ (m[1]) : null;
   }
   if (place === "query") return op.query.includes(key) ? key : null;
-  if (place === "body" && op.body && op.body.type !== "other") {
+  // A list body's fields are its elements', none a top-level field (decision 53).
+  if (
+    place === "body" &&
+    op.body &&
+    op.body.type !== "other" &&
+    !(op.body.type === "json" && op.body.list)
+  ) {
     const shape = Object.hasOwn(op.body.fields, key) ? op.body.fields[key] : undefined;
     return typeof shape === "string" && shape.split("|").includes("string") ? key : null;
   }

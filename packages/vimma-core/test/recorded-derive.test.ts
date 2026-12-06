@@ -789,6 +789,42 @@ describe("readDescription holds derivedParams to the operation's own places", ()
   });
 });
 
+describe("a list body has no derived parameter (decision 53)", () => {
+  test("the reader refuses one among its elements' fields", () => {
+    const list = {
+      id: "patch-api-lines",
+      kind: "rest",
+      read: false,
+      callable: true,
+      method: "PATCH",
+      host: "shop.example",
+      from: "shop.example",
+      path: "/api/lines",
+      query: [],
+      headers: [],
+      body: { type: "json", list: true, fields: { form_key: "string", product: "number" } },
+      status: 200,
+      replyTop: "object",
+      reply: {},
+      replyAlways: [],
+      seen: 3,
+      derived: [],
+      derivedParams: [{ in: "body", name: "form_key", from: { cookie: "shop_form" } }],
+    };
+    const got = readDescription(
+      JSON.stringify({
+        format: 1,
+        site: "shop.example",
+        recorded: DAY,
+        excluded: 0,
+        dropped: 0,
+        operations: [list],
+      }),
+    );
+    expect("error" in got ? got.error : "").toContain('derivedParams names "form_key"');
+  });
+});
+
 describe("derivedParamValues", () => {
   const params: DerivedParam[] = [
     { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },

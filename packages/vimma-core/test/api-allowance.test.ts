@@ -1153,6 +1153,33 @@ describe("a recorded service", () => {
     expect(offered).toEqual([false, true]);
   });
 
+  test("a list body offers no m and fits no allowance: each such write asks (decision 48)", () => {
+    const list = {
+      ...LINES,
+      body: {
+        type: "json",
+        list: true,
+        fields: LINES.body?.type === "json" ? LINES.body.fields : {},
+      },
+    } as RecordedOperation;
+    const index = recordedIndex(describing([list]));
+    const req = send(list.id, { body: [{ productId: "771", quantity: 1 }] }, index);
+    expect(req.body).toBe('[{"productId":"771","quantity":1}]');
+    expect(offer(req, {}, SHOP, index)).toBeNull();
+    expect(writeShape(entry(list.id, index), req, SHOP).matched).toBe(false);
+    // Whatever the request's body reads as, an entry with a list body offers no m.
+    const object = send(LINES.id, { body: { productId: "771", quantity: 1 } });
+    expect(offer(object)).not.toBeNull();
+    expect(
+      allowanceOffer(SHOP, entry(list.id, index), object, {
+        granted: true,
+        tried: false,
+        batch: false,
+        container: CONTAINER,
+      } as never),
+    ).toBeNull();
+  });
+
   test("an address that is not https on the recorded host, with no user name, fits nothing", () => {
     const req = lines("771");
     const op = entry(LINES.id);

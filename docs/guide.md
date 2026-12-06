@@ -27,6 +27,10 @@ What works today. Each line links to the section that explains it.
   ([live grep](#live-grep)) searches the text of every tab in the workspace.
 - **Typing** ([normal and insert mode](#normal-and-insert-mode)): text fields take insert mode,
   and `Esc` leaves it. One `Esc` also leaves the address bar for the page.
+- **[Logins](#the-login-key):** `gl`, or `ctrl+b s` with the caret already in the field, fills
+  the page's login from Firefox's saved logins or from your password manager add-on (Bitwarden,
+  KeePassXC-Browser, 1Password, Proton Pass and others), and labels a manager's open list of
+  logins so that one more key picks one.
 - **[Command line](#the-command-line):** `:` with completion and history.
 - **[PDFs with the same keys](#pdf-viewer):** `J`/`K` and `12G` by page, zoom and fit (`+`, `-`,
   `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter, marks,
@@ -930,6 +934,12 @@ and you return to typing with `i`, a click into the field or `Tab`. A key Vimma 
 for, typed into such a field (a chat box that keeps its focus), also takes you back to typing:
 it lands in the field and the keys after it follow.
 
+A menu that an add-on draws inside the page, such as a password manager's list of logins under
+a login field, is a frame of the add-on. While keyboard focus is in it, the tab is in insert
+mode, so `Down`, `Enter` and typing reach the menu; `Esc` returns to normal mode and gives focus
+back to the page. After the [login key](#the-login-key), the first `Esc` in insert mode reaches
+the page before Vimma leaves insert, so the manager closes the list it drew there.
+
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
 or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. In a
@@ -1099,6 +1109,11 @@ hints on `F`.)
 
 In the [PDF viewer](#pdf-viewer) `f` labels the PDF's links, `c` copies a link's target and
 `:show_link_target` shows it, instead of following it.
+
+`f` also labels what you can click in a menu an add-on draws in the page, such as a password
+manager's list of logins, and typing a label presses that entry. With such a list open under the
+focused field, the [login key](#the-login-key) labels the logins of that list only, and the
+caret stays in the field.
 
 The labels are drawn by the browser, over the page, not inside it: the page cannot see them,
 restyle them or hide them. Apps that draw their own controls on a canvas (Google Docs, Figma,
@@ -3798,6 +3813,11 @@ with the rest of your computer.
   A saved change holds from the agent's next call, without a restart. `vimma-ctl mcp` holds an
   agent's parallel calls past 4 and sends them as earlier ones finish.
 
+- waits while you fill a login in one of its tabs. From your [login key](#the-login-key) there
+  until an `Esc` reaches the page, you leave the login fields with a click or `Tab`, or 10 s pass
+  with none of them focused, every tool that names that tab is refused with
+  `the user is filling a login in this tab in Vimma; try again shortly`, before anything asks
+  you. The login key, the add-on command picker and `[addons.keys]` are never an agent's.
 - has pages that get no permission prompts, pop-ups or other apps, and downloads that ask and
   are kept apart ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
 - calls only the [APIs you set up or agreed to try](#apis-for-agents), each at its one `base`
@@ -4783,7 +4803,9 @@ Pressing `m` again starts a new count of 10. A count typed before `m` is ignored
 - for a `DELETE`, or for an operation whose name, path or summary reads as deleting, removing,
   destroying, cancelling, revoking, transferring, archiving, merging, publishing, inviting,
   sending or paying;
-- for a service whose file sets `write_allowance = false`.
+- for a service whose file sets `write_allowance = false`;
+- for a write of a recorded site whose body is a list, such as a basket's lines sent at once:
+  its question shows each line's fields, and each such write asks.
 
 ##### Limits on API calls
 
@@ -6437,6 +6459,7 @@ dictionaries are not listed. Like tab search, it takes every key while open.
 | `d`            | Removes it, after a `y/N` question. Nothing is removed if the add-on changed (updated, renamed, removed) before your `y`.       |
 | `u`            | Checks for an update and says what it found. Vimma does not install it: Firefox does, in the background or from `about:addons`. |
 | `P`            | Allows or stops it in private windows (Firefox's "Run in Private Windows").                                                     |
+| `c`            | Lists its commands ([every add-on's commands](#every-add-ons-commands)).                                                        |
 | `Esc` / `q`    | Closes the picker.                                                                                                              |
 
 **Popups.** The popup opens where Firefox opens it: under the add-on's toolbar button, or, for
@@ -6451,9 +6474,10 @@ Bitwarden), and `Tab` completes the name. To put an add-on on a key:
 
 - bind `addon_popup` in `config.toml` (`[keys] addon_popup = ["prefix+shift+e"]`): it opens
   `:addon ` on the command line, ready for a name;
+- bind a key to that add-on in [`[addons.keys]`](#keys-for-an-add-on) (below);
 - or give the add-on its own shortcut: `about:addons` → the gear menu → Manage Extension
   Shortcuts, "Activate the extension". Vimma lets every chord it does not use through, so that
-  shortcut opens the popup directly. Keys cannot carry a name in `config.toml`.
+  shortcut opens the popup directly.
 
 **Add-ons that clash with Vimma.**
 
@@ -6470,6 +6494,39 @@ Bitwarden), and `Tab` completes the name. To put an add-on on a key:
   Shortcuts, or Vimma's in `config.toml`.
 - **Sidebar add-ons** (a `sidebar_action`) open in Firefox's own sidebar, through the add-on's
   button or the View menu, not in Vimma's side panel.
+
+### Every add-on's commands
+
+Add-ons declare commands of their own, such as a password manager's "fill the login" or "open the
+generator", each with a shortcut you set in `about:addons`. `:addoncommands` opens a picker of
+every command of your enabled add-ons: the add-on, what the command does (its name when it says
+nothing) and its shortcut, marked `key taken by Vimma: <action>` when a Vimma binding has that
+key, so the add-on never gets it. A toolbar button's command reads "Activate toolbar button".
+`j` / `k` and `/` move and filter, `Enter` runs the command as its own shortcut would, on the tab
+you are on, and `Esc` closes the picker. In the add-on picker (`ctrl+b e`), `c` lists the
+highlighted add-on's commands only; for an add-on with none, or one that is disabled or not
+running, the picker stays open and says so. The picker has no default key; bind
+`addon_commands` in `config.toml` to give it one. In a private window, a command of an add-on not
+allowed there runs nothing and says so, from here as from every other path.
+
+### Keys for an add-on
+
+`[addons.keys]` in `config.toml` binds a Vimma key, in Vimma's key notation, to an add-on's
+popup (the add-on's id) or to one of its commands (the id, `/`, the command's name):
+
+```toml
+[addons.keys]
+"uBlock0@raymondhill.net" = ["<leader>u"]                                        # its popup
+"keepassxc-browser@keepassxc.org/show_password_generator" = ["prefix+shift+g"]   # a command
+```
+
+The keys are written as in `[keys]` and work as Vimma's own: tmux-style after the prefix,
+Vim-style after the leader, or a chord. `about:support` lists each add-on's id under Add-ons,
+and the command's name is the one in the add-on's manifest. A key that `[keys]`, `[modal]` or a
+default already binds is an error that names both, and the rest of the file still loads.
+`ctrl+b ?` lists these keys at the end of the Add-ons group. An add-on that is not installed, or
+a command it no longer declares (after an update, for example), runs nothing and says so when
+you press the key.
 
 ## Downloads
 
@@ -6879,6 +6936,11 @@ normal = []    # default bindings removed in normal mode; one such line per mode
 disable = "all"    # Firefox's own shortcuts that are off: "all", or a list of keys
 enable = []        # Firefox's shortcuts given back as Firefox runs them, such as ["ctrl+j"]
 
+# Keys for an add-on's popup or one of its commands, in Vimma's key notation.
+# [addons.keys]
+# "uBlock0@raymondhill.net" = ["<leader>u"]  # the add-on's popup
+# "keepassxc-browser@keepassxc.org/fill_totp" = ["prefix+o"]  # one command
+
 # Per site: a host covers its subdomains; the most specific table wins. None by default.
 # [sites."docs.google.com"]
 # insert = "always"  # text fields take insert mode: "auto" (when detected), "never" or "always"
@@ -6944,10 +7006,13 @@ sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low
 close_last = "picker"         # closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"
 
-# Firefox's own saved passwords (about:logins); a change made in Settings wins over these.
+# save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in
+# Settings wins over them. manager and fill_command are for the login key (gl, ctrl+b s).
 [passwords]
 save = true            # false: never offer to save, fill or list a saved login
 fill_on_load = true    # false: a saved login fills only when you pick it in the field's list
+manager = "auto"       # "browser", a manager such as "bitwarden", or an add-on id
+fill_command = ""      # the add-on's command the key runs; empty: the known one, or its popup
 
 # Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update
 # channel and the platform.
@@ -7362,6 +7427,63 @@ you keep them in Vimma, set a primary password, and consider `fill_on_load = fal
 first-run setup asks both questions in its Essentials chapter (`:setup`, then `1`): its password
 manager step installs one of these add-ons, and its saved passwords step writes `save` and offers
 the primary password dialog ([First-run setup](#first-run-setup)).
+
+#### The login key
+
+`gl` in normal mode, or `ctrl+b s` in any mode, fills the login form of the page from the
+password manager you use, whether that is Firefox's saved logins or a password manager add-on.
+`ctrl+b s` works with the caret already in the login field, where `gl` would be typed as text.
+`:login` does the same. Both keys are `login_fill`, which you can remap in `config.toml` like
+any other Vim- or tmux-style key.
+
+- **Firefox's saved logins.** The key puts the caret in the page's login field and opens
+  Firefox's list of the logins saved for the site, with the first one selected. `Enter` fills
+  it, `Down` / `Up` or `ctrl+n` / `ctrl+p` pick another, and `Esc` closes the list. Nothing is
+  written into the page before your `Enter`, so you see which login fills. On a page that is not
+  secure, the list starts with Firefox's warning row and nothing is selected. With no login
+  field on the page, no saved login for the site, or `save = false`, the key says so and
+  changes nothing.
+- **A password manager add-on.** The key runs the manager's own fill command, as its own
+  shortcut would, or, for a manager without one, opens its popup with the caret in it, ready to
+  search for a login. What happens with several logins for the site or a locked vault is the
+  manager's own behaviour (table below).
+- **A manager's list under the field.** When the manager has already drawn its list of logins
+  under the focused field, the key puts a hint label on each login of that list instead, and
+  the caret stays in the field. Type a label to fill that login, or press `Esc` to take the
+  labels away and leave the list as it was.
+
+```toml
+[passwords]
+manager = "auto"       # "browser", a manager such as "bitwarden", or an add-on id
+fill_command = ""      # the add-on's command the key runs; empty: the known one, or its popup
+```
+
+- **`manager = "auto"`** uses the one enabled manager add-on of the table below, and Firefox's
+  saved logins when none is enabled. With two or more enabled it fills nothing and says
+  `several password managers: set [passwords] manager in config.toml`. `"browser"` always uses
+  Firefox's saved logins; a name from the table, or the id of any installed add-on
+  (`about:support` lists it under Add-ons), uses that add-on.
+- **`fill_command`** names the command the key runs, for an add-on given by its id or instead
+  of the table's ([every add-on's commands](#every-add-ons-commands) lists them). Empty means the
+  table's command, or the popup. A command the add-on no longer declares opens its popup and
+  says so.
+- A manager add-on that is disabled, or not allowed in private windows while you are in one,
+  fills nothing and says how to change that (`x` or `P` in `ctrl+b e`).
+
+| `manager`       | Add-on            | The key runs     | What it does                                                                                                                                                                                                 |
+| --------------- | ----------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"bitwarden"`   | Bitwarden         | its fill command | Fills the login most recently used on the site, and each further press the next one. Locked or signed out, it opens its own unlock window and fills once you unlock.                                         |
+| `"keepassxc"`   | KeePassXC-Browser | its fill command | Fills the one login for the site; with several, its list opens under the username field (`Down`, `Enter`). The first use on a site asks in the KeePassXC window; while the database is locked nothing fills. |
+| `"1password"`   | 1Password         | its popup        | Opens its popup with the caret in it; pick a login there.                                                                                                                                                    |
+| `"proton-pass"` | Proton Pass       | its popup        | Opens its popup; with its list of logins open under the field, the key labels that list instead.                                                                                                             |
+| `"lastpass"`    | LastPass          | its popup        | Opens its popup.                                                                                                                                                                                             |
+| `"nordpass"`    | NordPass          | its popup        | Opens its popup.                                                                                                                                                                                             |
+| `"dashlane"`    | Dashlane          | its popup        | Opens its popup.                                                                                                                                                                                             |
+| `"keeper"`      | Keeper            | its popup        | Opens its popup.                                                                                                                                                                                             |
+
+Signed out, some managers close their popup at once or open a sign-in tab of their own: sign in
+from the add-on's own button first. Agents never press the login key, and while you fill a login
+in an agent tab, agents wait ([What Vimma protects](#what-vimma-protects-and-what-it-does-not)).
 
 ### Safe Browsing
 

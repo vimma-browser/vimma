@@ -5,8 +5,7 @@
 // The login key, `login.fill` and `:login` (docs/specs/keyboard-logins.md behaviours 1 to 8): one
 // key fills the page's login form from Firefox's saved logins or from a password manager add-on,
 // which it runs through the extension layer (host/addon-ops.mjs). Chrome-only: VimmaHost runs it
-// from the user's key and command line, never from a page or an agent (behaviour 14). Hidden
-// while vimma.feature.keyboard_logins is off.
+// from the user's key and command line, never from a page or an agent (behaviour 14).
 //
 // A password manager add-on (behaviours 2 and 4 to 8, decisions 7, 15 and 20): core's table
 // (page/logins.mjs) turns `[passwords] manager` into a target, and runAddonTarget runs it with
@@ -41,7 +40,7 @@ import {
 import { actorFor } from "../actors/actor-for.mjs";
 import { isEmbeddedExtensionFrame } from "../actors/extension-frame.mjs";
 import { Passwords, SAVE_PREF } from "../services/Passwords.sys.mjs";
-import { enabledAddonIds, keyboardLoginsOn, runAddonTarget } from "./addon-ops.mjs";
+import { enabledAddonIds, runAddonTarget } from "./addon-ops.mjs";
 
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
 /** @import { LoginListRect } from "../core/logins.mjs" */
@@ -84,9 +83,6 @@ const LOGIN_ROW = "loginWithOrigin";
  * @returns {Promise<string | null>}
  */
 export async function fillLogin(s, { enterInsert, labelList }) {
-  // A key bound to login_fill in config.toml, or a `:login` binding, reaches here while the
-  // command is hidden.
-  if (!keyboardLoginsOn()) return 'not a command: "login"';
   const { win } = s;
   // The tab of the key, before the add-ons are read.
   const tab = win.gBrowser.selectedTab;

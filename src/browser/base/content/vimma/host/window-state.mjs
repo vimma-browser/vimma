@@ -105,12 +105,9 @@ import {
 import { AgentUi } from "./agent-ui.mjs";
 import { UpdateUi } from "./update-ui.mjs";
 import {
-  KEYBOARD_LOGINS_IDS,
-  KEYBOARD_LOGINS_NAMES,
   addonNames,
   addonOp,
   addonPickerItems,
-  keyboardLoginsOn,
   openAddonById,
   runCommandRow,
   sayAddon,
@@ -289,15 +286,7 @@ export function newWindowState(host, win, keymap, env) {
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    // docs/specs/keyboard-logins.md: no row of the login key or the command picker while their
-    // feature is off.
-    help: new HelpOverlay(
-      win,
-      keymap,
-      env.runnable,
-      () => state.firefoxKeys?.status().on ?? [],
-      () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_NAMES),
-    ),
+    help: new HelpOverlay(win, keymap, env.runnable, () => state.firefoxKeys?.status().on ?? []),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => host._runCommand(state, result),
@@ -313,8 +302,6 @@ export function newWindowState(host, win, keymap, env) {
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
       }),
-      // docs/specs/keyboard-logins.md: no `:login` or `:addoncommands` while their feature is off.
-      hidden: () => (keyboardLoginsOn() ? [] : KEYBOARD_LOGINS_IDS),
     }),
     tabStrip: null,
     toolbar: null,
@@ -405,8 +392,8 @@ export function newWindowState(host, win, keymap, env) {
       load: addonPickerItems,
       select: (id) => void sayAddon(state, openAddonById(win, id)),
       addon: (op, id) => addonOp(state, op, id),
-      // `c` opens the command picker only while keyboard logins are on (keyboard-logins 11).
-      hint: () => (keyboardLoginsOn() ? ADDON_COMMANDS_HINT : null),
+      // `c` opens the command picker (keyboard-logins behaviour 11).
+      hint: () => ADDON_COMMANDS_HINT,
     }),
     commandPicker: new CommandPicker(win, {
       select: (id) => void sayAddon(state, runCommandRow(win, id)),

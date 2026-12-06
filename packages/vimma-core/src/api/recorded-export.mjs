@@ -120,14 +120,22 @@ function bareType(contentType) {
 
 /**
  * `requestBody` (behaviour 9): JSON, also when the page sent it as text/plain, since a kept
- * media type stays out (decision 8); a form with its names; any other body by its media type
+ * media type stays out (decision 8), and a list of objects as an array of them; a form with its names; any other body by its media type
  * and no schema, since the description holds nothing of it.
  * @param {NonNullable<RecordedOperation["body"]>} body
  */
 function requestBody(body) {
+  // A list body (recorded-apis decision 53) is a list of objects with the recorded fields.
+  const json = (/** @type {Record<string, unknown>} */ schema) =>
+    body.type === "json" && body.list
+      ? ordered([
+          ["type", "array"],
+          ["items", schema],
+        ])
+      : schema;
   const content =
     body.type === "json"
-      ? ordered([["application/json", ordered([["schema", objectSchema(body.fields, [])]])]])
+      ? ordered([["application/json", ordered([["schema", json(objectSchema(body.fields, []))]])]])
       : body.type === "form"
         ? ordered([
             [
