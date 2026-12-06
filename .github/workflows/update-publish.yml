@@ -988,10 +988,10 @@ jobs:
           served() {
             curl -fsS --proto =https -o served-InRelease "$host/apt/InRelease" 2> /dev/null \
               && cmp -s served-InRelease repos/apt/InRelease \
-              || { last="$host/apt/InRelease is not the pushed one"; return 1; }
+              || { last="$host/apt/InRelease could not be fetched or is not the pushed one"; return 1; }
             curl -fsS --proto =https -o served-key.asc "$host/vimma-packages.asc" 2> /dev/null \
               && cmp -s "$CERT" served-key.asc \
-              || { last="$host/vimma-packages.asc is not $CERT"; return 1; }
+              || { last="$host/vimma-packages.asc could not be fetched or is not $CERT"; return 1; }
             local path to
             for path in "apt/pool/$tag/vimma_${v}_amd64.deb" "rpm/packages/$tag/vimma-$v-1.x86_64.rpm" \
               "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst" "arch/x86_64/vimma-bin-$v-1-x86_64.pkg.tar.zst.sig"; do
@@ -1007,6 +1007,7 @@ jobs:
               echo "updates.vimma.dev serves the package repositories for ${tag}"
               exit 0
             fi
+            echo "not yet: $last"
             sleep 10
           done
           echo "::error::pushed, but $last, after 10 minutes (Cloudflare Workers Builds)"

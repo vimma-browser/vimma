@@ -522,7 +522,7 @@ describe("update-publish.yml", () => {
    * updates.vimma.dev: `stale` lists the paths whose first `n` requests reach the host's old
    * version (curl's 404), as a deploy that is still rolling out answers.
    */
-  function waitRepos(stale: Record<string, number>) {
+  function waitRepos(stale: Record<string, number>, key = "the key\n") {
     const run = runOf(job("publish"), "Wait until the update host serves the package repositories");
     const dir = tempDir("vimma-wait-repos-");
     const bin = join(dir, "bin");
@@ -530,6 +530,7 @@ describe("update-publish.yml", () => {
     mkdirSync(bin);
     writeFileSync(join(dir, "repos/apt/InRelease"), "pushed InRelease\n");
     writeFileSync(join(dir, "key.asc"), "the key\n");
+    writeFileSync(join(dir, "served-key"), key);
     writeFileSync(join(dir, "repo-tags"), "v0.3.1\nv0.3.0\n");
     const counts = join(dir, "counts");
     mkdirSync(counts);
@@ -560,7 +561,7 @@ if [ "$n" -le "$stale" ]; then
 fi
 case $path in
   apt/InRelease) printf 'pushed InRelease\\n' > "$out" ;;
-  vimma-packages.asc) printf 'the key\\n' > "$out" ;;
+  vimma-packages.asc) cp "${dir}/served-key" "$out" ;;
   *) printf '302 https://github.com/vimma-browser/vimma/releases/download/v0.3.1/%s' "\${path##*/}" ;;
 esac
 `,
@@ -587,6 +588,9 @@ esac
     expect(result.status, result.stdout).toBe(0);
     expect(result.stdout).toContain("updates.vimma.dev serves the package repositories for v0.3.1");
     expect(requests.filter((p) => p === "apt/InRelease")).toHaveLength(2);
+    expect(result.stdout).toContain(
+      "not yet: https://updates.vimma.dev/rpm/packages/v0.3.1/vimma-0.3.1-1.x86_64.rpm answers '404 '",
+    );
   });
 
   it("publish fails with the last answer when a path never redirects", () => {
@@ -599,11 +603,19 @@ esac
     expect(requests.filter((p) => p === path)).toHaveLength(60);
   }, 30_000);
 
+  it("publish fails when the host serves another key", () => {
+    const { result } = waitRepos({}, "another key\n");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      "::error::pushed, but https://updates.vimma.dev/vimma-packages.asc could not be fetched or is not key.asc, after 10 minutes (Cloudflare Workers Builds)",
+    );
+  }, 30_000);
+
   it("publish fails when the host never serves the pushed InRelease", () => {
     const { result } = waitRepos({ "apt/InRelease": 1000 });
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(
-      "::error::pushed, but https://updates.vimma.dev/apt/InRelease is not the pushed one, after 10 minutes (Cloudflare Workers Builds)",
+      "::error::pushed, but https://updates.vimma.dev/apt/InRelease could not be fetched or is not the pushed one, after 10 minutes (Cloudflare Workers Builds)",
     );
   }, 30_000);
 

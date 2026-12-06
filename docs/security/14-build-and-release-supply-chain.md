@@ -909,8 +909,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   `updates.vimma.dev` serves after it deploys, with a 302 to the release for the newest `.deb`,
   `.rpm`, pacman package and its `.sig`; it retries the whole set for up to 10 minutes and passes
   only on a round where every check holds, because a Workers deploy still rolling out can answer
-  one request from the new version and the next from the old. The host serves metadata only: `_redirects` sends
-  each package that the metadata lists to
+  one request from the new version and the next from the old; the log shows each round's failed
+  check. The host serves metadata only: `_redirects` sends each package that the metadata lists to
   `https://github.com/vimma-browser/vimma/releases/download/<tag>/<file>` with one static rule
   per file, built from names in `[A-Za-z0-9._~+-]`, and no placeholder. `publish` replaces the
   host's `_redirects` and `_headers` only when each is absent, one `repos.ts` writes, or (for
@@ -940,6 +940,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`the host's key equals the committed key`](../../tools/update/test/update-workflow.test.ts),
   [`publish waits through a deploy that still answers some paths from the old version`](../../tools/update/test/update-workflow.test.ts),
   [`publish fails with the last answer when a path never redirects`](../../tools/update/test/update-workflow.test.ts),
+  [`publish fails when the host serves another key`](../../tools/update/test/update-workflow.test.ts),
+  [`publish fails when the host never serves the pushed InRelease`](../../tools/update/test/update-workflow.test.ts),
   [`publish pushes the metadata in the manifest's commit`](../../tools/update/test/update-workflow.test.ts),
   [`publish refuses to replace a _headers or _redirects it did not write`](../../tools/update/test/update-workflow.test.ts),
   [`replaces only host files it wrote, or the manifest's rule alone`](../../tools/package/test/repos.test.ts),
