@@ -30,7 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
-import { searchName } from "./api-words.mjs";
+import { searchName, searchSegment } from "./api-words.mjs";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
@@ -2174,7 +2174,24 @@ export class RecordingShapes {
    * @returns {ReturnType<ConstantsTracker["kept"]>}
    */
   constants() {
-    return this.#constants.kept(this.#named().idOf);
+    const { held, idOf } = this.#named();
+    // Decision 66: a write's body is the agent's to fill, so a value only writes' bodies sent is
+    // not kept. A POST whose path ends in a search's word is read as a search here, whether or
+    // not the question offers it as one (isPostSearch's further checks), since its body carries
+    // what the shop needs with every search (K-Ruoka's store id).
+    /** @type {Set<string>} */
+    const writes = new Set();
+    for (const [h] of held) {
+      if (heldRead(h, this.#notByGet)) continue;
+      const literals = h.segments.filter((seg) => seg !== null && seg !== "");
+      const search =
+        !h.write &&
+        h.kind === "rest" &&
+        h.method === "POST" &&
+        searchSegment(literals.at(-1) ?? "");
+      if (!search) for (const key of h.keys) writes.add(key);
+    }
+    return this.#constants.kept(idOf, writes);
   }
 
   /**

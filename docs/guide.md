@@ -5063,7 +5063,9 @@ question waits in its conversation for as long as the task runs:
   When two of the site's requests send one name with two values, each value stays with the
   requests that sent it, and a keep writes the one its operations use. Your search words are never kept, even when you searched for
   the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
-  always the agent's to fill, and a line of one already in the file is not sent. The
+  always the agent's to fill, and a line of one already in the file is not sent. Neither is
+  kept what only a basket's or another write's body sent, such as `quantity 1`, nor a page's
+  number, size or offset (`offset`, `pageSize`): the agent fills those for each call. The
   proposal's question lists each one before the agent's purpose
   (`keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104`); `t`
   holds them for the try, and `k` writes them to the service's file as `[headers]` and
