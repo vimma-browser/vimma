@@ -1893,6 +1893,51 @@ describe("a published write's body (recorded-apis decision 54)", () => {
     expect(coveredBy(held, gh, op, later, 1)).toBe(false);
   });
 
+  const form = (body: string) => ({
+    ...labels(31),
+    contentType: "application/x-www-form-urlencoded",
+    body,
+  });
+  const fitsAfter = (asked: ReturnType<typeof sent>, later: ReturnType<typeof sent>) => {
+    const offer = offerFor(asked);
+    if (!offer) throw new Error("no offer for the write asked");
+    return fitsAllowance(offer, writeShape(opOf("issues/add-labels"), later, gh));
+  };
+
+  test("a form's numbered fields are held to a list's bound, as a JSON body's lines are", () => {
+    const lines = (n: number) =>
+      form(Array.from({ length: n }, (_, i) => `items[${i}][price]=p_${i}`).join("&"));
+    expect(fitsAfter(lines(1), lines(10))).toBe(true);
+    expect(fitsAfter(lines(1), lines(11))).toBe(false);
+    expect(fitsAfter(lines(1), lines(67))).toBe(false);
+    // A quantity in each line adds up as a JSON body's does.
+    expect(fitsAfter(form("items[0][qty]=2"), form("items[0][qty]=2&items[1][qty]=2"))).toBe(true);
+    expect(fitsAfter(form("items[0][qty]=2"), form("items[0][qty]=9&items[1][qty]=9"))).toBe(false);
+    // An object's fields in brackets are compared as a JSON object's are.
+    expect(fitsAfter(form("metadata[key]=a"), form("metadata[key]=b"))).toBe(true);
+    expect(fitsAfter(form("metadata[key]=a"), form("metadata[key]=true"))).toBe(false);
+    // Names that are a value in one field and hold fields in another make no object: no m.
+    expect(offerFor(form("a=1&a[b]=2"))).toBeNull();
+    expect(offerFor(form("a[0]=1&a[b]=2"))).toBeNull();
+  });
+
+  test("a form field named __proto__ is compared as any field is", () => {
+    const asked = form("__proto__=5&note=abc");
+    expect(fitsAfter(asked, form("__proto__=6&note=abc"))).toBe(true);
+    expect(fitsAfter(asked, form("__proto__=true&note=abc"))).toBe(false);
+    expect(fitsAfter(asked, form("__proto__=99999&note=abc"))).toBe(false);
+  });
+
+  test("a body is read by the type it is sent with, as JSON exactly as Vimma writes it", () => {
+    // A byte order mark, a name sent twice or spacing reads otherwise on some servers.
+    expect(offerFor(sent('\uFEFF[{"amount":5}]'))).toBeNull();
+    expect(offerFor(sent('{"labels":["a"],"labels":["b"]}'))).toBeNull();
+    expect(offerFor(sent('{ "labels": ["a"] }'))).toBeNull();
+    // A body of another type offers no m.
+    expect(offerFor({ ...sent('{"labels":["a"]}'), contentType: "text/plain" })).toBeNull();
+    expect(offerFor({ ...sent('{"labels":["a"]}'), contentType: null })).toBeNull();
+  });
+
   test("an object body still offers m, as a form body does (above)", () => {
     expect(offerFor(labels(31))).not.toBeNull();
     expect(offerFor(sent('{"labels":["triage"]}'))).not.toBeNull();

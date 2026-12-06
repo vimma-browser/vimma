@@ -21,7 +21,7 @@
  * when its value holds a digit.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
-import { encodeLiteral } from "./api-request.mjs";
+import { FORM_TYPE, encodeLiteral } from "./api-request.mjs";
 import { shownPath } from "./openapi-index.mjs";
 import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
 
@@ -450,26 +450,101 @@ function keepsKinds(kinds, leaves) {
   return true;
 }
 
+/** A form field's name: the part before its first bracket, then each bracket's content. */
+const FORM_NAME = /^([^[\]]*)((?:\[[^[\]]*\])+)$/;
+/** A list index in a form field's name, as buildRequest writes one (`items[0]`). */
+const FORM_INDEX = /^(?:0|[1-9]\d{0,3})$/;
+
 /**
- * A body's fields, for its leaves: a JSON object as it is, a form's fields by name (a name sent
- * more than once as a list); null for none or anything else.
- * @param {string | null} body
+ * A form body's fields as the object buildRequest made them from (api-request.mjs formFields):
+ * `items[0][price]` as `{ items: [{ price }] }` and `metadata[key]` as `{ metadata: { key } }`,
+ * so that a list of lines is held to decision 49's bound of a list as a JSON body's is; a plain
+ * name sent more than once is a list of its values. Objects have no prototype, so that a field
+ * named `__proto__` is a field like any other. null when the names do not make one object (a
+ * name that is a value in one field and holds fields in another, an index past FIELD_NAMES),
+ * which offers no `m`.
+ * @param {string} body
+ * @returns {Record<string, unknown> | null}
  */
-function bodyFields(body) {
-  if (body === null) return null;
-  try {
-    const v = JSON.parse(body);
-    return isObj(v) ? v : null;
-  } catch {
-    // A form body, which buildRequest makes from an object.
-  }
+function formTree(body) {
   /** @type {Record<string, unknown>} */
-  const out = {};
+  const out = Object.create(null);
+  /** The lists and objects the names made, apart from a list of a name's repeated values. */
+  const made = new WeakSet();
   for (const [name, value] of new URLSearchParams(body)) {
-    const had = out[name];
-    out[name] = had === undefined ? value : [...(Array.isArray(had) ? had : [had]), value];
+    const m = FORM_NAME.exec(name);
+    const path = m
+      ? [/** @type {string} */ (m[1]), ...(m[2] ?? "").slice(1, -1).split("][")]
+      : [name];
+    /** @type {Record<string, unknown> | unknown[]} */
+    let at = out;
+    for (const [i, part] of path.entries()) {
+      const last = i === path.length - 1;
+      /** @type {string | number} */
+      let key = part;
+      if (Array.isArray(at)) {
+        // `items[]` adds an element, as PHP and Rails read it.
+        if (part === "") key = at.length;
+        else if (FORM_INDEX.test(part)) key = Number(part);
+        else return null;
+        if (key >= FIELD_NAMES) return null;
+      } else if (i > 0 && (part === "" || FORM_INDEX.test(part))) {
+        return null;
+      }
+      const holder = /** @type {Record<string | number, unknown>} */ (at);
+      const had = Object.hasOwn(holder, key) ? holder[key] : undefined;
+      if (last) {
+        if (typeof had === "object" && had !== null && made.has(had)) return null;
+        holder[key] = had === undefined ? value : [...(Array.isArray(had) ? had : [had]), value];
+        continue;
+      }
+      const next = path[i + 1] ?? "";
+      const list = next === "" || FORM_INDEX.test(next);
+      if (had === undefined) {
+        const inner = list ? [] : Object.create(null);
+        made.add(inner);
+        holder[key] = inner;
+      } else if (
+        typeof had !== "object" ||
+        had === null ||
+        !made.has(had) ||
+        Array.isArray(had) !== list
+      ) {
+        return null;
+      }
+      at = /** @type {Record<string, unknown> | unknown[]} */ (holder[key]);
+    }
   }
   return out;
+}
+
+/**
+ * A published write's body as its leaves read it (recorded-apis decisions 49 and 54), by the
+ * type it is sent with: a JSON object exactly as buildRequest writes one (JSON.stringify's
+ * text, so that no byte order mark, spacing or repeated name reads otherwise than a server
+ * reads it), or a form's fields (formTree). `ok` is false for any other body: JSON that is not
+ * an object (a list of lines), text that is not the JSON its type names, a form whose names do
+ * not make one object, another type; such a write offers no `m` and is never covered.
+ * @param {Readonly<ApiRequest>} request
+ * @returns {{ ok: boolean, fields: Record<string, unknown> | null }}
+ */
+function publishedFields(request) {
+  const body = request.body;
+  if (body === null) return { ok: true, fields: null };
+  const type = (String(request.contentType ?? "").split(";")[0] ?? "").trim().toLowerCase();
+  if (type === FORM_TYPE) {
+    const fields = formTree(body);
+    return { ok: fields !== null, fields };
+  }
+  if (/^application\/(?:[\w.+-]*\+)?json$/.test(type)) {
+    try {
+      const v = JSON.parse(body);
+      if (isObj(v) && JSON.stringify(v) === body) return { ok: true, fields: v };
+    } catch {
+      // Not JSON: no `m`.
+    }
+  }
+  return { ok: false, fields: null };
 }
 
 /** @param {string} s */
@@ -504,20 +579,6 @@ function bodyKeys(body) {
     .map((pair) => decoded((pair.split("=")[0] ?? "").replace(/\+/g, " ")).split("[")[0] ?? "");
   return [...new Set(names)].sort();
 }
-
-/**
- * Whether a body is JSON that is not an object: a list, a string, a number, a boolean or null.
- * A form body is not JSON and reads as its fields (bodyFields).
- * @param {string | null} body
- */
-const jsonNotObject = (body) => {
-  if (body === null) return false;
-  try {
-    return !isObj(JSON.parse(body));
-  } catch {
-    return false;
-  }
-};
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -708,6 +769,7 @@ export function writeShape(op, request, service) {
   // 13). Two arguments in one segment (`/{a}.{b}`) split where the pattern guesses, so which
   // value is fixed would be a guess too (second review of Delivery 13): never covered either.
   const { m, args, guessed } = pathMatch(op.path, url.pathname, basePath);
+  const sent = publishedFields(request);
   const published = {
     ...head,
     matched: !!m && !guessed,
@@ -715,14 +777,13 @@ export function writeShape(op, request, service) {
     query: [...new Set([...url.searchParams.keys()])].sort(),
     body: bodyKeys(request.body),
     chars: (request.body ?? "").length,
-    leaves: leavesOf(bodyFields(request.body) ?? {}, url.searchParams),
+    leaves: leavesOf(sent.fields ?? {}, url.searchParams),
   };
   // recorded-apis decision 49: a body whose values are not all read is never covered.
   if (published.leaves === null) published.matched = false;
-  // recorded-apis decision 54: bodyFields and bodyKeys read an object's fields, so a JSON body
-  // that is no object (a list of lines) would be compared by nothing; it asks every time, as a
-  // recorded list body does (decision 48).
-  if (jsonNotObject(request.body)) published.matched = false;
+  // recorded-apis decision 54: a body read otherwise than as an object's fields would be
+  // compared by nothing; it asks every time, as a recorded list body does (decision 48).
+  if (!sent.ok) published.matched = false;
   return published;
 }
 

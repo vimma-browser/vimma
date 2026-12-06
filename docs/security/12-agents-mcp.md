@@ -3036,7 +3036,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   parameter names as
   the write asked, every path argument but the last with the value it had, and a body of at
   most twice the length of the one asked or 2,000 characters when that is more, and when each
-  value of its body (a JSON body's or a form's fields) and its query keeps the kind the write
+  value of its body (a JSON body's or a form's fields, a form's bracketed names read as the
+  lists and objects they were made from) and its query keeps the kind the write
   asked had at that field path: a boolean, null, or `true` or `false` as text, its value; a
   number from 0 to 999, or up to three digits as text with or without a decimal part, such a
   number sent the same way, the numbers at one path adding up to at most the larger of 10 and
@@ -3046,8 +3047,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   text that reads as a number at a path where the write asked held none. A write asked whose path
   mixes a number, a list or an
   object with another kind, or a boolean with text, a body of more than 2,000 values or
-  eight levels, and a JSON body that is not an object (a list, a string, a number; recorded-apis
-  decision 54: its values have no field paths to compare), offer no `m`
+  eight levels, and a body not read as an object's fields (recorded-apis decision 54: JSON that
+  is not an object, such as a list, a string, a number, a boolean or null; JSON other than the
+  text Vimma writes; a form whose names do not make one object; any other type), offer no `m`
   ([recorded-apis](../specs/recorded-apis.md) decision 49; M89 binds a recorded service's
   one-token values too); any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
@@ -3119,6 +3121,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a published write whose JSON body is not an object offers no m and fits nothing`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`an allowance held for a list body covers no later list of other values`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form's numbered fields are held to a list's bound, as a JSON body's lines are`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a form field named __proto__ is compared as any field is`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a body is read by the type it is sent with, as JSON exactly as Vimma writes it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a_list_body_is_refused_unasked_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
