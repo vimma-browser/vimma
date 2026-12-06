@@ -116,7 +116,7 @@ describe("[mcp]'s caps of recordings and recorded services (recorded-apis behavi
     // (CONTRIBUTING.md, "Unfinished features": they were left out while it was behind a pref).
     const notes = {
       record_max_minutes: ":api record stops after this many minutes (1–120)",
-      record_max_requests: "or after this many observed requests (10–5000)",
+      record_max_requests: ":api record stops after this many requests (10–5000)",
       recorded_reads_per_day: "reads a recorded service may make a day (1–5000)",
       recorded_writes_per_day: "its writes a day; 0 allows none (0–1000)",
     };

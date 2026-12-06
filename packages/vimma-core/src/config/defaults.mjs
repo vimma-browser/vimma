@@ -1233,7 +1233,7 @@ export function configTables({ brief = false } = {}) {
           set(
             "record_max_requests",
             m.record_max_requests,
-            "or after this many observed requests (10–5000)",
+            ":api record stops after this many requests (10–5000)",
           ),
           set(
             "recorded_reads_per_day",

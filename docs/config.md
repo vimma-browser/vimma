@@ -249,23 +249,27 @@ See also: [Workspaces](guide.md#workspaces),
 
 AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
 
-| Key                   | Default                     | What it does                                                                    |
-| --------------------- | --------------------------- | ------------------------------------------------------------------------------- |
-| `enabled`             | unset                       | unset: :mcp on and :mcp off set it; set here, it always wins (example: `false`) |
-| `workspace`           | `"agent"`                   | the agent workspace's name; not "private"                                       |
-| `ask_timeout`         | `50`                        | seconds a request waits for your answer, then is denied (10–300)                |
-| `grant_minutes`       | `0`                         | a bare a: 0 grants until the agent quits, else that many minutes                |
-| `grant_max_minutes`   | `480`                       | the longest grant a count before a gives, in minutes (1–1440)                   |
-| `max_read_chars`      | `200000`                    | the most text one page read returns, in characters (1000–500000)                |
-| `notify`              | `true`                      | notify of agents' questions and task ends while Vimma is hidden                 |
-| `download_dir`        | `"<downloads>/vimma-agent"` | where agent downloads are saved; never opened                                   |
-| `download_max_mb`     | `200`                       | agent downloads larger than this are refused, in MB (1–4096)                    |
-| `clamav_max_age_days` | `7`                         | days before ClamAV definitions stop counting a file clean (1–90)                |
-| `open_per_minute`     | `15`                        | new tabs an agent may open a minute (1–600)                                     |
-| `load_per_minute`     | `60`                        | pages an agent may load into its open tabs a minute (1–600)                     |
-| `api_per_minute`      | `120`                       | API reads (apis/) of one agent or service a minute (1–600)                      |
-| `api_propose`         | `"ask"`                     | "off" refuses an agent's proposal of an API for apis/                           |
-| `save_max_chars`      | `500000`                    | the most characters in a file the agent saves (1000–5000000)                    |
+| Key                       | Default                     | What it does                                                                    |
+| ------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
+| `enabled`                 | unset                       | unset: :mcp on and :mcp off set it; set here, it always wins (example: `false`) |
+| `workspace`               | `"agent"`                   | the agent workspace's name; not "private"                                       |
+| `ask_timeout`             | `50`                        | seconds a request waits for your answer, then is denied (10–300)                |
+| `grant_minutes`           | `0`                         | a bare a: 0 grants until the agent quits, else that many minutes                |
+| `grant_max_minutes`       | `480`                       | the longest grant a count before a gives, in minutes (1–1440)                   |
+| `max_read_chars`          | `200000`                    | the most text one page read returns, in characters (1000–500000)                |
+| `notify`                  | `true`                      | notify of agents' questions and task ends while Vimma is hidden                 |
+| `download_dir`            | `"<downloads>/vimma-agent"` | where agent downloads are saved; never opened                                   |
+| `download_max_mb`         | `200`                       | agent downloads larger than this are refused, in MB (1–4096)                    |
+| `clamav_max_age_days`     | `7`                         | days before ClamAV definitions stop counting a file clean (1–90)                |
+| `open_per_minute`         | `15`                        | new tabs an agent may open a minute (1–600)                                     |
+| `load_per_minute`         | `60`                        | pages an agent may load into its open tabs a minute (1–600)                     |
+| `api_per_minute`          | `120`                       | API reads (apis/) of one agent or service a minute (1–600)                      |
+| `api_propose`             | `"ask"`                     | "off" refuses an agent's proposal of an API for apis/                           |
+| `save_max_chars`          | `500000`                    | the most characters in a file the agent saves (1000–5000000)                    |
+| `record_max_minutes`      | `30`                        | :api record stops after this many minutes (1–120)                               |
+| `record_max_requests`     | `1000`                      | :api record stops after this many requests (10–5000)                            |
+| `recorded_reads_per_day`  | `1000`                      | reads a recorded service may make a day (1–5000)                                |
+| `recorded_writes_per_day` | `200`                       | its writes a day; 0 allows none (0–1000)                                        |
 
 ### `[agent]`
 
@@ -312,4 +316,5 @@ See also: [Agent workspace](guide.md#agent-workspace), [Downloads from the agent
 workspace](guide.md#downloads-from-the-agent-workspace), [Vimma's own
 agent](guide.md#vimmas-own-agent), [Choosing a model for the agent
 chat](guide.md#choosing-a-model-for-the-agent-chat), [Using an agent CLI in the chat
-window](guide.md#using-an-agent-cli-in-the-chat-window).
+window](guide.md#using-an-agent-cli-in-the-chat-window), [Recording a site's
+API](guide.md#recording-a-sites-api).

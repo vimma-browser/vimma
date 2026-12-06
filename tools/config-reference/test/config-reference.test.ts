@@ -25,12 +25,6 @@ const guideMd = () => readFileSync(new URL("../../../docs/guide.md", import.meta
  */
 const OMITTED: Record<string, string> = {
   "workspaces.<name>.autofill": "accepted so older files load, and does nothing yet (#1474)",
-  // Recording a service's API is unfinished and off behind vimma.feature.api_record, so its caps
-  // change nothing for a user yet (CONTRIBUTING.md, "Unfinished features").
-  "mcp.record_max_minutes": "unfinished feature",
-  "mcp.record_max_requests": "unfinished feature",
-  "mcp.recorded_reads_per_day": "unfinished feature",
-  "mcp.recorded_writes_per_day": "unfinished feature",
 };
 
 /** The table a heading such as `### [workspaces.work]` documents, in CONFIG_SETTINGS' names. */
