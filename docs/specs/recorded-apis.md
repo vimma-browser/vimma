@@ -549,10 +549,14 @@ shop.example: not signed in on shop.example in the agent workspace`) and in a
     challenge may stand in front of the site), and nothing after an unknown persisted query, for
     which the site ran nothing. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
-    service as `stale` with the number of stale operations. The call whose reply marks the
-    operation says so to the user once, in a notice that names the operation by its method and
-    path and says what to do next: `shop: GET /api/search no longer matches shop.example, so
-agents use the site's pages for it. Record it again: :api record shop` (decision 61).
+    service as `stale` with the number of stale operations. `vimma_api_find` ends a stale
+    operation's line, and the first line of its signature, with
+    `stale: use the site's pages until the user records <name> again`, because an agent that
+    sees the operation unmarked calls it, is refused, and only then turns to the pages. The call
+    whose reply marks the operation says so to the user once, in a notice that names the
+    operation by its method and path and says what to do next: `shop: GET /api/search no longer
+matches shop.example, so agents use the site's pages for it. Record it again: :api record
+shop` (decision 61).
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error
