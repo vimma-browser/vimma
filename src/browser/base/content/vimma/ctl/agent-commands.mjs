@@ -2850,6 +2850,7 @@ const COMMANDS = {
           only: found.only,
           readOps: found.readOps,
           notCovered: found.notCovered,
+          stale: found.stale,
         });
       } catch (e) {
         if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);

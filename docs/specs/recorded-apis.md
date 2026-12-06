@@ -543,7 +543,10 @@ agent-apis to be in force.
     challenge may stand in front of the site), and nothing after an unknown persisted query, for
     which the site ran nothing. A stale operation is
     refused before anything is sent, until the service is recorded again; `:api` shows the
-    service as `stale` with the number of stale operations.
+    service as `stale` with the number of stale operations. `vimma_api_find` ends a stale
+    operation's line, and the first line of its signature, with
+    `stale: use the site's pages until the user records <name> again`, because an agent that
+    sees the operation unmarked calls it, is refused, and only then turns to the pages.
 
     One reply with a 4xx or 5xx status marks nothing, JSON or not (an HTML error page
     included), and counts towards the three. A JSON one goes back to the agent as a tool error

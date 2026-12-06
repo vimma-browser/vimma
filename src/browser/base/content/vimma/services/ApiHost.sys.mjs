@@ -3388,10 +3388,12 @@ export const ApiHost = {
    * What a find of a recorded service or a seen list reads (recorded-apis behaviours 15 and 22,
    * I13): the description's whole index, `only` for a service in force for `owner` (null for a
    * seen list nobody approved), its `read_ops` and what its recording did not cover (behaviour
-   * 69); null when `name` is neither.
+   * 69) and the ids marked stale under its description (behaviour 29); null when `name` is
+   * neither.
    * @param {string} name @param {ConnId | null} owner
    * @returns {Promise<{ index: ApiIndex, only: readonly string[] | null,
-   *   readOps: readonly string[], notCovered: NotCovered | null } | { error: string } | null>}
+   *   readOps: readonly string[], notCovered: NotCovered | null, stale: string[] }
+   *   | { error: string } | null>}
    */
   async recordedFind(name, owner) {
     const kept = serviceNamed(name);
@@ -3404,6 +3406,7 @@ export const ApiHost = {
         only: (liveWidening(name, owner)?.service ?? kept).only,
         readOps: kept.readOps,
         notCovered: r.description.notCovered ?? null,
+        stale: [...staleOf(name, r.description)],
       };
     }
     const t = liveTry(name, owner);
@@ -3414,6 +3417,7 @@ export const ApiHost = {
             only: t.service.only,
             readOps: [],
             notCovered: t.description.notCovered ?? null,
+            stale: [...staleOf(name, t.description)],
           }
         : null;
     }
@@ -3424,6 +3428,7 @@ export const ApiHost = {
           only: null,
           readOps: [],
           notCovered: seen.description.notCovered ?? null,
+          stale: [],
         }
       : null;
   },

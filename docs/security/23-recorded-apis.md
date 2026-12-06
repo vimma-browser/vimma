@@ -384,7 +384,12 @@ to RA8 and RA12 hold as they are written.
   only when the recording saw three requests of the operation or more), or reports an unknown
   persisted query;
   it stays refused until the service is recorded again, and the error sends the agent back to
-  the pages (behaviour 29, decision 14). A standing allowance for the operation ends with the
+  the pages (behaviour 29, decision 14). `vimma_api_find` ends a stale operation's line with
+  `stale:` and the same next step
+  ([`a_find_marks_a_stale_operation`](../../tests/browser/browser_vimma_api_record_stale.js)), so
+  that an agent does not call it first; the mark is a hint, not the control: a site's text that
+  imitates it inside the untrusted delimiters can only send an agent to the pages, and the
+  refusal is what holds. A standing allowance for the operation ends with the
   mark, and with the first covered write whose reply is one of these signals (M89).
   A reply of the recorded status class that is not JSON and an unknown persisted query mark the
   operation at once; replies of another status class or without a field the shape holds mark it

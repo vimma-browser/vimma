@@ -175,6 +175,13 @@ export function findResult(service, index, { query, operation }) {
 const NOT_APPROVED_MARK = "  not approved";
 
 /**
+ * The words that end the line of a stale operation (recorded-apis behaviour 29): what the agent
+ * does now, and what ends the mark, which only the user can do.
+ * @param {string} name
+ */
+const staleMark = (name) => `  stale: use the site's pages until the user records ${name} again`;
+
+/**
  * Whose sign-in a recorded service's calls use for this caller, as `vimma_api_find`'s row and a
  * proposal's result say it (docs/specs/recorded-apis.md behaviour 44): `workspace`, the agent
  * workspace's, which is an MCP agent's own; `conversation`, a conversation's own; `shared`, the
@@ -227,10 +234,13 @@ export function recordedRow({ name, site }, operations, options) {
  * The operation lines' head is what the recording did not cover (behaviour 69), inside the
  * delimiters too, since it names hosts a page chose; a host name holds no space, so it cannot
  * forge an operation's line.
+ * A stale operation's line ends in `stale:` and the next step (behaviour 29), after any `not
+ * approved`, so that an agent uses the site's pages at once instead of a call Vimma refuses.
  * @param {string} name @param {ApiIndex} index  the description's whole index (recordedIndex)
  * @param {{ query?: string, operation?: string }} find
  * @param {{ only: readonly string[] | null, readOps?: readonly string[],
- *   notCovered?: NotCovered | null }} scope  `notCovered`: the description's
+ *   notCovered?: NotCovered | null, stale?: readonly string[] }} scope  `notCovered`: the
+ *   description's; `stale`: the ids marked stale under it
  * @returns {FindOutcome}
  * @throws {ApiAgentError}
  */
@@ -238,12 +248,14 @@ export function recordedFindResult(
   name,
   index,
   { query, operation },
-  { only, readOps = [], notCovered = null },
+  { only, readOps = [], notCovered = null, stale = [] },
 ) {
   const approved = only === null ? null : new Set(only);
+  const staleIds = new Set(stale);
   const marked = (/** @type {string} */ line) => {
     const id = line.slice(0, line.indexOf("  "));
-    return approved && !approved.has(id) ? `${line}${NOT_APPROVED_MARK}` : line;
+    const notApproved = approved && !approved.has(id) ? NOT_APPROVED_MARK : "";
+    return `${line}${notApproved}${staleIds.has(id) ? staleMark(name) : ""}`;
   };
   const seen = only === null ? { approved: /** @type {const} */ (false) } : {};
   if (operation !== undefined) {
