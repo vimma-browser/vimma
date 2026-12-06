@@ -1406,6 +1406,8 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
           values: [
             { name: "storeId", value: "K204", used: true },
             { name: "X-Odd‮", value: "1", used: false },
+            // Decision 51: a search's words in a file's [defaults] are never sent.
+            { name: "q", value: "oat", used: true, search: true },
           ],
           more: 2,
         },
@@ -1422,6 +1424,7 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
       "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2",
       "value | storeId K204",
       'value | "X-Odd\\u202e" 1 · no operation takes it',
+      "value | q oat · never sent: a search's words are the agent's",
       "values | 2 more values not kept",
       "file | none: an agent proposes the operations it needs, or p picks them here " +
         "(:api remove shop forgets the list)",

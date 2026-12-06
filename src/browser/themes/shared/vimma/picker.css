@@ -154,9 +154,10 @@
   }
 
   /* A service's view (docs/specs/agent-apis.md behaviour 60): a word, then its value whole,
-     wrapped rather than cut, because an address cut short is where a look-alike host hides. */
+     wrapped rather than cut, because an address cut short is where a look-alike host hides.
+     The words column holds the longest word, `write_allowance`, on one line. */
   &#vimma-api-list .vimma-api-view .vimma-picker-row {
-    grid-template-columns: 13ch minmax(0, 1fr);
+    grid-template-columns: 16ch minmax(0, 1fr);
     align-items: start;
   }
 
