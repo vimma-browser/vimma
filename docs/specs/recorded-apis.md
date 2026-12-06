@@ -29,7 +29,7 @@ shop's page always sends, implemented behind the
 same pref; behaviour 71's parameters from the site's page storage (decision 60), implemented
 behind the same pref; decision 62's new recording that keeps what it did not see and decision
 63's picker of a kept service, implemented behind the same pref; decision 65's picker keys,
-`r` notice and default purpose, implemented behind the same pref; decision 70's start texts
+`r` notice and default purpose, implemented behind the same pref; decision 69's start texts
 and default name, implemented behind the same pref; decision 56's rule for a published body, implemented in every build; the rest not
 built:
 [#1716](https://github.com/vimma-browser/vimma/issues/1716)) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
@@ -134,7 +134,7 @@ agent-apis to be in force.
    conversation's own (M80), so the refusal that the tab is not in the agent workspace is
    said only of a tab outside them; decision 36. Since changed again: `:api record` with no
    name records the kept recorded service of the tab's site again, or takes the name from the
-   site, and the refusal outside the agent containers names `:ws agent`; decision 70.)
+   site, and the refusal outside the agent containers names `:ws agent`; decision 69.)
 2. Before the recording starts, Vimma shows a notice in its own interface and takes `y` or
    `n`:
 
@@ -144,7 +144,7 @@ agent-apis to be in force.
    ```
 
    (Since changed: the notice says that a few values the site sends every time are kept
-   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 70.)
+   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 69.)
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
@@ -1002,7 +1002,7 @@ the agent containers of decision 36.
     ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
-    (Since changed: the sentences of behaviour 2, in the words of decision 70.)
+    (Since changed: the sentences of behaviour 2, in the words of decision 69.)
 
     Nothing is observed before the `y`. The `y` makes and lengthens no grant, and a count,
     `a`, `m` and `x` are no answer to it. The question is a checkpoint: a conversation's
@@ -1175,7 +1175,8 @@ value is kept.
        counted across operations, so that an operation seen once still gets a value that
        the site's other requests carried. (Since changed: a parameter whose name holds a
        word of the site's edition needs one request, and a name that two operations sent
-       with two values is kept with each operation; decision 61.)
+       with two values is kept with each operation; decision 61. A paging name is never kept,
+       nor a value that only writes' bodies sent; decision 68.)
     2. **Not a credential by origin.** It does not equal, contain or sit inside a cookie
        value the recording saw (sent or set), the value of a header on the never-list
        (`Authorization`, `Cookie`, `Proxy-Authorization`, and every header the browser
@@ -1429,7 +1430,7 @@ value is kept.
     Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
-    (Since changed: the risk first, and what is kept in a person's words; decision 70.)
+    (Since changed: the risk first, and what is kept in a person's words; decision 69.)
 
 63. A parameter's value may be derived as a header's is (behaviour 27). A query parameter, a
     path parameter (`{p1}`), a top-level field of a JSON object body or a field of a form
@@ -3719,7 +3720,39 @@ values`, in place of `2 values above`, which named where they were and not what 
     a keep after a restart would then write a service whose calls lack the values its
     recording saw.
 
-68. **Starting a recording says the next step, and `:api record` needs no name.** A first
+68. **A write's body and a paging name are never kept as a value the site sends every time.**
+    Three products added to a basket kept `quantity 1`, and the keep's question read `keeps 1
+value the site sent every time: quantity 1`, as if an agent could only add one; K-Ruoka's
+    search kept `offset 0`. Neither makes a call work: a write's body is what the agent fills
+    for each change, and a paging value is where the page happened to start. Kept, they are
+    noise in the one question that should be short, and a page number or an offset clicked
+    three times would page every later call that leaves it out. So:
+    - **A value that only writes' bodies sent is not kept.** At least one request that carried
+      it must be a read's, a search's sent by `POST`, or carry it in its query (also when its
+      body sent it too); a write's body
+      still counts for test 1 and still refuses another value, so a store's id that the
+      searches and the basket both send is kept as before, and one the basket sends otherwise
+      is refused as before. A value kept with one operation (decision 61) is never a write's
+      body's alone; a write whose body sent the same value is named with it, so that a keep of
+      both still writes it. A search sent by `POST` is read here by its path alone (the last
+      literal segment, or the one before a last word that names no change or payment, holds a
+      search's word, behaviour 68), not by all of decision 46's checks,
+      because its body carries what the shop needs with every search (K-Ruoka's `storeId`),
+      and a POST that reads as a search and changes something keeps only what it kept before.
+    - **A paging name is never kept.** A parameter whose name has offset, page, limit, first or
+      skip as a whole word (`pageSize`, `per_page`, `page[number]`, GraphQL's `first`), as a
+      search's words are not (decision 51). A call that leaves it out sends none, and the site
+      uses its own first page and size.
+
+    Costs: a site that refuses a search without a page's size answers the first call with an
+    error, and the agent passes the size, which `vimma_api_find` lists; a value of a GraphQL
+    operation that Vimma cannot read as a query (a persisted one by a bare hash sent by `POST`, or
+    by `GET` when its name was also sent otherwise) is a write's and is kept only when a read sent
+    it too; and names such as `firstVisit`, `pageType` or `landingPage` are read as paging ones. Rejected: no default for any body field, because K-Ruoka's search sends its
+    store's id only in its body; and a default for paging only when its value is the first page
+    (`0`, `1`), because the question would still show it and a size is no first page.
+
+69. **Starting a recording says the next step, and `:api record` needs no name.** A first
     recording met four dead ends: the refusal in another workspace said where to record but not
     how to get there; `:api record` alone answered with the grammar of a name; the question was
     two sentences of Vimma's own terms with the risk last; and the start's notice said how to

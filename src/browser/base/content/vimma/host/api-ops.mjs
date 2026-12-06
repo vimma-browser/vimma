@@ -646,7 +646,7 @@ function askBase(name, base, say, ask) {
 }
 
 /**
- * `:api record [<name>]` (recorded-apis behaviours 1 and 2, decision 70): the refusals first,
+ * `:api record [<name>]` (recorded-apis behaviours 1 and 2, decision 69): the refusals first,
  * then the notice that says what a recording keeps, answered with `y` or `n`. Without a name the
  * check names it, and the question shows that name. `y` checks again, since the tab or the state
  * may have changed while the question waited, and starts only on the site asked about.
