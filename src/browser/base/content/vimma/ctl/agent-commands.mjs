@@ -1107,7 +1107,7 @@ async function recordedCall(conn, state, args, rid, { service, rev, busy, rated 
   // agent-apis behaviour 31: a try reads only; behaviour 19: so does an operation that only a
   // widening this agent tries adds, until the user keeps it.
   if (op && !isRead(op) && tried) return refuse("invalid-args", triedReadsOnly(name, op.id));
-  if (op && !isRead(op) && ApiHost.isWidenedOnly(name, conn, op.id)) {
+  if (op && !isRead(op) && ApiHost.outsideKept(name, op.id)) {
     return refuse("invalid-args", widenedReadsOnly(name, op.id));
   }
   /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
@@ -2115,8 +2115,9 @@ const triedReadsOnly = (name, /** @type {string} */ what) =>
  * @param {string} name @param {string} id
  */
 const widenedReadsOnly = (name, id) =>
-  `${id} is in ${name} only through a widening the user is trying, which reads only: it ` +
-  `changes something. Tell the user to keep the widening with :api keep ${name}, if they want this`;
+  `${id} is in ${name} only through a widening that is tried, which reads only: it changes ` +
+  `something. Tell the user to keep the widening with :api keep ${name} and turn on its writes ` +
+  "if they are off, if they want this";
 
 /**
  * Counts one save of `conn` against SAVE_RATE and SAVES_PER_CONNECTION (agent-export behaviour
@@ -2442,8 +2443,11 @@ async function recordedBatch(conn, state, args, rid, { service, rev, busy, rated
     throw e;
   }
   // Behaviour 19: a batch holds writes only, and a widening's own operations read only until kept.
-  const widened = requests.find((r) => ApiHost.isWidenedOnly(name, conn, r.operation));
-  if (widened) return refuse("invalid-args", widenedReadsOnly(name, widened.operation));
+  const widened = requests.findIndex((r) => ApiHost.outsideKept(name, r.operation));
+  if (widened >= 0) {
+    const id = /** @type {(typeof requests)[number]} */ (requests[widened]).operation;
+    return refuse("invalid-args", `calls[${widened}]: ${widenedReadsOnly(name, id)}`);
+  }
   const entries = requests.map(
     (r) =>
       /** @type {import("../core/openapi-index.mjs").Operation} */ (

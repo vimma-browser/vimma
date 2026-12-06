@@ -780,17 +780,25 @@ addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
       AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
       Assert.equal((await c.response(id)).result?.widened, "shop");
       const patch = { operation: LIST_PATCH, args: { p1: "1" }, body: { quantity: 2 } };
-      const one = await c.call("agent-api-call", { service: "shop", ...patch });
+      // Requested, not awaited: a write that were asked would wait for an answer, and the task
+      // would time out instead of failing here.
+      const refused = async (/** @type {Record<string, unknown>} */ call) => {
+        const rid = c.request("agent-api-call", { service: "shop", ...call });
+        /** @type {{ r: { error?: { code?: string, message?: string } } | null }} */
+        const got = { r: null };
+        c.response(rid).then((x) => (got.r = x));
+        await until(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
+        Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
+        return got.r ?? {};
+      };
+      const one = await refused(patch);
       Assert.equal(one.error?.code, "invalid-args");
       Assert.stringContains(one.error?.message ?? "", "reads only");
       Assert.stringContains(one.error?.message ?? "", ":api keep shop");
-      const batch = await c.call("agent-api-call", {
-        service: "shop",
-        calls: [listWrite(1), patch],
-      });
+      const batch = await refused({ calls: [listWrite(1), patch] });
       Assert.equal(batch.error?.code, "invalid-args");
+      Assert.stringContains(batch.error?.message ?? "", "calls[1]: ");
       Assert.stringContains(batch.error?.message ?? "", "reads only");
-      Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
       Assert.deepEqual(await usersSeen(), [], "nothing was sent");
       // The kept file's own write is as it was: asked, and sent after the yes.
       const kept = c.request("agent-api-call", { service: "shop", ...listWrite(1) });
