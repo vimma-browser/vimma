@@ -22,6 +22,7 @@ import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
 import { MAX_ONLY_IDS, isOwnHost } from "./recorded-description.mjs";
 import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
+import { keptFor } from "./recorded-constants.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
@@ -647,7 +648,8 @@ export function baseQuestion(b) {
  *   operations: readonly { id: string, method: string, host: string, path: string,
  *   read: boolean, seen: number, approved: boolean, accept?: string,
  *   contentType?: string }[],
- *   values?: readonly { name: string, value: string, used: boolean, search?: boolean }[],
+ *   values?: readonly { name: string, value: string, used: boolean, search?: boolean,
+ *   ops?: readonly string[] }[],
  *   more?: number }}
  *   RecordedView  `values`: the kept values (behaviours 58 and 59), the seen list's or the
  *   file's, `used` false for one no operation's shape takes, `search` true for a `[defaults]`
@@ -929,13 +931,16 @@ const valueText = (s) =>
  */
 function recordedValues(rec, line) {
   const plain = valueText;
-  for (const { name, value, used, search } of rec.values ?? []) {
-    // Decision 51: a line of a search's words is the file's, and is never sent.
+  for (const { name, value, used, search, ops } of rec.values ?? []) {
+    // Decision 51: a line of a search's words is the file's, and is never sent. Decision 61: a
+    // seen list's value kept per operation names the operations a keep writes it for.
     const mark = search
       ? " · never sent: a search's words are the agent's"
-      : used
-        ? ""
-        : " · no operation takes it";
+      : ops?.length
+        ? ` · with ${ops.map((id) => shownName(id)).join(", ")}`
+        : used
+          ? ""
+          : " · no operation takes it";
     line("value", `${plain(name)} ${plain(value)}${mark}`);
   }
   if (rec.more)
@@ -968,8 +973,11 @@ export const PICK_KEY = "p";
  * the keep can refuse a list a new recording replaced meanwhile.
  * @typedef {{ name: string, site: string, description: RecordedDescription,
  *   rows: readonly PickRow[], selected: number, marked: readonly string[],
- *   reads: readonly string[], values?: readonly string[] }} PickState  `values`: the kept
- *   values its keep writes, each as `name value`, shown in the purpose prompt (behaviour 60)
+ *   reads: readonly string[], values?: readonly string[],
+ *   scoped?: readonly [string, string, string[]][],
+ *   carried?: readonly [string, string[]][] }} PickState  `values`: the kept values its
+ *   keep writes, each as `name value`, shown in the purpose prompt (behaviour 60); `scoped`: the
+ *   values kept per operation, name and value as shown, with their operations (decision 61)
  */
 
 /**
@@ -1008,11 +1016,14 @@ function pickDetail(op) {
  * The picker of the seen list `name` (recorded-apis behaviour 20), nothing marked.
  * @param {string} name @param {RecordedDescription} description
  * @param {{ headers: readonly (readonly [string, string])[],
- *   defaults: readonly (readonly [string, string | number | boolean])[] } | null} [values]
- *   the seen list's kept values, which its keep writes (behaviour 60)
+ *   defaults: readonly (readonly [string, string | number | boolean])[],
+ *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[],
+ *   carried?: readonly (readonly [string, readonly string[]])[] } | null} [values]  the seen list's kept values, which its keep writes (behaviour 60)
  * @returns {PickState}
  */
 export function pickState(name, description, values = null) {
+  // Decision 61: the values kept per operation are listed by the marks, as keptFor writes them.
+  const scoped = values?.scoped ?? [];
   const rows = description.operations.map((op) => {
     const relabel = relabelRefusal(op);
     /** @type {string | null} */
@@ -1045,7 +1056,32 @@ export function pickState(name, description, values = null) {
     marked: [],
     reads: [],
     ...(kept.length ? { values: kept } : {}),
+    ...(scoped.length
+      ? {
+          scoped: scoped.map(([k, v, ids]) => {
+            return /** @type {[string, string, string[]]} */ ([cut(k), cut(String(v)), [...ids]]);
+          }),
+          carried: (values?.carried ?? []).map(([k, ids]) => {
+            return /** @type {[string, string[]]} */ ([cut(k), [...ids]]);
+          }),
+        }
+      : {}),
   };
+}
+
+/**
+ * Every value the picker's keep writes, each as `name value`: the seen list's, and those kept per
+ * operation that the marked operations agree on (decision 61).
+ * @param {PickState} state
+ */
+function pickValues(state) {
+  const scoped = state.scoped ?? [];
+  if (!scoped.length) return state.values ?? [];
+  const chosen = keptFor(
+    { headers: [], defaults: [], scoped, carried: state.carried ?? [], more: 0 },
+    state.marked,
+  );
+  return [...(state.values ?? []), ...chosen.defaults.map(([k, v]) => `${k} ${v}`)];
 }
 
 /**
@@ -1147,7 +1183,7 @@ export function pickKeepLabel(state) {
     ...(nReads ? [counted(nReads, "read")] : []),
     ...(nWrites ? [counted(nWrites, "write")] : []),
   ].join(", ");
-  const values = state.values?.length ?? 0;
+  const values = pickValues(state).length;
   const above = values ? ` · ${counted(values, "value")} above` : "";
   return `keep ${shownName(state.name)} (${what}${above}) for: `;
 }
@@ -1160,7 +1196,7 @@ export function pickKeepLabel(state) {
  * @param {PickState} state
  */
 export function pickKeptValues(state) {
-  const values = state.values ?? [];
+  const values = pickValues(state);
   return values.length
     ? `keeps ${counted(values.length, "value")} the site sent every time: ${values.join(", ")}`
     : "";

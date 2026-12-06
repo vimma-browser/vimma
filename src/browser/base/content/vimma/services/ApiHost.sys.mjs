@@ -118,6 +118,7 @@ import {
   recordedKeepNotice,
   recordedWriteOnNotice,
 } from "../core/recorded-propose.mjs";
+import { keptFor } from "../core/recorded-constants.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { API_RECORD_PREF, ApiRecorder } from "./ApiRecorder.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
@@ -1836,8 +1837,10 @@ async function keptIndex(service, force) {
  * @param {readonly string[] | null} only @param {boolean | null} signIn  the file's
  *   `shared_sign_in`
  * @param {{ headers: readonly (readonly [string, string])[],
- *   defaults: readonly (readonly [string, string | number | boolean])[], more: number } | null}
- *   [values]  the kept values: the seen list's, or the service's file's
+ *   defaults: readonly (readonly [string, string | number | boolean])[],
+ *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[],
+ *   more: number } | null} [values]  the kept values: the seen list's, or the service's file's;
+ *   a seen list's `scoped` are shown with their operations (decision 61)
  * @returns {RecordedView}
  */
 function recordedView(description, index, only, signIn, values = null) {
@@ -1852,6 +1855,12 @@ function recordedView(description, index, only, signIn, values = null) {
           used: takes(name, false),
           // Decision 51: a line of a search's words is shown as the file holds it, never sent.
           ...(searchName(name) ? { search: true } : {}),
+        })),
+        ...(values.scoped ?? []).map(([name, value, ops]) => ({
+          name,
+          value: String(value),
+          used: true,
+          ops: [...ops],
         })),
         ...values.headers.map(([name, value]) => ({ name, value, used: takes(name, true) })),
       ]
@@ -3234,7 +3243,8 @@ export const ApiHost = {
     // Behaviour 60: the values the new recording kept, against the file's lines.
     const diff = {
       ...diffDescriptions(kept.description, seen.description, service.only),
-      ...diffValues(service, seen.constants),
+      // Decision 61: of the values kept per operation, those the kept operations agree on.
+      ...diffValues(service, keptFor(seen.constants, service.only ?? [])),
     };
     const only = narrowedOnly(service.only, diff);
     if (!only.length) {

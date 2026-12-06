@@ -305,6 +305,27 @@ describe("the picker of a seen list (behaviour 20)", () => {
     expect(pickKeptValues(pickState("shop", seen()))).toBe("");
   });
 
+  test("a value kept per operation is listed when the marked operations agree on it (decision 61)", () => {
+    const values = {
+      headers: [] as [string, string][],
+      defaults: [["assortment", "FI"]] as [string, string][],
+      scoped: [
+        ["lang", "fi_FI", [GET]],
+        ["lang", "fi-FI", [POST]],
+      ] as [string, string, string[]][],
+    };
+    const one = after(
+      [...to(GET, pickState("shop", seen(), values)), "space"],
+      pickState("shop", seen(), values),
+    );
+    expect(pickKeepLabel(one)).toBe("keep shop (1 read · 2 values above) for: ");
+    expect(pickKeptValues(one)).toBe(
+      "keeps 2 values the site sent every time: assortment FI, lang fi_FI",
+    );
+    const both = after([...to(POST, one), "space"], one);
+    expect(pickKeptValues(both)).toBe("keeps 1 value the site sent every time: assortment FI");
+  });
+
   test("Esc and q go back to the view", () => {
     const s = pickState("shop", seen());
     expect(pickKey(s, "esc")).toEqual({ back: true });
