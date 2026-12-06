@@ -2547,9 +2547,10 @@ Facts of other tools:
     other task nothing. A later task of the conversation gets them while the seen list of its
     own recording waits, because a task that ran out of budget before its proposal would
     otherwise leave a list that the conversation cannot reach. The tool is offered to a task
-    sent with `ctrl+Enter` too, because
-    its presence says nothing of the user's recordings, and the API tools that follow it
-    tell the task only of a recording it asked for itself. `api_propose = "off"` refuses a
+    sent with `ctrl+Enter` too, because its presence says nothing of the user's recordings,
+    and the API tools that follow it tell the task only of a recording it asked for itself;
+    the API tools a task sent with `Enter` gets for another seen list it could propose are
+    behaviour 45's, under the grant (decision 28). `api_propose = "off"` refuses a
     start, because a user who turned agents' proposals off has said that agents bring no APIs,
     and an agent's recording leads to a proposal; that user still records with `:api record`
     and keeps with the picker. Rejected: all four tools in every task while MCP is on,

@@ -155,11 +155,12 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
       await AgentChat.done(id);
       Assert.ok(toolsOf(later)[0].includes("vimma_api_propose"), "a later task can propose");
 
-      // M94: another conversation is not told of that list; its tool list holds the record tool
-      // and no API tool.
+      // M94: another conversation's task without the grant is not told of that list; its tool
+      // list holds the record tool and no API tool. (A task sent with Enter is offered the API
+      // tools for a seen list it could propose: behaviour 45, browser_vimma_api_record_chat.js.)
       const other = AgentChat.create({ provider: PROVIDER }).id;
       const second = script([{ reply: "ok second" }]);
-      await AgentChat.send(other, second);
+      await AgentChat.send(other, second, { ask: true });
       await AgentChat.done(other);
       Assert.ok(toolsOf(second)[0].includes("vimma_api_record"), "another is offered the tool");
       for (const t of API_TOOLS) Assert.ok(!toolsOf(second)[0].includes(t), `another: no ${t}`);
@@ -176,10 +177,11 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
         "the task's end is told",
       );
 
-      // A list of the name that the user records later is not the conversation's.
+      // A list of the name that the user records later is not the conversation's: a task
+      // without the grant is offered no API tool for it (behaviour 45 covers one sent with Enter).
       seedShopSeen("shop");
       const replaced = script([{ reply: "ok replaced" }]);
-      await AgentChat.send(id, replaced);
+      await AgentChat.send(id, replaced, { ask: true });
       await AgentChat.done(id);
       for (const t of API_TOOLS) {
         Assert.ok(!toolsOf(replaced)[0].includes(t), `after the user's own list: no ${t}`);
