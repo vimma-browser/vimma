@@ -30,8 +30,9 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 /** @import { SplitItem } from "../core/splits.mjs" */
 /** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
 /**
- * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], pick?: true }}
- *   ApiView  `pick`: a seen list's, from which PICK_KEY opens the picker of its operations
+ * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], pick?: true,
+ *   kept?: true }} ApiView  `pick`: a seen list's or a kept recorded service's, from which
+ *   PICK_KEY opens the picker of its operations; `kept`: the kept service's
  */
 /** @import { PickState } from "../core/api-list.mjs" */
 
@@ -949,6 +950,15 @@ export const API_VIEW_HINT =
   "j/k scroll · t token · w write · c confirm · r refresh · l log · o file · y name · Y path · " +
   "Esc or q back to the list";
 
+/**
+ * The hint of a kept recorded service's view: `p` opens the picker of its operations
+ * (docs/specs/recorded-apis.md decision 61), and the keys of a service apply.
+ */
+export const KEPT_RECORDED_VIEW_HINT = API_VIEW_HINT.replace(
+  "j/k scroll · ",
+  "j/k scroll · p pick operations · ",
+);
+
 /** How far `j` and `k` scroll a service's view, in CSS pixels: about one line. */
 const VIEW_STEP_PX = 24;
 
@@ -1198,7 +1208,10 @@ export class ApiListPicker extends AddonPicker {
     );
     this.viewing = id;
     this.viewPick = !!view.pick;
-    this.heading(view.title, view.pick ? SEEN_VIEW_HINT : API_VIEW_HINT);
+    this.heading(
+      view.title,
+      view.kept ? KEPT_RECORDED_VIEW_HINT : view.pick ? SEEN_VIEW_HINT : API_VIEW_HINT,
+    );
     // A search's query line is the list's, and hides the hint while it shows.
     const query = /** @type {HTMLElement} */ (this.query);
     query.hidden = true;

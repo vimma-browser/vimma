@@ -48,7 +48,7 @@ import {
   tokenItems,
 } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
-import { replaceQuestion } from "../core/recorded-diff.mjs";
+import { keptAgainNotice, replaceQuestion } from "../core/recorded-diff.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
@@ -168,14 +168,24 @@ export async function apiView(id) {
 
 /**
  * The picker of the seen list whose row is `id` (docs/specs/recorded-apis.md behaviour 20),
- * nothing marked, or why it does not open: only a stopped recording's seen list that no file has
- * is picked from.
+ * nothing marked, or of the kept recorded service whose row it is (decision 61), its operations
+ * marked; or why it does not open: only a stopped recording's seen list that no file has, and a
+ * kept recorded service, are picked from.
  * @param {string} id  the list's row id
  * @returns {Promise<{ state: PickState } | { error: string }>}
  */
 export async function apiPick(id) {
+  const stem = id.startsWith(SEEN_ID) ? null : serviceStem(id);
+  if (stem && id === serviceFileName(stem)) {
+    const kept = await ApiHost.keptPick(stem);
+    if ("error" in kept) return kept;
+    const { service, description } = kept;
+    return {
+      state: pickState(stem, description, null, { only: service.only, readOps: service.readOps }),
+    };
+  }
   if (!id.startsWith(SEEN_ID) || id.endsWith(".toml")) {
-    return { error: "only a seen list's operations are picked" };
+    return { error: "only a seen list's or a recorded service's operations are picked" };
   }
   const name = id.slice(SEEN_ID.length);
   const seen = ApiRecorder.seen(name);
@@ -186,6 +196,27 @@ export async function apiPick(id) {
     return { error: `the recording of ${name} still runs: :api record stop ends it` };
   }
   return { state: pickState(name, seen.description, seen.constants) };
+}
+
+/**
+ * `k` in the picker of a kept recorded service (recorded-apis decision 61): the marks kept at
+ * once, with no purpose prompt and no question, then `done`, which shows the service's view again.
+ * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
+ * @param {PickState} pick  the picker as it was, opened on a kept service
+ * @param {{ say: Say, done: () => void }} ui
+ * @returns {Promise<void>}
+ */
+export async function keepRepicked(keep, pick, ui) {
+  if (!pick.kept) return;
+  try {
+    const r = await ApiHost.keepRepicked(keep, pick.description, pick.kept);
+    if ("error" in r) ui.say(r.error, { error: true, ms: OUTCOME_MS });
+    else ui.say(r.notice || `kept ${keep.name}`, { ms: OUTCOME_MS });
+  } catch (e) {
+    console.error("vimma: api keep repicked", e);
+    ui.say(`${keep.name} could not be kept; nothing was written`, { error: true });
+  }
+  ui.done();
 }
 
 /**
@@ -625,7 +656,8 @@ function askPlan(plan, say, choose) {
     answered = true;
     fn();
   };
-  const keep = once(() => tell(`${name}: the kept description stays`, false));
+  // Decision 60: `n` names what is still stale, since the user recorded again to clear it.
+  const keep = once(() => tell(keptAgainNotice(name, plan.stale), false));
   const asked = choose(
     replaceQuestion({
       name,

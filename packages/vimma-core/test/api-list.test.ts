@@ -1524,8 +1524,11 @@ describe("a recorded service and a seen list in :api (recorded-apis behaviour 14
     expect(text).not.toContainEqual(expect.stringMatching(/^(base|spec|auth|token) \|/));
     expect(text).toContain(
       "operation | post-api-basket-items · POST example.com/api/basket/items · write · seen 2 · " +
-        "not approved",
+        "not kept",
     );
+    // recorded-apis decision 61: p in a kept recorded service's view opens its picker.
+    expect(view.pick).toBe(true);
+    expect(view.kept).toBe(true);
     expect(text).toContain(
       "write_allowance | on: m on a write's question allows 50 more of its operation under a grant",
     );
