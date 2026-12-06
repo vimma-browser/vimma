@@ -18,7 +18,9 @@
 // - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
 // - `drift&drift=status|field|fewer|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`:
 //   how the API answers from now on, as a site that changed does (spec behaviour 29), or as one
-//   that sends fewer fields than its pages got (`fewer`).
+//   that sends fewer fields than its pages got (`fewer`);
+// - `hold&path=<path>`: the replies to `path` wait, each logged as it comes in, until
+//   `hold&path=` (or `install`) lets them go, as a slow server's do.
 //
 // The API (JSON unless said; a session is the `shop_session` cookie; a guarded write needs
 // `X-CSRF-Token` equal to the `shop_csrf` cookie, an Origin of an https host of example.com and
@@ -190,6 +192,7 @@ const REASONS = {
  * @property {Record<string, { id: string, lines: number }[]>} orders  by user
  * @property {number} placed  orders made so far
  * @property {{ mode: string, code: number, retry: number, path: string, said?: string }} drift
+ * @property {string} hold  the path whose replies wait, or ""
  */
 
 /** @returns {ShopState} */
@@ -204,6 +207,7 @@ function emptyState() {
     orders: {},
     placed: 0,
     drift: { mode: "off", code: 404, retry: 0, path: "" },
+    hold: "",
   };
 }
 
@@ -212,6 +216,36 @@ function emptyState() {
 const load = () => JSON.parse(getSharedState("vimma-record-shop") || "null") ?? emptyState();
 /** @param {ShopState} state */
 const save = (state) => setSharedState("vimma-record-shop", JSON.stringify(state));
+
+/** The timers of held replies, kept from the garbage collector until they fire. */
+const timers = new Set();
+/** How often a held reply looks whether it may go. */
+const HOLD_POLL_MS = 20;
+
+/**
+ * Calls `send` once the hold of `path` is let go: at once when it is not held.
+ * @param {nsIHttpResponse} response @param {string} path @param {() => void} send
+ */
+function whenLetGo(response, path, send) {
+  if ((load().hold ?? "") !== path) {
+    send();
+    return;
+  }
+  response.processAsync();
+  const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+  timers.add(timer);
+  timer.init(
+    () => {
+      if ((load().hold ?? "") === path) return;
+      timer.cancel();
+      timers.delete(timer);
+      send();
+      response.finish();
+    },
+    HOLD_POLL_MS,
+    Ci.nsITimer.TYPE_REPEATING_SLACK,
+  );
+}
 
 /** @param {nsIHttpRequest} request @param {string} name */
 const header = (request, name) => (request.hasHeader(name) ? request.getHeader(name) : "");
@@ -841,17 +875,19 @@ function handleApi(request, response) {
   });
   state.log.splice(0, Math.max(0, state.log.length - MAX_LOG));
   save(state);
-  if (r.status === 429 && state.drift.retry) {
-    response.setHeader("Retry-After", String(state.drift.retry), false);
-  }
-  if (r.cookie) response.setHeader("Set-Cookie", r.cookie, true);
-  if (r.location) response.setHeader("Location", r.location, false);
-  if (r.json !== undefined) json(response, r.status, r.json);
-  else {
-    statusLine(response, r.status);
-    response.setHeader("Content-Type", r.type ?? "text/plain", false);
-    response.write(r.text ?? "");
-  }
+  whenLetGo(response, request.path, () => {
+    if (r.status === 429 && state.drift.retry) {
+      response.setHeader("Retry-After", String(state.drift.retry), false);
+    }
+    if (r.cookie) response.setHeader("Set-Cookie", r.cookie, true);
+    if (r.location) response.setHeader("Location", r.location, false);
+    if (r.json !== undefined) json(response, r.status, r.json);
+    else {
+      statusLine(response, r.status);
+      response.setHeader("Content-Type", r.type ?? "text/plain", false);
+      response.write(r.text ?? "");
+    }
+  });
 }
 
 /** Every path of the API. */
@@ -946,6 +982,14 @@ function handleRequest(request, response) {
     };
     save(state);
     json(response, 200, { drift: state.drift });
+    return;
+  }
+
+  if (kind === "hold") {
+    const state = load();
+    state.hold = params.get("path") ?? "";
+    save(state);
+    json(response, 200, { hold: state.hold });
     return;
   }
 

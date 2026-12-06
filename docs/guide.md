@@ -4969,7 +4969,9 @@ question waits in its conversation for as long as the task runs:
   connection ends. `a`, `m`, `x` and a count are no answer.
 - The recording ends when the agent stops it, when its task ends or it disconnects, when you
   type `:api record stop`, and at its caps. It does not end when a tab closes or with
-  `:mcp revoke`.
+  `:mcp revoke`. When the agent stops it, the recording first waits a few seconds at most for
+  the replies to requests its pages already sent, such as the search a results page makes as
+  it loads, and records nothing sent after the stop.
 - The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
   for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
   own agent is given the API tools from the step after its recording starts, and in the
@@ -4979,8 +4981,11 @@ question waits in its conversation for as long as the task runs:
   would be refused: a store's id, or the build number of the site's script, without which a
   shop may answer "Client version is too old". A recording keeps such a value only when the
   page sent the same one in at least three requests and it does not look like a sign-in, an
-  account or a person's details. The proposal's question lists each one before the agent's
-  purpose (`keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104`); `t`
+  account or a person's details. Your search words are never kept, even when you searched for
+  the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
+  always the agent's to fill, and a line of one already in the file is not sent. The
+  proposal's question lists each one before the agent's purpose
+  (`keeps 2 values the site sent every time: storeId K204, X-Shop-Build 25104`); `t`
   holds them for the try, and `k` writes them to the service's file as `[headers]` and
   `[defaults]`, where `:api` shows them and you can correct one by hand, such as a build
   number that went stale. A call then sends them: a header with the operations whose page

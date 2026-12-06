@@ -382,6 +382,12 @@ declare function setShopDrift(
   },
 ): Promise<void>;
 /**
+ * Holds the shop's replies to `path` from now on, as a slow server's: each request is logged as
+ * it comes in, and its reply waits until holdShopReplies("") lets every held one go.
+ * @param {string} path
+ */
+declare function holdShopReplies(path: string): Promise<void>;
+/**
  * The agent workspace's container, which every test of this folder has.
  * @returns {number}
  */

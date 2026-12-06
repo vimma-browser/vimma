@@ -98,6 +98,7 @@ import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowan
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
+import { searchName } from "../core/api-words.mjs";
 import {
   diffDescriptions,
   diffValues,
@@ -1845,6 +1846,8 @@ function recordedView(description, index, only, signIn, values = null) {
           name,
           value: String(value),
           used: takes(name, false),
+          // Decision 51: a line of a search's words is shown as the file holds it, never sent.
+          ...(searchName(name) ? { search: true } : {}),
         })),
         ...values.headers.map(([name, value]) => ({ name, value, used: takes(name, true) })),
       ]

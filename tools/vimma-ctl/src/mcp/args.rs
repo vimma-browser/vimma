@@ -643,7 +643,7 @@ fn object_arg(
 }
 
 /// An optional `body`: a JSON object, or a list of JSON objects (vimma-core's `isApiBody`), for
-/// an operation whose page sends a list (recorded-apis decision 51); whether the operation takes
+/// an operation whose page sends a list (recorded-apis decision 53); whether the operation takes
 /// it, and how many elements, is the browser's check.
 fn body_arg(arguments: &BTreeMap<String, Value>) -> Result<Option<JsonBody>, String> {
     let says = || "body must be an object, or a list of objects".to_string();
@@ -2316,7 +2316,7 @@ mod tests {
         }
     }
 
-    /// recorded-apis decision 51: a body is an object or a list of objects, nothing else; how
+    /// recorded-apis decision 53: a body is an object or a list of objects, nothing else; how
     /// many elements, and whether the operation takes a list, is the browser's check.
     #[test]
     fn a_list_body_holds_only_objects() {
@@ -2647,7 +2647,7 @@ mod tests {
                 r#"{"service":"github","operation":"issues/create","args":{"owner":"o","repo":"r"},"body":{"title":"Crash","labels":["bug"]},"fields":["number"],"max_chars":1000}"#,
                 "agent-api-call",
             ),
-            // recorded-apis decision 51: a list of objects, for an operation whose page sends
+            // recorded-apis decision 53: a list of objects, for an operation whose page sends
             // one, alone and in a batch.
             (
                 "vimma_api_call",

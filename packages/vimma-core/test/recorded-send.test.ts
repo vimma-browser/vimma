@@ -349,7 +349,7 @@ describe("no text Vimma gives an agent holds a kept value (behaviour 61)", () =>
     }
   });
 
-  test("a default never fills a list body, nor marks its elements' fields (decision 51)", () => {
+  test("a default never fills a list body, nor marks its elements' fields (decision 53)", () => {
     const LINES: RecordedOperation = {
       ...BASKET,
       id: "patch-api-basket-lines",
@@ -396,6 +396,75 @@ describe("no text Vimma gives an agent holds a kept value (behaviour 61)", () =>
     expect(found).toContain("storeId string (Vimma sends the recorded value when left out)");
     // Without kept values, the signature is as before.
     expect(operationSignature(indexOf(STORE), STORE.id)).not.toContain(note);
+  });
+});
+
+// Decision 51: a search's words in a file's [defaults], which a keep wrote before behaviour 57
+// left them out or the user wrote, are never sent: the agent's search is its own words.
+describe("a search's words in [defaults] are never sent (behaviour 61, decision 51)", () => {
+  const kept: Kept = {
+    defaults: [
+      ["q", "oat"],
+      ["storeId", "K204"],
+    ],
+  };
+
+  test("a call that leaves q out sends no q, and the store is still filled in", () => {
+    const req = build(indexOf(STORE), STORE.id, {}, kept);
+    expect(req.url).toBe("https://shop.example/api/store/search?storeId=K204");
+    expect(build(indexOf(STORE), STORE.id, { args: { q: "rye" } }, kept).url).toBe(
+      "https://shop.example/api/store/search?q=rye&storeId=K204",
+    );
+  });
+
+  test("nor in a JSON body or a GraphQL variable", () => {
+    const words: Kept = {
+      defaults: [
+        ["term", "oat"],
+        ["query", "oat"],
+        ["first", 20],
+        ["storeId", "K204"],
+      ],
+    };
+    const post = build(indexOf(SEARCH), SEARCH.id, { body: {} }, words);
+    expect(post.body).not.toContain("oat");
+    expect(post.body).toContain('"first":20');
+    // A GraphQL operation the site sends by GET carries its variables in the address.
+    const byGet = {
+      ...SEARCH,
+      method: "GET",
+      graphql: {
+        ...(SEARCH.graphql as NonNullable<RecordedOperation["graphql"]>),
+        transport: "get",
+      },
+    } as RecordedOperation;
+    const get = build(indexOf(byGet), byGet.id, { body: {} }, words);
+    expect(JSON.parse(new URL(get.url).searchParams.get("variables") ?? "")).toEqual({
+      first: 20,
+    });
+    // A plain JSON body: the search's field is left out, the store is filled in.
+    const jsonSearch = {
+      ...BASKET,
+      id: "post-api-search",
+      path: "/api/search",
+      body: { type: "json", fields: { query: "string", storeId: "string" } },
+    } as RecordedOperation;
+    const json = build(indexOf(jsonSearch), jsonSearch.id, { body: {} }, words);
+    expect(JSON.parse(json.body ?? "{}")).toEqual({ storeId: "K204" });
+  });
+
+  test("the signature marks no search's words as filled in", () => {
+    const index = recordedIndex(
+      { ...SHOP, operations: [STORE, SEARCH] },
+      { defaults: ["q", "storeId", "term", "first"] },
+    );
+    const note = "(Vimma sends the recorded value when left out)";
+    expect(operationSignature(index, STORE.id)).toContain(
+      `Query parameters:\n  q string\n  storeId string ${note}\n`,
+    );
+    expect(operationSignature(index, SEARCH.id)).toContain(
+      `  first number ${note}\n  term string\n`,
+    );
   });
 });
 

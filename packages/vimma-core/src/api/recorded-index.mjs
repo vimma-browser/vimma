@@ -26,6 +26,7 @@ import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.m
 import { FORM_TYPE, PLAIN_JSON } from "./api-request.mjs";
 import { callShape } from "./recorded-diff.mjs";
 import { hashByGet } from "./recorded-description.mjs";
+import { searchName } from "./api-words.mjs";
 import { derivedParamText } from "./recorded-derive.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
@@ -313,9 +314,9 @@ function signatureOf(op, params, defaults) {
     }
   } else if (op.body?.type === "json") {
     const type = op.body.contentType ? "JSON sent as text/plain" : "application/json";
-    // Decision 51: the fields below are each element's, which the agent sends as a list.
+    // Decision 53: the fields below are each element's, which the agent sends as a list.
     lines.push(`Body (${type}${op.body.list ? ", an array of objects with these fields" : ""}):`);
-    // A list body takes no default (decision 51), so its elements' fields are never marked.
+    // A list body takes no default (decision 53), so its elements' fields are never marked.
     renderFields(op.body.fields, 1, lines, op.body.list ? undefined : note);
   } else if (op.body?.type === "form") {
     lines.push("Body (a form, each value a string, a number or a boolean):");
@@ -355,7 +356,7 @@ function bodyOf(op) {
   });
   if (op.kind === "graphql" && op.graphql) return json(Object.keys(op.graphql.variables));
   // Sent as the page's script sent it (behaviour 23): text/plain as fetch sends a string, and a
-  // list of objects as a list, whose elements' names are `bodyFields` (decision 51).
+  // list of objects as a list, whose elements' names are `bodyFields` (decision 53).
   if (op.body?.type === "json") {
     const type = op.body.contentType ? PLAIN_JSON : "application/json";
     return json(Object.keys(op.body.fields), "json", type, op.body.list === true);
@@ -472,11 +473,12 @@ function entryOf(op, readOps, byId, defaults) {
  *   the file's `read_ops`, the writes the user relabelled as reads (behaviour 20). It never
  *   relabels DELETE, PUT, PATCH, or a GraphQL mutation, subscription or operation of unknown
  *   type (gap G10). `defaults`: the names of the service's `[defaults]`, which the signatures
- *   mark without their values (behaviour 61)
+ *   mark without their values (behaviour 61), except those of a search's words (decision 51)
  * @returns {ApiIndex}
  */
 export function recordedIndex(description, { readOps = [], defaults = [] } = {}) {
-  const kept = new Set(defaults);
+  // Decision 51: a call never fills in a search's words, so no signature says it does.
+  const kept = new Set(defaults.filter((name) => !searchName(name)));
   /** @type {Map<string, RecordedOperation>} */
   const byId = new Map();
   for (const op of description.operations) if (!byId.has(op.id)) byId.set(op.id, op);
@@ -504,7 +506,7 @@ export function takesValue(description, name, header) {
     header
       ? op.headers.some((h) => h.toLowerCase() === name.toLowerCase())
       : op.query.includes(name) ||
-        // A list body has no top-level field to hold a default (decision 51).
+        // A list body has no top-level field to hold a default (decision 53).
         (op.body?.type === "json" && !op.body.list && Object.hasOwn(op.body.fields, name)) ||
         (!!op.graphql && Object.hasOwn(op.graphql.variables, name)),
   );

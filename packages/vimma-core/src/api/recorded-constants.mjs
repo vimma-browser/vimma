@@ -11,7 +11,8 @@
  * - test 3, by name (nameRefused): its name holds no word of a credential, an account, a person
  *   or an anti-bot check;
  * - test 4, by form (formRefused): short, without the look of a token, nearly without digits.
- * A media type (keptMediaType) is judged by its grammar, its parts held to tests 3 and 4.
+ * A media type (keptMediaType) is judged by its grammar, its parts held to tests 3 and 4. A
+ * parameter named for a search's words (searchName, decision 51) is never kept.
  *
  * The lists are English and never complete: the filter is the first line, and the user, who
  * sees every kept value before it is written, the second (decision 40). Pure.
@@ -23,6 +24,7 @@ import {
   DEFAULT_NAME,
   METHOD_OVERRIDE,
   holds,
+  searchName,
   wordsOf,
 } from "./api-words.mjs";
 
@@ -498,7 +500,11 @@ export class ConstantsTracker {
     const headers = this.#pass(this.#headers, "h").filter(
       ({ name }) => !browserSetsHeader(name) && /^[A-Za-z]/.test(name),
     );
-    const defaults = this.#pass(this.#params, "p").filter(({ name }) => DEFAULT_NAME.test(name));
+    // Decision 51: a search's words are the person's, never a value the site sends every time,
+    // however often the same word was searched; nor are they counted among those past the caps.
+    const defaults = this.#pass(this.#params, "p").filter(
+      ({ name }) => DEFAULT_NAME.test(name) && !searchName(name),
+    );
     return {
       headers: headers.slice(0, MAX_KEPT_HEADERS).map(({ name, text }) => [name, text]),
       defaults: defaults

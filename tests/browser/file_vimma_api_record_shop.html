@@ -8,7 +8,8 @@
      Each function hands back the status, the reply's media type and its text, for tests to call
      (head_vimma_api_record.js shopCall); the buttons call the same functions for a person or an
      agent's page tools. `?api=<host>` sends the API calls to another host of example.com;
-     `?store=1` makes the search form search the store (storeSearch);
+     `?store=1` makes the search form search the store (storeSearch); `?q=<words>` searches for
+     them as the page loads, as a shop's results page does;
      `?pay=1` shows a card field from the start; `?frame=plain|pay` adds this page from
      example.org (another site, so another process) as a frame, with its card field for `pay`. -->
 <html lang="en">
@@ -356,12 +357,9 @@
           f.src = `https://example.org${location.pathname}${frame === "pay" ? "?pay=1" : ""}`;
           document.body.append(f);
         }
-        document.getElementById("search").addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const q = document.getElementById("q").value;
+        /** Searches for `q` and shows the hits, as the form does. */
+        const run = async (q) => {
           const r = QUERY.has("store") ? await storeSearch(q) : await search(q);
-          // The store's form starts empty again, as its next search is typed anew.
-          if (QUERY.has("store")) document.getElementById("q").value = "";
           const out = document.getElementById("results");
           out.textContent = "";
           for (const p of r.status === 200 ? JSON.parse(r.text).items : []) {
@@ -369,7 +367,16 @@
             li.textContent = p.price ? `${p.name}, ${p.price.amount} ${p.price.currency}` : p.name;
             out.append(li);
           }
+        };
+        document.getElementById("search").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const q = document.getElementById("q").value;
+          await run(q);
+          // The store's form starts empty again, as its next search is typed anew.
+          if (QUERY.has("store")) document.getElementById("q").value = "";
         });
+        // A results page's address: the page searches as it loads, as a shop's does.
+        if (QUERY.get("q")) run(QUERY.get("q"));
       });
     </script>
   </head>

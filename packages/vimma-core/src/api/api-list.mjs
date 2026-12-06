@@ -646,9 +646,11 @@ export function baseQuestion(b) {
  *   stale?: number, age?: string | null,
  *   operations: readonly { id: string, method: string, host: string, path: string,
  *   read: boolean, seen: number, approved: boolean, accept?: string }[],
- *   values?: readonly { name: string, value: string, used: boolean }[], more?: number }}
+ *   values?: readonly { name: string, value: string, used: boolean, search?: boolean }[],
+ *   more?: number }}
  *   RecordedView  `values`: the kept values (behaviours 58 and 59), the seen list's or the
- *   file's, `used` false for one no operation's shape takes; `more`: those past the caps;
+ *   file's, `used` false for one no operation's shape takes, `search` true for a `[defaults]`
+ *   line of a search's words, which a call never sends (decision 51); `more`: those past the caps;
  *   `notCovered`: what the recording did not cover (behaviour 69)
  */
 
@@ -919,14 +921,20 @@ const valueText = (s) =>
 /**
  * One line for each kept value (recorded-apis behaviours 58 and 59): its name and value, which
  * the site's traffic or the user's file gave, escaped as an id is (M90: in quotes when it holds
- * more than the characters of an id), and marked when no operation's shape takes it; then the
- * count of values the caps left out.
+ * more than the characters of an id), and marked when no operation's shape takes it or when a
+ * call never sends it (decision 51); then the count of values the caps left out.
  * @param {RecordedView} rec @param {(label: string, text: string) => void} line
  */
 function recordedValues(rec, line) {
   const plain = valueText;
-  for (const { name, value, used } of rec.values ?? []) {
-    line("value", `${plain(name)} ${plain(value)}${used ? "" : " · no operation takes it"}`);
+  for (const { name, value, used, search } of rec.values ?? []) {
+    // Decision 51: a line of a search's words is the file's, and is never sent.
+    const mark = search
+      ? " · never sent: a search's words are the agent's"
+      : used
+        ? ""
+        : " · no operation takes it";
+    line("value", `${plain(name)} ${plain(value)}${mark}`);
   }
   if (rec.more)
     line("values", `${grouped(rec.more)} more value${rec.more === 1 ? "" : "s"} not kept`);

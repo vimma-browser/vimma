@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/recorded-apis.md, behaviours 9 and 23. The request shapes real shops' scripts
 // send are recorded as sent and called again in the same shape: a GET with a Content-Type and no
-// body, a form, JSON sent as text/plain and a tRPC batch keyed "0", and (decisions 48 and 51) a JSON
+// body, a form, JSON sent as text/plain and a tRPC batch keyed "0", and (decisions 48 and 53) a JSON
 // list of lines, which asks every time. The
 // fixture shop (file_vimma_api_record_shop.sjs) answers 415 to a body of another type.
 
@@ -195,7 +195,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
   });
 });
 
-// Decisions 48 and 51: a write whose page sends a JSON list (K-Ruoka's basket) is recorded by its
+// Decisions 48 and 53: a write whose page sends a JSON list (K-Ruoka's basket) is recorded by its
 // elements' fields and called with a list, each element's fields shown on its question; it asks
 // every time, `m` is not offered and covers nothing, and a list over the cap is refused before
 // anything is asked.

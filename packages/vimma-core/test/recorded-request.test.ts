@@ -222,7 +222,7 @@ describe("buildRecordedRequest: body shapes as recorded", () => {
     }
   });
 
-  test("a list body is sent as a list of objects whose names are among its elements' (decision 51)", () => {
+  test("a list body is sent as a list of objects whose names are among its elements' (decision 53)", () => {
     const fields = { productId: "string", amount: "number" } as const;
     const index = withBody({ type: "json", list: true, fields });
     const lines = [{ productId: "6410405082657", amount: 2 }, { productId: "1" }];

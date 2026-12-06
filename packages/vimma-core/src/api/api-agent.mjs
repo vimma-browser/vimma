@@ -698,7 +698,7 @@ export function shownName(name) {
  * shownName makes it, and its value as shownValue makes it, at most WRITE_FIELDS with the rest
  * counted (callWhat refuses a body with more). A JSON list of objects shows each field of
  * every element, named by its place (`[0].productId`), and an element with none as `[1]`
- * (recorded-apis decision 51); any other JSON body that is not an object is one field named
+ * (recorded-apis decision 53); any other JSON body that is not an object is one field named
  * `body`.
  * @param {Readonly<ApiRequest>} request
  * @returns {{ fields: { name: string, value: string }[], more: number }}
@@ -789,7 +789,7 @@ function bodyEntries(contentType, body) {
 
 /**
  * A parsed JSON body that is a list of objects, as a recorded operation sends one
- * (recorded-apis decision 51); null for any other value.
+ * (recorded-apis decision 53); null for any other value.
  * @param {unknown} v
  * @returns {Record<string, unknown>[] | null}
  */

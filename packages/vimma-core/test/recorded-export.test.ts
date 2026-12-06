@@ -290,7 +290,7 @@ describe("the document", () => {
     });
   });
 
-  test("a JSON list body is exported as an array of its elements' object (decision 51)", () => {
+  test("a JSON list body is exported as an array of its elements' object (decision 53)", () => {
     const doc = exported((d) => {
       op(d, POST).body = {
         type: "json",

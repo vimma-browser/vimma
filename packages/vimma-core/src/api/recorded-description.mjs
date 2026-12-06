@@ -91,7 +91,7 @@ export const AGE_WARNING_DAYS = 30;
  *   | { type: "other", contentType: string }} RecordedBody
  *   `json`: a JSON object sent as application/json, or as text/plain with `contentType`; its
  *   top-level names may be a batch's indexes (BODY_NAME); with `list`, a JSON list of objects
- *   whose fields, merged, are `fields`, never a batch's indexes (decision 51); `form`:
+ *   whose fields, merged, are `fields`, never a batch's indexes (decision 53); `form`:
  *   application/x-www-form-urlencoded, every field "string"
  */
 /**
@@ -773,7 +773,7 @@ const PARAM_PLACES = ["path", "query", "body"];
 function checkDerivedParams(value, op, where) {
   if (!Array.isArray(value)) refuse(`${where} derivedParams is not a list`);
   const body = /** @type {RecordedBody | null} */ (op.body);
-  // A list body has no top-level field to derive (decision 51): its fields are its elements'.
+  // A list body has no top-level field to derive (decision 53): its fields are its elements'.
   const fields =
     body && body.type !== "other" && !(body.type === "json" && body.list) ? body.fields : {};
   /** @type {Record<string, (name: string) => boolean>} */

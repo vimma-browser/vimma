@@ -187,8 +187,9 @@ export const PAIRS = 7;
  * out. One large run, then eight small ones, warm the JIT up (without them the first runs are the
  * slow ones), then up to seven pairs run back to back, until one reads under LINEAR_GROWTH; the
  * smallest ratio counts, so one pair that load spared is enough, while a quadratic part is slow in
- * every pair. `ratios` lists the pairs run, for the failure message. Since growth() stops at the
- * first pair under LINEAR_GROWTH, `smallest` means something only against that limit.
+ * every pair. `pairs` lists the ratios of the pairs run, and `ratios` the same to one decimal, for
+ * the failure message. Since growth() stops at the first pair under LINEAR_GROWTH, `smallest`
+ * means something only against that limit.
  */
 export function growth(prepare: (size: number) => () => unknown, size: number) {
   const collect = collector();
@@ -216,6 +217,7 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
   }
   return {
     smallest: Math.min(...ratios),
+    pairs: ratios,
     ratios: `ratios of ${size} to ${small}: ${ratios.map((r) => r.toFixed(1)).join(", ")}`,
   };
 }

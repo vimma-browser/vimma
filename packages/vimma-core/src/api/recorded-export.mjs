@@ -125,7 +125,7 @@ function bareType(contentType) {
  * @param {NonNullable<RecordedOperation["body"]>} body
  */
 function requestBody(body) {
-  // A list body (recorded-apis decision 51) is a list of objects with the recorded fields.
+  // A list body (recorded-apis decision 53) is a list of objects with the recorded fields.
   const json = (/** @type {Record<string, unknown>} */ schema) =>
     body.type === "json" && body.list
       ? ordered([

@@ -789,7 +789,7 @@ describe("readDescription holds derivedParams to the operation's own places", ()
   });
 });
 
-describe("a list body has no derived parameter (decision 51)", () => {
+describe("a list body has no derived parameter (decision 53)", () => {
   test("the reader refuses one among its elements' fields", () => {
     const list = {
       id: "patch-api-lines",

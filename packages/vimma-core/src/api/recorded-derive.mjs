@@ -142,7 +142,7 @@ function placeName(op, place, key) {
     return m ? /** @type {string} */ (m[1]) : null;
   }
   if (place === "query") return op.query.includes(key) ? key : null;
-  // A list body's fields are its elements', none a top-level field (decision 51).
+  // A list body's fields are its elements', none a top-level field (decision 53).
   if (
     place === "body" &&
     op.body &&

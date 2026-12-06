@@ -199,7 +199,7 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     changed: `body` may also be a list of objects, for a recorded operation whose page sends
     its body as a JSON list, such as a basket's lines; any other operation refuses it, because
     a site's server reads only the shape its own pages send;
-    [recorded-apis](recorded-apis.md) decision 51.)
+    [recorded-apis](recorded-apis.md) decision 53.)
 12. The result is a header line and the reply inside the untrusted-content delimiters (M7):
 
     ```text

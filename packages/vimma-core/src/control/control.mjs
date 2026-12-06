@@ -790,7 +790,7 @@ const SAVE_AS_WITH_CALLS = "save_as saves one read's reply: it cannot go with ca
 const BODY_TEXT = "body must be an object, or a list of objects";
 /**
  * An API call's body: an object, or a list of objects for an operation whose body a site's page
- * sends as a JSON list (recorded-apis decision 51); whether the operation takes it is the
+ * sends as a JSON list (recorded-apis decision 53); whether the operation takes it is the
  * browser's check, against its index.
  * @param {unknown} v @returns {v is Obj | Obj[]}
  */

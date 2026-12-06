@@ -23,7 +23,8 @@
  * - with the service's kept values (behaviour 61): a `[headers]` value only with an operation
  *   whose shape names that header and does not derive it, a `[defaults]` value only in a query
  *   parameter, a JSON object body's top-level field or a GraphQL variable of its name that the
- *   agent left out, never into a list body; so they go only where this request goes;
+ *   agent left out, never into a list body (decision 53) and never one named for a search's
+ *   words (decision 53); so they go only where this request goes;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
@@ -41,7 +42,7 @@ import {
   MAX_DEFAULTS,
   MAX_HEADERS,
 } from "../config/apis-file.mjs";
-import { DEFAULT_NAME, METHOD_OVERRIDE } from "./api-words.mjs";
+import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptMediaType } from "./recorded-constants.mjs";
 import { hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
@@ -72,7 +73,7 @@ const FIELD_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /** A name shown back in an error: printable ASCII, short. */
 const SHOWN = /^[\x21-\x7e]{1,64}$/;
 /**
- * The most elements a list body sends (decision 51): its write's question shows each field of
+ * The most elements a list body sends (decision 53): its write's question shows each field of
  * every one (api-agent.mjs WRITE_FIELDS), so more could not be shown.
  */
 export const MAX_LIST_ELEMENTS = 32;
@@ -255,7 +256,9 @@ function keptOf(headers, defaults, unusable) {
   if (h.length > MAX_HEADERS || d.length > MAX_DEFAULTS) unusable();
   if (new Set(h.map(([name]) => name.toLowerCase())).size !== h.length) unusable();
   if (new Set(d.map(([name]) => name)).size !== d.length) unusable();
-  return { headers: h, defaults: d };
+  // Decision 51: a search's words are the agent's own, so a line of them is read and never sent,
+  // and a call that leaves them out searches for nothing rather than for an old word.
+  return { headers: h, defaults: d.filter(([name]) => !searchName(name)) };
 }
 
 /**
@@ -566,7 +569,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
     if (d.in === "path") args = withField(isObj(args) ? args : {}, d.name, `{${d.name}}`);
   }
 
-  // Decision 51: a body recorded as a JSON list is sent as one, of 1 to MAX_LIST_ELEMENTS
+  // Decision 53: a body recorded as a JSON list is sent as one, of 1 to MAX_LIST_ELEMENTS
   // objects, each held to the recorded names as an object body is; the question shows each.
   const list = op.body?.list === true;
   if (list && (op.body?.media !== "json" || rec.graphql !== undefined)) unusable();
@@ -628,7 +631,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   // variable with its own JSON type. Never a path segment or a form's field, whose values a
   // recording does not keep (behaviour 58).
   const graphqlNames = rec.graphql !== undefined;
-  // A list body has no top-level field for a default (decision 51).
+  // A list body has no top-level field for a default (decision 53).
   const jsonBody = graphqlNames || (op.body?.media === "json" && !list);
   /** @type {unknown} */
   let filledArgs = args;
