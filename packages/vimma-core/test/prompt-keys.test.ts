@@ -113,6 +113,8 @@ describe("doorhangerKey", () => {
     // In a page Vimma does not reach, Esc closes the notice; y and p stay the field's.
     const unreached = { ...notice, inField: true, unreached: true };
     expect(doorhangerKey("esc", unreached)).toEqual({ kind: "close" });
+    // An input method's Esc cancels its composition.
+    expect(doorhangerKey("esc", { ...unreached, composing: true })).toEqual({ kind: "pass" });
     expect(doorhangerKey("esc", { ...unreached, armed: false })).toEqual({ kind: "pass" });
     for (const key of ["y", "p", "tab"]) {
       expect(doorhangerKey(key, unreached)).toEqual({ kind: "pass" });

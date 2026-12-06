@@ -707,6 +707,7 @@ export class PromptKeys {
       listOpen: listOpen(n),
       // Firefox's doorhangers run their own Esc (PopupNotifications._handleWindowKeyPress).
       escCloses: this.isNotice(n),
+      composing: e.isComposing,
     });
     if (result.kind === "pass") return false;
     e.preventDefault();

@@ -27,6 +27,8 @@
  * notice's "Pin extension to toolbar")
  * @property {boolean} [listOpen]  the list on one of the prompt's buttons is open (the other
  * passkeys), and its own keys choose from it
+ * @property {boolean} [composing]  an input method is composing text: its keys (Esc cancels the
+ * composition) are the field's
  * @property {boolean} [escCloses]  Firefox runs no Esc of its own for the prompt, and Esc presses
  * its main button (the post-install notice, whose only answer is OK)
  * @property {boolean} [unreached]  focus is in a tab's page that Vimma does not reach (an
@@ -51,7 +53,7 @@
  * @returns {DoorhangerKey}
  */
 export function doorhangerKey(key, s) {
-  if (!s.open || s.pending) return { kind: "pass" };
+  if (!s.open || s.pending || s.composing) return { kind: "pass" };
   // An open list has a highlighted row, which Enter chooses: `y` pressing the button's answer
   // instead would choose another one than the user is looking at. The keys stay the list's
   // (Firefox's menu: arrow keys, Enter, Esc, type-ahead), not swallowed (webauthn-prompts.md).
