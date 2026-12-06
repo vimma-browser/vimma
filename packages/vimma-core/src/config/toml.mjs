@@ -201,6 +201,11 @@ function unclosedBracket(text, line, column) {
 }
 
 const BARE = /^[A-Za-z0-9_-]+$/;
+/**
+ * One key of a line, bare or quoted, without dots: setKey's pattern for where a key's value
+ * starts. Each alternative consumes distinct characters, so it cannot backtrack.
+ */
+const KEY_TOKEN = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*')`;
 
 /**
  * `keys.new_tab[1]`, `modal.normal."<C-w>h"`: bare keys plain, others as JSON strings.
@@ -460,8 +465,8 @@ export function tomlTypeName(v) {
 
 /**
  * @typedef {object} TomlEdit
- * @property {string} table  a top-level `[table]`
- * @property {string} key    a bare key in it
+ * @property {string} table  a top-level `[table]`, a bare key
+ * @property {string} key    a key in it: written bare when it is a bare key, else quoted
  * @property {string | boolean | number} value
  */
 
@@ -639,6 +644,9 @@ function setKey(text, doc, { table, key, value }) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split("\n");
   const literal = tomlLiteral(value);
+  // A key such as a recorded service's `filter[q]` default (recorded-apis behaviour 60) is
+  // written quoted; a bare one as before.
+  const keyText = BARE.test(key) ? key : tomlLiteral(key);
   const headerAt = lines.findIndex((l) => headerName(l) === table);
   if (headerAt < 0) {
     const at = (where([table]) ?? 0) - 1;
@@ -649,11 +657,15 @@ function setKey(text, doc, { table, key, value }) {
     // reader looks for it.
     if (plain && at >= 0 && subTableHeader(/** @type {string} */ (lines[at]), table)) {
       const cr = eol === "\r\n" ? "\r" : "";
-      lines.splice(at, 0, `[${table}]${cr}`, `${key} = ${literal}${cr}`, cr);
+      lines.splice(at, 0, `[${table}]${cr}`, `${keyText} = ${literal}${cr}`, cr);
       return { ok: true, text: lines.join("\n") };
     }
-    if (table in doc) return dottedKey(lines, where, { table, key, literal, sub, plain, eol });
-    const body = `[${table}]${eol}${key} = ${literal}${eol}`;
+    if (table in doc) {
+      // dottedKey matches its lines by the bare key's text.
+      if (!BARE.test(key)) return fail(at + 1, `${table} is not a plain [${table}] table`);
+      return dottedKey(lines, where, { table, key, literal, sub, plain, eol });
+    }
+    const body = `[${table}]${eol}${keyText} = ${literal}${eol}`;
     if (text === "") return { ok: true, text: body };
     return { ok: true, text: `${text}${text.endsWith("\n") ? "" : eol}${eol}${body}` };
   }
@@ -669,7 +681,9 @@ function setKey(text, doc, { table, key, value }) {
       break;
     }
   }
-  const keyRe = new RegExp(`^([ \\t]*${key}[ \\t]*=[ \\t]*)`);
+  // The key's own line in any spelling (bare, or a basic or literal string): which line is the
+  // key's comes from the parser (where), so the pattern only finds where its value starts.
+  const keyRe = new RegExp(`^([ \\t]*${KEY_TOKEN}[ \\t]*=[ \\t]*)`);
   for (let n = headerAt + 1; n < end; n++) {
     const line = /** @type {string} */ (lines[n]);
     const m = keyRe.exec(line);
@@ -688,7 +702,7 @@ function setKey(text, doc, { table, key, value }) {
   for (let n = headerAt + 1; n < end; n++) {
     if (!/^[ \t]*(#.*)?\r?$/.test(/** @type {string} */ (lines[n]))) last = n;
   }
-  lines.splice(last + 1, 0, `${key} = ${literal}${eol === "\r\n" ? "\r" : ""}`);
+  lines.splice(last + 1, 0, `${keyText} = ${literal}${eol === "\r\n" ? "\r" : ""}`);
   return { ok: true, text: lines.join("\n") };
 }
 
@@ -699,15 +713,18 @@ function setKey(text, doc, { table, key, value }) {
  * plus the new values, so an edit the line scan got wrong is an error, never a changed file.
  * @param {string} text  the file; "" for a new one
  * @param {readonly TomlEdit[]} edits
+ * @param {{ quotedKeys?: boolean }} [options]  `quotedKeys`: a key that is not bare is written
+ *   quoted rather than refused, for a recorded service's `[defaults]` and `[headers]`, whose names
+ *   (`filter[q]`) are the site's (recorded-apis behaviour 60); config.toml's keys are all bare
  * @returns {{ ok: true, text: string } | { ok: false, error: TomlSyntaxError }}
  */
-export function setTomlKeys(text, edits) {
+export function setTomlKeys(text, edits, { quotedKeys = false } = {}) {
   const before = parseToml(text);
   if (!before.ok) return before;
   const want = structuredClone(before.value);
   let out = text;
   for (const edit of edits) {
-    if (!BARE.test(edit.table) || !BARE.test(edit.key)) {
+    if (!BARE.test(edit.table) || !(quotedKeys ? edit.key !== "" : BARE.test(edit.key))) {
       return { ok: false, error: { line: 1, column: 1, message: "not a bare key" } };
     }
     const now = parseToml(out);

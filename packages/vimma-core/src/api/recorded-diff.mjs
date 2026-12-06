@@ -18,6 +18,7 @@
 
 import { escaped } from "./api-agent.mjs";
 import { truncate } from "../ui/statusbar.mjs";
+import { MAX_DEFAULTS, MAX_HEADERS } from "../config/apis-file.mjs";
 
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
@@ -29,6 +30,18 @@ import { truncate } from "../ui/statusbar.mjs";
  * @property {string[]} onlyGone  ids of `only` the new recording does not hold, in `only`'s order
  * @property {[string, string | null][]} [media]  each changed operation whose kept `Accept` a `y`
  *   changes, with the new one or null for none (behaviour 60); absent when none does
+ * @property {ValueChange[]} [values]  each kept value a `y` writes (diffValues); absent when none
+ * @property {[KeptTable, number][]} [full]  per table, the values a `y` does not write because
+ *   the table is full; absent when none
+ */
+
+/** @typedef {"headers" | "defaults"} KeptTable */
+/** @typedef {string | number | boolean} KeptValue */
+/**
+ * One value a `y` to the diff writes (behaviour 60): its table, its name as the line will hold it
+ * (the file's spelling of a header it has, since a header's name is the same in any case), the
+ * file's value or null for a new line, and the new recording's value.
+ * @typedef {{ table: KeptTable, name: string, was: KeptValue | null, value: KeptValue }} ValueChange
  */
 
 /** The most ids diffText names of one group; the rest are counted. */
@@ -138,6 +151,70 @@ export function diffDescriptions(kept, fresh, only) {
 }
 
 /**
+ * The [name, value] pairs of a table as the caller hands them, those of another shape left out,
+ * so that the diff never throws.
+ * @param {unknown} list @param {boolean} header
+ * @returns {[string, KeptValue][]}
+ */
+function pairs(list, header) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (p) =>
+      Array.isArray(p) &&
+      typeof p[0] === "string" &&
+      (typeof p[1] === "string" ||
+        (!header && (typeof p[1] === "boolean" || Number.isSafeInteger(p[1])))),
+  );
+}
+
+/**
+ * The kept values of behaviour 60's diff: each value of the new recording that the service's file
+ * lacks or holds with another value (another JSON type included), defaults first, then headers,
+ * each in the new recording's order. A header's name matches the file's in any case and keeps the
+ * file's spelling, so that a `y` rewrites that line and never adds a second one the reader would
+ * refuse. Nothing is removed: a value the new recording lacks stays, because a line may be the
+ * user's own (decision 40). A value that would be a new line of a table already holding its cap
+ * (MAX_HEADERS, MAX_DEFAULTS) is not written and counted in `full`, so that a `y` never leaves a
+ * file its reader refuses; a changed line of a full table is written.
+ * @param {{ headers?: unknown, defaults?: unknown }} file  the service file's tables
+ * @param {{ headers?: unknown, defaults?: unknown, more?: unknown } | null} fresh  the new
+ *   recording's kept values (`more`, those past the filter's caps, is never written)
+ * @returns {{ values?: ValueChange[], full?: [KeptTable, number][] }}
+ */
+export function diffValues(file, fresh) {
+  /** @type {ValueChange[]} */
+  const values = [];
+  /** @type {[KeptTable, number][]} */
+  const full = [];
+  for (const [table, cap] of /** @type {[KeptTable, number][]} */ ([
+    ["defaults", MAX_DEFAULTS],
+    ["headers", MAX_HEADERS],
+  ])) {
+    const header = table === "headers";
+    const key = (/** @type {string} */ name) => (header ? name.toLowerCase() : name);
+    /** @type {Map<string, [string, KeptValue]>} */
+    const had = new Map();
+    for (const p of pairs(file?.[table], header)) if (!had.has(key(p[0]))) had.set(key(p[0]), p);
+    let lines = had.size;
+    let over = 0;
+    for (const [name, value] of pairs(fresh?.[table], header)) {
+      const old = had.get(key(name));
+      if (old) {
+        if (old[1] !== value) values.push({ table, name: old[0], was: old[1], value });
+      } else if (lines >= cap) {
+        over++;
+      } else {
+        lines++;
+        had.set(key(name), [name, value]);
+        values.push({ table, name, was: null, value });
+      }
+    }
+    if (over) full.push([table, over]);
+  }
+  return { ...(values.length ? { values } : {}), ...(full.length ? { full } : {}) };
+}
+
+/**
  * An id as diffText shows it: as it is when made of the recorder's characters, else as an escaped
  * JSON string with every character outside printable ASCII as a \\u escape, so that no bidi,
  * invisible or line-breaking character and no separator of the text can pass for Vimma's; cut in
@@ -146,6 +223,51 @@ export function diffDescriptions(kept, fresh, only) {
  */
 function shownId(id) {
   return truncate(PLAIN_ID.test(id) ? id : escaped(id), ID_COLUMNS, "middle");
+}
+
+/**
+ * A kept value as diffText shows it: a number or a boolean as its text; a string as an id is shown
+ * (shownId), and in quotes when the other side of the change is a number or a boolean of the same
+ * text, so that `24` and `"24"` read as the two values they are.
+ * @param {KeptValue} value @param {KeptValue | null} other
+ */
+function shownValue(value, other) {
+  if (typeof value !== "string") return String(value);
+  if (other !== null && typeof other !== "string" && String(other) === value) {
+    return truncate(escaped(value), ID_COLUMNS, "middle");
+  }
+  return shownId(value);
+}
+
+/**
+ * The parts of diffText for the kept values (behaviour 60): every one a `y` writes, by name with
+ * its new value and the old one or `(new)`, none left to count, because no other surface shows a
+ * new recording's values of a kept service and none is written unshown; then the values that a
+ * full table leaves out.
+ * @param {RecordedDiff} diff @returns {string[]}
+ */
+function valueParts(diff) {
+  const changes = (Array.isArray(diff?.values) ? diff.values : []).filter(
+    (c) => c && typeof c === "object" && typeof c.name === "string",
+  );
+  const shown = changes.map(
+    ({ name, was, value }) =>
+      `${shownId(name)} ${shownValue(value, was ?? null)} ` +
+      `(${was === null || was === undefined ? "new" : `was ${shownValue(was, value)}`})`,
+  );
+  const parts = shown.length
+    ? [
+        `${shown.length} value${shown.length === 1 ? "" : "s"} the site sent every time: ` +
+          shown.join(", "),
+      ]
+    : [];
+  for (const [table, n] of Array.isArray(diff?.full) ? diff.full : []) {
+    if (!(Number.isSafeInteger(n) && n > 0) || (table !== "headers" && table !== "defaults")) {
+      continue;
+    }
+    parts.push(`${n} value${n === 1 ? "" : "s"} not written: [${table}] is full`);
+  }
+  return parts;
 }
 
 /**
@@ -194,6 +316,7 @@ export function diffText(diff) {
       .map(([list, w]) => group(list, `${list.length} ${w}`)),
     ...(onlyGone.length ? [group(onlyGone, "removed from only")] : []),
     ...media,
+    ...valueParts(diff),
   ];
   return parts.length ? parts.join(" · ") : "no operation added, gone or changed";
 }
@@ -222,9 +345,11 @@ export function narrowedOnly(only, diff) {
 export function replaceQuestion({ name, site, diff, dropped = [] }) {
   const labels = Array.isArray(dropped) ? dropped.map((id) => String(id ?? "")) : [];
   const unlabelled = labels.length ? ` · ${group(labels, "no longer labelled reads")}` : "";
+  // Behaviour 60: a `y` also writes the values listed, which the question says.
+  const writes = Array.isArray(diff?.values) && diff.values.length ? " and write the values" : "";
   return (
     `${name} was recorded again on ${site}: ${diffText(diff)}${unlabelled}. Replace the kept ` +
-    "description? Nothing is added to only.   y replace · n keep the old one"
+    `description${writes}? Nothing is added to only.   y replace · n keep the old one`
   );
 }
 

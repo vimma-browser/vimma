@@ -479,7 +479,8 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   changed one may no longer be a read (decision 20); this is the one edit of `read_ops` that
   Vimma makes, it never adds an id, and the line editor of service files refuses any edit of
   `read_ops` that adds an id or touches a published service's file (agent-apis decision 50); a
-  list written over several lines is rewritten on one line, without the comments inside it. `write`, the site and every other line stay as you wrote them; when the new
+  list written over several lines is rewritten on one line, without the comments inside it. `write`, the site and every other line stay as you wrote them, but for the lines of
+  `[headers]` and `[defaults]` that the question listed (RA16); when the new
   recording holds none of
   the ids `only` names, nothing is asked or replaced. The description is never written through a
   link, checked again in the writer's queue. A stop that is not `:api record stop` makes the diff
@@ -732,10 +733,23 @@ tests, RA5 to RA8 and RA12 hold as they are written.
   [`a seen list's view: every seen operation, and no file`](../../packages/vimma-core/test/api-list.test.ts),
   [`a header by its name in any case, a default by a query, body or variable name`](../../packages/vimma-core/test/recorded-index.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the diff of a new
-  recording does not yet list or write values, and a call does not yet send a kept header or
-  fill in a default, so nothing reaches a model or a site but a kept `Accept` (RA15): until it
-  is built, a call sends no header's value but a derived one (RA12) and a kept `Accept`.
+  The diff of a new recording is built for the values too: it lists every value the new
+  recording adds or changes by name, with the new value and the old one or `(new)`, each
+  escaped and cut as an id is and none left to count, because no other surface shows a new
+  recording's values of a kept service; it counts the values a full table leaves out
+  (`1 value not written: [defaults] is full`); and the `y` writes exactly those lines, in the
+  same edit of the file as the narrowing of `only` and `read_ops` and only while the file still
+  reads as the service the question was about, removing none. The agent that stopped the
+  recording is told only that the question was asked (`replace_asked`), never the values.
+  [`lists each value added or changed with the old one, and removes none`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`a value past a full table's cap is not written and is counted`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`every value is listed, none counted, each name and value escaped and cut (M90)`](../../packages/vimma-core/test/recorded-diff.test.ts),
+  [`the y to a new recording's diff writes the kept values it listed, line by line`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.js).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): a call does not yet
+  send a kept header or fill in a default, so nothing reaches a model or a site but a kept
+  `Accept` (RA15): until it is built, a call sends no header's value but a derived one (RA12)
+  and a kept `Accept`.
 
 - RA17. A query parameter, a path parameter or a top-level field of a JSON object body may
   be derived as RA12 derives a header: described by its source, a cookie's name or a field
