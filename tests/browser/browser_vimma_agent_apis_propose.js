@@ -412,8 +412,8 @@ add_task(async function a_taken_name_and_a_flood_are_refused_before_asking() {
 });
 
 // docs/specs/recorded-apis.md behaviours 5 and 16, I13: a proposal without spec and base names
-// operations of a recording. For a name nobody recorded it is refused with the command the user
-// starts one with, nothing is fetched and no file is written. Each refusal counts towards the
+// operations of a recording. For a name nobody recorded it is refused with the ways a recording
+// starts, nothing is fetched and no file is written. Each refusal counts towards the
 // minute's proposals (M73), so a flood of them leaves the next proposal busy.
 add_task(async function a_proposal_without_spec_and_base_is_refused_and_counted() {
   await withApis({ apis: null }, async (paths) => {
@@ -424,7 +424,8 @@ add_task(async function a_proposal_without_spec_and_base_is_refused_and_counted(
       Assert.equal(r.error?.code, "invalid-args", JSON.stringify(only));
       Assert.equal(
         r.error?.message,
-        "Vimma has no recording named shop: only the user starts one, with :api record shop",
+        "Vimma has no recording named shop: a recording comes first, with vimma_api_record " +
+          "when the user asked for one, or by the user's :api record shop",
       );
     }
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
