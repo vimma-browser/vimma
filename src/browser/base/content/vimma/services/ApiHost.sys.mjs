@@ -274,6 +274,8 @@ const removedListeners = new Set();
  * @type {Set<(name: string) => void>}
  */
 const changedListeners = new Set();
+/** @type {Set<() => void>} told after each read of the folder (ApiHost.onRead) */
+const readListeners = new Set();
 /**
  * Each kept service's revision, by name: bumped whenever its entry reads differently or goes,
  * and whenever its token changes, so that a standing write allowance holds only while both are
@@ -2742,6 +2744,13 @@ export const ApiHost = {
       }
     }
     errors = next.flatMap((r) => r.errors);
+    for (const listener of readListeners) {
+      try {
+        listener();
+      } catch (e) {
+        console.error("vimma: folder-read listener", e);
+      }
+    }
     prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
     // Behaviour 56: a service whose file left the folder leaves no record of operations seen, as
     // its cached index goes; a file with an error keeps it, since the user is editing it.
@@ -4209,6 +4218,14 @@ export const ApiHost = {
    */
   onChanged(listener) {
     changedListeners.add(listener);
+  },
+
+  /**
+   * @param {() => void} listener  told after each read of the folder, once its services are in
+   *   force: a keep's new file ends a recording's `○ not kept` mark (recorded-apis behaviour 3)
+   */
+  onRead(listener) {
+    readListeners.add(listener);
   },
 
   /**
