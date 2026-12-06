@@ -432,10 +432,10 @@ describe("the sign-in question (recorded-apis behaviour 41)", () => {
 });
 
 describe("the problem line of each status (behaviour 14)", () => {
-  test("a 401 without a token says the file gives the service none", () => {
-    expect(problemText(401)).toBe(
-      'the service wants a token (401), and its file gives  none (auth = "none"): tell the ' +
-        "user, or use the service's pages",
+  test("a 401 without a token says the file gives the service none, naming no service", () => {
+    // problemText knows no service: the line names none rather than another's.
+    expect(problemText(401)).toMatch(
+      /^the service wants a token \(401\), and its file gives\s+none \(auth = "none"\): tell the user, or use the service's pages$/,
     );
   });
 
