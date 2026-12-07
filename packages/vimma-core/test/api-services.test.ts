@@ -39,6 +39,7 @@ import {
   isStale,
 } from "../src/api/api-services.mjs";
 import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.mjs";
+import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "../src/api/api-reply.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 
 const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
@@ -1324,5 +1325,341 @@ describe("the export's plan and notice (recorded-api-export behaviours 2 to 4)",
     expect(exportPlan("shop", none)).toEqual({
       refused: "nothing to export from shop: it holds no operation",
     });
+  });
+});
+
+// The edges of `:api`'s words and of what the profile keeps (docs/specs/agent-apis.md behaviours
+// 1, 5, 53, 56 and 76; docs/specs/recorded-apis.md decision 73): each refusal's whole text, the
+// bounds each value takes, and a cached index or record that is damaged.
+describe("the edges of :api's words", () => {
+  const refused = (text: string | undefined) => {
+    const r = parseApiCommand(text);
+    if (r.kind !== "refuse") throw new Error(`not refused: ${JSON.stringify(r)}`);
+    return r.text;
+  };
+
+  test("no words at all is the list", () => {
+    expect(parseApiCommand(undefined)).toEqual({ kind: "list" });
+  });
+
+  test("a base after a name is an address of http or https, from its first character", () => {
+    expect(parseApiCommand("add pets http://pets.example/api")).toEqual({
+      kind: "add",
+      spec: null,
+      name: "pets",
+      base: "http://pets.example/api",
+    });
+    expect(refused("add pets xhttps://pets.example/api")).toMatch(/^:api add takes the address/);
+  });
+
+  test("each refusal says the whole of what the command takes", () => {
+    expect(refused("add pets one two")).toBe(
+      ":api add takes the address of an OpenAPI description (or none, in a tab that shows " +
+        "one), then a name of a-z, 0-9 and - if you like, then a base, the address requests " +
+        "go to, when the description names several",
+    );
+    expect(refused("record Bad")).toBe(
+      ":api record takes a name of a-z, 0-9 and -, starting with a letter, for the site of " +
+        "the current tab (none takes one from the site), or stop",
+    );
+    expect(refused("token")).toBe(":api token takes one service name (:api lists them)");
+    expect(refused("token pets abc --forget")).toBe(
+      ":api token <name> --forget takes nothing more",
+    );
+  });
+
+  test("a near miss of each verb is named", () => {
+    for (const [typed, verb] of [
+      ["lst", "list"],
+      ["ad", "add"],
+      ["drp", "drop"],
+      ["sett", "set"],
+      ["tokn", "token"],
+      ["restor", "restore"],
+      ["lgo", "log"],
+    ]) {
+      expect(refused(typed), typed).toMatch(new RegExp(`did you mean "${verb}"\\?$`));
+    }
+  });
+
+  test("set takes its words with any spaces before or between them", () => {
+    expect(parseApiCommand("  set  pets  purpose  Find pets")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "purpose",
+      value: "Find pets",
+    });
+  });
+
+  test("max_chars takes each end of its range", () => {
+    for (const n of [MIN_MAX_CHARS, MAX_MAX_CHARS]) {
+      expect(parseApiCommand(`set pets max_chars ${n}`)).toEqual({
+        kind: "set",
+        name: "pets",
+        key: "max_chars",
+        value: n,
+      });
+    }
+  });
+
+  test("only's sign comes first", () => {
+    expect(refused("set pets only x+pet")).toBe(":api set pets only takes +<entry> or -<entry>");
+  });
+});
+
+describe("the edges of a tab's description, a token and its expiry", () => {
+  test("a tab's content type is read without the spaces around it", () => {
+    expect(
+      tabAddSpec({
+        contentType: "application/json ; charset=utf-8",
+        address: "https://a.example/o",
+      }),
+    ).toEqual({ spec: "https://a.example/o" });
+  });
+
+  test("a token's refusal says why, never what was typed", () => {
+    expect(checkToken("x".repeat(4097))).toEqual({
+      error: "the token is longer than 4096 characters",
+    });
+    expect(checkToken("a b")).toEqual({
+      error: "a token is printable ASCII without spaces; this one has other characters",
+    });
+  });
+
+  test("a pair's refusal says why, then how to type it", () => {
+    const how = "type the user name and the password as user name:password";
+    expect(checkBasic("   ")).toEqual({ error: how });
+    expect(checkBasic("user name:secret12")).toEqual({
+      error: `it is printable ASCII without spaces; this one has other characters: ${how}`,
+    });
+  });
+
+  test("a year below 100 is no calendar date", () => {
+    expect(dayBefore("0050-01-01")).toBe("0050-01-01");
+    expect(dayBefore("2027-02-30")).toBe("2027-02-30");
+    expect(dayBefore("2027-03-01")).toBe("2027-02-28");
+  });
+
+  test("without a today to compare with, any calendar date is taken", () => {
+    expect(checkExpiry("1969-12-31", "not a day")).toEqual({ expires: "1969-12-31" });
+  });
+
+  test("a date that is not one has no stage", () => {
+    expect(expiryStage("2027-02-30", "2027-01-01")).toEqual({ stage: "none", days: 0 });
+    expect(expiryStage("2027-01-01", "someday")).toEqual({ stage: "none", days: 0 });
+  });
+
+  test("a far expiry's notice names its date", () => {
+    expect(expiryNotice("pets", "2027-06-01", "2027-01-01")).toBe(
+      "pets: token expires 2027-06-01, run :api token pets",
+    );
+  });
+});
+
+describe("the edges of where a description is read from", () => {
+  test("a folder given with a slash at its end gets no second one", () => {
+    expect(
+      specLocation(
+        { spec: "pets.json", specIsUrl: false },
+        { folder: "/home/u/apis/", home: "/h" },
+      ),
+    ).toEqual({ kind: "file", path: "/home/u/apis/pets.json" });
+  });
+
+  test("an address that does not parse, or is not https, is refused", () => {
+    for (const spec of ["https://", "http://pets.example/openapi.json"]) {
+      expect(specLocation({ spec, specIsUrl: true }, WHERE), spec).toEqual({
+        kind: "error",
+        message: "spec is not an https:// address",
+      });
+    }
+  });
+
+  test("a local host's refusal names it", () => {
+    expect(specLocation({ spec: "https://localhost/o.json", specIsUrl: true }, WHERE)).toEqual({
+      kind: "error",
+      message:
+        "spec's host is a local address or name (localhost): Vimma does not download from the " +
+        "local network",
+    });
+  });
+});
+
+describe("the edges of a cached index", () => {
+  const index = indexDescription(PETSTORE);
+  const key = cacheKeySource({ kind: "url", url: "https://example.com/openapi.json" });
+  type Json = Record<string, unknown>;
+  const base = () => JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+  /** The entry with its index changed by `change`, read back. */
+  const read = (change: (index: Json) => void) => {
+    const entry = base();
+    change(entry.index);
+    return readCacheEntry(JSON.stringify(entry), key);
+  };
+  const withParams = index.operations.find((o) => o.params.length > 0);
+  if (!withParams) throw new Error("no operation with parameters in the fixture");
+  const param = withParams.params[0];
+  /** The entry with one operation, `withParams` changed by `over`, read back. */
+  const op = (over: Json) =>
+    read((i) => {
+      i.operations = [{ ...withParams, ...over }];
+    });
+  const template = { url: "https://{region}.pets.example", variables: { region: ["eu", "us"] } };
+  const body = { media: "json", contentType: "application/json", required: false, fields: [] };
+  const variant = { label: "cat", type: "object", fields: [], moreFields: 0 };
+
+  test("the fixture has the shapes these checks need", () => {
+    expect(param).toBeDefined();
+    expect(op({})).not.toBe(null);
+  });
+
+  test("each field of an operation is checked for its type", () => {
+    for (const over of [
+      { id: 1 },
+      { declared: "yes" },
+      { method: 1 },
+      { path: 1 },
+      { summary: null },
+      { signature: 1 },
+      { tags: [1] },
+      { tags: ["pet", 1] },
+      { fixedQuery: [{ name: 5, value: "true" }] },
+      { params: [null] },
+      { params: [{ ...param, name: 1 }] },
+      { params: [{ ...param, in: "header" }] },
+      { params: [{ ...param, required: "yes" }] },
+      { params: [{ ...param, type: 1 }] },
+      { servers: [template, { url: 5, variables: {} }] },
+      { fixedQuery: [{ name: "beta", value: "true" }, null] },
+    ]) {
+      expect(op(over), JSON.stringify(over)).toBe(null);
+    }
+    expect(read((i) => (i.operations = [null]))).toBe(null);
+    expect(read((i) => (i.operations = [[withParams]]))).toBe(null);
+  });
+
+  test("each value an operation may take is taken", () => {
+    for (const over of [
+      { params: [{ ...param, in: "path" }] },
+      { params: [{ ...param, in: "query" }] },
+      { servers: [template] },
+      { servers: [{ url: "https://pets.example", variables: { a: null } }] },
+      { body: { ...body, media: "form", moreFields: 0 } },
+      { body: { ...body, moreFields: 0, variants: [variant], moreVariants: 0 } },
+    ]) {
+      expect(op(over), JSON.stringify(over)).not.toBe(null);
+    }
+  });
+
+  test("a body's alternatives come with their count, and each is checked", () => {
+    for (const b of [
+      { ...body, moreFields: 0, moreVariants: 0 },
+      { ...body, moreFields: 0, variants: [variant] },
+      { ...body, moreFields: 0, variants: [variant, { ...variant, label: 1 }], moreVariants: 0 },
+    ]) {
+      expect(op({ body: b }), JSON.stringify(b)).toBe(null);
+    }
+  });
+
+  test("a server template is held to the converter's bounds, each end included", () => {
+    const url = (n: number) => `https://${"x".repeat(n - 16)}.example`;
+    expect(url(300)).toHaveLength(300);
+    const eight = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`v${i}`, null]));
+    const twenty = Array.from({ length: 20 }, (_, i) => `v${i}`);
+    for (const t of [
+      { url: url(300), variables: {} },
+      { url: "https://{a}.example", variables: eight },
+      { url: "https://{a}.example", variables: { a: twenty } },
+    ]) {
+      expect(
+        read((i) => (i.templates = [t])),
+        t.url.slice(0, 20),
+      ).not.toBe(null);
+    }
+    for (const t of [
+      null,
+      { url: ["https://pets.example"], variables: {} },
+      { url: "https://{a}.example", variables: { a: null, b: 5 } },
+    ]) {
+      expect(
+        read((i) => (i.templates = [t])),
+        JSON.stringify(t),
+      ).toBe(null);
+    }
+  });
+
+  test("the index's own fields are checked for their types", () => {
+    for (const [k, v] of [
+      ["openapi", 3],
+      ["title", null],
+      ["dropped", "0"],
+      ["truncated", 0],
+    ] as const) {
+      expect(
+        read((i) => (i[k] = v)),
+        k,
+      ).toBe(null);
+    }
+    expect(
+      read(
+        (i) =>
+          (i.schemes = [
+            { kind: "bearer", name: "" },
+            { kind: "x", name: "" },
+          ]),
+      ),
+    ).toBe(null);
+    expect(read((i) => (i.schemes = [{ kind: "bearer", name: 5 }]))).toBe(null);
+    const sixteen = Array.from({ length: 16 }, () => ({ kind: "bearer", name: "" }));
+    expect(read((i) => (i.schemes = sixteen))).not.toBe(null);
+  });
+
+  test("a cache file is read up to its bound, the bound included", () => {
+    const text = cacheEntryText({ key, etag: null, checked: 1, index });
+    const bound = 8 * 1024 * 1024 + 64 * 1024;
+    expect(readCacheEntry(text.padEnd(bound, " "), key)).not.toBe(null);
+    expect(readCacheEntry(text.padEnd(bound + 1, " "), key)).toBe(null);
+  });
+
+  test("an entry checked at this moment, or a moment ago, is fresh", () => {
+    expect(isStale(5, 5)).toBe(false);
+    expect(isStale(REVALIDATE_MS, REVALIDATE_MS + 1)).toBe(false);
+  });
+});
+
+describe("the edges of the operations seen", () => {
+  test("as many operations as known, but another one among them, is a change", () => {
+    const record = { scope: "s", seen: ["a", "b"], known: ["a", "b"] };
+    expect(operationsSeen(record, "s", ["a", "c"]).changed).toBe(true);
+  });
+
+  test("a file that is not a record of services, or a damaged record, is none", () => {
+    expect(readOperationsSeen("null").size).toBe(0);
+    const all = readOperationsSeen(
+      JSON.stringify({
+        services: {
+          pets: null,
+          shop: { scope: "s", seen: ["a", 1], known: ["a"] },
+          ok: { scope: "s", seen: ["a"], known: ["a"] },
+        },
+      }),
+    );
+    expect([...all.keys()]).toEqual(["ok"]);
+  });
+
+  test("the file lists the services in name order", () => {
+    const r = { scope: "s", seen: [], known: [] };
+    const text = operationsSeenText(
+      new Map([
+        ["shop", r],
+        ["pets", r],
+      ]),
+    );
+    expect(Object.keys(JSON.parse(text).services)).toEqual(["pets", "shop"]);
+  });
+
+  test("a recording's name keeps only a-z, 0-9 and -, without the dashes at its end", () => {
+    expect(recordName("k_ruoka.fi")).toBe("kruoka");
+    expect(recordName("ab--.fi")).toBe("ab");
   });
 });

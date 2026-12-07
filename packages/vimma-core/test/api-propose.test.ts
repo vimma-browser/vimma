@@ -10,6 +10,7 @@ import {
   PROPOSE_RATE,
   PROPOSED_MAX_OPERATIONS,
   addBase,
+  checkAddSpec,
   checkProposal,
   derivedName,
   namesBase,
@@ -971,5 +972,293 @@ describe("a base that fits a servers template (behaviour 54)", () => {
     expect(Date.now() - start).toBeLessThan(200);
     // Without the registrable domain check (no eTLD service): no template fits.
     expect(namesBase(index([region]), at("https://eu.api.shop.example/v1"))).toBe(false);
+  });
+});
+
+// The edges of a proposal and of `:api add` (behaviours 22 to 24, 33, 35 to 37, 46, 53 and 54):
+// the bounds each value takes, the refusals' whole words, and the servers and templates a base
+// is held to.
+describe("the edges of a proposal's values", () => {
+  const described = (tags: Record<string, number>, untagged: string[] = []) => {
+    const paths: Record<string, unknown> = {};
+    for (const [tag, n] of Object.entries(tags)) {
+      for (let i = 0; i < n; i++) {
+        paths[`/${tag}/item${i}`] = { get: { operationId: `${tag}${i}`, tags: [tag] } };
+      }
+    }
+    for (const path of untagged) paths[path] = { get: {} };
+    return buildIndex({ openapi: "3.0.3", info: { title: "x" }, paths });
+  };
+  const proposal = (only: string[] = []) =>
+    checkProposal({ ...PET, only } as Parameters<typeof checkProposal>[0], { taken: [] });
+
+  test("the error is named, for the agent command's catch", () => {
+    expect(new ApiProposeError("x").name).toBe("ApiProposeError");
+  });
+
+  test("a name or an address that is not a string is refused for its form", () => {
+    expect(refusal({ ...PET, name: ["petstore"] })).toMatch(/^name must be 1 to 32 characters/);
+    expect(refusal({ ...PET, spec: Array.from({ length: 300 }, () => "a") })).not.toMatch(
+      /at most/,
+    );
+  });
+
+  test("an address of exactly 256 characters is taken", () => {
+    const spec = `https://petstore3.swagger.io/${"a".repeat(256 - 29)}`;
+    expect(spec).toHaveLength(256);
+    expect(refusal({ ...PET, spec })).toBeNull();
+    expect(refusal({ ...PET, spec: `${spec}b` })).toBe("spec must be at most 256 characters");
+  });
+
+  test(":api add's address must have a path, and comes back with its origin", () => {
+    expect(checkAddSpec("https://petstore3.swagger.io/api/v3/openapi.json")).toEqual({
+      spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+      specOrigin: "https://petstore3.swagger.io",
+    });
+    expect(() => checkAddSpec("http://petstore3.swagger.io/openapi.json")).toThrow(
+      /^spec must start with https:\/\//,
+    );
+    expect(() => checkAddSpec("https://petstore3.swagger.io")).toThrow(
+      new ApiProposeError("the address must be the description's own, with a path"),
+    );
+  });
+
+  test("large counts are grouped by thousands", () => {
+    expect(
+      proposeWhat(proposal(), { operations: { kept: 1234567, total: 1234567 } }).operations,
+    ).toBe("1,234,567 operations");
+    expect(proposeWhat(proposal(), { operations: { kept: 12345, total: 12345 } }).operations).toBe(
+      "12,345 operations",
+    );
+  });
+
+  test("what the service in force may do is shown only when given", () => {
+    expect(proposeWhat(proposal(), { access: "reads and writes" })).toMatchObject({
+      access: "reads and writes",
+    });
+    expect(proposeWhat(proposal())).not.toHaveProperty("access");
+  });
+
+  test("an only too long for the question is marked cut", () => {
+    const only = Array.from({ length: 8 }, (_, i) => `/a-rather-long-path-segment-${i}`);
+    expect(proposeWhat(proposal(only))).toMatchObject({ cut: true });
+    expect(proposeWhat(proposal(["/pet"]))).not.toHaveProperty("cut");
+  });
+
+  test("a description without operations, or at exactly 100, is said or taken", () => {
+    const none = { ...described({ pet: 1 }), operations: [] };
+    expect(scopeProblem(none, proposal())).toBe("the description has no operation");
+    expect(scopeProblem(described({ pet: 100 }), proposal())).toBeNull();
+  });
+
+  test("the refusal lists tags when any operation has one, ties in name order", () => {
+    // Each path's tag is out of its path's order, so that the list's order is the sort's.
+    const tagged = (tags: string[]) =>
+      Object.fromEntries(
+        tags.map((tag, i) => [`/p${i}`, { get: { operationId: `op${i}`, tags: [tag] } }]),
+      );
+    const index = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "x" },
+      paths: { ...tagged(["c", "big", "a", "big", "b"]), "/plain": { get: {} } },
+    });
+    const problem = scopeProblem(index, proposal(["nothing"])) ?? "";
+    expect(problem.split("\n").slice(2, -1)).toEqual(["big 2", "a 1", "b 1", "c 1"]);
+  });
+
+  test("an untagged description's refusal names its paths' first segments", () => {
+    const problem = scopeProblem(described({}, ["/pet/a", "/store/b"]), proposal(["nothing"]));
+    expect(problem).toContain(
+      "The first segments of the description's paths, with their operations:\n",
+    );
+  });
+
+  test("a widening of a service without only adds nothing", () => {
+    const index = described({ pet: 3, store: 2 });
+    expect(
+      widening(index, { spec: PET.spec, base: PET.base, only: [] }, proposal(["store"])),
+    ).toEqual({
+      taken:
+        "Vimma already has a service named petstore, and your only adds no operation to the 5 " +
+        "in force: use it (vimma_api_find)",
+    });
+  });
+
+  test("a name is never taken from a host of api and www alone", () => {
+    expect(derivedName("https://www.api/")).toBeNull();
+  });
+});
+
+describe("the edges of :api add's servers", () => {
+  const SPEC = "https://petstore3.swagger.io/api/v3/openapi.json";
+  const error = (r: { base: string } | { error: string }) => ("error" in r ? r.error : null);
+
+  test("an http server is refused with the first three listed", () => {
+    const servers = [
+      "http://a.example",
+      "http://b.example",
+      "http://c.example",
+      "http://d.example",
+    ];
+    expect(error(addBase({ servers }, SPEC))).toBe(
+      "no server of the description passes the rules for base (https, not a local address): " +
+        "http://a.example, http://b.example, http://c.example",
+    );
+  });
+
+  test("an http template the index kept no variables of is refused", () => {
+    expect(error(addBase({ servers: ["http://{region}.pets.example"] }, SPEC))).toBe(
+      "no server of the description passes the rules for base (https, not a local address): " +
+        "http://{region}.pets.example",
+    );
+  });
+
+  test("a template with a variable without values is listed as it is", () => {
+    const url = "https://{region}.pets.example/{version}";
+    const templates = [{ url, variables: { region: ["eu", "us"], version: null } }];
+    expect(error(addBase({ servers: [url], templates }, SPEC))).toBe(
+      `the description names several servers: ${url}; give the one you mean after the address ` +
+        "(or after the name)",
+    );
+  });
+
+  test("a template's address that fails the rules is neither listed nor counted", () => {
+    const url = "https://{host}/api";
+    const templates = [{ url, variables: { host: ["localhost", "pets.example"] } }];
+    expect(error(addBase({ servers: [url], templates }, SPEC))).toBe(
+      "the description names several servers: https://pets.example/api; give the one you mean " +
+        "after the address (or after the name)",
+    );
+  });
+
+  test("a relative server that fails the rules says why", () => {
+    const r = error(addBase({ servers: [`/${"a".repeat(3000)}`] }, SPEC));
+    expect(r).toMatch(/^base /);
+    expect(r).not.toContain("several servers");
+  });
+});
+
+describe("the edges of a base that fits a template", () => {
+  const registrable = (host: string) => host.split(".").slice(-2).join(".");
+  const at = (base: string) => checkProposal({ ...PET, base }, { taken: [] });
+  const fits = (
+    url: string,
+    variables: Record<string, string[] | null>,
+    base: string,
+    reg: (host: string) => string | null = registrable,
+  ) =>
+    namesBase({ servers: [url], templates: [{ url, variables }] }, at(base), { registrable: reg });
+
+  test("the template's address starts with https://", () => {
+    expect(fits("xhttps://{r}.pets.example", { r: null }, "https://eu.pets.example")).toBe(false);
+    expect(fits("xhttps://{r}.pets.example/v1", { r: null }, "https://eu.pets.example")).toBe(
+      false,
+    );
+  });
+
+  test("a port is matched whole, a port variable by its values", () => {
+    expect(fits("https://{r}.pets.example:8443", { r: null }, "https://eu.pets.example:8443")).toBe(
+      true,
+    );
+    expect(fits("https://{r}.pets.example", { r: null }, "https://eu.pets.example:8443")).toBe(
+      false,
+    );
+    expect(fits("https://{r}.pets.example:{port}", { r: null }, "https://eu.pets.example")).toBe(
+      false,
+    );
+  });
+
+  test("a fixed label must be the base's", () => {
+    expect(fits("https://{r}.pets.example", { r: null }, "https://eu.cats.example")).toBe(false);
+  });
+
+  test("a variable inside a label takes the label's middle", () => {
+    expect(fits("https://{r}-EU.pets.example", { r: ["a"] }, "https://a-eu.pets.example")).toBe(
+      true,
+    );
+    expect(fits("https://ab{r}cd.pets.example", { r: null }, "https://abxyz.pets.example")).toBe(
+      false,
+    );
+  });
+
+  test("a variable stands for at least one character", () => {
+    expect(fits("https://ab{r}c.pets.example", { r: [""] }, "https://abc.pets.example")).toBe(
+      false,
+    );
+  });
+
+  test("a template whose labels are all fixed fits by its port", () => {
+    expect(fits("https://pets.example:{port}", { port: ["443"] }, "https://pets.example")).toBe(
+      true,
+    );
+  });
+
+  test("a host without a registrable domain fits no template", () => {
+    expect(
+      fits("https://{r}.pets.example", { r: null }, "https://eu.pets.example", () => null),
+    ).toBe(false);
+  });
+
+  test("a server with a variable in its path is a template, not an origin", () => {
+    const url = "https://pets.example/{version}";
+    const p = at("https://pets.example/v1");
+    expect(
+      namesBase({ servers: [url], templates: [{ url, variables: { version: ["v1"] } }] }, p),
+    ).toBe(false);
+  });
+
+  test("an index without templates or servers names spec's origin", () => {
+    expect(namesBase({ servers: [] }, at(PET.base))).toBe(true);
+  });
+
+  test("any template that fits is enough", () => {
+    const other = { url: "https://{r}.cats.example", variables: { r: null } };
+    const own = { url: "https://{r}.pets.example", variables: { r: null } };
+    expect(
+      namesBase({ servers: [], templates: [other, own] }, at("https://eu.pets.example"), {
+        registrable,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("the edges of the file a keep writes", () => {
+  const values = { ...PET, purpose: null, only: [] };
+
+  test("only a token's sign-in writes token_header or token_query, the header first", () => {
+    const text = (
+      signIn: Parameters<typeof proposalFileText>[1] extends infer O
+        ? O extends { signIn?: infer S }
+          ? S
+          : never
+        : never,
+    ) => proposalFileText(values, { proposed: false, signIn });
+    expect(text({ auth: "basic", tokenHeader: "X-Key", tokenQuery: "key" })).not.toMatch(
+      /token_(header|query)/,
+    );
+    const both = text({ auth: "token", tokenHeader: "X-Key", tokenQuery: "key" });
+    expect(both).toContain('token_header = "X-Key"');
+    expect(both).not.toContain("token_query");
+  });
+
+  test("a keep's sign-in reads back as it was written", () => {
+    for (const signIn of [
+      { auth: "basic" as const, tokenHeader: "X-Key", tokenQuery: "key" },
+      { auth: "token" as const, tokenHeader: "X-Key", tokenQuery: "key" },
+      { auth: "basic" as const, tokenHeader: null, tokenQuery: "key" },
+    ]) {
+      expect(proposalFile(null, values, { proposed: false, signIn }), signIn.auth).toHaveProperty(
+        "text",
+      );
+    }
+  });
+
+  test("a file that would not read back is refused in fixed words", () => {
+    expect(
+      proposalFile(null, values, {
+        proposed: false,
+        signIn: { auth: "token", tokenHeader: "a b", tokenQuery: null },
+      }),
+    ).toEqual({ error: "the service file would not read back as proposed; nothing was written" });
   });
 });
