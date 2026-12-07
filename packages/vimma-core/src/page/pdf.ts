@@ -15,23 +15,37 @@ export const PDF_MAX_LABEL = 32;
 /** Find match counts above this are not a real count. */
 const MAX_MATCHES = 10_000_000;
 
-/**
- * @typedef {object} PdfState
- * @property {number} page      the current page, 1-based
- * @property {number} pages     the page count
- * @property {string} label     the current page's label, "" when it has none
- * @property {{ current: number, total: number }} find  the find controller's count, 0/0 for none
- * @property {number} doc       which document the viewer shows: pdf.js can open another PDF in
- *   the same viewer, with no navigation, and what the parent read from the last one goes (V11)
- * @property {boolean} drawn    pdf.js had finished drawing every page in view (`state.pdf`);
- *   false when the report's drawing fields are missing or out of bounds
- * @property {number} ops       how many operations the viewer's actor had received from Vimma
- * @property {number} width     the viewer's size then, in whole device pixels, so a report
- * @property {number} height    from before a resize is not taken for one after it
- * @property {number} zoom      the tab's full zoom then, as the viewer's browsing context had it,
- *   so a report from before a full-zoom change is not taken for one after it (#1040); 0 when
- *   unusable
- */
+export type PdfState = {
+  /** the current page, 1-based */
+  page: number;
+  /** the page count */
+  pages: number;
+  /** the current page's label, "" when it has none */
+  label: string;
+  /** the find controller's count, 0/0 for none */
+  find: { current: number; total: number };
+  /**
+   * which document the viewer shows: pdf.js can open another PDF in the same viewer, with no
+   * navigation, and what the parent read from the last one goes (V11)
+   */
+  doc: number;
+  /**
+   * pdf.js had finished drawing every page in view (`state.pdf`); false when the report's drawing
+   * fields are missing or out of bounds
+   */
+  drawn: boolean;
+  /** how many operations the viewer's actor had received from Vimma */
+  ops: number;
+  /** the viewer's size then, in whole device pixels, so a report */
+  width: number;
+  /** from before a resize is not taken for one after it */
+  height: number;
+  /**
+   * the tab's full zoom then, as the viewer's browsing context had it, so a report from before a
+   * full-zoom change is not taken for one after it (#1040); 0 when unusable
+   */
+  zoom: number;
+};
 
 /** Larger than any screen, in device pixels. */
 const MAX_SIZE = 100000;
@@ -52,35 +66,26 @@ const INVISIBLE = /[\p{Cc}\p{Cf}]|(?! )\p{Z}/gu;
 
 /**
  * Text from a PDF made safe to show: no control or format characters (V6, V8).
- * @param {string} text
  */
-export function stripInvisible(text) {
+export function stripInvisible(text: string) {
   return text.replace(INVISIBLE, "");
 }
 
-/**
- * @param {unknown} v
- * @param {number} min
- * @param {number} max
- * @returns {v is number}
- */
-const intIn = (v, min, max) =>
-  Number.isSafeInteger(v) && /** @type {number} */ (v) >= min && /** @type {number} */ (v) <= max;
+const intIn = (v: unknown, min: number, max: number): v is number =>
+  Number.isSafeInteger(v) && (v as number) >= min && (v as number) <= max;
 
 /**
  * The state record from the content actor, or null when any field is missing or out of bounds.
- * @param {unknown} raw
- * @returns {PdfState | null}
  */
-export function parsePdfState(raw) {
+export function parsePdfState(raw: unknown): PdfState | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = /** @type {Record<string, unknown>} */ (raw);
+  const r = raw as Record<string, unknown>;
   const { pages, page, label } = r;
   if (!intIn(pages, 1, PDF_MAX_PAGES) || !intIn(page, 1, pages)) return null;
   if (typeof label !== "string" || label.length > PDF_MAX_LABEL) return null;
   const find = r.find;
   if (!find || typeof find !== "object") return null;
-  const { current, total } = /** @type {Record<string, unknown>} */ (find);
+  const { current, total } = find as Record<string, unknown>;
   if (!intIn(total, 0, MAX_MATCHES) || !intIn(current, 0, total)) return null;
   if (!intIn(r.doc, 0, Number.MAX_SAFE_INTEGER)) return null;
   return Object.freeze({
@@ -95,20 +100,22 @@ export function parsePdfState(raw) {
 
 /**
  * Whether `zoom` can be a full zoom: a finite number from MIN_ZOOM to MAX_ZOOM.
- * @param {unknown} zoom
- * @returns {zoom is number}
  */
-const isZoom = (zoom) =>
+const isZoom = (zoom: unknown): zoom is number =>
   typeof zoom === "number" && Number.isFinite(zoom) && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM;
 
 /**
  * The report's drawing fields, which only `state.pdf` reads (#1006): all five in bounds, else a
  * report that is not drawn. They never cost the record itself, so a size, count or zoom the
  * viewer reports oddly cannot take away the page state PDF mode runs on.
- * @param {Record<string, unknown>} r
- * @returns {{ drawn: boolean, ops: number, width: number, height: number, zoom: number }}
  */
-function drawing({ drawn, ops, width, height, zoom }) {
+function drawing({ drawn, ops, width, height, zoom }: Record<string, unknown>): {
+  drawn: boolean;
+  ops: number;
+  width: number;
+  height: number;
+  zoom: number;
+} {
   if (
     typeof drawn !== "boolean" ||
     !intIn(ops, 0, Number.MAX_SAFE_INTEGER) ||
@@ -131,11 +138,14 @@ function drawing({ drawn, ops, width, height, zoom }) {
  * the same size. A zoom change leaves that size as it was, so the zoom is compared too, and
  * exactly (#1040): both sides read the same synced BrowsingContext.fullZoom, a float, so the
  * same zoom is the same number on both sides at any desktop scale and zoom level.
- * @param {PdfState | null} state  the last report
- * @param {{ sent: number, width: number, height: number, zoom: number }} now  the operations
- *   sent to the viewer's document, its tab's size in whole device pixels and its tab's full zoom
+ * @param state the last report
+ * @param now the operations sent to the viewer's document, its tab's size in whole device pixels
+ *   and its tab's full zoom
  */
-export function pdfDrawn(state, { sent, width, height, zoom }) {
+export function pdfDrawn(
+  state: PdfState | null,
+  { sent, width, height, zoom }: { sent: number; width: number; height: number; zoom: number },
+) {
   if (!state?.drawn || state.ops < sent) return false;
   if (!isZoom(zoom) || state.zoom !== zoom) return false;
   return Math.abs(state.width - width) <= 1 && Math.abs(state.height - height) <= 1;
@@ -144,9 +154,8 @@ export function pdfDrawn(state, { sent, width, height, zoom }) {
 /**
  * The status bar's page segment: `page 3/12`, or `page iv (4/120)` when the page's label is not
  * its number.
- * @param {PdfState} s
  */
-export function pdfPageText({ page, pages, label }) {
+export function pdfPageText({ page, pages, label }: PdfState) {
   return label && label !== String(page)
     ? `page ${label} (${page}/${pages})`
     : `page ${page}/${pages}`;
@@ -165,18 +174,20 @@ export const PDF_ZOOM_MAX = 25;
 export const PDF_SPREAD = Object.freeze({ NONE: 0, ODD: 1, EVEN: 2 });
 export const PDF_SCROLL = Object.freeze({ VERTICAL: 0, HORIZONTAL: 1, WRAPPED: 2, PAGE: 3 });
 
-/** @param {number} v @param {number} lo @param {number} hi */
-const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
 /**
  * The page a page key goes to. A count is a physical page for `G` / `gg` (`12G`) and a number of
  * pages for `J` / `K`; 0 is no count. A page past the end is the last page, as Vim's `G` is.
- * @param {"next" | "prev" | "first" | "last"} op
- * @param {number} count
- * @param {number} page   the current page, 1-based
- * @param {number} pages  the page count
+ * @param page the current page, 1-based
+ * @param pages the page count
  */
-export function pdfPageTarget(op, count, page, pages) {
+export function pdfPageTarget(
+  op: "next" | "prev" | "first" | "last",
+  count: number,
+  page: number,
+  pages: number,
+) {
   const n = Math.max(0, count);
   switch (op) {
     case "next":
@@ -193,10 +204,8 @@ export function pdfPageTarget(op, count, page, pages) {
 /**
  * The scale after `steps` zoom steps (negative zooms out), rounded as pdf.js's own zoom buttons
  * round (PDFViewer.updateScale), so that `+` then `-` comes back to the same scale.
- * @param {number} scale
- * @param {number} steps
  */
-export function pdfZoomStep(scale, steps) {
+export function pdfZoomStep(scale: number, steps: number) {
   // Stryker disable next-line EqualityOperator: with 0 steps the loop below never runs
   const delta = steps > 0 ? PDF_ZOOM_STEP : 1 / PDF_ZOOM_STEP;
   // Stryker disable next-line EqualityOperator: with 0 steps the loop below never runs
@@ -210,9 +219,8 @@ export function pdfZoomStep(scale, steps) {
 
 /**
  * The scale `{n}=` sets: n percent, or 100 % without a count.
- * @param {number} count
  */
-export function pdfZoomPercent(count) {
+export function pdfZoomPercent(count: number) {
   return clamp(count > 0 ? count / 100 : 1, PDF_ZOOM_MIN, PDF_ZOOM_MAX);
 }
 
@@ -220,12 +228,14 @@ export function pdfZoomPercent(count) {
  * Dual page (decision 8). `dual` (`d`) toggles one page and the last spread; `first_alone` (`D`)
  * swaps the spread that puts the first page alone (`EVEN`, zathura's first-page-column "1:2")
  * and the one that pairs it with the second (`ODD`), and shows two pages, so the change is seen.
- * @param {"dual" | "first_alone"} op
- * @param {number} mode  pdf.js's spreadMode now
- * @param {number} last  the spread `d` returns to
- * @returns {{ mode: number, last: number }}
+ * @param mode pdf.js's spreadMode now
+ * @param last the spread `d` returns to
  */
-export function pdfSpread(op, mode, last) {
+export function pdfSpread(
+  op: "dual" | "first_alone",
+  mode: number,
+  last: number,
+): { mode: number; last: number } {
   const { NONE, ODD, EVEN } = PDF_SPREAD;
   const two = mode === ODD || mode === EVEN ? mode : NONE;
   const back = last === ODD ? ODD : EVEN;
@@ -236,23 +246,20 @@ export function pdfSpread(op, mode, last) {
 
 /**
  * `w`: one page at a time (pdf.js's `PAGE` scroll mode), or back to the mode before it.
- * @param {number} mode      pdf.js's scrollMode now
- * @param {number} previous  the mode `w` returns to
- * @returns {{ mode: number, previous: number }}
+ * @param mode pdf.js's scrollMode now
+ * @param previous the mode `w` returns to
  */
-export function pdfScrollMode(mode, previous) {
+export function pdfScrollMode(mode: number, previous: number): { mode: number; previous: number } {
   const { VERTICAL, PAGE } = PDF_SCROLL;
   if (mode !== PAGE) return { mode: PAGE, previous: mode };
-  const known = /** @type {number[]} */ (Object.values(PDF_SCROLL)).includes(previous);
+  const known = Object.values<number>(PDF_SCROLL).includes(previous);
   return { mode: known && previous !== PAGE ? previous : VERTICAL, previous: PAGE };
 }
 
 /**
  * `r`: the rotation after turning the pages 90 degrees clockwise `count` times (0 is once).
- * @param {number} rotation
- * @param {number} count
  */
-export function pdfRotation(rotation, count) {
+export function pdfRotation(rotation: number, count: number) {
   return (((rotation + 90 * (count > 0 ? count : 1)) % 360) + 360) % 360;
 }
 
@@ -293,13 +300,11 @@ const MAX_OP_N = PDF_MAX_PAGES * 10;
  * An operation message, or null unless it is exactly `{ op, n }` with a known name and a bounded
  * integer, or `{ op: "go", n, at }` with a position (V7). The adapter checks every message with
  * it before touching pdf.js.
- * @param {unknown} raw
- * @returns {{ op: string, n: number, at?: PdfPosition } | null}
  */
-export function parsePdfOp(raw) {
+export function parsePdfOp(raw: unknown): { op: string; n: number; at?: PdfPosition } | null {
   if (!raw || typeof raw !== "object") return null;
   const keys = Object.keys(raw);
-  const { op, n, at } = /** @type {Record<string, unknown>} */ (raw);
+  const { op, n, at } = raw as Record<string, unknown>;
   // `go` alone carries a position: four more numbers, never anything else (V7).
   const want = op === "go" ? 3 : 2;
   if (keys.length !== want || !keys.includes("op") || !keys.includes("n")) return null;
@@ -315,27 +320,24 @@ export function parsePdfOp(raw) {
 /**
  * A place in a document as pdf.js's view reports it: the page, the point of the page at the
  * view's top left in PDF units, and the scale (1 is 100 %).
- * @typedef {{ page: number, left: number, top: number, scale: number }} PdfPosition
  */
+export type PdfPosition = { page: number; left: number; top: number; scale: number };
 
 /** PDF units past this are on no page: a page is at most 14,400 units a side (ISO 32000). */
 const MAX_PDF_UNITS = 1e6;
 
-/** @param {unknown} v @returns {v is number} */
-const finiteIn = (v, /** @type {number} */ lo, /** @type {number} */ hi) =>
+const finiteIn = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
 /**
  * A position from the viewer (where a mark is set) or for it (going back to one), or null
  * unless it is exactly the four bounded numbers.
- * @param {unknown} raw
- * @returns {PdfPosition | null}
  */
-export function parsePdfPosition(raw) {
+export function parsePdfPosition(raw: unknown): PdfPosition | null {
   if (!raw || typeof raw !== "object") return null;
   const keys = Object.keys(raw);
   if (keys.length !== 4) return null;
-  const { page, left, top, scale } = /** @type {Record<string, unknown>} */ (raw);
+  const { page, left, top, scale } = raw as Record<string, unknown>;
   if (!intIn(page, 1, PDF_MAX_PAGES)) return null;
   if (!finiteIn(left, -MAX_PDF_UNITS, MAX_PDF_UNITS)) return null;
   if (!finiteIn(top, -MAX_PDF_UNITS, MAX_PDF_UNITS)) return null;
@@ -345,19 +347,16 @@ export function parsePdfPosition(raw) {
 
 /**
  * Whether `c` names a mark: one ASCII letter or digit, as zathura's marks are.
- * @param {string} c
  */
-export function isPdfMarkChar(c) {
+export function isPdfMarkChar(c: string) {
   return typeof c === "string" && /^[A-Za-z0-9]$/.test(c);
 }
 
 /**
  * The document a mark belongs to: its URL without the fragment, which pdf.js changes as the
  * view moves; null for something that is not a URL.
- * @param {string} url
- * @returns {string | null}
  */
-export function pdfDocumentKey(url) {
+export function pdfDocumentKey(url: string): string | null {
   const parsed = URL.parse(url);
   if (!parsed) return null;
   parsed.hash = "";

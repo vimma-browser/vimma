@@ -12,25 +12,37 @@
 /**
  * One element as the child sees it. `parent` is the index of its parent element's descriptor
  * in the same list (-1 for none); the list is in document order, ancestors first.
- * @typedef {object} BlockDescriptor
- * @property {number} parent
- * @property {string} tag  localName
- * @property {string} [role]  the `role` attribute
- * @property {string} [display]  computed `display`, where `needsBlockText` asked for it
- * @property {boolean} [hidden]  the `hidden` attribute
- * @property {boolean} [ariaHidden]  `aria-hidden="true"`
- * @property {boolean} [editable]  inside or the host of a contenteditable region
- * @property {boolean} [directText]  a direct text child with a visible character
- * @property {boolean} [text]  visible text anywhere inside
- * @property {boolean} [host]  the step to `parent` leaves a shadow root for its host
- * @property {boolean} [onScreen]  has a box in the viewport: only these get labels
- * @property {number} [textLength]  for the walks: the length of its text
  */
+export type BlockDescriptor = {
+  parent: number;
+  /** localName */
+  tag: string;
+  /** the `role` attribute */
+  role?: string;
+  /** computed `display`, where `needsBlockText` asked for it */
+  display?: string;
+  /** the `hidden` attribute */
+  hidden?: boolean;
+  /** `aria-hidden="true"` */
+  ariaHidden?: boolean;
+  /** inside or the host of a contenteditable region */
+  editable?: boolean;
+  /** a direct text child with a visible character */
+  directText?: boolean;
+  /** visible text anywhere inside */
+  text?: boolean;
+  /** the step to `parent` leaves a shadow root for its host */
+  host?: boolean;
+  /** has a box in the viewport: only these get labels */
+  onScreen?: boolean;
+  /** for the walks: the length of its text */
+  textLength?: number;
+};
 
-/** @typedef {"paragraph" | "heading" | "list item" | "quote" | "code" | "cell" | "caption" | "block"} BlockKind */
+export type BlockKind =
+  "paragraph" | "heading" | "list item" | "quote" | "code" | "cell" | "caption" | "block";
 
-/** @type {readonly BlockKind[]} */
-export const BLOCK_KINDS = Object.freeze([
+export const BLOCK_KINDS: readonly BlockKind[] = Object.freeze([
   "paragraph",
   "heading",
   "list item",
@@ -41,12 +53,9 @@ export const BLOCK_KINDS = Object.freeze([
   "block",
 ]);
 
-/** @type {ReadonlyMap<string, BlockKind>} */
-const BY_TAG = new Map([
+const BY_TAG: ReadonlyMap<string, BlockKind> = new Map<string, BlockKind>([
   ["p", "paragraph"],
-  ...["h1", "h2", "h3", "h4", "h5", "h6"].map(
-    (h) => /** @type {[string, BlockKind]} */ ([h, "heading"]),
-  ),
+  ...["h1", "h2", "h3", "h4", "h5", "h6"].map((h): [string, BlockKind] => [h, "heading"]),
   ["li", "list item"],
   ["dt", "list item"],
   ["dd", "list item"],
@@ -60,8 +69,7 @@ const BY_TAG = new Map([
   ["address", "block"],
 ]);
 
-/** @type {ReadonlyMap<string, BlockKind>} */
-const BY_ROLE = new Map([
+const BY_ROLE: ReadonlyMap<string, BlockKind> = new Map<string, BlockKind>([
   ["paragraph", "paragraph"],
   ["heading", "heading"],
   ["listitem", "list item"],
@@ -110,8 +118,7 @@ const NEVER_SELF = new Set([
 ]);
 
 /** The text model's notion of a block (actors/text-model.mjs): not inline, contents or ruby. */
-/** @param {string | undefined} display */
-const blockLevel = (display) =>
+const blockLevel = (display: string | undefined) =>
   typeof display === "string" &&
   display !== "" &&
   display !== "inline" &&
@@ -119,17 +126,15 @@ const blockLevel = (display) =>
   display !== "none" &&
   !display.startsWith("ruby");
 
-/** @param {BlockDescriptor} d */
-const excludes = (d) =>
+const excludes = (d: BlockDescriptor) =>
   NEVER_INSIDE.has(d.tag) || d.hidden === true || d.ariaHidden === true || d.editable === true;
 
 /**
  * Whether the child has to read this element's text and display before `classifyBlock` can
  * decide: a tag or role block. A generic element needs `directText` first, and its display
  * only when it has one.
- * @param {BlockDescriptor} d
  */
-export function needsBlockText(d) {
+export function needsBlockText(d: BlockDescriptor) {
   if (excludes(d) || NEVER_SELF.has(d.tag)) return false;
   return BY_TAG.has(d.tag) || (d.role !== undefined && BY_ROLE.has(d.role));
 }
@@ -137,10 +142,8 @@ export function needsBlockText(d) {
 /**
  * The kind of block this element is on its own, or null. Ancestors (exclusion, atomic code)
  * and descendants (innermost wins) are `pickBlocks`' part.
- * @param {BlockDescriptor} d
- * @returns {BlockKind | null}
  */
-export function classifyBlock(d) {
+export function classifyBlock(d: BlockDescriptor): BlockKind | null {
   if (excludes(d) || NEVER_SELF.has(d.tag)) return null;
   const byTag = BY_TAG.get(d.tag);
   if (byTag) return d.text ? byTag : null;
@@ -158,43 +161,39 @@ export function classifyBlock(d) {
 /**
  * Code blocks and table captions are one block however they are built: a highlighter's
  * per-line `div`s give one label for the block, not one per line.
- * @param {BlockDescriptor} d
- * @param {BlockKind | null} kind
  */
-const atomic = (d, kind) =>
+const atomic = (d: BlockDescriptor, kind: BlockKind | null) =>
   kind !== null && (kind === "code" || d.tag === "caption" || d.role === "caption");
 
 /**
  * The blocks that get a label: on screen, not inside an excluded element or an atomic block,
  * and with no other such block inside them (innermost wins: an `li` holding two `p` gets two
  * labels, not three). In descriptor order.
- * @param {readonly BlockDescriptor[]} descs
- * @returns {{ index: number, kind: BlockKind }[]}
  */
-export function pickBlocks(descs) {
+export function pickBlocks(
+  descs: readonly BlockDescriptor[],
+): { index: number; kind: BlockKind }[] {
   const n = descs.length;
   // Stryker disable next-line ArrayDeclaration: the loop below sets every index before it is read
-  /** @type {(BlockKind | null)[]} */
-  const kinds = new Array(n).fill(null);
+  /** The kind of each descriptor, null where it is no block. */
+  const kinds: (BlockKind | null)[] = new Array(n).fill(null);
   // Stryker disable next-line ArrayDeclaration,BooleanLiteral: the loop below sets every index
   // before it is read
   /** Excluded, or inside an excluded element or an atomic block. */
   const shut = new Array(n).fill(false);
   /** A valid parent link: earlier in the list, so no descriptor list can make a loop. */
-  /** @param {number} i */
-  const parentOf = (i) => {
-    const p = /** @type {BlockDescriptor} */ (descs[i]).parent;
+  const parentOf = (i: number) => {
+    const p = descs[i]!.parent;
     return Number.isInteger(p) && p >= 0 && p < i ? p : -1;
   };
   for (let i = 0; i < n; i++) {
-    const d = /** @type {BlockDescriptor} */ (descs[i]);
+    const d = descs[i]!;
     const p = parentOf(i);
-    const sealed =
-      p >= 0 && (shut[p] || atomic(/** @type {BlockDescriptor} */ (descs[p]), kinds[p] ?? null));
+    const sealed = p >= 0 && (shut[p] || atomic(descs[p]!, kinds[p] ?? null));
     shut[i] = sealed || excludes(d);
     kinds[i] = sealed ? null : classifyBlock(d);
   }
-  const eligible = (/** @type {number} */ i) =>
+  const eligible = (i: number) =>
     // Stryker disable next-line OptionalChaining: i is always an index of descs
     kinds[i] !== null && !shut[i] && descs[i]?.onScreen === true;
   // Stryker disable next-line ArrayDeclaration: an unset index reads as false
@@ -203,11 +202,9 @@ export function pickBlocks(descs) {
     if (!eligible(i)) continue;
     for (let p = parentOf(i); p >= 0 && !hasInner[p]; p = parentOf(p)) hasInner[p] = true;
   }
-  /** @type {{ index: number, kind: BlockKind }[]} */
-  const out = [];
+  const out: { index: number; kind: BlockKind }[] = [];
   for (let i = 0; i < n; i++) {
-    if (eligible(i) && !hasInner[i])
-      out.push({ index: i, kind: /** @type {BlockKind} */ (kinds[i]) });
+    if (eligible(i) && !hasInner[i]) out.push({ index: i, kind: kinds[i]! });
   }
   return out;
 }
@@ -216,11 +213,9 @@ export function pickBlocks(descs) {
  * `+`: the nearest block-level ancestor that holds more text than `index`, below `body`. A
  * shadow host is crossed only when it is block-level itself; `body` ends the walk, so in a
  * frame `+` never climbs into the parent document.
- * @param {readonly BlockDescriptor[]} descs
- * @param {number} index
- * @returns {number} the ancestor's index, or -1
+ * @returns the ancestor's index, or -1
  */
-export function parentBlock(descs, index) {
+export function parentBlock(descs: readonly BlockDescriptor[], index: number): number {
   const start = descs[index];
   if (!start) return -1;
   const length = start.textLength ?? 0;
@@ -241,26 +236,19 @@ export function parentBlock(descs, index) {
 
 /**
  * `-` when `+` left no way back: the first block inside `index`, in document order.
- * @param {readonly BlockDescriptor[]} descs
- * @param {number} index
- * @returns {number} the block's index, or -1
+ * @returns the block's index, or -1
  */
-export function childBlock(descs, index) {
+export function childBlock(descs: readonly BlockDescriptor[], index: number): number {
   // Stryker disable next-line EqualityOperator: past the end, within() finds no parent, and the
   // loop goes on
   for (let i = index + 1; i < descs.length; i++) {
     if (!within(descs, i, index)) continue;
-    if (classifyBlock(/** @type {BlockDescriptor} */ (descs[i])) !== null) return i;
+    if (classifyBlock(descs[i]!) !== null) return i;
   }
   return -1;
 }
 
-/**
- * @param {readonly BlockDescriptor[]} descs
- * @param {number} i
- * @param {number} ancestor
- */
-function within(descs, i, ancestor) {
+function within(descs: readonly BlockDescriptor[], i: number, ancestor: number) {
   for (let p = descs[i]?.parent ?? -1, steps = 0; p >= 0 && steps < descs.length; steps++) {
     if (p === ancestor) return true;
     p = descs[p]?.parent ?? -1;
@@ -273,12 +261,14 @@ function within(descs, i, ancestor) {
  * order, as `pickBlocks` picks them from a list describing the whole document (`onScreen` then
  * meaning rendered). A block reached with `+` is left whole: `j` goes past its end, `k` never
  * lands inside it or on one around it. Past the last block it stops there; -1 for none.
- * @param {readonly BlockDescriptor[]} descs
- * @param {number} index
- * @param {number} step  a count, negative for `k`
- * @returns {number} the block's index, or -1
+ * @param step a count, negative for `k`
+ * @returns the block's index, or -1
  */
-export function adjacentBlock(descs, index, step) {
+export function adjacentBlock(
+  descs: readonly BlockDescriptor[],
+  index: number,
+  step: number,
+): number {
   if (!descs[index] || !Number.isInteger(step) || step === 0) return -1;
   const picked = pickBlocks(descs).map((b) => b.index);
   // Stryker disable next-line EqualityOperator: a step of 0 returned above
@@ -301,25 +291,22 @@ export function adjacentBlock(descs, index, step) {
  * in element `index`, from the element's own descriptor and its ancestors'. The innermost block
  * wins, as for labels, except that a code block or caption around it is taken whole; inside an
  * excluded element (a field, an editable region, an `aria-hidden` part) there is none.
- * @param {readonly BlockDescriptor[]} descs
- * @param {number} index
- * @returns {number} the block's index, or -1
+ * @returns the block's index, or -1
  */
-export function blockAround(descs, index) {
-  /** @type {number[]} */
-  const path = [];
+export function blockAround(descs: readonly BlockDescriptor[], index: number): number {
+  const path: number[] = [];
   // A bound on the steps, and parents earlier in the list: a list from a content process could
   // link in a circle.
   for (let i = index; i >= 0 && descs[i] && path.length < descs.length;) {
     path.unshift(i);
-    const p = /** @type {BlockDescriptor} */ (descs[i]).parent;
+    const p = descs[i]!.parent;
     // Stryker disable next-line EqualityOperator: a descriptor its own parent repeats in the path,
     // and the walk below finds the same block
     i = Number.isInteger(p) && p < i ? p : -1;
   }
   let found = -1;
   for (const i of path) {
-    const d = /** @type {BlockDescriptor} */ (descs[i]);
+    const d = descs[i]!;
     if (excludes(d)) return -1;
     const kind = classifyBlock(d);
     if (kind === null) continue;
@@ -333,13 +320,17 @@ export function blockAround(descs, index) {
  * `ip` / `ap` (decision 11): `ip` is `blockAround`; `ap` is the same, then, while the selection
  * already covers that block, the parent block `+` would reach, as Vim's repeated `ap` extends.
  * At the outermost block `ap` keeps it.
- * @param {readonly BlockDescriptor[]} descs
- * @param {number} index  the element holding the caret
- * @param {boolean} around  `ap`
- * @param {(block: number) => boolean} covers  whether the selection holds all of that block
- * @returns {number} the block's index, or -1
+ * @param index the element holding the caret
+ * @param around `ap`
+ * @param covers whether the selection holds all of that block
+ * @returns the block's index, or -1
  */
-export function blockObject(descs, index, around, covers) {
+export function blockObject(
+  descs: readonly BlockDescriptor[],
+  index: number,
+  around: boolean,
+  covers: (block: number) => boolean,
+): number {
   let block = blockAround(descs, index);
   if (!around) return block;
   // Stryker disable next-line ConditionalExpression,LogicalOperator,UpdateOperator: parentBlock

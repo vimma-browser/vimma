@@ -8,14 +8,18 @@
  * pick. The content actor finds the areas; the parent merges the frames.
  */
 
-/** @import { Rect } from "./hints.ts" */
+import type { Rect } from "./hints.ts";
+
 /**
  * One frame's areas, in its viewport's CSS pixels (`viewport`: its size): `current` is the one
  * the scroll keys move in that frame now, `chosen` the one `gs` or a click chose there. `frames`: its visible subframes,
  * by browsing context id, with their viewports.
- * @typedef {{ viewport: Rect, areas: { rect: Rect, current: boolean, chosen: boolean }[],
- *   frames: { id: number, rect: Rect }[] }} ScrollAreasReply
  */
+export type ScrollAreasReply = {
+  viewport: Rect;
+  areas: { rect: Rect; current: boolean; chosen: boolean }[];
+  frames: { id: number; rect: Rect }[];
+};
 
 /** An area that shows less than this share of the top viewport is no area. */
 export const SCROLL_AREA_MIN_SHARE = 0.1;
@@ -24,16 +28,11 @@ export const SCROLL_AREA_MAX_PER_FRAME = 32;
 /** At most this many subframes per frame are asked for theirs. */
 export const SCROLL_AREA_MAX_FRAMES = 16;
 
-/** @param {unknown} v @returns {v is number} */
-const finite = (v) => typeof v === "number" && Number.isFinite(v);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-/**
- * @param {unknown} v
- * @returns {Rect | null}
- */
-function parseRect(v) {
+function parseRect(v: unknown): Rect | null {
   if (typeof v !== "object" || v === null) return null;
-  const { x, y, width, height } = /** @type {Record<string, unknown>} */ (v);
+  const { x, y, width, height } = v as Record<string, unknown>;
   if (!finite(x) || !finite(y) || !finite(width) || !finite(height)) return null;
   if (width < 0 || height < 0) return null;
   return { x, y, width, height };
@@ -43,21 +42,18 @@ function parseRect(v) {
  * A frame's reply to `Vimma:ScrollAreas`, from a content process that may be compromised: a
  * fresh, checked copy, cut to the caps, with at most one area current and one chosen; null
  * when anything in it is malformed.
- * @param {unknown} raw
- * @returns {ScrollAreasReply | null}
  */
-export function parseScrollAreasReply(raw) {
+export function parseScrollAreasReply(raw: unknown): ScrollAreasReply | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { viewport, areas, frames } = /** @type {Record<string, unknown>} */ (raw);
+  const { viewport, areas, frames } = raw as Record<string, unknown>;
   const view = parseRect(viewport);
   if (!view || !Array.isArray(areas) || !Array.isArray(frames)) return null;
-  /** @type {ScrollAreasReply} */
-  const out = { viewport: view, areas: [], frames: [] };
+  const out: ScrollAreasReply = { viewport: view, areas: [], frames: [] };
   let current = false;
   let chosen = false;
   for (const a of areas.slice(0, SCROLL_AREA_MAX_PER_FRAME)) {
     if (typeof a !== "object" || a === null) return null;
-    const r = /** @type {Record<string, unknown>} */ (a);
+    const r = a as Record<string, unknown>;
     const rect = parseRect(r.rect);
     if (!rect || typeof r.current !== "boolean" || typeof r.chosen !== "boolean") return null;
     out.areas.push({ rect, current: r.current && !current, chosen: r.chosen && !chosen });
@@ -66,10 +62,10 @@ export function parseScrollAreasReply(raw) {
   }
   for (const f of frames.slice(0, SCROLL_AREA_MAX_FRAMES)) {
     if (typeof f !== "object" || f === null) return null;
-    const r = /** @type {Record<string, unknown>} */ (f);
+    const r = f as Record<string, unknown>;
     const rect = parseRect(r.rect);
     if (!rect || !Number.isSafeInteger(r.id)) return null;
-    out.frames.push({ id: /** @type {number} */ (r.id), rect });
+    out.frames.push({ id: r.id as number, rect });
   }
   return out;
 }
@@ -81,15 +77,13 @@ export function parseScrollAreasReply(raw) {
  * short list or a code block in the text is passed over. Rects are in the top frame's CSS
  * pixels; `frame` tells which frame an area is from (areas of different frames may share a box:
  * a page that scrolls under a frame covering it).
- * @template {{ rect: Rect, frame?: unknown }} T
- * @param {readonly T[]} areas
- * @param {{ width: number, height: number }} viewport
- * @returns {T[]}
  */
-export function orderScrollAreas(areas, viewport) {
+export function orderScrollAreas<T extends { rect: Rect; frame?: unknown }>(
+  areas: readonly T[],
+  viewport: { width: number; height: number },
+): T[] {
   const whole = viewport.width * viewport.height;
-  /** @param {Rect} r */
-  const shown = (r) => {
+  const shown = (r: Rect) => {
     const w = Math.min(r.x + r.width, viewport.width) - Math.max(r.x, 0);
     const h = Math.min(r.y + r.height, viewport.height) - Math.max(r.y, 0);
     // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: one side
@@ -97,10 +91,8 @@ export function orderScrollAreas(areas, viewport) {
     // negative needs the check
     return w > 0 && h > 0 ? w * h : 0;
   };
-  /** @type {{ rect: Rect, frame?: unknown }[]} */
-  const kept = [];
-  /** @param {{ rect: Rect, frame?: unknown }} a */
-  const fresh = (a) => {
+  const kept: { rect: Rect; frame?: unknown }[] = [];
+  const fresh = (a: { rect: Rect; frame?: unknown }) => {
     const r = a.rect;
     const same = kept.some(
       ({ rect: k, frame }) =>
@@ -138,11 +130,12 @@ export function orderScrollAreas(areas, viewport) {
 /**
  * Which of the ordered areas the scroll keys move now: the chosen one, else the current one of
  * the first frame the scroll keys try (`frameOrder`: the focused subframe, then the top frame).
- * @param {readonly { frame: number, current: boolean, chosen: boolean }[]} areas
- * @param {readonly number[]} frameOrder
- * @returns {number} its index, or -1
+ * @returns its index, or -1
  */
-export function currentScrollArea(areas, frameOrder) {
+export function currentScrollArea(
+  areas: readonly { frame: number; current: boolean; chosen: boolean }[],
+  frameOrder: readonly number[],
+): number {
   const chosen = areas.findIndex((a) => a.chosen);
   if (chosen >= 0) return chosen;
   for (const frame of frameOrder) {
@@ -156,10 +149,18 @@ export function currentScrollArea(areas, frameOrder) {
  * The area `gs` (direction 1) or `gS` (-1) goes to: the next or previous one, wrapping, or with
  * a count the Nth from the first, whichever the direction. Null when there is none: no areas,
  * or a count past the last, which leaves the target where it is.
- * @param {{ length: number, current: number, direction: 1 | -1, count?: number | null }} at
- * @returns {number | null}
  */
-export function nextScrollArea({ length, current, direction, count = null }) {
+export function nextScrollArea({
+  length,
+  current,
+  direction,
+  count = null,
+}: {
+  length: number;
+  current: number;
+  direction: 1 | -1;
+  count?: number | null;
+}): number | null {
   if (!(length > 0)) return null;
   if (count != null) return count >= 1 && count <= length ? count - 1 : null;
   if (current < 0 || current >= length) return direction > 0 ? 0 : length - 1;
