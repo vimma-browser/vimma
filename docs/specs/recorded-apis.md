@@ -7,7 +7,7 @@ with drift, the daily caps and the age, and the sign-in question of behaviour 41
 derived values fetched fresh for each call, and a kept service recorded again with its diff; a
 recording an agent asks for, behaviours 46 to 55 (Delivery 6); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 72 (Delivery 7), with decisions 53 and
-56 to 72. The last pull request removed `vimma.feature.api_record`, so the feature is on in every
+56 to 73. The last pull request removed `vimma.feature.api_record`, so the feature is on in every
 build. The OpenAPI export is no part of this spec: it is
 [#1940](https://github.com/vimma-browser/vimma/issues/1940) and
 [recorded-api-export](recorded-api-export.md), decision 10) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
@@ -113,7 +113,7 @@ force.
    conversation's own (M80), so the refusal that the tab is not in the agent workspace is
    said only of a tab outside them; decision 36. Since changed again: `:api record` with no
    name records the kept recorded service of the tab's site again, or takes the name from the
-   site, and the refusal outside the agent containers names `:ws agent`; decision 72.)
+   site, and the refusal outside the agent containers names `:ws agent`; decision 73.)
 2. Before the recording starts, Vimma shows a notice in its own interface and takes `y` or
    `n`:
 
@@ -123,7 +123,7 @@ force.
    ```
 
    (Since changed: the notice says that a few values the site sends every time are kept
-   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 72.)
+   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 73.)
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
@@ -255,7 +255,8 @@ force.
     telemetry writes and what the recording did not cover; behaviours 58, 66 and 69. Since
     changed again: a seen list that no service file holds also waits in the profile and comes
     back after a restart, for 7 days after its stop, and `:api remove <name>` asks before it
-    forgets one; decision 67.)
+    forgets one; decision 67. Since changed again: a stop that saw no operation holds no seen
+    list; decision 72.)
 
     (Since changed: a row of the view leads with the method and the path, as behaviour 17's
     question names an operation, and ends with the id, `operation  GET /api/basket · read ·
@@ -1052,7 +1053,7 @@ the agent containers of decision 36.
     ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
-    (Since changed: the sentences of behaviour 2, in the words of decision 72.)
+    (Since changed: the sentences of behaviour 2, in the words of decision 73.)
 
     Nothing is observed before the `y`. The `y` makes and lengthens no grant, and a count,
     `a`, `m` and `x` are no answer to it. The question is a checkpoint: a conversation's
@@ -1480,7 +1481,7 @@ value is kept.
     Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
-    (Since changed: the risk first, and what is kept in a person's words; decision 72.)
+    (Since changed: the risk first, and what is kept in a person's words; decision 73.)
 
 63. A parameter's value may be derived as a header's is (behaviour 27). A query parameter, a
     path parameter (`{p1}`), a top-level field of a JSON object body or a field of a form
@@ -3925,7 +3926,30 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     same length and still asks the user to tell live keys from dead ones; and dropping the
     refusals of keys the hint leaves out, because a key pressed out of habit should say why.
 
-72. **Starting a recording says the next step, and `:api record` needs no name.** A first
+72. **A recording that saw no operation leaves nothing behind.** On Tokmanni, whose search
+    goes to another company's host, a recording saw no operation; its stop read
+    `no operation seen (:api lists them)`, `:api` then listed `tokmanni` with 0 operations as
+    `recorded, not kept`, the status bar showed `○ tokmanni not kept`, a waiting file was
+    written, and `vimma_api_find` offered the agent a proposal of nothing. Each of those asks
+    the user or an agent to act on a list that holds nothing to act on. So a stop that saw no
+    operation holds no seen list: no mark, no waiting file, no row in `:api`, and nothing for
+    an agent to propose. Its notice says what it did see, as before, and ends
+    `nothing to keep` in place of `(:api lists them)`:
+
+    ```text
+    recording shop stopped: no operation seen · 6 replies were page data, not JSON · 9 requests went to search.example, which a recording does not cover · nothing to keep
+    ```
+
+    An earlier seen list of the same name, which this recording would have replaced, stays,
+    because nothing replaced it, and keeps its `○ shop not kept` mark, which is that list's;
+    the empty stop neither counts its operations nor asks behaviour 30's question about a kept
+    service of the name, because there is nothing new to compare. An agent's stop result already says
+    `no operation seen. Do the task on the site's pages.` and is unchanged. Rejected: keeping
+    the empty list for its counts of what was not covered, because the notice and the agent's
+    stop result already carry them, and a list kept only to show counts read as a recording
+    to keep.
+
+73. **Starting a recording says the next step, and `:api record` needs no name.** A first
     recording met four dead ends: the refusal in another workspace said where to record but not
     how to get there; `:api record` alone answered with the grammar of a name; the question was
     two sentences of Vimma's own terms with the risk last; and the start's notice said how to

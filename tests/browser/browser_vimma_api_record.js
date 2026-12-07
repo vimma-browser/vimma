@@ -40,7 +40,7 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 
-// Decision 72: the risk first, then what is kept in a person's words.
+// Decision 73: the risk first, then what is kept in a person's words.
 const SENTENCES =
   "The site may not allow automated use and may restrict your account. Vimma keeps how its " +
   "requests are built, and of their values only fixed ones such as a store's id, which you see " +
@@ -89,7 +89,7 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
   await withShopRecording("", async ({ dir }) => {
     const shop = await openShop();
 
-    // Decision 72: the refusal names the way to the agent workspace.
+    // Decision 73: the refusal names the way to the agent workspace.
     const elsewhere =
       "this tab is not in the agent workspace. :ws agent, open the site there, then record";
     Assert.equal(refusal(), elsewhere, "a tab of the user's own workspace");
@@ -144,7 +144,7 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
       "the name shop is taken by apis/shop.toml: choose another name",
       "a published service's name",
     );
-    // Decision 72: a name from the site that another service holds is refused, never changed.
+    // Decision 73: a name from the site that another service holds is refused, never changed.
     await IOUtils.writeUTF8(
       PathUtils.join(apis, "example.toml"),
       'spec = "https://example.com/openapi.json"\nbase = "https://example.com"\n',
@@ -275,10 +275,50 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
     // Forgotten, as `:api remove` forgets it, it has no mark.
     ApiRecorder.forget("shop");
     await until(() => !shopStatusText().includes("not kept"), "a forgotten recording has no mark");
+
+    // Decision 72: a recording that saw nothing leaves nothing: no seen list, no mark, no
+    // waiting file, and its stop says so.
+    await startShopRecording(shop);
+    await typeShopCommand("api record stop");
+    await until(
+      () => shopNoticeText() === "recording shop stopped: no operation seen · nothing to keep",
+      "the stop says there is nothing to keep",
+    );
+    await until(() => !shopStatusText().includes("● rec"), "the running mark goes");
+    Assert.equal(ApiRecorder.seen("shop"), null, "no seen list");
+    Assert.ok(!shopStatusText().includes("not kept"), "no mark of a recording that waits");
+    await ApiRecorder.saved();
+    Assert.ok(
+      !(await IOUtils.exists(
+        PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings", "shop.json"),
+      )),
+      "no waiting file",
+    );
+
+    // Decision 72: an earlier list of the name, which it did not replace, still waits, and the
+    // stop that saw nothing neither counts its operations nor offers to keep them.
+    await startShopRecording(shop);
+    await shopCall(shop, "session");
+    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    ApiRecorder.stop();
+    await until(() => shopStatusText().includes("○ shop not kept"), "the earlier list waits");
+    await startShopRecording(shop);
+    await typeShopCommand("api record stop");
+    await until(
+      () => shopNoticeText() === "recording shop stopped: no operation seen · nothing to keep",
+      "the empty stop says so, not the earlier list's count",
+    );
+    Assert.deepEqual(
+      ApiRecorder.seen("shop")?.description.operations.map((op) => op.id),
+      ["get-api-session"],
+      "the earlier list stays",
+    );
+    await until(() => shopStatusText().includes("○ shop not kept"), "with its mark");
+    ApiRecorder.forget("shop");
   });
 });
 
-// Decision 72: `:api record` with no name asks with one from the tab's site, and `y` records
+// Decision 73: `:api record` with no name asks with one from the tab's site, and `y` records
 // under it.
 addShopTask(async function no_name_records_under_the_sites_name() {
   await installShop();
@@ -416,13 +456,15 @@ addShopTask(async function the_caps_stop_a_recording() {
     ApiRecorder.limits.minuteMs = 300;
     const shop = await openShop();
     await startShopRecording(shop);
-    const seen = await untilShopStopped();
-    Assert.equal(seen.reason, "time", "the time cap stopped it");
+    await until(() => !ApiRecorder.running, "the time cap stops it");
     await until(
       () =>
         shopNoticeText() ===
-        "recording shop stopped, it ran 2 minutes ([mcp] record_max_minutes): no operation seen",
+        "recording shop stopped, it ran 2 minutes ([mcp] record_max_minutes): no operation " +
+          "seen · nothing to keep",
       "the notice names the cap",
     );
+    // Decision 72: it saw nothing, so nothing waits.
+    Assert.equal(ApiRecorder.seen("shop"), null, "no seen list");
   });
 });

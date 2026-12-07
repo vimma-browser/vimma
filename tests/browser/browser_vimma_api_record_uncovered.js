@@ -223,22 +223,13 @@ addShopTask(async function a_search_host_is_named_before_busier_ones() {
     await until(() => shopNoticeText().startsWith("recording shop stopped"), "the stop's notice");
     Assert.equal(
       shopNoticeText(),
-      "recording shop stopped: no operation seen (:api lists them) · 4 requests went to " +
+      "recording shop stopped: no operation seen · 4 requests went to " +
         "example.net, 4 to test1.example.org, 1 to example.org and 3 elsewhere, which a " +
-        "recording does not cover",
+        "recording does not cover · nothing to keep",
       "the search's host is named, a busier one counted among the rest",
     );
-    const seen = await untilShopStopped();
-    Assert.deepEqual(
-      seen.description.notCovered,
-      {
-        pageData: 0,
-        hosts: { "example.org": 1, "example.net": 4, "test1.example.org": 4 },
-        elsewhere: 3,
-      },
-      "the seen list names the search's host first",
-    );
-    Assert.ok(!JSON.stringify(seen).includes(WORDS), "no search word is held");
+    // Decision 72: nothing was seen, so no seen list holds the counts the notice gave.
+    Assert.equal(ApiRecorder.seen("shop"), null, "no seen list waits");
     back();
   });
 });

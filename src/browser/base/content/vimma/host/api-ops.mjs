@@ -643,7 +643,7 @@ function askBase(name, base, say, ask) {
 }
 
 /**
- * `:api record [<name>]` (recorded-apis behaviours 1 and 2, decision 72): the refusals first,
+ * `:api record [<name>]` (recorded-apis behaviours 1 and 2, decision 73): the refusals first,
  * then the notice that says what a recording keeps, answered with `y` or `n`. Without a name the
  * check names it, and the question shows that name. `y` checks again, since the tab or the state
  * may have changed while the question waited, and starts only on the site asked about.
@@ -842,8 +842,9 @@ function stopRecording(say, choose) {
   const caps = ApiRecorder.caps;
   if (!running || !caps)
     return { text: "api record: no recording runs", error: true, ms: OUTCOME_MS };
-  ApiRecorder.stop("command");
-  const seen = ApiRecorder.seen(running.name)?.description;
+  // This stop's own list: after one that saw nothing (decision 72), an earlier list of the name
+  // may still wait, and it is neither this recording's count nor its diff.
+  const seen = ApiRecorder.stop("command")?.description;
   if (seen && choose) {
     askReplace(running.name, say, choose).catch((e) =>
       console.error("vimma: the recording's diff was not asked", e?.name),
@@ -856,7 +857,9 @@ function stopRecording(say, choose) {
       operations: seen?.operations.length ?? 0,
       excluded: seen?.excluded ?? running.excluded,
       telemetry: seen?.telemetry ?? running.telemetry,
-      notCovered: seen?.notCovered ?? null,
+      // A stop that saw no operation holds no seen list (decision 72): what it did not cover is
+      // the running recording's count.
+      notCovered: seen?.notCovered ?? running.notCovered ?? null,
       minutes: caps.minutes,
       requests: caps.requests,
     }),

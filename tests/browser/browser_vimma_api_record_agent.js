@@ -470,10 +470,12 @@ addShopTask(async function how_an_agents_recording_ends() {
     one.c.close();
     await until(
       () =>
-        shopNoticeText() === "recording shop stopped, its agent disconnected: no operation seen",
+        shopNoticeText() ===
+        "recording shop stopped, its agent disconnected: no operation seen · nothing to keep",
       "the connection's close stops it with its notice",
     );
-    Assert.equal(ApiRecorder.seen("shop")?.reason, "agent-gone");
+    // Decision 72: a recording that saw nothing leaves no seen list.
+    Assert.equal(ApiRecorder.seen("shop"), null, "nothing waits");
 
     const two = await running("user-stops");
     ApiRecorder.stop("command");

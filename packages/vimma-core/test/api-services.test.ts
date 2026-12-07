@@ -62,7 +62,7 @@ describe("parseApiCommand", () => {
     expect(parseApiCommand("record shop")).toEqual({ kind: "record", name: "shop" });
     expect(parseApiCommand("  record   my-shop2 ")).toEqual({ kind: "record", name: "my-shop2" });
     expect(parseApiCommand("record stop")).toEqual({ kind: "record-stop" });
-    // Decision 72: no name takes one from the tab's site.
+    // Decision 73: no name takes one from the tab's site.
     expect(parseApiCommand("record")).toEqual({ kind: "record", name: null });
     expect(parseApiCommand("  record ")).toEqual({ kind: "record", name: null });
     for (const text of ["record Shop", "record shop now", "record stop now", "record 1x"]) {
@@ -1121,7 +1121,7 @@ describe("the operations seen under only", () => {
 // says, with its reason for every stop but the command's.
 describe("the recording's question and stop notices", () => {
   test("the question names the site and the name, the risk first, then what is kept", () => {
-    // Decision 72: the risk first, and what is kept in a person's words.
+    // Decision 73: the risk first, and what is kept in a person's words.
     expect(recordQuestion("shop.example", "shop")).toBe(
       'Record shop.example as "shop"? The site may not allow automated use and may restrict ' +
         "your account. Vimma keeps how its requests are built, and of their values only fixed " +
@@ -1145,7 +1145,7 @@ describe("the recording's question and stop notices", () => {
     );
   });
 
-  // Decision 72: a name from the registrable domain, so that `:api record` alone is enough.
+  // Decision 73: a name from the registrable domain, so that `:api record` alone is enough.
   test("a recording's name from its site", () => {
     expect(recordName("k-ruoka.fi")).toBe("k-ruoka");
     expect(recordName("shop.example")).toBe("shop");
@@ -1190,10 +1190,11 @@ describe("the recording's question and stop notices", () => {
       "recording shop stopped: 9 operations seen, 2 requests not recorded (order or payment), " +
         `4 requests not recorded (telemetry)${keep}`,
     );
-    // Nothing to keep: the left-out requests are still listed in :api.
+    // Nothing to keep (decision 72): no seen list waits, so the stop says so and sends the
+    // user nowhere.
     expect(recordStopText({ ...base, operations: 0, telemetry: 1, reason: "command" })).toBe(
-      "recording shop stopped: no operation seen, 1 request not recorded (telemetry) " +
-        "(:api lists them)",
+      "recording shop stopped: no operation seen, 1 request not recorded (telemetry) · " +
+        "nothing to keep",
     );
     // Behaviour 69: what the recording did not cover, after the counts; the way to keep it last.
     expect(
@@ -1220,8 +1221,8 @@ describe("the recording's question and stop notices", () => {
       }),
     ).toBe(
       "recording shop stopped, it ran 30 minutes ([mcp] record_max_minutes): no operation seen " +
-        "(:api lists them) · 4 requests went to a.example, 3 to b.example, 2 to c.example and " +
-        "1 elsewhere, which a recording does not cover",
+        "· 4 requests went to a.example, 3 to b.example, 2 to c.example and " +
+        "1 elsewhere, which a recording does not cover · nothing to keep",
     );
     const why = {
       "tab-closed": "the tab it started on closed",
@@ -1241,7 +1242,10 @@ describe("the recording's question and stop notices", () => {
     );
     expect(recordStopText({ ...base, minutes: 1, reason: "time" })).toContain("it ran 1 minute ");
     expect(recordStopText({ ...base, operations: 0, reason: "command" })).toBe(
-      "recording shop stopped: no operation seen",
+      "recording shop stopped: no operation seen · nothing to keep",
+    );
+    expect(recordStopText({ ...base, operations: 0, reason: "quit" })).toBe(
+      "recording shop stopped, Vimma quit: no operation seen",
     );
   });
 });

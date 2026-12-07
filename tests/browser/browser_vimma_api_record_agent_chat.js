@@ -177,11 +177,14 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
       await yesToStart();
       await AgentChat.done(id);
       await until(() => !ApiRecorder.running, "the task's end stopped it");
-      Assert.equal(ApiRecorder.seen("shop")?.reason, "task-ended");
       await until(
-        () => shopNoticeText().startsWith("recording shop stopped, its agent's task ended"),
+        () =>
+          shopNoticeText() ===
+          "recording shop stopped, its agent's task ended: no operation seen · nothing to keep",
         "the task's end is told",
       );
+      // Decision 72: it saw nothing, so the earlier list of the name still waits.
+      Assert.equal(ApiRecorder.seen("shop")?.reason, "agent", "the earlier list stays");
 
       // A list of the name that the user records later is not the conversation's: a task
       // without the grant is offered no API tool for it (behaviour 45 covers one sent with Enter).
@@ -221,7 +224,13 @@ addShopTask(async function the_users_stop_of_the_task_ends_its_recording_at_once
       await until(() => held.size === 1, "the task's next request is held");
       AgentChat.stop(id);
       Assert.ok(!ApiRecorder.running, "stopped with the task, before its last step ends");
-      Assert.equal(ApiRecorder.seen("shop")?.reason, "task-ended");
+      Assert.equal(
+        shopNoticeText(),
+        "recording shop stopped, its agent's task ended: no operation seen · nothing to keep",
+        "the task's end is told",
+      );
+      // Decision 72: a recording that saw nothing leaves no seen list.
+      Assert.equal(ApiRecorder.seen("shop"), null, "nothing waits");
     } finally {
       await SpecialPowers.popPrefEnv();
       await tidyChat();

@@ -467,7 +467,7 @@ function allTabs() {
 }
 
 /**
- * The name of the kept recorded service of `site`, or null (decision 72): a new recording with no
+ * The name of the kept recorded service of `site`, or null (decision 73): a new recording with no
  * name records it again, and one under another name says it is kept. With several, the first by
  * file name, the order `:api` lists them in.
  * @param {string} site
@@ -1165,7 +1165,7 @@ export const ApiRecorder = {
    * window, MCP off, a recording already running, a tab outside every agent container (decision
    * 36: the agent workspace's own, or a conversation's), a page that is not https or is on a local
    * or unnamed host, and a name taken. Without a name, the kept recorded service of the tab's site
-   * is recorded again, or the site gives one (decision 72); `keptAs` names the kept service of the
+   * is recorded again, or the site gives one (decision 73); `keptAs` names the kept service of the
    * site that a recording under another name would sit beside.
    * @param {BrowserWindow} win @param {string | null} name
    * @returns {{ site: string, name: string, keptAs?: string } | { error: string }}
@@ -1185,7 +1185,7 @@ export const ApiRecorder = {
       };
     }
     const tab = win.gBrowser?.selectedTab;
-    // Decision 72: the user's refusal names the way to the agent workspace; an agent's tab is
+    // Decision 73: the user's refusal names the way to the agent workspace; an agent's tab is
     // always in an agent container, so checkTab's words stay for it.
     if (!tab || !isAgentContainer(tab.userContextId)) {
       return {
@@ -1270,10 +1270,12 @@ export const ApiRecorder = {
    * Stops the recording and keeps its shapes as a seen list; idempotent. Any reason but
    * "command" (and "quit", with no window left to read it) shows a notice that names it.
    * @param {StopReason} [reason]
+   * @returns {SeenRecording | null}  the seen list this stop held: null when no recording ran
+   *   or it saw no operation (decision 72), when an earlier list of the name may still wait
    */
   stop(reason = "command") {
     const r = recording;
-    if (!r) return;
+    if (!r) return null;
     recording = null;
     for (const undo of r.undo) {
       try {
@@ -1328,7 +1330,9 @@ export const ApiRecorder = {
     if ("error" in read) {
       // Not the error's text: it may quote a name the site sent.
       console.error("vimma: a recording's shapes did not make a description");
-    } else {
+    } else if (read.description.operations.length > 0) {
+      // Decision 72: a recording that saw nothing leaves no seen list, so no mark, no waiting
+      // file and no proposal; an earlier list of the name, which nothing replaced, stays.
       list = deepFreeze({
         name: r.name,
         site: r.site,
@@ -1376,13 +1380,15 @@ export const ApiRecorder = {
     }
     changed(r.name);
     // `:api record stop` asks the diff in its own window (host/api-ops.mjs); quit asks nothing.
-    if (reason !== "command" && reason !== "quit" && !("error" in read)) {
+    // A stop that held no list asks nothing: an earlier list of the name is not this one's.
+    if (reason !== "command" && reason !== "quit" && list) {
       try {
         if (deps?.host) deps.stopped?.(r.name, deps.host);
       } catch (e) {
         console.error("vimma: a recording's stop listener", /** @type {Error} */ (e)?.name);
       }
     }
+    return list;
   },
 
   /**

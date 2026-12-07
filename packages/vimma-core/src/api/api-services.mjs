@@ -152,7 +152,7 @@ export function parseApiCommand(text) {
   }
   if (verb === "set") return parseSet(text ?? "", name, rest);
   // recorded-apis behaviours 1 and 4. `stop` is the command, so no recording takes that name.
-  // Without a name the host takes one from the tab's site (decision 72).
+  // Without a name the host takes one from the tab's site (decision 73).
   if (verb === "record") {
     if (name === undefined) return { kind: "record", name: null };
     if (name === "stop" && !rest.length) return { kind: "record-stop" };
@@ -942,7 +942,7 @@ export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(co
 
 /**
  * The risk a recording carries and what it keeps (recorded-apis behaviours 2 and 62, decisions
- * 15 and 72): the two sentences of `:api record`'s notice, which an agent's start asks in the
+ * 15 and 73): the two sentences of `:api record`'s notice, which an agent's start asks in the
  * same words (behaviour 48, decision 30), so that the user learns one question. The risk comes
  * first, since it is the part to weigh before `y`.
  */
@@ -952,7 +952,7 @@ export const RECORD_SENTENCES =
   "see first.";
 
 /**
- * The notice before a recording starts (recorded-apis behaviours 2 and 62, decision 72),
+ * The notice before a recording starts (recorded-apis behaviours 2 and 62, decision 73),
  * answered with `y` or `n`; it says when the site is kept already under another name, since a
  * second service of one site is rarely what the user meant.
  * @param {string} site  the registrable domain of the current tab
@@ -967,7 +967,7 @@ export function recordQuestion(site, name, keptAs = null) {
 }
 
 /**
- * The notice once the user's `y` started a recording (recorded-apis decision 72): what to do on
+ * The notice once the user's `y` started a recording (recorded-apis decision 73): what to do on
  * the site, and to reload first, since the requests a page made before the start are not seen.
  * @param {string} name @param {string} site
  */
@@ -976,7 +976,7 @@ export const recordStartNotice = (name, site) =>
   "(search, open a product, add one to the basket) · :api record stop when done";
 
 /**
- * The name `:api record` takes when given none (recorded-apis decision 72): the registrable
+ * The name `:api record` takes when given none (recorded-apis decision 73): the registrable
  * domain's first label, `k-ruoka` for `k-ruoka.fi`, held to a service name (NAME).
  * @param {string} site  a registrable domain, in ASCII
  */
@@ -1018,7 +1018,7 @@ const STOP_REASONS = {
  * What a recording's stop says (recorded-apis behaviours 4, 8, 14 and 69): its reason unless the
  * user stopped it, the operations seen, the requests left out as ordering or paying, by number
  * only, what the recording did not cover, and, with operations seen, that they are not kept yet
- * and how to keep them.
+ * and how to keep them; without any, that there is nothing to keep (decision 72).
  * @param {{ name: string, reason: string, operations: number, excluded: number,
  *   telemetry?: number, notCovered?: NotCovered | null, minutes: number, requests: number }} stop
  *   `minutes` and `requests`: the caps it ran with; `telemetry`: the writes left out as
@@ -1059,8 +1059,10 @@ export function recordStopText({
           `it waits ${WAIT_DAYS} days`;
     return `${head}: ${parts.join(", ")}${tail}${keep}`;
   }
-  const listed = excluded > 0 || telemetry > 0 || uncovered ? " (:api lists them)" : "";
-  return `${head}: ${parts.join(", ")}${listed}${tail}`;
+  // Decision 72: a stop that saw nothing leaves no seen list, so nothing waits and `:api` has
+  // nothing to list; at quit nobody reads it.
+  const nothing = reason === "quit" ? "" : " · nothing to keep";
+  return `${head}: ${parts.join(", ")}${tail}${nothing}`;
 }
 
 /**
