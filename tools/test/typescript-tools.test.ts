@@ -200,6 +200,27 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     // runner, so Vitest's 5 s default fails it under load.
   }, 30_000);
 
+  // #1246: the root program, which checks the browser code, allows `.ts` specifiers so that it can
+  // read core's .ts sources through sync-core's .d.mts files; Firefox loads only JavaScript, so the
+  // browser code itself must never import a .ts file.
+  it("keeps .ts specifiers out of the code Firefox loads", () => {
+    const files = execFileSync("git", ["ls-files", "-z", "src/**/*.js", "src/**/*.mjs"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter(Boolean);
+    expect(files.length).toBeGreaterThan(100);
+    const TS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'][^"'\n]+\.ts["']/g;
+    const found = files.flatMap((file) =>
+      [...readFileSync(join(ROOT, file), "utf8").matchAll(TS_IMPORT)].map(
+        (m) => `${file}: ${m[0]}`,
+      ),
+    );
+    expect(found).toEqual([]);
+    expect('import { a } from "../core/a.ts";'.match(TS_IMPORT)).toHaveLength(1);
+  });
+
   it("reads the imports from the program, not from strings or comments", () => {
     const code = [
       'import type { T } from "./types.ts";',

@@ -572,6 +572,13 @@ describe("TypeScript core modules", () => {
         new RegExp(`sync-core: keys/k\\.ts:${line}:\\d+: .*not only blank`),
       );
     }
+    // Blanking half of a character outside the Basic Multilingual Plane leaves a lone surrogate,
+    // which would be written to disk as U+FFFD: a changed character, not a blank.
+    const emoji = 'export const e = "\u{1F600}";\n';
+    expect(
+      () => stripTypes(emoji, "keys/k.ts", (t) => t.replace("\uD83D", " ")),
+      "surrogate",
+    ).toThrow(/sync-core: keys\/k\.ts:1:\d+: .*not only blank/);
     // amaro itself moves text in some layouts (a return type on its own line before `=>`, a
     // type alias after a line with no semicolon); those are refused too, with a way out.
     for (const [text, line] of [
@@ -656,6 +663,12 @@ describe("TypeScript core modules", () => {
     expect(() => coreLayout(["keys/x.ts", "page/x.d.mts"])).toThrow(/core\/x\.d\.mts/);
   });
 
+  it("refuses a TypeScript file under vendor/, which would be copied without erasure", () => {
+    expect(() => flatCore(tree({ "vendor/lib/lib.ts": "export const v: number = 1;\n" }))).toThrow(
+      /sync-core: vendor\/lib\/lib\.ts: .*vendor/,
+    );
+  });
+
   it("flatCore skips declaration files and tests written in TypeScript", () => {
     const core = flatCore(
       tree({
@@ -688,12 +701,20 @@ describe("TypeScript core modules", () => {
     for (const source of [
       "export default function f(): void {}\n",
       "const a: number = 1;\nexport { a as default };\n",
+      'export { default } from "../page/b.mjs";\n',
+      'export { x, default as y } from "../page/b.mjs";\n',
     ]) {
-      const src = tree({ "keys/keys.ts": source });
+      const src = tree({
+        "keys/keys.ts": source,
+        "page/b.mjs": "export default 1;\nexport const x = 2;\n",
+      });
       expect(() => syncCore(src, tempDir("vimma-sync-core-out-")), source).toThrow(
         /sync-core: keys\/keys\.ts:\d+: .*default export.*export \*/,
       );
     }
+    // A name that only starts with "default" is not one.
+    const src = tree({ "keys/keys.ts": "const defaults = 1;\nexport { defaults };\n" });
+    expect(() => syncCore(src, tempDir("vimma-sync-core-out-"))).not.toThrow();
   });
 
   it("gives the program Node runs: amaro and node:module erase a module alike", async () => {

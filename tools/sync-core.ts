@@ -8,13 +8,13 @@
 // rewritten for the flat copy (rewriteSpecifiers); test/sync-core.test.ts checks both, and that
 // the copy differs from the package in nothing else. vendor/ keeps its own folder.
 //
-// A module may be TypeScript, `x.ts` (#1246, docs/adr/027-core-typescript-erased.md). Firefox loads only JavaScript, so its types
-// are erased: replaced with spaces (stripTypes), so the copy keeps the source's lines and columns
-// and a stack trace points into the .ts file without a source map. The erased text lands at
-// core/x.mjs, the name a .mjs module would have, and core/x.d.mts re-exports the .ts source, so the
-// browser code's tsc, which reads core/ through its `../core/x.mjs` imports, checks against the
-// source's types (a .d.mts wins over the .mjs beside it). jar.mn packs core/**/*.mjs: the .d.mts
-// never ships.
+// A module may be TypeScript, `x.ts` (#1246, docs/adr/027-core-typescript-erased.md). Firefox
+// loads only JavaScript, so its types are erased: replaced with spaces (stripTypes), so the copy
+// keeps the source's lines and columns and a stack trace points into the .ts file without a source
+// map. The erased text lands at core/x.mjs, the name a .mjs module would have, and core/x.d.mts
+// re-exports the .ts source, so the browser code's tsc, which reads core/ through its
+// `../core/x.mjs` imports, checks against the source's types (a .d.mts wins over the .mjs beside
+// it). jar.mn packs core/**/*.mjs: the .d.mts never ships.
 import { transformSync } from "amaro";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
@@ -81,14 +81,26 @@ function firstUnblanked(source: string, out: string): number {
     const b = out[i] ?? "";
     if (b !== a && !(b === " " && !LINE_BREAK.test(a))) return i;
   }
-  return source.length === out.length ? -1 : n;
+  if (source.length !== out.length) return n;
+  // Half of a surrogate pair blanked leaves the other half alone, which is written to disk as
+  // U+FFFD: a changed character, not a blank.
+  const lone = LONE_SURROGATE.exec(out);
+  if (lone && out[lone.index] === source[lone.index] && !LONE_SURROGATE.test(source)) {
+    return lone.index;
+  }
+  return -1;
 }
+
+/** A surrogate code unit that is not half of a pair (with the u flag, pairs are one character). */
+const LONE_SURROGATE = /\p{Cs}/u;
 
 /**
  * A TypeScript module's text with its types erased by `strip`, checked to be the source with some
  * characters replaced by spaces and nothing else: same length, same line breaks, every other
  * character in its place. A fault in the stripper, or a compromised one, can then only remove
- * text, which shows as a parse or test failure, and never add any to what Firefox loads. amaro
+ * text, never add any to what Firefox loads. A removal can still change the program (a blanked
+ * `!`, or comment delimiters blanked so the comment's text runs), so it has to pass the parser
+ * and the tests that run the erased copy, as ADR-027 decision 4 says. amaro
  * itself moves text in two layouts, refused here too: a return type on its own line before `=>`
  * (it moves the `)`) and a type alias after a line without a semicolon (it adds one).
  * @param file  the module's path relative to packages/vimma-core/src, for messages
@@ -126,7 +138,8 @@ export function stripTypes(text: string, file: string, strip: Stripper = amaroSt
  * `export *`, which leaves a default export out, so tsc would not see it.
  */
 function defaultExportLine(text: string): number {
-  for (const m of text.matchAll(/\bexport\s+default\b|\bas\s+default\b/g)) {
+  // `export default …`, and `default` in an export list: `{ a as default }`, `{ default }`.
+  for (const m of text.matchAll(/\bexport\s+default\b|\bexport\s*\{[^}]*\bdefault\b/g)) {
     if (!inStringOnLine(text, m.index)) return text.slice(0, m.index).split("\n").length;
   }
   return 0;
@@ -265,6 +278,12 @@ export function flatCore(from: string, strip: Stripper = amaroStrip): Map<string
     // Vendored files keep their folder, so their own imports hold; upstream's text stays byte for
     // byte what vendor-smol-toml.ts generated.
     if (file.startsWith("vendor/")) {
+      if (isTypeScript(file)) {
+        throw new Error(
+          `sync-core: ${file}: a TypeScript file under vendor/, which is copied as it is and so ` +
+            "would not be erased; vendor the JavaScript build with its .d.mts",
+        );
+      }
       out.set(dest, text);
       continue;
     }
