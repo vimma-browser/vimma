@@ -29,7 +29,7 @@ import { nextTarget } from "./api-pages.mjs";
 import { addressForAgent } from "./api-request.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
-import { truncate } from "../ui/statusbar.mjs";
+import { truncate } from "../ui/statusbar.ts";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 

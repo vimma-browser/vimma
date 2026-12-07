@@ -32,7 +32,7 @@ import {
   tokenQueryProblem,
 } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
-import { truncate } from "../ui/statusbar.mjs";
+import { truncate } from "../ui/statusbar.ts";
 
 /** @import { ApiIndex, Scheme, ServerTemplate } from "./openapi-index.mjs" */
 

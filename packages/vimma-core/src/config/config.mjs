@@ -9,7 +9,7 @@
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.ts";
-import { NOTICE_BASE_MS } from "../ui/notice.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
@@ -56,7 +56,7 @@ import {
   WRITE_BACK_SETTINGS,
   inlineSettingNameMessage,
 } from "./bookmarks-file.mjs";
-import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
+import { PANEL_NUMBERS } from "../ui/sidepanel.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import {
   DOWNLOADS_TOKEN,
@@ -91,7 +91,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  */
 /** @import { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts" */
 /** @import { WriteBack } from "./bookmarks-file.mjs" */
-/** @import { PanelNumbers } from "../ui/sidepanel.mjs" */
+/** @import { PanelNumbers } from "../ui/sidepanel.ts" */
 /** @import { ResolvedSearch } from "./search.mjs" */
 
 /**

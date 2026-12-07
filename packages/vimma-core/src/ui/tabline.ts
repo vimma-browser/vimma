@@ -8,7 +8,7 @@
  */
 import { hintLabelCase, hintLabels } from "../page/hints.mjs";
 import { textWidth } from "../text/textwidth.mjs";
-import { truncate } from "./statusbar.mjs";
+import { truncate } from "./statusbar.ts";
 import { temporaryMarker } from "../workspaces/tempcontainers.mjs";
 
 /** @import { Chord } from "../keys/keys.mjs" */

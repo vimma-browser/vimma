@@ -6,7 +6,7 @@ import {
   filterBindings,
   keyLegend,
   renderHelpText,
-} from "../src/ui/help.mjs";
+} from "../src/ui/help.ts";
 import { MODES } from "../src/keys/modes.mjs";
 import { ACTIONS } from "../src/keys/actions.mjs";
 import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";

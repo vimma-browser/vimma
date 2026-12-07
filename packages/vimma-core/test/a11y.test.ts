@@ -2,11 +2,7 @@ import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { mergeWithDefaults } from "../src/config/config.mjs";
 import { MODES } from "../src/keys/modes.mjs";
-import {
-  WORKSPACE_COLOR_TOKENS,
-  statusAnnouncement,
-  statusSegments,
-} from "../src/ui/statusbar.mjs";
+import { WORKSPACE_COLOR_TOKENS, statusAnnouncement, statusSegments } from "../src/ui/statusbar.ts";
 import {
   BADGES,
   FOCUS_SURFACE_TOKENS,
@@ -23,7 +19,7 @@ import {
 // vimma palette, a dark Omarchy theme and a light one; and WCAG non-text contrast (3:1) of
 // the focus colour (focus rings, the focused pane's outline) on every surface it touches.
 
-import type { Announced } from "../src/ui/statusbar.mjs";
+import type { Announced } from "../src/ui/statusbar.ts";
 import type { Mode } from "../src/keys/modes.mjs";
 
 const fixture = (name: string) =>

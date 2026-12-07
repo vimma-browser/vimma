@@ -17,7 +17,7 @@ import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
-import { NOTICE_BASE_MS } from "../ui/notice.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.ts";
 
 /** @typedef {"off" | "always" | "auto"} TabLineSetting */
 
