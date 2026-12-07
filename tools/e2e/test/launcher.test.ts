@@ -769,6 +769,50 @@ describe("launch and teardown (fake browser)", () => {
     );
   });
 
+  // The bus's processes are detached: one that finishes starting after a cancel has already torn
+  // the launch down would outlive it unless the launch stops it itself.
+  it("with keyring, stops a bus that finishes starting after the launch was cancelled", async () => {
+    const controller = new AbortController();
+    let stopped = 0;
+    const launching = start(
+      {},
+      {
+        keyring: true,
+        signal: controller.signal,
+        startKeyringBus: async () => {
+          controller.abort();
+          await sleep(50);
+          return {
+            address: "unix:path=/nonexistent/late-bus",
+            secrets: true,
+            noSecrets: null,
+            pids: [],
+            stop: async () => void stopped++,
+          };
+        },
+      },
+    );
+    await expect(launching).rejects.toThrow(/launch aborted/);
+    expect(stopped).toBe(1);
+  });
+
+  // An `external` step needs the bus for the D-Bus remote: running it with none would fail later
+  // on a missing window rather than on the missing dbus-daemon.
+  it("with keyring and sessionBus, a bus that cannot start fails the launch", async () => {
+    await expect(
+      start(
+        {},
+        {
+          keyring: true,
+          sessionBus: true,
+          startKeyringBus: async () => {
+            throw new Error("cannot start dbus-daemon (package dbus): spawn dbus-daemon ENOENT");
+          },
+        },
+      ),
+    ).rejects.toThrow(/cannot start dbus-daemon/);
+  });
+
   // A system folder may hold an agent CLI itself (a distribution's claude or codex package in
   // /usr/bin), which setup would list beside the scenario's, so by default the folder after the
   // programs holds only what the fake CLI runs by name: python3 and sleep, as the system's.

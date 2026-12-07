@@ -1347,14 +1347,20 @@ export async function launch({
       display = await displayStarting;
     }
     if (keyring && !tearingDown) {
-      // As tools/mochitest.ts does: without dbus-daemon the browser keeps no bus at all.
+      // As tools/mochitest.ts does: without dbus-daemon the browser keeps no bus at all, unless
+      // an `external` step needs one for the D-Bus remote.
       const keyringDir = join(profile, ".e2e-keyring");
       mkdirSync(keyringDir, { mode: 0o700 });
       const started = await startKeyringBus(keyringDir).catch((e: Error) => {
+        if (sessionBus) throw e;
         log(`no session bus for the browser (${e.message}): it runs with none`);
         return null;
       });
-      if (started) bus = { address: started.address, pid: started.pids[0], stop: started.stop };
+      // A teardown during the start has already run, and the bus's processes are detached.
+      if (started && tearingDown) await started.stop();
+      else if (started) {
+        bus = { address: started.address, pid: started.pids[0], stop: started.stop };
+      }
       if (started && !started.secrets) {
         log(
           `no Secret Service for the browser (${started.noSecrets}): where libsecret is ` +
