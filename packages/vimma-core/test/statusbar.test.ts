@@ -1262,6 +1262,12 @@ describe("truncateUrl: finding the host, exactly", () => {
   const www: UrlOrigin = { host: "www.example.com", base: "example.com" };
   const example: UrlOrigin = { host: "example.com", base: "example.com" };
 
+  test("a scheme in the query does not hide the host before it", () => {
+    // The bar drops https://, so the first :// may be in the query, after the host.
+    const o = { host: "x.y.a.example", base: "a.example" };
+    expect(truncateUrl("x.y.a.example/r?u=https://b.example/z", 13, o)).toBe("…y.a.example…");
+  });
+
   test("the host is the first one after the scheme, or the first in a URL without one", () => {
     expect(truncateUrl("https://a.com/a.com/x/y/z", 15, { host: "a.com", base: "a.com" })).toBe(
       "https://a.com/…",
@@ -1789,5 +1795,67 @@ describe("fitStatus: segments at their limits", () => {
       seg({ id: "url", text: "www.example.com/p", priority: 8, min: 0, cut: "url", origin: www }),
     ];
     expect(fitStatus(segs, 2)).toEqual([segs[0]]);
+  });
+});
+
+describe("fitStatus: the mode, the cues, the recording mark and the kept URL share the room", () => {
+  const seg = (s: Partial<Segment> & Pick<Segment, "id" | "text" | "priority">): Segment => ({
+    fg: "--vimma-fg-dim",
+    bg: null,
+    side: "left",
+    min: 0,
+    cut: "end",
+    ...s,
+  });
+  const mode = (text: string) => seg({ id: "mode", text, priority: 0, min: 1 });
+  const mark = (text: string) => seg({ id: "recording", text, priority: 2.1, min: 6, keep: true });
+  const error = (cut: Segment["cut"]) =>
+    seg({ id: "error", text: "config error", priority: 2, min: 3, cut });
+  const url = (text: string, origin: UrlOrigin | null) =>
+    seg({
+      id: "url",
+      text,
+      priority: 4.9,
+      min: 12,
+      cut: "url",
+      keep: true,
+      side: "right",
+      ...(origin ? { origin } : {}),
+    });
+  const a = (host: string) => ({ host, base: "a.example" });
+  const at = (segs: Segment[], width: number) => fitStatus(segs, width).map((s) => s.text);
+
+  test("the mode's word gives way, and the mark only what is still missing", () => {
+    const segs = [
+      mode("INSERT"),
+      mark("● rec a-very-long-name"),
+      url("http://x.y.a.example/p?q=1", a("x.y.a.example")),
+    ];
+    expect(at(segs, 22)).toEqual(["IN…", "● rec…", "…a.example…"]);
+  });
+
+  test("the URL takes back exactly what the mode's word gave beyond the need", () => {
+    const segs = [
+      mode("NORMAL"),
+      error("end"),
+      mark("● rec shop"),
+      url("www.a.example/path/to/x", a("www.a.example")),
+    ];
+    expect(at(segs, 37)).toEqual(["NORM…", "config error", "● rec…", "…a.example…"]);
+  });
+
+  test("the mark is cut to its floor before the URL is cut further", () => {
+    const segs = [
+      mode("INSERT"),
+      error("none"),
+      mark("● rec shop"),
+      url("www.a.example/path/to/x", a("www.a.example")),
+    ];
+    expect(at(segs, 30)).toEqual(["I", "config error", "● rec…", "…a.exam…"]);
+  });
+
+  test("a mark that fits exactly at its floor stays, and the URL keeps one column", () => {
+    const segs = [mode("NORMAL"), mark("● rec a-very-long-name"), url("about:preferences", null)];
+    expect(at(segs, 10)).toEqual(["N", "● rec…", "a"]);
   });
 });

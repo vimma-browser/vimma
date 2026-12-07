@@ -99,6 +99,12 @@ describe("agent-api-propose's arguments", () => {
     expect(propose({ spec: long, base: long })).toEqual([]);
   });
 
+  test("an address in a list is refused, though the list reads as the same text", () => {
+    const SPEC = "spec must be an address of 1 to 2048 printable ASCII characters without spaces";
+    expect(propose({ spec: [base.spec] })).toEqual([SPEC]);
+    expect(propose({ base: [base.base] })).toEqual([SPEC.replace("spec", "base")]);
+  });
+
   test("only: 16 entries of 200 characters pass", () => {
     expect(propose({ only: Array.from({ length: 16 }, (_, i) => `t${i}`) })).toEqual([]);
     expect(propose({ only: ["x".repeat(200)] })).toEqual([]);
@@ -473,6 +479,11 @@ describe("only agent-api-record names a recording (recorded-apis behaviours 46 a
     expect(result("agent-api-record", { ...stopped, operations: -1 })).toEqual([
       "result.operations must be a non-negative integer",
     ]);
+    for (const key of ["minutes", "requests", "excluded"]) {
+      expect(result("agent-api-record", { ...stopped, [key]: -1 }), key).toEqual([
+        `result.${key} must be a non-negative integer`,
+      ]);
+    }
     // Behaviour 66: the writes left out as telemetry, a count like the others.
     expect(result("agent-api-record", { ...stopped, telemetry: 4 })).toEqual([]);
     expect(result("agent-api-record", { ...stopped, telemetry: "4" })).toEqual([
