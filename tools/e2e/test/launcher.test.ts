@@ -693,6 +693,162 @@ describe("launch and teardown (fake browser)", () => {
     expect(readFileSync(join(bin, "claude"), "utf8")).toBe("#!/bin/sh\n");
   });
 
+  // OSKeyStore uses libsecret wherever the library is installed: with no Secret Service a stored
+  // conversation falls back to the saved passwords' key and the chat draws one more line, so a
+  // machine with libsecret would see other transcripts than one without it.
+  it("with keyring, gives the browser a private bus with a Secret Service, stopped on teardown", async () => {
+    const dirs: string[] = [];
+    let stopped = 0;
+    const session = await start(
+      {},
+      {
+        keyring: true,
+        startKeyringBus: async (dir: string) => {
+          dirs.push(dir);
+          return {
+            address: "unix:path=/nonexistent/keyring-bus",
+            secrets: true,
+            noSecrets: null,
+            pids: [],
+            stop: async () => void stopped++,
+          };
+        },
+      },
+    );
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.DBUS_SESSION_BUS_ADDRESS).toBe("unix:path=/nonexistent/keyring-bus");
+    expect(dirs).toEqual([join(session.profile, ".e2e-keyring")]);
+    await session.teardown();
+    expect(stopped).toBe(1);
+  });
+
+  it("with keyring, says why when no Secret Service answers, and keeps that bus", async () => {
+    const lines: string[] = [];
+    const session = await start(
+      {},
+      {
+        keyring: true,
+        log: (l: string) => lines.push(l),
+        startKeyringBus: async () => ({
+          address: "unix:path=/nonexistent/plain-bus",
+          secrets: false,
+          noSecrets: "cannot start gnome-keyring-daemon: spawn gnome-keyring-daemon ENOENT",
+          pids: [],
+          stop: async () => {},
+        }),
+      },
+    );
+    cleanups.push(() => session.teardown());
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.DBUS_SESSION_BUS_ADDRESS).toBe("unix:path=/nonexistent/plain-bus");
+    expect(lines).toContain(
+      "no Secret Service for the browser (cannot start gnome-keyring-daemon: spawn " +
+        "gnome-keyring-daemon ENOENT): where libsecret is installed, what it stores falls back " +
+        "to the saved passwords' key",
+    );
+  });
+
+  it("with keyring but no dbus-daemon, runs the browser with no bus, and says so", async () => {
+    const lines: string[] = [];
+    const session = await start(
+      {},
+      {
+        keyring: true,
+        log: (l: string) => lines.push(l),
+        startKeyringBus: async () => {
+          throw new Error("cannot start dbus-daemon (package dbus): spawn dbus-daemon ENOENT");
+        },
+      },
+    );
+    cleanups.push(() => session.teardown());
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.DBUS_SESSION_BUS_ADDRESS).toBe("disabled:");
+    expect(lines).toContain(
+      "no session bus for the browser (cannot start dbus-daemon (package dbus): spawn " +
+        "dbus-daemon ENOENT): it runs with none",
+    );
+  });
+
+  // The bus's processes are detached: one that finishes starting after a cancel has already torn
+  // the launch down would outlive it unless the launch stops it itself.
+  it("with keyring, stops a bus that finishes starting after the launch was cancelled", async () => {
+    const controller = new AbortController();
+    let stopped = 0;
+    const launching = start(
+      {},
+      {
+        keyring: true,
+        signal: controller.signal,
+        startKeyringBus: async () => {
+          controller.abort();
+          await sleep(50);
+          return {
+            address: "unix:path=/nonexistent/late-bus",
+            secrets: true,
+            noSecrets: null,
+            pids: [],
+            stop: async () => void stopped++,
+          };
+        },
+      },
+    );
+    await expect(launching).rejects.toThrow(/launch aborted/);
+    expect(stopped).toBe(1);
+  });
+
+  // An `external` step needs the bus for the D-Bus remote: running it with none would fail later
+  // on a missing window rather than on the missing dbus-daemon.
+  it("with keyring and sessionBus, a bus that cannot start fails the launch", async () => {
+    await expect(
+      start(
+        {},
+        {
+          keyring: true,
+          sessionBus: true,
+          startKeyringBus: async () => {
+            throw new Error("cannot start dbus-daemon (package dbus): spawn dbus-daemon ENOENT");
+          },
+        },
+      ),
+    ).rejects.toThrow(/cannot start dbus-daemon/);
+  });
+
+  // A system folder may hold an agent CLI itself (a distribution's claude or codex package in
+  // /usr/bin), which setup would list beside the scenario's, so by default the folder after the
+  // programs holds only what the fake CLI runs by name: python3 and sleep, as the system's.
+  it("by default puts a folder of the system's python3 and sleep alone after the programs", async () => {
+    const src = join(tempDir(), "fake.py");
+    writeFileSync(src, "#!/bin/sh\n", { mode: 0o644 });
+    // The fake browser by node's absolute path: that PATH has no node.
+    const browser = join(tempDir(), "browser");
+    writeFileSync(browser, `#!/bin/sh\nexec '${process.execPath}' '${FAKE_BROWSER}' "$@"\n`, {
+      mode: 0o700,
+    });
+    const session = await start(
+      {},
+      {
+        build: { binary: browser, env: {} },
+        programs: { claude: src },
+        baseEnv: { PATH: PATH_ENV },
+      },
+    );
+    cleanups.push(() => session.teardown());
+    const bin = join(session.profile, ".e2e-bin");
+    const sys = join(session.profile, ".e2e-system");
+    const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
+    expect(seen.env.PATH).toBe(`${bin}:${sys}`);
+    expect(statSync(sys).mode & 0o777).toBe(0o700);
+    expect(readdirSync(sys).sort()).toEqual(["python3", "sleep"]);
+    for (const name of ["python3", "sleep"]) {
+      const system = ["/usr/bin", "/bin"].map((d) => join(d, name)).find((p) => existsSync(p));
+      expect(readFileSync(join(sys, name), "utf8")).toBe(`#!/bin/sh\nexec '${system}' "$@"\n`);
+      expect(statSync(join(sys, name)).mode & 0o777).toBe(0o700);
+    }
+    expect(execFileSync(join(sys, "python3"), ["-c", "print(6 * 7)"], { encoding: "utf8" })).toBe(
+      "42\n",
+    );
+  });
+
   // C6 refuses a run folder with an ancestor others can write: the profile under /tmp will not
   // do, and under Xvfb the caller's XDG_RUNTIME_DIR is not passed through.
   it("gives a browser without the caller's XDG_RUNTIME_DIR a private 0700 one, gone on teardown", async () => {
