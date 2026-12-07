@@ -50,7 +50,7 @@ import {
   type InstallSource,
 } from "../package.ts";
 import { defined } from "../../test/defined.ts";
-import { tempDir } from "../../test/temp-dir.ts";
+import { isolateTmp, tempDir } from "../../test/temp-dir.ts";
 
 const BRAND_DIR = fileURLToPath(new URL("../../../configs/branding/vimma/", import.meta.url));
 const MAINTAINER = "Test Maintainer <test@example.invalid>";
@@ -1240,8 +1240,21 @@ describe("packageRelease includes an SBOM given next to it", () => {
 });
 
 describe("packageRelease cleans up after itself", () => {
-  /** The tool's own scratch dirs in the temp dir. */
-  const scratch = () => readdirSync(tmpdir()).filter((n) => n.startsWith("vimma-package-"));
+  /**
+   * Runs `fn` with TMPDIR at a fresh dir of its own and returns what was left in it. The shared
+   * temp dir of the run cannot tell the tool's scratch dir from another test file's, such as
+   * update-workflow.test.ts's vimma-package-check- dirs made in parallel.
+   */
+  const leftBy = (fn: (root: string) => void): string[] => {
+    const finish = isolateTmp(process.env, tmpdir());
+    let left: string[];
+    try {
+      fn(process.env.TMPDIR as string);
+    } finally {
+      left = finish();
+    }
+    return left;
+  };
   const opts = (tarball: string) => ({
     tarball,
     outDir: tempDir("vimma-out-"),
@@ -1255,9 +1268,12 @@ describe("packageRelease cleans up after itself", () => {
   });
 
   it("removes its scratch dir when it made one", () => {
-    const before = scratch();
-    packageRelease(opts(fakeMachTarball()));
-    expect(scratch()).toEqual(before);
+    const options = opts(fakeMachTarball());
+    const left = leftBy((root) => {
+      const { appDir } = packageRelease(options);
+      expect(appDir.startsWith(join(root, "vimma-package-"))).toBe(true);
+    });
+    expect(left).toEqual([]);
   });
 
   // Spec ship-vimma-ctl, behaviour 1: no release goes out without the client.
@@ -1283,9 +1299,9 @@ describe("packageRelease cleans up after itself", () => {
   });
 
   it("removes it when packaging fails too", () => {
-    const before = scratch();
-    expect(() => packageRelease(opts(fakeMachTarball({ name: "Firefox" })))).toThrow();
-    expect(scratch()).toEqual(before);
+    const options = opts(fakeMachTarball({ name: "Firefox" }));
+    const left = leftBy(() => expect(() => packageRelease(options)).toThrow());
+    expect(left).toEqual([]);
   });
 
   it("keeps a workDir it was given", () => {
