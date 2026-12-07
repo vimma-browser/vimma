@@ -760,7 +760,13 @@ to RA8 and RA12 hold as they are written.
   A paging parameter **must never** be kept either (decision 68), because a page number or an
   offset kept would page every later call that leaves it out: a name that, split into words as
   M86 splits an id, has offset, page, limit, first or skip as a whole word (`pageSize`,
-  `per_page`, `page[number]`). Nor is a value that only writes' bodies sent (decision 68),
+  `per_page`, `page[number]`). The description names, and a call then requires, a paging name
+  that every request of an operation seen at least three times sent in its query (decision 74), so that a site that
+  refuses a search without one is not first answered with an error: it holds that name only,
+  as it holds every query name, and **never** its value
+  ([`a paging name every request of an operation sent is named, never its value`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a paging list that names no paging name of its query, or none`](../../packages/vimma-core/test/recorded-description.test.ts)).
+  Nor is a value that only writes' bodies sent (decision 68),
   because a write's body is what the agent fills (`quantity 1` of three basket adds): at least
   one request that carried it **must** be a read's, a search's sent by `POST` (a path whose last
   literal segment, or the one before a last word that names no change or payment, holds a

@@ -383,6 +383,30 @@ describe("recordedIndex", () => {
     );
   });
 
+  // Decision 74: a paging name every recorded request sent is required, in the row and the
+  // signature, so that the agent's first call sends it.
+  test("a paging name every request sent is required, with why, and never a value", () => {
+    const op = rest({
+      id: "get-api-search",
+      path: "/api/search",
+      query: ["limit", "offset", "q"],
+      paging: ["offset"],
+    });
+    const index = recordedIndex(shop(op));
+    expect(index.operations[0]!.params).toEqual([
+      { name: "limit", in: "query", required: false, type: "string" },
+      { name: "offset", in: "query", required: true, type: "string" },
+      { name: "q", in: "query", required: false, type: "string" },
+    ]);
+    expect(operationLine(index.operations[0]!)).toBe(
+      "get-api-search  GET /api/search  read  query: limit, offset*, q",
+    );
+    expect(operationSignature(index, "get-api-search")).toContain(
+      "Query parameters:\n  limit string\n" +
+        "  offset* string (the site's pages sent it with every request)\n  q string\n",
+    );
+  });
+
   test("a list of plain values reads as its type, and a reply that is a list says so", () => {
     const op = rest({
       replyTop: "array",

@@ -1268,3 +1268,27 @@ describe("a value the agent chose (decision 58)", () => {
     expect(fetched.recorded?.agentArgs).toBeUndefined();
   });
 });
+
+// Decision 74: a paging name every recorded request sent is required, so a call without it is
+// refused before anything is sent, naming it, and one with it goes out as given.
+describe("a required paging name", () => {
+  const SEARCHES = {
+    ...PRODUCT,
+    id: "get-api-search",
+    path: "/api/search",
+    query: ["offset", "q"],
+    paging: ["offset"],
+  };
+  const index = indexOf(SEARCHES);
+
+  test("is refused when left out, before anything is sent", () => {
+    expect(refusal(() => build("get-api-search", { args: { q: "oat" } }, {}, index))).toMatch(
+      /needs parameters the description names:[\s\S]*offset/,
+    );
+  });
+
+  test("goes out as the agent gave it", () => {
+    const request = build("get-api-search", { args: { q: "oat", offset: 0 } }, {}, index);
+    expect(new URL(request.url).searchParams.get("offset")).toBe("0");
+  });
+});

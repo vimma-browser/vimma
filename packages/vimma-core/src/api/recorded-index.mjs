@@ -267,6 +267,12 @@ function renderFields(fields, level, lines, note = () => "") {
 const DEFAULT_NOTE = " (Vimma sends the recorded value when left out)";
 
 /**
+ * What the signature says of a paging name every recorded request sent (decision 74): why it is
+ * required, never the value the page sent.
+ */
+const PAGING_NOTE = " (the site's pages sent it with every request)";
+
+/**
  * What the signature says of a derived parameter (behaviour 63): that Vimma fetches it when the
  * agent leaves it out, and from where, never its value.
  * @param {DerivedParam} d
@@ -302,7 +308,12 @@ function signatureOf(op, params, defaults) {
     // A path parameter takes no default (behaviour 58 keeps no path segment's value).
     for (const p of list) {
       const filled =
-        fetched(place, p.name) ?? (place === "query" && defaults.has(p.name) ? DEFAULT_NOTE : "");
+        fetched(place, p.name) ??
+        (place === "query" && defaults.has(p.name)
+          ? DEFAULT_NOTE
+          : place === "query" && p.required
+            ? PAGING_NOTE
+            : "");
       const required = p.required && fetched(place, p.name) === null;
       lines.push(`  ${p.name}${required ? "*" : ""} ${p.type}${filled}`);
     }
@@ -421,11 +432,13 @@ function entryOf(op, readOps, byId, defaults) {
       required: true,
       type: "string",
     })),
-    // A GraphQL operation's query, by GET, is Vimma's to build (recorded-request.mjs).
+    // A GraphQL operation's query, by GET, is Vimma's to build (recorded-request.mjs). A paging
+    // name every request sent is required (decision 74), so that the agent's first call sends it.
     ...(op.kind === "graphql" ? [] : op.query).map((name) => ({
       name,
       in: /** @type {const} */ ("query"),
-      required: false,
+      // A default the user wrote for one fills it in, so it is optional then (behaviour 61).
+      required: op.paging?.includes(name) === true && !defaults.has(name),
       type: "string",
     })),
   ];

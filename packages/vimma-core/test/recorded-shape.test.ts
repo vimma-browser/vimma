@@ -2753,6 +2753,30 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
     expect(record(both(), both(), both()).constants().defaults).toEqual([["storeId", "N106"]]);
   });
 
+  // Decision 74: K-Ruoka's search answers 400 without the offset its page always sent, which
+  // decision 68 keeps no value of; the description names it, so the agent is told to pass it.
+  test("a paging name every request of an operation sent is named, never its value", () => {
+    const search = (words: string, query: string) =>
+      obs({ url: `https://shop.example/api/search?q=${words}&${query}` });
+    const shapes = record(
+      search("oat", "offset=0&limit=24&storeId=N106"),
+      search("rye", "offset=0&limit=24&storeId=N106"),
+      search("tea", "offset=24&storeId=N106"),
+    );
+    const op = byId(shapes, "get-api-search");
+    expect(op.query).toEqual(["limit", "offset", "q", "storeId"]);
+    // limit was left out once, and storeId is no paging name (decision 68 keeps its value).
+    expect(op.paging).toEqual(["offset"]);
+    expect(descriptionText(shapes.description(DAY))).not.toContain('"24"');
+    // Fewer requests than test 1's three say too little: a shop that takes the words alone
+    // (Lidl's search, sent once) is not made to require its offset.
+    const twice = record(search("oat", "offset=0"), search("rye", "offset=0"));
+    expect(Object.hasOwn(byId(twice, "get-api-search"), "paging")).toBe(false);
+    // None sent every time: no key, so that a description kept before it reads as it did.
+    const once = record(search("oat", "page=2"), search("rye", "limit=5"));
+    expect(Object.hasOwn(byId(once, "get-api-search"), "paging")).toBe(false);
+  });
+
   test("a request left out (order or payment) is not read, nor is a reply's value", () => {
     const shapes = record(
       api("/api/checkout?storeId=K204"),

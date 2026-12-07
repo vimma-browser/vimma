@@ -5097,6 +5097,9 @@ never your other workspaces or a private window.
 
 - **Do each thing the agent should do later:** a search, a product page, the basket, adding a
   product, changing a quantity.
+- **Type your searches into the site's own search field**, as you would. Opening a results
+  page by its address can skip the request a typed search makes, and the recording then sees
+  only the suggestions the page shows.
 - **Do it with three different items** where an address names the item in words. Vimma tells
   the fixed parts of an address from the changing ones by seeing them change; a part with
   digits in it is taken as changing at once, except an API version such as `v2`. A word seen
@@ -5190,7 +5193,8 @@ value stays with the requests that sent it. Your search words are never kept, ev
 searched for the same word three times: a parameter named like `q`, `query`, `search` or
 `keywords` is always the agent's to fill, and a line of one already in the file is not sent.
 Neither is what only a basket's or another write's body sent, such as `quantity 1`, nor a
-page's number, size or offset: the agent fills those for each call. No other query or body
+page's number, size or offset: the agent fills those for each call, and one that every request
+of three or more sent is marked required, so that the agent's first call sends it. No other query or body
 value, no reply, and no cookie or token is kept. What
 the site sent and received stays in memory while the recording runs and is dropped when it
 stops; it never reaches a log, an agent or a model, and a kept value reaches a file only through

@@ -123,6 +123,23 @@ describe("readDescription refuses", () => {
     }
   });
 
+  // Decision 74: paging names only the paging names of the operation's own query.
+  test("a paging list that names no paging name of its query, or none", () => {
+    const paging = (query: string[], names: unknown) =>
+      refusal(
+        edited((d) => {
+          op(d, GET).query = query;
+          op(d, GET).paging = names;
+        }),
+      );
+    expect(paging(["lang", "offset"], ["offset"])).toBeNull();
+    expect(paging(["lang", "offset"], ["page"])).toMatch(/paging/);
+    expect(paging(["lang", "offset"], ["lang"])).toMatch(/paging/);
+    expect(paging(["lang", "offset"], [])).toMatch(/paging is empty/);
+    expect(paging(["lang", "offset"], ["offset", "offset"])).toMatch(/twice/);
+    expect(paging(["lang", "offset"], "offset")).toMatch(/paging/);
+  });
+
   test("an unknown key at each level", () => {
     const places: [string, (d: any) => void][] = [
       ["top", (d) => (d.extra = 1)],

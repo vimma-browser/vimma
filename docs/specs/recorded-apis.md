@@ -3991,6 +3991,38 @@ kept as shop (:api record shop records it again)`, because a second service of o
     (`www-k-ruoka-fi`), because the label the site is known by reads better in `:api` and in
     an agent's calls.
 
+74. **A paging name every request sent is required, by name only.** Decision 68 stopped keeping
+    K-Ruoka's `offset 0`, and its search answers 400 without an offset: on the next real-shop
+    check the agent's first search failed with `$root/offset expected ... received: undefined`
+    and worked only on the second try. So a recording now notes, for each operation seen in at
+    least test 1's three requests (decision 39), the paging names of decision 68 that every one
+    of its requests sent in its query, as `paging` in the
+    description beside `query`: names only, never a value, absent when there is none, so that
+    a description kept before reads as it did. A call requires them as it requires a path
+    parameter: `vimma_api_find`'s row reads `query: limit, offset*, storeId`, the signature
+    `offset* string (the site's pages sent it with every request)`, a call that leaves one out
+    is refused by Vimma before anything is sent, naming it, and `:api export` marks it
+    `required`. The agent picks the value, as it picks a page: `0` or `1` for the first, a
+    size it wants. A name some request left out stays optional, as does a paging field of a
+    body or GraphQL's `first`, which the agent fills with the body. Rejected: keeping the
+    value as a default the agent may override, because it brings back the value decision 68
+    took out of the keep's question, and one recorded on a later page (three clicks of page 3)
+    would page every call that leaves it out; and naming the page's value in the signature,
+    because the agent is never told a kept value (behaviour 61), and `0` and `1` are what an
+    agent passes for a first page anyway.
+
+75. **A recording should type its searches into the site's own field.** On Mathem a recording
+    made only by opening search addresses saw the suggestion request alone, which sends
+    `type=suggestion` with every search, so the filter of behaviour 57 kept it and a plain
+    search then returned trending searches; the same shop recorded by typing three searches,
+    as a person does, saw the real search and worked. No general rule tells such a value from
+    the editions decision 61 keeps on purpose (S-kaupat's and K-Ruoka's `storeId`, Lidl's
+    `assortment`, `locale` and `version`): each is a value the recording never varied, sent
+    with every search. So the guide says to type the searches while recording, and the keep's
+    question still shows every value before it is written (decision 40). Rejected: refusing
+    `type` and other names that select a result's kind, because such a list is a guess that
+    would also drop editions a shop needs.
+
 ## Security and privacy
 
 **What is new.** Vimma reads request and reply bodies of the agent workspace for the first
