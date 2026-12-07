@@ -2,14 +2,14 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.30](https://github.com/vimma-browser/vimma/compare/v0.1.29...v0.1.30) (2026-12-07)
+## [Unreleased]
+
+## [0.1.30](https://github.com/vimma-browser/vimma/compare/v0.1.29...v0.1.30) · Firefox 161.0.1 (2026-12-07)
 
 
 ### Fixed
 
 * **apis:** a value read from page storage is not also kept as a fixed value ([#2155](https://github.com/vimma-browser/vimma/issues/2155)) ([7d1d886](https://github.com/vimma-browser/vimma/commit/7d1d8863131c1dc363568ebb29fd1b1738751d17))
-
-## [Unreleased]
 
 ## [0.1.29](https://github.com/vimma-browser/vimma/compare/v0.1.28...v0.1.29) · Firefox 161.0.1 (2026-12-07)
 
