@@ -194,7 +194,6 @@ describe("a recorded service", () => {
   const shop = parseServiceFile(
     "shop.toml",
     `source = "recorded"\nsite = "shop.example"\nonly = ["${ANY.id}"]\nwrite = true\n`,
-    { recorded: true },
   ).service;
   if (!shop) throw new Error("the recorded service file did not parse");
   const SHOP = { ...shop, site: "shop.example", only: INDEX.operations.map((o) => o.id) };

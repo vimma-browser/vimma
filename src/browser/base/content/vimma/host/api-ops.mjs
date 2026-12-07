@@ -55,7 +55,7 @@ import { keptAgainNotice, replaceQuestion } from "../core/recorded-diff.mjs";
 import { forgetRecordingQuestion } from "../core/recorded-waiting.mjs";
 import { sharedSignInNotice } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { API_RECORD_PREF, ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { saveToDownloads } from "../services/SavedFile.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { openUrl } from "./tab-ops.mjs";
@@ -279,12 +279,10 @@ export function askKeepPicked(keep, pick, ui, value = "") {
  * The words `:api ` completes to (decision 62): every subcommand first, once each, so that a
  * blank `:api ` lists them all within the command line's 20 candidates before any service
  * exists; then each service's name after those that take one, and the removed ones after `restore`.
- * Recording and export only while recorded APIs are on; `record` also with MCP off, since its
- * refusal names `:mcp on`.
+ * `record` also with MCP off, since its refusal names `:mcp on`.
  * @returns {string[]}
  */
 export function apiCompletions() {
-  const recordedOn = Services.prefs.getBoolPref(API_RECORD_PREF, false);
   const names = ApiHost.rows.flatMap((r) => {
     const stem = serviceStem(r.fileName);
     return stem && /^[a-z][a-z0-9-]{0,31}$/.test(stem) ? [stem] : [];
@@ -294,7 +292,8 @@ export function apiCompletions() {
     "add ",
     // recorded-apis behaviours 1 and 4: one recording at a time. Beside `add`, the other way a
     // service comes, so that both show in the list's first rows.
-    ...(recordedOn ? [ApiRecorder.running ? "record stop" : "record ", "export "] : []),
+    ApiRecorder.running ? "record stop" : "record ",
+    "export ",
     // Alone, `refresh` refreshes every kept service that is on (behaviour 65).
     "refresh",
     ...["token", "set", "rename", "log", "confirm", "keep", "drop", "remove", "restore"].map(
@@ -315,7 +314,7 @@ export function apiCompletions() {
       `set ${s.name} write off`,
       `set ${s.name} write_allowance ${s.writeAllowance ? "off" : "on"}`,
       // recorded-apis behaviour 42: a recorded service's only; both while the file names none.
-      ...(recordedOn && s.source === "recorded"
+      ...(s.source === "recorded"
         ? (s.sharedSignIn ?? null) === null
           ? [`set ${s.name} shared_sign_in on`, `set ${s.name} shared_sign_in off`]
           : [`set ${s.name} shared_sign_in ${s.sharedSignIn ? "off" : "on"}`]
@@ -326,18 +325,16 @@ export function apiCompletions() {
     ]),
     ...ApiHost.removedNames.map((n) => `restore ${n}`),
     // recorded-api-export behaviour 1: the recorded services, kept or seen, but the one that
-    // still records, while the feature is on (the export refuses otherwise); MCP plays no part.
-    ...(recordedOn
-      ? [
-          ...new Set([
-            ...ApiHost.services.filter((s) => s.source === "recorded").map((s) => s.name),
-            ...ApiRecorder.seenNames,
-          ]),
-        ]
-          .filter((n) => n !== ApiRecorder.running?.name)
-          .sort()
-          .map((n) => `export ${n}`)
-      : []),
+    // still records; MCP plays no part.
+    ...[
+      ...new Set([
+        ...ApiHost.services.filter((s) => s.source === "recorded").map((s) => s.name),
+        ...ApiRecorder.seenNames,
+      ]),
+    ]
+      .filter((n) => n !== ApiRecorder.running?.name)
+      .sort()
+      .map((n) => `export ${n}`),
     // Behaviour 59: `remove` ends a try as `drop` does.
     ...["keep", "drop", "remove"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
   ];

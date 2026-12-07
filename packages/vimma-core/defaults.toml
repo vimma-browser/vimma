@@ -481,6 +481,10 @@ load_per_minute = 60            # pages an agent may load into its open tabs a m
 api_per_minute = 120            # API reads (apis/) of one agent or service a minute (1–600)
 api_propose = "ask"             # "off" refuses an agent's proposal of an API for apis/
 save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
+record_max_minutes = 30         # :api record stops after this many minutes (1–120)
+record_max_requests = 1000      # :api record stops after this many requests (10–5000)
+recorded_reads_per_day = 1000   # reads a recorded service may make a day (1–5000)
+recorded_writes_per_day = 200   # its writes a day; 0 allows none (0–1000)
 
 # Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
 # [agent]

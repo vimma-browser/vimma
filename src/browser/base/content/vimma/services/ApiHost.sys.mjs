@@ -123,7 +123,7 @@ import {
 } from "../core/recorded-propose.mjs";
 import { keptFor } from "../core/recorded-constants.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
-import { API_RECORD_PREF, ApiRecorder } from "./ApiRecorder.sys.mjs";
+import { ApiRecorder } from "./ApiRecorder.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
 import {
   MAX_DESCRIPTION_CHARS,
@@ -517,19 +517,8 @@ let writer = null;
 
 const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
 
-/**
- * Whether recorded services may be in force (docs/specs/recorded-apis.md decision 16): a file
- * with `source = "recorded"` is that file's error while vimma.feature.api_record is off.
- */
-const recordedOn = () => Services.prefs.getBoolPref(API_RECORD_PREF, false);
 /** @param {Pick<ApiService, "source"> | null | undefined} s */
 const isRecorded = (s) => s?.source === "recorded";
-/**
- * A service file read as the folder's reader reads it, recorded services allowed while the
- * feature is on.
- * @param {string} fileName @param {string} text
- */
-const parseFile = (fileName, text) => parseServiceFile(fileName, text, { recorded: recordedOn() });
 /** A recorded service's description beside its file (recorded-apis behaviour 21). @param {string} name */
 const recordedName = (name) => `${name}${RECORDED_SUFFIX}`;
 
@@ -1185,7 +1174,6 @@ async function writeWidening(base, service, recheck = () => null) {
  */
 async function keepWidened(prepared, owner) {
   const p = prepared.proposal;
-  if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
   if (revokes !== prepared.revokes) {
     return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
   }
@@ -1447,7 +1435,7 @@ async function proposalIndex(spec) {
 function triedService(p, { proposed, signIn = NO_SIGN_IN }) {
   if (proposed && signIn.auth !== "none") return null;
   const fileName = serviceFileName(p.name);
-  const r = parseFile(fileName, proposalFileText(p, { proposed, signIn }));
+  const r = parseServiceFile(fileName, proposalFileText(p, { proposed, signIn }));
   return r.service && !r.service.write && r.service.auth === signIn.auth ? r.service : null;
 }
 
@@ -1473,15 +1461,10 @@ async function editKept(asRead, edits, { joinLists = false, values, relabel = fa
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(asRead.name);
   const r = await writer.edit(fileName, (text) => {
-    if (!sameService(parseFile(fileName, text).service, asRead)) {
+    if (!sameService(parseServiceFile(fileName, text).service, asRead)) {
       return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
     }
-    return editServiceFile(fileName, text, edits, {
-      joinLists,
-      recorded: recordedOn(),
-      values,
-      relabel,
-    });
+    return editServiceFile(fileName, text, edits, { joinLists, values, relabel });
   });
   if ("error" in r) return r;
   await writer.reload();
@@ -1667,7 +1650,7 @@ function recordedWrite(index, id) {
  */
 function recordedTriedService(p) {
   const fileName = serviceFileName(p.name);
-  const r = parseServiceFile(fileName, recordedFileText(p), { recorded: true });
+  const r = parseServiceFile(fileName, recordedFileText(p));
   return r.service ? { ...r.service, write: false } : null;
 }
 
@@ -1689,8 +1672,6 @@ function recordedTriedService(p) {
  */
 async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
-  // A file written while the feature is off would read as an error (decision 16).
-  if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
   const fileName = serviceFileName(p.name);
   const json = recordedName(p.name);
   if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
@@ -1712,7 +1693,7 @@ async function writeRecorded(p, description, { keeping, readOps = [] } = {}) {
   }
   const text = recordedFileText(p, { readOps });
   // What the question showed, read back as the folder's reader will read it.
-  const back = parseServiceFile(fileName, text, { recorded: true }).service;
+  const back = parseServiceFile(fileName, text).service;
   if (
     !back ||
     back.site !== p.site ||
@@ -1799,7 +1780,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
     };
   }
   /** The file at `name` still reads as the service the command named. @param {string} text */
-  const asNamed = (text) => sameService(parseFile(fromFile, text).service, asRead);
+  const asNamed = (text) => sameService(parseServiceFile(fromFile, text).service, asRead);
   const known = await loadSeen();
   // Vimma writes the new name: no notice of a new file, also for a poll during the move.
   const toWasSeen = known.has(toFile);
@@ -2264,7 +2245,7 @@ function recordedRefusal(request, asked, recorded, saveAs) {
   });
   const r = request.recorded;
   const site = asked.site;
-  if (!recorded || !isRecorded(asked) || !r || !site || !recordedOn()) {
+  if (!recorded || !isRecorded(asked) || !r || !site) {
     return off("the request is not a recorded service's call as asked");
   }
   if (saveAs !== undefined) return off("a recorded service's reply is not saved");
@@ -2527,11 +2508,11 @@ async function ownRead(asked, recorded, id, userContextId, { owner, still }) {
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
       session: { origin: `https://${from}`, referrer: `https://${from}/` },
-      // Its last step, as a recorded call's (ApiHost.call): the feature, the service's file, the
-      // read's stale mark, the day's cap of reads and the container's cookie again, the read
-      // counted as it passes the cap.
+      // Its last step, as a recorded call's (ApiHost.call): the service's file, the read's stale
+      // mark, the day's cap of reads and the container's cookie again, the read counted as it
+      // passes the cap.
       ready: async () => {
-        if (!recordedOn() || !still() || staleOf(name, description).has(id)) return false;
+        if (!still() || staleOf(name, description).has(id)) return false;
         const full = recordedCounts.over(name, "read", Date.now(), hook.cap());
         if (full) {
           hold.why = { net: "off", error: full.message, refusal: full };
@@ -2768,7 +2749,7 @@ export const ApiHost = {
         });
         continue;
       }
-      let r = parseFile(f.fileName, f.text);
+      let r = parseServiceFile(f.fileName, f.text);
       // recorded-apis I1: a recorded service's site must be a registrable domain by the public
       // suffix list, which core cannot read: on a public suffix, every site under it would be
       // one of its own hosts.
@@ -2828,9 +2809,6 @@ export const ApiHost = {
     for (const old of was) {
       if (!sameService(serviceNamed(old.name), old)) serviceChanged(old.name);
     }
-    // recorded-apis decision 16: with the feature off, no recorded try stays in force (a recorded
-    // file's widening goes with its file, which then reads as an error).
-    if (!recordedOn()) endTries((t) => !!t.description);
     // Behaviour 55: a widening holds only while its file reads as when the user answered; once it
     // does not (an edit, a removal, a rename), it is gone for good, so that the file put back
     // later does not bring it back unasked (review of Delivery 11).
@@ -3289,7 +3267,6 @@ export const ApiHost = {
    */
   async keepPicked(picked, description) {
     const { name } = picked;
-    if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
     if (ApiRecorder.seen(name)?.description !== description) {
       return {
         error: `${name}: a new recording replaced the seen list while you picked; nothing was written`,
@@ -3322,7 +3299,6 @@ export const ApiHost = {
    *   | { error: string }>}
    */
   async keptPick(name) {
-    if (!recordedOn()) return { error: `recorded APIs are off (${API_RECORD_PREF})` };
     const service = serviceNamed(name);
     if (!service || !isRecorded(service)) {
       return { error: "only a seen list's or a recorded service's operations are picked" };
@@ -3382,7 +3358,6 @@ export const ApiHost = {
   async keepRepickedNow(picked, description, opened) {
     const { name } = picked;
     const changed = { error: `${name} changed while you picked; nothing was written` };
-    if (!recordedOn()) return { error: "recorded APIs are off; nothing was written" };
     if (ApiRecorder.running?.name === name) {
       return { error: `the recording of ${name} still runs; nothing was written` };
     }
@@ -3440,8 +3415,7 @@ export const ApiHost = {
 
   /**
    * Whether a seen list of that name is one `owner` can find and propose from (recorded-apis
-   * behaviour 15): a stopped recording's, while the feature is on, and no service of that name
-   * is in force for it.
+   * behaviour 15): a stopped recording's, and no service of that name is in force for it.
    * @param {string} name @param {ConnId | null} owner
    */
   seenNamed(name, owner) {
@@ -3464,6 +3438,31 @@ export const ApiHost = {
   },
 
   /**
+   * The seen lists an agent's `vimma_api_find` lists, by which it may propose (recorded-apis
+   * behaviours 15 and 45): seenFor's, and none while MCP is off, when no proposal of one is
+   * taken (RA1).
+   * @param {ConnId | null} owner
+   */
+  proposableSeen(owner) {
+    return ApiRecorder.enabled ? ApiHost.seenFor(owner) : [];
+  },
+
+  /**
+   * The seen lists a proposal of `owner` could keep now (recorded-apis behaviour 45): those
+   * proposableSeen lists, but not one whose name a service file (one with an error included) or
+   * another agent's try holds, nor one whose name a running recording records again, which a
+   * proposal is refused for (behaviour 16, agent-apis behaviour 22).
+   * @param {ConnId | null} owner
+   */
+  offerableSeen(owner) {
+    const taken = ApiHost.takenNames;
+    const running = ApiRecorder.running?.name;
+    return ApiHost.proposableSeen(owner).filter(
+      (s) => !taken.includes(s.name) && s.name !== running,
+    );
+  },
+
+  /**
    * The description `:api export <name>` converts (docs/specs/recorded-api-export.md behaviours
    * 1 and 2): a kept recorded service's `apis/<name>.recorded.json`, read and checked as a call
    * reads it, else the seen list of a stopped recording that `:api` shows as `recorded, not
@@ -3473,7 +3472,6 @@ export const ApiHost = {
    * @returns {Promise<{ description: RecordedDescription } | { error: string }>}
    */
   async exportSource(name) {
-    if (!recordedOn()) return { error: `recorded APIs are off (${API_RECORD_PREF})` };
     if (ApiRecorder.running?.name === name) {
       return { error: `${name} is still recording: stop it first with :api record stop` };
     }
@@ -3527,7 +3525,7 @@ export const ApiHost = {
   async replacePlan(name) {
     const service = serviceNamed(name);
     const seen = ApiRecorder.seen(name);
-    if (!service || !isRecorded(service) || !recordedOn() || !seen) return null;
+    if (!service || !isRecorded(service) || !seen) return null;
     // ApiRecorder.check refuses a recording of the name on another site; checked again here,
     // because the service was approved for that site alone.
     if (seen.site !== service.site) {
@@ -3606,7 +3604,6 @@ export const ApiHost = {
       text: `${name} changed while you were asked; nothing was replaced`,
       error: true,
     };
-    if (!recordedOn()) return { text: "recorded APIs are off; nothing was replaced", error: true };
     if (!writer) {
       return { text: `${APIS_DIR}/ cannot be written yet; nothing was replaced`, error: true };
     }
@@ -4451,7 +4448,7 @@ export const ApiHost = {
    */
   async fetchParams(request, { asked, owner, userContextId, recorded, allowed }) {
     const still = () => allowed() && sameService(ApiHost.serviceFor(asked.name, owner), asked);
-    if (!recordedOn() || !isRecorded(asked) || !request.recorded?.pending?.length || !still()) {
+    if (!isRecorded(asked) || !request.recorded?.pending?.length || !still()) {
       return { net: "changed", error: changed(asked) };
     }
     return fetchParams(asked, recorded, request, userContextId, { owner, still });
@@ -4746,14 +4743,7 @@ export const ApiHost = {
         } else if (!(await lookAgain())) {
           return false;
         }
-        // The feature turned off, or the service's file changed, during the lookup or the pace.
-        if (!recordedOn()) {
-          hold.why = {
-            net: "off",
-            error: `${service.name}: recorded APIs are off; nothing was sent`,
-          };
-          return false;
-        }
+        // The service's file changed during the lookup or the pace.
         if (!still()) {
           hold.why = { net: "changed", error: changed(service) };
           return false;

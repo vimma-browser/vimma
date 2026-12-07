@@ -276,7 +276,6 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
       "task-ended",
       "workspace-closed",
       "mcp-off",
-      "feature-off",
       "time",
       "requests",
       "tab-closed",

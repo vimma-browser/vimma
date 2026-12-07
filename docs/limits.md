@@ -224,12 +224,12 @@ the [user guide](guide.md); planned work is on the
   without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
   question quotes is what the page states.
 - [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 and Swagger 2.0
-  descriptions in JSON only, never YAML. GraphQL, file uploads, binary replies and streams are
-  not supported.
-- A service's API signs in with no token, with one token in a header or a query parameter, or
-  with a user name and password as basic authentication. There is no OAuth sign-in: a service
-  that signs in only with OAuth takes an access token you paste, until that token expires. A
-  site's cookies are never sent.
+  descriptions in JSON only, never YAML. File uploads, binary replies and streams are not
+  supported, and GraphQL only for a [recorded site](guide.md#recording-a-sites-api).
+- A published service's API signs in with no token, with one token in a header or a query
+  parameter, or with a user name and password as basic authentication. There is no OAuth
+  sign-in: a service that signs in only with OAuth takes an access token you paste, until that
+  token expires. A site's cookies are sent only to a site you recorded.
 - `base` cannot be a local address or name, so a service on your own network is reachable only
   through its pages, and the check of the address a name resolves to does not see through a
   proxy.
@@ -242,11 +242,11 @@ the [user guide](guide.md); planned work is on the
   the agent's grant. What an agent reads with your token can leave in the address of a page it
   opens later, as page text can.
 - An API write's question cuts each value at 40 columns; `:mcp request` shows the whole body.
-- An agent asks for a recording of a site's API (`vimma_api_record`, behind
-  `vimma.feature.api_record`) at most 3 times a minute and 10 times on one connection or in one
-  task of a conversation; after your `n`, it is not asked about that site again until that task
-  or connection ends. One recording runs at a time, and it records every agent tab on the site,
-  so a second agent at work on the same site meanwhile is recorded too (shapes only).
+- An agent asks for a recording of a site's API (`vimma_api_record`) at most 3 times a minute
+  and 10 times on one connection or in one task of a conversation; after your `n`, it is not
+  asked about that site again until that task or connection ends. One recording runs at a time,
+  and it records every agent tab on the site, so a second agent at work on the same site
+  meanwhile is recorded too (shapes only).
 - A recording cannot reach data that a site's pages get as HTML or React Server Components, nor
   a search that runs on another company's host (Algolia, Klevu and the like): it counts those
   requests, names the three other hosts with the most of them, and the agent uses the site's
@@ -268,6 +268,37 @@ the [user guide](guide.md); planned work is on the
 - A `.csv` file that `save_as` writes without `fields` has the first object's keys as its
   columns, so a key that only later objects have is left out: name the columns with `fields`, or
   save `.json`. A number beyond 2^53, such as a 64-bit id, is written rounded.
+- [A recorded site's API](guide.md#recording-a-sites-api) holds what Vimma saw the site's pages
+  do while you recorded, and nothing else:
+  - Only JSON requests a page's script makes are recorded, on the site's own hosts. A site that
+    renders its pages on the server, or talks over a WebSocket, leaves nothing to record.
+  - A recording stops after 30 minutes or 1,000 requests, and a recorded service makes at most
+    1,000 reads and 200 writes a day (`[mcp] record_max_minutes`, `record_max_requests`,
+    `recorded_reads_per_day`, `recorded_writes_per_day`; no value turns a cap off). Its reads
+    run at the rates of a published service's, its writes at most one a second.
+  - A seen list is held in memory: quit Vimma before keeping its operations and the site is
+    recorded again.
+  - A site that signs its requests, checks a device fingerprint or answers with a challenge
+    fails the first call, and the agent goes back to its pages. A token the page computes or
+    changes before sending, one shorter than 8 characters and one read from inside a list are
+    not recognised, so a write that needs one fails the same way.
+  - Vimma checks that the call's container holds a cookie for the site, not that you are signed
+    in: a call from a container that only visited the site is sent signed out.
+  - A `GET` that changes something, on a site that misuses the method, runs as a read under the
+    grant. The words that keep ordering and paying out of a recording, and those that withhold
+    `m`, are lists, mostly English, and never complete: an order request worded otherwise is
+    recorded as a write, which asks before it is sent.
+  - A part of a path made of letters only that the recording saw with fewer than three values,
+    such as a search word or a user name in an address, is kept in the description, and in
+    the operation's id, as it is.
+  - A recorded service cannot be renamed or refreshed, a reply cannot be saved with `save_as`,
+    and nothing is called on a schedule or in the background.
+  - A site that asks for a TLS client certificate gets the one you picked for it in that
+    container, as its pages there do; when you picked none, Firefox shows its certificate
+    picker, also for a call an agent made. A profile without a personal certificate sends none.
+  - After a call, the recorded site's pages in that container cannot reach your local network
+    until Vimma quits.
+  - A site may not allow automated use at all, and may restrict an account for it.
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).
@@ -289,6 +320,9 @@ the [user guide](guide.md); planned work is on the
   copied into it: a conversation starts signed out, and a site that needs an account is signed in
   to again in each conversation that uses it ([the agent's tabs](guide.md#the-agents-tabs)). MCP
   agents, by contrast, all share the agent workspace's own container, with its cookies and logins.
+  One exception is yours to make: the calls of a
+  [recorded service](guide.md#whose-sign-in-a-call-uses) you allowed it for use the agent
+  workspace's sign-in in every conversation, while the conversation's own pages stay signed out.
 - A stored reply may quote page text, since the agent writes its replies from what it read.
 - On a Linux system without libsecret, the key that encrypts stored conversations and API keys
   is kept in the profile, so they are protected as Firefox's saved passwords are: by a primary

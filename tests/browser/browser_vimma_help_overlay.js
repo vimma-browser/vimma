@@ -198,30 +198,29 @@ add_task(async function a_filter_that_matches_nothing_says_so() {
 });
 
 // docs/specs/recorded-apis.md: recording is found by filtering for "record", and its row is
-// listed only while vimma.feature.api_record is on, so the overlay never names a command that
-// says it is off (CONTRIBUTING.md, "Unfinished features").
-add_task(async function the_record_row_follows_the_recorded_apis_pref() {
+// listed in every build; a vimma.feature.api_record pref left in a profile by an earlier build
+// hides nothing.
+add_task(async function the_record_row_is_listed_in_every_build() {
   await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
-    for (const on of [true, false]) {
-      await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", on]] });
+    for (const old of [null, false]) {
+      if (old !== null) {
+        await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", old]] });
+      }
       browser.focus();
       await openHelp();
       EventUtils.synthesizeKey("/");
       EventUtils.sendString("record");
-      Assert.equal(
+      Assert.ok(
         visibleNames().includes("api_record"),
-        on,
-        `the record row is ${on ? "listed" : "left out"} with recorded APIs ${on ? "on" : "off"}`,
+        `the record row is listed${old === null ? "" : " with the old pref set to false"}`,
       );
-      if (on) {
-        Assert.stringContains(
-          found(rowOf(shown(), "api_record").textContent),
-          ":api record",
-          "the row names the command",
-        );
-      }
+      Assert.stringContains(
+        found(rowOf(shown(), "api_record").textContent),
+        ":api record",
+        "the row names the command",
+      );
       await closeHelp();
-      await SpecialPowers.popPrefEnv();
+      if (old !== null) await SpecialPowers.popPrefEnv();
     }
   });
 });

@@ -94,7 +94,6 @@ export const RECORD_STOPS = Object.freeze([
   "workspace-closed",
   "quit",
   "mcp-off",
-  "feature-off",
   "time",
   "requests",
 ]);

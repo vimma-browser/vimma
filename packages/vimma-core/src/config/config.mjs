@@ -407,24 +407,17 @@ export const MCP_BOUNDS = Object.freeze({
 });
 
 /**
- * The defaults of the recorded-apis caps (behaviour 34). Kept here rather than in DEFAULT_CONFIG
- * while `vimma.feature.api_record` is unfinished, so defaults.toml does not list keys that change
- * nothing yet (CONTRIBUTING.md, "Unfinished features").
+ * The recorded-apis caps (behaviour 34) share one branch of validateMcp, each with its own bound
+ * and unit; their defaults are DEFAULT_CONFIG's.
  */
-export const RECORDED_CAPS = Object.freeze({
-  recordMaxMinutes: 30,
-  recordMaxRequests: 1000,
-  recordedReadsPerDay: 1000,
-  recordedWritesPerDay: 200,
-});
-
-/** The recorded-apis caps share one branch of validateMcp, each with its own bound and unit. */
-const RECORDED_CAP_KEYS = Object.freeze({
-  record_max_minutes: { field: "recordMaxMinutes", unit: " (minutes)" },
-  record_max_requests: { field: "recordMaxRequests", unit: " (requests)" },
-  recorded_reads_per_day: { field: "recordedReadsPerDay", unit: " (per day)" },
-  recorded_writes_per_day: { field: "recordedWritesPerDay", unit: " (per day)" },
-});
+const RECORDED_CAP_KEYS = Object.freeze(
+  /** @type {const} */ ({
+    record_max_minutes: { field: "recordMaxMinutes", unit: " (minutes)" },
+    record_max_requests: { field: "recordMaxRequests", unit: " (requests)" },
+    recorded_reads_per_day: { field: "recordedReadsPerDay", unit: " (per day)" },
+    recorded_writes_per_day: { field: "recordedWritesPerDay", unit: " (per day)" },
+  }),
+);
 
 /**
  * `[agent]`'s defaults (docs/specs/builtin-agent.md B10, B17). Kept here rather than in
@@ -1186,7 +1179,7 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
     } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
       const { field, unit } =
         RECORDED_CAP_KEYS[/** @type {keyof typeof RECORDED_CAP_KEYS} */ (key)];
-      const { min, max: top } = MCP_BOUNDS[/** @type {keyof typeof RECORDED_CAPS} */ (field)];
+      const { min, max: top } = MCP_BOUNDS[field];
       integer(path, v, min, top, unit);
     } else if (key === "save_max_chars") {
       const { min, max: top } = MCP_BOUNDS.saveMaxChars;
@@ -1494,10 +1487,10 @@ function resolveMcp(mcp) {
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
-    recordMaxMinutes: mcp?.record_max_minutes ?? RECORDED_CAPS.recordMaxMinutes,
-    recordMaxRequests: mcp?.record_max_requests ?? RECORDED_CAPS.recordMaxRequests,
-    recordedReadsPerDay: mcp?.recorded_reads_per_day ?? RECORDED_CAPS.recordedReadsPerDay,
-    recordedWritesPerDay: mcp?.recorded_writes_per_day ?? RECORDED_CAPS.recordedWritesPerDay,
+    recordMaxMinutes: mcp?.record_max_minutes ?? d.record_max_minutes,
+    recordMaxRequests: mcp?.record_max_requests ?? d.record_max_requests,
+    recordedReadsPerDay: mcp?.recorded_reads_per_day ?? d.recorded_reads_per_day,
+    recordedWritesPerDay: mcp?.recorded_writes_per_day ?? d.recorded_writes_per_day,
   };
 }
 

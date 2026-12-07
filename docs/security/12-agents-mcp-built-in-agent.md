@@ -605,8 +605,8 @@ for the user.
   agent workspace's. One exception to "its own container" is the user's to make, for one
   recorded service at a time: a conversation's call of a service whose file says
   `shared_sign_in = true` is made in the agent workspace's own container; it copies no
-  cookie and gives no page of the conversation that sign-in (M87, which carries the gap mark
-  until it is built). Deleting a conversation (`d`, `:agent forget all`, `[agent] keep_days`)
+  cookie and gives no page of the conversation that sign-in (M87). Deleting a conversation (`d`,
+  `:agent forget all`, `[agent] keep_days`)
   **must** remove its file, then close its container's tabs and delete the container through
   `ContextualIdentityService.remove`, which deletes its cookies, storage and cache. At startup
   a container named for a conversation that has no file, as after a crash between the two

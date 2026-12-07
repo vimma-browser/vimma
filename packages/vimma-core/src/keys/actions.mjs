@@ -458,7 +458,7 @@ group("Agents", [
   // docs/specs/agent-apis.md behaviour 26: no default key; `:api`, behind its feature pref.
   ["api_command", "api.command", "APIs for agents: list the services (:api), :api refresh <name>"],
   // docs/specs/recorded-apis.md: no default key; `:api record`. Its own row, so a help filter for
-  // "record" finds it, and the overlay leaves it out while vimma.feature.api_record is off.
+  // "record" finds it.
   ["api_record", "api.record", "Record a site's own requests as an API for agents (:api record)"],
 ]);
 

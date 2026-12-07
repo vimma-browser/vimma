@@ -6,8 +6,9 @@
 // docs/security/12-agents-mcp.md M94. A conversation of Vimma's own agent with a (scripted) model
 // is offered vimma_api_record in every task while a start could pass, sent with Enter or
 // ctrl+Enter; the API tools join from the request after its own recording started, and a later
-// task gets them while that seen list waits unkept. Its recording observes its own container
-// and ends with its task, the user's stop of the task and the conversation's deletion.
+// task gets them while that seen list waits unkept, as does another conversation's task sent
+// with Enter (behaviour 45), and not one sent with ctrl+Enter. Its recording observes its own
+// container and ends with its task, the user's stop of the task and the conversation's deletion.
 
 "use strict";
 
@@ -155,14 +156,20 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
       await AgentChat.done(id);
       Assert.ok(toolsOf(later)[0].includes("vimma_api_propose"), "a later task can propose");
 
-      // M94: another conversation is not told of that list; its tool list holds the record tool
-      // and no API tool.
+      // M94: another conversation's task without the grant is not told of that list; its tool
+      // list holds the record tool and no API tool.
       const other = AgentChat.create({ provider: PROVIDER }).id;
       const second = script([{ reply: "ok second" }]);
-      await AgentChat.send(other, second);
+      await AgentChat.send(other, second, { ask: true });
       await AgentChat.done(other);
       Assert.ok(toolsOf(second)[0].includes("vimma_api_record"), "another is offered the tool");
       for (const t of API_TOOLS) Assert.ok(!toolsOf(second)[0].includes(t), `another: no ${t}`);
+      // Behaviour 45, decision 28: the same conversation's task sent with Enter, under its
+      // grant, is offered them for that list, so that it can propose what this one recorded.
+      const third = script([{ reply: "ok third" }]);
+      await AgentChat.send(other, third);
+      await AgentChat.done(other);
+      for (const t of API_TOOLS) Assert.ok(toolsOf(third)[0].includes(t), `another, Enter: ${t}`);
 
       // A recording that the task does not stop ends with the task.
       const again = script([...START, { reply: "Started." }]);
@@ -176,10 +183,11 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
         "the task's end is told",
       );
 
-      // A list of the name that the user records later is not the conversation's.
+      // A list of the name that the user records later is not the conversation's: a task
+      // without the grant is offered no API tool for it (behaviour 45 covers one sent with Enter).
       seedShopSeen("shop");
       const replaced = script([{ reply: "ok replaced" }]);
-      await AgentChat.send(id, replaced);
+      await AgentChat.send(id, replaced, { ask: true });
       await AgentChat.done(id);
       for (const t of API_TOOLS) {
         Assert.ok(!toolsOf(replaced)[0].includes(t), `after the user's own list: no ${t}`);
@@ -300,17 +308,16 @@ addShopTask(async function the_tool_is_offered_while_a_start_could_pass() {
       await AgentChat.done(id);
       Assert.ok(toolsOf(asked)[0].includes("vimma_api_record"), "ctrl+Enter is offered it");
       for (const t of API_TOOLS) Assert.ok(!toolsOf(asked)[0].includes(t), `${t} is not`);
-      // The user's own seen list tells no conversation's tool list anything (M94, RA8).
+      // The user's own seen list tells the tool list of a task without the grant nothing (M94,
+      // RA8); a task sent with Enter is offered the API tools for it (behaviour 45,
+      // browser_vimma_api_record_chat.js).
       seedShopSeen("shop");
       const mine = script([{ reply: "ok mine" }]);
-      await AgentChat.send(id, mine);
+      await AgentChat.send(id, mine, { ask: true });
       await AgentChat.done(id);
       for (const t of API_TOOLS) Assert.ok(!toolsOf(mine)[0].includes(t), `the user's: no ${t}`);
-      // MCP off, or the feature off: no start could pass, so no record tool.
-      for (const [pref, what] of [
-        ["vimma.mcp.enabled", "MCP"],
-        ["vimma.feature.api_record", "recorded APIs"],
-      ]) {
+      // MCP off: no start could pass, so no record tool.
+      for (const [pref, what] of [["vimma.mcp.enabled", "MCP"]]) {
         await SpecialPowers.pushPrefEnv({ set: [[pref, false]] });
         try {
           await until(() => !ApiRecorder.enabled, `${what} is off`);

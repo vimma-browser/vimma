@@ -56,12 +56,13 @@ export const SAVE_TOOL_DEF = Object.freeze({
 /**
  * The tools offered to a model. A model without vision gets no `vimma_screenshot`, which it
  * could not use and whose definition costs tokens on every request (B7). The API tools are
- * offered only while apis/ holds a service (docs/specs/agent-apis.md decision 11), for the
- * same reason: the built-in agent reads the configuration, where `vimma-ctl mcp` cannot.
+ * offered only while a service is in force or a recording waits to be proposed
+ * (docs/specs/agent-apis.md decision 11, recorded-apis behaviour 45), for the same reason: the
+ * built-in agent reads the configuration, where `vimma-ctl mcp` cannot.
  * `vimma_api_record` is offered only with `record`, while a start could pass
  * (docs/specs/recorded-apis.md behaviour 54, decision 35).
- * @param {{ vision: boolean, apis?: boolean, record?: boolean }} opts  apis: a service is in
- *   force; record: a recording may be asked for (both default false)
+ * @param {{ vision: boolean, apis?: boolean, record?: boolean }} opts  apis: the caller decided
+ *   they are offered; record: a recording may be asked for (both default false)
  * @returns {AgentToolDef[]}
  */
 export function agentTools({ vision, apis = false, record = false }) {

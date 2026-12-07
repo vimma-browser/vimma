@@ -326,7 +326,7 @@ addShopTask(
   },
 );
 
-addShopTask(async function a_list_of_graphql_alone_and_a_feature_off_export_nothing() {
+addShopTask(async function a_list_of_graphql_alone_exports_nothing() {
   await emptySaves();
   await withShopRecording("", async () => {
     const graphqlOnly = shopDescription();
@@ -337,16 +337,6 @@ addShopTask(async function a_list_of_graphql_alone_and_a_feature_off_export_noth
       await api("export gql"),
       `api export: nothing to export from gql: ${n === 1 ? "its 1 operation is" : `all ${n} operations are`} GraphQL`,
     );
-    seedShopSeen("shop");
-    await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
-    try {
-      Assert.equal(
-        await api("export shop"),
-        "api export: recorded APIs are off (vimma.feature.api_record)",
-      );
-    } finally {
-      await SpecialPowers.popPrefEnv();
-    }
     Assert.deepEqual(await files(), [], "nothing was written");
   });
 });

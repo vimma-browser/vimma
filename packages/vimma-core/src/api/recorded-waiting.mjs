@@ -43,7 +43,6 @@ const REASONS = new Set([
   "workspace-closed",
   "quit",
   "mcp-off",
-  "feature-off",
   "time",
   "requests",
   "agent",

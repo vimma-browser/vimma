@@ -540,7 +540,7 @@ describe("kept values in a proposal (behaviours 59 and 60)", () => {
     const text = recordedFileText(proposal);
     expect(text).toContain('\n[headers]\n"X-Shop-Build" = "25104"\n');
     expect(text).toContain('\n[defaults]\n"storeId" = "K204"\n"companyId" = 1\n');
-    const back = parseServiceFile("shop.toml", text, { recorded: true });
+    const back = parseServiceFile("shop.toml", text);
     expect(back.errors).toEqual([]);
     expect(back.service?.headers).toEqual(VALUES.headers);
     expect(back.service?.defaults).toEqual(VALUES.defaults);
@@ -574,7 +574,7 @@ describe("values kept per operation in a proposal (decision 61)", () => {
     });
     const text = recordedFileText(proposal);
     expect(text).toContain('\n[defaults]\n"assortment" = "FI"\n"lang" = "fi_FI"\n');
-    expect(parseServiceFile("shop.toml", text, { recorded: true }).errors).toEqual([]);
+    expect(parseServiceFile("shop.toml", text).errors).toEqual([]);
     expect(recordedProposeWhat(proposal, { signIn: "conversation" as const }).values).toEqual([
       ["assortment", "FI"],
       ["lang", "fi_FI"],
@@ -765,9 +765,7 @@ describe("searches sent by POST (behaviour 68)", () => {
       `read_ops = ["${SEARCH}"]\nwrite = false\n`,
     );
     // The file reads back with the search a read.
-    const back = parseServiceFile("shop.toml", recordedFileText(alone, { readOps: [SEARCH] }), {
-      recorded: true,
-    });
+    const back = parseServiceFile("shop.toml", recordedFileText(alone, { readOps: [SEARCH] }));
     expect(back.service?.readOps).toEqual([SEARCH]);
   });
 

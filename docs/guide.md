@@ -128,6 +128,14 @@ What works today. Each line links to the section that explains it.
   `~/.config/vimma/apis/`, or try one an agent proposes for that agent alone before keeping it.
   Vimma holds the token. Every change asks you, unless you allowed more writes like it on an
   earlier question, and `:mcp request` shows the whole request.
+- **[Recording a site's API](#recording-a-sites-api):** for a site that publishes no API, such
+  as a grocery shop, `:api record shop` records the shapes of the requests its own pages make
+  while you use it in the agent workspace, and of their values only the few the site sends
+  every time; an agent can ask to record too, and only your `y` starts it. An agent then
+  proposes the few operations a task needs and `k` keeps them, or you pick them yourself with
+  `p` in `:api`; a recording not kept waits 7 days. Later tasks call them with the
+  sign-in you made on the site: reads under the agent's grant, each change asked, with `m` for
+  50 more of the same operation. Requests that read as ordering or paying are left out.
 - **[Vimma's own agent](#vimmas-own-agent):** `ctrl+b i` opens a chat window where you write a
   task and watch every step. It runs a local model (Ollama, LM Studio, llama.cpp), a hosted one
   by API key, or the
@@ -2921,7 +2929,9 @@ except one it leaves for you to see or finish, such as a checkout to pay, which 
   on the same shop have two baskets, and a page that misleads one conversation's agent acts only
   with that conversation's logins. MCP agents share the agent workspace's own container. The
   first time a task needs an account, sign in on the conversation's tab yourself (`gt` goes to
-  it); the login lasts as long as the conversation is kept. `C` keeps it. Deleting the
+  it); the login lasts as long as the conversation is kept. `C` keeps it. The one exception
+  is yours to make, for one [recorded service](#whose-sign-in-a-call-uses) at a time: its
+  calls, and only those, may use the agent workspace's sign-in. Deleting the
   conversation closes its tabs and deletes its cookies and site data with it, and so do
   `:agent forget all` and `[agent] keep_days`; `:mcp forget` deletes the site data of the agent
   workspace and of every conversation, and keeps the conversations. Firefox's container menus
@@ -4307,10 +4317,12 @@ The agent gets three tools: `vimma_api_find` finds an operation, `vimma_api_call
 `vimma_api_propose` asks you to add a service. Vimma reads a service's description when an agent
 first uses it.
 
-With no service in force (none kept and on, and none being tried), the tools find nothing, and
-Vimma's own agent is not offered them, unless its conversation is
-[recording a site](#telling-an-agent-to-record-a-sites-api) or has a recording waiting to be
-proposed. An MCP agent can still propose a service, whose
+With no service in force (none kept and on, and none being tried), the tools find nothing but
+a [recording](#recording-a-sites-api) you have not kept yet. Vimma's own agent is offered them
+only while such a recording waits, for a task sent with `Enter` while agents are on
+([below](#keeping-what-an-agent-proposes)), or while its conversation is
+[recording a site](#telling-an-agent-to-record-a-sites-api) or has a recording of its own
+waiting to be proposed. An MCP agent can still propose a service, whose
 description Vimma reads before it asks you. `[mcp] api_propose = "off"` in `config.toml` refuses
 every proposal before anything is read or asked; with that and no service file, agents have no
 API and Vimma downloads no description.
@@ -4319,6 +4331,9 @@ APIs belong to the agent workspace: a private window lists no service. A service
 reaches your account at that service, which the agent workspace's pages do not; the
 [security notes](#what-vimma-protects-and-what-it-does-not) say what this does and does not
 cover.
+
+A site that publishes no description can still be called this way, once you have
+[recorded its own requests](#recording-a-sites-api).
 
 ##### Adding a service
 
@@ -4553,27 +4568,30 @@ never asks for your primary password or keyring.
 Type `:api ` and press `Tab` to see every subcommand with what it does, then the names of your
 services after the ones that take a name.
 
-| Command                       | What it does                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.        |
-| `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.                 |
-| `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                |
-| `:api add … <base>`           | Picks the server when the description names several: after the address, or after a name.               |
-| `:api keep <name>`            | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
-| `:api drop <name>`            | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
-| `:api confirm <name>`         | Asks about a proposed service (base and description whole); marks new operations under `only` seen.    |
-| `:api set <name> write on`    | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
-| `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
-| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base`.                |
-| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token, or forgets a recording not kept.      |
-| `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
-| `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
-| `:api refresh [<name>]`       | Downloads the service's description again (every kept one without a name) and says what changed.       |
-| `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
-| `:api token <name> --forget`  | Removes the service's token.                                                                           |
-| `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
-| `:api export <name>`          | Writes a recorded service as an OpenAPI document to your download folder (recorded APIs only).         |
-| `:mcp request`                | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
+| Command                             | What it does                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `:api`, `:api list`                 | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.        |
+| `:api add <address> [<name>]`       | Downloads the OpenAPI description at that address and asks to try or keep the service.                 |
+| `:api add [<name>]`                 | The same with the address of the tab, when it shows a JSON description.                                |
+| `:api add … <base>`                 | Picks the server when the description names several: after the address, or after a name.               |
+| `:api keep <name>`                  | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
+| `:api drop <name>`                  | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
+| `:api confirm <name>`               | Asks about a proposed service (base and description whole); marks new operations under `only` seen.    |
+| `:api set <name> write on`          | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
+| `:api set <name> off`               | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
+| `:api set <name> <key> …`           | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base`.                |
+| `:api set <name> shared_sign_in on` | For a recorded service: every conversation's calls use the agent workspace's sign-in; `off` ends it.   |
+| `:api remove <name>`                | Asks, then moves the service's file aside and forgets its token, or forgets a recording not kept.      |
+| `:api restore <name>`               | Brings back a removed service's file (its token must be entered again).                                |
+| `:api rename <name> <new>`          | Renames a kept service: its file and its token move together.                                          |
+| `:api refresh [<name>]`             | Downloads the service's description again (every kept one without a name) and says what changed.       |
+| `:api token <name>`                 | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
+| `:api token <name> --forget`        | Removes the service's token.                                                                           |
+| `:api log <name>`                   | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
+| `:api record <name>`                | Asks, then records the site of the current agent tab ([below](#recording-a-sites-api)).                |
+| `:api record stop`                  | Ends the recording and says what it saw.                                                               |
+| `:api export <name>`                | Writes a recorded service as an OpenAPI document to your download folder (recorded APIs only).         |
+| `:mcp request`                      | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
 ##### The list and a service's view
 
@@ -4583,7 +4601,8 @@ and each service tried, by name. `j` and `k` move, `/` searches, and `Esc` or `q
 A line shows:
 
 - whether the service is kept, proposed, has an error (with the error and its line), is `tried`
-  (by which agent, or `:api add`) or `tried, ended`;
+  (by which agent, or `:api add`) or `tried, ended`, or is a
+  [recording](#what-is-recorded) you have not kept (`recorded, not kept`);
 - its base and its purpose;
 - whether a token is set and whether writes are on;
 - its operation count, once its description is downloaded;
@@ -5016,11 +5035,92 @@ Until Vimma has read a valid `config.toml` (while it starts, or while the file h
 every proposal is refused and the agent is told to try again, so the setting holds from the
 first moment.
 
-##### Telling an agent to record a site's API
+#### Recording a site's API
 
-A site without a published API still has one: the JSON requests its own pages make. Recording
-them lets an agent later call the few it needs instead of driving pages. This is still being
-built and is off unless `vimma.feature.api_record` is on in `about:config`.
+Most sites you use every week publish no API: a grocery shop, a library, a transport operator.
+Their pages still fetch what they show as compact JSON, and Vimma can record those requests
+while you use the site, so that an agent calls them directly afterwards. A weekly grocery order
+then costs an agent one search and one basket request for each product, instead of a results
+page, an element list and a click, and you answer two or three questions for the whole order.
+
+It takes three steps, the first two once for a site:
+
+1. **You record**, or tell an agent to ([below](#telling-an-agent-to-record-a-sites-api)). In a
+   tab of the agent workspace, signed in on the site, run `:api record shop` and answer `y`,
+   use the site as you would for the task (search, open a product, add it to the basket), and
+   run `:api record stop`.
+2. **An agent proposes** the few operations its task needs, Vimma's own or one connected over
+   MCP, and you answer one question: `k` keeps them, `t` lets the agent try the reads first.
+   Or you pick them yourself, with no agent.
+3. **Later tasks call them.** Reads run under the agent's grant. A change asks you, and `m` on
+   its question allows 50 more of the same operation.
+
+Vimma keeps the shapes of the requests (their names, types and structure) and, of the values
+that went through them, only the few the site sends every time, which you see before they are
+kept. A call uses the sign-in you made on the site yourself. Only your `y` starts a recording,
+also when an agent asks for one, and only you keep what it saw; no page can.
+
+**Where it does not help.** A site whose script signs or computes each request (a signature, a
+device fingerprint, a challenge's answer) fails the first call. A site that sends its product
+data only inside HTML pages or a framework's server components, or searches on another
+company's server, leaves nothing to record for that part. The recording's stop says what it did
+not cover ([below](#what-is-recorded)), and the agent uses the site's pages there.
+
+Recording, and an agent's proposal of a recording, need agents turned on (`:mcp on`); picking
+the operations yourself does not, and Vimma's own agent calls a kept service without it. The
+commands below are typed on the Vim-style command line (`:`), and the keys that answer a
+question are the ones its hint shows. As everywhere in Vimma, the keys you press to get there,
+such as the tmux-style prefix `ctrl+b` and `ctrl+b shift+a`, can be remapped in
+[config.toml](#configtoml).
+
+##### Recording
+
+Go to the agent workspace (`:ws agent`), open the site and sign in. Then:
+
+```text
+:api record shop
+```
+
+`shop` is the name the service gets: 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a
+letter, as for any [service](#the-service-file). Vimma asks first, in its own prompt line:
+
+```text
+Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
+```
+
+`y` starts the recording, and the status bar of every window shows `● rec shop 9 seen`, with
+the number of operations seen so far, for as long as anything is observed. Now use the site, by
+hand or by letting an agent drive its pages. The recording observes every agent tab on the
+site: the agent workspace's own and those of each conversation of
+[Vimma's own agent](#vimmas-own-agent), so tabs an agent opens meanwhile are recorded too, but
+never your other workspaces or a private window.
+
+- **Do each thing the agent should do later:** a search, a product page, the basket, adding a
+  product, changing a quantity.
+- **Do it with three different items** where an address names the item in words. Vimma tells
+  the fixed parts of an address from the changing ones by seeing them change; a part with
+  digits in it is taken as changing at once, except an API version such as `v2`. A word seen
+  in an address fewer than three times is kept as part of the address
+  ([below](#what-is-recorded)).
+- **Leave out the checkout.** Requests that read as ordering or paying are not recorded
+  (below), so there is nothing to gain from going there.
+
+`:api record stop` ends it and says what was seen and how to keep it:
+`recording shop stopped: 9 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days`.
+A recording also ends by itself, with a notice that names the reason, when:
+
+- the tab it started on closes, or the agent workspace is closed;
+- agents are turned off (`:mcp off`);
+- it has run 30 minutes or observed 1,000 requests ([the caps](#the-caps-in-mcp)).
+
+Quitting Vimma ends it too, and what it saw waits for you ([below](#what-is-recorded)).
+
+One recording runs at a time. `:api record` is refused, with the reason, in a tab outside the
+agent workspace and the conversations of Vimma's own agent, on a page that is not `https` or is
+on a local address, in a private window, while agents are off, and for a name that another
+service already has.
+
+##### Telling an agent to record a site's API
 
 Tell the agent in words, for example "search the shop for oat drink and record the site's API
 while you do it": an agent connected over MCP, or a conversation of
@@ -5032,11 +5132,8 @@ question waits in its conversation for as long as the task runs:
 ▲ claude-code wants to record shop.example as "shop". The site may not allow automated use and may restrict your account. Vimma keeps how its requests are built, and of their values only fixed ones such as a store's id, which you see first.   y record · n no
 ```
 
-- **`y` starts it.** The status bar shows `● rec shop 9 seen` while it runs. It records the site's
-  requests in every agent tab: the agent workspace's own and each conversation's, so new tabs
-  the agent opens are recorded too, but never your other workspaces or a private window. Only
-  the shapes of the requests are kept, and of their values only the few the site sends every
-  time (below); order and payment requests leave nothing.
+- **`y` starts it.** The status bar shows `● rec shop 9 seen` while it runs. It records what
+  your own recording would ([above](#recording)), in every agent tab.
 - **`n`** refuses it, and the agent is not asked again about that site until its task or
   connection ends. `a`, `m`, `x` and a count are no answer.
 - The recording ends when the agent stops it, when its task ends or it disconnects, when you
@@ -5044,110 +5141,14 @@ question waits in its conversation for as long as the task runs:
   `:mcp revoke`. When the agent stops it, the recording first waits a few seconds at most for
   the replies to requests its pages already sent, such as the search a results page makes as
   it loads, and records nothing sent after the stop.
-- The agent then proposes the operations its task needs, and you keep them with `k` (or try
-  them with `t`) as for any [proposal](#services-an-agent-proposes): the recording's `y` keeps
-  nothing. The question leads with the agent's purpose and names each request by its method
-  and path, which you can check against the address bar; changes are asked each time:
-
-  ```text
-  ▲ claude-code asks to use shop.example as shop for "weekly groceries": 2 reads (GET /api/basket, GET /api/search) · 1 change, asked each time (POST /api/basket/items) · 3 of the 3 requests recorded   k keep · t try, reads only, until this agent quits · n no
-  ```
-
-  Under a grant a change's question offers `m this and 50 more to this address, any values`; each change that `m`
-  then lets through is a notice with what it sent, such as
-  `shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)`.
-
-- **When an agent needs more of a kept service**, it asks again with what it adds, and `k`
-  keeps that too, with no command to type:
-
-  ```text
-  ▲ claude-code asks to add to shop on shop.example for "weekly groceries": 1 change, asked each time (POST /api/basket/items) · adds 1 of the 3 requests recorded   k keep · t try, reads only, until this agent quits · n no
-  ```
-
-  `t` lets that agent read through what it adds until it quits, and `:api keep shop` keeps it
-  later. When you turned the service's changes off with `:api set shop write off`, a keep
-  leaves them off, and the question says so: `1 change, off until :api set shop write on`.
-
-- Vimma's own agent is given the API tools from the step after its recording starts, and in
-  the conversation's later tasks while that recording waits to be proposed, so "propose what
-  you recorded" in a new message works too.
-
-- **Until you keep it, a recording waits for 7 days**, also across a restart, so quitting
-  Vimma does not lose it. Its stop says so and names the two ways to keep it:
-
-  ```text
-  recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
-  ```
-
-  It waits in your profile, in a file only you can read, with the values it kept, and goes
-  when you keep it, record that name again, or after 7 days. `:api remove shop` forgets it
-  sooner; it asks first, since nothing brings a forgotten recording back:
-
-  ```text
-  forget the recording shop (3 operations, not kept)? it cannot be brought back y/N
-  ```
-
-  While it waits, the status bar keeps a quiet mark, `○ shop not kept`, in every window.
-
-- **Values the site sends every time** let the agent's calls work where the shapes alone
-  would be refused: a store's id, or the build number of the site's script, without which a
-  shop may answer "Client version is too old". A recording keeps such a value only when the
-  page sent the same one in at least three requests and it does not look like a sign-in, an
-  account or a person's details. A value of the site's edition, its language, version or
-  assortment (`locale=fi_FI`, `assortment=FI`), is kept from a single request, so a search
-  that the page sends only when you click a filter still works with the agent's words alone.
-  When two of the site's requests send one name with two values, each value stays with the
-  requests that sent it, and a keep writes the one its operations use. Your search words are never kept, even when you searched for
-  the same word three times: a parameter named like `q`, `query`, `search` or `keywords` is
-  always the agent's to fill, and a line of one already in the file is not sent. Neither is
-  kept what only a basket's or another write's body sent, such as `quantity 1`, nor a page's
-  number, size or offset (`offset`, `pageSize`): the agent fills those for each call. The
-  proposal's question lists each one
-  (`always sends storeId K204, X-Shop-Build 25104, as the site did`); `t`
-  holds them for the try, and `k` writes them to the service's file as `[headers]` and
-  `[defaults]`, where `:api` shows them and you can correct one by hand, such as a build
-  number that went stale. A call then sends them: a header with the operations whose page
-  sent it, a default when the agent leaves that parameter out. The agent is told only that
-  Vimma sends a recorded value, never the value.
-- **Values the site hands out**, such as a basket's id that a read returns or a form key the
-  page copies from a cookie, are never kept. When the page sent one in at least three
-  requests, each time equal to a cookie or to a field of an earlier read, the recording notes
-  only where it comes from, and Vimma fetches it fresh for a call that leaves it out. It does
-  so for an agent you allowed with a grant, before the call's question, so a write's question
-  shows the whole address and names the read (`· with p1 from get-cart`); an agent without a
-  grant has to pass the value itself. The agent never sees a fetched value.
-- **Values the page keeps in its own storage**, such as a visitor's session id that a shop's
-  search wants, are handled the same way: when the page sent one in at least three requests,
-  each time equal to an entry of its page storage, the recording notes the entry's name and
-  the page it belongs to, and a call that leaves the value out reads it from that page, open
-  in the agent workspace (or the conversation), and sends it only where the recording did.
-  When no such page is open, the call sends nothing and tells the agent to open the site
-  first.
-- **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
-  When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
-  such as search, filter or suggest, with no word of a change, an order or an account, and
-  only successful replies that created nothing), the question names it apart with its method and path and offers `r`:
-
-  ```text
-  ▲ claude-code asks to use shop.example as shop for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · 1 search sent by POST, asked each time unless r keeps it as a read (POST /api/product-search/{p1}) · 3 of the 9 requests recorded   k keep · r keep, the search as a read · t try, reads only, until this agent quits · n no
-  ```
-
-  `r` keeps the service as `k` does and labels those searches reads, so the agent searches
-  without a question from then on; other writes still ask. `k` keeps the searches as writes.
-  Look at the method and path before you press `r`: a `POST` that changes something would then
-  run unasked. The agent never chooses which operations are offered.
-
-- **What it did not cover.** Some sites send their results as pages (HTML, or a framework's
-  React Server Components) or search on another company's server. A recording cannot use
-  those, and its stop says so, as the agent's result and `:api`'s view of it do:
-
-  ```text
-  recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
-  ```
-
-  The agent then uses the site's pages for that part. Of a request to another host Vimma
-  reads only the host's name and whether the reply was JSON, never what was sent, and the
-  name alone cannot tell a search from a tracker.
+- The agent then proposes the operations its task needs, and you keep them with `t` or `k` as
+  for any [proposal](#services-an-agent-proposes): the recording's `y` keeps nothing. Vimma's
+  own agent is given the API tools from the step after its recording starts, and in the
+  conversation's later tasks while that recording waits to be proposed, so "propose what you
+  recorded" in a new message works too.
+- Everything else is as for your own recording: [what is recorded](#what-is-recorded), the
+  [proposal](#keeping-what-an-agent-proposes) with its values and `r`, and
+  [tokens the site derives](#tokens-the-site-derives).
 
 An agent asks at most 3 times a minute and 10 times on one connection (or in one task of a
 conversation). `[mcp] api_propose = "off"` refuses its start too. You can always record
@@ -5159,52 +5160,449 @@ then do what agents will do there, such as a search, a product page and a basket
 `:api record stop`.
 `ctrl+b ?` filtered with `record` lists it, and `api_record` in `[keys]` gives it a key.
 
-To keep a recording yourself, stop it, select it in `:api` and press `p` (in the list or in its
-view). The picker names each request by its method and path, such as `GET /api/basket`, as the
-address bar would; the selected row adds its host, its fields and the id agents call it by. In
-the picker, `j` and `k` move, `space` marks an operation, and `Enter` keeps the marked ones. The
-purpose prompt that follows is optional: `Enter` alone keeps the service with the site and the
-day you recorded it, such as `shop.example, recorded 2026-12-06`. A search the site sends as
-a `POST` counts as a write and asks before each call; `r` on it lets it run without a question
-and says so, and `r` again undoes it. On a `POST` that does not look like a search, such as a
-basket's, the first `r` warns you and only a second `r` labels it, since a write labelled that
-way would change things without asking.
+##### What is recorded
+
+Vimma watches only the requests that the site's own pages make with scripts, in the agent tabs
+(the agent workspace's and each conversation's), to the site itself (`shop.example` and the
+hosts under it), and only those answered with JSON. Images, documents, fonts, requests to
+other sites, and everything in your other workspaces and in private windows are never looked
+at.
+
+From each such request it keeps a shape:
+
+- the method, the host and a path with its changing parts as parameters
+  (`/api/products/{p1}`);
+- the names of the query parameters, and the names and types of the fields of the body and of
+  the reply, three levels deep;
+- for GraphQL, the operation's name and type, its variables' names and types, the hash of a
+  stored query, and the query's text when it holds no value of its own;
+- the names of the headers the page's script set, and the `Accept` type it asked for when that
+  is not the browser's default.
+
+**Values the site sends every time** are the only values kept: a header or parameter value
+that the page sent unchanged in at least three requests and that does not look like a sign-in,
+an account or a person's details, such as a store's id or the build number of the site's
+script, without which a shop may answer "Client version is too old". A value of the site's
+edition, its language, version or assortment (`locale=fi_FI`, `assortment=FI`), is kept from a
+single request, so a search that the page sends only when you click a filter still works with
+the agent's words alone. When two of the site's requests send one name with two values, each
+value stays with the requests that sent it. Your search words are never kept, even when you
+searched for the same word three times: a parameter named like `q`, `query`, `search` or
+`keywords` is always the agent's to fill, and a line of one already in the file is not sent.
+Neither is what only a basket's or another write's body sent, such as `quantity 1`, nor a
+page's number, size or offset: the agent fills those for each call. No other query or body
+value, no reply, and no cookie or token is kept. What
+the site sent and received stays in memory while the recording runs and is dropped when it
+stops; it never reaches a log, an agent or a model, and a kept value reaches a file only through
+your keep ([below](#keeping-what-an-agent-proposes)). The other exception is a word in the
+address itself: a part of the path made of letters only, such as `oat` in `/search/oat`, is kept
+as it is, and shows in the operation's id, until the recording has seen three different words
+in that place. That is what the three items above are for; look through the seen list before
+you keep anything from it.
+
+**Ordering and paying are left out.** A request whose address, GraphQL name or field names
+hold a word such as order, checkout, pay, payment, purchase, buy, billing or card is not
+recorded, and neither is any request made while the page shows a payment card field. Such a
+request gets no name, so nothing can ask for it later. The list only counts them:
+`3 requests not recorded (order or payment)`. The words are a list, mostly English: a shop
+that names its order request otherwise has it recorded as a write, which still asks before it
+is sent ([known limits](limits.md#agents-mcp)).
+
+**Telemetry is left out too.** A write whose address reads as tracing, analytics or a beacon
+(words such as trace, metric, beacon, sentry, analytics, collect or pixel) and whose reply is
+empty or only acknowledges it, a write whose address is mostly random letters and digits, and
+JSON sent the way a tracker's beacon sends it (as plain text, to another of the site's hosts,
+with no header of the page's script) leave no shape and are counted apart:
+`4 requests not recorded (telemetry)`.
+
+**What a recording does not cover.** Some sites send their results as pages (HTML, or a
+framework's React Server Components) or search on another company's server. A recording cannot
+use those, and its stop says so, as `:api`'s view of it does:
+
+```text
+recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
+```
+
+An agent then uses the site's pages for that part. Of a request to another host Vimma reads only
+the host's name and whether the reply was JSON, never what was sent, and the name alone cannot
+tell a search from a tracker.
+
+Requests to the same address pattern are one **operation**, with an id made from it:
+`get-api-products-p1` for `GET /api/products/{p1}`, `post-api-basket-lines`,
+`query-SearchProducts`. An operation is a **read** when it is a `GET`, a GraphQL query, or a
+GraphQL operation the page only ever sent by `GET` with its stored query's hash, and a
+**write** otherwise.
+
+After the stop the operations wait as a **seen list** for 7 days, also across a restart, in a
+file in your profile that only you can read. It goes when you keep it, record that name again,
+or after 7 days; `:api remove shop` forgets it sooner, and asks first, since nothing brings it
+back. While it waits, the status bar shows a quiet mark, `○ shop not kept`. `:api` lists it as
+`recorded, not kept`, and `Enter` shows each operation:
+
+```text
+operation  get-api-products-p1 · GET shop.example/api/products/{p1} · read · seen 4
+operation  post-api-basket-lines · POST shop.example/api/basket/lines · write · seen 2
+```
+
+##### Keeping what an agent proposes
+
+Ask an agent for the task: "add my usual groceries to the basket at shop.example". It finds
+the seen list, and proposes the operations it needs with one line that says what for:
+
+```text
+▲ claude-code asks to use shop.example as shop for "weekly groceries": 2 reads (GET /api/basket, GET /api/search) · 1 change, asked each time (POST /api/basket/lines) · always sends storeId K204, X-Shop-Build 25104, as the site did · 3 of the 9 requests recorded   k keep · t try, reads only, until this agent quits · n no
+```
+
+The question leads with the agent's purpose in quotes, names each request by its method and
+path, which you can check against the address bar, reads first, and then lists the values a
+keep writes. It asks every time, under any grant.
+
+| Answer | What it does                                                                                    |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| `k`    | Keeps those operations and values in a file. Writes among them are on, and each one still asks. |
+| `t`    | Lets that agent read through them until it quits (or in that conversation); nothing is written. |
+| `n`    | Keeps nothing; the seen list stays.                                                             |
+
+After `k` nothing more is needed, and the notice says what is on and how to turn it off:
+
+```text
+kept shop: 2 reads, 1 write · 2 values (:api shows them) · each write asks, and m on its question allows 50 more of its operation (:api set shop write off · :api set shop write_allowance off)
+```
+
+- **An agent names only what Vimma recorded.** A proposal of an operation the list does not
+  hold, or on another host than the site's, is refused before you are asked, and an agent
+  supplies no part of the description.
+- **`t` reads only.** A write is refused during a try. `:api keep shop` keeps the tried
+  operations later, as `k` would have.
+- **More operations later.** An agent that needs one more of a kept service asks again with
+  what it adds, and `k` keeps that too:
+
+  ```text
+  ▲ claude-code asks to add to shop on shop.example for "weekly groceries": 1 change, asked each time (POST /api/basket/items) · adds 1 of the 9 requests recorded   k keep · t try, reads only, until this agent quits · n no
+  ```
+
+  `t` lets that agent read through what it adds, and `:api keep shop` keeps it later. When you
+  turned the service's writes off, a keep leaves them off, and the question says so:
+  `1 change, off until :api set shop write on`.
+
+- **Read the list before `k`.** `k` turns on the writes the question lists. Each still asks
+  before it is sent, and `:api set shop write off` refuses them all.
+- **A search the site sends by `POST`** is a write by its method, so each call of it would ask.
+  When Vimma reads a proposed operation as such a search (a `POST` whose path ends in a word
+  such as search, filter or suggest, with no word of a change, an order or an account, and
+  only successful replies that created nothing), the question names it apart with its method
+  and path and offers `r`:
+
+  ```text
+  ▲ claude-code asks to use shop.example as shop for "weekly groceries": 1 read (GET /api/products/{p1}) · 1 change, asked each time (POST /api/basket/items) · 1 search sent by POST, asked each time unless r keeps it as a read (POST /api/product-search/{p1}) · 3 of the 9 requests recorded   k keep · r keep, the search as a read · t try, reads only, until this agent quits · n no
+  ```
+
+  `r` keeps the service as `k` does and labels those searches reads, so the agent searches
+  without a question from then on; other writes still ask. `k` keeps the searches as writes.
+  Look at the method and path before you press `r`: a `POST` that changes something would then
+  run unasked. The agent never chooses which operations are offered.
+
+- **Vimma's own agent** proposes as an MCP agent does: in a conversation with a model, a task
+  sent with `Enter` is offered the API tools while any recording waits to be kept, your own or
+  another conversation's, so you can record once and ask whichever conversation is open to do
+  the task. Its `t` reads in that conversation (`t try, reads only, in this conversation`). A
+  task sent with `ctrl+Enter`, which asks before each step, gets no tool list that tells it of
+  a recording you have not kept; if a service is in force, its find names one only after your
+  `y`. After the keep the chat calls the service either way.
+
+##### Picking operations yourself
+
+You can keep operations without an agent. In `:api`, select the seen list and press `p`, in the
+list or in its view. The picker names each request by its method and path, such as
+`GET /api/basket`; the selected row adds its host, its fields and the id agents call it by.
+
+| Key                  | What it does                                                         |
+| -------------------- | -------------------------------------------------------------------- |
+| `j` / `k`, `↓` / `↑` | Move.                                                                |
+| `space`              | Marks or unmarks the operation.                                      |
+| `r`                  | Lets a write run without a question, and marks it; `r` again undoes. |
+| `Enter`              | Keeps the marked operations.                                         |
+| `Esc`, `q`           | Back to the seen list.                                               |
+
+The purpose prompt that follows is optional: `Enter` alone keeps the service with the site and
+the day you recorded it, such as `shop.example, recorded 2026-12-06`. The values a keep writes
+are counted in that prompt (`sends 2 fixed values`) and listed above it, since no question
+follows.
+
+`r` is for a request that only reads although it is not a `GET`, such as a search sent by
+`POST`: it then runs under the grant instead of asking each time. On a `POST` that does not look
+like a search, such as a basket's, the first `r` warns you and only a second `r` labels it,
+since a write labelled that way would change things without asking. A `DELETE`, `PUT` or
+`PATCH` and a GraphQL mutation cannot be labelled, and an operation's id cannot be renamed.
+
+`p` on a kept recorded service opens the same picker with the kept operations marked, so you can
+add or drop operations without recording again: `Enter` keeps the marks at once. Marking a write
+turns writes on for the service, and leaving none turns them off.
+
+##### The recorded service's files
+
+A keep writes two files beside your other [service files](#the-service-file), readable by you
+alone:
+
+```toml
+# ~/.config/vimma/apis/shop.toml
+source = "recorded"
+site = "shop.example"
+purpose = "weekly groceries"
+only = ["get-api-search", "get-api-basket", "post-api-basket-lines"]
+write = true
+
+[headers]
+X-Shop-Build = "25104"
+
+[defaults]
+storeId = "K204"
+```
+
+and `apis/shop.recorded.json`, the recorded shapes with the day of the recording, which holds
+no value.
+
+| Key               | What it sets                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `source`          | `"recorded"` marks the file; without the line a file is a published service's.                 |
+| `site`            | The site the requests go to, in place of `base`.                                               |
+| `only`            | The ids of the operations an agent may call.                                                   |
+| `read_ops`        | The writes you labelled as reads in the picker.                                                |
+| `write`           | `false` refuses every write. A keep sets `true` when it keeps a write.                         |
+| `write_allowance` | `false` never offers `m` on a write's question.                                                |
+| `shared_sign_in`  | Whether conversations use the agent workspace's sign-in ([below](#whose-sign-in-a-call-uses)). |
+| `purpose`         | What the service is for, as the proposal said or you typed.                                    |
+| `[headers]`       | Values the site sent every time in a header, sent with the operations whose page sent them.    |
+| `[defaults]`      | Values the site sent every time as a parameter, sent when the agent leaves that parameter out. |
+
+`:api` shows the kept values in the service's view. You can correct one by hand, such as a
+build number that went stale; the agent is told only that Vimma sends a recorded value, never
+the value. A recorded service has no `spec`, `base`, `auth` or token: it signs in with the
+cookies of the container the call is made in, so `:api token shop` is refused.
+`:api set shop write on|off`, `write_allowance on|off`, `shared_sign_in on|off`, `off` and `on`
+work as for any service; `:api rename` and `:api refresh` do not, because the description is a
+recording of one site under one name. `:api remove shop` moves both files aside, and
+`:api restore shop` brings them back.
+
+##### Reads
+
+An agent finds a recorded service's operations with `vimma_api_find` and calls them with
+`vimma_api_call`, as it does a [published service's](#apis-for-agents), with `fields` to keep
+the reply small. A read runs under the agent's grant without a question of its own. Without a
+grant it asks as any step does, and the question says whose sign-in the call uses:
+
+```text
+◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: GET shop.example/api/products?q=oat+drink   y once · a until it quits · n deny · x mute
+```
+
+Reads are limited as a published service's are ([limits](#limits-on-api-calls)), and a recorded
+service makes at most 1,000 reads a day ([the caps](#the-caps-in-mcp)). A reply cannot be saved
+to a file with `save_as`.
+
+##### Writes, and `m` for 50 more
+
+Every call that changes something asks, and shows the method, the whole address and each field:
+
+```text
+▲ claude-code wants to send a request with the agent workspace's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771", quantity 2   y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole
+```
+
+`y` sends that one request. While the agent has a grant, `m` sends it and lets up to 50 more
+writes of the same operation run without a question, which is what a basket of 40 products
+needs. Each of those must be shaped like the one you saw:
+
+- the same body fields and query parameters, and a body at most twice as long, or 2,000
+  characters;
+- every changing part of the address but the last as it was. The last one is free when it
+  holds a digit, as a product or line number does, and the hint then says so
+  (`to this address with any last id`);
+- a query value without a digit as it was, since a word there can name the action.
+
+A write that does not fit asks as usual, and the allowance stays for those that do.
+
+**What you are allowing.** You do not see those 50 requests before they are sent, and a page
+the agent reads can steer what goes into them: other products, other quantities, within what
+your sign-in on the site can do.
+
+**Where you see them:** each one is a notice
+(`shop POST https://shop.example/api/basket/lines (allowed, 3 of 50)`), a `:mcp log` row and a
+line of Vimma's chat; the status bar counts down (`▲ shop 47 more writes`), and
+`:mcp` lists each allowance.
+
+**It ends** after 50 writes; when the grant ends (`ctrl+b shift+a`, `:mcp revoke`, the agent
+quitting, the end or stop of a task of Vimma's own agent); when the service's file changes or
+the site is recorded again; when one of its writes fails or the operation
+[goes stale](#when-the-site-changes); and when Vimma quits. `m` again starts a new count of 50.
+
+**`m` is not offered** without a grant; for several writes under one question; for a `DELETE`;
+when the operation's id, its address or a short value read as deleting, removing, destroying,
+cancelling, revoking, transferring, archiving, merging, publishing, inviting, sending or paying;
+when a field's name or a value reads as a password, email address, phone number, login or
+one-time code; or when the file says `write_allowance = false`
+(`:api set shop write_allowance off`), which suits a site where no change should repeat unseen.
+
+**Several writes under one question** work as for a
+[published service](#several-writes-under-one-question): up to 20, asked once with `y` and `n`,
+then sent in order. Writes of a recorded service, the covered ones included, go out at most one
+a second, and a service makes at most 200 a day.
+
+##### Tokens the site derives
+
+Many sites want a fresh anti-forgery (CSRF) token with each change, which their pages read from
+a cookie or from an earlier reply, and some hand out values such as a basket's id that a read
+returns. While recording, Vimma notices where such a header's or parameter's value came from,
+when the page sent it in at least three requests and each time it equalled a cookie or a field
+of an earlier read, and keeps only that: the name with the cookie's name, or with the field of
+another operation's reply, such as the field `csrfToken` of `get-api-session`.
+
+- **Fetched fresh, never stored.** For each call that needs one, Vimma reads the cookie, or
+  makes the read that supplies the field, right before the request, and uses the value for
+  that one request.
+- **The agent never sees it.** The value is in no result, and when an agent itself calls the
+  read it comes from, that field is left out of the reply.
+- **The question says so.** A write that needs such a read names it
+  (`with a token from get-api-session`, or `· with p1 from get-cart` for a parameter). The read
+  counts as one read, and `:mcp log` lists it as Vimma's own.
+- **A parameter is fetched only under a grant,** before the call's question, so that the
+  question shows the whole address; an agent without a grant has to pass the value itself.
+- **When it cannot be fetched,** the call fails and the agent is told to use the site's pages.
+  That also happens on a site whose page computes or signs the value, which Vimma does not
+  imitate.
+- **Values the page keeps in its own storage,** such as a visitor's session id that a shop's
+  search wants, are handled the same way: the recording notes only the entry's name and its
+  page, and a call that leaves the value out reads it from that page, open in the agent
+  workspace (or the conversation). When no such page is open, nothing is sent and the agent is
+  told to open the site first.
+
+##### Whose sign-in a call uses
+
+A call carries the cookies of one container, so it acts as whoever signed in there:
+
+- **An MCP agent** (Claude Code, Codex and the others) uses the agent workspace's sign-in: the
+  one you made on the site's page before recording.
+- **A conversation of [Vimma's own agent](#vimmas-own-agent)** has a container of its own, and
+  starts signed out. Sign in on the site in the conversation's tab (`gt` goes to it), or let
+  the service use the agent workspace's sign-in.
+
+The first time a conversation's call finds no sign-in of its own, while the agent workspace has
+one, Vimma asks once for that service:
+
+```text
+▲ built-in ("Weekly groceries") wants to use your sign-in on shop.example for shop in every chat: it is the agent workspace's, and this chat's own tabs are not signed in · first call GET shop.example/api/products?q=oat+drink   y yes, in every chat · n no, sign in in this chat's own tab
+```
+
+- **`y`** writes `shared_sign_in = true` to the service's file. From then on every
+  conversation's calls of `shop`, in conversations you start later too, use the agent
+  workspace's sign-in: reads run under each conversation's grant with no further question, and
+  writes still ask (or run under an `m` you gave in that conversation).
+- **`n`** writes `shared_sign_in = false`: each conversation signs in itself, and the question
+  is not asked again.
+- **The conversation's own tab stays signed out.** No cookie is copied, so to see the basket an
+  agent filled, look at the site's page in the agent workspace, not in the conversation's tab.
+- **Changing it.** `:api set shop shared_sign_in off` ends the sharing and
+  `:api set shop shared_sign_in on` starts it; `:api` shows which holds. `:mcp forget` deletes
+  the sign-in itself, with the agent workspace's other cookies.
+
+When a call finds no cookie for the site at all, nothing is sent and the agent is told where
+you should sign in first, unless the recording itself sent none, as on a shop used signed out:
+such a service is called without one. For a conversation whose service has no `shared_sign_in` line yet, a
+notice in Vimma also names both remedies.
+
+**A cookie is not a sign-in.** Vimma can tell that a container holds a cookie for the site, not
+that you are signed in there: after a visit without signing in, a call is sent signed out, the
+site answers 401 or 403, and the agent is told to have you sign in on the site's pages.
 
 ##### When the site changes
 
-When a site changes a request, Vimma marks that operation stale and agents use the site's
-pages for it; `:api` shows the service as `stale`. To repair it, record the service again with
-`:api record <name>` and use only the part of the site that changed, such as its search. At the
-stop Vimma asks once, naming what changes and counting what stays:
+A site changes its pages when it likes, and its requests with them. Vimma notices when a
+recorded operation no longer fits:
 
-```text
-shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
-```
+- **Stale.** An operation is marked stale when a reply with the kind of status it was recorded
+  with is not JSON (an HTML page where data was), when the site no longer knows the GraphQL
+  query it sends, or when three replies in a row have another kind of status than recorded or
+  lack a top-level field that every recorded reply had (a missing field counts only for an
+  operation the recording saw three times or more). A stale operation is refused before anything
+  is sent, the agent goes back to the site's pages, and `:api` shows `stale (2 operations)`.
+- **One error is not enough.** A single reply with an error status, such as a 404 for a product
+  that is gone or a 502 page while the site is down, marks nothing: it counts towards the three
+  in a row, and a reply with the recorded kind of status starts the count again. A 401 or 403
+  never counts: it tells the agent to have you sign in.
+- **What the agent sees of a failed call.** A JSON error goes back to the agent with its status
+  and its body. A reply that is not JSON never reaches the agent, because a page of the site
+  can hold what the site shows you when you are signed in: a failed one comes back as its
+  status alone, and a successful one as an error. For a write, that error says that the change
+  was made, so that the agent does not send it again.
+- **You are told.** A call that Vimma refuses before anything is sent says so in its notice,
+  with the reason, so you can fix what only you can, such as signing in on the site's page:
+  `claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace`.
+  An operation that goes stale says so once:
+  `shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop`.
+- **Recording again** is the remedy. Run `:api record shop` on the same site, use the part that
+  changed, and stop. Vimma then shows what changes and asks:
 
-`y` replaces only what the new recording saw. The operations you did not use this time stay
-kept as they were, and one that was stale stays stale until a recording sees it again. `n`
-keeps everything as it was. Writes still ask, and every value a `y` writes is listed first.
+  ```text
+  shop was recorded again on shop.example: 1 changed: get-api-search · no longer stale: get-api-search · 2 not seen this time stay as they were. Replace what it saw? Agents get no new operation.   y replace · n keep the old one
+  ```
 
-To add or drop kept operations without recording again, select the service in `:api` and press
-`p`: the picker shows every recorded operation with the kept ones marked. `space`
-marks or unmarks one, `r` lets a search run without a question, and `Enter` keeps the marks at
-once. Marking a write turns writes on for the service, and keeping none turns them off.
+  `y` replaces only what the new recording saw and ends every allowance of `m` for the
+  service. The operations you did not use this time stay kept as they were, so you can record
+  only the part that changed, such as the search; one that was stale stays stale until a
+  recording sees it again. Nothing is ever added to `only`. A write you
+  labelled a read with `r` loses that label when its operation changed, went away or is new
+  in this recording, because a changed request may no longer only read: the question lists
+  them after `no longer labelled reads:`, `y` removes them from `read_ops`, and they ask as
+  writes again until you add them back to `read_ops` in the service file. The question also
+  lists each value the site sent every time that is new or changed, with the old value
+  (`X-Shop-Build 25311 (was 25104)`), and `y` writes those lines; it removes none, since a
+  line may be your own. `n` keeps the old description.
 
-You see when a recorded request cannot be used. A call that Vimma refuses before anything is
-sent says so in its notice, with the site and the reason, so that you can fix what only you can,
-such as signing in on the site's page in the agent workspace:
+- **Older than 30 days.** `:api` and every question of the service's calls then say
+  `recorded 34 days ago; record it again with :api record shop`. Calls keep working.
 
-```text
-claude-code did not call the shop API at shop.example: not signed in on shop.example in the agent workspace
-```
+##### The caps in `[mcp]`
 
-When the site changes, the call whose reply no longer matches the recording says so once,
-naming the request by its method and path; agents then use the site's pages for it until you
-record the site again:
+A recording ends by itself, and a recorded service stays within what a person does on a site in
+a day. The four caps are keys of `[mcp]` in [config.toml](#ai-agents):
 
-```text
-shop: GET /api/search no longer matches shop.example, so agents use the site's pages for it. Record shop again: :api record shop
-```
+| Key                       | Default | Bounds      | What it caps                         |
+| ------------------------- | ------- | ----------- | ------------------------------------ |
+| `record_max_minutes`      | 30      | 1 to 120    | The length of one recording          |
+| `record_max_requests`     | 1,000   | 10 to 5,000 | The observed requests of a recording |
+| `recorded_reads_per_day`  | 1,000   | 1 to 5,000  | A recorded service's reads a day     |
+| `recorded_writes_per_day` | 200     | 0 to 1,000  | A recorded service's writes a day    |
+
+No value turns a cap off; `0` writes a day lets no recorded service write. A call over a day's
+cap is refused with the time it frees, and the agent is told to use the pages meanwhile. The
+day's counts hold across restarts (Vimma keeps the times of the calls, nothing else), and a
+recording that runs keeps the caps it started with.
+
+##### What never happens
+
+- **No ordering or paying through a recording.** Requests that read as ordering or paying are
+  left out of it, and a change whose address would name an order or payment through one of its
+  changing parts is refused. An agent places an order through the site's pages, where
+  [paying asks you](#checkpoints-sending-a-form-and-paying).
+- **No other site.** A recorded call goes only to `https` on the recorded site's own hosts and
+  follows no redirect.
+- **No local network.** A recorded call is refused when the site's name leads to an address on
+  your machine or your local network. As a side effect, the site's own pages in that container
+  cannot reach the local network either, until Vimma quits.
+- **Nothing in the background.** A recorded service is called only during a task you started:
+  no schedule, no refresh, no call while no agent works.
+- **Shapes on disk, and only the values you saw.** The files hold shapes, ids, your purpose, a
+  date and the values the site sent every time that a question or the picker showed you; the
+  one word of an address that can stay is described [above](#what-is-recorded).
+- **Nothing an agent can turn on.** No agent, page or agent tool starts a recording without
+  your `y`, keeps operations, presses `m`, or changes `write`, `write_allowance` or
+  `shared_sign_in`. An agent that closes the tab your recording started on ends it, as any
+  close of that tab does.
+- **No defeating a site's protection.** Vimma does not reproduce a signature a site's script
+  computes, a device fingerprint or a challenge's answer; such a site fails the first call and
+  the agent uses its pages.
+
+A site may not allow automated use at all, whatever the pace, and may restrict an account for
+it. Vimma says so before each recording; whether to record a site is your call.
+[Known limits](limits.md#agents-mcp) lists what these rules do not catch.
 
 ##### Exporting a recorded API as OpenAPI
 
@@ -5313,7 +5711,7 @@ of agent tabs for the tab list.
 | `n`, `Esc` or `Enter` | Deny it.                                                                         |
 | `x`                   | Deny it and everything else this agent asked, and ignore it until it reconnects. |
 | `Backspace`           | Take back a digit of the count.                                                  |
-| `m`                   | On an API write's question under a grant: send it, and allow 10 more like it.    |
+| `m`                   | On an API write's question under a grant: send it, and allow more like it.       |
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears

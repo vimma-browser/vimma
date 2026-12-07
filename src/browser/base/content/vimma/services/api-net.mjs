@@ -34,15 +34,14 @@
 // the channel.
 //
 // One exception, a recorded call (`session`, docs/specs/recorded-apis.md behaviours 23 and 24,
-// decision 11; docs/security/12-agents-mcp.md M87), and only while vimma.feature.api_record is
-// on: the request carries the cookies of the container it is given, and no HTTP authentication,
-// and is made as the site's own page would make it, with the site's origin in that container as
-// its triggering principal and a referrer of the site, because the site's anti-forgery checks
-// read `Origin` and `Sec-Fetch-Site`. That origin then holds the denies the request principal
-// holds, in that container alone. Firefox does not ask about them when the triggering principal
-// is same-origin with the request, so such a request is also looked up first, as a write is,
-// and refused when the name is at a local address. ApiNet never chooses the container: the
-// caller passes the call's.
+// decision 11; docs/security/12-agents-mcp.md M87): the request carries the cookies of the
+// container it is given, and no HTTP authentication, and is made as the site's own page would make
+// it, with the site's origin in that container as its triggering principal and a referrer of the
+// site, because the site's anti-forgery checks read `Origin` and `Sec-Fetch-Site`. That origin then
+// holds the denies the request principal holds, in that container alone. Firefox does not ask about
+// them when the triggering principal is same-origin with the request, so such a request is also
+// looked up first, as a write is, and refused when the name is at a local address. ApiNet never
+// chooses the container: the caller passes the call's.
 
 import { isLocalHost } from "../core/apis-file.mjs";
 
@@ -55,8 +54,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /** The origin of the principal API requests are made with; `.invalid` never resolves. */
 export const REQUEST_ORIGIN = "https://agent-api.vimma.invalid";
-/** The pref of recorded site APIs (services/ApiRecorder.sys.mjs); a `session` needs it on. */
-const API_RECORD_PREF = "vimma.feature.api_record";
 /** The permissions Firefox's local network check asks about (netwerk/base/LNAPermissionRequest.h). */
 const LNA_PERMISSIONS = ["loopback-network", "local-network"];
 
@@ -83,7 +80,7 @@ const LNA_PREFS = [
  * @property {number} timeoutMs
  * @property {number} [userContextId]  the container the request is made in; 0 is none
  * @property {Session} [session]  a recorded call's: the request carries the container's
- *   session on the site (docs/specs/recorded-apis.md behaviour 24), while API_RECORD_PREF is on
+ *   session on the site (docs/specs/recorded-apis.md behaviour 24)
  * @property {(lookAgain: () => Promise<boolean>) => Promise<boolean>} [ready]  the caller's last
  *   step before the channel opens, awaited after the name lookup: a recorded call takes its turn
  *   of the pace of one request a second there (recorded-apis behaviour 28) and checks and counts
@@ -203,16 +200,16 @@ function deniedPrincipal(origin, userContextId) {
 const SESSION_HEADERS = ["authorization", "cookie", "proxy-authorization"];
 
 /**
- * The session a request is to carry: null for the anonymous request (no `session`, or
- * API_RECORD_PREF off), or "refused" for one ApiNet never sends: made in no container, whose
- * jar holds the user's own sign-ins (M87), or in an id no container has, with a credential header
- * of its own, to another site than the session's, or not `https` throughout, with the origin
- * given as a bare origin and the referrer a page of it.
+ * The session a request is to carry: null for the anonymous request (no `session`), or
+ * "refused" for one ApiNet never sends: made in no container, whose jar holds the user's own
+ * sign-ins (M87), or in an id no container has, with a credential header of its own, to another
+ * site than the session's, or not `https` throughout, with the origin given as a bare origin and
+ * the referrer a page of it.
  * @param {NetRequest} request @param {number} userContextId
  * @returns {Session | null | "refused"}
  */
 function sessionOf({ url, headers = {}, session }, userContextId) {
-  if (!session || !Services.prefs.getBoolPref(API_RECORD_PREF, false)) return null;
+  if (!session) return null;
   // XPCOM would cut a fraction or wrap a negative or larger id into another container.
   if (!Number.isInteger(userContextId) || userContextId <= 0 || userContextId >= 2 ** 32 - 1) {
     return "refused";
@@ -656,9 +653,8 @@ export const ApiNet = {
     const carried = sessionOf(request, userContextId);
     if (carried === "refused") return { kind: "error", unsent: true };
     if (!carried) {
-      // With the feature off a session is not carried (I9); a recorded call's `ready` refuses it.
-      // The anonymous request is looked up by Firefox's check alone, so there is nothing to
-      // look up again.
+      // An anonymous request is not looked up first; `ready` is still its last step. It is
+      // looked up by Firefox's check alone, so there is nothing to look up again.
       if (request.ready && !(await request.ready(async () => true))) {
         return { kind: "error", unsent: true };
       }

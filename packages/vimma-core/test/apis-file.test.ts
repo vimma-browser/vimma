@@ -771,9 +771,9 @@ describe("editServiceFile", () => {
         ["shared_sign_in", true],
         ["max_chars", 5000n],
       ] as [Parameters<typeof editServiceFile>[2][number]["key"], boolean | bigint][]) {
-        const r = editServiceFile("shop.toml", base + tables, [{ key, value }], { recorded: true });
+        const r = editServiceFile("shop.toml", base + tables, [{ key, value }]);
         if ("error" in r) throw new Error(`${key}: ${r.error}`);
-        const read = parseServiceFile("shop.toml", r.text, { recorded: true });
+        const read = parseServiceFile("shop.toml", r.text);
         expect(read.errors, key).toEqual([]);
         expect(read.service?.defaults, key).toEqual([["storeId", "K204"]]);
       }
@@ -791,7 +791,7 @@ describe("editServiceFile", () => {
     const values = (
       defaults: [string, string | number | boolean][],
       headers: [string, string][] = [],
-    ) => ({ values: { defaults, headers }, recorded: true });
+    ) => ({ values: { defaults, headers } });
     // Neither table yet: each is added at the end, its names quoted as a keep writes them.
     const added = editServiceFile(
       "shop.toml",
@@ -811,7 +811,7 @@ describe("editServiceFile", () => {
       `${base}\n[defaults]\nstoreId = "K204"\n"filter[q]" = "all"\ncompanyId = 1\nfresh = true\n` +
         '\n[headers]\nX-Shop-Build = "25104"\n',
     );
-    expect(parseServiceFile("shop.toml", textOf(added), { recorded: true }).service).toMatchObject({
+    expect(parseServiceFile("shop.toml", textOf(added)).service).toMatchObject({
       defaults: [
         ["storeId", "K204"],
         ["filter[q]", "all"],
@@ -1238,9 +1238,8 @@ describe("source = recorded", () => {
     "proposed = true",
     "",
   ].join("\n");
-  const on = { recorded: true };
   const recordedErrors = (text: string) =>
-    parseServiceFile("shop.toml", text, on).errors.map(
+    parseServiceFile("shop.toml", text).errors.map(
       (e) => `${e.line ?? "-"} ${e.path}: ${e.message}`,
     );
   const shop = (lines: string[]) =>
@@ -1249,7 +1248,7 @@ describe("source = recorded", () => {
       .concat("\n");
 
   test("a recorded file with site reads as a service with its derived values", () => {
-    const r = parseServiceFile("shop.toml", SHOP, on);
+    const r = parseServiceFile("shop.toml", SHOP);
     expect(r.errors).toEqual([]);
     expect(r.service).toEqual({
       name: "shop",
@@ -1284,11 +1283,7 @@ describe("source = recorded", () => {
       source: "published",
       site: null,
     });
-    const published = parseServiceFile(
-      "github.toml",
-      `source = "published"\n${GITHUB}`,
-      on,
-    ).service;
+    const published = parseServiceFile("github.toml", `source = "published"\n${GITHUB}`).service;
     expect(published).toMatchObject({ source: "published", site: null, write: true });
     expect(errorsOf(oneEntry(['base = "https://a.example"', 'source = "scraped"']))).toEqual([
       '3 source: source is "published" or "recorded"',
@@ -1298,10 +1293,13 @@ describe("source = recorded", () => {
     ]);
   });
 
-  test("while recorded APIs are off, a recorded file is its own error", () => {
-    expect(parseServiceFile("shop.toml", SHOP).service).toBeNull();
-    expect(errorsOf(SHOP, "shop.toml")).toEqual(["2 source: recorded APIs are off"]);
-    expect(parseServiceFile("shop.toml", SHOP, { recorded: false }).errors).toHaveLength(1);
+  test("a recorded file is read in every build: no option or switch turns it off", () => {
+    const r = parseServiceFile("shop.toml", SHOP);
+    expect(r.errors).toEqual([]);
+    expect(r.service).toMatchObject({ source: "recorded", site: "shop.example" });
+    expect(errorsOf(SHOP, "shop.toml")).toEqual([]);
+    // The reader takes a file's name and its text and nothing else.
+    expect(parseServiceFile).toHaveLength(2);
   });
 
   // recorded-apis behaviour 59: a keep writes the values the site sent every time as [headers]
@@ -1318,7 +1316,6 @@ describe("source = recorded", () => {
         "inStock = true",
         '"filter[q]" = "milk"',
       ]),
-      on,
     );
     expect(r.errors).toEqual([]);
     expect(r.service?.headers).toEqual([["X-Shop-Build", "25104"]]);
@@ -1328,7 +1325,7 @@ describe("source = recorded", () => {
       ["inStock", true],
       ["filter[q]", "milk"],
     ]);
-    expect(parseServiceFile("shop.toml", shop([]), on).service?.defaults).toEqual([]);
+    expect(parseServiceFile("shop.toml", shop([])).service?.defaults).toEqual([]);
   });
 
   test("[defaults] refuses a credential's name, a method override, and a value of another kind", () => {
@@ -1370,7 +1367,7 @@ describe("source = recorded", () => {
     const text =
       'spec = "https://a.example/openapi.json"\nbase = "https://a.example"\n[defaults]\nstoreId = "K204"\n';
     expect(
-      parseServiceFile("a.toml", text, on).errors.map(
+      parseServiceFile("a.toml", text).errors.map(
         (e) => `${e.line ?? "-"} ${e.path}: ${e.message}`,
       ),
     ).toEqual([
@@ -1437,7 +1434,6 @@ describe("source = recorded", () => {
       parseServiceFile(
         "shop.toml",
         'source = "recorded"\nsite = "www.shop.co.uk"\nonly = ["get-x"]\n',
-        on,
       ).service,
     ).toMatchObject({ site: "www.shop.co.uk", base: "https://www.shop.co.uk" });
     expect(errorsOf(oneEntry(['base = "https://a.example"', 'site = "a.example"']))).toEqual([
@@ -1475,29 +1471,28 @@ describe("source = recorded", () => {
       parseServiceFile(
         "shop.toml",
         `source = "recorded"\nsite = "shop.example"\nonly = [${hundred}]\n`,
-        on,
       ).service?.only,
     ).toHaveLength(100);
   });
 
   test("write defaults to false and may be turned on; write_allowance defaults to true and false is kept", () => {
-    expect(parseServiceFile("shop.toml", shop([]), on).service).toMatchObject({
+    expect(parseServiceFile("shop.toml", shop([])).service).toMatchObject({
       write: false,
       writeAllowance: true,
     });
-    expect(parseServiceFile("shop.toml", shop(["write = true"]), on).service).toMatchObject({
+    expect(parseServiceFile("shop.toml", shop(["write = true"])).service).toMatchObject({
       write: true,
       writeAllowance: true,
     });
     expect(recordedErrors(shop(["write_allowance = true"]))).toEqual([]);
-    expect(
-      parseServiceFile("shop.toml", shop(["write_allowance = true"]), on).service,
-    ).toMatchObject({ writeAllowance: true });
-    const off = parseServiceFile("shop.toml", shop(["write_allowance = false"]), on);
+    expect(parseServiceFile("shop.toml", shop(["write_allowance = true"])).service).toMatchObject({
+      writeAllowance: true,
+    });
+    const off = parseServiceFile("shop.toml", shop(["write_allowance = false"]));
     expect(off.service).toMatchObject({ writeAllowance: false });
     // A file with an error keeps the key it read, as a published service's does.
     const broken = (lines: string[]) =>
-      parseServiceFile("shop.toml", shop(['base = "https://shop.example"', ...lines]), on).partial;
+      parseServiceFile("shop.toml", shop(['base = "https://shop.example"', ...lines])).partial;
     expect(broken(["write_allowance = false"])).toMatchObject({ writeAllowance: false });
     expect(broken([])).toMatchObject({ writeAllowance: true });
     expect(broken(['write_allowance = "yes"'])?.writeAllowance).toBeUndefined();
@@ -1505,15 +1500,15 @@ describe("source = recorded", () => {
 
   // Behaviour 42: the answer to behaviour 41's question, kept in the service's file.
   test("shared_sign_in is true, false or absent in a recorded file", () => {
-    expect(parseServiceFile("shop.toml", shop([]), on).service).toMatchObject({
+    expect(parseServiceFile("shop.toml", shop([])).service).toMatchObject({
       sharedSignIn: null,
     });
-    expect(
-      parseServiceFile("shop.toml", shop(["shared_sign_in = true"]), on).service,
-    ).toMatchObject({ sharedSignIn: true });
-    expect(
-      parseServiceFile("shop.toml", shop(["shared_sign_in = false"]), on).service,
-    ).toMatchObject({ sharedSignIn: false });
+    expect(parseServiceFile("shop.toml", shop(["shared_sign_in = true"])).service).toMatchObject({
+      sharedSignIn: true,
+    });
+    expect(parseServiceFile("shop.toml", shop(["shared_sign_in = false"])).service).toMatchObject({
+      sharedSignIn: false,
+    });
   });
 
   test("it is an error in a published file and when it is not a boolean", () => {
@@ -1533,7 +1528,7 @@ describe("source = recorded", () => {
   test("a command writes shared_sign_in to a recorded file and nothing else", () => {
     const file = shop(["write = true"]);
     const edit = (text: string, value: boolean | null) =>
-      editServiceFile("shop.toml", text, [{ key: "shared_sign_in", value }], { recorded: true });
+      editServiceFile("shop.toml", text, [{ key: "shared_sign_in", value }]);
     const on1 = edit(file, true);
     expect(on1).toEqual({
       text: `${file}shared_sign_in = true
@@ -1543,10 +1538,6 @@ describe("source = recorded", () => {
     expect(off).toEqual({
       text: `${file}shared_sign_in = false
 `,
-    });
-    // Without recorded APIs on, a recorded file reads as an error, and nothing is written.
-    expect(editServiceFile("shop.toml", file, [{ key: "shared_sign_in", value: true }])).toEqual({
-      error: "apis/shop.toml has an error (:api lists it); nothing was written",
     });
     // In a published file the line would be an error, so it is not written.
     expect(
@@ -1564,7 +1555,7 @@ describe("source = recorded", () => {
   test("Vimma narrows a recorded file's read_ops and never widens it", () => {
     const file = shop(['read_ops = ["post-api-search", "post-api-list"]  # mine', "write = true"]);
     const edit = (text: string, value: string[] | null) =>
-      editServiceFile("shop.toml", text, [{ key: "read_ops", value }], { recorded: true });
+      editServiceFile("shop.toml", text, [{ key: "read_ops", value }]);
     expect(edit(file, ["post-api-list"])).toEqual({
       text: file.replace('["post-api-search", "post-api-list"]', '["post-api-list"]'),
     });
@@ -1578,11 +1569,10 @@ describe("source = recorded", () => {
     // joinLists, the empty list for the last label dropped).
     const lines = shop(['read_ops = [\n  "post-api-search", # a search\n  "post-api-list",\n]']);
     const joined = editServiceFile("shop.toml", lines, [{ key: "read_ops", value: [] }], {
-      recorded: true,
       joinLists: true,
     });
     expect(joined).toEqual({ text: shop(["read_ops = []"]) });
-    expect(parseServiceFile("shop.toml", shop(["read_ops = []"]), on).service?.readOps).toEqual([]);
+    expect(parseServiceFile("shop.toml", shop(["read_ops = []"])).service?.readOps).toEqual([]);
     const crlf = file.replaceAll("\n", "\r\n");
     expect(edit(crlf, ["post-api-list"])).toEqual({
       text: crlf.replace('["post-api-search", "post-api-list"]', '["post-api-list"]'),
@@ -1610,7 +1600,7 @@ describe("source = recorded", () => {
           { key: "only", value: only },
           { key: "read_ops", value: readOps },
         ],
-        { recorded: true, relabel: true },
+        { relabel: true },
       );
     expect(edit(["get-api-products-p1", "post-api-search"], ["post-api-search"])).toEqual({
       text: file
@@ -1623,14 +1613,12 @@ describe("source = recorded", () => {
     expect(edit(["get-api-products-p1"], ["post-api-search"])).toEqual(refused);
     // Without the option, a label is never added.
     expect(
-      editServiceFile("shop.toml", file, [{ key: "read_ops", value: ["get-api-products-p1"] }], {
-        recorded: true,
-      }),
+      editServiceFile("shop.toml", file, [{ key: "read_ops", value: ["get-api-products-p1"] }]),
     ).toEqual(refused);
   });
 
   test("a recorded file with an error keeps what passed its own checks", () => {
-    const r = parseServiceFile("shop.toml", shop(['base = "https://shop.example"']), on);
+    const r = parseServiceFile("shop.toml", shop(['base = "https://shop.example"']));
     expect(r.service).toBeNull();
     expect(r.partial).toEqual({
       spec: "shop.recorded.json",
@@ -1645,7 +1633,7 @@ describe("source = recorded", () => {
       proposed: false,
       purpose: null,
     });
-    const noSite = parseServiceFile("shop.toml", 'source = "recorded"\nsite = "shop"\n', on);
+    const noSite = parseServiceFile("shop.toml", 'source = "recorded"\nsite = "shop"\n');
     expect(noSite.partial).toMatchObject({ base: undefined, origin: undefined, only: undefined });
   });
 });
