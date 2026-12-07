@@ -1131,6 +1131,7 @@ export async function launch({
   fontconfig = null,
   keep = false,
   sessionBus = false,
+  startBus = startSessionBus,
   keyring = false,
   startKeyringBus = async (dir: string) =>
     // Imported here: mochitest-bus.ts imports this module for its session bus.
@@ -1160,6 +1161,7 @@ export async function launch({
   fontconfig?: string | null;
   keep?: boolean;
   sessionBus?: boolean;
+  startBus?: (dir: string) => Promise<Bus>;
   keyring?: boolean;
   startKeyringBus?: (dir: string) => Promise<TestBus>;
   args?: readonly string[];
@@ -1337,6 +1339,13 @@ export async function launch({
     return { spawned, discovery };
   };
 
+  /** Keeps a bus that has started, or stops it when a teardown ran during its start. */
+  const adoptBus = async (started: Bus) => {
+    // That teardown found no bus to stop, and the bus's processes are detached.
+    if (tearingDown) await started.stop();
+    else bus = started;
+  };
+
   const onAbort = () => void teardown();
   if (signal?.aborted) onAbort();
   signal?.addEventListener("abort", onAbort, { once: true });
@@ -1356,10 +1365,8 @@ export async function launch({
         log(`no session bus for the browser (${e.message}): it runs with none`);
         return null;
       });
-      // A teardown during the start has already run, and the bus's processes are detached.
-      if (started && tearingDown) await started.stop();
-      else if (started) {
-        bus = { address: started.address, pid: started.pids[0], stop: started.stop };
+      if (started) {
+        await adoptBus({ address: started.address, pid: started.pids[0], stop: started.stop });
       }
       if (started && !started.secrets) {
         log(
@@ -1367,7 +1374,7 @@ export async function launch({
             "installed, what it stores falls back to the saved passwords' key",
         );
       }
-    } else if (sessionBus && !tearingDown) bus = await startSessionBus(profile);
+    } else if (sessionBus && !tearingDown) await adoptBus(await startBus(profile));
     const stop = cancelled();
     if (stop) throw stop;
     const first = await start("about:blank");
