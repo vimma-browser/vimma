@@ -8,7 +8,7 @@ import {
   nfkc,
   trimBlanks,
   trimTrailing,
-} from "../src/text/strings.mjs";
+} from "../src/text/strings.ts";
 import { budget } from "./budget.ts";
 
 describe("trimBlanks", () => {

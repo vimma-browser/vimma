@@ -47,6 +47,8 @@ export async function headTypes(): Promise<string> {
         "--allowJs",
         "--declaration",
         "--emitDeclarationOnly",
+        // A head file reaches core's .ts sources through sync-core's core/<name>.d.mts (ADR-027).
+        "--allowImportingTsExtensions",
         "--outDir",
         out,
         "--rootDir",

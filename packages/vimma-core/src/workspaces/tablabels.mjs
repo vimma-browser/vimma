@@ -7,7 +7,7 @@
  * every view shows (rename > title > URL). Persisted as the optional `tabLabels` field of the
  * state snapshot (schema v1, additive). No-ops return the input itself.
  */
-import { graphemes } from "../text/textwidth.mjs";
+import { graphemes } from "../text/textwidth.ts";
 
 /** @typedef {Readonly<Record<string, string>>} TabLabels */
 
