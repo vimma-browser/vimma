@@ -5218,9 +5218,10 @@ use those, and its stop says so, as `:api`'s view of it does:
 recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days
 ```
 
-An agent then uses the site's pages for that part. Of a request to another host Vimma reads only
-the host's name and whether the reply was JSON, never what was sent, and the name alone cannot
-tell a search from a tracker.
+A recording that saw no operation at all ends `nothing to keep`, and leaves no list, mark or
+file behind. An agent then uses the site's pages for that part. Of a request to another host
+Vimma reads only the host's name and whether the reply was JSON, never what was sent, and the
+name alone cannot tell a search from a tracker.
 
 Requests to the same address pattern are one **operation**, with an id made from it:
 `get-api-products-p1` for `GET /api/products/{p1}`, `post-api-basket-lines`,

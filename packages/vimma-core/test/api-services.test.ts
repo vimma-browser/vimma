@@ -1150,10 +1150,11 @@ describe("the recording's question and stop notices", () => {
       "recording shop stopped: 9 operations seen, 2 requests not recorded (order or payment), " +
         `4 requests not recorded (telemetry)${keep}`,
     );
-    // Nothing to keep: the left-out requests are still listed in :api.
+    // Nothing to keep (decision 72): no seen list waits, so the stop says so and sends the
+    // user nowhere.
     expect(recordStopText({ ...base, operations: 0, telemetry: 1, reason: "command" })).toBe(
-      "recording shop stopped: no operation seen, 1 request not recorded (telemetry) " +
-        "(:api lists them)",
+      "recording shop stopped: no operation seen, 1 request not recorded (telemetry) · " +
+        "nothing to keep",
     );
     // Behaviour 69: what the recording did not cover, after the counts; the way to keep it last.
     expect(
@@ -1180,8 +1181,8 @@ describe("the recording's question and stop notices", () => {
       }),
     ).toBe(
       "recording shop stopped, it ran 30 minutes ([mcp] record_max_minutes): no operation seen " +
-        "(:api lists them) · 4 requests went to a.example, 3 to b.example, 2 to c.example and " +
-        "1 elsewhere, which a recording does not cover",
+        "· 4 requests went to a.example, 3 to b.example, 2 to c.example and " +
+        "1 elsewhere, which a recording does not cover · nothing to keep",
     );
     const why = {
       "tab-closed": "the tab it started on closed",
@@ -1201,7 +1202,10 @@ describe("the recording's question and stop notices", () => {
     );
     expect(recordStopText({ ...base, minutes: 1, reason: "time" })).toContain("it ran 1 minute ");
     expect(recordStopText({ ...base, operations: 0, reason: "command" })).toBe(
-      "recording shop stopped: no operation seen",
+      "recording shop stopped: no operation seen · nothing to keep",
+    );
+    expect(recordStopText({ ...base, operations: 0, reason: "quit" })).toBe(
+      "recording shop stopped, Vimma quit: no operation seen",
     );
   });
 });

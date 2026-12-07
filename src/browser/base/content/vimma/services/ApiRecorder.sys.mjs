@@ -1225,10 +1225,12 @@ export const ApiRecorder = {
    * Stops the recording and keeps its shapes as a seen list; idempotent. Any reason but
    * "command" (and "quit", with no window left to read it) shows a notice that names it.
    * @param {StopReason} [reason]
+   * @returns {SeenRecording | null}  the seen list this stop held: null when no recording ran
+   *   or it saw no operation (decision 72), when an earlier list of the name may still wait
    */
   stop(reason = "command") {
     const r = recording;
-    if (!r) return;
+    if (!r) return null;
     recording = null;
     for (const undo of r.undo) {
       try {
@@ -1283,7 +1285,9 @@ export const ApiRecorder = {
     if ("error" in read) {
       // Not the error's text: it may quote a name the site sent.
       console.error("vimma: a recording's shapes did not make a description");
-    } else {
+    } else if (read.description.operations.length > 0) {
+      // Decision 72: a recording that saw nothing leaves no seen list, so no mark, no waiting
+      // file and no proposal; an earlier list of the name, which nothing replaced, stays.
       list = deepFreeze({
         name: r.name,
         site: r.site,
@@ -1331,13 +1335,15 @@ export const ApiRecorder = {
     }
     changed(r.name);
     // `:api record stop` asks the diff in its own window (host/api-ops.mjs); quit asks nothing.
-    if (reason !== "command" && reason !== "quit" && !("error" in read)) {
+    // A stop that held no list asks nothing: an earlier list of the name is not this one's.
+    if (reason !== "command" && reason !== "quit" && list) {
       try {
         if (deps?.host) deps.stopped?.(r.name, deps.host);
       } catch (e) {
         console.error("vimma: a recording's stop listener", /** @type {Error} */ (e)?.name);
       }
     }
+    return list;
   },
 
   /**
