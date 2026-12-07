@@ -7,11 +7,11 @@
 // agent has (docs/specs/agent-export.md decision 13): a model behind a provider's API has no disk,
 // where an MCP client's program writes files with its own tools.
 
-import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.mjs";
+import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.ts";
 
 export { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST };
 
-/** @typedef {import("./agent-providers.mjs").ToolDef} AgentToolDef */
+/** @typedef {import("./agent-providers.ts").ToolDef} AgentToolDef */
 
 /** The tools that reach a service's API (docs/specs/agent-apis.md decision 11). */
 const API_TOOLS = Object.freeze(["vimma_api_find", "vimma_api_call", "vimma_api_propose"]);

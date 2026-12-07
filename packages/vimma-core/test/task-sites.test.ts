@@ -3,7 +3,7 @@
 // and pay questions add (security.md M95, M96).
 import { describe, test, expect } from "vitest";
 import { AgentQueue } from "../src/agent/agent.ts";
-import { noGrant, promptKey, questionLine, siteAddedNotice } from "../src/agent/agent-prompt.mjs";
+import { noGrant, promptKey, questionLine, siteAddedNotice } from "../src/agent/agent-prompt.ts";
 import { NEW_SITE, hostsInText, secretWords, siteKey } from "../src/agent/task-sites.ts";
 
 const label = { client: "claude-code" };

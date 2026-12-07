@@ -19,7 +19,7 @@
  *   StoredProvider
  * @typedef {{ v: number, id: string, title: string, created: number, used: number,
  *   provider: StoredProvider, entries: StoredEntry[] }} StoredRecord
- * @typedef {import("./agent-providers.mjs").ChatMessage} ChatMessage
+ * @typedef {import("./agent-providers.ts").ChatMessage} ChatMessage
  */
 
 import { CLI_IDS } from "./agent-cli.mjs";

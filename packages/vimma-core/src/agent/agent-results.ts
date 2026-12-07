@@ -16,7 +16,7 @@ import { saveResultLine } from "./agent-save.mjs";
 import { recordStartText, recordStopResultText } from "../api/record-ask.mjs";
 
 /**
- * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
+ * @typedef {import("./agent-providers.ts").ToolContent} ToolContent
  * @typedef {{ content: ToolContent[], isError?: boolean }} CallToolResult
  * @typedef {Readonly<Record<string, unknown>>} AgentResult
  *   An agent command's result as Vimma sent it: every value is checked where it is read, and a

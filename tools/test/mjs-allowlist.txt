@@ -13,16 +13,9 @@ packages/vimma-core/src/agent/agent-chat-tabs.mjs
 packages/vimma-core/src/agent/agent-chat.mjs
 packages/vimma-core/src/agent/agent-cli.mjs
 packages/vimma-core/src/agent/agent-export.mjs
-packages/vimma-core/src/agent/agent-loop.mjs
 packages/vimma-core/src/agent/agent-markdown.mjs
-packages/vimma-core/src/agent/agent-prompt.mjs
-packages/vimma-core/src/agent/agent-providers.mjs
-packages/vimma-core/src/agent/agent-results.mjs
 packages/vimma-core/src/agent/agent-save.mjs
-packages/vimma-core/src/agent/agent-setup.mjs
 packages/vimma-core/src/agent/agent-store.mjs
-packages/vimma-core/src/agent/agent-tools-data.mjs
-packages/vimma-core/src/agent/agent-tools.mjs
 packages/vimma-core/src/api/api-agent.mjs
 packages/vimma-core/src/api/api-allowance.mjs
 packages/vimma-core/src/api/api-batch.mjs

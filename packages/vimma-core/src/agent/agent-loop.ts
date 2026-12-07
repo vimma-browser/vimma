@@ -10,19 +10,19 @@
 // the browser runs it against its agent commands. Everything that keeps the agent safe (the
 // gate, grants, checkpoints, confinement) is the runner's side; the loop only bounds the task.
 
-import { ProviderError, callModel, isLocalEndpoint } from "./agent-providers.mjs";
-import { isFinalRefusal } from "./agent-results.mjs";
+import { ProviderError, callModel, isLocalEndpoint } from "./agent-providers.ts";
+import { isFinalRefusal } from "./agent-results.ts";
 import { UNTRUSTED_FROM } from "./agent.ts";
 
 /**
- * @typedef {import("./agent-providers.mjs").ChatMessage} ChatMessage
- * @typedef {import("./agent-providers.mjs").ToolCall} ToolCall
- * @typedef {import("./agent-providers.mjs").ToolResult} ToolResult
- * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
- * @typedef {import("./agent-providers.mjs").ToolDef} ToolDef
- * @typedef {import("./agent-providers.mjs").Provider} Provider
- * @typedef {import("./agent-providers.mjs").Fetch} Fetch
- * @typedef {import("./agent-providers.mjs").Usage} Usage
+ * @typedef {import("./agent-providers.ts").ChatMessage} ChatMessage
+ * @typedef {import("./agent-providers.ts").ToolCall} ToolCall
+ * @typedef {import("./agent-providers.ts").ToolResult} ToolResult
+ * @typedef {import("./agent-providers.ts").ToolContent} ToolContent
+ * @typedef {import("./agent-providers.ts").ToolDef} ToolDef
+ * @typedef {import("./agent-providers.ts").Provider} Provider
+ * @typedef {import("./agent-providers.ts").Fetch} Fetch
+ * @typedef {import("./agent-providers.ts").Usage} Usage
  * @typedef {import("./agent-budget.ts").Budget} Budget
  * @typedef {import("./agent-budget.ts").Exceeded} Exceeded
  *

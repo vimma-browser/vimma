@@ -11,7 +11,7 @@ export const AGENT_INSTRUCTIONS =
 
 /**
  * @type {ReadonlyArray<{ name: string, title: string, description: string,
- *   inputSchema: import("./agent-providers.mjs").InputSchema, annotations: Record<string, boolean> }>}
+ *   inputSchema: import("./agent-providers.ts").InputSchema, annotations: Record<string, boolean> }>}
  */
 export const AGENT_TOOL_LIST = [
   {

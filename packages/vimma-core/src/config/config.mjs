@@ -64,7 +64,7 @@ import {
   resolveDownloadDir,
 } from "../agent/agent-downloads.ts";
 import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.mjs";
-import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.ts";
 import {
   CLI_IDS,
   DEFAULT_MAX_MINUTES,

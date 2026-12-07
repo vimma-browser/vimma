@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { AgentQueue, mcpActivity } from "../src/agent/agent.ts";
 import type { Admission } from "../src/agent/agent.ts";
 import { Transcript } from "../src/agent/agent-chat.mjs";
-import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.mjs";
+import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.ts";
 import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
 import {
   ALLOWANCE_WRITES,

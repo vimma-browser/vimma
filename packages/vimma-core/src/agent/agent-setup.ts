@@ -11,9 +11,9 @@
 // The caller passes `fetch`, as for the providers.
 
 import { CLIS } from "./agent-cli.mjs";
-import { MAX_PRICE, checkEndpoint, isLocalEndpoint } from "./agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint, isLocalEndpoint } from "./agent-providers.ts";
 
-/** @typedef {import("./agent-providers.mjs").Fetch} Fetch */
+/** @typedef {import("./agent-providers.ts").Fetch} Fetch */
 /** @typedef {{ server: string, endpoint: string, models: string[] }} LocalServer */
 /**
  * An entry of a list in a local server's JSON answer, read only through `?.`: any JSON value,

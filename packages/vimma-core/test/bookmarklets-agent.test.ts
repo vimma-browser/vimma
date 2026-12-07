@@ -4,7 +4,7 @@
 import { describe, test, expect } from "vitest";
 import { AGENT_COMMANDS, parseAgentRequest, validateMessage } from "../src/control/control.mjs";
 import { AGENT_TOOLS, ALWAYS_ASK, BOOKMARKLET_RATE } from "../src/agent/agent.ts";
-import { TOOL_COMMANDS, toolResult } from "../src/agent/agent-results.mjs";
+import { TOOL_COMMANDS, toolResult } from "../src/agent/agent-results.ts";
 import {
   BOOKMARKLET_TOOL,
   agentAlertText,
@@ -12,7 +12,7 @@ import {
   promptKey,
   questionLine,
   stepText,
-} from "../src/agent/agent-prompt.mjs";
+} from "../src/agent/agent-prompt.ts";
 
 const req = (args: Record<string, unknown>) => ({
   type: "request",
