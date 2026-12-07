@@ -29,7 +29,7 @@ Where to read about what. Users start with the guide; contributors with
 | [001](adr/001-engine-firefox-surfer.md)             | Engine: Firefox fork built with Surfer                                          |
 | [002](adr/002-upstream-release-channel.md)          | Upstream: Firefox release channel                                               |
 | [003](adr/003-own-files-minimal-patches.md)         | Our code lives in our own files                                                 |
-| [004](adr/004-javascript-jsdoc.md)                  | Language: JavaScript ES modules with JSDoc types (amended by ADR-025)           |
+| [004](adr/004-javascript-jsdoc.md)                  | Language: JavaScript ES modules with JSDoc types (amended by ADR-025, ADR-027)  |
 | [005](adr/005-pure-core-package.md)                 | `vimma-core` is a pure ES module package                                        |
 | [006](adr/006-vendor-zen-split-view.md)             | Split view is vendored from Zen (superseded by ADR-013)                         |
 | [007](adr/007-control-socket.md)                    | Control socket                                                                  |
@@ -52,6 +52,7 @@ Where to read about what. Users start with the guide; contributors with
 | [024](adr/024-keymap-contexts.md)                   | Keymap contexts: a key's binding can depend on the document                     |
 | [025](adr/025-typescript-for-tools.md)              | Node-side tooling under `tools/` is TypeScript that Node runs unbuilt           |
 | [026](adr/026-module-layering.md)                   | The folders under `vimma/` form layers, checked by `npm run layering`           |
+| [027](adr/027-core-typescript-erased.md)            | `vimma-core` is TypeScript, erased by sync-core                                 |
 
 ## Specs by area
 
