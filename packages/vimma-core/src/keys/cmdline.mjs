@@ -8,7 +8,7 @@
  */
 import { ACTIONS, closest, resolveActionName } from "./actions.mjs";
 import { scoreField } from "../ui/picker.mjs";
-import { LAYOUTS } from "../panes/layouts.mjs";
+import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.mjs";
 
 /** @import { Action } from "./dispatcher.mjs" */

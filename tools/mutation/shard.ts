@@ -16,10 +16,19 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isCoreModule } from "../sync-core.ts";
 
-/** What Stryker mutates: the core's sources, not the vendored smol-toml. */
+/**
+ * What Stryker mutates: the core's sources, JavaScript and TypeScript (#1246), not their
+ * declaration files and not the vendored smol-toml.
+ */
 export const CORE_SRC = "packages/vimma-core/src";
-export const CORE_MUTATE = [`${CORE_SRC}/**/*.mjs`, `!${CORE_SRC}/vendor/**`];
+export const CORE_MUTATE = [
+  `${CORE_SRC}/**/*.mjs`,
+  `${CORE_SRC}/**/*.ts`,
+  `!${CORE_SRC}/**/*.d.ts`,
+  `!${CORE_SRC}/vendor/**`,
+];
 
 export type SizedFile = { path: string; size: number };
 
@@ -31,7 +40,7 @@ export function coreFiles(root: string): SizedFile[] {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
         if (path !== join(root, CORE_SRC, "vendor")) walk(path);
-      } else if (entry.name.endsWith(".mjs")) {
+      } else if (isCoreModule(entry.name)) {
         out.push({ path: relative(root, path).split(sep).join("/"), size: statSync(path).size });
       }
     }

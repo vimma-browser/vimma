@@ -2,31 +2,36 @@
 // Chrome code runs with full privileges, so these hold for every file, not one feature: a
 // string that reaches the DOM as HTML, code built from text, a process started or an add-on
 // installed would each turn a page title, a config value or a clipboard into an attack.
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import { isCoreModule } from "../../sync-core.ts";
+import { tempDir } from "../../test/temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const CHROME = join(ROOT, "src/browser/base/content/vimma");
 /** The agent CLI runner, C2's third exception. */
 const CLI = "src/browser/base/content/vimma/agent/AgentCli.sys.mjs";
 
-/** Our chrome sources; core/ is a copy of packages/vimma-core/src (npm run sync-core). */
-function sources() {
+/**
+ * Our chrome sources; core/ is a copy of packages/vimma-core/src (npm run sync-core), read at
+ * its source, TypeScript modules included (#1246).
+ */
+function sources(root = ROOT) {
+  const chrome = join(root, "src/browser/base/content/vimma");
   const out: { path: string; text: string }[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) {
-        if (relative(CHROME, p) !== "core") walk(p);
-      } else if (/\.(m?js|html)$/.test(e.name)) {
-        out.push({ path: relative(ROOT, p), text: readFileSync(p, "utf8") });
+        if (relative(chrome, p) !== "core") walk(p);
+      } else if (/\.html$/.test(e.name) || isCoreModule(e.name) || e.name.endsWith(".js")) {
+        out.push({ path: relative(root, p), text: readFileSync(p, "utf8") });
       }
     }
   };
-  walk(CHROME);
-  walk(join(ROOT, "packages/vimma-core/src"));
+  walk(chrome);
+  walk(join(root, "packages/vimma-core/src"));
   return out;
 }
 
@@ -44,6 +49,31 @@ describe("chrome code", () => {
     const paths = sources().map((s) => s.path);
     expect(paths).toContain("src/browser/base/content/vimma/ui/picker.mjs");
     expect(paths).toContain("src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs");
+  });
+
+  // #1246: a core module converted to TypeScript is still read, as its source with the types.
+  test("sanity: the scan reads core's TypeScript modules, not declaration files", () => {
+    const root = tempDir("vimma-chrome-source-");
+    const files = [
+      "src/browser/base/content/vimma/ui/a.mjs",
+      "src/browser/base/content/vimma/core/b.mjs",
+      "packages/vimma-core/src/keys/c.mjs",
+      "packages/vimma-core/src/panes/d.ts",
+      "packages/vimma-core/src/panes/e.d.ts",
+    ];
+    for (const f of files) {
+      mkdirSync(join(root, dirname(f)), { recursive: true });
+      writeFileSync(join(root, f), "export const x = 1;\n");
+    }
+    expect(
+      sources(root)
+        .map((s) => s.path)
+        .sort(),
+    ).toEqual([
+      "packages/vimma-core/src/keys/c.mjs",
+      "packages/vimma-core/src/panes/d.ts",
+      "src/browser/base/content/vimma/ui/a.mjs",
+    ]);
   });
 
   test("never parses strings as HTML: page titles, add-on and bookmark names stay text", () => {

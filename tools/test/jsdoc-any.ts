@@ -3,11 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // For the any ratchets: the `any` types in a JavaScript file's JSDoc, as `tsc --checkJs` reads
-// them. Code Firefox loads and vimma-core stay JavaScript with JSDoc (ADR-025, decision 6), and
-// checkJs accepts `any` there, which turns its checks off; each ratchet counts these in its tree.
+// them. Code Firefox loads stays JavaScript with JSDoc (ADR-025, decision 6), and checkJs accepts
+// `any` there, which turns its checks off; each ratchet counts these in its tree. vimma-core's
+// modules move to TypeScript (ADR-027), where the types are syntax: erasedTypes reads those.
 
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
+import { stripTypes } from "../sync-core.ts";
 
 /**
  * The type expressions of a source's JSDoc comments: the braces after a tag such as `@param`,
@@ -43,10 +45,36 @@ export function anyCount(type: string): number {
   return bare + stars + (text.match(/\bany\b/g) ?? []).length;
 }
 
-/** Each `any` in a source's JSDoc types, as `path: type`, the path relative to `root`. */
+/**
+ * The types of a TypeScript module, line by line: the text sync-core erases (#1246), with all else
+ * blanked. Comments, strings and names stay out, so an `any` counts only where it is a type.
+ */
+export function erasedTypes(source: string, file: string): string[] {
+  const erased = stripTypes(source, file);
+  let types = "";
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i] ?? "";
+    types += c === "\n" || erased[i] !== c ? c : " ";
+  }
+  return types.split("\n");
+}
+
+/**
+ * Each `any` in a source's types, as `path: type` for a JSDoc type and `path:line: types` for the
+ * types on a line of a TypeScript module, the path relative to `root`.
+ */
 export function anys(root: string, path: string): string[] {
   const rel = relative(root, path);
-  return jsdocTypes(readFileSync(path, "utf8")).flatMap((t) =>
+  const source = readFileSync(path, "utf8");
+  const tagged = jsdocTypes(source).flatMap((t) =>
     Array.from({ length: anyCount(t) }, () => `${rel}: ${t.replace(/\s+/g, " ").trim()}`),
   );
+  if (!path.endsWith(".ts")) return tagged;
+  const typed = erasedTypes(source, rel).flatMap((line, i) =>
+    Array.from(
+      { length: (line.match(/\bany\b/g) ?? []).length },
+      () => `${rel}:${i + 1}: ${line.replace(/\s+/g, " ").trim()}`,
+    ),
+  );
+  return [...tagged, ...typed];
 }

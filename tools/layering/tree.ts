@@ -25,6 +25,7 @@ import { patchErrors } from "./patches.ts";
 import { restrictedErrors } from "./restricted.ts";
 import { scanModule } from "./scan.ts";
 import { coreErrors } from "./vimma-core.ts";
+import { isCoreModule } from "../sync-core.ts";
 
 /** Every module and page of vimma/ that git tracks, relative to vimma/. */
 export function trackedFiles(root: string): string[] {
@@ -99,7 +100,7 @@ export function treeErrors(root: string): { edges: Edge[]; errors: string[] } {
   const jar = readText(join(root, VIMMA, "jar.mn"), "vimma/jar.mn");
   const vimmaFiles = gitFiles(root, VIMMA).map((f) => f.slice(VIMMA.length));
   const mozBuild = join(root, VIMMA, "moz.build");
-  const core = gitFiles(root, "packages/vimma-core/src/").filter((f) => /\.m?js$/.test(f));
+  const core = gitFiles(root, "packages/vimma-core/src/").filter(isCoreModule);
   const errors = [
     ...problems,
     ...fileTypeErrors(vimmaFiles),

@@ -23,9 +23,9 @@ export function featurePrefFallbacks(text: string): string[] {
   return [...text.matchAll(TRUE_FALLBACK)].map((m) => defined(m[1]));
 }
 
-/** @returns every .js and .mjs file under dir */
+/** @returns every .js, .mjs and .ts file under dir (core's modules may be TypeScript, #1246) */
 export function listSourceFiles(dir: URL): URL[] {
   return readdirSync(dir, { withFileTypes: true, recursive: true })
-    .filter((e) => e.isFile() && /\.m?js$/.test(e.name))
+    .filter((e) => e.isFile() && /\.(m?js|ts)$/.test(e.name) && !e.name.endsWith(".d.ts"))
     .map((e) => new URL(`file://${e.parentPath}/${e.name}`));
 }

@@ -17,10 +17,11 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      include: ["packages/vimma-core/src/**/*.mjs"],
+      // Core's modules in JavaScript and in TypeScript (#1246), so a converted one stays gated.
+      include: ["packages/vimma-core/src/**/*.mjs", "packages/vimma-core/src/**/*.ts"],
       // Third-party code we do not write: its coverage would move our gate on every upstream
-      // update. toml-conformance.test.ts still exercises it.
-      exclude: ["packages/vimma-core/src/vendor/**"],
+      // update. toml-conformance.test.ts still exercises it. Declaration files hold no code.
+      exclude: ["packages/vimma-core/src/vendor/**", "packages/vimma-core/src/**/*.d.ts"],
       thresholds: { lines: 90, functions: 90, branches: 90, statements: 90 },
     },
   },

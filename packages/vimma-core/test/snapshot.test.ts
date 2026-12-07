@@ -11,7 +11,7 @@ import {
   SnapshotError,
 } from "../src/workspaces/snapshot.mjs";
 import { activeWorkspace, splitsOf } from "../src/workspaces/workspaces.mjs";
-import { createRow, MIN_RATIO } from "../src/panes/panes.mjs";
+import { createRow, MIN_RATIO } from "../src/panes/panes.ts";
 
 /** A written snapshot's first workspace; throws when it has none, so no assertion reads past it. */
 function firstOf(snapshot: ReturnType<typeof toSnapshot>) {

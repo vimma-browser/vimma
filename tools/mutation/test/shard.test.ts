@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE_MUTATE, coreFiles, mutateFor, partition, type SizedFile } from "../shard.ts";
 import { tempDir } from "../../test/temp-dir.ts";
@@ -55,18 +55,41 @@ describe("partition", () => {
 });
 
 describe("coreFiles and mutateFor", () => {
-  it("lists the core's .mjs sources, sorted, without vendor/", () => {
+  // #1246: a module converted to TypeScript stays mutated, so a shard never drops it silently.
+  it("lists the core's .mjs and .ts sources, sorted, without vendor/ or declaration files", () => {
     const dir = tempDir("vimma-shard-");
     const src = join(dir, "packages/vimma-core/src");
-    for (const sub of ["keys", "vendor/smol-toml"]) mkdirSync(join(src, sub), { recursive: true });
+    for (const sub of ["keys", "panes", "vendor/smol-toml"]) {
+      mkdirSync(join(src, sub), { recursive: true });
+    }
     writeFileSync(join(src, "keys/b.mjs"), "bb");
     writeFileSync(join(src, "a.mjs"), "a");
+    writeFileSync(join(src, "panes/c.ts"), "ccc");
+    writeFileSync(join(src, "panes/d.d.ts"), "d");
     writeFileSync(join(src, "notes.md"), "x");
     writeFileSync(join(src, "vendor/smol-toml/index.mjs"), "v");
+    writeFileSync(join(src, "vendor/smol-toml/index.d.mts"), "v");
     expect(coreFiles(dir)).toEqual([
       { path: "packages/vimma-core/src/a.mjs", size: 1 },
       { path: "packages/vimma-core/src/keys/b.mjs", size: 2 },
+      { path: "packages/vimma-core/src/panes/c.ts", size: 3 },
     ]);
+  });
+
+  it("mutates .mjs and .ts modules without a shard, and neither vendor/ nor .d.ts", () => {
+    // Stryker's mutate list: a path is mutated when a plain pattern matches it and no `!` one does.
+    const mutated = (path: string) =>
+      CORE_MUTATE.some((g) => !g.startsWith("!") && matchesGlob(path, g)) &&
+      !CORE_MUTATE.some((g) => g.startsWith("!") && matchesGlob(path, g.slice(1)));
+    expect(
+      [
+        "packages/vimma-core/src/keys/keys.mjs",
+        "packages/vimma-core/src/panes/panes.ts",
+        "packages/vimma-core/src/panes/panes.d.ts",
+        "packages/vimma-core/src/vendor/smol-toml/index.mjs",
+        "packages/vimma-core/test/panes.test.ts",
+      ].filter(mutated),
+    ).toEqual(["packages/vimma-core/src/keys/keys.mjs", "packages/vimma-core/src/panes/panes.ts"]);
   });
 
   it("mutates the whole core without a shard, and its shards cover the same files", () => {
