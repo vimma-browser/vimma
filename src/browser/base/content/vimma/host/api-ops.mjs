@@ -27,6 +27,7 @@ import {
   exportedNotice,
   parseApiCommand,
   recordQuestion,
+  recordStartNotice,
   recordStopText,
   tabAddSpec,
 } from "../core/api-services.mjs";
@@ -642,18 +643,20 @@ function askBase(name, base, say, ask) {
 }
 
 /**
- * `:api record <name>` (recorded-apis behaviours 1 and 2): the refusals first, then the notice
- * that says what a recording keeps, answered with `y` or `n`. `y` checks again, since the tab or
- * the state may have changed while the question waited, and starts only on the site asked about.
- * @param {BrowserWindow} win @param {string} name
+ * `:api record [<name>]` (recorded-apis behaviours 1 and 2, decision 73): the refusals first,
+ * then the notice that says what a recording keeps, answered with `y` or `n`. Without a name the
+ * check names it, and the question shows that name. `y` checks again, since the tab or the state
+ * may have changed while the question waited, and starts only on the site asked about.
+ * @param {BrowserWindow} win @param {string | null} given
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
  * @param {ApiUi["choose"]} choose
  * @returns {{ text: string, error: boolean, ms: number } | null}
  */
-function askRecord(win, name, say, choose) {
-  const checked = ApiRecorder.check(win, name);
+function askRecord(win, given, say, choose) {
+  const checked = ApiRecorder.check(win, given);
   if ("error" in checked)
     return { text: `api record: ${checked.error}`, error: true, ms: OUTCOME_MS };
+  const { name } = checked;
   if (!choose) {
     return { text: "api record: no question line in this window", error: true, ms: OUTCOME_MS };
   }
@@ -661,7 +664,7 @@ function askRecord(win, name, say, choose) {
   const tell = (text, error) => say(text, { error, ms: OUTCOME_MS });
   const no = () => tell(`${name}: not recorded`, false);
   const asked = choose(
-    recordQuestion(checked.site, name),
+    recordQuestion(checked.site, name, checked.keptAs ?? null),
     {
       y: () => {
         const again = ApiRecorder.check(win, name);
@@ -674,7 +677,7 @@ function askRecord(win, name, say, choose) {
         }
         const started = ApiRecorder.start(win, name);
         if ("error" in started) return tell(`api record: ${started.error}`, true);
-        return tell(`recording ${name} on ${started.site}: :api record stop ends it`, false);
+        return tell(recordStartNotice(name, started.site), false);
       },
       n: no,
       Escape: no,

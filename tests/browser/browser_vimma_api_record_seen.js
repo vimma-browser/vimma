@@ -81,7 +81,7 @@ addShopTask(async function nothing_records_outside_the_agent_workspace() {
   Assert.strictEqual(ApiRecorder.running, null, "no recording runs");
   Assert.strictEqual(ApiRecorder.status(), null, "the status bar has no mark");
   const refused = {
-    error: "the current tab is not in the agent workspace: record in a tab of it",
+    error: "this tab is not in the agent workspace. :ws agent, open the site there, then record",
   };
   Assert.deepEqual(ApiRecorder.check(window, "shop"), refused, "check");
   Assert.deepEqual(ApiRecorder.start(window, "shop"), refused, "start");

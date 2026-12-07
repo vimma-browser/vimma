@@ -40,10 +40,15 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
 
-const QUESTION =
-  'Record example.com as "shop"? Vimma keeps the shapes of the site\'s JSON requests and, of ' +
-  "their values, only ones the site sends every time, which you see before they are kept. The " +
-  "site may not allow automated use and may restrict your account.   y record · n no";
+// Decision 73: the risk first, then what is kept in a person's words.
+const SENTENCES =
+  "The site may not allow automated use and may restrict your account. Vimma keeps how its " +
+  "requests are built, and of their values only fixed ones such as a store's id, which you see " +
+  "first.";
+const QUESTION = `Record example.com as "shop"? ${SENTENCES}   y record · n no`;
+const STARTED =
+  "recording shop on example.com: reload the page, then do what agents will do there " +
+  "(search, open a product, add one to the basket) · :api record stop when done";
 
 /** @param {() => unknown} cond @param {string} msg */
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
@@ -67,12 +72,16 @@ async function agentTabOn(url) {
   return tab;
 }
 
-/** Why `:api record <name>` is refused in `win`, or "". @param {BrowserWindow} win */
-const refusalIn = (win, name = "shop") => {
+/**
+ * Why `:api record <name>` is refused in `win`, or "".
+ * @param {BrowserWindow} win @param {string | null} [name]
+ */
+const refusalIn = (win, name = /** @type {string | null} */ ("shop")) => {
   const r = ApiRecorder.check(win, name);
   return "error" in r ? r.error : "";
 };
-const refusal = (name = "shop") => refusalIn(/** @type {BrowserWindow} */ (window), name);
+const refusal = (name = /** @type {string | null} */ ("shop")) =>
+  refusalIn(/** @type {BrowserWindow} */ (window), name);
 
 // Behaviours 1 and 32: each refusal says why, before any question, and nothing is recorded.
 addShopTask(async function each_refusal_says_why_before_any_question() {
@@ -80,32 +89,42 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
   await withShopRecording("", async ({ dir }) => {
     const shop = await openShop();
 
-    Assert.stringContains(
-      refusal(),
-      "the current tab is not in the agent workspace",
-      "a tab of the user's own workspace",
-    );
+    // Decision 73: the refusal names the way to the agent workspace.
+    const elsewhere =
+      "this tab is not in the agent workspace. :ws agent, open the site there, then record";
+    Assert.equal(refusal(), elsewhere, "a tab of the user's own workspace");
     await typeShopCommand("api record shop");
-    await until(
-      () => shopNoticeText().includes("not in the agent workspace"),
-      "the command says why",
-    );
+    await until(() => shopNoticeText() === `api record: ${elsewhere}`, "the command says why");
     Assert.equal(shopPromptText(), "", "and asks nothing");
+    await typeShopCommand("api record");
+    await until(() => shopNoticeText() === `api record: ${elsewhere}`, "also without a name");
+    Assert.equal(shopPromptText(), "", "and asks nothing without a name either");
 
     await showShopTab(shop);
-    Assert.deepEqual(ApiRecorder.check(window, "shop"), { site: "example.com" }, "the shop");
+    Assert.deepEqual(
+      ApiRecorder.check(window, "shop"),
+      { site: "example.com", name: "shop" },
+      "the shop",
+    );
+    Assert.deepEqual(
+      ApiRecorder.check(window, null),
+      { site: "example.com", name: "example" },
+      "no name takes one from the site",
+    );
 
     const plain = await agentTabOn(
       SHOP_PAGE.replace("https://example.com", "http://mochi.test:8888"),
     );
     await showShopTab(plain);
     Assert.stringContains(refusal(), "the page is not https", "an http page");
+    Assert.stringContains(refusal(null), "the page is not https", "an http page, no name");
     const local = await agentTabOn("https://localhost/");
     await showShopTab(local);
     Assert.stringContains(refusal(), "localhost is a local address", "a local host");
     const ip = await agentTabOn("https://127.0.0.1/");
     await showShopTab(ip);
     Assert.stringContains(refusal(), "127.0.0.1 is a local address", "an IP address");
+    Assert.stringContains(refusal(null), "127.0.0.1 is a local address", "an IP, no name");
     await showShopTab(shop);
 
     // The name of a published service in apis/ is taken; a recording would replace its file.
@@ -125,7 +144,24 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
       "the name shop is taken by apis/shop.toml: choose another name",
       "a published service's name",
     );
-    Assert.deepEqual(ApiRecorder.check(window, "market"), { site: "example.com" }, "another");
+    // Decision 73: a name from the site that another service holds is refused, never changed.
+    await IOUtils.writeUTF8(
+      PathUtils.join(apis, "example.toml"),
+      'spec = "https://example.com/openapi.json"\nbase = "https://example.com"\n',
+    );
+    await ConfigHost.reload();
+    Assert.equal(
+      refusal(null),
+      "the name example is taken by apis/example.toml: choose another name",
+      "the site's name, taken",
+    );
+    await IOUtils.remove(PathUtils.join(apis, "example.toml"));
+    await ConfigHost.reload();
+    Assert.deepEqual(
+      ApiRecorder.check(window, "market"),
+      { site: "example.com", name: "market" },
+      "another",
+    );
     await IOUtils.remove(PathUtils.join(apis, "shop.toml"));
     await ConfigHost.reload();
 
@@ -179,10 +215,7 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
     await typeShopCommand("api record shop");
     await until(() => shopPromptText().includes("Record example.com"), "asked again");
     EventUtils.synthesizeKey("y");
-    await until(
-      () => shopNoticeText() === "recording shop on example.com: :api record stop ends it",
-      "y starts the recording",
-    );
+    await until(() => shopNoticeText() === STARTED, "y starts the recording");
     Assert.equal(ApiRecorder.running?.name, "shop", "it runs");
     Assert.equal(ApiRecorder.running?.site, "example.com", "on the tab's site");
     await until(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
@@ -282,6 +315,30 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
     );
     await until(() => shopStatusText().includes("○ shop not kept"), "with its mark");
     ApiRecorder.forget("shop");
+  });
+});
+
+// Decision 73: `:api record` with no name asks with one from the tab's site, and `y` records
+// under it.
+addShopTask(async function no_name_records_under_the_sites_name() {
+  await installShop();
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await showShopTab(shop);
+    await typeShopCommand("api record");
+    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    Assert.equal(
+      shopPromptText().trim(),
+      `Record example.com as "example"? ${SENTENCES}   y record · n no`,
+      "the name from the site",
+    );
+    EventUtils.synthesizeKey("y");
+    await until(() => ApiRecorder.running?.name === "example", "it records as example");
+    await until(
+      () => shopNoticeText() === STARTED.replace("recording shop", "recording example"),
+      "the start's notice names it",
+    );
+    ApiRecorder.stop();
   });
 });
 

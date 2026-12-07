@@ -7,7 +7,7 @@ with drift, the daily caps and the age, and the sign-in question of behaviour 41
 derived values fetched fresh for each call, and a kept service recorded again with its diff; a
 recording an agent asks for, behaviours 46 to 55 (Delivery 6); the values a site sends every
 time and the other rules for real sites, behaviours 56 to 72 (Delivery 7), with decisions 53 and
-56 to 71. The last pull request removed `vimma.feature.api_record`, so the feature is on in every
+56 to 73. The last pull request removed `vimma.feature.api_record`, so the feature is on in every
 build. The OpenAPI export is no part of this spec: it is
 [#1940](https://github.com/vimma-browser/vimma/issues/1940) and
 [recorded-api-export](recorded-api-export.md), decision 10) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`:
@@ -111,7 +111,9 @@ force.
    and when the name is taken by a service that is not a recording of the same site.
    (Since changed: a tab of any agent container starts it, the agent workspace's own or a
    conversation's own (M80), so the refusal that the tab is not in the agent workspace is
-   said only of a tab outside them; decision 36.)
+   said only of a tab outside them; decision 36. Since changed again: `:api record` with no
+   name records the kept recorded service of the tab's site again, or takes the name from the
+   site, and the refusal outside the agent containers names `:ws agent`; decision 73.)
 2. Before the recording starts, Vimma shows a notice in its own interface and takes `y` or
    `n`:
 
@@ -121,7 +123,7 @@ force.
    ```
 
    (Since changed: the notice says that a few values the site sends every time are kept
-   too; behaviour 62.)
+   too; behaviour 62. Since changed again: the risk comes first, in the words of decision 73.)
 
 3. While a recording runs, the status bar shows a mark with the name and the number of seen
    operations, `● rec shop 9`, in every window. The mark **must** be visible for as long as any
@@ -1051,6 +1053,8 @@ the agent containers of decision 36.
     ▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the site's JSON requests, not their values. The site may not allow automated use and may restrict your account.   y record · n no
     ```
 
+    (Since changed: the sentences of behaviour 2, in the words of decision 73.)
+
     Nothing is observed before the `y`. The `y` makes and lengthens no grant, and a count,
     `a`, `m` and `x` are no answer to it. The question is a checkpoint: a conversation's
     waits while its task runs, and an MCP agent's has the ask timeout (M74). After the `y`
@@ -1476,6 +1480,8 @@ value is kept.
     ```text
     Record shop.example as "shop"? Vimma keeps the shapes of the site's JSON requests and, of their values, only ones the site sends every time, which you see before they are kept. The site may not allow automated use and may restrict your account.   y record · n no
     ```
+
+    (Since changed: the risk first, and what is kept in a person's words; decision 73.)
 
 63. A parameter's value may be derived as a header's is (behaviour 27). A query parameter, a
     path parameter (`{p1}`), a top-level field of a JSON object body or a field of a form
@@ -3942,6 +3948,48 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     the empty list for its counts of what was not covered, because the notice and the agent's
     stop result already carry them, and a list kept only to show counts read as a recording
     to keep.
+
+73. **Starting a recording says the next step, and `:api record` needs no name.** A first
+    recording met four dead ends: the refusal in another workspace said where to record but not
+    how to get there; `:api record` alone answered with the grammar of a name; the question was
+    two sentences of Vimma's own terms with the risk last; and the start's notice said how to
+    end, not what to do, while a page already open had made its requests before the start, so
+    a user who searched on it at once recorded nothing until going to another address. Now:
+
+    - the refusal for a tab outside the agent containers reads `api record: this tab is not in
+the agent workspace. :ws agent, open the site there, then record`, because the command
+      that gets there is the step the user lacks. An agent's start keeps its own words, since
+      an agent's tab is always in an agent container;
+    - `:api record` with no name records the kept recorded service of the tab's site again
+      under its name, and otherwise takes the first label of the registrable domain,
+      `k-ruoka` for `www.k-ruoka.fi`, held to a service name (`site-` before one that starts
+      with a digit, `stop-site` for `stop`, at most 32 characters), because a name is one more
+      thing to invent before the first recording, and the site's own name is what a user would
+      type. The question shows the name, so the user sees it before `y` and can answer `n` and
+      type another. A name taken by another kind of service is refused as a typed one is.
+      With two kept recordings of one site, the first by file name is the one, as `:api`
+      lists them;
+    - the question puts the risk first and says what is kept in plain words, the same two
+      sentences in an agent's start (decision 30):
+
+      ```text
+      Record shop.example as "shop"? The site may not allow automated use and may restrict your account. Vimma keeps how its requests are built, and of their values only fixed ones such as a store's id, which you see first.   y record · n no
+      ```
+
+    - a site already kept under another name says so in the question, `shop.example is already
+kept as shop (:api record shop records it again)`, because a second service of one site is
+      seldom what the user meant: recording the kept one again repairs it (behaviour 30);
+    - the notice of a started recording says what to do, and to reload first:
+
+      ```text
+      recording shop on shop.example: reload the page, then do what agents will do there (search, open a product, add one to the basket) · :api record stop when done
+      ```
+
+    The notice of an agent's start is unchanged, since the agent drives the pages. Rejected:
+    starting a recording by reloading the tab for the user, because a reload can send a form
+    again or lose what the user typed; and a default name from the whole host
+    (`www-k-ruoka-fi`), because the label the site is known by reads better in `:api` and in
+    an agent's calls.
 
 ## Security and privacy
 
