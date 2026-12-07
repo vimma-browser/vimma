@@ -1614,7 +1614,9 @@ What the runs show:
     agent reads its tool list for each request, and also lists the three from the request after
     a recording its conversation asked for has started, and while that recording's seen list
     waits with no service file of its name, so that it can propose from it; recorded-apis
-    behaviour 54, decision 35.)
+    behaviour 54, decision 35. It also lists them while a stopped recording's seen list waits
+    that its task, sent with `Enter`, could propose: recorded-apis behaviour 45 and decision
+    28.)
 12. **Finding is a search over the index, in two levels.** A query returns short lines with
     parameter names, and an exact operation id returns the whole signature, because the lines
     are enough to call most operations in two steps and the signature of every match would

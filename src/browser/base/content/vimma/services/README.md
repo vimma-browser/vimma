@@ -12,9 +12,9 @@ agents may call, one file each in `apis/` beside `config.toml`, which `config/Co
 downloads each service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts
 into an operation index it caches in the profile.
 `ApiRecorder.sys.mjs` records a site's own requests in the agent workspace as a recorded service's
-operations, behind `vimma.feature.api_record`: `:api record` (`host/api-ops.mjs`) starts it, a
-DevTools NetworkObserver hands it the agent workspace's script-made JSON requests to the site,
-and it keeps their shapes as the seen list of a stopped recording, in memory only. It learns MCP's
+operations: `:api record` (`host/api-ops.mjs`) starts it, a DevTools NetworkObserver hands it the
+agent workspace's script-made JSON requests to the site, and it keeps their shapes as the seen
+list of a stopped recording, in memory only. It learns MCP's
 state, the agent workspace, the caps of `[mcp]`, a page's card fields and the notice from what
 `vimma.js` hands its `init`.
 `SavedFile.sys.mjs` writes a file of the user's own to the download folder under a name not in

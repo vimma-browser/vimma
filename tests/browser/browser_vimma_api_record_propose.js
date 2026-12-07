@@ -26,11 +26,14 @@ const { ConfigHost } = ChromeUtils.importESModule(
 const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
-const { ApiRecorder, API_RECORD_PREF } = ChromeUtils.importESModule(
+const { ApiRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
 );
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { runAgentCommand, builtinHello, forgetAgentConnection } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/agent-commands.mjs",
 );
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
@@ -68,12 +71,12 @@ const promptText = () => {
 };
 
 /**
- * A throwaway config folder with `apis` as files of apis/ when it is not null, the feature and
- * MCP on, and the shop's seen list `shop` seeded, for `task`.
- * @param {{ apis?: string | null, seed?: boolean, record?: boolean }} options
+ * A throwaway config folder with `apis` as files of apis/ when it is not null, MCP on, and the
+ * shop's seen list `shop` seeded, for `task`.
+ * @param {{ apis?: string | null, seed?: boolean }} options
  * @param {(paths: { folder: string, toml: string, json: string }) => Promise<void>} task
  */
-async function withRecorded({ apis = null, seed = true, record = true }, task) {
+async function withRecorded({ apis = null, seed = true }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-api-record-propose");
   const folder = apisFolder(dir);
   const paths = {
@@ -90,7 +93,6 @@ async function withRecorded({ apis = null, seed = true, record = true }, task) {
       // write to apis/ would read the folder half changed (#1824).
       ["vimma.config.pollMs", 600000],
       ["security.dialog_enable_delay", 0],
-      [API_RECORD_PREF, record],
       [MCP_ENABLED_PREF, true],
     ],
   });
@@ -409,25 +411,48 @@ add_task(async function t_tries_and_api_keep_writes_what_k_would_have() {
   });
 });
 
-// Decision 16: with the feature off, a recorded try is in force for no agent, and nothing of it
-// can be kept.
-add_task(async function turning_the_feature_off_ends_a_recorded_try() {
+// Nothing is recorded while MCP is off (`:api record` is refused), and a conversation of the
+// built-in agent, which works with MCP off, is told so when it proposes a recording: nothing is
+// asked or written, the list names no seen list, and the refusal sends an agent that forgot the
+// two addresses of a published API back to them.
+add_task(async function with_mcp_off_a_conversations_proposal_of_a_recording_is_refused() {
   await withRecorded({}, async (paths) => {
-    const c = await agentClient();
-    await grant(c);
-    Assert.equal((await propose(c, [READ], "try")).result?.tried, "shop");
-    Services.prefs.setBoolPref(API_RECORD_PREF, false);
-    await ConfigHost.reload();
-    Assert.equal(
-      (await listed(c)).find((s) => s.name === "shop"),
-      undefined,
-      "neither the try nor the seen list is listed",
-    );
-    await runCommand("api keep shop");
-    await until(() => noticeText().includes("shop:"), "the keep is refused");
-    Assert.equal(await fileText(paths.toml), null, "nothing was written");
-    Services.prefs.setBoolPref(API_RECORD_PREF, true);
-    c.close();
+    const conn = "builtin:api-record-propose-mcp-off";
+    /** @type {Parameters<typeof builtinHello>[1]} */
+    const state = {};
+    builtinHello(conn, state, { client: "built-in · mcp off" });
+    AgentGate.grantConnection(conn);
+    await SpecialPowers.pushPrefEnv({ set: [[MCP_ENABLED_PREF, false]] });
+    await VimmaControl.settled();
+    try {
+      Assert.ok(!ApiRecorder.enabled, "nothing records with MCP off");
+      Assert.ok(ApiRecorder.seen("shop"), "the seen list is still there");
+      const refused = await runAgentCommand(conn, state, "agent-api-propose", {
+        name: "shop",
+        purpose: PURPOSE,
+        only: [READ],
+      }).then(
+        () => null,
+        (/** @type {{ code?: string, message?: string }} */ e) => e,
+      );
+      Assert.equal(refused?.code, "invalid-args");
+      Assert.equal(
+        refused?.message,
+        "a proposal without spec and base names operations of a recording, which Vimma takes " +
+          "only while MCP is on: for a published API, give spec and base",
+      );
+      Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+      Assert.equal(await fileText(paths.toml), null, "nothing was written");
+      const list = /** @type {{ services: { name: string }[] }} */ (
+        await runAgentCommand(conn, state, "agent-api-find", {})
+      );
+      Assert.ok(!list.services.some((s) => s.name === "shop"), "the list names no seen list");
+    } finally {
+      await SpecialPowers.popPrefEnv();
+      await VimmaControl.settled();
+      AgentGate.disconnect(conn);
+      forgetAgentConnection(conn);
+    }
   });
 });
 

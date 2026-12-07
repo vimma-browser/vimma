@@ -78,7 +78,6 @@ const END_WORDS = {
   "workspace-closed": "the agent workspace was closed",
   quit: "Vimma quit",
   "mcp-off": "MCP was turned off",
-  "feature-off": "recorded APIs were turned off",
   time: "it reached its time cap",
   requests: "it reached its cap of requests",
 };

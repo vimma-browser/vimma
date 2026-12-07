@@ -1187,7 +1187,6 @@ describe("the recording's question and stop notices", () => {
       "tab-closed": "the tab it started on closed",
       "workspace-closed": "the agent workspace was closed",
       "mcp-off": "MCP was turned off",
-      "feature-off": "recorded APIs were turned off",
       time: "it ran 30 minutes ([mcp] record_max_minutes)",
       requests: "it observed 1000 requests ([mcp] record_max_requests)",
     } as const;

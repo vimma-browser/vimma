@@ -6,9 +6,9 @@
 // 23-recorded-apis.md RA24. A stopped recording that was not kept waits in the profile
 // (vimma/api-recordings/<name>.json, mode 0600 in a folder of mode 0700) for 7 days: a restart
 // reads it back as the startup does, with its shapes and the values the recording kept; an
-// expired or unreadable file is removed instead, and every file at a start with the feature
-// off; at most 20 wait; `:api remove <name>` asks
-// before it forgets one, and the forget removes its file.
+// expired or unreadable file is removed instead; at most 20 wait; `:api remove <name>` asks
+// before it forgets one, and the forget removes its file. A vimma.feature.api_record pref left in
+// a profile by an earlier build removes nothing.
 
 "use strict";
 
@@ -164,7 +164,7 @@ addShopTask(async function api_remove_asks_before_it_forgets_a_recording() {
   });
 });
 
-addShopTask(async function a_start_with_the_feature_off_removes_the_waiting_files() {
+addShopTask(async function a_start_with_the_old_pref_off_keeps_the_waiting_files() {
   await withShopRecording("", async () => {
     seedShopSeen("shop");
     await ApiRecorder.saved();
@@ -172,10 +172,10 @@ addShopTask(async function a_start_with_the_feature_off_removes_the_waiting_file
     await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
     try {
       await ApiRecorder.reloadForTests();
-      Assert.ok(!(await IOUtils.exists(fileOf("shop"))), "nothing can show it, so its file goes");
+      Assert.ok(await IOUtils.exists(fileOf("shop")), "its file stays");
+      Assert.deepEqual(ApiRecorder.seenNames, ["shop"], "and it is read back");
     } finally {
       await SpecialPowers.popPrefEnv();
     }
-    Assert.deepEqual(ApiRecorder.seenNames, [], "and it does not come back with the feature");
   });
 });

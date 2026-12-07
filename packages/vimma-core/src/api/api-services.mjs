@@ -977,7 +977,6 @@ const STOP_REASONS = {
   "workspace-closed": () => "the agent workspace was closed",
   quit: () => "Vimma quit",
   "mcp-off": () => "MCP was turned off",
-  "feature-off": () => "recorded APIs were turned off",
   time: ({ minutes }) =>
     `it ran ${minutes} minute${minutes === 1 ? "" : "s"} ([mcp] record_max_minutes)`,
   requests: ({ requests }) => `it observed ${requests} requests ([mcp] record_max_requests)`,

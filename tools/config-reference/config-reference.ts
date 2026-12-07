@@ -75,6 +75,7 @@ const GROUPS: { heading: string; tables: string[]; more: [string, string][] }[] 
       ["Vimma's own agent", "guide.md#vimmas-own-agent"],
       ["Choosing a model for the agent chat", "guide.md#choosing-a-model-for-the-agent-chat"],
       ["Using an agent CLI in the chat window", "guide.md#using-an-agent-cli-in-the-chat-window"],
+      ["Recording a site's API", "guide.md#recording-a-sites-api"],
     ],
   },
 ];

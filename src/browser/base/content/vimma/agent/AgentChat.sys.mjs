@@ -567,6 +567,26 @@ function onConfig() {
 const isRunning = (c) => (c.task !== null && !c.stopped) || c.starting;
 
 /**
+ * Whether a task of `c` offers its model the API tools (docs/specs/agent-apis.md decision 11,
+ * recorded-apis behaviour 45): while a service is in force for it, a service this conversation
+ * tries included (agent-apis behaviour 31), and while a seen list waits that it could propose:
+ * MCP on, proposals not off, a name nothing else holds, and the task sent with Enter, under the
+ * conversation's grant. A task without the grant is offered them for no seen list, so that its
+ * tool list tells it nothing of the user's recordings before a yes (RA8). Read for each request.
+ * @param {Conversation} c
+ */
+function offersApis(c) {
+  if (ApiHost.servicesFor(c.conn).length > 0) return true;
+  const mcp = McpHost.config;
+  return (
+    !!mcp &&
+    mcp.apiPropose !== "off" &&
+    AgentGate.grants().some((g) => g.conn === c.conn) &&
+    ApiHost.offerableSeen(c.conn).length > 0
+  );
+}
+
+/**
  * One tool call of conversation `c`, as an agent command on its connection, its result as the
  * text vimma-ctl mcp gives an MCP agent. Stopping the task withdraws a question it waits on.
  * @param {Conversation} c @param {string} name @param {Record<string, unknown>} args
@@ -948,16 +968,16 @@ export const AgentChat = {
           fetch: parentFetch,
           key,
           system: AGENT_INSTRUCTIONS,
-          // docs/specs/agent-apis.md decision 11: the API tools only while a service is in force,
-          // a service this conversation tries included (behaviour 31), or while a recording it
-          // asked for runs or its seen list waits; vimma_api_record while a start could pass
-          // (recorded-apis behaviour 54). Read for each request, so the API tools join a task
-          // from the request after its recording started.
+          // docs/specs/agent-apis.md decision 11, recorded-apis behaviour 45: the API tools while
+          // offersApis says so, or while a recording this conversation asked for runs or its
+          // seen list waits; vimma_api_record while a start could pass (recorded-apis behaviour
+          // 54). Read for each request, so the API tools join a task from the request after its
+          // recording started.
           tools: () => {
             const rec = recordToolsOf(c.conn);
             return agentTools({
               vision: c.provider.vision,
-              apis: rec.apis || ApiHost.servicesFor(c.conn).length > 0,
+              apis: rec.apis || offersApis(c),
               record: rec.record,
             });
           },

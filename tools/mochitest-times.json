@@ -52,6 +52,7 @@
   "browser_vimma_api_record.js": 9,
   "browser_vimma_api_record_allowance.js": 28,
   "browser_vimma_api_record_call.js": 8,
+  "browser_vimma_api_record_chat.js": 4,
   "browser_vimma_api_record_derived.js": 15,
   "browser_vimma_api_record_keep.js": 2,
   "browser_vimma_api_record_memory.js": 3,

@@ -7,8 +7,9 @@ bodies, and its calls carry a sign-in on the site: the caller's own, which is th
 workspace's for an agent connected over MCP and a conversation's own for a conversation of the
 built-in agent, or the agent workspace's for a conversation too once you allowed that for the
 service (M87). So these rules bound what is observed, what is kept and what a call may reach. Spec:
-[recorded-apis](../specs/recorded-apis.md). Everything here is behind `vimma.feature.api_record`
-(default `false`) and needs the agent APIs to be on. The rules on the agent tools, the config
+[recorded-apis](../specs/recorded-apis.md). Recorded site APIs are part of every build: no pref
+turns them on, so these rules are what holds them. A recording starts only while MCP is on, by
+your command and your `y` (RA1). The rules on the agent tools, the config
 files and privacy are in [12-agents-mcp.md](12-agents-mcp.md) (M87 to M90),
 [08-config-toml.md](08-config-toml.md) (F11, F12) and
 [09-privacy-defaults.md](09-privacy-defaults.md) (P13).
@@ -23,12 +24,11 @@ recorded service only through `vimma_api_find` and `vimma_api_call`, under the a
 sent by `POST` that Vimma picked as reads (RA19), and your answer to one question
 for a service decides whether conversations use the agent workspace's sign-in for it (M87). Only your `:api export` writes a recorded description to a file (RA21).
 
-**Groundwork.** A rule below that carries a gap mark is not yet met by code, and the pull request
-that builds it replaces the mark with its tests; RA1 to RA7 are met by the recorder and the
-shapes it keeps, but for RA1's tool error, which comes with the proposal of a recording. Two facts of Firefox that they rely on are
-checked already by the phase 0 probes, which run no Vimma code: an observer in the parent can
-tell a request's container and turn away the requests of another container or of none (RA4), and a request the parent makes with a
-container's origin attributes carries that container's cookies and no other's (M87).
+**Groundwork.** Two facts of Firefox that the rules rely on are checked by probes that run no
+Vimma code, so that a Firefox release that changes one fails a test of its own: an observer in
+the parent can tell a request's container and turn away the requests of another container or of
+none (RA4), and a request the parent makes with a container's origin attributes carries that
+container's cookies and no other's (M87).
 [`other_containers_are_not_captured`](../../tests/browser/browser_vimma_api_record_probe_capture.js),
 [`each_container_sends_only_its_own`](../../tests/browser/browser_vimma_api_record_probe_cookies.js)
 
@@ -44,20 +44,26 @@ to RA8 and RA12 hold as they are written.
   allow automated use: the notice of your command, or the same two sentences in the question an
   agent's start raises (RA14). No page, no other agent tool and no other control-socket command
   starts, stops or approves one: an argument of the API tools that asks for a recording is
-  refused as an unknown argument, and while Vimma records nothing (the feature or MCP off) a
-  proposal of a recording is refused before anything is asked, with words that name `spec` and
-  `base` for a published API; with the feature on, a proposal of a name nobody recorded is the
-  tool error of behaviour 5, which says that a recording comes first, through
-  `vimma_api_record` or your `:api record <name>` (spec behaviours 1, 2, 5 and 54,
-  decisions 1 and 29). Full control (`:control on`, S13) can type the command and its `y` as it
-  can any key; nothing less can. Only the agent role's `agent-api-record` names a recording, and
-  the MCP instructions tell an agent to ask for one only when you have asked for it:
+  refused as an unknown argument, and while MCP is off, when `:api record` is refused and only
+  a conversation of the built-in agent can propose, a proposal of a recording is refused before
+  anything is asked, with words that name `spec` and `base` for a published API; with MCP on, a
+  proposal of a name nobody recorded is the tool error of behaviour 5, which says that a
+  recording comes first, through `vimma_api_record` or your `:api record <name>` (spec
+  behaviours 1, 2, 5 and 54, decisions 1 and 29). Full control (`:control on`, S13) can type the
+  command and its `y` as it can any key; nothing less can. Only the agent role's
+  `agent-api-record` names a recording, and the MCP instructions tell an agent to ask for one
+  only when you have asked for it:
   [`only agent-api-record names a recording, and only in the agent role`](../../packages/vimma-core/test/control-api.test.ts),
   [`no API command takes an argument that asks for a recording`](../../packages/vimma-core/test/control-api.test.ts),
   [`only_the_record_tool_starts_a_recording_and_a_proposal_needs_no_address`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
   [`the_instructions_say_to_record_only_when_the_user_asked`](../../tools/vimma-ctl/src/mcp/instructions.rs),
   [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_name_nobody_recorded_is_refused_with_the_users_command`](../../tests/browser/browser_vimma_api_record_propose.js).
+  [`a_name_nobody_recorded_is_refused_with_the_users_command`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`with_mcp_off_a_conversations_proposal_of_a_recording_is_refused`](../../tests/browser/browser_vimma_api_record_propose.js).
+  No pref stands between a build and these rules, and one left in a profile by an earlier build
+  changes nothing:
+  [`no_pref_gates_recorded_apis`](../../tests/browser/browser_vimma_api_record_seen.js),
+  [`recording_needs_mcp_and_nothing_else`](../../tests/browser/browser_vimma_api_record_seen.js).
   The commands, each refusal before the notice, the notice and its `y` and `n`, and the stop:
   [`each_refusal_says_why_before_any_question`](../../tests/browser/browser_vimma_api_record.js),
   [`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js).
@@ -69,7 +75,7 @@ to RA8 and RA12 hold as they are written.
 - RA3. A recording **must** end by itself: at its caps of time and of observed requests (30
   minutes and 1,000 requests by default, `record_max_minutes` and `record_max_requests` within
   the bounds of F12, which no value lifts), when the tab it started on closes, when the agent
-  workspace is closed or removed, when Vimma quits, and when MCP or the feature is turned off.
+  workspace is closed or removed, when Vimma quits, and when MCP is turned off.
   A running recording keeps the caps it started with, and a stop for any reason but the command
   shows a notice that names the reason (behaviours 4, 33 to 35, decisions 2 and 17). A close of
   the agent workspace is told from a close of the tab by the tabs of its container that close
@@ -226,11 +232,23 @@ to RA8 and RA12 hold as they are written.
   An agent without a grant learns nothing of your recordings before your yes: a proposal or a
   find that a check of a recording refuses (no recording of that name, one that still runs, an
   id it does not hold, a name a published service holds) is said only after the question every
-  command asks such an agent (M1); while the feature's pref is on, a find of a name that holds
-  nothing asks that question too, and so does a call of a kept recorded service that a check
+  command asks such an agent (M1); a find of a name that holds nothing asks that question too,
+  for a published service's name as for a recording's, and so does a call of a kept recorded service
+  that a check
   refuses (an operation outside `only`, an argument, a stale mark, no sign-in); a call over the
   day's cap is `busy` before anything is asked, as a call over the rates is. Such an agent cannot tell which seen lists there are, whether a recording runs
-  or which ids it holds. The name of a kept recorded service is as visible to it as a published
+  or which ids it holds. A conversation of the built-in agent with a model, whose tool list
+  reaches the model before any question, is offered the API tools for a seen list only when
+  its task was sent with `Enter`, under the conversation's grant, with MCP on,
+  `[mcp] api_propose` not `"off"` and a seen list whose name nothing else holds; a task sent with `ctrl+Enter` gets them only while a
+  service is in force, as before, so its tool list says nothing of a seen list (spec behaviour
+  45, decision 28). The tool list decides nothing else: such a conversation's find,
+  proposal and calls pass the same checks and questions as an MCP agent's:
+  [`a_conversation_proposes_a_first_recording_from_its_own_tools`](../../tests/browser/browser_vimma_api_record_chat.js),
+  [`a_task_without_the_grant_is_not_offered_them_for_a_seen_list`](../../tests/browser/browser_vimma_api_record_chat.js),
+  [`mcp_off_or_proposals_off_offer_no_api_tool_for_a_seen_list`](../../tests/browser/browser_vimma_api_record_chat.js),
+  [`no_api_tool_without_a_seen_list_or_a_service`](../../tests/browser/browser_vimma_api_record_chat.js),
+  [`a_seen_list_whose_name_is_taken_offers_no_api_tool`](../../tests/browser/browser_vimma_api_record_chat.js). The name of a kept recorded service is as visible to it as a published
   one's: a proposal of a taken name is refused as taken before anything is asked (agent-apis
   behaviour 22). A proposal that passes the checks asks its own question alone, which it asks
   every time anyway, so an agent under a grant, and a proposal that passes, are asked no more
@@ -262,9 +280,7 @@ to RA8 and RA12 hold as they are written.
   [`a_widening_over_a_tried_widening_offers_no_k`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`a kept service's widening offers k keep, with the values its requests send`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a_tried_widening_refuses_the_write_it_adds`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`turning_the_feature_off_ends_a_recorded_try`](../../tests/browser/browser_vimma_api_record_propose.js).
-  A recording that still runs is refused in core alone until the recorder runs one.
+  [`an_agent_without_a_grant_learns_nothing_before_a_yes`](../../tests/browser/browser_vimma_api_record_propose.js).
   The picker is yours alone: `p` on a seen list's row or in its view in `:api` opens it, and no
   agent command reaches it, within what `:control on` grants (S13). Its rows and notices name
   each operation by its method and path, the host shown when it is not the site's, two that
@@ -379,8 +395,8 @@ to RA8 and RA12 hold as they are written.
   The host makes the call from that request alone, and checks it once more where it is sent
   (`ApiHost.call`): a session goes **only** with a request `buildRecordedRequest` made for a
   service whose file says `source = "recorded"`, to `https` with no port or user name on one of
-  the site's own hosts, from a page of one, while `vimma.feature.api_record` is on; the session
-  channel follows no redirect, and the 3xx comes back as it is, counted as a reply of another
+  the site's own hosts, from a page of one; the session channel follows no redirect, and the 3xx
+  comes back as it is, counted as a reply of another
   status class (RA11):
   [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.js),
   [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js).
@@ -636,8 +652,9 @@ to RA8 and RA12 hold as they are written.
   question waits while the task runs, its recording observes its own container and ends with
   its task, at once on your stop of the task and with the conversation's deletion, an `n`
   holds for the rest of the task, and a later task may ask again; its model is offered the API
-  tools because of a recording that the conversation itself asked for, never because of yours,
-  and once offered they reach the seen lists as for any agent under a grant (RA8, M94). A
+  tools because of a recording that the conversation itself asked for, and because of yours
+  only for a task sent with `Enter` under its grant that could propose it (RA8, spec behaviour
+  45), and once offered they reach the seen lists as for any agent under a grant (RA8, M94). A
   start whose result the login wait withholds (M93) stops the recording it began, since its
   agent is told that it failed:
   [`a_conversation_records_finds_and_its_task_end_stops_it`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
@@ -1272,7 +1289,7 @@ to RA8 and RA12 hold as they are written.
     [`the service's settings and the recording's counts stay out`](../../packages/vimma-core/test/recorded-export.test.ts),
     [`a_recording_exports_its_shapes_and_none_of_its_values`](../../tests/browser/browser_vimma_api_record_export.js),
     [`a_kept_service_exports_without_its_kept_values_and_refusals_write_nothing`](../../tests/browser/browser_vimma_api_record_export.js),
-    [`a_list_of_graphql_alone_and_a_feature_off_export_nothing`](../../tests/browser/browser_vimma_api_record_export.js).
+    [`a_list_of_graphql_alone_exports_nothing`](../../tests/browser/browser_vimma_api_record_export.js).
 - RA22. A call **must** be refused before anything is sent when its container holds no cookie
   for any of the site's own hosts (M87), unless the service's recording sent none: when no
   request that the recording observed to one of the site's own hosts carried a `Cookie` header,
@@ -1344,8 +1361,7 @@ to RA8 and RA12 hold as they are written.
   The file goes when you forget the recording (`:api remove <name>`, or `d` in `:api`, which
   now ask y/N, since nothing brings it back), when a keep writes the service's files, when a
   new recording of the name replaces it, within an hour after its 7 days (or at the next start
-  when Vimma was not running), when 20 others stopped later, and at a start with the feature
-  off, when nothing could show or forget it. A list read back whose name a service file holds
+  when Vimma was not running), and when 20 others stopped later. A list read back whose name a service file holds
   by then (a keep whose removal a crash cut short) is a stale copy: it is dropped with its file
   and never compared with the kept description. A file is read back only at the start, and
   only when it holds to the format: a service's name that is its file's name, one of the stop
@@ -1372,7 +1388,7 @@ to RA8 and RA12 hold as they are written.
   [`an_expired_or_unreadable_file_is_removed_at_the_start`](../../tests/browser/browser_vimma_api_record_waiting.js),
   [`at_most_twenty_wait_and_a_newer_stop_drops_the_oldest`](../../tests/browser/browser_vimma_api_record_waiting.js),
   [`api_remove_asks_before_it_forgets_a_recording`](../../tests/browser/browser_vimma_api_record_waiting.js),
-  [`a_start_with_the_feature_off_removes_the_waiting_files`](../../tests/browser/browser_vimma_api_record_waiting.js),
+  [`a_start_with_the_old_pref_off_keeps_the_waiting_files`](../../tests/browser/browser_vimma_api_record_waiting.js),
   [`a value the filter would never keep is refused, whatever the file says`](../../packages/vimma-core/test/recorded-waiting.test.ts),
   [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js),
   [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
@@ -1427,7 +1443,9 @@ to RA8 and RA12 hold as they are written.
   token or a key in a field. The agent that reads it then holds it, beyond the approved
   operations, which matters most for a conversation whose own pages lack the sign-in (M87).
   Vimma withholds only a field it knows as a derived value (RA12); which reads you approve
-  is the bound.
+  is the bound. A site's public key that its pages fetch for any visitor stays a read the
+  agent may call, such as the search key of a shop's `GET /api/algolia/signed-api-key`,
+  because it gives the agent nothing that a signed-out visitor's page does not get.
 - A conversation can bring up the sign-in question of M87 by calling a kept service, and
   the notice that names `:api set <name> shared_sign_in on`. Both are Vimma's own text, the
   question is asked once for a service, and the answer and the command are yours.

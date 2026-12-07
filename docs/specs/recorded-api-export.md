@@ -50,7 +50,8 @@ no command, no place for the file, and no rule for the operations that OpenAPI c
 
 Terms are those of recorded-apis. A recorded description holds **REST operations** and
 **GraphQL operations** (`kind` in `packages/vimma-core/src/api/recorded-description.mjs`).
-Everything here is behind `vimma.feature.api_record` for as long as that pref exists.
+Everything here is behind `vimma.feature.api_record` for as long as that pref exists. (Since
+changed: recorded-apis' last pull request removed the pref, so the export is in every build.)
 
 ### The command
 
@@ -335,7 +336,8 @@ conversation export uses.
    and the counts and host names because they describe one recording, not the site's API.
 9. **No new pref and no new store.** The export is behind `vimma.feature.api_record` while
    that pref exists, because it reads only what that feature writes, and it keeps nothing of
-   its own: the file is the user's once written.
+   its own: the file is the user's once written. (Since changed: the pref is gone with
+   recorded-apis' last pull request, and the export got no pref of its own.)
 10. **The file is `<name>.openapi.json` in Firefox's download folder.** It is written there
     with mode 0600 and never replaces a file (behaviour 3, decision 1), because the main uses
     of the document are outside Vimma, and the download folder is where the user's own exports

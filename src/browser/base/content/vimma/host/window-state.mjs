@@ -59,7 +59,6 @@ import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { tabAsleep } from "../services/TabSleep.sys.mjs";
-import { API_RECORD_PREF } from "../services/ApiRecorder.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { DownloadRows, DownloadWatch, downloadPickerKey } from "./download-ops.mjs";
 import { HostServices } from "./host-services.mjs";
@@ -289,14 +288,7 @@ export function newWindowState(host, win, keymap, env) {
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    help: new HelpOverlay(
-      win,
-      keymap,
-      env.runnable,
-      () => state.firefoxKeys?.status().on ?? [],
-      // The recording row names a command that refuses while recorded APIs are off.
-      () => (Services.prefs.getBoolPref(API_RECORD_PREF, false) ? [] : ["api_record"]),
-    ),
+    help: new HelpOverlay(win, keymap, env.runnable, () => state.firefoxKeys?.status().on ?? []),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => host._runCommand(state, result),

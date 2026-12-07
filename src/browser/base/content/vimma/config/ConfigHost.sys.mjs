@@ -63,7 +63,6 @@ import { PrivateSwap } from "../host/private-swap.mjs";
 import { CloseLastTab } from "../host/close-last-ops.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { API_RECORD_PREF } from "../services/ApiRecorder.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { Passwords } from "../services/Passwords.sys.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
@@ -817,11 +816,8 @@ async function checkApis(force) {
       files.push({ fileName, path, problem: "a link to a missing file, or gone; not read" });
     } else files.push({ fileName, path, problem: got.problem });
   }
-  // docs/specs/recorded-apis.md decision 16: a recorded service is in force only while
-  // vimma.feature.api_record is on, so a change of the pref reads the folder again.
-  const recorded = Services.prefs.getBoolPref(API_RECORD_PREF, false);
   const signature =
-    `${recorded}|${names === null ? "missing" : (names ?? []).join("/")}|` + signatures.join("|");
+    `${names === null ? "missing" : (names ?? []).join("/")}|` + signatures.join("|");
   if (!force && signature === apisSignature) return;
   apisSignature = signature;
   const shown = JSON.stringify(ApiHost.statusErrors);

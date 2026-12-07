@@ -592,11 +592,10 @@ export function isPurpose(v) {
  * A service's problems, and the service when it has none. Its keys are the file's top level.
  * @param {Record<string, unknown>} raw
  * @param {string} name  the service's name, which a recorded service's description is named by
- * @param {boolean} recordedOn  false: `source = "recorded"` is an error
  * @returns {{ problems: { path: Path, message: string }[],
  *   service: Omit<ApiService, "name" | "file" | "line"> | null, partial: ServicePartial }}
  */
-function readService(raw, name, recordedOn) {
+function readService(raw, name) {
   /** @type {{ path: Path, message: string }[]} */
   const problems = [];
   /** @param {string} key @param {string} message */
@@ -615,7 +614,7 @@ function readService(raw, name, recordedOn) {
   }
   const recorded = rawSource === "recorded";
   if (recorded) {
-    return readRecorded(raw, name, recordedOn, problems);
+    return readRecorded(raw, name, problems);
   }
   if (own(raw, "site") !== undefined) {
     bad("site", 'site is for a recorded service (source = "recorded"); a published one has base');
@@ -833,15 +832,13 @@ function readCommon(raw, problems, recorded) {
  * and the name, so the views, keys and the allowance check need no case of their own.
  * @param {Record<string, unknown>} raw
  * @param {string} name
- * @param {boolean} recordedOn
  * @param {{ path: Path, message: string }[]} problems  added to
  * @returns {{ problems: { path: Path, message: string }[],
  *   service: Omit<ApiService, "name" | "file" | "line"> | null, partial: ServicePartial }}
  */
-function readRecorded(raw, name, recordedOn, problems) {
+function readRecorded(raw, name, problems) {
   /** @param {string} key @param {string} message */
   const bad = (key, message) => problems.push({ path: [key], message });
-  if (!recordedOn) bad("source", "recorded APIs are off");
   const no = "a recorded service has no";
   const signIn = "its calls use the agent workspace's sign-in on the site";
   for (const [key, message] of /** @type {[string, string][]} */ ([
@@ -1138,12 +1135,9 @@ export const overError = (fileName) => ({
  * its line.
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
- * @param {{ recorded?: boolean }} [options]  `recorded`: false (the default, and while
- *   vimma.feature.api_record is off) makes `source = "recorded"` this file's error, "recorded
- *   APIs are off"
  * @returns {ServiceFile}
  */
-export function parseServiceFile(fileName, text, { recorded = false } = {}) {
+export function parseServiceFile(fileName, text) {
   const file = `${APIS_DIR}/${fileName}`;
   /** @param {ConfigError[]} errors @param {ServicePartial} [partial] @returns {ServiceFile} */
   const failed = (errors, partial = {}) => ({ service: null, errors, partial });
@@ -1164,7 +1158,7 @@ export function parseServiceFile(fileName, text, { recorded = false } = {}) {
   }
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok) return failed([{ file, path: "", ...parsed.error }]);
-  const r = readService(parsed.value, name, recorded);
+  const r = readService(parsed.value, name);
   if (r.problems.length || !r.service) {
     const lineOf = locateKeys(text);
     return failed(
@@ -1308,7 +1302,6 @@ export function serviceValueProblem(key, value) {
       [key]: value,
     },
     "service",
-    false,
   );
   return problems.find((p) => p.path[0] === key)?.message ?? null;
 }
@@ -1410,23 +1403,20 @@ function headersStart(text) {
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
  * @param {readonly ServiceLineEdit[]} edits
- * @param {{ joinLists?: boolean, recorded?: boolean, values?: KeptValueLines,
- *   relabel?: boolean }} [options]
+ * @param {{ joinLists?: boolean, values?: KeptValueLines, relabel?: boolean }} [options]
  *   `joinLists`: a list written over several lines becomes one line, for `:api keep` of a
  *   widening (behaviour 55), which writes the list the question showed; every other command
- *   refuses such a line (decision 50). `recorded`: as parseServiceFile takes it, so that a
- *   recorded service's file (its `write`, `shared_sign_in`: recorded-apis behaviours 26 and 42)
- *   reads as a service while vimma.feature.api_record is on. `values`: the lines of `[defaults]`
- *   and `[headers]` that the `y` to a new recording's diff writes (recorded-apis behaviour 60),
- *   a recorded file's alone; `relabel`: `read_ops` may gain ids the edited `only` holds (the
- *   picker of a kept recorded service, recorded-apis decision 63), not only lose them
+ *   refuses such a line (decision 50). `values`: the lines of `[defaults]` and `[headers]` that
+ *   the `y` to a new recording's diff writes (recorded-apis behaviour 60), a recorded file's alone;
+ *   `relabel`: `read_ops` may gain ids the edited `only` holds (the picker of a kept recorded
+ *   service, recorded-apis decision 63), not only lose them
  * @returns {{ text: string } | { error: string }}
  */
 export function editServiceFile(
   fileName,
   text,
   edits,
-  { joinLists = false, recorded = false, values, relabel = false } = {},
+  { joinLists = false, values, relabel = false } = {},
 ) {
   const file = `${APIS_DIR}/${fileName}`;
   /** @param {string} key */
@@ -1440,7 +1430,7 @@ export function editServiceFile(
     }
   }
   const before = parseToml(text, { integersAsBigInt: true });
-  const service = parseServiceFile(fileName, text, { recorded }).service;
+  const service = parseServiceFile(fileName, text).service;
   if (!before.ok || !service) {
     return { error: `${file} has an error (:api lists it); nothing was written` };
   }
@@ -1521,11 +1511,7 @@ export function editServiceFile(
     out = r.text;
   }
   const after = parseToml(out, { integersAsBigInt: true });
-  if (
-    !after.ok ||
-    !sameTomlValue(after.value, want) ||
-    !parseServiceFile(fileName, out, { recorded }).service
-  ) {
+  if (!after.ok || !sameTomlValue(after.value, want) || !parseServiceFile(fileName, out).service) {
     return { error: `${file} would not read as a service with that change; nothing was written` };
   }
   return { text: out };
