@@ -151,7 +151,7 @@ describe("release path", () => {
       }
     }
     // Relative imports resolve against the importing file, so walk them from each module.
-    const modules: string[] = [...seen].filter((p) => /\.m?js$/.test(p));
+    const modules: string[] = [...seen].filter((p) => /\.(?:m?js|ts)$/.test(p));
     while (modules.length > 0) {
       const path = String(modules.pop());
       for (const m of read(path).matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)) {
@@ -173,6 +173,11 @@ describe("release path", () => {
     expect(packages).toContain("ajv");
     expect(packages).toContain("amaro");
     expect(seen).toContain("tools/sync-core.ts");
+    // The walk goes on through TypeScript tools into the core modules they import, which may be
+    // TypeScript too (#1246).
+    expect(
+      [...seen].filter((p) => p.startsWith("packages/vimma-core/src/")).length,
+    ).toBeGreaterThan(0);
     expect([...packages].filter((p) => !ROOTS.includes(p))).toEqual([]);
   });
 

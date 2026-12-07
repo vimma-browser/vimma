@@ -1693,6 +1693,34 @@ describe("coreErrors: vimma-core reaches no loader the layering check cannot rea
   });
 });
 
+// #1246: a core module written in TypeScript is read as the program Firefox gets, its types erased
+// as sync-core erases them, so the check neither chokes on a type nor misses what follows one.
+describe("coreErrors on a TypeScript module", () => {
+  const MESSAGE =
+    "vimma-core may not use import(), globalThis, eval or Function, nor name a restricted module's file: the layering check does not read core/";
+  test("reads past its types and finds what the .mjs check finds, at the source's lines", () => {
+    expect(
+      coreErrors(
+        [
+          'import type { Mode } from "../keys/modes.mjs";',
+          "export function f(m: Mode, n: number): Record<string, unknown> {",
+          "  return { m, n } as Record<string, unknown>;",
+          "}",
+          "export const g: object = globalThis;",
+          'const name: string = "AgentGate.sys.mjs";',
+        ].join("\n"),
+        "packages/vimma-core/src/panes/a.ts",
+      ),
+    ).toEqual([5, 6].map((n) => `packages/vimma-core/src/panes/a.ts:${n}: ${MESSAGE}`));
+  });
+
+  test("reports syntax that cannot be erased instead of throwing", () => {
+    const errors = coreErrors("export enum E { A }\n", "packages/vimma-core/src/panes/b.ts");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^packages\/vimma-core\/src\/panes\/b\.ts:1:/);
+  });
+});
+
 describe("treeErrors: file types, vimma/moz.build and vimma-core are read too", () => {
   test("each fails the whole check", () => {
     const root = tempDir("vimma-layering-");
@@ -1702,6 +1730,9 @@ describe("treeErrors: file types, vimma/moz.build and vimma-core are read too", 
       "src/browser/base/content/vimma/ui/a.xhtml": "",
       "src/browser/base/content/vimma/moz.build": 'EXTRA_JS_MODULES += ["x.sys.mjs"]\n',
       "packages/vimma-core/src/a.mjs": "export const g = globalThis;\n",
+      "packages/vimma-core/src/panes/b.ts":
+        "export const n: number = 1;\nexport const g: object = globalThis;\n",
+      "packages/vimma-core/src/panes/b.d.ts": "export declare const g: typeof globalThis;\n",
     };
     for (const [f, text] of Object.entries(files)) {
       mkdirSync(dirname(join(root, f)), { recursive: true });
@@ -1717,6 +1748,10 @@ describe("treeErrors: file types, vimma/moz.build and vimma-core are read too", 
     expect(errors).toContain(
       "packages/vimma-core/src/a.mjs:1: vimma-core may not use import(), globalThis, eval or Function, nor name a restricted module's file: the layering check does not read core/",
     );
+    expect(errors).toContain(
+      "packages/vimma-core/src/panes/b.ts:2: vimma-core may not use import(), globalThis, eval or Function, nor name a restricted module's file: the layering check does not read core/",
+    );
+    expect(errors.filter((e) => e.includes("b.d.ts"))).toEqual([]);
   });
 });
 

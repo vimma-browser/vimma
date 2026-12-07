@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { featurePrefDefaults, featurePrefFallbacks, listSourceFiles } from "./feature-prefs.ts";
+import { tempDir } from "./temp-dir.ts";
 
 // docs/specs/firefox-versions.md, decision 16: main stays releasable because a Firefox security
 // bump can release it with no person in the loop. A feature merged in parts lands behind
@@ -10,6 +13,7 @@ const brandingUrl = new URL(
   import.meta.url,
 );
 const vimmaDir = new URL("../../src/browser/base/content/vimma/", import.meta.url);
+const coreDir = new URL("../../packages/vimma-core/src/", import.meta.url);
 
 describe("featurePrefDefaults", () => {
   it("reads each vimma.feature.* default with its line", () => {
@@ -60,10 +64,25 @@ describe("vimma.feature.* prefs on main", () => {
     expect(notOff).toEqual([]);
   });
 
-  it("no vimma.feature.* read falls back to true when the pref is missing", () => {
-    const found = listSourceFiles(vimmaDir).flatMap((file) =>
-      featurePrefFallbacks(readFileSync(file, "utf8")).map((name) => `${file.pathname}: ${name}`),
+  // #1246: core's TypeScript modules are read too, from packages/ (core/ is a git-ignored copy).
+  it("reads .js, .mjs and .ts sources, not declaration files", () => {
+    const dir = tempDir("vimma-feature-prefs-");
+    mkdirSync(join(dir, "panes"));
+    for (const f of ["a.js", "b.mjs", "panes/c.ts", "panes/d.d.ts", "e.md"]) {
+      writeFileSync(join(dir, f), "");
+    }
+    const found = listSourceFiles(pathToFileURL(`${dir}/`)).map((u) =>
+      relative(dir, fileURLToPath(u)),
     );
+    expect(found.sort()).toEqual(["a.js", "b.mjs", "panes/c.ts"]);
+  });
+
+  it("no vimma.feature.* read falls back to true when the pref is missing", () => {
+    const found = [vimmaDir, coreDir]
+      .flatMap(listSourceFiles)
+      .flatMap((file) =>
+        featurePrefFallbacks(readFileSync(file, "utf8")).map((name) => `${file.pathname}: ${name}`),
+      );
     expect(found).toEqual([]);
   });
 });

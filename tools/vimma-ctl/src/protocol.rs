@@ -961,13 +961,14 @@ mod tests {
 
     #[test]
     fn modes_and_error_codes_match_vimma_core() {
-        let src = |file: &str| {
-            fs::read_to_string(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../packages/vimma-core/src")
-                    .join(file),
-            )
-            .unwrap()
+        // A core module is `name.mjs`, or `name.ts` once converted to TypeScript (#1246): read
+        // whichever exists, and name both when neither does, so a rename cannot pass unseen.
+        let src = |stem: &str| {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/vimma-core/src");
+            ["ts", "mjs"]
+                .iter()
+                .find_map(|ext| fs::read_to_string(dir.join(format!("{stem}.{ext}"))).ok())
+                .unwrap_or_else(|| panic!("no {stem}.ts or {stem}.mjs in packages/vimma-core/src"))
         };
         let quoted_after = |text: &str, marker: &str| -> Vec<String> {
             let start = text.find(marker).expect(marker);
@@ -981,18 +982,15 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            quoted_after(&src("keys/modes.mjs"), "MODES = Object.freeze(["),
+            quoted_after(&src("keys/modes"), "MODES = Object.freeze(["),
             MODES
         );
         assert_eq!(
-            quoted_after(&src("control/control.mjs"), "ERROR_CODES = Object.freeze(["),
+            quoted_after(&src("control/control"), "ERROR_CODES = Object.freeze(["),
             ERROR_CODES
         );
         assert_eq!(
-            quoted_after(
-                &src("control/control.mjs"),
-                "DENY_REASONS = Object.freeze(["
-            ),
+            quoted_after(&src("control/control"), "DENY_REASONS = Object.freeze(["),
             DENY_REASONS
         );
     }

@@ -2,15 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { isCoreModule } from "../sync-core.ts";
 import { anyCount, anys, jsdocTypes } from "./jsdoc-any.ts";
+import { tempDir } from "./temp-dir.ts";
 
-// Issue #1225: vimma-core stays JavaScript with JSDoc (ADR-025, decision 6), and `tsc --checkJs`
+// Issue #1225: vimma-core was JavaScript with JSDoc (ADR-025, decision 6), and `tsc --checkJs`
 // accepts `any` there, which turns its checks off. The slices of #1225 replace each `any` with
-// the real type; this count keeps new ones out. Every slice is done and none is left: a change
+// the real type; this count keeps new ones out, in the types of the modules converted to
+// TypeScript too (ADR-027). Every slice is done and none is left: a change
 // that needs a new `any` says why in its pull request and raises MAX_ANY.
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SRC = join(ROOT, "packages/vimma-core/src");
@@ -19,13 +22,15 @@ const VENDOR = join(SRC, "vendor");
 /** The `any` types (with a bare `*` or `?`) left in vimma-core's src/ after #1225: none. */
 const MAX_ANY = 0;
 
-/** Every .mjs and .js file under `dir`, but vendor/. */
-function sources(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const path = join(dir, e.name);
-    if (e.isDirectory()) return path === VENDOR ? [] : sources(path);
-    return /\.m?js$/.test(e.name) ? [path] : [];
-  });
+/** Every module under `dir`, .mjs or .ts (isCoreModule), but vendor/. */
+function sources(dir: string, vendor = VENDOR): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+    .flatMap((e) => {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) return path === vendor ? [] : sources(path, vendor);
+      return isCoreModule(e.name) ? [path] : [];
+    });
 }
 
 describe("vimma-core's any ratchet (#1225)", () => {
@@ -56,6 +61,45 @@ describe("vimma-core's any ratchet (#1225)", () => {
       "Record<string, any>",
       "{ b: { c: any[] } }",
       "{ d: string, * e: any }",
+    ]);
+  });
+
+  // #1246: in a module converted to TypeScript the types are syntax, not JSDoc: each `any` in the
+  // text sync-core erases counts, and an `any` in code (a comment, a name, a string) does not. In
+  // a type, a property or literal named any counts too: an over-count, the safe direction.
+  it("counts each any in a TypeScript module's types, and in its JSDoc", () => {
+    const dir = tempDir("vimma-any-ratchet-");
+    const file = join(dir, "panes.ts");
+    writeFileSync(
+      file,
+      [
+        "export function f(a: Record<string, any>, b?: number): unknown {",
+        "  const c = a as any;",
+        "  const company = 1; // any",
+        '  return [c, b, company, "any"];',
+        "}",
+        "/** @param {any} x */",
+        "export const g = (x: string): any[] => [x];",
+        "",
+      ].join("\n"),
+    );
+    expect(anys(dir, file)).toEqual([
+      "panes.ts: any",
+      "panes.ts:1: : Record<string, any> ?: number : unknown",
+      "panes.ts:2: as any",
+      "panes.ts:7: : string : any[]",
+    ]);
+  });
+
+  it("reads core's .mjs and .ts modules, not vendor/ or declaration files", () => {
+    const dir = tempDir("vimma-any-ratchet-src-");
+    for (const sub of ["keys", "panes", "vendor"]) mkdirSync(join(dir, sub));
+    for (const f of ["keys/a.mjs", "panes/b.ts", "panes/c.d.ts", "vendor/d.mjs", "e.md"]) {
+      writeFileSync(join(dir, f), "");
+    }
+    expect(sources(dir, join(dir, "vendor")).map((p) => p.slice(dir.length + 1))).toEqual([
+      "keys/a.mjs",
+      "panes/b.ts",
     ]);
   });
 

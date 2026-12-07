@@ -7,6 +7,7 @@
 
 import { posix } from "node:path";
 import * as espree from "espree";
+import { stripTypes } from "../sync-core.ts";
 import { RESTRICTED } from "./layers.ts";
 import { type AstNode, isNode, lettersOnly } from "./model.ts";
 
@@ -20,7 +21,19 @@ import { type AstNode, isNode, lettersOnly } from "./model.ts";
  * @param file  its path, for the error
  */
 export function coreErrors(source: string, file: string): string[] {
-  const ast = espree.parse(source, {
+  // A TypeScript module (#1246) is read as the text Firefox loads: its types erased the way
+  // sync-core erases them, which keeps every line, so errors point into the .ts file.
+  let program = source;
+  if (file.endsWith(".ts")) {
+    try {
+      program = stripTypes(source, file);
+    } catch (e) {
+      // stripTypes says `sync-core: <file>:<line>:<column>: <why>`; keep the line and the why.
+      const m = /^sync-core: [^:]+:(\d+):(?:\d+:)? ?(.*)$/s.exec((e as Error).message);
+      return [`${file}:${m?.[1] ?? "1"}: ${m?.[2] ?? (e as Error).message}`];
+    }
+  }
+  const ast = espree.parse(program, {
     ecmaVersion: "latest",
     sourceType: "module",
     loc: true,
