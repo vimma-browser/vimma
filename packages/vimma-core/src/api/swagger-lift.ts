@@ -38,11 +38,12 @@ const VALUE_KEYWORDS = [
 ];
 
 /** 2.0's places of reusable parts, and 3.0's. */
-const PLACES = /** @type {const} */ ([
+type Place = readonly [from: string, to: string];
+const PLACES: readonly [Place, Place, Place] = [
   ["#/definitions/", "#/components/schemas/"],
   ["#/parameters/", "#/components/parameters/"],
   ["#/responses/", "#/components/responses/"],
-]);
+];
 
 /**
  * A 2.0 `host`: a name (an underscore included, as some services' names have one) or an IPv4
@@ -56,25 +57,23 @@ const MAX_BASE_PATH = 256;
 const MAX_MEDIA = 20;
 const MAX_MEDIA_TYPE = 100;
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** @param {unknown} obj @param {string} key */
-const own = (obj, key) => (isObj(obj) && Object.hasOwn(obj, key) ? obj[key] : undefined);
+const own = (obj: unknown, key: string) =>
+  isObj(obj) && Object.hasOwn(obj, key) ? obj[key] : undefined;
 
 /**
  * Sets `key` on `obj` as an own property, whatever the key's name.
- * @param {Record<string, unknown>} obj @param {string} key @param {unknown} value
  */
-function put(obj, key, value) {
+function put(obj: Record<string, unknown>, key: string, value: unknown) {
   Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
-/** @param {string} key */
-const isExtension = (key) => key.startsWith("x-");
+const isExtension = (key: string) => key.startsWith("x-");
 
 /** A local reference to a 2.0 place, pointed at 3.0's; any other is left as it is. */
-function liftRef(/** @type {string} */ ref) {
+function liftRef(ref: string) {
   for (const [from, to] of PLACES) {
     if (ref.startsWith(from)) return `${to}${ref.slice(from.length)}`;
   }
@@ -82,15 +81,13 @@ function liftRef(/** @type {string} */ ref) {
 }
 
 /** The media type part of a content key, in lower case. */
-const mediaOf = (/** @type {string} */ key) => (key.split(";")[0] ?? "").trim().toLowerCase();
+const mediaOf = (key: string) => (key.split(";")[0] ?? "").trim().toLowerCase();
 
 /**
  * A `consumes` list as kept: strings of a media type's length, at most MAX_MEDIA;
  * `null` when the value is not a list, so the description's own list applies.
- * @param {unknown} raw
- * @returns {string[] | null}
  */
-function mediaList(raw) {
+function mediaList(raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return null;
   return raw
     .slice(0, MAX_MEDIA * 4)
@@ -108,13 +105,11 @@ function mediaList(raw) {
  * for the rest, because without a server `:api add` takes the description's own origin and a
  * proposal's check passes for it (api-propose.mjs, addBase and namesBase), which is the mirror's
  * or the CDN's that served the file rather than the API's.
- * @param {Record<string, unknown>} doc
- * @returns {{ url: string }[] | null}
  */
-function serversOf(doc) {
+function serversOf(doc: Record<string, unknown>): { url: string }[] | null {
   const schemes = own(doc, "schemes");
   if (schemes !== undefined && !Array.isArray(schemes)) return null;
-  const listed = (/** @type {string} */ s) =>
+  const listed = (s: string) =>
     Array.isArray(schemes) && schemes.some((v) => typeof v === "string" && v.toLowerCase() === s);
   const scheme =
     schemes === undefined || schemes.length === 0 || listed("https")
@@ -138,23 +133,26 @@ function serversOf(doc) {
   return [{ url: `${scheme}://${host}${path}` }];
 }
 
+/** An object and its copy, still to be filled. */
+type Pending = {
+  from: unknown[] | Record<string, unknown>;
+  to: unknown[] | Record<string, unknown>;
+};
+
 /**
  * Copies of the description's objects, each made once, with local references to 2.0's places
  * pointed at 3.0's; schemas, `items`, examples and anything else under them are copied whole,
  * since a schema property may be named `$ref` or `x-anything`.
- * @typedef {{ from: unknown[] | Record<string, unknown>, to: unknown[] | Record<string, unknown> }}
- *   Pending  an object and its copy, still to be filled
  */
 class Copier {
+  declare done: WeakMap<object, unknown[] | Record<string, unknown>>;
+
   constructor() {
-    /** @type {WeakMap<object, unknown[] | Record<string, unknown>>} */
     this.done = new WeakMap();
   }
 
-  /** @param {unknown} node */
-  copy(node) {
-    /** @type {Pending[]} */
-    const stack = [];
+  copy(node: unknown) {
+    const stack: Pending[] = [];
     const start = this.made(node, stack);
     for (let next = stack.pop(); next; next = stack.pop()) {
       const { from, to } = next;
@@ -173,23 +171,20 @@ class Copier {
   /**
    * The copy of `v`: a value as it is, an object already copied, or a new empty one queued to
    * be filled.
-   * @param {unknown} v @param {Pending[]} stack
    */
-  made(v, stack) {
+  made(v: unknown, stack: Pending[]) {
     if (v === null || typeof v !== "object") return v;
     const known = this.done.get(v);
     if (known) return known;
     if (Array.isArray(v)) {
-      /** @type {unknown[]} */
-      const fresh = [];
+      const fresh: unknown[] = [];
       this.done.set(v, fresh);
       stack.push({ from: v, to: fresh });
       return fresh;
     }
-    /** @type {Record<string, unknown>} */
-    const fresh = {};
+    const fresh: Record<string, unknown> = {};
     this.done.set(v, fresh);
-    stack.push({ from: /** @type {Record<string, unknown>} */ (v), to: fresh });
+    stack.push({ from: v as Record<string, unknown>, to: fresh });
     return fresh;
   }
 }
@@ -197,11 +192,9 @@ class Copier {
 /**
  * A 2.0 query, path, header or form parameter's value keywords as a 3.0 schema; a `file` is a
  * binary string, as 3.0 writes a file in a multipart body.
- * @param {Copier} c @param {Record<string, unknown>} p
  */
-function valueSchema(c, p) {
-  /** @type {Record<string, unknown>} */
-  const schema = {};
+function valueSchema(c: Copier, p: Record<string, unknown>) {
+  const schema: Record<string, unknown> = {};
   for (const key of VALUE_KEYWORDS) {
     const v = own(p, key);
     if (v !== undefined) schema[key] = c.copy(v);
@@ -215,11 +208,9 @@ function valueSchema(c, p) {
 
 /**
  * A 2.0 query, path or header parameter as 3.0 writes it.
- * @param {Copier} c @param {Record<string, unknown>} p
  */
-function parameter(c, p) {
-  /** @type {Record<string, unknown>} */
-  const out = {};
+function parameter(c: Copier, p: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
   for (const key of ["name", "in", "required", "description"]) {
     const v = own(p, key);
     if (v !== undefined) out[key] = v;
@@ -228,23 +219,22 @@ function parameter(c, p) {
   return out;
 }
 
-/** @param {unknown} p */
-const carriesBody = (p) => own(p, "in") === "body" || own(p, "in") === "formData";
+const carriesBody = (p: unknown) => own(p, "in") === "body" || own(p, "in") === "formData";
 
 /**
  * Splits a list of 2.0 parameters into 3.0 parameters and the body or form ones. A reference to
  * a top-level parameter is looked up only to see whether it is a body or a form one, which 3.0
  * cannot reference as a parameter; any other reference stays one, pointed at 3.0's place, for
  * the converter to resolve or not.
- * @param {Copier} c @param {Record<string, unknown>} top  the top-level `parameters`
- * @param {unknown} raw
- * @returns {{ params: unknown[], bodies: Record<string, unknown>[] }}
+ * @param top  the top-level `parameters`
  */
-function splitParameters(c, top, raw) {
-  /** @type {unknown[]} */
-  const params = [];
-  /** @type {Record<string, unknown>[]} */
-  const bodies = [];
+function splitParameters(
+  c: Copier,
+  top: Record<string, unknown>,
+  raw: unknown,
+): { params: unknown[]; bodies: Record<string, unknown>[] } {
+  const params: unknown[] = [];
+  const bodies: Record<string, unknown>[] = [];
   if (!Array.isArray(raw)) return { params, bodies };
   for (const entry of raw) {
     const ref = own(entry, "$ref");
@@ -264,9 +254,8 @@ function splitParameters(c, top, raw) {
 /**
  * The top-level parameter a reference names, `#/parameters/<name>` with `~1` and `~0` read;
  * undefined for any other reference. 2.0 parameters are not references themselves.
- * @param {Record<string, unknown>} top @param {string} ref
  */
-function topParameter(top, ref) {
+function topParameter(top: Record<string, unknown>, ref: string) {
   const [from] = PLACES[1];
   if (!ref.startsWith(from)) return undefined;
   const rest = ref.slice(from.length);
@@ -282,9 +271,8 @@ const JSON_MEDIA = /^application\/(?:[\w.+-]*\+)?json$/;
  * first, as openapi-index.mjs's bodyOf chooses), JSON when there is none: the others are never
  * read, and a content entry for each type of each operation would make the lift many times
  * larger than the description.
- * @param {string[]} consumes
  */
-function sentMedia(consumes) {
+function sentMedia(consumes: string[]) {
   return (
     consumes.find((m) => JSON_MEDIA.test(mediaOf(m))) ??
     consumes.find((m) => mediaOf(m) === "application/x-www-form-urlencoded") ??
@@ -297,14 +285,12 @@ function sentMedia(consumes) {
  * The request body of an operation's body or form parameters, the path's first and the
  * operation's replacing them by name (2.0, as 3.0 does for parameters); `undefined` without
  * one. A body parameter wins over form ones, since 2.0 allows only one of them.
- * @param {Copier} c @param {Record<string, unknown>[]} bodies @param {string[]} consumes
  */
-function requestBody(c, bodies, consumes) {
+function requestBody(c: Copier, bodies: Record<string, unknown>[], consumes: string[]) {
   // The last, so an operation's own body replaces the path's (the lib target has no findLast).
   const body = bodies.filter((p) => own(p, "in") === "body").pop();
   if (body) {
-    /** @type {Record<string, unknown>} */
-    const content = {};
+    const content: Record<string, unknown> = {};
     put(content, sentMedia(consumes), { schema: c.copy(own(body, "schema")) });
     return {
       ...(typeof own(body, "description") === "string"
@@ -314,17 +300,14 @@ function requestBody(c, bodies, consumes) {
       content,
     };
   }
-  /** @type {Map<string, Record<string, unknown>>} */
-  const fields = new Map();
+  const fields = new Map<string, Record<string, unknown>>();
   for (const p of bodies) {
     const name = own(p, "name");
     if (typeof name === "string") fields.set(name, p);
   }
   if (fields.size === 0) return undefined;
-  /** @type {Record<string, unknown>} */
-  const properties = {};
-  /** @type {string[]} */
-  const required = [];
+  const properties: Record<string, unknown> = {};
+  const required: string[] = [];
   let file = false;
   for (const [name, p] of fields) {
     const schema = valueSchema(c, p);
@@ -355,9 +338,8 @@ function requestBody(c, bodies, consumes) {
  * authentication as `http` `basic`, OAuth 2 as `oauth2`; any other as an empty scheme, which the
  * converter keeps as `other`, and so is a reference. Its description and flows are not read by
  * the converter.
- * @param {unknown} raw
  */
-function securityScheme(raw) {
+function securityScheme(raw: unknown) {
   // 2.0 allows no reference here; following one would read a schema as a scheme.
   if (own(raw, "$ref") !== undefined) return {};
   const type = own(raw, "type");
@@ -369,12 +351,13 @@ function securityScheme(raw) {
 
 /**
  * Each value of a map the description names its parts in, through `lift`, keys kept as they are.
- * @param {unknown} raw @param {(v: unknown) => unknown} lift
- * @param {(v: unknown) => boolean} [keep]
  */
-function eachOf(raw, lift, keep = () => true) {
-  /** @type {Record<string, unknown>} */
-  const out = {};
+function eachOf(
+  raw: unknown,
+  lift: (v: unknown) => unknown,
+  keep: (v: unknown) => boolean = () => true,
+) {
+  const out: Record<string, unknown> = {};
   if (!isObj(raw)) return out;
   for (const key of Object.keys(raw)) {
     if (keep(raw[key])) put(out, key, lift(raw[key]));
@@ -392,19 +375,19 @@ function eachOf(raw, lift, keep = () => true) {
  * converter reads nothing else of them. Operations past `maxOperations` are not lifted, so a
  * description of many operations costs no more than the converter reads of it. Whether it is a
  * description at all is the converter's to decide.
- * @param {Record<string, unknown>} doc  a description whose `swagger` is "2.0"
- * @param {{ maxOperations?: number }} [options]
- * @returns {Record<string, unknown>}
+ * @param doc  a description whose `swagger` is "2.0"
  */
-export function liftSwagger(doc, { maxOperations = Infinity } = {}) {
+export function liftSwagger(
+  doc: Record<string, unknown>,
+  { maxOperations = Infinity }: { maxOperations?: number } = {},
+): Record<string, unknown> {
   const c = new Copier();
   const rawTop = own(doc, "parameters");
   const top = isObj(rawTop) ? rawTop : {};
   const consumes = mediaList(own(doc, "consumes")) ?? [];
   const rawPaths = own(doc, "paths");
   let count = 0;
-  /** @type {Record<string, unknown> | undefined} */
-  let paths;
+  let paths: Record<string, unknown> | undefined;
   if (isObj(rawPaths)) {
     paths = {};
     for (const path of Object.keys(rawPaths)) {
@@ -420,16 +403,14 @@ export function liftSwagger(doc, { maxOperations = Infinity } = {}) {
         continue;
       }
       const shared = splitParameters(c, top, own(item, "parameters"));
-      /** @type {Record<string, unknown>} */
-      const lifted = {};
+      const lifted: Record<string, unknown> = {};
       if (own(item, "parameters") !== undefined) lifted.parameters = shared.params;
       for (const method of METHODS) {
         const op = own(item, method);
         if (!isObj(op)) continue;
         if (count++ >= maxOperations) break;
         const mine = splitParameters(c, top, own(op, "parameters"));
-        /** @type {Record<string, unknown>} */
-        const out = {};
+        const out: Record<string, unknown> = {};
         for (const key of ["operationId", "summary", "description", "tags"]) {
           const v = own(op, key);
           if (v !== undefined) out[key] = c.copy(v);

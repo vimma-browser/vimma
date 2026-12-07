@@ -19,6 +19,7 @@
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.mjs";
 import { nfkc } from "../text/strings.mjs";
+import type { PreparedSave } from "../agent/agent-save.mjs";
 import { MAX_PAGES_BYTES } from "./api-pages.ts";
 
 /** The cap of a reply when neither the service nor the agent sets one (decision 13). */
@@ -70,32 +71,29 @@ const MEDIA = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}
 
 /** A call's arguments or reply that the shaper refuses, with a message for the agent. */
 export class ApiReplyError extends Error {
-  /** @param {string} message */
-  constructor(message) {
+  constructor(message: string) {
     super(message);
     this.name = "ApiReplyError";
   }
 }
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** `n` with thousands separated by commas, as the spec's examples write numbers. */
-const fmt = (/** @type {number} */ n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const fmt = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
  * The fields an agent named, as paths of segments, checked before anything is sent: at most
  * MAX_FIELDS distinct dotted paths of printable characters, each segment non-empty.
- * @param {unknown} fields  `fields` as the agent sent it; unset means the whole reply
- * @returns {string[][] | null}
+ * @param fields  `fields` as the agent sent it; unset means the whole reply
  * @throws {ApiReplyError}
  */
-export function parseFields(fields) {
+export function parseFields(fields: unknown): string[][] | null {
   if (fields === undefined || fields === null) return null;
   if (!Array.isArray(fields)) throw new ApiReplyError("fields must be a list of dotted paths.");
   if (fields.length > MAX_FIELDS) throw new ApiReplyError(`fields may name at most ${MAX_FIELDS}.`);
-  /** @type {Map<string, string[]>} */
-  const out = new Map();
+  const out = new Map<string, string[]>();
   for (const f of fields) {
     if (
       typeof f !== "string" ||
@@ -120,9 +118,8 @@ export function parseFields(fields) {
 
 /**
  * Sets `obj[key]` as an own property even when `key` is `__proto__`.
- * @param {object} obj @param {string} key @param {unknown} value
  */
-function define(obj, key, value) {
+function define(obj: object, key: string, value: unknown) {
   Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
@@ -130,16 +127,13 @@ function define(obj, key, value) {
  * The parts of `value` the paths name, applied to every element of an array at any depth, so
  * that `user.login` keeps each issue's login (behaviour 11). A missing path is left out; a
  * primitive where a path goes on keeps nothing (null in an array, to keep the places).
- * @param {unknown} value @param {string[][]} paths @param {number} nesting
- * @returns {unknown}
  */
-function pick(value, paths, nesting) {
+function pick(value: unknown, paths: string[][], nesting: number): unknown {
   if (Array.isArray(value)) {
     return nesting >= MAX_NESTING ? null : value.map((v) => pick(v, paths, nesting + 1) ?? null);
   }
   if (!isObj(value)) return undefined;
-  /** @type {Map<string, string[][]>} */
-  const byKey = new Map();
+  const byKey = new Map<string, string[][]>();
   for (const [first = "", ...rest] of paths) {
     const list = byKey.get(first) ?? [];
     list.push(rest);
@@ -158,9 +152,8 @@ function pick(value, paths, nesting) {
 /**
  * `value` with only the parts `paths` names; the value itself without paths, or when it is not
  * an object or an array.
- * @param {unknown} value @param {string[][] | null} paths
  */
-export function selectFields(value, paths) {
+export function selectFields(value: unknown, paths: string[][] | null) {
   if (!paths) return value;
   const kept = pick(value, paths, 0);
   return kept === undefined ? value : kept;
@@ -169,11 +162,11 @@ export function selectFields(value, paths) {
 /**
  * The cap of one reply: the agent's `max_chars` within the service's (behaviour 3), and never
  * below MIN_MAX_CHARS.
- * @param {number | undefined} serviceMax  the service's `max_chars`, already validated
- * @param {unknown} asked  the agent's `max_chars`
+ * @param serviceMax  the service's `max_chars`, already validated
+ * @param asked  the agent's `max_chars`
  * @throws {ApiReplyError} when `asked` is not a positive whole number
  */
-export function replyCap(serviceMax, asked) {
+export function replyCap(serviceMax: number | undefined, asked: unknown) {
   const ceiling = Math.min(serviceMax ?? DEFAULT_MAX_CHARS, MAX_MAX_CHARS);
   if (asked === undefined) return ceiling;
   if (typeof asked !== "number" || !Number.isSafeInteger(asked) || asked < 1) {
@@ -185,9 +178,8 @@ export function replyCap(serviceMax, asked) {
 /**
  * A Content-Type's media type in lower case, such as `application/json`; "" when there is none
  * or it is not a plain `type/subtype`.
- * @param {unknown} contentType
  */
-export function mediaType(contentType) {
+export function mediaType(contentType: unknown) {
   if (typeof contentType !== "string") return "";
   const media = (contentType.slice(0, 200).split(";")[0] ?? "").trim().toLowerCase();
   return MEDIA.test(media) ? media : "";
@@ -218,9 +210,9 @@ const TOP_TYPES = ["application", "text", "image", "audio", "video", "font", "mo
  * full, else only its top-level type and a `+json` or `+xml` suffix, so that a type the
  * service made up (`application/ignore-previous-instructions+json`, shown `application/*+json`) carries none of
  * its words.
- * @param {string} media  from mediaType
+ * @param media  from mediaType
  */
-function shownMedia(media) {
+function shownMedia(media: string) {
   if (!media || KNOWN_MEDIA.has(media)) return media;
   const [top = "", sub = ""] = media.split("/");
   if (!TOP_TYPES.includes(top)) return "";
@@ -228,9 +220,8 @@ function shownMedia(media) {
   return `${top}/*${suffix}`;
 }
 
-export const isJson = (/** @type {string} */ media) =>
-  /^application\/(?:[\w.!#$&^-]*\+)?json$/.test(media);
-const isText = (/** @type {string} */ media) =>
+export const isJson = (media: string) => /^application\/(?:[\w.!#$&^-]*\+)?json$/.test(media);
+const isText = (media: string) =>
   media.startsWith("text/") || /^application\/(?:[\w.!#$&^-]*\+)?xml$/.test(media);
 
 /**
@@ -253,10 +244,9 @@ export const MAX_SNIFF_CHARS = 512 * 1024;
  * characters, when its text parses as a JSON object or array. HTML, XML, an image or a reply of
  * no stated type is never read, whatever it holds, so that a page of the site is never taken
  * for its API.
- * @param {unknown} contentType @param {unknown} text
- * @param {number} [max]  the recorder's body limit by default; a call's reply limit for a call
+ * @param max  the recorder's body limit by default; a call's reply limit for a call
  */
-export function readsAsJson(contentType, text, max = MAX_SNIFF_CHARS) {
+export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF_CHARS) {
   const media = mediaType(contentType);
   if (isJson(media)) return true;
   if (!SNIFFED_MEDIA.has(media) || typeof text !== "string" || text.length > max) {
@@ -279,14 +269,14 @@ export function readsAsJson(contentType, text, max = MAX_SNIFF_CHARS) {
  * or JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case
  * unless `cased`. Built for the token as given and as folded (NFKC). Base64 and HTML entities
  * are not undone.
- * @param {string} token @param {boolean} [cased]  letters match only in their own case
+ * @param cased  letters match only in their own case
  */
-function spellingPattern(token, cased = false) {
+function spellingPattern(token: string, cased = false) {
   const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
-  /** Hex digits in either case, also when the pattern is cased. @param {string} h */
-  const hexOf = (h) =>
+  /** Hex digits in either case, also when the pattern is cased. */
+  const hexOf = (h: string) =>
     [...h].map((d) => (/[a-f]/.test(d) ? `[${d}${d.toUpperCase()}]` : d)).join("");
-  const one = (/** @type {string} */ c) => {
+  const one = (c: string) => {
     const code = c.codePointAt(0) ?? 0;
     const alts = [c.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")];
     if (code < 0x80) {
@@ -304,21 +294,19 @@ function spellingPattern(token, cased = false) {
  * One secret a request carried: a token, whose letters match in either case, or a form of a
  * basic authentication's pair (behaviour 53), matched in its own case, since the password alone
  * matched in either case would mark common words of a reply and tell the agent where it stood.
- * @typedef {string | { text: string, cased: true }} Secret
  */
+export type Secret = string | { text: string; cased: true };
 /**
  * The secret or secrets a request carried.
- * @typedef {string | readonly Secret[]} Secrets
  */
+export type Secrets = string | readonly Secret[];
 
 /**
  * The patterns of every secret, the longest first, so that a password inside its pair is not
  * replaced before the pair; built once for a reply's many strings (the review of agent-export
  * Delivery 3).
- * @param {Secrets | undefined} token
- * @returns {RegExp[]}
  */
-function secretPatterns(token) {
+function secretPatterns(token: Secrets | undefined): RegExp[] {
   return (typeof token === "string" ? [token] : (token ?? []))
     .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
     .filter((t) => t.text)
@@ -328,9 +316,8 @@ function secretPatterns(token) {
 
 /**
  * Whether `text` spells any secret of `patterns`.
- * @param {string} text @param {readonly RegExp[]} patterns
  */
-function spells(text, patterns) {
+function spells(text: string, patterns: readonly RegExp[]) {
   return patterns.some((pattern) => {
     pattern.lastIndex = 0;
     return pattern.test(text);
@@ -341,10 +328,13 @@ function spells(text, patterns) {
  * `text` with every spelling of each secret replaced by TOKEN_MARK, the longest first. If any is
  * left after that (only a secret that contains the mark itself could do it), nothing of the text
  * is kept.
- * @param {string} text @param {Secrets | undefined} token
- * @param {readonly RegExp[]} [patterns]  secretPatterns(token), built once for many texts
+ * @param patterns  secretPatterns(token), built once for many texts
  */
-function scrub(text, token, patterns = secretPatterns(token)) {
+function scrub(
+  text: string,
+  token: Secrets | undefined,
+  patterns: readonly RegExp[] = secretPatterns(token),
+) {
   let out = text;
   for (const pattern of patterns) {
     pattern.lastIndex = 0;
@@ -355,9 +345,8 @@ function scrub(text, token, patterns = secretPatterns(token)) {
 
 /**
  * The longest secret's length, for the bound of what is folded before the scrub.
- * @param {Secrets | undefined} token
  */
-const longest = (token) =>
+const longest = (token: Secrets | undefined) =>
   typeof token === "string"
     ? token.length
     : Math.max(0, ...(token ?? []).map((t) => (typeof t === "string" ? t : t.text).length));
@@ -365,17 +354,15 @@ const longest = (token) =>
 /**
  * `text` folded, with every spelling of `token` replaced by TOKEN_MARK: for what a call's result
  * carries outside the reply's body, a redirect's target and a next page's address.
- * @param {string} text @param {Secrets | undefined} token
  */
-export function scrubToken(text, token) {
+export function scrubToken(text: string, token: Secrets | undefined) {
   return scrub(nfkc(text), token);
 }
 
 /**
  * `s` cut to `max` UTF-16 units, never splitting a surrogate pair.
- * @param {string} s @param {number} max
  */
-function cutAt(s, max) {
+function cutAt(s: string, max: number) {
   if (s.length <= max) return s;
   const last = s.charCodeAt(max - 1);
   return s.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
@@ -383,9 +370,8 @@ function cutAt(s, max) {
 
 /**
  * Keys as the header lists them: shown when printable and short, the rest counted.
- * @param {Record<string, unknown>} obj
  */
-function keyList(obj) {
+function keyList(obj: Record<string, unknown>) {
   const keys = Object.keys(obj);
   const shown = [];
   let hidden = 0;
@@ -401,9 +387,8 @@ function keyList(obj) {
 /**
  * A JSON value's shape for the header of a cut reply (behaviour 12): its top-level keys and the
  * lengths of the arrays among them, or an array's length and its first object's keys.
- * @param {unknown} value
  */
-function shapeOf(value) {
+function shapeOf(value: unknown) {
   if (Array.isArray(value)) {
     const first = value.find(isObj);
     return `array of ${fmt(value.length)}${first ? `, each an object with keys ${keyList(first)}` : ""}`;
@@ -411,6 +396,19 @@ function shapeOf(value) {
   if (isObj(value)) return `object with keys ${keyList(value)}`;
   return value === null ? "null" : typeof value;
 }
+
+/** A reply as shapeReply takes it. */
+type ReplyToShape = {
+  method: string;
+  url: string;
+  status: number;
+  contentType?: string;
+  text: string;
+  fields?: unknown;
+  maxChars?: number;
+  token?: Secrets;
+  sniff?: boolean;
+};
 
 /**
  * The header line and the delimited reply of one call (behaviour 12):
@@ -420,12 +418,10 @@ function shapeOf(value) {
  * A reply over the cap is cut there, and the header says so and, for JSON, gives its shape so
  * the agent can ask again with `fields`. Any status is shaped alike: a 4xx reply's body usually
  * says which argument was wrong (behaviour 14).
- * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
- *   fields?: unknown, maxChars?: number, token?: Secrets, sniff?: boolean }} reply
+ * @param reply
  *   `url` is the address as shown (a token in its query reads `[token]`); `maxChars` a cap from
  *   replyCap; `token` the service's token, or a basic authentication's forms, when it has one;
  *   `sniff`: a recorded call's, whose JSON under a text type is read as JSON (readsAsJson)
- * @returns {{ header: string, body: string }}
  * @throws {ApiReplyError} for a reply that is not JSON or text, one over MAX_REPLY_BYTES, and
  *   fields parseFields refuses
  */
@@ -439,7 +435,7 @@ export function shapeReply({
   maxChars,
   token,
   sniff = false,
-}) {
+}: ReplyToShape): { header: string; body: string } {
   const paths = parseFields(fields);
   const media = mediaType(contentType);
   if (text.length > MAX_REPLY_BYTES) {
@@ -471,8 +467,7 @@ export function shapeReply({
   // JSON is read and written again compactly, which also turns escapes back into letters, so a
   // token spelt with \u escapes is found by the scrub below.
   let out = text;
-  /** @type {unknown} */
-  let shaped;
+  let shaped: unknown;
   let parsed = false;
   if (kind === "json") {
     try {
@@ -521,9 +516,8 @@ export function shapeReply({
  * Keys as a result line lists them, outside the delimiters (docs/specs/agent-export.md
  * behaviour 17): those the header would show, at most SHAPE_KEYS, the rest counted, so that a
  * key a service made up carries none of its words to the model.
- * @param {readonly string[]} keys
  */
-export function shownKeys(keys) {
+export function shownKeys(keys: readonly string[]) {
   const shown = keys.filter((k) => SHOWN_KEY.test(k)).slice(0, SHAPE_KEYS);
   const hidden = keys.length - shown.length;
   return `${shown.join(", ")}${hidden ? `${shown.length ? ", " : ""}+${fmt(hidden)} more` : ""}`;
@@ -532,13 +526,11 @@ export function shownKeys(keys) {
 /**
  * Whether `value` nests deeper than MAX_DEPTH, walked without recursion, so that a reply of a
  * million brackets cannot exhaust the stack of the walks below.
- * @param {unknown} value
  */
-function tooDeep(value) {
-  /** @type {[unknown, number][]} */
-  const stack = [[value, 0]];
+function tooDeep(value: unknown) {
+  const stack: [unknown, number][] = [[value, 0]];
   while (stack.length) {
-    const [v, depth] = /** @type {[unknown, number]} */ (stack.pop());
+    const [v, depth] = stack.pop()!;
     if (depth > MAX_DEPTH) return true;
     if (Array.isArray(v)) for (const x of v) stack.push([x, depth + 1]);
     else if (isObj(v)) for (const x of Object.values(v)) stack.push([x, depth + 1]);
@@ -551,20 +543,17 @@ function tooDeep(value) {
  * spellings as the agent's result, matched in each string after JSON has undone its escapes. A
  * string that still spells the token once folded (NFKC) is folded and scrubbed again, so that
  * only such a string is changed by the fold, not every full-width letter of the reply.
- * @param {unknown} value  at most MAX_DEPTH deep @param {Secrets} token
- * @returns {unknown}
+ * @param value  at most MAX_DEPTH deep
  */
-function scrubValue(value, token) {
+function scrubValue(value: unknown, token: Secrets): unknown {
   // The patterns once for every string: building them for each took seconds on a reply of many
   // strings (the review of Delivery 3).
   const patterns = secretPatterns(token);
-  /** @param {string} s */
-  const clean = (s) => {
+  const clean = (s: string) => {
     const once = scrub(s, token, patterns);
     return spells(nfkc(once), patterns) ? scrub(nfkc(s), token, patterns) : once;
   };
-  /** @param {unknown} v @returns {unknown} */
-  const walk = (v) => {
+  const walk = (v: unknown): unknown => {
     if (typeof v === "string") return clean(v);
     if (Array.isArray(v)) return v.map(walk);
     if (!isObj(v)) return v;
@@ -578,10 +567,8 @@ function scrubValue(value, token) {
 /**
  * The value at `path` in `row`, a path running on into each element of an array as `fields`
  * does (behaviour 11); undefined when the row has none.
- * @param {unknown} row @param {readonly string[]} path
- * @returns {unknown}
  */
-function valueAt(row, path) {
+function valueAt(row: unknown, path: readonly string[]): unknown {
   if (path.length === 0) return row;
   if (Array.isArray(row)) return row.map((v) => valueAt(v, path) ?? null);
   if (!isObj(row)) return undefined;
@@ -590,21 +577,39 @@ function valueAt(row, path) {
 }
 
 /** A `.csv` cell from a reply's value: a scalar as itself, anything else as JSON text. */
-const cellOf = (/** @type {unknown} */ v) =>
+const cellOf = (v: unknown) =>
   v === undefined ? null : v === null || typeof v !== "object" ? v : JSON.stringify(v);
 
-/**
- * One reply of a save, checked and scrubbed (savePage), for joinSave.
- * @typedef {object} SavedPage
- * @property {unknown} value  the reply after `fields`, every string scrubbed of the token
- * @property {number} chars  the reply's characters
- * @property {number} after  its characters after `fields`, as compact JSON
- * @property {string} media  its media type as the header shows it
- * @property {boolean} csv  the save is a `.csv` file
- * @property {string[][] | null} paths  `fields` as parsed, or null without them
- * @property {number} values  the arrays, objects and scalars `value` holds, for the cap of a
- *   service's pages (api-pages.mjs MAX_PAGES_VALUES)
- */
+/** One reply of a save, checked and scrubbed (savePage), for joinSave. */
+export type SavedPage = {
+  /** the reply after `fields`, every string scrubbed of the token */
+  value: unknown;
+  /** the reply's characters */
+  chars: number;
+  /** its characters after `fields`, as compact JSON */
+  after: number;
+  /** its media type as the header shows it */
+  media: string;
+  /** the save is a `.csv` file */
+  csv: boolean;
+  /** `fields` as parsed, or null without them */
+  paths: string[][] | null;
+  /**
+   * the arrays, objects and scalars `value` holds, for the cap of a service's pages
+   * (api-pages.mjs MAX_PAGES_VALUES)
+   */
+  values: number;
+};
+
+/** A reply as savePage takes it. */
+type PageToSave = {
+  status: number;
+  contentType?: string;
+  text: string;
+  fields?: unknown;
+  token?: Secrets;
+  name: unknown;
+};
 
 /**
  * One reply of a `save_as` read, checked and scrubbed (docs/specs/agent-export.md behaviours 15,
@@ -612,27 +617,23 @@ const cellOf = (/** @type {unknown} */ v) =>
  * objects after `fields`, of at most SAVE_AS_MAX_CELLS cells measured before `fields` are
  * applied; every string, keys included, is scrubbed of the token. A followed page is checked as
  * the first is, so that a page that fails one of these fails the call and nothing is saved.
- * @param {{ status: number, contentType?: string, text: string, fields?: unknown,
- *   token?: Secrets, name: unknown }} reply
- * @returns {SavedPage}
  * @throws {ApiReplyError}
  */
-export function savePage({ contentType, text, fields, token, name }) {
+export function savePage({ contentType, text, fields, token, name }: PageToSave): SavedPage {
   const problem = saveAsProblem(name);
   if (problem) throw new ApiReplyError(problem);
-  const csv = /** @type {string} */ (name).endsWith(".csv");
+  const csv = (name as string).endsWith(".csv");
   const paths = parseFields(fields);
   const media = mediaType(contentType);
   if (text.length > MAX_REPLY_BYTES) {
     throw new ApiReplyError(`The reply is over 5 MiB (${fmt(text.length)} characters).`);
   }
-  const notJson = (/** @type {string} */ what) =>
+  const notJson = (what: string) =>
     new ApiReplyError(`save_as needs a JSON reply, and this one ${what}: call without save_as`);
   if (!isJson(media)) {
     throw notJson(`is ${media ? shownMedia(media) || "of another type" : "of no stated type"}`);
   }
-  /** @type {unknown} */
-  let parsed;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
@@ -651,10 +652,8 @@ export function savePage({ contentType, text, fields, token, name }) {
       );
     }
   }
-  /** @type {unknown} */
-  let selected;
-  /** @type {string | undefined} */
-  let compact;
+  let selected: unknown;
+  let compact: string | undefined;
   try {
     selected = selectFields(parsed, paths);
     compact = JSON.stringify(selected);
@@ -687,12 +686,10 @@ export function savePage({ contentType, text, fields, token, name }) {
 /**
  * The arrays, objects and scalars in `value`, walked without recursion; `value` is at most
  * MAX_DEPTH deep, checked before.
- * @param {unknown} value
  */
-function countValues(value) {
+function countValues(value: unknown) {
   let n = 0;
-  /** @type {unknown[]} */
-  const stack = [value];
+  const stack: unknown[] = [value];
   while (stack.length) {
     const v = stack.pop();
     n++;
@@ -701,6 +698,9 @@ function countValues(value) {
   }
   return n;
 }
+
+/** The first request of a save, its reply's status, the token and the `save_as` name. */
+type SaveCall = { method: string; url: string; status: number; token?: Secrets; name: unknown };
 
 /**
  * The file `save_as` writes from one reply or a service's pages (docs/specs/agent-export.md
@@ -714,40 +714,37 @@ function countValues(value) {
  * then passes `vimma_save`'s checks (behaviours 9 and 10), capped at SAVE_AS_MAX_CHARS for one
  * reply and SAVE_PAGES_MAX_CHARS for several, in place of `[mcp] save_max_chars` (decision 17).
  * `max_chars` does not apply, and nothing is cut.
- * @param {readonly SavedPage[]} pages  at least one
- * @param {{ method: string, url: string, status: number, token?: Secrets, name: unknown }} call
+ * @param pages  at least one
+ * @param call
  *   the first request's method and address, its reply's status, the token, the `save_as` name
- * @returns {{ header: string, file: import("../agent/agent-save.mjs").PreparedSave,
- *   columns: string[] | null }}  `columns`: a `.csv` file's columns, when `fields` did not name
- *   them; a `.json` file lists none, since an object's keys may be its data
+ * @returns `columns`: a `.csv` file's columns, when `fields` did not name them; a `.json` file
+ *   lists none, since an object's keys may be its data
  * @throws {ApiReplyError}
  */
-export function joinSave(pages, { method, url, status, token, name }) {
+export function joinSave(
+  pages: readonly SavedPage[],
+  { method, url, status, token, name }: SaveCall,
+): { header: string; file: PreparedSave; columns: string[] | null } {
   const problem = saveAsProblem(name);
   if (problem) throw new ApiReplyError(problem);
   const [first] = pages;
   if (!first) throw new ApiReplyError("the reply is an empty list: there is nothing to save");
-  const file = /** @type {string} */ (name);
+  const file = name as string;
   const csv = file.endsWith(".csv");
   const many = pages.length > 1;
   const values = pages.map((p) => p.value);
-  /** @type {unknown} */
-  let value = first.value;
+  let value: unknown = first.value;
   if (many) value = values.every(Array.isArray) ? values.flat(1) : values;
-  /** @type {string[] | null} */
-  let columns = null;
-  /** @type {unknown} */
-  let content = value;
+  let columns: string[] | null = null;
+  let content: unknown = value;
   const rows = Array.isArray(value) && (!many || values.every(Array.isArray)) ? value.length : null;
   if (csv) {
-    const records = /** @type {Record<string, unknown>[]} */ (value);
+    const records = value as Record<string, unknown>[];
     if (!Array.isArray(value) || records.length === 0) {
       throw new ApiReplyError("the reply is an empty list: there is nothing to save");
     }
     const paths = first.paths;
-    const header = paths
-      ? paths.map((p) => p.join("."))
-      : Object.keys(/** @type {Record<string, unknown>} */ (records[0]));
+    const header = paths ? paths.map((p) => p.join(".")) : Object.keys(records[0]!);
     // Several pages, each within SAVE_AS_MAX_CELLS, are measured together before the grid.
     const cells = (records.length + 1) * header.length;
     if (many && cells > SAVE_PAGES_MAX_CELLS) {
@@ -767,8 +764,7 @@ export function joinSave(pages, { method, url, status, token, name }) {
       ),
     ];
   }
-  /** @type {import("../agent/agent-save.mjs").PreparedSave} */
-  let prepared;
+  let prepared: PreparedSave;
   try {
     prepared = prepareSave(file, content, {
       maxChars: many ? SAVE_PAGES_MAX_CHARS : SAVE_AS_MAX_CHARS,
@@ -800,14 +796,23 @@ export function joinSave(pages, { method, url, status, token, name }) {
   };
 }
 
+/** A reply as shapeSave takes it. */
+type ReplyToSave = {
+  method: string;
+  url: string;
+  status: number;
+  contentType?: string;
+  text: string;
+  fields?: unknown;
+  token?: Secrets;
+  name: unknown;
+};
+
 /**
  * The file `save_as` writes from one reply, and the call's header line: savePage, then joinSave.
- * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
- *   fields?: unknown, token?: Secrets, name: unknown }} reply  as shapeReply takes it, with
- *   `name`, the agent's `save_as`
- * @returns {ReturnType<typeof joinSave>}
+ * @param reply  as shapeReply takes it, with `name`, the agent's `save_as`
  * @throws {ApiReplyError}
  */
-export function shapeSave(reply) {
+export function shapeSave(reply: ReplyToSave): ReturnType<typeof joinSave> {
   return joinSave([savePage(reply)], reply);
 }
